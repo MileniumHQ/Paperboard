@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
+import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
 import { closeTransport, getTransport, initPaperApi, invoke, on } from "../src/ipc";
 import { processApi } from "../src/process";
@@ -395,6 +396,23 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
         await server.next("the third connection's announcement", isAction("events:subscribe", 2));
         await server.next("the third connection's state", (f) => f.conn === 2 && f.msg?.action === "auth:verify");
         expect(server.frames.filter(isAction("term:attach", 2))).toEqual([]);
+    });
+
+    test("a service client hears that the connection came back, not that it first connected", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        const client = serviceClient(defineContract("dev.test.reconnect", { calls: {} }));
+        let told = 0;
+        const back = deferred();
+        const off = client.onChanged(() => {
+            told++;
+            back.resolve(null);
+        });
+        await getTransport().subscriptionsSettled();
+        expect(told).toBe(0);
+        await server.dropConnections();
+        await back.promise;
+        expect(told).toBe(1);
+        off();
     });
 
     test("close() drops every listener, so events from the dying socket reach no one", async () => {
