@@ -8,7 +8,7 @@ import { buildCraneCredentialPayload, buildPanelCsp, remotePanelHtmlCsp, resolve
 import { buildPanelCsp as daemonPanelCsp } from "daemon/panels/panelNet";
 import { BUILD_TIMEOUT_MS, buildApp, buildCrane, installBuiltPanel, type BuiltApp } from "../platform/app/support/build";
 import { CraneSocket, startCrane, WAIT_MS, type RunningCrane } from "../platform/app/support/crane";
-import { domCondition, launchElectron, SHELL, shellReady, type ElectronApp } from "../platform/app/support/electron";
+import { domCondition, launchElectron, SHELL, openPanel, shellReady, type ElectronApp } from "../platform/app/support/electron";
 import { tempDataDir, tempDir } from "../platform/app/support/temp";
 
 const PANEL = "dev.paperboard.terminal";
@@ -28,10 +28,7 @@ beforeAll(async () => {
     electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
     await shellReady(electron);
     // open the panel the way a person does
-    await electron.evalIn(SHELL, `document.querySelector('[role=radio][aria-label^="This Computer"]').click()`);
-    const item = `document.querySelector('[class*=panelList] label[data-value="${PANEL}"]')`;
-    await electron.evalIn(SHELL, domCondition(item));
-    await electron.evalIn(SHELL, `${item}.click()`);
+    await openPanel(electron, "Terminal");
     await electron.evalIn(SHELL, domCondition(`document.querySelector('iframe[src^="${FRAME}"]')`));
     await electron.evalInFrame(FRAME, domCondition("window.__PAPERBOARD_CRANE"));
 }, BUILD_TIMEOUT_MS);

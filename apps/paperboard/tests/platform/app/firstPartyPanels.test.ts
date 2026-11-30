@@ -6,7 +6,7 @@ import {
     type BuiltApp, type BuiltCrane,
 } from "./support/build";
 import { CraneSocket, startCrane, WAIT_MS } from "./support/crane";
-import { domCondition, launchElectron, SHELL, shellReady } from "./support/electron";
+import { domCondition, launchElectron, SHELL, openPanel, shellReady } from "./support/electron";
 import { tempDataDir } from "./support/temp";
 
 const PANEL = "dev.paperboard.terminal";
@@ -47,11 +47,7 @@ describe("first-party panels under the compiled daemon", () => {
         const electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
         await shellReady(electron);
 
-        // open it the way a person does: the computer, then the panel
-        await electron.evalIn(SHELL, `document.querySelector('[role=radio][aria-label^="This Computer"]').click()`);
-        const item = `document.querySelector('[class*=panelList] label[data-value="${PANEL}"]')`;
-        await electron.evalIn(SHELL, domCondition(item));
-        await electron.evalIn(SHELL, `${item}.click()`);
+        await openPanel(electron, "Terminal");
         await electron.evalIn(SHELL, domCondition(`document.querySelector('iframe[src^="${FRAME}"]')`));
 
         const creds = await electron.evalInFrame(FRAME, domCondition("window.__PAPERBOARD_CRANE"));

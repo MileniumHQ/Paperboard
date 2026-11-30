@@ -245,5 +245,12 @@ export async function shellLoaded(electron: ElectronApp): Promise<void> {
 // from what the daemon answered.
 export async function shellReady(electron: ElectronApp): Promise<void> {
     await shellLoaded(electron);
-    await electron.evalIn(SHELL, domCondition(`document.body.innerText.includes("This Computer")`));
+    await electron.evalIn(SHELL, domCondition(`document.querySelector('button[aria-label="Panel Library"]')`));
+}
+
+/** Opens a panel the way a person does: its tile on the home screen. */
+export async function openPanel(electron: ElectronApp, name: string): Promise<void> {
+    const tile = `[...document.querySelectorAll("button")].find((button) => button.querySelector("[data-paper-layered-icon]") && button.innerText.trim().endsWith(${JSON.stringify(name)}))`;
+    await electron.evalIn(SHELL, domCondition(tile));
+    await electron.evalIn(SHELL, `${tile}.click()`);
 }

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { installDevPanelInto } from "../../scripts/devPanel";
 import { BUILD_TIMEOUT_MS, buildApp, buildCrane, type BuiltApp } from "../platform/app/support/build";
 import { startCrane, WAIT_MS, type RunningCrane } from "../platform/app/support/crane";
-import { domCondition, launchElectron, SHELL, shellReady, type ElectronApp } from "../platform/app/support/electron";
+import { domCondition, launchElectron, SHELL, openPanel, shellReady, type ElectronApp } from "../platform/app/support/electron";
 import { tempDataDir, tempDir } from "../platform/app/support/temp";
 
 // an editor whose note is unsaved until Save, and asks before it goes
@@ -63,10 +63,7 @@ const alive = () => electron.child.exitCode === null && electron.child.signalCod
 
 // Inventory: Data loss — quitting with an unsaved note asks the note first: Stay keeps Paperboard open, Discard quits.
 test("quitting with an unsaved note asks the note: Stay keeps Paperboard running, Discard quits", async () => {
-    await electron.evalIn(SHELL, `document.querySelector('[role=radio][aria-label^="This Computer"]').click()`);
-    const item = `document.querySelector('[class*=panelList] label[data-value="dev.paperboard.testnotes"]')`;
-    await electron.evalIn(SHELL, domCondition(item));
-    await electron.evalIn(SHELL, `${item}.click()`);
+    await openPanel(electron, "Notes");
     await electron.evalInFrame(FRAME, domCondition(`document.getElementById("note")`));
     // the shell shows the page once it answered the shell's challenge. A note
     // typed before that is told to the shell only with that answer, after the
