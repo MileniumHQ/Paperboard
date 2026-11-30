@@ -133,7 +133,8 @@ const WHY_NOT: Record<Exclude<ComputerStatus, "connected">, string> = {
     connecting: "Connecting…",
     off: "Off",
     outdated: "Needs an update",
-    missing: "No Terminal",
+    missing: "No Terminal yet",
+    disabled: "Terminal is disabled there",
 };
 
 /** New Tab's choices: the computers when there are several, then the shells of the one in front. */

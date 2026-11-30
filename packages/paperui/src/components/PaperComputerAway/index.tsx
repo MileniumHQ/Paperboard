@@ -38,7 +38,7 @@ export function computerAway(computer: PaperComputerService | undefined, panel: 
         case "missing":
             return { title: `${name} doesn't have ${panel}`, message: "Paperboard adds it there as soon as it can." };
         case "disabled":
-            return { title: `${panel} is disabled on ${name}`, message: "Enable it there to use it on that computer." };
+            return { title: `${panel} is disabled on ${name}`, message: `Enable it from ${panel}'s menu in Paperboard.` };
         case "connecting":
             return error === undefined ? null : { title: `Couldn't ask ${name}`, message: error };
     }
