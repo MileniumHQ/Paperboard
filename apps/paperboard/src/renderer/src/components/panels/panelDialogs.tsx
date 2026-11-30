@@ -1,10 +1,12 @@
 import { createSignal } from "solid-js";
 import { useContextMenuState } from "@mileniumhq/paperui";
 import type { PanelItem } from "@mileniumhq/paperapi";
+import type { ComputerInfo } from "../../lib/shell";
 import PanelContextMenu from "./PanelContextMenu";
 import UninstallPanelModal, { type UninstallTarget } from "./UninstallPanelModal";
 
 export interface PanelDialogsOptions {
+    computers: () => ComputerInfo[];
     restartPanel: (compId: string, panelId: string, name: string) => Promise<void>;
     /** the panel's page, if it holds unsaved work, has its say; false when it chose to stay */
     mayClosePanel: (key: string) => Promise<boolean>;
@@ -49,7 +51,7 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
                 onRestart={restart}
                 onUninstall={requestUninstall}
             />
-            <UninstallPanelModal target={uninstallTarget()} onClose={() => setUninstallTarget(null)} onUninstalled={options.onUninstalled} />
+            <UninstallPanelModal target={uninstallTarget()} computers={options.computers()} onClose={() => setUninstallTarget(null)} onUninstalled={options.onUninstalled} />
         </>
     );
 

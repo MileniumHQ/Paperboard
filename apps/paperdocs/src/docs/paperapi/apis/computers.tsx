@@ -134,9 +134,9 @@ interface SharedField {
                 <li>Every computer reads what is shared, and so does anyone who can use one. Keep secrets in <PaperLink href="/docs/paperapi/secrets/">Secrets</PaperLink>.</li>
                 <li>Each panel has a file of its own, <PaperCode>sync/&lt;panel id&gt;.json</PaperCode>, and only panels that differ are sent between computers.</li>
                 <li>A panel shares at most 200 values, 16 KB each and 256 KB in all, whatever the others share. A name is at most 128 characters, without a slash.</li>
-                <li>The last 500 deletions are remembered, so a computer that was off doesn't bring them back.</li>
+                <li>What was deleted stays deleted, however long a computer was off. A value changed on one computer while another deletes it stays.</li>
                 <li>A value this version of the panel can't read is left out, and stays for the version that can.</li>
-                <li>What is shared stays when the panel is uninstalled. Deleting its data deletes this computer's copy, and paired computers still have theirs. Each computer keeps its copy when it leaves the others.</li>
+                <li>What is shared stays when the panel is uninstalled. Deleting the panel's data takes it out on every computer. Each computer keeps its copy when it leaves the others.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="status">Status</PaperText>

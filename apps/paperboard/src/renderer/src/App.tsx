@@ -163,6 +163,7 @@ const App: Component<AppProps> = (props) => {
     });
 
     const panelDialogs = createPanelDialogs({
+        computers: computerState.computers,
         restartPanel: restarts.restartPanel,
         mayClosePanel: (key) => nav.mayClosePanels([key]),
         // the panel is gone: its frame closes, and its tab with it
