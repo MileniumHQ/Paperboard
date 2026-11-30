@@ -7,7 +7,7 @@ import { LocationLogo } from "./providers";
 import AddLocationModal from "./AddLocationModal";
 import styles from "./BackupLocations.module.css";
 
-// The Backups section of a computer's Computer Info: the locations its
+// The Backups section of a computer's page in Settings: the locations its
 // panels can keep backups in, what each holds and has free, adding one, and
 // removing one. Removing a location keeps the backups already there.
 const BackupLocations: Component<{ computerId: string; computerName: string; shown: boolean }> = (props) => {

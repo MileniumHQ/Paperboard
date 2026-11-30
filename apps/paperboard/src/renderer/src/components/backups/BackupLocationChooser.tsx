@@ -104,7 +104,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                         </PaperSelector>
                     )}
                 </Show>
-                <PaperText preset="hint">Add Google Drive or an S3 bucket in {props.computerName}'s Computer Info.</PaperText>
+                <PaperText preset="hint">Add Google Drive or an S3 bucket on {props.computerName}'s page in Settings.</PaperText>
             </PaperFlex>
         </PaperModal>
     );
