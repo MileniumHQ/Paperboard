@@ -44,8 +44,8 @@ function runOutput(run: CommandRun | undefined): string[] {
 }
 
 interface SavedCommandsProps {
-    /** the computer the page is connected to, which keeps the list for all of them */
-    own: string;
+    /** the computer asked for the list, which is the same on all of them */
+    lister: string;
     /** the computer that runs them */
     computer: string;
     /** its name, said when there are several */
@@ -99,7 +99,7 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
             <SavedCommandsModal
                 open={isOpen()}
                 onClose={() => setOpen(false)}
-                own={props.own}
+                lister={props.lister}
                 computer={props.computer}
                 on={props.on}
                 connected={props.connected}
@@ -120,7 +120,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
     const { run } = createAction();
     // the refusal of the read again is said by the list's own error, in place of the list
     const reading = createAction({ toast: false });
-    const readAgain = () => void reading.run("Couldn't read the saved commands", () => terminalOn(props.own).calls.reloadSavedCommands());
+    const readAgain = () => void reading.run("Couldn't read the saved commands", () => terminalOn(props.lister).calls.reloadSavedCommands());
 
     const full = () => props.commands.length >= MAX_SAVED_COMMANDS;
     // never held back by a save still on its way: the form is empty until the next one is typed, and the service saves in order
@@ -134,7 +134,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
             setLabel("");
             setCommand("");
         });
-        if (await run("Couldn't save the command", () => terminalOn(props.own).calls.saveCommand(sent))) return;
+        if (await run("Couldn't save the command", () => terminalOn(props.lister).calls.saveCommand(sent))) return;
         // refused: what was sent comes back, unless the next one is already being typed
         if (label() === "" && command() === "") {
             batch(() => {
@@ -251,7 +251,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
                                                     icon
                                                     title={`Remove ${saved.label}`}
                                                     aria-label={`Remove ${saved.label}`}
-                                                    onClick={() => void run("Couldn't remove the command", () => terminalOn(props.own).calls.removeSavedCommand({ id: saved.id }))}
+                                                    onClick={() => void run("Couldn't remove the command", () => terminalOn(props.lister).calls.removeSavedCommand({ id: saved.id }))}
                                                 >
                                                     <PaperIcon>delete</PaperIcon>
                                                 </PaperButton>

@@ -55,8 +55,10 @@ export function createAttention(tabs: () => TerminalTab[], activeTab: () => stri
             for (const [id, state] of Object.entries(next)) {
                 const session = sessionKey(computer, id);
                 const seq = state.command?.seq ?? 0;
-                if (seq <= (seenCommand[session] ?? 0)) continue;
+                const before = seenCommand[session] ?? 0;
                 seenCommand[session] = seq;
+                // a service that restarted counts from the start again
+                if (seq === 0 || seq === before) continue;
                 // what had ended before this window first heard the computer is not news
                 if (heard.has(computer)) notice(session, { finished: state.command!.exitCode === 0 ? "success" : "error" });
             }

@@ -23,7 +23,7 @@ import "./style.css";
 import TerminalComponent, { activeTerminals, copySelection, pasteClipboard } from "./Terminal";
 import styles from "./Terminal.module.css";
 import { type TerminalShell, errorMessage } from "@mileniumhq/paperapi";
-import { shellsOn, terminalOn } from "./client";
+import { refreshTabs, shellsOn, terminalOn } from "./client";
 import SavedCommands from "./SavedCommands";
 import SoftKeys from "./SoftKeys";
 import { createKeyRow } from "./lib/keyRow";
@@ -62,13 +62,18 @@ export default function App() {
     // unavailable is not empty, and unreadable tabs are not empty either:
     // no fresh tab opens over a service that did not answer, or over saved ones
     const ownTabsError = () => own().state?.tabsError || null;
-    const failed = () => (tabs().length > 0 ? null : own().state ? ownTabsError() : own().error ?? null);
+    // where a tab can be opened: this computer, or else the first that answers
+    const able = createMemo(() => places.computers().find((computer) => computer.status === "connected" && !computer.state?.tabsError)?.id);
+    const failed = () => {
+        if (tabs().length > 0 || able() !== undefined) return null;
+        return ownTabsError() ?? computerAway(own(), "Terminal")?.message ?? null;
+    };
     const tryAgain = () => {
         places.ready().catch(() => undefined); // quiet: the page says why, until it works
     };
     const opened = createMemo(() => own().status === "connected" && !ownTabsError());
     // this computer said what it has, or why it can't: a window opens on a tab
-    const settled = createMemo(() => places.last() !== undefined && (opened() || ownTabsError() !== null || own().error !== undefined));
+    const settled = createMemo(() => places.last() !== undefined && (opened() || ownTabsError() !== null || computerAway(own(), "Terminal") !== null));
     // on a phone the tabs are always along the top: a side list would take
     // most of the width, and split shells share the one screen
     const compact = createPaperCompact();
@@ -117,13 +122,15 @@ export default function App() {
         return shownTab() ? computerAway(places.computer(currentComputer()), "Terminal") : null;
     });
     // computers whose tabs couldn't be read, while another's are listed
-    const unreadable = createMemo(() => (tabs().length === 0 ? [] : places.computers().filter((computer) => computer.state?.tabsError).map((computer) => computer.id)), undefined, {
+    const unreadable = createMemo(() => (failed() !== null ? [] : places.computers().filter((computer) => computer.state?.tabsError).map((computer) => computer.id)), undefined, {
         equals: (a, b) => a.join("\n") === b.join("\n"),
     });
-    // the saved commands, the same on every computer; they run on the one in front
+    // the saved commands, the same on every computer; they run on the one in front,
+    // and this one's service lists them, or the front one's while it is away
+    const lister = () => (connected(own().id) ? own() : places.computer(currentComputer()) ?? own());
     const [saved, setSaved] = createStore<Pick<TerminalState, "savedCommands" | "commandRuns" | "savedCommandsError">>({ savedCommands: [], commandRuns: {}, savedCommandsError: "" });
     createComputed(
-        on([() => own().state, () => places.computer(currentComputer())?.state], ([list, front]) => {
+        on([() => lister().state, () => places.computer(currentComputer())?.state], ([list, front]) => {
             const { savedCommands = [], savedCommandsError = "" } = list ?? {};
             // copied: the store changes its rows in place, and the mirrored state is everyone's
             setSaved(reconcile(structuredClone({ savedCommands, commandRuns: front?.commandRuns ?? {}, savedCommandsError }), { key: "id" }));
@@ -155,6 +162,9 @@ export default function App() {
     // Show Tab (a block) switches every open window; a window follows each
     // request once, and one made before it heard the computer is past
     const followed = new Map<string, string>();
+    // a computer may say the last used tab is there only now: until something
+    // is done in this window, that tab is still the one to open on
+    let opening = true;
     // what each computer's shells said, and what its blocks asked for
     const heard = createMemo(() => places.computers().filter((computer) => computer.status === "connected").map(({ id, state }) => ({ id, live: state!.live, show: state!.showTab })));
     createEffect(
@@ -167,7 +177,9 @@ export default function App() {
                 followed.set(id, show.request);
                 if (before === undefined || before === show.request || !show.request) continue;
                 const key = sessionKey(id, show.id);
-                if (tabs().some((t) => t.id === key)) setActiveTab(key);
+                if (!tabs().some((t) => t.id === key)) continue;
+                opening = false;
+                setActiveTab(key);
             }
         }),
     );
@@ -205,9 +217,6 @@ export default function App() {
         const status = tab && places.computer(tab.computer)?.status;
         return status === "connected" || status === "connecting" ? tab!.id : null;
     };
-    // its computer may say it's there only now: until something is done in
-    // this window, it is still the one to open on
-    let opening = true;
     createEffect(
         on(settled, (now) => {
             if (!now) return;
@@ -215,7 +224,16 @@ export default function App() {
                 const own = sessionKey(places.own().id, places.own().state?.activeTabId ?? "");
                 setActiveTab(lastShown() ?? (tabs().some((t) => t.id === own) ? own : tabs()[0]?.id ?? ""));
             }
-            if (opened() && tabs().length === 0) void addTab();
+        }),
+    );
+    // a computer not heard yet may have tabs: none is opened before it is, or is known to be away
+    const asking = createMemo(() => places.computers().some((computer) => computer.status === "connecting" && computer.error === undefined));
+    let started = false;
+    createEffect(
+        on([settled, asking, opened], ([ready, waiting, here]) => {
+            if (!ready || waiting || !here || started) return;
+            started = true;
+            if (tabs().length === 0) void addTab();
         }),
     );
     createEffect(
@@ -270,18 +288,17 @@ export default function App() {
         callsOf(closedId).closeTab({ id: placeOf(closedId).session }).catch(report("Couldn't close the tab"));
     };
     // where a new tab opens when no computer is named: beside the shell in
-    // front, or on this computer while that one is away
-    const nextComputer = () => (connected(currentComputer()) ? currentComputer() : own().id);
+    // front, or where one can be while that one is away
+    const nextComputer = () => (connected(currentComputer()) ? currentComputer() : able() ?? own().id);
     // a new tab opens where you are: in the folder of the shell in front, on its computer
     const addTab = async (computer = nextComputer(), shell?: string) => {
         opening = false;
         try {
             const besides = currentSession();
-            const service = terminalOn(computer);
-            const id = await service.calls.createTab({ besides: besides && currentComputer() === computer ? placeOf(besides).session : undefined, shell });
+            const id = await terminalOn(computer).calls.createTab({ besides: besides && currentComputer() === computer ? placeOf(besides).session : undefined, shell });
             // the state push travels beside this answer; pull it so the new
             // tab is listed before it is shown
-            await service.state.refresh();
+            await refreshTabs(computer);
             const key = sessionKey(computer, id);
             setActiveTab(key);
             focusSession(key);
@@ -290,6 +307,7 @@ export default function App() {
         }
     };
     const handleSwitchTab = (id: string) => {
+        opening = false;
         setActiveTab(id);
         // the last used tab is what the next window opens on
         if (!connected(placeOf(id).computer)) return;
@@ -299,7 +317,7 @@ export default function App() {
     };
     // a shell picked in the tab list: its tab is shown, and it has the keyboard
     const chooseSession = (id: string) => {
-        opening = false;
+        opening = false; // one already in front too
         const owner = attention.ownerOf(id);
         if (!owner) return;
         setFocusedPane(owner.id, id);
@@ -313,13 +331,14 @@ export default function App() {
         places.arrange(order).catch(report("Couldn't save the tab order", ". The tabs are back in their saved order."));
     };
     const split = (tabId: string, direction: SplitDirection) => {
+        const tab = tabs().find((t) => t.id === tabId);
+        if (!tab || !reachable(tab, "Couldn't split the tab")) return;
         const { computer, session } = placeOf(tabId);
-        const service = terminalOn(computer);
-        service.calls
+        terminalOn(computer).calls
             .splitTab({ id: session, direction })
             .then(async (pane) => {
                 // the new shell is listed before it is shown
-                await service.state.refresh();
+                await refreshTabs(computer);
                 const key = sessionKey(computer, pane);
                 setFocusedPane(tabId, key);
                 focusSession(key);
@@ -337,10 +356,10 @@ export default function App() {
     const toggleLayout = () => {
         const next: TabLayout = vertical() ? "horizontal" : "vertical";
         setWantedLayout(next);
-        const service = terminalOn(own().id);
-        service.calls
+        const computer = own().id;
+        terminalOn(computer).calls
             .setTabLayout({ layout: next })
-            .then(() => service.state.refresh())
+            .then(() => refreshTabs(computer))
             .catch(report("Couldn't save the layout"))
             .finally(() => setWantedLayout((wanted) => (wanted === next ? null : wanted)));
     };
@@ -521,7 +540,7 @@ export default function App() {
                                 </PaperEmptyState>
                             </PaperFlex>
                         </Show>
-                        <Show when={opened() && tabs().length === 0}>
+                        <Show when={able() !== undefined && tabs().length === 0}>
                             <PaperFlex fullWidth fullHeight align="center" justify="center">
                                 <PaperEmptyState
                                     icon="terminal"
@@ -596,9 +615,9 @@ export default function App() {
                     setContextTabId(null);
                 }}
                 onRename={renameContextTab}
-                onSplit={(direction) => split(contextTabId()!, direction)}
-                onUnsplit={() => unsplit(contextTabId()!)}
-                onCloseTab={() => handleCloseTab(contextTabId()!)}
+                onSplit={(direction) => split(contextTabId() ?? "", direction)}
+                onUnsplit={() => unsplit(contextTabId() ?? "")}
+                onCloseTab={() => handleCloseTab(contextTabId() ?? "")}
             />
             <ScreenMenu
                 state={terminalMenu}
@@ -617,7 +636,7 @@ export default function App() {
             <ShellMenu state={shellMenu} places={shellPlaces()} current={currentComputer()} onPick={(computer, shell) => void addTab(computer, shell)} />
             <SavedCommands
                 menu={savedMenu}
-                own={own().id}
+                lister={lister().id}
                 computer={currentComputer()}
                 on={several() ? nameOf(currentComputer()) : undefined}
                 connected={connected(currentComputer())}

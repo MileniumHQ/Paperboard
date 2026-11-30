@@ -84,8 +84,8 @@ export function createPlaces(): Places {
         live: () => state.live,
         sessionErrors: () => state.errors,
         arrange: (keys) => {
-            // a computer that hasn't been heard keeps its tabs' places, after these
-            const unheard = new Set(computers().filter((one) => one.state === undefined).map((one) => one.id));
+            // a computer whose tabs aren't known keeps their places, after these
+            const unheard = new Set(computers().filter((one) => !one.state || one.state.tabsError).map((one) => one.id));
             return shared.fields.tabOrder.set(ORDER, [...keys, ...orderNow().filter((key) => unheard.has(placeOf(key).computer))]);
         },
         last,

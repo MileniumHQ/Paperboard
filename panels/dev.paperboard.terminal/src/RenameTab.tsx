@@ -25,7 +25,8 @@ export function createRenameTab() {
             // the new label arrives through the service's state
             const { computer, session } = placeOf(id);
             await terminalOn(computer).calls.renameTab({ id: session, label: value().trim() });
-            close();
+            // another tab's may be open by now
+            if (tabId() === id) close();
         } catch (err) {
             showError("Couldn't rename the tab", err);
         } finally {

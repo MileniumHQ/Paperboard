@@ -444,7 +444,13 @@ export function TerminalComponent(props: TerminalComponentProps) {
 
         // opened once its computer answers, and again each time it is back
         const connected = createMemo(() => props.connected);
-        createEffect(on([() => props.id, connected], ([, now]) => now && connect()));
+        createEffect(
+            on([() => props.id, connected], ([, now]) => {
+                if (now) connect();
+                // what an open still out answers now says nothing: the panel says the computer is away
+                else if (!opened) attempt();
+            }),
+        );
 
         onCleanup(() => {
             document.removeEventListener("paste", onPaste);
