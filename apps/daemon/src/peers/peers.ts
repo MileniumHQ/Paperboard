@@ -12,7 +12,7 @@ import type { ComputerIcon } from "@mileniumhq/paperapi";
 import { panelList, readValue, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
-import { readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
+import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ErrorCode } from "../core/protocol";
 import { getNetworkIp } from "../core/util";
 import { logger } from "../core/logger";
@@ -49,6 +49,11 @@ interface Kept {
 
 /** whether a computer knows this one, as its last answer had it; absent until it was asked */
 type Standing = { state: "paired" } | { state: "waiting"; error: string };
+
+const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
+const isKept = (read: unknown) =>
+    isRecord(read) && isPrints(read.over) && isPrints(read.untold)
+    && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)));
 
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
@@ -93,7 +98,7 @@ export class Peers extends EventEmitter {
         super();
         this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
-        const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers");
+        const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
         this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
@@ -103,7 +108,9 @@ export class Peers extends EventEmitter {
     /** the daemon runs: the network port it had opens again, and the others are asked what's new */
     async start(): Promise<void> {
         this.running = true;
-        this.letInListed();
+        // the removal of this computer was saved, and it ended before it left
+        if (this.isRemoved() && this.others().length > 0) this.leave();
+        else this.letInListed();
         try {
             if (this.options.network.isKept()) {
                 if (this.inUse()) await this.options.network.open();
@@ -524,8 +531,12 @@ export class Peers extends EventEmitter {
         const was = this.others();
         if (!this.list.take(lines)) return;
         // this computer was removed: the others are over for it
-        if (this.list.get(computerKey(this.ownPrint()))?.gone && was.length > 0) this.leave();
+        if (this.isRemoved() && was.length > 0) this.leave();
         else this.settle();
+    }
+
+    private isRemoved(): boolean {
+        return this.list.get(computerKey(this.ownPrint()))?.gone === true;
     }
 
     // Only this computer's own line stays, so that it comes back as more than

@@ -1,6 +1,7 @@
 // The list every paired computer holds: which line stands, and how two lists
 // become one when their computers pair.
 import { afterEach, describe, expect, jest, test } from "bun:test";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
@@ -51,6 +52,20 @@ describe("the shared list", () => {
 		expect(new SharedList(file, () => true).all()).toEqual(mine.all());
 	});
 
+	// Inventory: Data loss — a list that isn't one is set aside whole, and the daemon starts.
+	test("a file that isn't a list is kept aside, and the list starts anew", () => {
+		for (const text of ["null", "[]", '{"lines":{}}']) {
+			const dir = tempDir();
+			const file = path.join(dir, "shared.json");
+			fs.writeFileSync(file, text);
+			const mine = new SharedList(file, () => true);
+			expect(mine.all()).toEqual([]);
+			mine.take([line({})]);
+			const [aside] = fs.readdirSync(dir).filter((name) => name.startsWith("shared.json.corrupt-"));
+			expect(fs.readFileSync(path.join(dir, aside!), "utf8")).toBe(text);
+		}
+	});
+
 	test("nonsense, and counts past counting, are left out", () => {
 		const mine = list();
 		expect(mine.take([line({ count: Number.MAX_SAFE_INTEGER }), line({ life: 0 }), line({ value: "x".repeat(20_000) }), null as unknown as SharedLine])).toBe(false);
@@ -65,8 +80,7 @@ describe("pairing two lists", () => {
 	});
 
 	/** a computer whose network is open, and which asks nobody on its own */
-	function computer(port: number) {
-		const dir = tempDir();
+	function computer(port: number, dir = tempDir()) {
 		const { cert } = loadOrCreateTlsIdentity(dir);
 		const auth = new PaperCraneAuth(false, dir);
 		const network = { current: () => ({ port, cert }), open: async () => ({ port, cert }), close: async () => undefined, isKept: () => true, stop: () => undefined };
@@ -74,7 +88,7 @@ describe("pairing two lists", () => {
 		all.push(peers);
 		const others = () => peers.peers().peers.map((p) => p.cert).sort();
 		const letsIn = () => auth.getAuthorizedClients().length;
-		return { cert, auth, peers, others, letsIn, key: computerKey(printOf(cert)) };
+		return { dir, cert, auth, peers, others, letsIn, key: computerKey(printOf(cert)) };
 	}
 	type Computer = ReturnType<typeof computer>;
 
@@ -217,6 +231,34 @@ describe("pairing two lists", () => {
 		}
 	});
 
+	// Inventory: Security — a removal that was saved is finished, however the computer ended.
+	test("a computer that ended before it left leaves when it starts", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		b.peers.stop();
+		const file = path.join(b.dir, "shared.json");
+		const { lines } = JSON.parse(fs.readFileSync(file, "utf8")) as { lines: SharedLine[] };
+		fs.writeFileSync(file, JSON.stringify({ lines: lines.map((l) => (l.key === b.key ? { ...l, gone: true, count: l.count + 100 } : l)) }));
+		const again = computer(2, b.dir);
+		expect(again.others()).toEqual(certs(a));
+		await again.peers.start();
+		expect(again.others()).toEqual([]);
+		expect(again.letsIn()).toBe(0);
+		expect(again.peers.peers().over).toHaveLength(1);
+	});
+
+	test("what each computer answered from is kept aside when it isn't that, and the pairings stay", async () => {
+		for (const text of ["null", '{"reach":{"x":null}}', '{"over":{}}']) {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.stop();
+			fs.writeFileSync(path.join(a.dir, "peers.json"), text);
+			const again = computer(1, a.dir);
+			expect(again.others()).toEqual(certs(b));
+			expect(fs.readdirSync(a.dir).some((name) => name.startsWith("peers.json.corrupt-") && fs.readFileSync(path.join(a.dir, name), "utf8") === text)).toBe(true);
+		}
+	});
+
 	test("a line naming another computer's certificate as its own is left out", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);
@@ -240,5 +282,16 @@ test("a close asked for while the port opens doesn't close it under what uses it
 	await port.close(() => used);
 	expect(port.current()).toBeNull();
 	expect(port.isKept()).toBe(false);
+	port.stop();
+});
+
+test("a kept port that isn't one is set aside, and the network port opens", async () => {
+	const dir = tempDir();
+	fs.writeFileSync(path.join(dir, "network.json"), "null");
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	await port.open();
+	expect(port.current()).not.toBeNull();
+	expect(port.isKept()).toBe(true);
+	expect(fs.readdirSync(dir).some((name) => name.startsWith("network.json.corrupt-"))).toBe(true);
 	port.stop();
 });
