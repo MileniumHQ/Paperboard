@@ -195,8 +195,8 @@ export default function GameOptions(props: {
     fields: readonly GameOption[];
     whileRunning: GameFeatures["optionsWhileRunning"];
 }) {
-    const { calls, serverStatus } = useServer();
-    const options = createRead(() => calls.readGameOptions(), { message: errorMessage });
+    const { calls, serverStatus, onChanged } = useServer();
+    const options = createRead(() => calls.readGameOptions(), { changed: onChanged, message: errorMessage });
     const values = options.value;
     const [search, setSearch] = createSignal("");
     const listed = createMemo(() => props.fields.filter((field) => !field.scope && (field.tab ?? "options") === props.tab.id));

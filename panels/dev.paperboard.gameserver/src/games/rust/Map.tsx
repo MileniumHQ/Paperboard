@@ -12,7 +12,7 @@ import styles from "./Map.module.css";
  * folder; nothing is deleted.
  */
 export default function RustMap(props: { active: boolean }) {
-    const { calls, serverStatus } = useServer();
+    const { calls, serverStatus, onChanged } = useServer();
     const [open, setOpen] = createSignal(false);
     const [blueprints, setBlueprints] = createSignal(false);
     const wiping = createAction({ message: errorMessage });
@@ -22,7 +22,7 @@ export default function RustMap(props: { active: boolean }) {
     // the map, and the map from above: undefined until read, null until the server draws it
     const map = createRead(
         async (): Promise<{ view: RustMapView; picture: string | null }> => ({ view: await calls.rustMap(), picture: await calls.rustMapPicture() }),
-        { source: () => props.active && serverStatus(), message: errorMessage },
+        { source: () => props.active && serverStatus(), changed: onChanged, message: errorMessage },
     );
     const view = () => map.value()?.view;
     const picture = () => map.value()?.picture;

@@ -25,13 +25,14 @@ type Choice = { mode: string | null; map: string };
  * maps, once the download has said which maps there are.
  */
 export default function SourceSetup(props: { spec: SourceGameSpec; onComplete(): void }) {
-    const { calls } = useServer();
+    const { calls, onChanged } = useServer();
     const pictures = createMapPictures(props.spec);
     // the maps are only there once the download is, so they are read when its step is left
     const [downloaded, setDownloaded] = createSignal(false);
     // a failure stands where the modes would be
     const listed = createRead((): Promise<string[]> => calls.sourceMaps(), {
         source: downloaded,
+        changed: onChanged,
         message: errorMessage,
     });
     const installed = listed.value;

@@ -103,11 +103,12 @@ const emptyCard = (text: string) => (
  * worlds, and would let a new world take a name that is in use.
  */
 export default function WorldsPage<W extends WorldEntry>(props: { list: () => Promise<W[]>; game: WorldsGame<W> }) {
-    const { serverStatus } = useServer();
+    const { serverStatus, onChanged } = useServer();
     // starting and stopping change the active world's files: each is read again.
     // A failed listing keeps the last-known worlds, each world the row it is
     const listing = createRead(() => props.list(), {
         source: serverStatus,
+        changed: onChanged,
         key: "name",
         message: errorMessage,
     });

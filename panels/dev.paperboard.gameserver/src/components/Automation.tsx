@@ -22,8 +22,8 @@ const hourLabel = (hour: string) => new Date(2000, 0, 1, Number(hour.slice(0, 2)
 
 /** What the server does on its own, for every game: restart after a crash and once a day. */
 export default function Automation() {
-    const { calls } = useServer();
-    const read = createRead(() => calls.readAutomation(), { message: errorMessage });
+    const { calls, onChanged } = useServer();
+    const read = createRead(() => calls.readAutomation(), { changed: onChanged, message: errorMessage });
     const view = read.value;
 
     const saves = createSaves({ failed: (err) => showError("Couldn't save the automation settings", errorMessage(err)) });

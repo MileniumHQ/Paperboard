@@ -31,10 +31,11 @@ import { canonicalMap, workshopId, workshopName, type SourceWorkshopHit, type So
 // rotation Paperboard's, written to a file of its own that the server is
 // pointed at (games/source/mapcycle.ts).
 export default function SourceMaps(props: { spec: SourceGameSpec; active: boolean }) {
-    const { calls, serverLevel, serverStatus } = useServer();
+    const { calls, serverLevel, serverStatus, onChanged } = useServer();
     // read while the tab is open, and again as the server starts or stops
     const cycle = createRead((): Promise<SourceMapCycle> => calls.sourceMapCycle(), {
         source: () => props.active && serverStatus(),
+        changed: onChanged,
         message: errorMessage,
     });
     const view = cycle.value;

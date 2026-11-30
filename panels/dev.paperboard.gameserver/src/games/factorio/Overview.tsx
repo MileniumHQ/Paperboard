@@ -7,9 +7,9 @@ import { factorio } from "./index";
 import { createUptime, METRICS_MS, overviewStats } from "../../components/overviewStats";
 
 export default function FactorioOverview() {
-    const { calls, gameSettings, serverStatus } = useServer();
+    const { calls, gameSettings, serverStatus, onChanged } = useServer();
     // one reader: the world and its mods change as the server starts and stops, and evolution is asked again while it runs
-    const status = createRead(() => calls.factorioStatus(), { source: serverStatus, message: errorMessage });
+    const status = createRead(() => calls.factorioStatus(), { source: serverStatus, changed: onChanged, message: errorMessage });
     createPolling(() => (serverStatus() === "online" ? status.reload() : undefined), METRICS_MS);
     const uptime = createUptime();
     const name = () => String(gameSettings().name ?? "");

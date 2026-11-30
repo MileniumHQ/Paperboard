@@ -1,6 +1,7 @@
 import { minecraftSoftware } from "../games/minecraft/index";
 import semver from "semver";
-import { errorMessage, type ServerCalls } from "./api";
+import { errorMessage } from "@mileniumhq/paperapi";
+import type { ServerCalls } from "./api";
 import { PANEL_ID } from "../service/types";
 import type { ServerPage } from "./server";
 import { behaviorVersionOf } from "./versionProfile";

@@ -8,8 +8,8 @@ import { createFactorioInstall } from "./installRows";
 
 /** The release installed, and the newest one Paperboard installs, to update to or install again. */
 export default function FactorioVersions() {
-    const { calls, serverStatus } = useServer();
-    const release = createRead(() => calls.factorioRelease(), { source: serverStatus, message: errorMessage });
+    const { calls, serverStatus, onChanged } = useServer();
+    const release = createRead(() => calls.factorioRelease(), { source: serverStatus, changed: onChanged, message: errorMessage });
     const loadFailure = () => {
         const error = release.error();
         return error === null ? undefined : { title: "Couldn't read Factorio's release", error, retry: () => void release.reload(), retrying: release.loading() };

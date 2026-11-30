@@ -1,5 +1,5 @@
 import { PANEL_ID } from "../service/types";
-import type { fileApi } from "./api";
+import type { FileApi } from "./api";
 import { parseProperties, stringifyServerProperties } from "../core/properties";
 import { versionSupports, type CapabilityName } from "./versionProfile";
 
@@ -31,13 +31,13 @@ export function whitelistDefault(version: string): string {
 
 // a missing file is empty; a failed read throws, so nothing treats an
 // unreadable file as empty and writes over it
-export async function readServerPropertiesStrict(files: typeof fileApi): Promise<Record<string, string>> {
+export async function readServerPropertiesStrict(files: FileApi): Promise<Record<string, string>> {
     const content = await files.read("server.properties", PANEL_ID);
     return content ? parseProperties(content) : {};
 }
 
 /** rejects with why the file was not written; the control that saved shows it */
-export async function writeServerProperties(files: typeof fileApi, values: Record<string, string>) {
+export async function writeServerProperties(files: FileApi, values: Record<string, string>) {
     const current = await readServerPropertiesStrict(files);
     await files.write("server.properties", stringifyServerProperties({ ...current, ...values }), PANEL_ID);
 }

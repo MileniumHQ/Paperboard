@@ -173,10 +173,12 @@ describe("software installs", () => {
         installFakeJava("java-21");
         const { ServerContext } = await import("../src/lib/server");
         const { createInstallRun } = await import("../src/lib/installRun");
+        const { onComputer } = await import("@mileniumhq/paperapi");
         const { gameServerContract } = await import("../src/service/contract");
         const asked: unknown[] = [];
         // the server's page, with its one way to the install recorded
         const server = {
+            computer: onComputer("local"),
             calls: {
                 installServerVersion: async (input: unknown) => {
                     asked.push(input);

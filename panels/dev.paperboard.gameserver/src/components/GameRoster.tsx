@@ -38,10 +38,11 @@ export interface RosterPlayer {
  * that fails is a toast that names the player it failed for.
  */
 export function createRosterState<R>(read: () => Promise<R>) {
-    const { onlinePlayerNames, serverStatus } = useServer();
+    const { onlinePlayerNames, serverStatus, onChanged } = useServer();
     // joins, leaves and kicks change who is online, and a stopped server changes who can be moderated
     const roster = createRead(read, {
         source: () => [onlinePlayerNames(), serverStatus()],
+        changed: onChanged,
         key: "name",
         message: errorMessage,
     });

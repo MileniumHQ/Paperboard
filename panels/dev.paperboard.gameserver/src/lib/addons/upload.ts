@@ -1,4 +1,4 @@
-import type { fileApi, ServerCalls } from "../api";
+import type { FileApi, ServerCalls } from "../api";
 import { addonStageDir } from "../../core/addonUpload";
 import { PANEL_ID } from "../../service/types";
 import type { UploadOutcome } from "../../service/addonUploads";
@@ -19,20 +19,20 @@ export const discardUpload = (calls: ServerCalls) => async (stage: string) => {
     await calls.discardAddonUpload({ stage });
 };
 
-export const pickFiles = (files: typeof fileApi, label: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
+export const pickFiles = (files: FileApi, label: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
     label,
     icon,
     pick: (dir) => files.importFiles(dir, PANEL_ID, { filters: [{ name: label.replace(/^Upload /, ""), extensions }] }),
 });
 
-export const pickFolder = (files: typeof fileApi, label: string): AddonUploadSource => ({
+export const pickFolder = (files: FileApi, label: string): AddonUploadSource => ({
     label,
     icon: "drive_folder_upload",
     pick: (dir) => files.importFolder(dir, PANEL_ID),
 });
 
 /** the one .mrpack a modpack upload takes, staged under a name the service expects */
-export const pickModpackFile = (files: typeof fileApi, label: string): AddonUploadSource => ({
+export const pickModpackFile = (files: FileApi, label: string): AddonUploadSource => ({
     label,
     icon: "upload_file",
     pick: (dir) => files.importFile(`${dir}/pack.mrpack`, PANEL_ID, { filters: [{ name: "Modpacks", extensions: ["mrpack"] }] }),

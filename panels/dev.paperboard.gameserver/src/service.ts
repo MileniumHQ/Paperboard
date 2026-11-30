@@ -175,6 +175,8 @@ function createServer(stored: StoredServer): Server {
     const server: Server = new Server(stored, {
         history,
         changed(server, before) {
+            // a start or a stop changes files of the server's own
+            if (before.serverStatus !== server.state.serverStatus) rootContext.changed({ server: server.id });
             announceChanges(server.blocks, before, server.state, server.name);
             publish(server);
             history.changed(server.state);
@@ -221,7 +223,7 @@ async function initialize(server: Server): Promise<Server> {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
         const blocks = server.blocks;
-        await blocks.register(bindBlocks(server, mergeBlocks(sharedBlocks(server), settingsBlocks(server), await game.blocks?.())));
+        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), settingsBlocks(server), await game.blocks?.())));
         let wasRunning = false;
         let onlineSince: number | null = null;
         let portMoves: GameServerState["portMoves"] = [];
@@ -428,6 +430,8 @@ const backupsHost: BackupsHost = {
         // the server is stopped for a restore: what its last run left is settled again
         await loadSettings(server, false);
         publish();
+        // its files are others now, whoever asked for the restore
+        rootContext.changed({ server: server.id });
     },
 };
 const backups = backupHooks(backupsHost);

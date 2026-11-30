@@ -517,9 +517,9 @@ export async function serverOperation<T>(server: Server, work: () => T | Promise
 
 /**
  * The set as it runs for one server: a command is one of its operations,
- * and a value is refused once it is being removed too.
+ * after which `ran` is told (its pages read again), and a value is refused once it is being removed too.
  */
-export function bindBlocks(server: Server, set: BlockSet): BlockSet {
+export function bindBlocks(server: Server, ran: () => void, set: BlockSet): BlockSet {
     // choices worked out on demand are refused once the server is being removed too
     const inputs = <T extends { inputs?: BlockCommandDefinition["inputs"] }>(def: T): T => {
         if (!def.inputs) return def;
@@ -537,7 +537,13 @@ export function bindBlocks(server: Server, set: BlockSet): BlockSet {
         events: set.events?.map(inputs),
         commands: set.commands?.map(inputs).map((command) => ({
             ...command,
-            run: (inputs, ctx) => serverOperation(server, () => command.run(inputs, ctx)),
+            run: async (inputs, ctx) => {
+                try {
+                    return await serverOperation(server, () => command.run(inputs, ctx));
+                } finally {
+                    ran();
+                }
+            },
         })),
         values: set.values?.map(inputs).map((value) => ({
             ...value,

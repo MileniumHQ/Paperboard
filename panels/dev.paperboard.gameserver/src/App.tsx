@@ -1,5 +1,5 @@
 import GameOptions from "./components/GameOptions";
-import { createEffect, createMemo, createSignal, on, onMount, onCleanup, untrack, ErrorBoundary, For, Index, Show, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack, ErrorBoundary, For, Index, Show, type Accessor } from "solid-js";
 import { tabIds } from "./lib/tabIds";
 import {
     PaperPanel, PaperPresence, PaperButton, PaperIcon, PaperLoader, PaperFlex, PaperText, PaperError,
@@ -9,12 +9,12 @@ import {
     PaperMenuLabel,
     PaperInterfaceGroup,
     PaperInterfaceItem,
-    keepUnchanged,
+    sameData,
     createPaperCompact,
 } from "@mileniumhq/paperui";
-import { serversState } from "./lib/api";
 import { createServerPage, ServerContext } from "./lib/server";
-import type { ServersState, ServerSummary } from "./service";
+import { awayReason, createServers, refOf, sameRef, type PlacedServer, type ServerRef } from "./lib/servers";
+import { AwayNotice, AwayPage } from "./components/Away";
 import ServersHome from "./components/ServersHome";
 import RecoveryNotice from "./components/RecoveryNotice";
 import { gameFor } from "./games";
@@ -40,21 +40,27 @@ function slideMs(): number {
 }
 
 /** the server the address names: a page opened, or reloaded, on a server shows it */
-const serverInAddress = () => new URL(window.location.href).searchParams.get("server");
+const serverInAddress = (): ServerRef | null => {
+    const { searchParams } = new URL(window.location.href);
+    const server = searchParams.get("server");
+    return server ? { server, computer: searchParams.get("on") } : null;
+};
 
 export default function App() {
-    const [servers, setServers] = createSignal<ServersState | null>(null);
+    const servers = createServers();
     // the page failed and stands empty: it says why, and Try again goes back to the servers
     const [failed, setFailed] = createSignal<{ title: string; error: unknown } | null>(null);
     // The open server is this page's state, not its address: switching is a
     // change here, and the server's page is made again for the new server
     // (see serverPage). The address follows, so a reload opens the same one.
-    const [selected, setSelected] = createSignal<string | null>(serverInAddress());
+    const [selected, setSelected] = createSignal<ServerRef | null>(serverInAddress(), { equals: sameRef });
     createEffect(
-        on(selected, (id) => {
+        on(selected, (open) => {
             const url = new URL(window.location.href);
-            if (id) url.searchParams.set("server", id);
-            else url.searchParams.delete("server");
+            for (const [name, value] of [["server", open?.server], ["on", open?.computer]] as const) {
+                if (value) url.searchParams.set(name, value);
+                else url.searchParams.delete(name);
+            }
             if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url.href);
         }),
     );
@@ -80,22 +86,12 @@ export default function App() {
     // going back slides it out over the list underneath before its server
     // lets go. A wide layout shows the server in place of the list.
     const compact = createPaperCompact();
-    const [shown, setShown] = createSignal<string | null>(selected());
+    const [shown, setShown] = createSignal<ServerRef | null>(selected(), { equals: sameRef });
     const [pageOpen, setPageOpen] = createSignal(selected() !== null);
-    const shownName = () => servers()?.servers.find((server) => server.id === shown())?.name ?? "";
-    const known = (id: string) => servers()?.servers.some((server) => server.id === id) ?? false;
-    const openServerPage = async (id: string) => {
-        // a server just added is not in the list this page has yet
-        if (!known(id)) {
-            try {
-                apply(await serversState.refresh());
-            } catch (err) {
-                fail("open the server", err);
-            }
-            if (!known(id)) return;
-        }
-        setSelected(id);
-        setShown(id);
+    const shownName = () => servers.find(shown())?.name ?? "";
+    const openServerPage = (ref: ServerRef) => {
+        setSelected(ref);
+        setShown(ref);
         setPageOpen(true);
     };
     const leaveServer = () => leaveTab(() => setSelected(null));
@@ -117,57 +113,65 @@ export default function App() {
             throw err;
         }
     };
-    const apply = (state: ServersState) => {
-        if (state.serversError) throw new Error(state.serversError);
-        const open = selected();
-        if (open && !state.servers.some((server) => server.id === open)) throw new Error("Choose a server that has not been removed");
-        // each push is a fresh copy: a server it did not change keeps its card
-        setServers((prev) => keepUnchanged(prev, state));
-    };
-    // a push before the first load is answered by the load
-    let loaded = false;
-    const load = async () => {
-        try {
-            apply(await serversState.refresh());
-            loaded = true;
-        } catch (err) { fail("load the servers", err); }
-    };
-    onMount(() => {
-        const off = serversState.subscribe((full) => {
-            if (!loaded) return;
-            try { apply(full); } catch (err) { fail("apply the servers' state", err); }
-        });
-        onCleanup(off);
-        void load();
-    });
     const backToServers = () => {
         setFailed(null);
         setSelected(null);
         setShown(null);
         setPageOpen(false);
-        void load();
     };
+    // the open server's computer: the one its address names, or else whichever has it
+    const selectedComputer = () => {
+        const open = selected();
+        if (open === null) return undefined;
+        const id = open.computer ?? servers.find(open)?.computer;
+        return id === undefined ? undefined : servers.computer(id);
+    };
+    // a server that isn't there: it was removed, or its computer was. One
+    // whose computer hasn't answered yet, or can't, isn't said to be gone.
+    createEffect(() => {
+        const open = selected();
+        if (open === null || servers.find(open) || !servers.loaded()) return;
+        const asked = open.computer === null ? servers.computers() : [selectedComputer()].filter((computer) => computer !== undefined);
+        if (asked.some((computer) => computer.status !== "connected")) return;
+        const why = asked[0]?.state?.serversError ?? (asked.length > 0 ? "Choose a server that has not been removed" : "Its computer is no longer paired with this one");
+        untrack(() => fail("open the server", new Error(why)));
+    });
 
     // The open server's page: made for one server, with its own state, tabs
     // and dialogs, and dropped with everything it owns when another opens.
-    const serverPage = (id: string) => {
-        // App leaves a removed server before its summary goes (apply)
-        const summary = createMemo<ServerSummary>((prev) => servers()?.servers.find((server) => server.id === id) ?? prev, servers()!.servers.find((server) => server.id === id)!);
+    const serverPage = (opened: PlacedServer) => {
+        const ref = refOf(opened);
+        // App leaves a removed server before its summary goes
+        const summary = createMemo<PlacedServer>((prev) => servers.find(ref) ?? prev, opened);
         const server = createServerPage(summary);
         // a server left before it loaded says nothing over the next one's page
         let gone = false;
         onCleanup(() => (gone = true));
-        server.refresh().then(() => server.loadServerConfig(), (err) => { if (!gone) fail("load the server", err); });
+        const reachable = createMemo(() => servers.computer(opened.computer)?.status === "connected");
+        createEffect(
+            on(reachable, (now) => {
+                if (!now || server.loaded()) return;
+                server.refresh().then(
+                    () => server.loadServerConfig(),
+                    // its computer going away meanwhile says so itself, and this is tried again once it's back
+                    (err) => { if (!gone && untrack(reachable)) fail("load the server", err); },
+                );
+            }),
+        );
+        const away = createMemo(() => {
+            const computer = servers.computer(opened.computer);
+            return computer ? awayReason(computer) : null;
+        }, null, { equals: sameData });
         return (
             <ServerContext.Provider value={server}>
-                <Show when={server.loaded()} fallback={loading()}>
-                    {untrack(() => serverView(server, summary))}
+                <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={leaveServer} />}</Show>}>
+                    <AwayNotice why={away()} onLeave={compact() ? undefined : leaveServer}>{untrack(() => serverView(server, summary))}</AwayNotice>
                 </Show>
             </ServerContext.Provider>
         );
     };
 
-    const serverView = (server: ReturnType<typeof createServerPage>, summary: Accessor<ServerSummary>) => {
+    const serverView = (server: ReturnType<typeof createServerPage>, summary: Accessor<PlacedServer>) => {
         const [activeTab, setActiveTab] = createSignal("overview");
         // a wizard on screen stays until its Finish Setup, even when an
         // install marks the server set up underneath it
@@ -305,14 +309,21 @@ export default function App() {
     // the server's page is made once per server and moved between the wide
     // layout and the phone's sliding page, so crossing the width keeps its
     // tab, its open player and its dialogs with what was typed in them
-    const pageServer = createMemo(() => {
-        const id = selected();
-        return id !== null && servers() !== null && known(id) ? id : null;
-    });
+    const pageServer = createMemo<ServerRef | null>(() => {
+        const found = servers.find(selected());
+        return found ? refOf(found) : null;
+    }, null, { equals: sameRef });
     const page = createMemo(() => {
-        const id = pageServer();
-        return id === null ? null : untrack(() => serverPage(id));
+        const ref = pageServer();
+        return ref === null ? null : untrack(() => serverPage(servers.find(ref)!));
     });
+    // the open server's computer can't be asked, and nothing was last seen of it
+    const unseen = createMemo(() => {
+        const computer = selectedComputer();
+        return computer ? awayReason(computer) : null;
+    }, null, { equals: sameData });
+    // in place of a server's page that isn't there (yet)
+    const noPage = () => <Show when={unseen()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={compact() ? undefined : leaveServer} />}</Show>;
 
     const loading = () => (
         // centred, and only after a moment: most servers load at once
@@ -333,19 +344,21 @@ export default function App() {
         <Show
             when={compact()}
             fallback={
-                <Show when={servers()} fallback={loading()}>
-                    <Show when={pageServer()} fallback={<ServersHome state={servers()!} onOpen={(id) => void openServerPage(id)} />}>
-                        {/* its own box: the layout that lets go of it removes this, never the page moved out of it */}
-                        <PaperFlex direction="column" fullWidth fullHeight>{page()}</PaperFlex>
+                <Show when={servers.loaded()} fallback={loading()}>
+                    <Show when={selected()} fallback={<ServersHome servers={servers} onOpen={openServerPage} />}>
+                        <Show when={pageServer()} fallback={noPage()}>
+                            {/* its own box: the layout that lets go of it removes this, never the page moved out of it */}
+                            <PaperFlex direction="column" fullWidth fullHeight>{page()}</PaperFlex>
+                        </Show>
                     </Show>
                 </Show>
             }
         >
-            <Show when={servers()}>
-                <ServersHome state={servers()!} onOpen={(id) => void openServerPage(id)} />
+            <Show when={servers.loaded()} fallback={loading()}>
+                <ServersHome servers={servers} onOpen={openServerPage} />
             </Show>
             <PaperSlidePage enabled open={pageOpen()} position="fixed" title={shownName()} onBack={() => leaveTab(closeServerPage)}>
-                <Show when={shown() !== null && shown() === pageServer()} fallback={loading()}>
+                <Show when={shown() !== null && sameRef(shown(), pageServer())} fallback={noPage()}>
                     <PaperFlex direction="column" fullWidth fullHeight>{page()}</PaperFlex>
                 </Show>
             </PaperSlidePage>

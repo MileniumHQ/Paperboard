@@ -2,8 +2,9 @@
 // page must not load, but the picture the service fetched (service/pictures.ts)
 // as a data: address.
 import { createResource } from "solid-js";
-import { panelCalls } from "./api";
+import type { PanelCalls } from "./api";
 import { errorMessage } from "./failure";
+import { useServer } from "./server";
 import type { PictureSource } from "../service/contract";
 
 const MAX_KEPT = 256;
@@ -12,11 +13,11 @@ const MAX_KEPT = 256;
 const kept = new Map<string, string>();
 
 /** The picture at `url` from `from`, fetched by the service. */
-export async function servedPicture(from: PictureSource, url: string): Promise<string> {
+async function servedPicture(calls: PanelCalls, from: PictureSource, url: string): Promise<string> {
     const key = `${from} ${url}`;
     const have = kept.get(key);
     if (have !== undefined) return have;
-    const picture = await panelCalls.servedPicture({ from, url });
+    const picture = await calls.servedPicture({ from, url });
     kept.set(key, picture);
     if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
     return picture;
@@ -32,13 +33,14 @@ export interface ServedPicture {
 
 /** The picture at `url()` from `from()`, asked again whenever either changes; no address is no picture. */
 export function createServedPicture(from: () => PictureSource, url: () => string | null | undefined): ServedPicture {
+    const { panelCalls } = useServer();
     const key = () => (url() ? `${from()} ${url()}` : "");
     const [picture] = createResource(
         () => key() || false,
         async (current) => {
             const address = url()!;
             try {
-                return { key: current, src: await servedPicture(from(), address), error: null };
+                return { key: current, src: await servedPicture(panelCalls, from(), address), error: null };
             } catch (err) {
                 return { key: current, src: undefined, error: errorMessage(err) };
             }

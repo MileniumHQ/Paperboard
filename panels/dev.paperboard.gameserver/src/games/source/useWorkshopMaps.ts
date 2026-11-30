@@ -13,8 +13,8 @@ export const workshopChoice = (map: SourceWorkshopMap, note?: string): MapChoice
 
 /** The Steam Workshop maps added to a server, asked for once; none for a game without them. */
 export function createWorkshopMaps(spec: SourceGameSpec) {
-    const { calls } = useServer();
-    const read = createRead((): Promise<SourceWorkshopMap[]> => calls.sourceWorkshopMaps(), { source: () => spec.workshop, message: errorMessage });
+    const { calls, onChanged } = useServer();
+    const read = createRead((): Promise<SourceWorkshopMap[]> => calls.sourceWorkshopMaps(), { source: () => spec.workshop, changed: onChanged, message: errorMessage });
     const maps = () => read.value() ?? [];
     return {
         maps,

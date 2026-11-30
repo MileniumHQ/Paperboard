@@ -13,13 +13,13 @@ import { createWorkshopMaps } from "./useWorkshopMaps";
 import { canonicalMap } from "./workshop";
 
 export default function SourceOverview(props: { spec: SourceGameSpec; game: GameDefinition }) {
-    const { calls, gameSettings, serverLevel, serverStatus } = useServer();
+    const { calls, gameSettings, serverLevel, serverStatus, onChanged } = useServer();
     const features = props.game.describe({ software: "", version: "" });
     // a running server's own map, which its map cycle changes; the one it starts on otherwise
     const map = () => canonicalMap(serverLevel() ?? String(gameSettings().map ?? ""));
     const [open, setOpen] = createSignal(false);
     // the installed maps, read each time the dialog opens
-    const listed = createRead((): Promise<string[]> => calls.sourceMaps(), { source: open, message: errorMessage });
+    const listed = createRead((): Promise<string[]> => calls.sourceMaps(), { source: open, changed: onChanged, message: errorMessage });
     const maps = () => listed.value() ?? [];
     const [choice, setChoice] = createSignal("");
     const changing = createAction({ message: errorMessage });
