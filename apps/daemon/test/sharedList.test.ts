@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
+import { selectNetworkIp } from "../src/core/util";
 import { NetworkPort } from "../src/peers/networkPort";
 import { Peers } from "../src/peers/peers";
 import { PanelSync } from "../src/peers/panelSync";
@@ -294,4 +295,14 @@ test("a kept port that isn't one is set aside, and the network port opens", asyn
 	expect(port.isKept()).toBe(true);
 	expect(fs.readdirSync(dir).some((name) => name.startsWith("network.json.corrupt-"))).toBe(true);
 	port.stop();
+});
+
+// Inventory: Core contract — the address a person types on the other computer is one it can reach.
+test("the address shown is the network's, not a container's or virtual machine's listed before it", () => {
+	const at = (address: string) => [{ address, family: "IPv4", internal: false }];
+	for (const name of ["docker0", "podman0", "br-5f2a91", "veth12", "virbr0", "vmnet8", "vboxnet0", "vEthernet (WSL)"]) {
+		expect(selectNetworkIp({ [name]: at("172.17.0.1"), wlan0: at("192.168.1.20") })).toBe("192.168.1.20");
+	}
+	// a person's own bridge is a network
+	expect(selectNetworkIp({ br0: at("192.168.1.20"), eth1: at("10.0.0.5") })).toBe("192.168.1.20");
 });
