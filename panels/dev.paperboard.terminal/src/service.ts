@@ -10,6 +10,7 @@ import {
     sharedBy,
     type CallHandlers,
     type ContractContext,
+    errorCode,
     errorMessage,
     problemsApi,
     SerialQueue,
@@ -580,6 +581,13 @@ async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
         if (activeTabId === id) activeTabId = tabs[0]?.id || "";
     });
     for (const session of tabSessions(closing)) await dropSession(session.id);
+    // the other computers can't tell a closed tab in the order from one they haven't heard of
+    const order = shared.fields.tabOrder.get(ORDER) ?? [];
+    if (order.includes(ownKey(id))) {
+        shared.fields.tabOrder
+            .set(ORDER, order.filter((key) => key !== ownKey(id)))
+            .catch((err) => problem("A closed tab is still in the tab order", `Moving a tab to a position with a block may be off by one: ${errorMessage(err)}`));
+    }
     announcer.fire("tab-closed", tabPayload(closing));
 }
 
@@ -696,7 +704,14 @@ export default definePanelService({
     calls,
     async onInit(ctx: Ctx) {
         serviceCtx = ctx;
-        ownComputer = (await computersApi.list()).find((computer) => computer.isThis)!.id;
+        ownComputer = await computersApi.list().then(
+            (list) => list.find((computer) => computer.isThis)!.id,
+            (err) => {
+                // TODO(remove after v0.6): a Paperboard Server from before computers were listed gets this panel first, and it knows no other name
+                if (errorCode(err) === "NOT_FOUND") return "local";
+                throw err;
+            },
+        );
         await savedCommands.init();
         shared.subscribe(() => {
             savedCommands.listChanged();
