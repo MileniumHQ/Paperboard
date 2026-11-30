@@ -432,6 +432,28 @@ export function Keyboard() {
                 A panel needs nothing for this; <PaperCode>bottomEdgeColor()</PaperCode> returns the color it would report.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="places">Places</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard's bar says where the person is in a panel: "Game Server › My Server › Players".
+                Anything open that isn't a dialog is a place. PaperSlidePage, PaperInterfaceGroup, PaperSplit and named PaperWizard steps add their own.
+                Add what your panel opens itself with <PaperCode>createPlace</PaperCode>, in a component outside the places inside it.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { createPlace } from "@mileniumhq/paperui";
+
+createPlace({
+    open: () => project() !== null,
+    title: () => project()?.name ?? "",
+    onBack: () => setProject(null),
+});`}
+            </PaperCode>
+            <PaperTextList>
+                <li>The app's Back, and the system's, call the <PaperCode>onBack</PaperCode> of the innermost place that has one. A place without it, such as a tab, is only named. <PaperCode>canBack</PaperCode> turns it off for now.</li>
+                <li>Pressing a crumb leaves the first place after it that can be left. A dialog over the page closes first.</li>
+                <li>A place with an empty title isn't named. In a dialog, a place is only for Back.</li>
+                <li>A page of your own that stays mounted while it slides away goes in <PaperCode>{"<PaperPlaceScope open={open()}>"}</PaperCode>, so the places inside are gone as it starts.</li>
+            </PaperTextList>
+
             <PaperText preset="subheader" as="h2" id="swipe-back">Swipe back</PaperText>
             <PaperText preset="body" as="p">
                 On a phone layout an open page goes back when it is dragged to the right, like the iOS back swipe.{" "}

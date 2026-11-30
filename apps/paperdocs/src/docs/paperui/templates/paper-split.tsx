@@ -140,7 +140,7 @@ export function Example() {
                         <td><PaperCode>detailTitle</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
-                        <td>The page's title while collapsed. In a Paperboard panel it is the last crumb in the app's top bar.</td>
+                        <td>The open detail's name in the app's breadcrumbs, and the page's title while collapsed.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onCollapsedChange</PaperCode></td>

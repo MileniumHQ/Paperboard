@@ -179,7 +179,7 @@ export function Example() {
                         <td><PaperCode>name</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
-                        <td>A label for you. The wizard does not read it.</td>
+                        <td>The step's name in the app's breadcrumbs. Back there goes to the step before, when the step has a Back.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>canProceed</PaperCode></td>

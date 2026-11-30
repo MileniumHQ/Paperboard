@@ -120,7 +120,25 @@ export function Drilldown(props: { phone: boolean }) {
                         <td><PaperCode>crumbs</PaperCode></td>
                         <td><PaperCode>string[]</PaperCode></td>
                         <td>No default</td>
-                        <td>Where the person is inside the page, outermost first, drawn after the title: "Title › Crumb › Crumb". The last crumb stays whole and the earlier ones shorten. Paperboard's shell passes the pages a panel has open, so its bar reads "Game Server › My Server › Overview".</td>
+                        <td>Where the person is inside the page, outermost first, drawn after the title: "Title › Crumb › Crumb". The last crumb stays whole and the earlier ones shorten. Paperboard's shell passes the places a panel has open, so its bar reads "Game Server › My Server › Overview".</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onSelectCrumb</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>Makes the crumbs buttons back to them. It gets -1 for the page's own title. See <PaperLink href="/docs/paperui/paperbreadcrumbs/">PaperBreadcrumbs</PaperLink>.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>canSelectCrumb</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; boolean</PaperCode></td>
+                        <td>Every one but the last</td>
+                        <td>Which of them are buttons.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>place</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>true</PaperCode></td>
+                        <td><PaperCode>false</PaperCode> when what opens the page adds it to the trail itself with <PaperCode>createPlace</PaperCode> (see Utilities).</td>
                     </tr>
                     <tr>
                         <td><PaperCode>background</PaperCode></td>
@@ -153,7 +171,7 @@ export function Drilldown(props: { phone: boolean }) {
             <PaperText preset="subheader" as="h3" id="going-back">Going back</PaperText>
             <PaperTextList>
                 <li>The back button in the bar is named "Back".</li>
-                <li>The system Back action closes the newest open page or modal first. A page counts only while it is enabled and open.</li>
+                <li>The system Back action closes the newest open page or modal first. A page counts only while it is open.</li>
                 <li>A rightward drag goes back. From the top bar or a strip along the page's left edge any pointer can start it. A finger can start it anywhere on the page, unless what it touched has a horizontal gesture of its own, or is marked <PaperCode>data-paper-no-swipe-back</PaperCode>.</li>
                 <li>The page follows the pointer while dragged. A released drag goes back when it passed about a third of the page's width, or was a quick flick.</li>
             </PaperTextList>
@@ -163,7 +181,7 @@ export function Drilldown(props: { phone: boolean }) {
                 <li>The children are never moved or remounted, whether the layout is wide or phone, open or closed. State inside them, and an iframe's loaded page, survive.</li>
                 <li>Closed, the page is <PaperCode>inert</PaperCode>: it takes no focus or clicks.</li>
                 <li>Opening and closing animate. Switching between the wide and phone layout does not: a closed page appears off-screen at once.</li>
-                <li>In a panel, an open page names itself to Paperboard: the app's top bar shows its title as a crumb after the panel's name, and the page draws no bar of its own. The app's Back goes back through the panel's pages first. Outside Paperboard, or in its desktop layout, the page keeps its own bar.</li>
+                <li>In a panel, an open page is a place in either layout: the app's bar names it after the panel, and the page draws no bar of its own. Outside Paperboard the page keeps its own bar.</li>
                 <li>A <PaperLink href="/docs/paperui/paperpageheader/">PaperPageHeader</PaperLink> inside the page whose title is the page's own leaves the title to the bar.</li>
             </PaperTextList>
 

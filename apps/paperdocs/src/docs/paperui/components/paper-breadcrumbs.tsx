@@ -59,6 +59,12 @@ export function Example(props: { onSelect: (index: number) => void }) {
                         <td>Makes every place but the last a button back to it. It gets -1 for the title, else the crumb's index.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>canSelect</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; boolean</PaperCode></td>
+                        <td>Every one but the last</td>
+                        <td>Which of them are buttons.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>size</PaperCode></td>
                         <td><PaperCode>"medium" | "large"</PaperCode></td>
                         <td><PaperCode>"medium"</PaperCode></td>

@@ -65,6 +65,12 @@ export function Example(props: { onBack: () => void }) {
                         <td>Makes the trail's earlier places buttons back to them. See PaperBreadcrumbs.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>canSelectCrumb</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; boolean</PaperCode></td>
+                        <td>Every one but the last</td>
+                        <td>Which of them are buttons.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>titleId</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
@@ -80,13 +86,13 @@ export function Example(props: { onBack: () => void }) {
                         <td><PaperCode>dense</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
-                        <td>Smaller text and buttons and no height of its own, for a window's title bar.</td>
+                        <td>Smaller text and buttons and no height of its own: a dialog's header, a window's title bar.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>slim</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
-                        <td>A shorter bar with a smaller title: a dialog's header, an app's top-level page.</td>
+                        <td>A shorter bar with a smaller title: an app's top-level page.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>
