@@ -638,9 +638,9 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 Pairing Verification
                             </PaperText>
                             <PaperText preset="text">
-                                Enter the 6-digit pairing code shown on{" "}
-                                {name() || host() || "the other computer"}. In the
-                                Paperboard app there, choose Show Code in Settings › Computers.
+                                Enter the 6-digit pairing code shown by
+                                Paperboard on{" "}
+                                {name() || host() || "the target computer"}.
                             </PaperText>
                             <Show when={codeHint()}>
                                 <PaperText preset="hint">{codeHint()}</PaperText>
