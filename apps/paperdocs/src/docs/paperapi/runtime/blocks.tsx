@@ -323,18 +323,25 @@ blocksApi.projects(panelId?: string): Promise<BlockProjectInfo[]>;
 /** every panel's templates, as { panelId, template } */
 blocksApi.templates(panelId?: string): Promise<BlockTemplateInfo[]>;
 
-blocksApi.run<T>(panelId, command, inputs?, options?: { project?: string; timeoutMs?: number | null }): Promise<T>;
-blocksApi.read<T>(panelId, value, inputs?, options?: { project?: string; timeoutMs?: number | null }): Promise<T>;
+blocksApi.run<T>(panelId, command, inputs?, options?: BlockCallOptions & { project?: string }): Promise<T>;
+blocksApi.read<T>(panelId, value, inputs?, options?: BlockCallOptions & { project?: string }): Promise<T>;
 /** typeRef is "panel.id:type"; a perProject field needs options.project */
-blocksApi.property<T>(typeRef, field, value, options?: { project?: string; timeoutMs?: number | null }): Promise<T>;
+blocksApi.property<T>(typeRef, field, value, options?: BlockCallOptions & { project?: string }): Promise<T>;
 /** a dropdown's choices now, for an input whose choices are a function */
-blocksApi.choices(panelId, entry, input): Promise<BlockChoice[]>;
+blocksApi.choices(panelId, entry, input, options?: BlockCallOptions): Promise<BlockChoice[]>;
 /** a type's values now, for a type with choices; in one of its panel's projects when given */
-blocksApi.typeChoices(typeRef, options?: { project?: string }): Promise<BlockChoice[]>;
+blocksApi.typeChoices(typeRef, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]>;
 
-blocksApi.onEvent(panelId, event, callback: (payload) => void, project?): () => void;
+blocksApi.onEvent(panelId, event, callback: (payload) => void, project?, computer?): () => void;
 blocksApi.onChange(panelId, value, callback: () => void, project?): () => void;
 blocksApi.onRegistryChange(callback): () => void;
+
+interface BlockCallOptions {
+    /** milliseconds, at most 60_000; defaults to 30_000, null waits it out */
+    timeoutMs?: number | null;
+    /** the computer the panel is asked on; the page's own when left out */
+    computer?: string;
+}
 
 interface BlockInfo {
     panelId: string;
