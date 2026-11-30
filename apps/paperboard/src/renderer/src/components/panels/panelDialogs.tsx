@@ -2,6 +2,7 @@ import { createMemo, createSignal } from "solid-js";
 import { showError, useContextMenuState } from "@mileniumhq/paperui";
 import { panelsApi, type ComputerIcon, type PanelItem } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
+import { reached } from "../launcher/launcherPanels";
 import DisablePanelModal, { type DisableTarget } from "./DisablePanelModal";
 import EnablePanelModal from "./EnablePanelModal";
 import PanelContextMenu from "./PanelContextMenu";
@@ -49,7 +50,7 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
                 if (!panel) return [];
                 // This Computer, until it is given a name, is this computer
                 const where = several() ? ` on ${computer.name === "This Computer" ? "this computer" : computer.name}` : "";
-                return [{ computerId: computer.id, name: computer.name, where, icon: computer.icon, connected: computer.isLocal === true || computer.status.connected, disabled: panel.disabled === true, panel: { ...panel } }];
+                return [{ computerId: computer.id, name: computer.name, where, icon: computer.icon, connected: reached(computer), disabled: panel.disabled === true, panel: { ...panel } }];
             })
             .sort((a, b) => Number(b.computerId === first) - Number(a.computerId === first));
     const places = createMemo<PanelPlace[]>((last) => {

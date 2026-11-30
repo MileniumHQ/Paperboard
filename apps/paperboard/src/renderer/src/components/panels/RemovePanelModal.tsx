@@ -2,6 +2,7 @@ import { Show, createEffect, createMemo, createSignal, on, type Component } from
 import { PaperCheckbox, PaperModal, PaperFlex, PaperButton, PaperText, PaperError, PaperQuote, createAction } from "@mileniumhq/paperui";
 import { errorMessage, panelsApi, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
+import { reached } from "../launcher/launcherPanels";
 
 export interface RemoveTarget {
     compId: string;
@@ -48,7 +49,6 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
         const own = props.computers.find((computer) => computer.id === id);
         return own?.sharedId ? props.computers.filter((computer) => computer.sharedId) : own ? [own] : [];
     });
-    const reached = (computer: ComputerInfo) => computer.isLocal === true || computer.status.connected;
     const list = new Intl.ListFormat("en", { type: "conjunction" });
     const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
     const several = () => mesh().length > 1;

@@ -20,7 +20,8 @@ export interface LauncherPanel {
     state: "ready" | "disabled" | "off";
 }
 
-const reached = (computer: LauncherComputer) => computer.isLocal === true || computer.status.connected;
+/** Whether a computer's panels can be opened now. */
+export const reached = (computer: LauncherComputer) => computer.isLocal === true || computer.status.connected;
 
 /**
  * Every installed panel once, by name. This computer's copy stands for it;
