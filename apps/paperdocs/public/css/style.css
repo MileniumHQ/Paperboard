@@ -152,7 +152,7 @@ body {
 .site-topbar__name {
     font-size: 20px;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     color: var(--paper-marketing-ink);
 }
 
@@ -400,14 +400,6 @@ body {
     .site-topbar__bar {
         gap: 8px;
         padding: 6px 6px 6px 12px;
-    }
-
-    .site-topbar__logo {
-        height: 28px;
-    }
-
-    .site-topbar__name {
-        font-size: 17px;
     }
 }
 
