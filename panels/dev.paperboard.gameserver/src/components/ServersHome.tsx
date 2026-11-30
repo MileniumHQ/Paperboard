@@ -156,7 +156,7 @@ export default function ServersHome(props: {
                                     icon={<PaperAvatar size="large" shape="square" src={server.icon ?? gameFor(server.game).art.icon} alt="" fallbackIcon={gameFor(server.game).icon} />}
                                     // with one computer, nothing says which one anything is on
                                     overline={several() ? server.computerName : undefined}
-                                    overlineIcon="computer"
+                                    overlineIcon={server.computerIcon}
                                     subtitle={serverSubtitle(gameFor(server.game), { software: server.state.serverSoftware, version: server.state.serverVersion })}
                                     description={
                                         server.state.initFailure ??
@@ -306,7 +306,7 @@ export default function ServersHome(props: {
                         }}
                     />
                     <Show when={dialog() === "add"}>
-                        <PaperComputerSelect label="Runs on" disabled={busy()} computers={props.servers.computers()} value={runsOn()} onValueChange={setChosen} />
+                        <PaperComputerSelect fullWidth label="Runs on" disabled={busy()} computers={props.servers.computers()} value={runsOn()} onValueChange={setChosen} />
                     </Show>
                 </Show>
             </PaperModal>

@@ -31,6 +31,7 @@ export * from "./components/PaperLink";
 export * from "./components/PaperList";
 export * from "./components/PaperLoader";
 export * from "./components/PaperMarkdown";
+export * from "./components/PaperComputerSelect";
 export * from "./components/PaperMediaCard";
 export * from "./components/PaperMenu";
 export * from "./components/PaperMenuBar";
@@ -66,7 +67,6 @@ export * from "./components/PaperVideo";
 
 export * from "./templates/PaperCenteredInterface";
 export * from "./templates/PaperFileBrowser";
-export * from "./templates/PaperComputerSelect";
 export * from "./templates/PaperFlex";
 export * from "./templates/PaperInterfaceGroup";
 export * from "./templates/PaperPanel";

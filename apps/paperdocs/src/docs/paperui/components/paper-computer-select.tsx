@@ -12,9 +12,9 @@ import {
 } from "@mileniumhq/paperui";
 
 const COMPUTERS = [
-    { id: "desktop", name: "Desktop", isThis: true, status: "connected" },
-    { id: "workshop", name: "Workshop", isThis: false, status: "connected" },
-    { id: "studio", name: "Studio", isThis: false, status: "off" },
+    { id: "desktop", name: "Desktop", icon: "monitor", status: "connected" },
+    { id: "workshop", name: "Workshop", icon: "laptop_mac", status: "connected" },
+    { id: "studio", name: "Studio", icon: "dns", status: "off" },
 ] as const;
 
 export default function PaperComputerSelectDoc() {
@@ -23,7 +23,7 @@ export default function PaperComputerSelectDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperComputerSelect</PaperText>
             <PaperText preset="body" as="p">
-                PaperComputerSelect lists the computers and chooses the one something new runs on. Put it below the new thing's name.
+                PaperComputerSelect chooses the computer something new runs on. Put it below the new thing's name.
                 It takes the computers <PaperLink href="/docs/paperapi/computers/">everywhere</PaperLink> lists.
             </PaperText>
 
@@ -31,12 +31,12 @@ export default function PaperComputerSelectDoc() {
             <PaperCard data-docs-demo padding="double" surface="front">
                 <PaperFlex direction="column" gap="full" fullWidth>
                     <PaperInput fullWidth label="Server name" />
-                    <PaperComputerSelect label="Runs on" computers={COMPUTERS} value={computer()} onValueChange={setComputer} />
+                    <PaperComputerSelect fullWidth computers={COMPUTERS} value={computer()} onValueChange={setComputer} />
                 </PaperFlex>
             </PaperCard>
             <PaperCode block language="tsx">
 {`<PaperInput fullWidth label="Server name" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
-<PaperComputerSelect label="Runs on" computers={computers()} value={computer()} onValueChange={setComputer} />`}
+<PaperComputerSelect fullWidth computers={computers()} value={computer()} onValueChange={setComputer} />`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
@@ -52,9 +52,9 @@ export default function PaperComputerSelectDoc() {
                 <tbody>
                     <tr>
                         <td><PaperCode>computers</PaperCode></td>
-                        <td><PaperCode>{"readonly { id, name, isThis, status }[]"}</PaperCode></td>
+                        <td><PaperCode>{"readonly { id, name, icon, status }[]"}</PaperCode></td>
                         <td>No default (required)</td>
-                        <td>The computers, as PaperAPI lists them.</td>
+                        <td>The computers, as PaperAPI lists them. Each shows its icon.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>value</PaperCode></td>
@@ -72,13 +72,13 @@ export default function PaperComputerSelectDoc() {
                         <td><PaperCode>label</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td><PaperCode>"Computer"</PaperCode></td>
-                        <td>The heading over the list.</td>
+                        <td>The name in its border.</td>
                     </tr>
                     <tr>
-                        <td><PaperCode>disabled</PaperCode></td>
+                        <td><PaperCode>disabled</PaperCode>, <PaperCode>fullWidth</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>false</PaperCode></td>
-                        <td>No computer can be chosen.</td>
+                        <td>As on <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink>.</td>
                     </tr>
                 </tbody>
             </PaperTable>
@@ -88,13 +88,6 @@ export default function PaperComputerSelectDoc() {
                 <li>With one computer it shows nothing.</li>
                 <li>A computer that isn't connected can't be chosen, and says why under its name.</li>
             </PaperTextList>
-
-            <PaperText preset="subheader" as="h2" id="icon">Icon</PaperText>
-            <PaperText preset="body" as="p">
-                <PaperCode>{"computerIcon({ name, isThis })"}</PaperCode> is a computer's icon, for anywhere else one is shown.
-                This computer is a computer glyph, and another is its name's first two letters.
-                A <PaperLink href="/docs/paperui/papermediacard/">PaperMediaCard</PaperLink> says its computer in its <PaperCode>overline</PaperCode>, with the <PaperCode>computer</PaperCode> glyph.
-            </PaperText>
         </PaperFlex>
     );
 }
