@@ -161,7 +161,7 @@ export default function PanelArea(props: {
                             onOpening={setOpening}
                             onRestartPanel={(key) => {
                                 const [compId, panelId] = key.split("::") as [string, string];
-                                void props.restarts.restartPanel(compId, panelId, props.panels.panelName(compId, panelId));
+                                void props.restarts.restartPanel(compId, panelId);
                             }}
                         />
                     </PaperFlex>

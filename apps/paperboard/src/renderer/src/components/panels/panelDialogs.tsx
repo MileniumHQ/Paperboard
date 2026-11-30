@@ -24,7 +24,7 @@ export interface PanelPlace {
 export interface PanelDialogsOptions {
     computers: () => ComputerInfo[];
     panelsByComputer: () => Record<string, PanelItem[]>;
-    restartPanel: (compId: string, panelId: string, name: string) => Promise<void>;
+    restartPanel: (compId: string, panelId: string) => Promise<void>;
     /** the panel's pages with unsaved work have their say; false when one chose to stay */
     mayClosePanels: (keys: string[]) => Promise<boolean>;
     openPanel: (compId: string, panelId: string) => void;
@@ -70,7 +70,7 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
         const target = menuPanel();
         if (!target) return;
         menu.close();
-        void options.restartPanel(target.compId, target.panel.id, target.panel.name);
+        void options.restartPanel(target.compId, target.panel.id);
     };
 
     const keyOf = (place: PanelPlace) => `${place.computerId}::${place.panel.id}`;

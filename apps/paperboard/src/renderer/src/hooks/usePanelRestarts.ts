@@ -34,7 +34,7 @@ export function usePanelRestarts(options: PanelRestartsOptions) {
             return next;
         });
 
-    const restartPanel = async (compId: string, panelId: string, name: string) => {
+    const restartPanel = async (compId: string, panelId: string) => {
         const key = `${compId}::${panelId}`;
         if (restartStates()[key]?.kind === "restarting") return;
         if (!(await options.mayClosePanels([key]))) return;
@@ -47,10 +47,7 @@ export function usePanelRestarts(options: PanelRestartsOptions) {
             bumpReloadToken(key);
         } catch (err) {
             logToMain("error", "Failed to restart panel:", err);
-            setRestartState(key, {
-                kind: "failed",
-                message: `Couldn't restart ${name}: ${errorMessage(err)}`,
-            });
+            setRestartState(key, { kind: "failed", message: errorMessage(err) });
         }
     };
 
