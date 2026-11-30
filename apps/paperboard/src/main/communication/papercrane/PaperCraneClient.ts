@@ -2,6 +2,9 @@
 // panel installs, Stop and update, config, its own update and system info.
 // The connection under it is PaperCraneConnection.ts.
 import { logger } from "daemon/core/logger";
+import { certFingerprint } from "daemon/security/pinnedTls";
+import { plainCode, proveCode } from "daemon/security/pairingCode";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { PanelManifest, RpcResult } from "@mileniumhq/paperapi/protocol";
 import { PaperCraneConnection, type ProgressPayload } from "./PaperCraneConnection";
 
@@ -22,9 +25,21 @@ export interface PanelInstallOptions {
 
 export type PanelInstallOutcome = { panel: PanelManifest } | { held: { processes: string[] } };
 
+export const OLDER_DAEMON = "Its Paperboard Server is too old to pair both ways. Update it, then try again";
+
 export class PaperCraneClient extends PaperCraneConnection {
     public async pair(code: string, clientName?: string): Promise<PairResult> {
-        const res = await this.call("auth:pair", { code, clientName });
+        const cert = this.getCert();
+        if (!cert) throw new Error("Pairing failed: the computer presented no certificate");
+        // what is sent proves the code to the computer that holds this certificate, and is of no use to anyone else
+        const proof = await proveCode(plainCode(code));
+        const begun = await this.call("auth:pair-begin", { request: proof.request }).catch((err) => {
+            // a daemon from before this takes the action for an unpaired computer's call
+            throw /^Unauthorized/.test(errorMessage(err)) ? new Error(OLDER_DAEMON, { cause: err }) : err;
+        });
+        const finish = proof.finish(begun.response, certFingerprint(cert));
+        if (finish === null) throw new Error(`That code didn't match. Try again in ${begun.waitSeconds} seconds.`);
+        const res = await this.call("auth:pair", { finish, clientName });
         if (res.token) {
             this.token = res.token;
         }

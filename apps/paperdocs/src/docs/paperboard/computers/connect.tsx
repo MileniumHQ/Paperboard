@@ -43,7 +43,7 @@ export default function ConnectDoc() {
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
             <PaperTextList>
                 <li>The server daemon is running on the other computer. See <PaperLink href="/docs/paperboard/server-daemon/">Install the server daemon</PaperLink>.</li>
-                <li>Both computers are on a network you trust. The pairing step itself is not encrypted.</li>
+                <li>Paperboard is up to date on both computers.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="show-a-pairing-code">1. Show a pairing code</PaperText>
@@ -60,7 +60,6 @@ Pairing code: 821 480
 
 In Paperboard on the other computer, press Add Computer and pick this computer,
 or choose Custom IP and type 192.168.1.50:45464. Then enter the code.
-Pair only on a network you trust; once paired, the connection is encrypted.
 
 Waiting for a computer to pair... (Ctrl+C cancels)`}
             </PaperCode>

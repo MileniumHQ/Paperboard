@@ -21,11 +21,8 @@ export interface TuiOptions {
     onStop: () => void;
 }
 
-// Pairing trusts whichever computer answers first (trust on first use), so
-// the code can be intercepted on an untrusted network. Every later connection
-// is pinned to the certificate captured then, so it is encrypted end to end.
 const PAIRING_TRUST_NOTE =
-    "Pairing itself is unauthenticated: pair only on a network you trust. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.";
+    "Share the pairing code only with the computer you are pairing. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.";
 
 export class PaperCraneTui {
     private host: string;

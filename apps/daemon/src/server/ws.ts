@@ -31,10 +31,21 @@ import { PROBLEMS_EVENT } from "@mileniumhq/paperapi/problemShape";
 import { HANDSHAKE_TIMEOUT_MS, MAX_WS_PAYLOAD, sendBounded } from "./wsFrames";
 import { EventSubscriptions } from "./wsEvents";
 import { SocketIdentities, SocketIdentity } from "./wsIdentity";
+import { getLocalDir } from "../core/paths";
+import { readTlsCert } from "../security/tlsIdentity";
+import { certFingerprint } from "../security/pinnedTls";
 import { handleAuth } from "./wsAuth";
 import { socketTunnels, type TunnelOptions } from "./wsTunnels";
 
 export { MAX_WS_PAYLOAD };
+
+// the fingerprint of the certificate the socket was served with, "" on a plain one
+function servedCertificate(req: any): string {
+    if (!req?.socket?.encrypted) return "";
+    const cert = readTlsCert(getLocalDir());
+    if (!cert) throw new Error("This computer's certificate is missing");
+    return certFingerprint(cert);
+}
 
 // strict origin allowlist, exact hostname match
 export function isAllowedOrigin(origin: string): boolean {
@@ -272,7 +283,7 @@ export function setupWebSocketServer(
                     return;
                 }
 
-                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, reply, revokeSockets, peers: options.peers })) return;
+                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, certificate: () => servedCertificate(req), reply, revokeSockets, peers: options.peers })) return;
 
                 if (action === "events:subscribe") {
                     reply({ success: true, count: events.subscribe(ws, readParams(action, params).events) });

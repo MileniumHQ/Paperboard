@@ -31,7 +31,7 @@ export default function SecurityDoc() {
             <PaperTextList>
                 <li>The daemon shows a pairing code only when you ask for one. A daemon on the network never offers a code by itself.</li>
                 <li>The code is 6 random digits. Wrong codes lock the sender out for 5 seconds, then 30 seconds, end pairing for that address after 10, and end pairing for everyone after 100.</li>
-                <li>While pairing, Paperboard has not yet seen the daemon's certificate, so it accepts the one it is shown and saves it. Someone who controls the network at that moment could pose as the daemon. That is why both the daemon and this page say to pair only on a network you trust.</li>
+                <li>The code is never sent. Each computer proves to the other that it knows it, with the daemon's certificate as part of the proof, so someone between the two can't pose as the daemon or pass the proof on. Each attempt counts as a guess.</li>
                 <li>After pairing, Paperboard connects only to a daemon showing the saved certificate, wherever the computer is. A daemon with a new certificate is refused, and you pair it again.</li>
             </PaperTextList>
 

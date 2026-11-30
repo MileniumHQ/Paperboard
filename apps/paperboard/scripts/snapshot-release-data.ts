@@ -25,6 +25,7 @@ import { WebSocket } from "ws";
 import { loadOrCreateTlsIdentity } from "daemon/security/tlsIdentity";
 import { defaultHomeItems } from "../src/renderer/src/components/home/builtins/defaults";
 import { HOME_LAYOUT_ID, serializeHomeLayout } from "../src/renderer/src/lib/homeLayout";
+import { pairWith } from "testkit/pairing";
 
 const APP_DIR = path.resolve(import.meta.dir, "..");
 const VERSION: string = JSON.parse(fs.readFileSync(path.join(APP_DIR, "package.json"), "utf8")).version;
@@ -130,7 +131,7 @@ async function main(): Promise<void> {
     // a paired computer, and a panel credential it minted
     const { code } = await host.call("system:pairing-start");
     const laptop = await Socket.open(handshake.port);
-    await laptop.call("auth:pair", { code, clientName: "Snapshot Laptop" });
+    await pairWith((action, params) => laptop.call(action, params), code, "Snapshot Laptop");
     await laptop.call("auth:panel-token", { panelId: SNAPSHOT_PANEL });
     laptop.close();
     // the service is up, with its own credential

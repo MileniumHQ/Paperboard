@@ -16,6 +16,7 @@
     "dependencies": {
         "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/release": "workspace:*",
+        "@serenity-kit/opaque": "1.1.0",
         "adm-zip": "^0.6.1",
         "bonjour-service": "^1.4.4",
         "commander": "^15.1.0",

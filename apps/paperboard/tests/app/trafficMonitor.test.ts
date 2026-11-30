@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { BUILD_TIMEOUT_MS, buildCrane } from "../platform/app/support/build";
 import { CraneSocket, startCrane, WAIT_MS, type RunningCrane } from "../platform/app/support/crane";
 import { tempDataDir } from "../platform/app/support/temp";
+import { pairWith } from "testkit/pairing";
 
 const PANEL = "dev.paperboard.monitored";
 const SECRETS = ["hunter2-config-value", "s3cr3t-vault-value", "env-secret-value"];
@@ -50,7 +51,7 @@ describe("traffic monitor", () => {
     test("panel, relay and paired-computer tokens are refused", async () => {
         const { code } = await host.call("system:pairing-start");
         const pairing = await CraneSocket.open(daemon.handshake.port);
-        const { token: paired } = await pairing.call("auth:pair", { code, clientName: "laptop" });
+        const { token: paired } = await pairWith((action, params) => pairing.call(action, params), code, "laptop");
         pairing.close();
         const relay = (await host.call("auth:panel-token", { panelId: PANEL, relayTo: "rack" })).token;
         for (const token of [panelToken, paired, relay]) {

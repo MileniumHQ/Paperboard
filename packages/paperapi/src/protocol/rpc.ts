@@ -196,7 +196,8 @@ export interface RpcDefinition {
 
 export const RPC = {
     // auth: the daemon answers these, and checks authority, before any other action
-    "auth:pair": { params: object({ code: shape.optional(shape.json()), clientName: shape.optional(shape.json()) }) },
+    "auth:pair-begin": { params: object({ request: shape.optional(shape.json()) }) },
+    "auth:pair": { params: object({ finish: shape.optional(shape.json()), clientName: shape.optional(shape.json()) }) },
     "auth:verify": { params: object({ token: shape.optional(shape.json()) }) },
     "auth:scope": { params: object({ panelId: panelId() }) },
     // relayTo names the computer that serves the panel; "local" is this one
@@ -376,6 +377,7 @@ type Ack = { success?: boolean };
 type Success = { success: boolean };
 
 export interface RpcResults {
+    "auth:pair-begin": { response: string; waitSeconds: number };
     "auth:pair": { success: boolean; token: string } & RpcSystemFacts;
     "auth:verify": { success: boolean; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
     "auth:scope": Ack;

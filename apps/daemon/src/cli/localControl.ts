@@ -226,7 +226,6 @@ function printPairingHelp(code: string, listen: { host: string; port: number } |
         const address = listen ? `${getDisplayHost(listen.host)}:${listen.port}` : null;
         console.log("In Paperboard on the other computer, press Add Computer and pick this computer,");
         console.log(`${address ? `or choose Custom IP and type ${address}. Then ` : "then "}enter the code.`);
-        console.log("Pair only on a network you trust; once paired, the connection is encrypted.");
     }
     console.log("");
 }

@@ -13,7 +13,7 @@ import { certFingerprint, pinnedRequest } from "daemon/security/pinnedTls";
 import { readTlsCert } from "daemon/security/tlsIdentity";
 import { remoteHosts } from "daemon/system/remotes";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
-import { PaperCraneClient } from "./PaperCraneClient";
+import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import type { PeerIntroduction, PeerRecord } from "@mileniumhq/paperapi/protocol";
@@ -85,7 +85,6 @@ const NOT_THE_DAEMON = "Something other than Paperboard answered there. Check th
 // a daemon started with --host 127.0.0.1 serves plain HTTP, which only this computer's own app may use
 const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with --host 0.0.0.0";
 
-const OLDER_DAEMON = "Its Paperboard Server is too old to pair both ways. Update it, then try again";
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
 
 const OWN_DAEMON = "That's this computer's own Paperboard server, not another computer";
@@ -557,9 +556,9 @@ export class ConnectionPool extends EventEmitter {
             await tempClient.connectForPairing(host, checked.port);
             const cert = tempClient.getCert();
             if (!cert) throw new Error("Pairing failed: the computer presented no certificate");
-            // checked before the code goes out: whoever else answers there never sees it
+            // checked before anything goes out
             if (expect && certFingerprint(cert) !== expect.fingerprint) {
-                throw new Error(`Pairing stopped: ${host}:${checked.port} answered with a certificate other than the one its Paperboard Server named over SSH, so the code wasn't sent.`);
+                throw new Error(`Pairing stopped: ${host}:${checked.port} answered with a certificate other than the one its Paperboard Server named over SSH.`);
             }
             // who answered is told by its certificate, never by the address:
             // an ssh tunnel and this computer's own daemon share 127.0.0.1

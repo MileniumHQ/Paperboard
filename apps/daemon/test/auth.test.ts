@@ -2,16 +2,29 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PaperCraneAuth, MAX_PAIRING_FAILURES } from "../src/security/auth";
+import { proveCode } from "../src/security/pairingCode";
 import { mdnsHostName } from "../src/server/hostname";
 import { dataDir } from "testkit/fs";
 import { request, startDaemon, stopDaemon } from "testkit/inproc";
 import { installPanelFiles, serviceSource } from "testkit/panels";
+import { pairWith } from "testkit/pairing";
 import { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
 
 afterEach(stopDaemon);
+
+const call = (rpc: Rpc) => (action: string, params: object) => rpc.ok(action as any, params as any);
+// the same, on the token store itself
+function direct(auth: PaperCraneAuth) {
+	let proof: Awaited<ReturnType<PaperCraneAuth["beginPairing"]>>;
+	return async (action: string, params: any) => {
+		if (action === "auth:pair-begin") return (proof = await auth.beginPairing(params.request, ""));
+		if ("error" in proof) throw new Error(proof.error);
+		return auth.pair(proof, params.finish, params.clientName);
+	};
+}
 
 const storeFile = (dir: string) => path.join(dir, "local", "authorized_tokens.json");
 const storedTokens = (dir: string): string[] => JSON.parse(fs.readFileSync(storeFile(dir), "utf8")).map((e: any) => e.token);
@@ -65,7 +78,7 @@ describe("tokens persist and revocation is exact", () => {
 		const paired = daemon.instance.auth;
 		paired.startPairing();
 		const pairer = await Rpc.open(daemon.url);
-		const pairToken = (await pairer.ok("auth:pair", { code: paired.getPairingCode() })).token as string;
+		const pairToken = (await pairWith(call(pairer), paired.getPairingCode()!)).token as string;
 		const minted = await request(daemon.instance.localPort, { method: "POST", path: "/dav/session", headers: { Authorization: `Bearer ${pairToken}` } });
 		expect(minted.status).toBe(200);
 		const { user, pass } = JSON.parse(minted.body.toString());
@@ -82,7 +95,7 @@ describe("tokens persist and revocation is exact", () => {
 		const auth = daemon.instance.auth;
 		auth.startPairing();
 		const pairer = await Rpc.open(daemon.url);
-		const pairToken = (await pairer.ok("auth:pair", { code: auth.getPairingCode() })).token as string;
+		const pairToken = (await pairWith(call(pairer), auth.getPairingCode()!)).token as string;
 		const panelToken = (await pairer.ok("auth:panel-token", { panelId: "test.minted" })).token as string;
 		const relayToken = (await pairer.ok("auth:panel-token", { panelId: "test.minted", relayTo: "remote-1" })).token as string;
 		expect(relayToken.startsWith("pcr_")).toBe(true);
@@ -126,14 +139,14 @@ describe("verify answers the computer's identity to the host only", () => {
 
 // Panel credentials are minted by the host only, one per panel, never the master.
 describe("panel credentials come from the host, one per panel", () => {
-	test("issuePanelToken is stable per panel and does not use the pairing budget", () => {
+	test("issuePanelToken is stable per panel and does not use the pairing budget", async () => {
 		const auth = new PaperCraneAuth(false, path.join(dataDir(), "local"));
 		const first = auth.issuePanelToken("test.stable");
 		expect(first.startsWith("pcp_")).toBe(true);
 		expect(auth.issuePanelToken("test.stable")).toBe(first);
 		for (let i = 0; i < 250; i++) auth.issuePanelToken(`test.many${i}`);
 		auth.startPairing();
-		expect(auth.pair(auth.getPairingCode()!, "phone", "127.0.0.1").success).toBe(true);
+		expect(await pairWith(direct(auth), auth.getPairingCode()!)).toHaveProperty("token");
 		auth.dispose();
 	});
 
@@ -170,12 +183,12 @@ describe("pairing is opt-in and penalised per peer", () => {
 	test("a fresh daemon refuses pairing until it is started; a spaced code then yields a persisted pc_ token", async () => {
 		const daemon = await startDaemon();
 		const early = await Rpc.open(daemon.url);
-		expect((await early.fail("auth:pair", { code: "123456" })).error).toContain("not currently active");
+		expect((await early.fail("auth:pair-begin", { request: "x" })).error).toContain("not currently active");
 
 		const code = daemon.instance.auth.startPairing();
 		const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
 		const pairer = await Rpc.open(daemon.url);
-		const paired = await pairer.ok("auth:pair", { code: spaced, clientName: "Laptop" });
+		const paired = await pairWith(call(pairer), spaced, "Laptop");
 		const token = paired.token as string;
 		expect(token.startsWith("pc_")).toBe(true);
 		// the name it says it answers to, which the pairing app keeps only once its certificate answers there
@@ -190,48 +203,80 @@ describe("pairing is opt-in and penalised per peer", () => {
 		const code = daemon.instance.auth.startPairing();
 		const wrong = code === "111111" ? "222222" : "111111";
 		const attacker = await Rpc.open(daemon.url, { localAddress: "127.0.0.2" });
-		expect((await attacker.fail("auth:pair", { code: wrong })).error).toContain("Try again in 5 seconds");
+		const guess = await proveCode(wrong);
+		const begun = await attacker.ok("auth:pair-begin", { request: guess.request });
+		expect(begun.waitSeconds).toBe(5);
+		expect(guess.finish(begun.response, "")).toBeNull();
+		expect((await attacker.fail("auth:pair", { finish: begun.response })).error).toContain("didn't match");
+		// an answer is good for one try
+		expect((await attacker.fail("auth:pair", { finish: begun.response })).error).toContain("begins with");
 		// the right code from the locked address is refused while it is locked
 		const retry = await Rpc.open(daemon.url, { localAddress: "127.0.0.2" });
-		expect((await retry.fail("auth:pair", { code, peerAddress: "127.0.0.9" })).error).toContain("Pairing is locked");
+		expect((await retry.fail("auth:pair-begin", { request: (await proveCode(code)).request, peerAddress: "127.0.0.9" })).error).toContain("Pairing is locked");
 		// another address is not blocked
 		const user = await Rpc.open(daemon.url, { localAddress: "127.0.0.3" });
-		expect((await user.ok("auth:pair", { code })).token).toMatch(/^pc_/);
+		expect((await pairWith(call(user), code)).token).toMatch(/^pc_/);
 		for (const s of [attacker, retry, user]) await s.close();
 	});
 
-	test("lockouts escalate, IPv6 /64 and mapped IPv4 share a penalty, and the global budget ends the session", () => {
+	test("lockouts escalate, IPv6 /64 and mapped IPv4 share a penalty, and the global budget ends the session", async () => {
 		let now = 1_000_000;
 		const auth = new PaperCraneAuth(false, path.join(dataDir(), "local"), () => now);
 		const code = auth.startPairing();
-		const wrong = code === "111111" ? "222222" : "111111";
-		const fail = (peer: string) => auth.pair(wrong, "x", peer);
+		const { request } = await proveCode(code === "111111" ? "222222" : "111111");
+		const begin = async (peer: string) => (await auth.beginPairing(request, "", peer)) as { waitSeconds?: number; error?: string };
 
-		expect(fail("10.0.0.1").remainingSeconds).toBe(5);
+		expect((await begin("10.0.0.1")).waitSeconds).toBe(5);
 		now += 5_001;
-		expect(fail("10.0.0.1").remainingSeconds).toBe(5);
+		expect((await begin("10.0.0.1")).waitSeconds).toBe(5);
 		now += 5_001;
-		expect(fail("10.0.0.1").remainingSeconds).toBe(30);
+		expect((await begin("10.0.0.1")).waitSeconds).toBe(30);
 
-		fail("2001:db8:1:2::1");
-		expect(auth.pair(code, "x", "2001:db8:1:2:ffff::9").error).toContain("Pairing is locked");
-		fail("::ffff:192.0.2.7");
-		expect(auth.pair(code, "x", "192.0.2.7").error).toContain("Pairing is locked");
+		await begin("2001:db8:1:2::1");
+		expect((await begin("2001:db8:1:2:ffff::9")).error).toContain("Pairing is locked");
+		await begin("::ffff:192.0.2.7");
+		expect((await begin("192.0.2.7")).error).toContain("Pairing is locked");
 		expect(auth.isLocked("192.0.2.8").locked).toBe(false);
 
 		// spread misses over many addresses until the session budget runs out
 		let failures = 5;
-		let last: ReturnType<PaperCraneAuth["pair"]> | null = null;
 		for (let host = 1; failures < MAX_PAIRING_FAILURES; host++) {
 			for (let i = 0; i < 9 && failures < MAX_PAIRING_FAILURES; i++) {
 				now += 31_000;
-				last = fail(`10.1.${host}.1`);
+				await begin(`10.1.${host}.1`);
 				failures++;
 			}
 		}
-		expect(last?.error).toContain("Pairing has ended");
+		expect((await begin("10.9.9.8")).error).toContain("Pairing has ended");
 		expect(auth.isPairingActive()).toBe(false);
-		expect(auth.pair(code, "x", "10.9.9.9").error).toContain("not currently active");
+		expect((await begin("10.9.9.9")).error).toContain("not currently active");
+		auth.dispose();
+	});
+
+	// Inventory: Security — someone between two computers can't use the code they are paired with.
+	test("a proof made for another certificate, or for a code that no longer shows, lets nobody in", async () => {
+		let now = 1_000_000;
+		const auth = new PaperCraneAuth(false, path.join(dataDir(), "local"), () => now);
+		const code = auth.startPairing();
+		// relayed by someone who shows a certificate of their own
+		const relayed = await proveCode(code);
+		const answer = await auth.beginPairing(relayed.request, "AA:AA", "10.0.0.1");
+		if ("error" in answer) throw new Error(answer.error);
+		expect(relayed.finish(answer.response, "BB:BB")).toBeNull();
+
+		now += 5_001;
+		const late = await proveCode(code);
+		const proof = await auth.beginPairing(late.request, "AA:AA", "10.0.0.1");
+		if ("error" in proof) throw new Error(proof.error);
+		const finish = late.finish(proof.response, "AA:AA");
+		expect(finish).not.toBeNull();
+		auth.startPairing();
+		expect(auth.pair(proof, finish)).toEqual({ error: expect.stringContaining("not currently active") });
+		expect(auth.hasPairedClients()).toBe(false);
+
+		// what isn't a proof at all is a guess too
+		expect(await auth.beginPairing("nonsense", "AA:AA", "10.0.0.2")).toHaveProperty("error");
+		expect(auth.isLocked("10.0.0.2").locked).toBe(true);
 		auth.dispose();
 	});
 });

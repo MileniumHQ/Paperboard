@@ -9,6 +9,7 @@ import { childEnv, craneBinary, killWorkloads, runCrane, spawnChild, startCrane,
 import { dataDir, tempDir } from "testkit/fs";
 import { Rpc } from "testkit/rpc";
 import { isAlive, TEST_TIMEOUT_MS, waitFor, within } from "testkit/wait";
+import { pairWith } from "testkit/pairing";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
 
@@ -64,7 +65,7 @@ describe("the daemon command line works headless", () => {
 		const pair = spawnChild(await craneBinary(), ["pair", "--data-dir", dir], childEnv(dataDir()));
 		const code = await waitFor("a pairing code", () => /Pairing code: (\d{3}) (\d{3})/.exec(pair.output()), { timeoutMs: 20_000 });
 		const client = await Rpc.open(crane.url);
-		expect((await client.ok("auth:pair", { code: `${code[1]}${code[2]}`, clientName: "CI" })).token).toMatch(/^pc_/);
+		expect((await pairWith((action, params) => client.ok(action as any, params as any), `${code[1]}${code[2]}`, "CI")).token).toMatch(/^pc_/);
 		const exit = await within("pair to exit", pair.exited, 20_000);
 		expect(exit.code).toBe(0);
 		expect(pair.output()).toContain("Paired with CI");
@@ -92,7 +93,7 @@ describe("the daemon command line works headless", () => {
 		});
 		expect(opened.fingerprint).toBe(presented);
 		const client = await Rpc.open(crane.url);
-		await client.ok("auth:pair", { code: opened.code, clientName: "CI" });
+		await pairWith((action, params) => client.ok(action as any, params as any), opened.code, "CI");
 		expect((await within("pair to exit", pair.exited, 20_000)).code).toBe(0);
 		expect(pair.output().trim().split("\n").at(-1)).toBe(JSON.stringify({ paired: "CI" }));
 		await client.close();
