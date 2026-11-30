@@ -402,7 +402,7 @@ menu.setPlacement(placement: ContextMenuPlacement): void;`}
             <PaperTextList>
                 <li>Escape, unless <PaperCode>closeOnEsc</PaperCode> is <PaperCode>false</PaperCode>.</li>
                 <li>A press anywhere outside the menu and its submenus. A press on the target element, when the target is an element, does not count as outside, so the trigger's own click decides whether to reopen or close.</li>
-                <li>A scroll of anything except the menu itself. While a text field in the menu has focus, such as a select's search, a scroll of the page moves the menu instead: a phone scrolls the page to make room for its keyboard.</li>
+                <li>A scroll of what its target is in, or with no target element, of anything except the menu itself. While a text field in the menu has focus, such as a select's search, a scroll of the page moves the menu instead: a phone scrolls the page to make room for its keyboard.</li>
                 <li>Choosing an item, unless <PaperCode>closeOnClick</PaperCode> is <PaperCode>false</PaperCode>.</li>
             </PaperTextList>
 

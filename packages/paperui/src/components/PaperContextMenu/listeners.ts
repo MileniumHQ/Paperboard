@@ -237,7 +237,7 @@ export function installOutsideDismiss(menu: OpenMenu) {
 }
 
 /**
- * Keeps the menu by its target: something scrolling under it closes it, a
+ * Keeps the menu by its target: what it is in scrolling closes it, a
  * keyboard coming or going and the menu's own size changing (a search) move
  * it. The one scroll that moves it instead is the page following a text
  * field in the menu.
@@ -246,6 +246,10 @@ export function installReposition(menu: OpenMenu) {
     const handleScroll = (e: Event) => {
         const targetNode = e.target instanceof Node ? e.target : null;
         if (!menu.panel() || (targetNode && menu.inMenu(targetNode))) return;
+        // What scrolls beside the target leaves it where it is: a long value in a text field scrolls back as the
+        // field loses focus to the trigger, and a log follows its newest line.
+        const anchor = menu.anchor();
+        if (anchor && targetNode && !targetNode.contains(anchor)) return;
         // A phone's keyboard rising for a text field in the menu (a select's search) scrolls the page to keep
         // the field in view. Closing then would take the field away and drop the keyboard again: the menu
         // follows its target instead.
