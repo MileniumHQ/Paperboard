@@ -107,6 +107,8 @@ export default function Browser(props: BrowserProps) {
             for (const f of change.folders) void view?.reload(f);
         });
         onCleanup(off);
+        // and while the connection was lost, those changes were said to nobody
+        onCleanup(drive.onChanged(() => void view?.reload()));
     });
 
     // ---------- the preview ----------
