@@ -42,6 +42,7 @@ import { installTextEditContextMenu } from "./contextMenu";
 import { relocateElectronData } from "./electronData";
 import { relaunchOnX11IfNeeded } from "./displayBackend";
 import { setSupervisorBinary } from "daemon/workloads/supervisorBinary";
+import type { Question } from "../shared/question";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
 const log = logger;
@@ -53,6 +54,20 @@ setSupervisorBinary(() =>
             process.platform === "win32" ? "paperboard-supervisor.exe" : "paperboard-supervisor"),
     ),
 );
+
+function quitQuestion(): Question {
+    const server = connectionPool.getClient("local").getEmbeddedServer();
+    return {
+        title: "Are you sure?",
+        body: !server
+            ? "Panels keep running, because this computer's server daemon runs on its own."
+            : server.isOpenToNetwork()
+              ? "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable."
+              : "Quitting Paperboard will quit all panels and their services.",
+        confirm: "Quit",
+        danger: true,
+    };
+}
 
 let mainWindowRef: BrowserWindow | null = null;
 // communicator teardown, captured when the shell boots; fired in before-quit
@@ -387,13 +402,14 @@ app.on("window-all-closed", () => {
     // running (browser mode is windowless anyway); without one, macOS apps
     // outlive their windows and every other platform quits.
     if (browserMode || hasDesktopTray() || process.platform === "darwin") return;
-    app.quit();
+    // nothing is left to ask in, or to go back to
+    quitWithoutAsking();
 });
 
 // kill local processes and disconnect clients on quit
 app.on("before-quit", (event) => {
-    // a quit the person asked for waits while pages with unsaved work ask
-    if (holdQuit(event)) return;
+    // a quit the person asked for asks them, and pages with unsaved work, first
+    if (holdQuit(event, quitQuestion, mainWindowRef)) return;
     stopScreenshotTool?.();
     disposeAppUpdater();
     stopBackgroundUpdates();

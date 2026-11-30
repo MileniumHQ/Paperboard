@@ -37,6 +37,8 @@ beforeAll(async () => {
         env: { ORIGAMI_REGISTRY_URL: "http://127.0.0.1:1", APPIMAGE: appImage },
     });
     await shellReady(electron);
+    // the test's window is hidden, so the quit itself is asked in the system's prompt: yes
+    await electron.evalMain(`electron.dialog.showMessageBox = async (options) => ({ response: options.defaultId }); return true;`);
 }, BUILD_TIMEOUT_MS);
 
 afterAll(async () => {

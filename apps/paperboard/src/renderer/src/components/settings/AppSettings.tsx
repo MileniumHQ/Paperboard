@@ -133,7 +133,7 @@ export function updateOutcomeText(outcome: UpdateCheckOutcome): string {
     return said.join(" ");
 }
 const REPORT_NOTE = "Tell Paperboard's maintainer what went wrong.";
-const QUIT_NOTE = "Stops the panels on this computer, unless its server daemon runs as a service. Panels on other computers keep running.";
+const QUIT_NOTE = "Closes Paperboard and its panels.";
 
 const quitApp = () => shellIpc().send("quit-app");
 const SIGN_OUT_NOTE = "Signs this browser out. Open Paperboard in the browser from Paperboard to come back.";

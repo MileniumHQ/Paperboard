@@ -3,6 +3,7 @@
 // pushes are typed by it.
 import { onCleanup } from "solid-js";
 import { panelPath } from "@mileniumhq/paperapi";
+import type { Question } from "../../../shared/question";
 import { createBrowserBridge } from "./browserBridge";
 import type {
     CallAnswer,
@@ -221,6 +222,13 @@ export const quitApi = {
     setUnsaved: (unsaved: boolean) => shellIpc().invoke("panels-unsaved", { unsaved }),
     onAsk: (cb: (ask: { askId: string }) => void) => shellIpc().on("quit-ask", cb),
     answer: (askId: string, quit: boolean) => shellIpc().invoke("quit-answer", { askId, answer: quit }),
+};
+
+// yes-or-no questions main asks in this window (main's askQuestion.ts)
+export const questionsApi = {
+    onAsk: (cb: (ask: { askId: string; question: Question }) => void) => shellIpc().on("question-ask", cb),
+    take: (askId: string) => shellIpc().invoke("question-take", { askId }),
+    answer: (askId: string, yes: boolean) => shellIpc().invoke("question-answer", { askId, answer: yes }),
 };
 
 export const panelPermissionsApi = {

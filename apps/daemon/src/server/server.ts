@@ -68,6 +68,8 @@ export interface ServerInstance {
     // panel services). Equals port when the daemon is loopback-only.
     localPort: number;
     host: string;
+    /** other computers can reach this daemon */
+    isOpenToNetwork: () => boolean;
     stop: () => void;
 }
 
@@ -521,7 +523,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 }).start();
             }
 
-            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, stop: lifecycle.stop });
+            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, stop: lifecycle.stop });
         };
 
         const onListening = () => {

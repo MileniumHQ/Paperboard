@@ -13,6 +13,7 @@ import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
 import { unsavedPanels } from "./lib/unsavedPanels";
 import AppSettings, { type HostSettingsGroup } from "./components/settings/AppSettings";
+import QuestionModal from "./components/QuestionModal";
 import PanelPermissionPrompt from "./components/panels/PanelPermissionPrompt";
 import type { UninstallTarget } from "./components/panels/UninstallPanelModal";
 import { createPanelDialogs } from "./components/panels/panelDialogs";
@@ -279,6 +280,7 @@ const App: Component<AppProps> = (props) => {
                 <PanelPermissionPrompt
                     panelName={panelName}
                 />
+                <QuestionModal />
             </Show>
             <AppUpdateModal state={appUpdate.state()} open={appUpdate.open()} onClose={() => appUpdate.setOpen(false)} />
 

@@ -12,7 +12,7 @@ import { appUpdateDownloadUrl, restartToUpdate } from "../appUpdater";
 import { releaseHolds } from "../updateHolds";
 import { updateQueue } from "../updateQueue";
 import { setShellUnsaved } from "../quitGate";
-import { answerShellAsk } from "../shellAsk";
+import { answerShellAsk, takeShellAsk } from "../shellAsk";
 import { assertShellFrame, isRefusedFrame } from "./shellGuard";
 import { createShellInvokeHandlers } from "./shellHandlers";
 import { shellServer } from "./shellServer";
@@ -191,6 +191,8 @@ export default function registerShellIpc(ipcMain: IpcMain) {
             // whether this window's panels hold unsaved work, which a quit asks about
             "panels-unsaved": ({ unsaved }, event) => setShellUnsaved(event.sender, unsaved),
             "quit-answer": (answer, event) => answerShellAsk(event.sender, ["quit-ask"], answer),
+            "question-take": ({ askId }, event) => takeShellAsk(event.sender, askId),
+            "question-answer": (answer, event) => answerShellAsk(event.sender, ["question-ask"], answer),
         },
         {
             // full quit from the settings UI: the same path as the tray/menu Quit

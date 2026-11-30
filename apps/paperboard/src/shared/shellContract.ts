@@ -13,6 +13,7 @@ import type { LaunchOptions } from "./launchOptions";
 import type { PanelFileTransferResult } from "./fileTransfer";
 import type { PanelLoopbackRedirectResult } from "./loopbackRedirect";
 import type { PanelPermission, PanelPermissionEntry, PermissionAnswer, PermissionAsk, PermissionFailure, ScreenPick, SystemBlock } from "./panelPermissions";
+import type { Question } from "./question";
 import type { UpdateCheckOutcome, UpdateQueueState } from "./updateQueue";
 
 // ─── What crosses ───────────────────────────────────────────────────────────
@@ -178,6 +179,8 @@ export const SHELL_CALLS = {
     "open-system-privacy": {},
     "panels-unsaved": {},
     "quit-answer": {},
+    "question-take": {},
+    "question-answer": {},
 } as const satisfies Record<string, { readonly browser?: true }>;
 
 export const SHELL_SENDS = {
@@ -200,6 +203,7 @@ export const SHELL_PUSHES = {
     "panel-permission-failed": true,
     "panel-permissions-changed": true,
     "quit-ask": true,
+    "question-ask": true,
 } as const satisfies Record<string, true>;
 
 export type ShellCall = keyof typeof SHELL_CALLS;
@@ -285,6 +289,9 @@ export interface ShellCallContract {
     "open-system-privacy": { args: { permission: PanelPermission }; answer: void };
     "panels-unsaved": { args: { unsaved: boolean }; answer: void };
     "quit-answer": { args: { askId: string; answer: boolean }; answer: void };
+    // false when the question is no longer asked in this window
+    "question-take": { args: { askId: string }; answer: boolean };
+    "question-answer": { args: { askId: string; answer: boolean }; answer: void };
 }
 
 export interface ShellSendContract {
@@ -305,6 +312,7 @@ export interface ShellPushContract {
     "panel-permission-failed": PermissionFailure;
     "panel-permissions-changed": void;
     "quit-ask": { askId: string };
+    "question-ask": { askId: string; question: Question };
 }
 
 export type CallArgs<K extends ShellCall> = ShellCallContract[K]["args"];

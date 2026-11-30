@@ -1,10 +1,12 @@
-// A quit the person asks for (the tray, the menu or Dock, Quit Paperboard,
-// Restart to update) waits for every shell window whose panels hold unsaved
-// work: the window is shown, each page asks in its own dialog, and the quit
-// goes ahead only once all of them agreed. A signal or the system shutting
-// down does not ask. Each window says whether it holds unsaved work
-// (panels-unsaved), so a quit with nothing unsaved never waits.
+// A quit the person asks for (the tray, the menu or Dock, Quit App) asks
+// whether they are sure, and then, as Restart to update does, waits for every
+// shell window whose panels hold unsaved work: the window is shown, each page
+// asks in its own dialog, and the quit goes ahead only once all of them
+// agreed. A signal or the system shutting down does not ask. Each window says
+// whether it holds unsaved work (panels-unsaved).
 import { app, BrowserWindow, dialog, type WebContents } from "electron";
+import type { Question } from "../shared/question";
+import { askQuestion, frontQuestion } from "./askQuestion";
 import { askShell } from "./shellAsk";
 import { logger } from "daemon/core/logger";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
@@ -65,21 +67,34 @@ export function quitWithoutAsking(): void {
     app.quit();
 }
 
+let quitting: Promise<void> | null = null;
+
+async function askToQuit(question: Question, window: BrowserWindow | null): Promise<void> {
+    if (!(await askQuestion(question, window))) return;
+    if (!(await confirmQuit())) return;
+    agreed = true;
+    app.quit();
+}
+
 /**
- * before-quit: a quit nobody agreed to yet, with unsaved work open, waits
- * while the pages ask, and starts again once they all agreed. True when it
- * held the quit.
+ * before-quit: a quit nobody agreed to yet waits while the person is asked,
+ * and then each page with unsaved work, and starts again once all agreed.
+ * True when it held the quit.
  */
-export function holdQuit(event: { preventDefault(): void }): boolean {
-    if (agreed || unsaved.size === 0) return false;
+export function holdQuit(event: { preventDefault(): void }, question: () => Question, window: BrowserWindow | null): boolean {
+    // before the app is up there is nothing to lose, and nothing to ask in
+    if (agreed || !app.isReady()) return false;
     event.preventDefault();
-    void confirmQuit().then((ok) => {
-        if (!ok) return;
-        agreed = true;
-        app.quit();
-    }, (err) => {
-        logger.error("[Main] the quit could not ask about unsaved work, so Paperboard stays open:", err);
-        dialog.showErrorBox("Paperboard didn't quit", `It couldn't ask the open pages about their unsaved work: ${errorMessage(err)}`);
+    // asked to quit again while it's being asked
+    if (quitting) {
+        frontQuestion();
+        return true;
+    }
+    quitting = askToQuit(question(), window).catch((err) => {
+        logger.error("[Main] the quit could not be asked about, so Paperboard stays open:", err);
+        dialog.showErrorBox("Paperboard didn't quit", `It couldn't ask whether to: ${errorMessage(err)}`);
+    }).finally(() => {
+        quitting = null;
     });
     return true;
 }
