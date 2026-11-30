@@ -201,7 +201,7 @@ export default function SpacingDoc() {
                 </thead>
                 <tbody>
                     <tr>
-                        <td>PaperFlex, PaperCard (<PaperLink href="/docs/paperui/paperflex/#layout-props">layout props</PaperLink>)</td>
+                        <td>PaperFlex, PaperCard (<PaperLink href="/docs/paperui/paperflex/#props">layout props</PaperLink>)</td>
                         <td><PaperCode>width</PaperCode> and <PaperCode>height</PaperCode> take only a size token. <PaperCode>minWidth</PaperCode>, <PaperCode>maxWidth</PaperCode>, <PaperCode>minHeight</PaperCode>, and <PaperCode>maxHeight</PaperCode> take a token, a number, or a CSS length.</td>
                     </tr>
                     <tr>

@@ -501,7 +501,7 @@ export function Keyboard() {
                 <tbody>
                     <tr>
                         <td><PaperCode>PaperLayoutProps</PaperCode></td>
-                        <td>The prop interface PaperFlex, PaperCard, and PaperPage share: <PaperCode>flex</PaperCode>, <PaperCode>shrink</PaperCode>, <PaperCode>grow</PaperCode>, <PaperCode>minWidth</PaperCode>, <PaperCode>minHeight</PaperCode>, <PaperCode>maxWidth</PaperCode>, <PaperCode>maxHeight</PaperCode>, <PaperCode>width</PaperCode>, <PaperCode>height</PaperCode>, <PaperCode>fullWidth</PaperCode>, <PaperCode>fullHeight</PaperCode>, <PaperCode>scrollable</PaperCode>, <PaperCode>overflow</PaperCode>, <PaperCode>overflowX</PaperCode>, <PaperCode>overflowY</PaperCode>. Described in <PaperLink href="/docs/paperui/paperflex/#layout-props">PaperFlex</PaperLink>.</td>
+                        <td>The prop interface PaperFlex, PaperCard, and PaperPage share: <PaperCode>flex</PaperCode>, <PaperCode>shrink</PaperCode>, <PaperCode>grow</PaperCode>, <PaperCode>minWidth</PaperCode>, <PaperCode>minHeight</PaperCode>, <PaperCode>maxWidth</PaperCode>, <PaperCode>maxHeight</PaperCode>, <PaperCode>width</PaperCode>, <PaperCode>height</PaperCode>, <PaperCode>fullWidth</PaperCode>, <PaperCode>fullHeight</PaperCode>, <PaperCode>scrollable</PaperCode>, <PaperCode>overflow</PaperCode>, <PaperCode>overflowX</PaperCode>, <PaperCode>overflowY</PaperCode>. Described in <PaperLink href="/docs/paperui/paperflex/#props">PaperFlex</PaperLink>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>PaperLayoutContext</PaperCode>, <PaperCode>usePaperLayout()</PaperCode></td>

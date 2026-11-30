@@ -80,6 +80,11 @@ const computerId = grantedComputerId();`}
                         <td>The computer this page was served for: <PaperCode>"local"</PaperCode> or a paired computer's id. A service gets <PaperCode>"local"</PaperCode>. On a page without the injection it throws <PaperCode>Paperboard computer identity was not injected; initialize an explicit transport</PaperCode>.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>thisComputerId</PaperCode></td>
+                        <td><PaperCode>() =&gt; string | undefined</PaperCode></td>
+                        <td>The id every paired computer knows the one this document is connected to by. <PaperCode>undefined</PaperCode> until it is known: a service learns it from <PaperCode>computersApi.list()</PaperCode>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>isPanelId</PaperCode></td>
                         <td><PaperCode>(value: unknown) =&gt; value is string</PaperCode></td>
                         <td>True for a valid, unreserved panel id. See <PaperLink href="/docs/paperapi/manifest/">the manifest</PaperLink> for the rule.</td>
