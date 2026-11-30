@@ -44,7 +44,7 @@ export default function App() {
     const [activeTab, setActiveTab] = createSignal("");
     const [contextTabId, setContextTabId] = createSignal<string | null>(null);
     // a tab action the service refused, said as a toast
-    const report = (title: string, after = "") => (err: unknown) => showError(title, errorMessage(err) + after);
+    const report = (title: string, after = "") => (err: unknown) => showError(title, after ? errorMessage(err).replace(/\.$/, "") + after : errorMessage(err));
     // the tab list is each computer's service's: every window on every
     // computer mirrors it, so a tab opened, renamed, moved or closed anywhere
     // shows up here. Keyed, so a tab keeps its object (and its live terminal)
@@ -196,7 +196,7 @@ export default function App() {
                 shellsOn(id)
                     .shells()
                     .then((list) => setShells(id, reconcile(list, { key: "path" })))
-                    .catch(report(several() ? `${nameOf(id)}'s shells not listed` : "Shells not listed", ". New tabs start with its default shell."));
+                    .catch(report(several() ? `Couldn't list the shells on ${nameOf(id)}` : "Couldn't list the shells", ". New tabs use the default shell."));
             }
         }),
     );
