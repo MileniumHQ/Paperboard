@@ -49,6 +49,7 @@ describe("setting a computer up over SSH", () => {
 		return { home, bin, data, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, PAPERBOARD_DIR: data } };
 	};
 
+	let running: ComputerSetupJob | null = null;
 	const run = async (server: TestServer, deps: Partial<ComputerSetupDeps> = {}, again?: ConnectionPool) => {
 		// this computer starts with nothing paired, unless it sets up again
 		if (!again) process.env.PAPERBOARD_DIR = dataDir();
@@ -72,6 +73,7 @@ describe("setting a computer up over SSH", () => {
 			},
 			...deps,
 		});
+		running = job;
 		await job.run();
 		return { pool, states, sshDir, result: job.current().result };
 	};
@@ -143,6 +145,22 @@ describe("setting a computer up over SSH", () => {
 		} finally {
 			await rpc.close();
 		}
+	});
+
+	test("a setup left while it pairs adds no other computers, and doesn't wait for an answer", async () => {
+		const box = computer();
+		fs.symlinkSync(await craneBinary(), path.join(box.bin, "papercrane"));
+		cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+		const server = await startServer({ env: box.env });
+		let answer: boolean | undefined;
+		await run(server, {
+			pair: async (_host, _port, _code, _expect, mayAdd) => {
+				running!.cancel();
+				answer = await mayAdd(["Another"]);
+				throw new Error("nothing was added");
+			},
+		});
+		expect(answer).toBe(false);
 	});
 
 	// Inventory: Security — an address answering with a certificate other than the one named over SSH never gets the code.
