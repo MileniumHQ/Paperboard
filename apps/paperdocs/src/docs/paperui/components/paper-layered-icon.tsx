@@ -60,7 +60,7 @@ export function Example() {
                         <td><PaperCode>children</PaperCode></td>
                         <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default</td>
-                        <td>Without <PaperCode>src</PaperCode>: a Material icon name, drawn on the front tile.</td>
+                        <td>A Material icon name, drawn on the front tile without <PaperCode>src</PaperCode>, or when its picture can't be loaded.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>dotted</PaperCode></td>

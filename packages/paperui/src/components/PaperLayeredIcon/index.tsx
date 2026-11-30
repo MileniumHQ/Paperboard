@@ -1,4 +1,4 @@
-import { Show, splitProps, type JSX } from "solid-js";
+import { createSignal, Show, splitProps, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
@@ -12,7 +12,7 @@ export interface PaperLayeredIconProps extends JSX.HTMLAttributes<HTMLSpanElemen
     size?: string;
     /** without `src`: an outline in place of the front tile, for an empty place to fill */
     dotted?: boolean;
-    /** without `src`: a Material icon name, drawn on the front tile */
+    /** a Material icon name, drawn on the front tile without `src`, or when its picture can't be loaded */
     children?: JSX.Element;
 }
 
@@ -23,6 +23,8 @@ export interface PaperLayeredIconProps extends JSX.HTMLAttributes<HTMLSpanElemen
  */
 export function PaperLayeredIcon(props: PaperLayeredIconProps) {
     const [local, rest] = splitProps(props, ["src", "size", "dotted", "children", "class", "style"]);
+    // the picture that couldn't be loaded: its computer is off
+    const [missing, setMissing] = createSignal<string>();
     return (
         <span
             aria-hidden="true"
@@ -32,7 +34,7 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
             style={mergeStyle(local.size ? { "--paper-layered-icon-size": local.size } : {}, local.style)}
         >
             <Show
-                when={local.src}
+                when={local.src !== missing() && local.src}
                 fallback={
                     <>
                         <Show when={local.dotted} fallback={<span class={cx(styles.back, styles.backTile)} />}>
@@ -62,7 +64,7 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
                             <img class={styles.rim} src={src()} alt="" draggable={false} />
                         </span>
                         <span class={cx(styles.front, motion.front)}>
-                            <img src={src()} alt="" draggable={false} />
+                            <img src={src()} alt="" draggable={false} onError={() => setMissing(src())} />
                         </span>
                     </>
                 )}

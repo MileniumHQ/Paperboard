@@ -115,7 +115,7 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
             <Show when={!leftBehind() && props.target}>
                 <PaperFlex direction="column" gap="full">
                     <PaperText preset="text">
-                        Its settings and files stay, so installing it again picks up where you left off.
+                        Its settings and files stay unless you delete them, so installing it again picks up where you left off.
                     </PaperText>
                     <PaperCheckbox
                         checked={deleteData()}
