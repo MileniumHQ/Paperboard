@@ -10,6 +10,7 @@ import { errorMessage } from "./errors";
 import { createPanelBridge } from "./bridge";
 import { debugErr } from "./debug";
 import { getTransport } from "./ipc";
+import type { CraneTransport } from "./ws";
 import { CALL_TIMEOUT_MAX_MS } from "./protocol/rpc";
 import { shape, type Fields, type Infer, type ObjectOf, type ObjectShape, type Shape } from "./shape";
 
@@ -318,6 +319,7 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
     const hold = () => (initial ? holdMirror(contract.panelId, initial, computer) : undefined);
     // (another computer's only once it is asked for: the page waits for none of it)
     let held: ReturnType<typeof hold> | undefined = computer === undefined ? hold() : undefined;
+    let heldOn: CraneTransport | undefined;
     const pushes = statePushes(contract.panelId, computer);
     const keyed = Object.fromEntries(Object.keys((contract as AnyContract).keyed).map((field) => [field, keyedState(contract.panelId, field, pushes, computer)]));
     return {
@@ -325,7 +327,13 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
         calls: calls as ServiceCalls<C>,
         events: events as ServiceClient<C>["events"],
         get state() {
-            return (held ??= hold()) as ServiceClient<C>["state"];
+            // (and again once its connection was closed for good: the computer left, and may be back)
+            if (computer !== undefined && heldOn !== getTransport(computer)) {
+                held?.dispose();
+                heldOn = getTransport(computer);
+                held = hold();
+            }
+            return held as ServiceClient<C>["state"];
         },
         keyed: keyed as ServiceClient<C>["keyed"],
         onChanged: (listener) => {
@@ -435,12 +443,14 @@ function keyedState(panelId: string, field: string, pushes: ReturnType<typeof st
 // made for the panel and shared by every client after it: a client made for
 // each call (one per server, say) reads nothing more. Each client holds it
 // until its state is disposed, and the last to let go stops it.
-const mirrors = new Map<string, { state: ServiceState<Record<string, unknown>>; holders: number }>();
+const mirrors = new Map<string, { state: ServiceState<Record<string, unknown>>; holders: number; transport: CraneTransport }>();
 
 function holdMirror(panelId: string, initial: Record<string, unknown>, computer: string | undefined): ServiceState<Record<string, unknown>> {
     const at = `${computer ?? ""}\n${panelId}`;
     let mirror = mirrors.get(at);
-    if (!mirror) mirrors.set(at, (mirror = { state: mirrorState(panelId, initial, computer), holders: 0 }));
+    const transport = getTransport(computer);
+    // one whose connection was closed for good follows nothing anymore
+    if (!mirror || mirror.transport !== transport) mirrors.set(at, (mirror = { state: mirrorState(panelId, initial, computer), holders: 0, transport }));
     const shared = mirror;
     shared.holders++;
     let held = true;

@@ -69,19 +69,24 @@ export function sharedBy<C extends PanelContract<any>>(contract: C): Shared<C> {
 
     let asked = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = async (): Promise<void> => {
+    let newest: Promise<void> = Promise.resolve();
+    const load = (): Promise<void> => (newest = ask());
+    const ask = async (): Promise<void> => {
         const mine = ++asked;
         clearTimeout(retry);
         try {
             // heard from here on, so nothing is missed between this and the next change
             await transport.subscriptionsSettled();
             const answer = await transport.call("shared:list", { panelId });
-            if (disposed || mine !== asked) return;
+            if (disposed) return;
+            // a newer read has what this one would
+            if (mine !== asked) return newest;
             read = answer.values;
             show();
         } catch (err) {
+            if (!disposed && mine !== asked) return newest;
             // the connection coming back reads again by itself
-            if (!disposed && mine === asked && transport.isConnected()) retry = setTimeout(again, RETRY_MS);
+            if (!disposed && transport.isConnected()) retry = setTimeout(again, RETRY_MS);
             throw err;
         }
     };

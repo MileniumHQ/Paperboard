@@ -1,0 +1,119 @@
+// What the page holds of other computers when answers come late, seen on the
+// wire: the real daemons' part is apps/paperboard/tests/withDaemon/everywhere.test.ts.
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { defineContract } from "../src/contract";
+import { onComputer } from "../src/computers";
+import { everywhere } from "../src/everywhere";
+import { configureHostConnection, getTransport } from "../src/ipc";
+import { PEERS_EVENT, SHARED_EVENT } from "../src/channels";
+import { STATE_EVENT } from "../src/serviceCalls";
+import { shape } from "../src/shape";
+import { sharedBy } from "../src/shared";
+import { startWireServer, type WireServer } from "./helpers/wire";
+
+setDefaultTimeout(30_000);
+
+const LISTS = "test.lists";
+const lists = defineContract(LISTS, {
+    calls: {},
+    state: { shape: shape.object({ items: shape.list(shape.text()), done: shape.boolean() }), initial: { items: [] as string[], done: false } },
+    shared: { notes: shape.text() },
+});
+const push = (state: Record<string, unknown>) => server.emit(`blocks:${LISTS}:event.${STATE_EVENT}`, { state });
+
+let server: WireServer;
+let restore: () => void;
+beforeEach(async () => {
+    server = await startWireServer();
+    restore = configureHostConnection(async () => ({ port: server.port, token: server.token }));
+});
+afterEach(async () => {
+    restore();
+    await server.close();
+});
+
+const COMPUTERS = [
+    { id: "own", name: "Own", icon: "computer", isThis: true },
+    { id: "far", name: "Far", icon: "dns", isThis: false },
+];
+const waitFor = async (what: string, check: () => boolean) => {
+    const until = Date.now() + 10_000;
+    while (!check()) {
+        if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+};
+
+test("a shared read a change overtook is ready only with the newer one's values", async () => {
+    const reads: ((values: unknown) => void)[] = [];
+    server.answer = (action) => (action === "shared:list" ? new Promise((resolve) => reads.push(resolve)) : {});
+    const shared = sharedBy(lists);
+    const ready = shared.ready();
+    await waitFor("the first read", () => reads.length === 1);
+    server.emit(SHARED_EVENT, { panelId: LISTS });
+    await waitFor("the second read", () => reads.length === 2);
+    reads[0]!({ values: { notes: { one: "older" } } });
+    let settled = false;
+    void ready.then(() => (settled = true));
+    await getTransport("local").call("computers:list", {});
+    expect(settled).toBe(false);
+    reads[1]!({ values: { notes: { one: "newer" } } });
+    await ready;
+    expect(shared.fields.notes.get("one")).toBe("newer");
+    shared.dispose();
+});
+
+describe("another computer's mirror", () => {
+    const open = async (read: () => unknown) => {
+        let computers = COMPUTERS;
+        server.answer = (action, _params, frame) => {
+            if (action === "computers:list") return { computers };
+            if (action === "blocks:call") return frame.tunnel ? Promise.resolve(read()).then((result) => ({ result })) : { result: { items: ["own"], done: false } };
+            return {};
+        };
+        const all = everywhere(lists);
+        await all.ready();
+        return { all, far: () => all.computers().find(({ id }) => id === "far"), set: (next: typeof COMPUTERS) => (computers = next) };
+    };
+
+    test("a push that lands before the state was read is no state by itself", async () => {
+        let answer!: (state: unknown) => void;
+        const { all, far } = await open(() => new Promise((resolve) => (answer = resolve)));
+        const seen: unknown[] = [];
+        all.subscribe(() => seen.push(far()?.state));
+        await waitFor("the read", () => answer !== undefined);
+        await getTransport("far").subscriptionsSettled();
+        push({ done: true });
+        // answered in order: the push was heard
+        await getTransport("far").call("computers:list", {});
+        expect(seen.filter(Boolean)).toEqual([]);
+        answer({ items: ["far"], done: false });
+        await waitFor("its state", () => far()?.status === "connected");
+        expect(far()?.state).toEqual({ items: ["far"], done: true });
+        all.dispose();
+    });
+
+    test("one that left and came back is followed again, though a client of it was kept", async () => {
+        const { all, far, set } = await open(() => ({ items: ["far"], done: false }));
+        const kept = onComputer("far").service(lists);
+        await kept.state.refresh();
+        await waitFor("its state", () => far()?.status === "connected");
+        set([COMPUTERS[0]!]);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("it to leave", () => far() === undefined);
+        set(COMPUTERS);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("it to be back", () => far()?.status === "connected");
+        await getTransport("far").subscriptionsSettled();
+        push({ items: ["pushed"] });
+        await waitFor("its push", () => far()?.state?.items[0] === "pushed");
+        kept.state.dispose();
+        all.dispose();
+    });
+
+    test("a disposed one says so when it is waited for", async () => {
+        const { all } = await open(() => ({ items: [], done: false }));
+        all.dispose();
+        await expect(all.ready()).rejects.toThrow("no longer followed");
+    });
+});

@@ -4,7 +4,7 @@
 // comes back by itself, and the page never waits for another's.
 import { computersApi, onComputer, type Computer, type ComputerApis } from "./computers";
 import { PANELS_EVENT } from "./channels";
-import { clientOn, type PanelContract, type ServiceClient, type StateOf } from "./contract";
+import { clientOn, type PanelContract, type StateOf } from "./contract";
 import { debugErr } from "./debug";
 import { errorCode, errorMessage } from "./errors";
 import { thisComputerId } from "./identity";
@@ -75,7 +75,6 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
 
     interface Watched {
         entry: PanelComputer<T>;
-        client: ServiceClient<C, any>;
         load(): Promise<void>;
         stop(): void;
     }
@@ -95,14 +94,16 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         const { id, isThis } = computer;
         const last = isThis ? undefined : readKept(contract.panelId, id);
         const usable = last !== undefined && shape.check(last, "", false) === null;
-        const client = clientOn(contract, undefined, id);
+        // one mirror for as long as it is watched: asked again, the client could give another
+        const mirror = clientOn(contract, undefined, id).state!;
         const transport = getTransport(id);
         let retry: ReturnType<typeof setTimeout> | undefined;
         let saving: ReturnType<typeof setTimeout> | undefined;
         let stopped = false;
+        // whether the whole state was read once: until then a push is only its own part, over the contract's initial state
+        let seen = false;
         const self: Watched = {
             entry: { ...computer, status: "connecting", stale: usable, ...(usable ? { state: last as unknown as T } : {}) },
-            client,
             load: async () => {},
             stop: () => {},
         };
@@ -112,6 +113,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
             tell();
         };
         const got = (state: T) => {
+            if (stopped) return;
             const problem = shape.check(state, "", false);
             if (problem) {
                 change({ status: "outdated", error: problem, stale: self.entry.state !== undefined });
@@ -126,14 +128,19 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         };
         const lost = (error: string | undefined) => change({ status: "off", error: error ?? self.entry.error, stale: self.entry.state !== undefined });
         let reading = 0;
+        let failed = 0;
         self.load = async () => {
             const read = ++reading;
             clearTimeout(retry);
+            retry = undefined;
             try {
-                const state = await client.state!.refresh();
-                if (read === reading) got(state as unknown as T);
+                const state = await mirror.refresh();
+                seen = true;
+                // the mirror's newest, unless a later read already said why it can't be asked
+                if (read > failed) got(state as unknown as T);
             } catch (err) {
                 if (stopped || read !== reading) throw err;
+                failed = read;
                 if (!transport.isConnected()) lost(errorMessage(err));
                 else {
                     // it's there, and its service isn't (yet)
@@ -154,7 +161,11 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
             void self.load().catch(() => undefined); // quiet: the entry says why
         };
         transport.onStatus(onStatus);
-        const off = client.state!.subscribe((state) => got(state as unknown as T));
+        const off = mirror.subscribe((state) => {
+            if (seen) got(state as unknown as T);
+            // its service is there after all
+            else if (retry !== undefined) void self.load().catch(() => undefined); // quiet: the entry says why
+        });
         // it may be disabled or removed there, which its service can't say
         const offPanels = transport.subscribeEvent(PANELS_EVENT, () => void self.load().catch(() => undefined)); // quiet: the entry says why
         self.stop = () => {
@@ -167,7 +178,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
             off();
             offPanels();
             transport.offStatus(onStatus);
-            client.state!.dispose();
+            mirror.dispose();
         };
         if (transport.isConnected()) onStatus({ connected: true });
         else transport.keepConnected();
@@ -175,6 +186,17 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     };
 
     const own = (): Computer => ({ id: thisComputerId() ?? "local", name: "", icon: "indeterminate_question_box", isThis: true });
+    // computers that left while no page was open
+    const forget = (computers: Computer[]) => {
+        const prefix = keptAt(contract.panelId, "");
+        try {
+            for (const key of Object.keys(localStorage)) {
+                if (key.startsWith(prefix) && !computers.some(({ id }) => key === prefix + id)) localStorage.removeItem(key);
+            }
+        } catch (err) {
+            debugErr("forgetting the computers that left", err); // quiet: what is kept of them is shown nowhere
+        }
+    };
     const follow = (computers: Computer[]) => {
         // this computer's id wasn't known yet
         const self = computers.find((computer) => computer.isThis);
@@ -208,7 +230,9 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         const mine = ++asked;
         try {
             const computers = await computersApi.list();
-            if (!disposed && mine === asked) follow(computers);
+            if (disposed || mine !== asked) return;
+            forget(computers);
+            follow(computers);
         } catch (err) {
             debugErr("the paired computers", err); // quiet: this computer's own state says it isn't connected, and the list is read again once it is
         }
@@ -224,7 +248,9 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         },
         ready: async () => {
             await first;
-            await [...watched.values()].find((w) => w.entry.isThis)!.load();
+            const own = [...watched.values()].find((w) => w.entry.isThis);
+            if (!own) throw new Error(`${contract.panelId} is no longer followed on every computer`);
+            await own.load();
         },
         on: onComputer,
         dispose: () => {
