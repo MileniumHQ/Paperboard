@@ -1,5 +1,5 @@
 import { children, createRenderEffect, splitProps, type JSX, type ValidComponent } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic, isServer } from "solid-js/web";
 import { cx } from "../../utils/cx";
 import styles from "./index.module.css";
 
@@ -22,7 +22,8 @@ export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
 export function PaperStagger(props: PaperStaggerProps) {
     const [local, rest] = splitProps(props, ["as", "motion", "step", "delay", "class", "children", "style"]);
     const items = children(() => local.children);
-    createRenderEffect(() => {
+    // a prerendered page has no elements to number
+    if (!isServer) createRenderEffect(() => {
         items.toArray().filter((item): item is HTMLElement => item instanceof HTMLElement).forEach((el, index) => {
             el.style.setProperty("--paper-stagger-index", String(index));
         });
