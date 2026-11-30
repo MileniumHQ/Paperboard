@@ -1,10 +1,16 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
+import * as https from "node:https";
+import type { AddressInfo } from "node:net";
 import * as path from "node:path";
+import { WebSocketServer } from "ws";
 import { DriveBackupStore } from "../src/backups/driveStore";
 import { S3BackupStore } from "../src/backups/s3Store";
 import { BACKUP_ARCHIVE_MAX_BYTES, newBackupId, type BackupRecord } from "../src/backups/types";
 import { CONFIG_MAX_BYTES, FILE_READ_MAX_BYTES } from "../src/engine/index";
+import { askPeer } from "../src/peers/askPeer";
+import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
+import { MAX_WS_PAYLOAD } from "../src/server/wsFrames";
 import { fakeDrive, fakeS3 } from "testkit/cloud";
 import { tempDir } from "testkit/fs";
 import { type InProcessDaemon, request, startDaemon } from "testkit/inproc";
@@ -82,4 +88,25 @@ describe("resource limits", () => {
 			await drive.close();
 		}
 	});
+});
+
+// Inventory: Security — a paired computer can't fill this one's memory with an answer.
+test("a peer's answer over the cap is refused; one under it is taken, however large", async () => {
+	const identity = loadOrCreateTlsIdentity(tempDir());
+	const listener = https.createServer({ key: identity.key, cert: identity.cert });
+	const sockets = new WebSocketServer({ server: listener });
+	let size = 0;
+	sockets.on("connection", (socket) => socket.on("message", () => socket.send(JSON.stringify({ id: 1, result: "x".repeat(size) }))));
+	await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
+	try {
+		const peer = { hosts: ["127.0.0.1"], port: (listener.address() as AddressInfo).port, cert: identity.cert, token: "token" };
+		size = MAX_WS_PAYLOAD - 1024;
+		expect((await askPeer(peer, "test")).answer).toHaveLength(size);
+		size = MAX_WS_PAYLOAD + 1;
+		await expect(askPeer(peer, "test")).rejects.toThrow("Max payload size exceeded");
+	} finally {
+		for (const socket of sockets.clients) socket.terminate();
+		sockets.close();
+		listener.close();
+	}
 });
