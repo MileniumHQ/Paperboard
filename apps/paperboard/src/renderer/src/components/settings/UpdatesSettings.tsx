@@ -27,6 +27,7 @@ export default function UpdatesSettings(props: { compact?: boolean }) {
     // the last look for updates from here: running, or what it came to
     const [updateCheck, setUpdateCheck] = createSignal<"checking" | UpdateCheckOutcome | null>(null);
     const updateNow = () => {
+        if (updateCheck() === "checking") return;
         setUpdateCheck("checking");
         checkForUpdates().then(
             (outcome) => {
