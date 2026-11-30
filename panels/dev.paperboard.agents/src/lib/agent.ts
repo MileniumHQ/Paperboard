@@ -36,6 +36,8 @@ export function createAgent(computer: string, agents: Agents) {
     const offCleared = events.cleared(() => {
         setEntries([]);
         files.clear();
+        // a read on its way still has what was cleared
+        void load(false);
     });
     // another conversation is current now (here or in another window): its history replaces what's shown
     const offSwitched = events.switched(() => {
