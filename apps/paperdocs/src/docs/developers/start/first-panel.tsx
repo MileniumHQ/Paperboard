@@ -148,7 +148,7 @@ Ready: Paperboard can run this panel.`}
 
             <PaperText preset="subheader" as="h2" id="open">4. Open it in Paperboard</PaperText>
             <PaperText preset="body" as="p">
-                In Paperboard, choose the computer in the left rail. Hello is in the list under This Computer, after Panel Library. Open it.
+                In Paperboard, Hello is among your panels. Open it.
             </PaperText>
             <PaperTextList>
                 <li><PaperCode>Counter</PaperCode> keeps a number that lives only as long as the window.</li>

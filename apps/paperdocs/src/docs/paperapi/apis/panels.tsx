@@ -31,12 +31,15 @@ await panelsApi.restartService("dev.example.weather");`}
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
 {`panelsApi.list(scope?: string): Promise<PanelItem[]>;
-panelsApi.listInstalled(scope?: string): Promise<{ panels: PanelItem[]; invalid: InvalidPanel[] }>;
+panelsApi.listInstalled(scope?: string): Promise<InstalledPanels>;
+/** returns the unsubscribe */
+panelsApi.onChanged(listener: () => void, scope?: string): () => void;
 panelsApi.registry(scope?: string): Promise<PanelItem[]>;
 /** false when the panel declares no service */
 panelsApi.restartService(panelId: string, scope?: string): Promise<boolean>;
 panelsApi.uninstall(panelId: string, scope?: string, options?: { deleteData?: boolean }): Promise<{ packagesWarning?: string }>;
 /** Paperboard only */
+panelsApi.setEnabled(panelId: string, enabled: boolean, scope?: string, options?: { stop?: boolean }): Promise<{ held?: string[] }>;
 /** resolves with the installed panel's manifest */
 panelsApi.published(): Promise<Record<string, RegistryPanelRecord>>;
 panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem>;`}
@@ -58,7 +61,12 @@ panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (pro
                     <tr>
                         <td><PaperCode>listInstalled</PaperCode></td>
                         <td>Any panel</td>
-                        <td>The same panels as <PaperCode>list</PaperCode>, plus <PaperCode>invalid</PaperCode>: each installed panel the daemon refuses, as <PaperCode>{"{ id, error }"}</PaperCode>, where <PaperCode>id</PaperCode> is its folder name and <PaperCode>error</PaperCode> says what is wrong with its manifest. Paperboard lists these under the computer's panels. A panel whose service failed to start, or exited without being asked, carries <PaperCode>serviceError</PaperCode>: the reason, from the last lines it wrote to stderr when it gave one. It goes once the service is ready again. Paperboard shows it when the panel's page can't load.</td>
+                        <td>The same panels as <PaperCode>list</PaperCode>, plus <PaperCode>invalid</PaperCode>: each installed panel the daemon refuses, as <PaperCode>{"{ id, error }"}</PaperCode>, where <PaperCode>id</PaperCode> is its folder name and <PaperCode>error</PaperCode> says what is wrong with its manifest, and <PaperCode>missing</PaperCode>: each panel Paperboard has that the computer couldn't get yet, the same way. Paperboard says both on its launcher. A panel with <PaperCode>disabled</PaperCode> isn't run on that computer. A panel whose service failed to start, or exited without being asked, carries <PaperCode>serviceError</PaperCode>: the reason, from the last lines it wrote to stderr when it gave one. It goes once the service is ready again. Paperboard shows it when the panel's page can't load.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onChanged</PaperCode></td>
+                        <td>Any panel</td>
+                        <td>Hears that the computer's panels, or how their services are, may have changed, and that its connection came back, when they may have.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>published</PaperCode></td>
@@ -78,12 +86,17 @@ panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (pro
                     <tr>
                         <td><PaperCode>uninstall</PaperCode></td>
                         <td>The panel itself</td>
-                        <td>Stops the service and every process the panel owns, removes its code and revokes its credentials. Its config, files, secrets and port claims stay, unless <PaperCode>deleteData</PaperCode> is <PaperCode>true</PaperCode>. The call has no timeout, and rejects when the panel couldn't be uninstalled. When the panel is gone but packages only it used could not be removed (they stay on disk), it resolves with <PaperCode>packagesWarning</PaperCode>, naming each package and why; show it to the person who asked.</td>
+                        <td>Stops the service and every process the panel owns, removes its code and revokes its credentials, there and on every paired computer. Its config, files, secrets and port claims stay, unless <PaperCode>deleteData</PaperCode> is <PaperCode>true</PaperCode>. The call has no timeout, and rejects when the panel couldn't be uninstalled. When the panel is gone but packages only it used could not be removed (they stay on disk), it resolves with <PaperCode>packagesWarning</PaperCode>, naming each package and why; show it to the person who asked.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>install</PaperCode></td>
                         <td>Paperboard only</td>
-                        <td>Installs or updates a panel from the registry, reporting its download to <PaperCode>onProgress</PaperCode>. A panel's call is refused.</td>
+                        <td>Installs or updates a panel from the registry, reporting its download to <PaperCode>onProgress</PaperCode>. Every paired computer then gets the panel too, as soon as it is on. A panel's call is refused.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>setEnabled</PaperCode></td>
+                        <td>Paperboard only</td>
+                        <td>Runs the panel on that computer, or doesn't: its service and processes stop, and its code and data stay. Disabling one that runs something does nothing and answers with those processes as <PaperCode>held</PaperCode>, unless <PaperCode>stop</PaperCode> is true. A call to a disabled panel's service rejects with the code <PaperCode>DISABLED</PaperCode>.</td>
                     </tr>
                 </tbody>
             </PaperTable>
@@ -116,6 +129,8 @@ panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (pro
     /** from the installed manifest, already validated */
     widgets?: WidgetDeclaration[];
     service?: string;
+    /** installed only: its computer doesn't run it */
+    disabled?: boolean;
     /** installed only: why the service last failed or exited unasked, until it is ready again */
     serviceError?: string;
 }`}

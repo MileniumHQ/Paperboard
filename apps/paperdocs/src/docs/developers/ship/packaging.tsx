@@ -113,7 +113,7 @@ tar -xzf dev.example.weather-0.2.0.tar.gz -C ~/.paperboard/panels/dev.example.we
             <PaperTextList>
                 <li>Paperboard lists the panel at once. Start its service by right-clicking the panel in the list and choosing Restart Panel, or with <PaperCode>bunx paperapi restart dev.example.weather</PaperCode> from a panel folder on that computer. It also starts the next time that computer's Paperboard starts.</li>
                 <li>On a computer whose Paperboard keeps its data elsewhere, such as a server daemon started with <PaperCode>--data-dir</PaperCode>, use that folder in place of <PaperCode>~/.paperboard</PaperCode>.</li>
-                <li>To update it, uninstall the panel in Paperboard with its data kept, unpack the new archive the same way, and start it. Its config, files and secrets live outside the panel folder and stay. Never replace the files of a panel whose service is running.</li>
+                <li>To update it, remove the panel in Paperboard with its data kept, unpack the new archive the same way, and start it. Its config, files and secrets live outside the panel folder and stay. Never replace the files of a panel whose service is running.</li>
                 <li>On the computer you develop on, <PaperCode>bunx paperapi link</PaperCode> refuses while an installed copy exists. <PaperCode>bunx paperapi link --force</PaperCode> replaces the installed copy's code with the link, and keeps its data.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

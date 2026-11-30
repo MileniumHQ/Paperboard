@@ -19,7 +19,7 @@ export default function BlocksDoc() {
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
             <PaperText preset="body" as="p">
                 Install Blocks from the Panel Library on the computer the flows should run on, and install the panels the flows use on that computer too.
-                See <PaperLink href="/docs/paperboard/panels/">Install and manage panels</PaperLink>.
+                See <PaperLink href="/docs/paperboard/panels/">Add and manage panels</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="projects">Projects</PaperText>

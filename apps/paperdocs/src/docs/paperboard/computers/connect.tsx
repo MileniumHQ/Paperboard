@@ -13,7 +13,7 @@ export default function ConnectDoc() {
             <PaperText preset="header" as="h1">Connect a computer</PaperText>
             <PaperText preset="body" as="p">
                 Pair a computer running the Paperboard server daemon with your Paperboard app, using a 6-digit code the daemon shows.
-                You pair each computer once. After that it stays in the rail and Paperboard reconnects to it on its own.
+                You pair each computer once. After that it stays in your list and Paperboard reconnects to it on its own.
             </PaperText>
             <PaperText preset="body" as="p">
                 If you can sign in to the computer over SSH, Paperboard does all of it for you, and installs the daemon there first if it isn&apos;t yet. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
@@ -21,7 +21,7 @@ export default function ConnectDoc() {
 
             <PaperText preset="subheader" as="h2" id="over-ssh">Set it up over SSH</PaperText>
             <PaperText preset="body" as="p">
-                Select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
+                In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
                 When SSH answers there, <b>Setting Up</b> shows each step as it goes:
             </PaperText>
             <PaperTextList ordered>
@@ -71,7 +71,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
 
             <PaperText preset="subheader" as="h2" id="add-the-computer">2. Add the computer in Paperboard</PaperText>
             <PaperTextList ordered>
-                <li>In Paperboard, select <b>Add Computer</b>, the plus button in the rail.</li>
+                <li>In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>.</li>
                 <li>On <b>Connect a Computer</b>, the computers Paperboard finds on your network are listed by name, with the address they were found at, such as <PaperCode>192.168.1.50:45464</PaperCode>. Once paired, Paperboard switches to the computer&apos;s <PaperCode>.local</PaperCode> name if it answers there. Select yours and then <b>Next</b>.</li>
                 <li>If it is not listed, select <b>Custom IP</b>. On <b>Computer Details</b>, type its address in <b>Computer address</b>, and its port in <b>Server port</b> if it is not <PaperCode>45464</PaperCode>. The address and port as <PaperCode>papercrane pair</PaperCode> prints them, such as <PaperCode>192.168.1.50:45464</PaperCode>, also go in <b>Computer address</b> whole. <b>Next</b> turns on once Paperboard reaches the computer.</li>
                 <li>On <b>Pairing Verification</b>, type the code into <b>Pairing code</b>, with or without the space.</li>
@@ -79,7 +79,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
             </PaperTextList>
             <PaperText preset="body" as="p">
                 The computer appears in <b>Settings</b>, under <b>Computers</b>, by its own computer name.
-                Install panels on it from its <b>Panel Library</b>. See <PaperLink href="/docs/paperboard/panels/">Install and manage panels</PaperLink>.
+                It gets the panels you have, and you get the ones it had. See <PaperLink href="/docs/paperboard/panels/">Add and manage panels</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="addresses">How Paperboard finds the computer later</PaperText>

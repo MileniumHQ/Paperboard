@@ -13,7 +13,7 @@ export default function ProblemsApiDoc() {
             <PaperText preset="header" as="h1">problemsApi</PaperText>
             <PaperText preset="body" as="p">
                 problemsApi tells the person something failed when no button was waiting for it: a poll, a timer, a reconnect, a Blocks event, cleanup after an action that already answered.
-                Paperboard shows a panel's problems on its row in the sidebar, counted, with a list the person opens and dismisses from.
+                Paperboard shows a panel's problems on its icon, counted, with a list the person opens and dismisses from.
                 It works in a service, on a panel page and in a widget, and shows the same for every panel.
             </PaperText>
 
@@ -26,7 +26,7 @@ const PANEL_ID = "dev.example.weather";
 async function refreshCity(city: string): Promise<void> {
     try {
         await refresh(city);
-        // fixed: the problem goes from the sidebar
+        // fixed: the problem goes from its icon
         problemsApi.clear(PANEL_ID, \`refresh:\${city}\`);
     } catch (err) {
         // the same key again replaces it, so a check that fails every
@@ -50,7 +50,7 @@ problemsApi.clear(panelId: string, key?: string | { prefix: string }, scope?: st
 problemsApi.list(panelId: string, scope?: string): Promise<PanelProblem[]>;
 /** the whole list now and on each change; returns the unsubscribe */
 problemsApi.watch(panelId: string, listener: (problems: PanelProblem[]) => void, onError: (err: unknown) => void, scope?: string): () => void;
-/** Paperboard's own, for its sidebar: every panel's problems by panel id. A panel's credential is refused. */
+/** Paperboard's own, for its launcher: every panel's problems by panel id. A panel's credential is refused. */
 problemsApi.watchEvery(listener: (byPanel: Record<string, PanelProblem[]>) => void, onError: (err: unknown) => void, scope?: string): () => void;
 
 interface PanelProblem {
@@ -81,7 +81,7 @@ interface PanelProblem {
                 <li><PaperCode>report</PaperCode> and <PaperCode>clear</PaperCode> return at once and arrive in the order they were made. One that can't reach the Paperboard Server is sent again, half a second later and doubling up to 30 seconds, until it arrives; each try that fails is logged as <PaperCode>[paperapi] A problem could not reach the Paperboard Server</PaperCode>.</li>
                 <li>While they wait, a newer report or clear of the same key takes the place of the older one, a clear by prefix takes the place of everything waiting about a key under it, and a clear of all the panel's problems takes the place of all of them.</li>
                 <li>Key a panel's problems by what they are about, such as <PaperCode>{"${bot.id}:login"}</PaperCode>, so deleting that thing clears them all with <PaperCode>{"clear(panelId, { prefix: `${bot.id}:` })"}</PaperCode>.</li>
-                <li>Every change is pushed: the sidebar and each <PaperCode>watch</PaperCode> hear it as it happens, and read the whole list again only after a reconnect. A new problem shows as the panel's badge in the sidebar, never as a toast.</li>
+                <li>Every change is pushed: the launcher and each <PaperCode>watch</PaperCode> hear it as it happens, and read the whole list again only after a reconnect. A new problem shows as the panel's badge in the sidebar, never as a toast.</li>
                 <li>Problems live in the Paperboard Server's memory. They outlive a restart of the service, but not of the server, whose services start again and report what is still wrong. Uninstalling the panel removes them.</li>
                 <li>The person dismissing a problem removes it for everyone. Report it again if it happens again.</li>
             </PaperTextList>

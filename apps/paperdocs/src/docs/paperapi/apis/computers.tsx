@@ -68,7 +68,7 @@ interface Everywhere {
 }
 
 interface PanelComputer extends Computer {
-    status: "connecting" | "connected" | "off" | "outdated" | "missing";
+    status: "connecting" | "connected" | "off" | "outdated" | "missing" | "disabled";
     /** why it isn't connected */
     error?: string;
     /** its service's state; undefined while nothing is known of it */
@@ -154,7 +154,8 @@ interface SharedField {
                     <tr><td><PaperCode>connected</PaperCode></td><td>Its state is here, and follows every change.</td></tr>
                     <tr><td><PaperCode>off</PaperCode></td><td>It can't be reached. It comes back by itself.</td></tr>
                     <tr><td><PaperCode>outdated</PaperCode></td><td>Its service says something this version of the panel can't read. Ask the person to update.</td></tr>
-                    <tr><td><PaperCode>missing</PaperCode></td><td>It doesn't have the panel.</td></tr>
+                    <tr><td><PaperCode>missing</PaperCode></td><td>It doesn't have the panel yet.</td></tr>
+                    <tr><td><PaperCode>disabled</PaperCode></td><td>The panel is disabled there.</td></tr>
                 </tbody>
             </PaperTable>
 

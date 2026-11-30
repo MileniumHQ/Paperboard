@@ -221,7 +221,7 @@ $ bunx paperapi call dev.example.weather followCity '{"town":"Oslo"}'
             </PaperText>
             <PaperText preset="body" as="p">
                 A failure with no place on the page, or that matters while the panel isn't open, goes to <PaperLink href="/docs/paperapi/problems/">problemsApi</PaperLink> instead.
-                Paperboard counts it on the panel's row in the sidebar until the panel clears it or the person dismisses it.
+                Paperboard counts it on the panel's icon until the panel clears it or the person dismisses it.
                 Give it a key, so a check that keeps failing is one problem, and clear the key once it works again.
             </PaperText>
 
