@@ -16,13 +16,13 @@ interface PanelContextMenuProps {
 // panel is disabled there.
 const PanelContextMenu: Component<PanelContextMenuProps> = (props) => (
     <PaperContextMenu open={props.menu.isOpen()} target={props.menu.target()} placement={props.menu.placement()} onClose={() => props.onClose()}>
-        <PaperContextMenuItem icon="refresh" disabled={props.places[0]?.disabled} onClick={() => props.onRestart()}>
+        <PaperContextMenuItem icon="refresh" disabled={!props.places[0]?.connected || props.places[0].disabled} onClick={() => props.onRestart()}>
             Restart Panel
         </PaperContextMenuItem>
         <Show
             when={props.places.length > 1}
             fallback={
-                <PaperContextMenuItem icon={props.places[0]?.disabled ? "power" : "power_off"} onClick={() => props.onToggle(props.places[0]!)}>
+                <PaperContextMenuItem icon={props.places[0]?.disabled ? "power" : "power_off"} disabled={!props.places[0]?.connected} onClick={() => props.onToggle(props.places[0]!)}>
                     {props.places[0]?.disabled ? "Enable Panel" : "Disable Panel"}
                 </PaperContextMenuItem>
             }
