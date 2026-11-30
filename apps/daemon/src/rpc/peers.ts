@@ -1,6 +1,6 @@
-// Pairing both ways. What this computer keeps of its peers (their tokens and
-// certificates) is for its own app alone: a peer's token never reads or
-// changes it, and may only introduce and be called back.
+// The computers this one is paired with. What this computer keeps of them is
+// for its own app alone: a peer's token never reads or changes it, and may
+// only join, hand its lines over and be called back.
 import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
 import { forbidden, Refusal } from "./errors";
@@ -22,7 +22,7 @@ function paired(ctx: RpcContext, action: string) {
 }
 
 export const peersRpc = rpcModule({
-    "peer:list": (_, ctx, action) => ({ ...own(ctx, action).list(), open: ctx.networkOpen() }),
+    "peer:list": (_, ctx, action) => ({ ...own(ctx, action).peers(), open: ctx.networkOpen() }),
     "peer:invite": (_, ctx, action) => own(ctx, action).invite(),
     "peer:code-show": (_, ctx, action) => own(ctx, action).showCode(),
     "peer:code-status": (_, ctx, action) => own(ctx, action).codeStatus(),
@@ -30,26 +30,27 @@ export const peersRpc = rpcModule({
         own(ctx, action).hideCode();
         return { success: true };
     },
-    "peer:keep": ({ peer, issued }, ctx, action) => {
-        own(ctx, action).keep(peer, issued);
+    "peer:keep": ({ answer, cert, host, address, port }, ctx, action) => ({ id: own(ctx, action).keep(answer, cert, { host, address, port }) }),
+    "peer:abandon": async (_, ctx, action) => {
+        await own(ctx, action).abandon();
         return { success: true };
     },
-    "peer:abandon": async ({ other }, ctx, action) => {
-        await own(ctx, action).abandon(other);
+    "peer:rename": ({ cert, name }, ctx, action) => {
+        own(ctx, action).rename(cert, name);
         return { success: true };
     },
-    "peer:forget": async ({ computer }, ctx, action) => {
-        await own(ctx, action).forget(computer);
+    "peer:remove": ({ cert }, ctx, action) => {
+        own(ctx, action).remove(cert);
         return { success: true };
     },
     "peer:moved": ({ cert, host, address, port }, ctx, action) => {
         own(ctx, action).moved(cert, { host, address, port });
         return { success: true };
     },
-    "peer:introduce": ({ from }, ctx, action) => {
+    "peer:join": ({ from, lines }, ctx, action) => paired(ctx, action).peers.join(from, lines, ctx.remoteAddress),
+    "peer:sync": ({ lines }, ctx, action) => {
         const { peers, token } = paired(ctx, action);
-        peers.introduce(from, token, ctx.remoteAddress);
-        return { success: true };
+        return peers.sync(token, lines, ctx.remoteAddress);
     },
     "peer:call-back": (_, ctx, action) => {
         const { peers, token } = paired(ctx, action);

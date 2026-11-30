@@ -98,13 +98,14 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
 
         "computer-probe": ({ host, port }) => connectionPool.probe(host, port),
         "computer-reach": ({ id }) => connectionPool.reach(id),
-        // the shell goes to the computer it paired; its token and pinned
+        // which computer it paired; its token and pinned
         // certificate stay in main, which dials it
-        "computer-pair": async ({ host, port, code, name }) => {
-            const { id, notice } = await connectionPool.pairComputer(host, port, code, name);
+        "computer-pair": async ({ host, port, code }) => {
+            const { id, notice } = await connectionPool.pairComputer(host, port, code);
             return { id, notice };
         },
         "computer-network": () => connectionPool.isOpenToNetwork(),
+        "computer-pairing-states": () => connectionPool.pairingStates(),
         "computer-code-show": () => connectionPool.getClient("local").call("peer:code-show", {}),
         "computer-code-status": () => connectionPool.getClient("local").call("peer:code-status", {}),
         "computer-code-hide": async () => {
@@ -117,7 +118,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
 
         "discovery-list": () => discovery.look(),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
-        "computer-setup-start": ({ host, name }) => computerSetups.start(host, name),
+        "computer-setup-start": ({ host }) => computerSetups.start(host),
         "computer-setup-sign-in": ({ jobId, username, password }) => computerSetups.signIn(jobId, username, password),
         "computer-setup-cancel": ({ jobId }) => computerSetups.cancel(jobId),
 

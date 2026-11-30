@@ -478,9 +478,8 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 // A daemon whose RPC answers are scripted. It serves /health like a daemon
 // does, and can take another's identity (the same computer at a new address)
 // and listen at any address and port.
-// takes the introduction, and says it can reach back
+// says it can reach back
 const bothWays = (frame: any, reply: (frame: unknown) => void) => {
-	if (frame.action === "peer:introduce") reply({ type: "response", id: frame.id, result: { success: true } });
 	if (frame.action === "peer:call-back") reply({ type: "response", id: frame.id, result: { reachable: true } });
 };
 
@@ -505,6 +504,13 @@ async function scriptedRemote(
 			if (frame.action === "auth:pair-begin") {
 				void shown.then((code) => reply({ type: "response", id: frame.id, result: { response: code.answer(frame.params.request).response, waitSeconds: 5 } }));
 			}
+			// and takes whoever entered it in
+			if (frame.action === "peer:join") {
+				const print = certFingerprint(identity.cert).replace(/:/g, "").toLowerCase();
+				const value = { name: "far", cert: identity.cert, port: (server.address() as net.AddressInfo).port, hosts: [] };
+				reply({ type: "response", id: frame.id, result: { lines: [{ key: `computer/${print}`, value, by: print, count: 1, life: 1 }] } });
+			}
+			if (frame.action === "auth:revoke-self") reply({ type: "response", id: frame.id, result: { revoked: true } });
 			script(frame, reply);
 		});
 	});

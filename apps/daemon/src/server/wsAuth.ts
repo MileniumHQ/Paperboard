@@ -107,7 +107,10 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
     if (!identity.authenticated) {
         const entry = params?.token ? auth.resolveToken(params.token) : null;
         if (!params?.token || (entry === null && !auth.noAuth)) {
-            reply(null, "Unauthorized. Authentication required.", ErrorCode.AUTH_REQUIRED);
+            // a computer that was removed hears that it was, and nothing else
+            const removed = action === "peer:sync" ? ctx.peers?.removedLine(params?.token) : null;
+            if (removed) reply({ lines: [removed] });
+            else reply(null, "Unauthorized. Authentication required.", ErrorCode.AUTH_REQUIRED);
             return true;
         }
         identity.grant(params.token, entry?.panelId ?? null, entry?.relayTo ?? null);
@@ -159,7 +162,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
         identity.unindexToken();
         try {
             // a peer leaving is forgotten here as it is there
-            ctx.peers?.leave(identity.token);
+            ctx.peers?.leaves(identity.token);
             auth.revokeToken(identity.token);
         } catch (err) {
             identity.reindexToken();

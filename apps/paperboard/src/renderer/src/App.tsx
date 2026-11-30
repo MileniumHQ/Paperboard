@@ -332,10 +332,7 @@ const App: Component<AppProps> = (props) => {
                         size="large"
                     >
                         <Show when={setupShown()} keyed>
-                            <ComputerSetupWizard
-                                onClose={() => setIsSetupOpen(false)}
-                                onComplete={nav.openAddedComputer}
-                            />
+                            <ComputerSetupWizard onClose={() => setIsSetupOpen(false)} />
                         </Show>
                     </PaperModal>
                 }

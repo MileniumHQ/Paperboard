@@ -56,14 +56,14 @@ describe("setting a computer up over SSH", () => {
 		if (!again) pools.push(pool);
 		const sshDir = path.join(tempDir("pb-ssh-local-"), ".ssh");
 		const states: ComputerSetupState[] = [];
-		const job = new ComputerSetupJob("job", "127.0.0.1", undefined, {
+		const job = new ComputerSetupJob("job", "127.0.0.1", {
 			openSsh: (o) => openSsh({ ...o, port: server.port, sshDir, localUser: USER, agent: null }),
 			defaultUsername: () => USER,
 			craneIndex: async () => {
 				throw new Error("this test publishes no releases");
 			},
 			probe: async (host, port) => (await pool.probe(host, port)).reachable,
-			pair: async (host, port, code, name, expect) => ({ id: (await pool.pairComputer(host, port, code, name, expect)).id }),
+			pair: async (host, port, code, expect) => ({ id: (await pool.pairComputer(host, port, code, expect)).id }),
 			tempDir: () => tempDir(),
 			changed: (state) => {
 				states.push(state);
@@ -162,7 +162,7 @@ esac
 		const server = await startServer({ env: box.env });
 
 		const { pool, result } = await run(server);
-		expect(result).toEqual({ failed: expect.stringContaining("so the code wasn't sent") });
+		expect(result).toEqual({ failed: expect.stringContaining("answered with a certificate other than the one") });
 		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
 

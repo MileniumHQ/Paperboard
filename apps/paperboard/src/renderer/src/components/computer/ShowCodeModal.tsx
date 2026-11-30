@@ -2,13 +2,16 @@ import { createEffect, createSignal, on, onCleanup, Show, type Component } from 
 import { createLatest, PaperButton, PaperError, PaperFlex, PaperLink, PaperModal, PaperText, showError, showToast } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { computersApi } from "../../lib/shell";
-import type { PairingCode } from "../../../../shared/shellContract";
+import PairingProgress from "./PairingProgress";
+import type { PairingCode, PairingState } from "../../../../shared/shellContract";
 
 const LOOK_MS = 1_000;
 
 /** The code another computer enters to add this one. It ends with the dialog, or once it's entered. */
 const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props) => {
     const [shown, setShown] = createSignal<PairingCode | null>(null);
+    // who entered the code, when there are more computers to pair with
+    const [pairing, setPairing] = createSignal<PairingState[] | null>(null);
     const [failure, setFailure] = createSignal<string | null>(null);
     const latest = createLatest();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,8 +25,13 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             const status = await computersApi.codeStatus();
             if (!current()) return;
             if (!status.waiting) {
-                if (status.paired) showToast({ variant: "success", title: "Computer added", message: `${status.paired} and this computer can reach each other.` });
-                else showToast({ title: "The pairing code ended", message: "Show a new one to add a computer." });
+                if (status.paired) {
+                    const computers = await computersApi.pairingStates();
+                    if (!current()) return;
+                    setShown(null);
+                    if (computers.length > 1) return void setPairing(computers);
+                    showToast({ variant: "success", title: "Computer added", message: `${status.paired} and this computer can reach each other.` });
+                } else showToast({ title: "The pairing code ended", message: "Show a new one to add a computer." });
                 props.onClose();
                 return;
             }
@@ -60,6 +68,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
     createEffect(on(() => props.open, (open) => {
         if (!open) return end();
         setShown(null);
+        setPairing(null);
         void show();
     }, { defer: true }));
     onCleanup(() => { if (props.open) end(); });
@@ -68,12 +77,19 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
         <PaperModal
             open={props.open}
             onClose={() => props.onClose()}
-            title="Add this computer"
+            title={pairing() ? "Pairing Your Computers" : "Add this computer"}
             size="small"
-            footer={<PaperButton onClick={() => props.onClose()}>Cancel</PaperButton>}
+            footer={<PaperButton variant={pairing() ? "primary" : undefined} onClick={() => props.onClose()}>{pairing() ? "Done" : "Cancel"}</PaperButton>}
         >
             <Show when={failure()}>
                 {(why) => <PaperError title="Couldn't show a code" error={why()} action={{ label: "Try again", onClick: () => void show() }} />}
+            </Show>
+            <Show when={pairing()}>
+                {(computers) => (
+                    <PaperFlex direction="column" gap="full" padding="full">
+                        <PairingProgress first={computers()} />
+                    </PaperFlex>
+                )}
             </Show>
             <Show when={shown()}>
                 {(code) => (

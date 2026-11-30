@@ -52,7 +52,7 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
             }
         >
             <PaperText preset="text">
-                Are you sure you want to remove <strong>{props.computer?.name ?? "this computer"}</strong>? This computer stops reaching it, and it stops reaching this computer. Its panels keep their data.
+                Are you sure you want to remove <strong>{props.computer?.name ?? "this computer"}</strong>? It and all of your other computers stop reaching each other. Its panels keep their data.
             </PaperText>
         </PaperModal>
     );

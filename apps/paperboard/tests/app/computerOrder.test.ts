@@ -48,7 +48,7 @@ describe("computer order and names", () => {
 
     test("This Computer keeps the name it was given across launches", async () => {
         const pool = await openPool();
-        expect(pool.renameComputer("local", "  Workstation  ")).toBe(true);
+        expect(await pool.renameComputer("local", "  Workstation  ")).toBe(true);
         const reopened = await openPool();
         expect(reopened.getComputer("local")?.name).toBe("Workstation");
         expect(reopened.getComputer("local")?.isLocal).toBe(true);
@@ -56,12 +56,12 @@ describe("computer order and names", () => {
 
     test("renaming a paired computer keeps its pairing across launches", async () => {
         const pool = await openPool();
-        expect(pool.renameComputer("remote-a", "Game Box")).toBe(true);
+        expect(await pool.renameComputer("remote-a", "Game Box")).toBe(true);
         const saved = stored().computers.find((c) => c.id === "remote-a") as Record<string, unknown> | undefined;
         expect(saved).toMatchObject({ name: "Game Box", port: 45464, token: "token-remote-a", cert: "cert-remote-a" });
         const reopened = await openPool();
         expect(reopened.getComputer("remote-a")).toMatchObject({ name: "Game Box", port: 45464, token: "token-remote-a" });
-        expect(reopened.renameComputer("local", "Workstation")).toBe(true);
+        expect(await reopened.renameComputer("local", "Workstation")).toBe(true);
         expect((await openPool()).getComputer("local")?.name).toBe("Workstation");
     });
 });

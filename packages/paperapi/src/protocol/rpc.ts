@@ -104,28 +104,42 @@ export interface RpcPairingStatus {
     computers: Array<{ name?: string; pairedAt: string }>;
 }
 
-/** how a computer is reached: its certificate is who it is, its addresses only where */
-export interface PeerIntroduction {
+/** One fact every paired computer holds the same copy of: the newest wins. */
+export interface SharedLine {
+    /** what it is about ("computer/" and a certificate's fingerprint) */
+    key: string;
+    value: unknown;
+    /** the computer that changed it last */
+    by: string;
+    /** counts past every line its writer knew */
+    count: number;
+    /** a line taken out is over for this life; only adding it anew starts the next */
+    life: number;
+    gone?: true;
+}
+
+/** A computer paired with this one: its certificate is who it is, its addresses only where. */
+export interface PeerRecord {
+    id: string;
     name: string;
     host: string;
     address?: string;
     port: number;
     cert: string;
-    /** what the computer lets the other in with */
+    /** what this computer signs in there with */
     token: string;
-}
-
-/** a computer paired both ways */
-export interface PeerRecord extends PeerIntroduction {
-    id: string;
+    /** whether it knows this computer too: one that is off hears of it once it's back */
+    state: "pairing" | "paired" | "waiting";
+    /** why it's waited for */
+    error?: string;
 }
 
 const nothing = object({});
 const tcpPort = (): Shape<number> => ({
     check: (value, at) => (Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535 ? null : `Invalid parameter: ${at} must be a port`),
 });
-const endpoint = { host: text(256), address: opt(text(256)), port: tcpPort(), cert: text(8192), token: text(128) };
-const introduction = () => object({ name: text(256), ...endpoint });
+const where = { host: text(256), address: opt(text(256)), port: tcpPort() };
+const sharedLines = () => list(object({ key: text(256), value: typed<unknown>(), by: text(128), count: numeric(), life: numeric(), gone: opt(typed<true>()) }));
 const supervisedId = () => text(128);
 const appId = opt(text(128));
 const panelFilter = opt(text(128));
@@ -293,18 +307,20 @@ export const RPC = {
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
 
-    // pairing both ways. introduce and call-back answer a computer that
+    // the paired computers. join, sync and call-back answer a computer that
     // paired here; the rest only this computer's own app
     "peer:list": { params: nothing, host: true },
     "peer:invite": { params: nothing, host: true },
     "peer:code-show": { params: nothing, host: true },
     "peer:code-status": { params: nothing, host: true },
     "peer:code-hide": { params: nothing, host: true },
-    "peer:keep": { params: object({ peer: object({ id: id(), name: text(256), ...endpoint }), issued: text(128) }), host: true },
-    "peer:abandon": { params: object({ other: opt(object(endpoint)) }), host: true },
-    "peer:forget": { params: object({ computer: object(endpoint) }), host: true },
-    "peer:moved": { params: object({ cert: text(8192), host: text(256), address: opt(text(256)), port: tcpPort() }), host: true },
-    "peer:introduce": { params: object({ from: introduction() }), host: true },
+    "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag() }), cert: text(8192), ...where }), host: true },
+    "peer:abandon": { params: nothing, host: true },
+    "peer:rename": { params: object({ cert: opt(text(8192)), name: text(256) }), host: true },
+    "peer:remove": { params: object({ cert: text(8192) }), host: true },
+    "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
+    "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
+    "peer:sync": { params: object({ lines: sharedLines() }), host: true },
     "peer:call-back": { params: nothing, host: true },
     "system:update": {
         params: object({ downloadUrl: opt(anyText()), sha256: opt(anyText()), version: opt(anyText()), signature: opt(anyText()) }),
@@ -434,15 +450,17 @@ export interface RpcResults {
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
-    "peer:invite": PeerIntroduction;
+    "peer:invite": { lines: SharedLine[]; cert: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };
     "peer:code-status": { waiting: boolean; paired: string | null };
     "peer:code-hide": Success;
-    "peer:keep": Success;
+    "peer:keep": { id: string };
     "peer:abandon": Success;
-    "peer:forget": Success;
+    "peer:rename": Success;
+    "peer:remove": Success;
     "peer:moved": Success;
-    "peer:introduce": Success;
+    "peer:join": { lines: SharedLine[]; fresh?: boolean };
+    "peer:sync": { lines: SharedLine[] };
     "peer:call-back": { reachable: boolean; error?: string };
     "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
 

@@ -129,11 +129,13 @@ export const computersApi = {
     probe: (host: string, port?: number | string) => shellIpc().invoke("computer-probe", { host, port }),
     /** whether a paired computer answers, at any address it is known by */
     reach: (id: string) => shellIpc().invoke("computer-reach", { id }),
-    pair: (host: string, port: number | undefined, code: string, name?: string) =>
-        shellIpc().invoke("computer-pair", { host, port, code, name }),
+    pair: (host: string, port: number | undefined, code: string) =>
+        shellIpc().invoke("computer-pair", { host, port, code }),
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
     /** whether other computers can already reach this one */
     isOpen: () => shellIpc().invoke("computer-network"),
+    /** every paired computer, and whether it knows this one yet */
+    pairingStates: () => shellIpc().invoke("computer-pairing-states"),
     /** shows a code another computer enters to be added, which opens this one to the network */
     showCode: () => shellIpc().invoke("computer-code-show"),
     codeStatus: () => shellIpc().invoke("computer-code-status"),
@@ -148,7 +150,7 @@ export const computersApi = {
 // Setting a computer up over SSH: main runs one setup at a time and pushes its whole state
 export const computerSetupApi = {
     sshCheck: (host: string) => shellIpc().invoke("computer-ssh-check", { host }),
-    start: (host: string, name?: string) => shellIpc().invoke("computer-setup-start", { host, name }),
+    start: (host: string) => shellIpc().invoke("computer-setup-start", { host }),
     signIn: (jobId: string, username: string, password: string) => shellIpc().invoke("computer-setup-sign-in", { jobId, username, password }),
     cancel: (jobId: string) => shellIpc().invoke("computer-setup-cancel", { jobId }),
     onChanged: (cb: (state: PushPayload<"computer-setup-changed">) => void) => shellIpc().on("computer-setup-changed", cb),

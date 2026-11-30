@@ -16,7 +16,7 @@ const OpenToNetworkModal: Component<{ open: boolean; onClose: () => void; onAllo
         }
     >
         <PaperText preset="text">
-            Computers you add can open this computer's panels and files, and it can open theirs. Paperboard listens on your network while you have a computer added, and only lets those in.
+            Computers you add can open this computer's panels and files, and it can open theirs. All of your computers pair with each other: one added to any of them is added to this one. Paperboard listens on your network while you have a computer added, and only lets those in.
         </PaperText>
         <PaperText preset="hint">Your system may also ask to let Paperboard through its firewall. Removing the last computer stops all of it.</PaperText>
     </PaperModal>

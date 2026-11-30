@@ -28,10 +28,11 @@ import {
 import frameStyles from "./wizardFrame.module.css";
 import { DAEMON_PORT } from "../../lib/daemonPort";
 import { errorMessage } from "@mileniumhq/paperapi";
+import PairingProgress from "../computer/PairingProgress";
+import type { PairingState } from "../../../../shared/shellContract";
 
 export interface ComputerSetupWizardProps {
     onClose: () => void;
-    onComplete: (computer: { id: string }) => void;
 }
 
 // the wizard's steps; a listed computer skips DETAILS, and one without SSH skips SETUP
@@ -39,6 +40,8 @@ const CHOOSE = 0;
 const DETAILS = 1;
 const SETUP = 2;
 const CODE = 3;
+// only when the computer brought others, or there were some already
+const PAIRING = 4;
 
 export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     props,
@@ -190,7 +193,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             setSigningIn(false);
         });
         const target = host().trim();
-        computerSetupApi.start(target, name().trim() || undefined).then(
+        computerSetupApi.start(target).then(
             (started) => {
                 if (token !== startToken) return cancelJob(started.jobId);
                 jobId = started.jobId;
@@ -238,7 +241,25 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         return code().replace(/\s+/g, "").length === 6 && !isPairing();
     };
 
+    // once a computer is added: all of them, while they pair with each other
+    const [pairing, setPairing] = createSignal<PairingState[] | null>(null);
+    const finishWith = async (paired: { notice?: string }) => {
+        // said where it outlives the wizard
+        if (paired.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: paired.notice });
+        let others: PairingState[];
+        try {
+            others = await computers.pairingStates();
+        } catch (err) {
+            showError("Couldn't see how the other computers are pairing", err);
+            return props.onClose();
+        }
+        if (others.length < 2) return props.onClose();
+        setPairing(others);
+        goTo?.(PAIRING);
+    };
+
     const handleFinish = async () => {
+        if (pairing()) return props.onClose();
         setIsPairing(true);
         setPairError("");
         try {
@@ -246,13 +267,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 host().trim(),
                 Number(port()) || DAEMON_PORT,
                 code().trim(),
-                name().trim() || undefined,
             );
 
             if (!res.id) throw new Error("The computer answered the pairing without saying who it is.");
-            props.onComplete({ id: res.id });
-            props.onClose();
-            if (res.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: res.notice });
+            await finishWith(res);
         } catch (err) {
             logToMain("error", "Pairing a computer failed:", err);
             setPairError(errorMessage(err));
@@ -332,10 +350,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             // the setup is over: nothing is left to cancel
             jobId = null;
             if ("paired" in result) {
-                props.onComplete({ id: result.paired.id });
-                props.onClose();
-                // said where it outlives the wizard
-                if (result.paired.notice) showToast({ variant: "warning", title: `${name() || host()} is added`, message: result.paired.notice });
+                void finishWith(result.paired);
             } else if ("useCode" in result) {
                 setCodeHint(result.useCode);
                 go(CODE);
@@ -349,7 +364,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         <PaperWizard
             onComplete={handleFinish}
             nextLabel={setup()?.signIn ? "Sign In" : undefined}
-            finishLabel="Add Computer"
+            finishLabel={pairing() ? "Done" : "Add Computer"}
             finishVariant="success"
             class={frameStyles.wizard}
         >
@@ -589,6 +604,24 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     </PaperFlex>
                 </PaperFlex>
             </PaperWizardStep>
+
+            <Show when={pairing()}>
+                {(computers) => (
+                    <PaperWizardStep index={PAIRING} hideBack>
+                        <PaperFlex center fullWidth fullHeight padding="full">
+                            <PaperFlex direction="column" gap="full" fullWidth maxWidth="panel-small">
+                                <PaperFlex direction="column" gap="half">
+                                    <PaperText preset="title">Pairing Your Computers</PaperText>
+                                    <PaperText preset="text">
+                                        They all pair with each other, even if you close this.
+                                    </PaperText>
+                                </PaperFlex>
+                                <PairingProgress first={computers()} />
+                            </PaperFlex>
+                        </PaperFlex>
+                    </PaperWizardStep>
+                )}
+            </Show>
         </PaperWizard>
     );
 };

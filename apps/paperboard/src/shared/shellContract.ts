@@ -53,6 +53,15 @@ export interface ComputerInfo {
     status: ComputerStatus;
 }
 
+/** Whether a paired computer knows this one yet. */
+export interface PairingState {
+    id: string;
+    name: string;
+    state: "pairing" | "paired" | "waiting";
+    /** why it's waited for */
+    error?: string;
+}
+
 /** A code this computer shows, for another to enter. */
 export interface PairingCode {
     code: string;
@@ -151,6 +160,7 @@ export const SHELL_CALLS = {
     "computer-reach": { browser: true },
     "computer-pair": { browser: true },
     "computer-network": { browser: true },
+    "computer-pairing-states": { browser: true },
     "computer-code-show": { browser: true },
     "computer-code-status": { browser: true },
     "computer-code-hide": { browser: true },
@@ -237,13 +247,15 @@ export interface ShellCallContract {
     "computer-probe": { args: { host: string; port?: number | string }; answer: ComputerProbeResult };
     "computer-reach": { args: { id: string }; answer: ComputerReachResult };
     "computer-pair": {
-        args: { host: string; port?: number | string; code: string; name?: string };
-        // the id of the computer it paired, which the shell goes to, and
-        // nothing more: the pairing's token stays in main
+        args: { host: string; port?: number | string; code: string };
+        // the id of the computer it paired, and nothing more: the
+        // pairing's token stays in main
         answer: { id?: string; notice?: string };
     };
     // whether other computers can already reach this one
     "computer-network": { args: void; answer: boolean };
+    // every paired computer, and whether it knows this one yet
+    "computer-pairing-states": { args: void; answer: PairingState[] };
     // the code another computer enters to be added; until is when it ends
     "computer-code-show": { args: void; answer: PairingCode };
     "computer-code-status": { args: void; answer: { waiting: boolean; paired: string | null } };
@@ -258,7 +270,7 @@ export interface ShellCallContract {
     // sets the computer up over SSH; progress comes as computer-setup-changed.
     // A new setup cancels the one before it.
     // answers with the setup as it stands, so what it pushed before the answer isn't missed
-    "computer-setup-start": { args: { host: string; name?: string }; answer: ComputerSetupState };
+    "computer-setup-start": { args: { host: string }; answer: ComputerSetupState };
     // the password is used for this setup alone, and never stored
     "computer-setup-sign-in": { args: { jobId: string; username: string; password: string }; answer: void };
     "computer-setup-cancel": { args: { jobId: string }; answer: void };

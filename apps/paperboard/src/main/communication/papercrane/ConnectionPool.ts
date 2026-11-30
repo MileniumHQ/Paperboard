@@ -16,9 +16,9 @@ import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarg
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
-import type { PeerIntroduction, PeerRecord } from "@mileniumhq/paperapi/protocol";
+import type { PeerRecord, RpcResult } from "@mileniumhq/paperapi/protocol";
 import type { IdentityPart } from "@mileniumhq/paperapi";
-import type { ComputerInfo, ComputerReachResult, DiscoveredComputer } from "../../../shared/shellContract";
+import type { ComputerInfo, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
 
 export interface StoredComputer {
     id: string;
@@ -41,7 +41,7 @@ export interface StoredComputer {
     operator?: IdentityPart;
     arch?: string;
     isLocal?: boolean;
-    /** paired both ways: this computer's daemon holds the pairing (its local/peers.json), and says when it's over */
+    /** paired both ways: on the list this computer's daemon shares with the others, which says what it's called and when it's over */
     peer?: boolean;
 }
 
@@ -132,8 +132,7 @@ export class ConnectionPool extends EventEmitter {
     private sightingCounter = 0;
     // the newest look at the daemon's peers: an older one's answer is dropped
     private peersLook = 0;
-    // computers being paired or removed here, whose records a look leaves alone
-    private changingPeers = 0;
+    private looking: Promise<void> = Promise.resolve();
     /** resolves once this computer's record carries its OS details, or to why it can't */
     public readonly localRecorded: Promise<string | null>;
 
@@ -464,9 +463,11 @@ export class ConnectionPool extends EventEmitter {
     }
 
     /** the daemon's peers are the list's: one that paired with this computer joins it, one that is over leaves */
-    private async syncPeers(): Promise<void> {
-        const look = ++this.peersLook;
-        if (this.changingPeers > 0) return; // looked at again once the change is done
+    private syncPeers(): Promise<void> {
+        return (this.looking = this.look(++this.peersLook));
+    }
+
+    private async look(look: number): Promise<void> {
         let peers: PeerRecord[];
         let over: Set<string>;
         try {
@@ -478,7 +479,7 @@ export class ConnectionPool extends EventEmitter {
             if (isUnknownAction(err)) return;
             throw err;
         }
-        if (look !== this.peersLook || this.changingPeers > 0) return;
+        if (look !== this.peersLook) return this.looking;
         const kept = new Set<string>();
         const retarget: string[] = [];
         let changed = false;
@@ -486,10 +487,13 @@ export class ConnectionPool extends EventEmitter {
             const fingerprint = certFingerprint(peer.cert);
             const known = this.byFingerprint(fingerprint);
             kept.add(known?.id ?? peer.id);
-            if (known?.peer && known.token === peer.token) continue;
+            if (known?.peer && known.token === peer.token) {
+                changed = this.followList(known, peer) || changed;
+                continue;
+            }
             const { name, host, address, port, cert, token } = peer;
-            // paired anew from there: the old token is over, the name given here stays
-            this.computers.set(known?.id ?? peer.id, { ...known, id: known?.id ?? peer.id, name: known?.name ?? name, host, address, port, cert, token, isLocal: false, peer: true });
+            // paired before Unity, or not here yet: from here on it's dialed as the list has it
+            this.computers.set(known?.id ?? peer.id, { ...known, id: known?.id ?? peer.id, name, host, address, port, cert, token, isLocal: false, peer: true });
             if (known) retarget.push(known.id);
             changed = true;
         }
@@ -506,6 +510,25 @@ export class ConnectionPool extends EventEmitter {
         for (const id of kept) this.getClient(id);
         this.emit("change");
         this.saveLearned("pairing");
+    }
+
+    /** A computer already listed: its name, and where its daemon answers when its own address doesn't. */
+    private followList(known: StoredComputer, peer: PeerRecord): boolean {
+        let changed = false;
+        if (known.name !== peer.name) {
+            known.name = peer.name;
+            changed = true;
+        }
+        const moved = peer.host !== known.host || peer.address !== known.address || peer.port !== known.port;
+        const client = this.clients.get(known.id);
+        if (moved && peer.state === "paired" && !client?.getStatus().connected) {
+            known.host = peer.host;
+            known.address = peer.address;
+            known.port = peer.port;
+            client?.retarget(remoteHosts(known), known.port);
+            changed = true;
+        }
+        return changed;
     }
 
     private lookAtPeers(): void {
@@ -528,30 +551,33 @@ export class ConnectionPool extends EventEmitter {
         return (await this.getClient("local").call("peer:list", {})).open;
     }
 
-    // the address, port and name are checked as probe and updateComputer
-    // check them: a record saved with a bad port is skipped on the next
-    // load, which loses the pairing
+    /** the paired computers, and whether each knows this one yet */
+    public async pairingStates(): Promise<PairingState[]> {
+        const { peers } = await this.getClient("local").call("peer:list", {});
+        return peers.map((peer) => {
+            const id = this.byFingerprint(certFingerprint(peer.cert))?.id ?? peer.id;
+            return { id, name: peer.name, state: peer.state, ...(peer.error ? { error: peer.error } : {}) };
+        });
+    }
+
+    // the address and port are checked as probe checks them: a record saved
+    // with a bad port is skipped on the next load, which loses the pairing
     public async pairComputer(
         host: string,
         port: number | string = DEFAULT_PORT,
         code: string,
-        customName?: unknown,
         // the certificate the computer must answer with, when something it
         // trusts already named it (`papercrane pair --json` over SSH)
         expect?: { fingerprint: string },
     ): Promise<StoredComputer & { notice?: string }> {
         const checked = checkProbeTarget(host, port);
         if ("error" in checked) throw new Error(checked.error);
-        const name = customName === undefined ? undefined : checkComputerName(customName);
         // kept as sockets dial it: "[::1]" as typed is ::1
         host = bareHost(host);
         const tempClient = new PaperCraneClient();
         const local = this.getClient("local");
         // opened to the other computer, for as long as the pairing stands
         let invited = false;
-        // what the other computer let this one in with, to be given back if pairing stops
-        let letIn: { host: string; port: number; cert: string; token: string } | undefined;
-        this.changingPeers++;
         try {
             await tempClient.connectForPairing(host, checked.port);
             const cert = tempClient.getCert();
@@ -564,8 +590,7 @@ export class ConnectionPool extends EventEmitter {
             // an ssh tunnel and this computer's own daemon share 127.0.0.1
             const own = readTlsCert(getLocalDir());
             if (own && certFingerprint(own) === certFingerprint(cert)) throw new Error(OWN_DAEMON);
-            // send our hostname, never the server name; customName stays local-only
-            const introduction: PeerIntroduction = await local.call("peer:invite", {}).catch((err) => {
+            const invitation = await local.call("peer:invite", {}).catch((err) => {
                 throw isUnknownAction(err) ? new Error("This computer's own Paperboard Server is too old to pair both ways. Update it, then try again", { cause: err }) : err;
             });
             invited = true;
@@ -573,73 +598,50 @@ export class ConnectionPool extends EventEmitter {
             if (!pairRes.success || !pairRes.token) {
                 throw new Error("Pairing rejected: invalid code or daemon refused");
             }
-            letIn = { host, port: checked.port, cert, token: pairRes.token };
-            await tempClient.call("peer:introduce", { from: introduction }).catch((err) => {
-                throw isUnknownAction(err) ? new Error(OLDER_DAEMON, { cause: err }) : err;
-            });
-
-            // a computer paired here before is paired again, not added twice:
-            // it keeps its id (and so its tabs and panels) and its name
-            const fingerprint = certFingerprint(cert);
-            const before = this.byFingerprint(fingerprint);
-            // explicit identity: millisecond timestamps collide; a random
-            // suffix keeps two paired-in-a-blink computers distinct
-            const id = before?.id ?? `remote-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            // proven: the other computer takes this one in, and its list comes back
+            let answer: RpcResult<"peer:join">;
+            try {
+                answer = await tempClient.call("peer:join", { from: invitation.cert, lines: invitation.lines }).catch((err) => {
+                    throw isUnknownAction(err) ? new Error(OLDER_DAEMON, { cause: err }) : err;
+                });
+            } finally {
+                // what the code let in is over: from here on both sign in as the list has it
+                await tempClient.call("auth:revoke-self", {}, 5000)
+                    .catch((err) => logger.warn("[ConnectionPool] the pairing's own token wasn't given back:", err)); // quiet: it is listed on that computer, and the pairing's own outcome is the one said
+            }
             // its .local name, when that name leads to this same certificate
             // from here; else the address it was paired at
             const named = pairRes.mdnsName && pairRes.mdnsName !== host && (await this.healthAt(pairRes.mdnsName, checked.port, cert)) === null;
-            const comp: StoredComputer = {
-                id,
-                name: name || before?.name || pairRes.hostname || host,
+            const before = this.byFingerprint(certFingerprint(cert));
+            await local.call("peer:keep", {
+                answer,
+                cert,
                 host: named ? pairRes.mdnsName! : host,
                 ...(named ? { address: host } : {}),
                 port: checked.port,
-                token: pairRes.token,
-                cert,
-                ...osFactsOf(pairRes),
-                arch: pairRes.arch,
-                isLocal: false,
-                peer: true,
-            };
-            await local.call("peer:keep", {
-                peer: { id, name: comp.name, host: comp.host, address: comp.address, port: comp.port, cert, token: pairRes.token },
-                issued: introduction.token,
             });
-
-            // the pairing socket trusted whatever certificate it was shown;
-            // from here on the computer is dialed pinned, by a client that
-            // reconnects on its own
-            tempClient.disconnect();
-            this.computers.set(id, comp);
-            try { this.saveConfig(); }
-            catch (err) {
-                // keep memory equal to disk (the pairing did not stick here)
-                if (before) this.computers.set(id, before);
-                else this.computers.delete(id);
-                await local.call("peer:forget", { computer: letIn });
-                letIn = undefined;
-                throw new Error(`Paired, but this computer could not save the pairing: ${errorMessage(err)}`);
-            }
-            // both hold the pairing: nothing is given back from here on
-            letIn = undefined;
             invited = false;
-            // the connection on the old token makes way for one on the new,
-            // and the old token is given back so it isn't left valid there
-            const old = before ? this.clients.get(id) : undefined;
+            tempClient.disconnect();
+            // paired before Unity: the token it was reached with is given back
+            const old = before && !before.peer ? this.clients.get(before.id) : undefined;
             if (old) {
-                this.clients.delete(id);
+                this.clients.delete(before!.id);
                 // its going is no news: the computer stays connected on the new one
                 old.removeAllListeners("status");
                 old.removeAllListeners("facts");
                 void old.call("auth:revoke-self", {}, 5000)
                     // quiet: the new pairing stands either way; an old token left behind is listed on that computer
-                    .catch((err) => logger.warn(`[ConnectionPool] ${id}'s old token wasn't given back:`, err))
+                    .catch((err) => logger.warn(`[ConnectionPool] ${before!.id}'s old token wasn't given back:`, err))
                     .finally(() => old.disconnect());
             }
-            const client = this.getClient(id);
+            await this.syncPeers();
+            const comp = this.byFingerprint(certFingerprint(cert));
+            if (!comp) throw new Error("The other computer left again before it was added. Try again");
+            Object.assign(comp, osFactsOf(pairRes), { arch: pairRes.arch });
+            this.saveLearned("OS details");
             this.emit("change");
             // the other way, tried now: a firewall is easier to open while it's on the person's mind
-            const back = await client.call("peer:call-back", {}, 30_000)
+            const back = await this.getClient(comp.id).call("peer:call-back", {}, 30_000)
                 .catch((err): { reachable: boolean; error?: string } => ({ reachable: false, error: errorMessage(err) }));
             if (back.reachable) return comp;
             logger.warn(`[ConnectionPool] ${comp.name} can't reach this computer: ${back.error}`);
@@ -647,21 +649,19 @@ export class ConnectionPool extends EventEmitter {
         } catch (err) {
             tempClient.disconnect();
             if (invited) {
-                await local.call("peer:abandon", letIn ? { other: letIn } : {})
+                await local.call("peer:abandon", {})
                     .catch((undo) => logger.error("[ConnectionPool] a pairing that stopped couldn't be undone:", undo)); // quiet: the pairing's own failure is the one said
             }
             throw err;
-        } finally {
-            this.changingPeers--;
-            this.lookAtPeers();
         }
     }
 
-    // the name the rail and every header show; false for a computer that's gone
-    public renameComputer(id: string, name: unknown): boolean {
+    // the name every paired computer shows; false for a computer that's gone
+    public async renameComputer(id: string, name: unknown): Promise<boolean> {
         const checked = checkComputerName(name);
         const comp = this.computers.get(id);
         if (!comp) return false;
+        if (comp.peer || (comp.isLocal && [...this.computers.values()].some((c) => c.peer))) await this.getClient("local").call("peer:rename", { cert: comp.cert, name: checked });
         const before = comp.name;
         comp.name = checked;
         try { this.saveConfig(); }
@@ -695,33 +695,32 @@ export class ConnectionPool extends EventEmitter {
     }
 
     /**
-     * Forgets a paired computer: gone from here at once, its access with it.
-     * This computer's daemon asks it to do the same, for a week while it
-     * can't be reached (peers.ts).
+     * Removes a paired computer: gone from here at once, its access with it.
+     * This computer's daemon tells the others, and it, as it reaches them.
      */
     public async unpairComputer(id: string): Promise<void> {
         if (id === "local") throw new Error("This computer can't be forgotten.");
         const comp = this.computers.get(id);
         if (!comp) throw new Error("Paperboard doesn't know this computer anymore.");
-        const { host, address, port, cert, token } = comp;
-        this.changingPeers++;
-        try {
-            if (cert && token) await this.getClient("local").call("peer:forget", { computer: { host, address, port, cert, token } });
-            const previousActive = this.activeId;
-            this.dropComputer(id);
-            try { this.saveConfig(); }
-            catch (err) {
-                // disk still lists it: memory must too, or it reappears on
-                // the next launch without anyone having been told
-                this.computers.set(id, comp);
-                this.activeId = previousActive;
-                throw err;
-            }
-            this.emit("change");
-        } finally {
-            this.changingPeers--;
-            this.lookAtPeers();
+        if (comp.peer && comp.cert) await this.getClient("local").call("peer:remove", { cert: comp.cert });
+        else if (this.getClient(id).getStatus().connected) {
+            // paired before Unity, one way
+            await this.getClient(id).call("auth:revoke-self", {}, 5000)
+                .catch((err) => logger.warn(`[ConnectionPool] ${id}'s token wasn't given back:`, err)); // quiet: it is listed on that computer
         }
+        const previousActive = this.activeId;
+        this.dropComputer(id);
+        try { this.saveConfig(); }
+        catch (err) {
+            // disk still lists it: memory must too, or it reappears on
+            // the next launch without anyone having been told
+            this.computers.set(id, comp);
+            this.activeId = previousActive;
+            throw err;
+        }
+        this.emit("change");
+        // a look at the list from before it was removed doesn't bring it back
+        this.lookAtPeers();
     }
 
     // the machine woke or the network changed: recheck every computer now
