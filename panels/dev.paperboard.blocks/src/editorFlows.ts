@@ -439,6 +439,8 @@ export function createEditorFlows(options: {
         /** the project's computer is back */
         reconnected: () => {
             if (loadError()) return void load();
+            // its panels may have come, gone or changed meanwhile
+            registryChanged();
             behind = true;
             if (unsaved()) void saveNow().catch(notSaved);
             else void follow();
