@@ -1,5 +1,5 @@
 import styles from "./index.module.css";
-import { children, splitProps, createUniqueId, Show, type JSX, type ParentProps } from "solid-js";
+import { children, createEffect, on, onCleanup, splitProps, createUniqueId, Show, type JSX, type ParentProps } from "solid-js";
 import { ModalLayer } from "./layer";
 import { PaperPageBar } from "../PaperPageBar";
 import { PaperIcon } from "../PaperIcon";
@@ -54,10 +54,22 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         "footer",
         "placement",
         "concealed",
+        "ref",
         "class",
         "classList",
         "children",
     ]);
+    let dialog: HTMLDivElement | undefined;
+    // going to another place in the dialog can take away or turn off what had
+    // focus: the dialog takes it then, so it never falls to the page under it
+    createEffect(on(() => local.crumbs?.join("\u0000"), () => {
+        if (!local.open) return;
+        const frame = requestAnimationFrame(() => {
+            const active = document.activeElement;
+            if (!active || active === document.body || active.closest("[inert]")) dialog?.focus({ preventScroll: true });
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+    }, { defer: true }));
     // resolved once, and kept across openings: the dialog's name is read from it too
     const title = children(() => local.title);
 
@@ -87,6 +99,10 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
             concealed={local.concealed}
             aria-labelledby={title() && !local.noHeader ? titleId : undefined}
             {...rest}
+            ref={(el: HTMLDivElement) => {
+                dialog = el;
+                if (typeof local.ref === "function") local.ref(el);
+            }}
             class={cx(styles.modalBox, sizeClass(), local.class)}
             classList={local.classList}
             content={() => {
