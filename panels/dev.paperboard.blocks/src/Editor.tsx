@@ -144,9 +144,7 @@ export default function Editor(props: {
             if (entry.id <= shownLogId) continue;
             if (entry.project === projectId && entry.level === "error" && entry.blockId) workspace.getBlockById(entry.blockId)?.setWarningText(entry.message, "run");
         }
-        // a service that starts again has an empty log, and counts its lines from the start
-        shownLogId = entries.at(-1)?.id ?? 0;
-        clearedLogId = Math.min(clearedLogId, shownLogId);
+        shownLogId = Math.max(shownLogId, entries.at(-1)?.id ?? 0);
     }
 
     createEffect(on(() => state().log, showErrors));
@@ -366,7 +364,11 @@ export default function Editor(props: {
     const leaveAway = () => {
         const away = flows.unsaved() && computerAway(place(), PANEL_NAME);
         if (!away) return props.onHome();
-        void askLeave(`${away.title}.`).then((leave) => leave && props.onHome());
+        void askLeave(`${away.title}.`).then((leave) => {
+            if (!leave) return;
+            flows.discard();
+            props.onHome();
+        });
     };
     props.onLeaveAway(leaveAway);
     createPlace({

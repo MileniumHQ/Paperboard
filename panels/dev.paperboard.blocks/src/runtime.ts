@@ -41,7 +41,8 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     const announcer = new BlocksAnnouncer(handle);
     let setState!: SetState;
     let onSaved!: OnSaved;
-    let nextLogId = 1;
+    // past every id of the service before this one, so an open window knows its lines are new
+    let nextLogId = Date.now();
     // every run in progress and its project, so Stop ends a project's runs
     const runs = new Map<AbortController, string>();
     // one subscription per event or value the flows start from
