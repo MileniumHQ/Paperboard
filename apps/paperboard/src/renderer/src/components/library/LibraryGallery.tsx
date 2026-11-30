@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, type Component } from "solid-js";
-import { PaperButton, PaperIcon, PaperPreviewModal, usePaper } from "@mileniumhq/paperui";
+import { PaperButton, PaperIcon, PaperPreviewModal, prefersReducedMotion, usePaper } from "@mileniumhq/paperui";
 import type { StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import styles from "./Library.module.css";
 
@@ -23,7 +23,7 @@ const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }>
     };
     const step = (direction: 1 | -1) => {
         const frame = track.firstElementChild as HTMLElement;
-        track.scrollBy({ left: direction * (frame.offsetWidth + parseFloat(getComputedStyle(track).columnGap)), behavior: "smooth" });
+        track.scrollBy({ left: direction * (frame.offsetWidth + parseFloat(getComputedStyle(track).columnGap)), behavior: prefersReducedMotion(track) ? "auto" : "smooth" });
     };
     // frames added or removed move the end without resizing the track
     createEffect(on(() => props.shots.length, sync, { defer: true }));
