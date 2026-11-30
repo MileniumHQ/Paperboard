@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createSignal, on, Show, untrack, type JSX } from "solid-js";
 import {
     PaperBadge,
     PaperButton,
