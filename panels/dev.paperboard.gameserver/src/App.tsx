@@ -132,7 +132,7 @@ export default function App() {
     // whose computer hasn't answered yet, or can't, isn't said to be gone.
     const gone = createMemo(() => {
         const open = selected();
-        if (open === null || servers.find(open) || !servers.loaded()) return null;
+        if (open === null || servers.find(open) || !servers.loaded() || !servers.paired()) return null;
         const asked = open.computer === null ? servers.computers() : [selectedComputer()].filter((computer) => computer !== undefined);
         if (asked.some((computer) => computer.status !== "connected")) return null;
         return asked[0]?.state?.serversError ?? (asked.length > 0 ? "It was removed." : "Its computer is no longer paired with this one.");

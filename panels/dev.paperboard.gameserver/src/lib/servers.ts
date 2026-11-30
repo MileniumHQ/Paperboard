@@ -20,6 +20,8 @@ export interface PlacedServer extends ServerSummary {
     computerIcon: ComputerIcon;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
+    /** its computer and its id: a computer restored from another's files has servers of the same ids */
+    key: string;
 }
 
 /** Which server, on which computer (its first, by its id alone, in an address that doesn't say). */
@@ -37,6 +39,8 @@ export interface Servers {
     all: Accessor<readonly PlacedServer[]>;
     /** something is known, or it's known why not */
     loaded: Accessor<boolean>;
+    /** the paired computers are read: until then this one is all there is */
+    paired: Accessor<boolean>;
     find(ref: ServerRef | null): PlacedServer | undefined;
     computer(id: string): ServersComputer | undefined;
 }
@@ -58,9 +62,10 @@ export function createServers(): Servers {
                 computerName: computer.name,
                 computerIcon: computer.icon,
                 away: computerAway(computer, PANEL_NAME) !== null,
+                key: JSON.stringify([computer.id, server.id]),
             })),
         );
-        setPlaced(reconcile(next, { key: "id", merge: true }));
+        setPlaced(reconcile(next, { key: "key", merge: true }));
     });
     const all = () => placed;
     return {
@@ -70,6 +75,8 @@ export function createServers(): Servers {
             const [own] = list();
             return own?.state !== undefined || own?.error !== undefined || all().length > 0;
         }),
+        // this computer has no name until they are
+        paired: createMemo(() => list().some((computer) => computer.isThis && computer.name !== "")),
         find: (ref) => (ref === null ? undefined : all().find((server) => server.id === ref.server && (ref.computer === null || server.computer === ref.computer))),
         computer: (id) => list().find((computer) => computer.id === id),
     };
