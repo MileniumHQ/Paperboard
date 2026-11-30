@@ -677,13 +677,13 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(asked) => (
                                     <>
                                         <PaperFlex direction="column" gap="half">
-                                            <PaperText preset="title">This Also Adds</PaperText>
+                                            <PaperText preset="title">Add {asked().names.length + 1} Computers?</PaperText>
                                             <PaperText preset="text">
-                                                {name() || host()} is paired with other computers. All of them pair with yours, and can open each other's panels and files.
+                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can open each other's panels and files.
                                             </PaperText>
                                         </PaperFlex>
                                         <PaperList selectable={false} standalone>
-                                            <For each={asked().names}>
+                                            <For each={[name() || host(), ...asked().names]}>
                                                 {(other, index) => <PaperListItem value={String(index())} icon="desktop_windows">{other}</PaperListItem>}
                                             </For>
                                         </PaperList>
