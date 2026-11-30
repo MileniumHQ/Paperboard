@@ -9,6 +9,7 @@ import { pinnedTlsOptions } from "daemon/security/pinnedTls";
 import { readTlsCert } from "daemon/security/tlsIdentity";
 import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir, restoreEnv } from "testkit/fs";
+import { pairWith } from "testkit/pairing";
 import { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
 
@@ -94,6 +95,36 @@ describe("pairing both ways", () => {
 		await host.ok("peer:code-hide");
 		expect((await host.ok("peer:list")).open).toBe(true);
 		await host.close();
+	});
+
+	// Inventory: data loss — a computer paired before Unity keeps working one way, and pairing it again keeps its entry.
+	test("a computer paired one way still answers, has no shared id, and keeps its id when paired again", async () => {
+		const mine = dataDir();
+		const theirs = dataDir();
+		const far = await crane(theirs);
+		const entering = await Rpc.open(far.url);
+		const { token } = await pairWith((action, params) => entering.ok(action, params), await code(far), "before");
+		await entering.close();
+		// as v0.4 kept it
+		fs.writeFileSync(local(mine, "paired_computers.json"), JSON.stringify({
+			activeId: "local",
+			computers: [{ id: "remote-1", name: "Far", host: "127.0.0.1", port: far.port, token, cert: readTlsCert(path.join(theirs, "local")) }],
+		}));
+		process.env.PAPERBOARD_DIR = mine;
+		const pool = openPool();
+		await pool.init();
+		pool.connectAll();
+		const far1 = () => pool.listComputers().filter((c) => !c.isLocal);
+		await waitFor("the one-way computer to connect", () => far1()[0]?.status.connected);
+		expect(far1()).toMatchObject([{ id: "remote-1", name: "Far" }]);
+		expect(far1()[0]!.sharedId).toBeUndefined();
+
+		expect((await pool.pairComputer("127.0.0.1", far.port, await code(far))).id).toBe("remote-1");
+		expect(far1().map((c) => c.id)).toEqual(["remote-1"]);
+		expect(far1()[0]!.sharedId).toBeString();
+		expect(listed(theirs)).toEqual(listed(mine));
+		await waitFor("the old token to be given back", () => !(read(theirs, "authorized_tokens.json") as Array<{ token: string }>).some((t) => t.token === token));
+		await waitFor("it to connect on the new one", () => far1()[0]?.status.connected);
 	});
 
 	// Inventory: Security — the network reaches this computer only while a computer is paired; both hold the pairing, and either ends it for both.
