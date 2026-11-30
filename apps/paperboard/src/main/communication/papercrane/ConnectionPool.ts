@@ -12,6 +12,7 @@ import { logger } from "daemon/core/logger";
 import { certFingerprint, pinnedRequest } from "daemon/security/pinnedTls";
 import { readTlsCert } from "daemon/security/tlsIdentity";
 import { remoteHosts } from "daemon/system/remotes";
+import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
@@ -414,7 +415,8 @@ export class ConnectionPool extends EventEmitter {
 
     /** what the shell shows of each computer: never a pairing's token or pinned certificate */
     public listComputers(): ComputerInfo[] {
-        return Array.from(this.computers.values()).map(({ token: _token, cert: _cert, ...c }) => {
+        const own = readTlsCert(getLocalDir());
+        return Array.from(this.computers.values()).map(({ token: _token, cert, ...c }) => {
             const client = this.clients.get(c.id);
             const status =
                 c.id === "local"
@@ -425,7 +427,8 @@ export class ConnectionPool extends EventEmitter {
             // the local daemon is dialed on loopback, which is no address
             // another machine can use; remote hosts are already the address
             // they were paired with. Computed per call: it follows the network.
-            return { ...c, status, ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
+            const known = c.isLocal ? own : c.peer ? cert : undefined;
+            return { ...c, status, ...(known ? { sharedId: computerId(printOf(known)) } : {}), ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
         });
     }
 

@@ -251,6 +251,11 @@ export class BlocksRegistry {
         return changed;
     }
 
+    /** whether the panel has registered any block */
+    public hasPanel(panelId: string): boolean {
+        return [...this.actions.values()].some((action) => action.panelId === panelId);
+    }
+
     public async call(
         panelId: string,
         action: string,

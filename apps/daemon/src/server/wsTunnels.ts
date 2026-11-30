@@ -4,7 +4,7 @@
 import * as path from "path";
 import { WebSocket } from "ws";
 import { getLocalDir } from "../core/paths";
-import { readRemotes, remoteHosts } from "../system/remotes";
+import { readRemotes, remoteHosts, type RemoteEntry } from "../system/remotes";
 import { dialPinned, type PinnedDial } from "../security/pinnedDial";
 import { logger } from "../core/logger";
 import { ErrorCode } from "../core/protocol";
@@ -16,7 +16,9 @@ import type { SocketIdentity } from "./wsIdentity";
 const TUNNEL_HEARTBEAT_MS = 15_000;
 
 export interface TunnelOptions {
-    /** the paired-computers file; a standalone daemon (papercrane serve, the
+    /** a computer on the shared list, by its id */
+    listed?: (id: string) => RemoteEntry | undefined;
+    /** the paired-computers file, for those the app knows by another id; a standalone daemon (papercrane serve, the
      *  systemd service) reads the one in its own data folder */
     remotesFile?: string;
     /** upstream ping interval for remote tunnels (tests shorten it) */
@@ -114,6 +116,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
             (r) => r.id === computerId || r.name === computerId,
         );
         const entry =
+            options.listed?.(computerId) ??
             candidates.find((r) => r.id === computerId) ??
             (candidates.length === 1 ? candidates[0] : undefined);
         if (!entry) {

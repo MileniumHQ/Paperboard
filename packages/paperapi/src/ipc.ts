@@ -5,7 +5,7 @@ import { attachShared, dropAttachmentLedger, releaseAttachment, type Resource } 
 import { fileDownloadParams, panelInstallParams, processRunParams } from "./transport/params";
 import type { EventPayload, RpcAction, RpcEvent, RpcParams, RpcResult } from "./protocol";
 import type { SystemInfo } from "./system";
-import { grantedComputerId, resolvePanelId } from "./identity";
+import { grantedComputerId, resolvePanelId, thisComputerId } from "./identity";
 
 export interface IpcRendererLike {
     invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>;
@@ -56,8 +56,15 @@ export function configureHostConnection(provider: NonNullable<CraneTransport["cr
     };
 }
 
-export function getTransport(scope?: string): CraneTransport {
+// the computer this document is connected to is "local" to its transports,
+// by whichever name it's asked for
+const transportId = (scope: string | undefined): string => {
     const id = scope || initializedComputerId || grantedComputerId();
+    return id === thisComputerId() ? "local" : id;
+};
+
+export function getTransport(scope?: string): CraneTransport {
+    const id = transportId(scope);
     let transport = transports.get(id);
     if (!transport) {
         transport = new CraneTransport({ computerId: id });
@@ -71,7 +78,7 @@ export function getTransport(scope?: string): CraneTransport {
 // teardown path for the transport registry: closing without removing
 // leaks one transport per scope forever
 export function closeTransport(scope?: string): void {
-    const id = scope || initializedComputerId || grantedComputerId();
+    const id = transportId(scope);
     const transport = transports.get(id);
     if (transport) {
         transport.close();
@@ -383,6 +390,7 @@ export type StreamSubscription = (() => void) & { readonly attached: Promise<boo
 export function on(
     channel: string,
     listener: (event: any, ...args: any[]) => void,
+    scope?: string,
 ): StreamSubscription {
     // Stream channels look like "<kind>:<resource-id>"
     const colonIndex = channel.indexOf(":");
@@ -393,7 +401,7 @@ export function on(
         throw new Error(`[paperapi] IPC channel not allowed: ${channel}`);
     }
 
-    const t = getTransport();
+    const t = getTransport(scope);
     const unsubscribe = WS_EVENTS[kind].listen(t, suffix, (...cbArgs) => {
         try {
             listener({}, ...cbArgs);

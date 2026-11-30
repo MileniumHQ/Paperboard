@@ -1,6 +1,6 @@
 import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, PaperText, createAction, createRead } from "@mileniumhq/paperui";
-import { backupApi, backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { onComputer, backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import { createOpenings } from "../../lib/openings";
@@ -15,7 +15,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
     // read afresh each time it opens: the list, and the location this panel's backups go to now
     const read = createRead(
         async () => {
-            const [locations, status] = await Promise.all([backupLocationsApi.list(props.computerId), backupApi.status(props.panelId, undefined, props.computerId)]);
+            const [locations, status] = await Promise.all([backupLocationsApi.list(props.computerId), onComputer(props.computerId).backups.status(props.panelId)]);
             return { locations, chosen: status.location?.id ?? locations[0]?.id ?? "" };
         },
         { source: () => props.open },

@@ -434,6 +434,7 @@ export class PaperCraneEngine {
     public updateInUse(...args: Parameters<PanelInstaller["updateInUse"]>): ReturnType<PanelInstaller["updateInUse"]> { return this.panels.updateInUse(...args); }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }
     public uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> { return this.panels.uninstallPanel(panelId, options); }
+    public isPanelInstalled(panelId: string): boolean { return this.panels.isPanelInstalled(panelId); }
     public installedPanelVersion(panelId: string): string | null { return this.panels.installedPanelVersion(panelId); }
     public withPanelOperation<T>(panelId: string, fn: () => Promise<T>): Promise<T> { return this.panels.withPanelOperation(panelId, fn); }
     public onPanelDataDeleted(listener: (panelId: string) => void | Promise<void>): () => void { return this.panels.onPanelDataDeleted(listener); }

@@ -30,6 +30,8 @@ export interface ComputerStatus {
 export interface ComputerInfo {
     id: string;
     name: string;
+    /** what every paired computer knows it by; absent for one paired one way */
+    sharedId?: string;
     /** the address it is dialed at first: its .local name when it answers to one */
     host: string;
     /** the IP it last answered at, dialed alongside a .local host */

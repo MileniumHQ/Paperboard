@@ -62,6 +62,8 @@ export function buildCraneCredentialPayload(
     computerId: string,
     panelId: string | undefined,
     scopedToken: string,
+    /** what every paired computer knows the connected one by */
+    thisComputer?: string,
 ): string {
     if (!creds || !scopedToken) return "null";
     return JSON.stringify({
@@ -70,6 +72,7 @@ export function buildCraneCredentialPayload(
         scoped: Boolean(scopedToken),
         computerId,
         panelId: panelId || "",
+        ...(thisComputer ? { thisComputer } : {}),
     }).replace(/</g, "\\u003c");
 }
 

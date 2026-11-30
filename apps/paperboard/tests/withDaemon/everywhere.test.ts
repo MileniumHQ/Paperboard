@@ -1,0 +1,160 @@
+// A panel's page reaching its service on every paired computer: the page is
+// PaperAPI itself, signed in to one daemon (compiled) with a panel's token,
+// and the others are reached through that daemon.
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { configureHostConnection, defineContract, everywhere, onComputer, shape, type Everywhere } from "@mileniumhq/paperapi";
+import { computerId, printOf } from "daemon/peers/computerLine";
+import { readTlsCert } from "daemon/security/tlsIdentity";
+import { startCrane, type CraneProcess } from "testkit/crane";
+import { dataDir, restoreEnv } from "testkit/fs";
+import { installPanelFiles, PAPERAPI } from "testkit/panels";
+import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
+import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
+
+setDefaultTimeout(TEST_TIMEOUT_MS);
+
+const LISTS = "test.lists";
+const definition = `{
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
+}`;
+const lists = defineContract(LISTS, {
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
+});
+const service = (from: string) => `import { defineContract, definePanelService, shape } from ${JSON.stringify(PAPERAPI)};
+const contract = defineContract(${JSON.stringify(LISTS)}, ${definition});
+const items: string[] = [${JSON.stringify(from)}];
+definePanelService({
+	contract,
+	onInit: (ctx: any) => ctx.setState({ items: [...items] }),
+	calls: { add: ({ item }: { item: string }, ctx: any) => { items.push(item); ctx.setState({ items: [...items] }); } },
+});
+`;
+
+const idOf = (dir: string) => computerId(printOf(readTlsCert(path.join(dir, "local"))!));
+
+describe("a panel on every paired computer", () => {
+	let appDir: string | undefined;
+	const pools: ConnectionPool[] = [];
+	const cranes: CraneProcess[] = [];
+	const ends: Array<() => void> = [];
+	const kept = new Map<string, string>();
+	beforeAll(() => {
+		appDir = process.env.PAPERBOARD_DIR;
+		// what a browser keeps for the page
+		Object.assign(globalThis, {
+			localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
+		});
+	});
+	afterAll(() => {
+		restoreEnv("PAPERBOARD_DIR", appDir);
+		Reflect.deleteProperty(globalThis, "localStorage");
+	});
+	afterEach(async () => {
+		for (const end of ends.splice(0).reverse()) end();
+		for (const pool of pools.splice(0)) pool.dispose();
+		for (const crane of cranes.splice(0)) await crane.stop();
+	});
+
+	const crane = async (dir: string, port?: number) => {
+		const started = await startCrane({ dataDir: dir, host: "0.0.0.0", ...(port ? { port } : {}) });
+		cranes.push(started);
+		return started;
+	};
+	const add = async (pool: ConnectionPool, far: CraneProcess) => {
+		const rpc = await far.rpc();
+		const { code } = await rpc.ok("system:pairing-start");
+		await rpc.close();
+		return pool.pairComputer("127.0.0.1", far.port, code);
+	};
+	// the page's own computer, one more with the panel, and the app's own without it
+	const three = async () => {
+		const own = dataDir();
+		const other = dataDir();
+		const without = dataDir();
+		await installPanelFiles(own, { id: LISTS, service: service("own") });
+		await installPanelFiles(other, { id: LISTS, service: service("other") });
+		const here = await crane(own);
+		const there = await crane(other);
+		process.env.PAPERBOARD_DIR = without;
+		const pool = new ConnectionPool();
+		pools.push(pool);
+		await pool.init();
+		await add(pool, here);
+		const added = await add(pool, there);
+		const host = await here.rpc();
+		ends.push(() => void host.close());
+		await waitFor("the two to know each other", async () => (await host.ok("peer:list")).peers.filter((p: { state: string }) => p.state === "paired").length === 2);
+		// the page: a panel's token for its own computer
+		const { token, computerId: said } = await host.ok("auth:panel-token", { panelId: LISTS });
+		expect(said).toBe(idOf(own));
+		ends.push(configureHostConnection(async () => ({ port: here.localPort, token })));
+		return { own, other, without, here, there, pool, added };
+	};
+	const open = (): Everywhere<typeof lists> => {
+		const all = everywhere(lists);
+		ends.push(() => all.dispose());
+		return all;
+	};
+	const row = (all: Everywhere<typeof lists>, id: string) => all.computers().find((computer) => computer.id === id);
+
+	test("each computer's own state is mirrored, a call goes to the one it's for, and one that's off keeps what was last seen", async () => {
+		const { own, other, without, there, pool, added } = await three();
+		const all = open();
+		await all.ready();
+		expect(all.computers()[0]).toMatchObject({ id: idOf(own), isThis: true, status: "connected", state: { items: ["own"] }, stale: false });
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+		expect(row(all, idOf(other))).toMatchObject({ isThis: false, state: { items: ["other"] }, stale: false });
+		await waitFor("the one without the panel to say so", () => row(all, idOf(without))?.status === "missing");
+
+		await all.on(idOf(other)).service(lists).calls.add({ item: "asked" });
+		await waitFor("its change to show", () => row(all, idOf(other))?.state?.items.length === 2);
+		expect(row(all, idOf(own))?.state?.items).toEqual(["own"]);
+
+		// nothing of it lands on the page's own computer
+		await onComputer(idOf(other)).files.write("note.txt", "theirs", LISTS);
+		await onComputer(idOf(own)).files.write("note.txt", "mine", LISTS);
+		const note = (dir: string) => fs.readFileSync(path.join(dir, "files", LISTS, "note.txt"), "utf8");
+		expect(note(other)).toBe("theirs");
+		expect(note(own)).toBe("mine");
+
+		await waitFor("it to be kept", () => [...kept.values()].some((text) => text.includes("asked")));
+		const port = there.port;
+		await there.stop();
+		await waitFor("it to be off", () => row(all, idOf(other))?.status === "off");
+		expect(row(all, idOf(other))).toMatchObject({ state: { items: ["other", "asked"] }, stale: true });
+		await expect(all.on(idOf(other)).service(lists).calls.add({ item: "lost" })).rejects.toThrow();
+
+		// a page opened while it's off shows what was last seen of it
+		const later = open();
+		await waitFor("what was last seen", () => row(later, idOf(other))?.state?.items.length === 2);
+		expect(row(later, idOf(other))?.stale).toBe(true);
+
+		await crane(other, port);
+		await waitFor("it to be back, with what it has now", () => {
+			const now = row(all, idOf(other));
+			return now?.status === "connected" && now.state?.items.join() === "other";
+		});
+		expect(row(all, idOf(other))?.stale).toBe(false);
+
+		await pool.renameComputer(added.id, "Workshop");
+		await waitFor("its new name", () => row(all, idOf(other))?.name === "Workshop");
+		await pool.unpairComputer(added.id);
+		await waitFor("it to leave", () => row(all, idOf(other)) === undefined);
+	});
+
+	test("a state this page can't read is outdated, and says what it says no more", async () => {
+		const { other } = await three();
+		const newer = defineContract(LISTS, {
+			calls: {},
+			state: { shape: shape.object({ items: shape.list(shape.object({ name: shape.text() })) }), initial: { items: [] as { name: string }[] } },
+		});
+		const all = everywhere(newer);
+		ends.push(() => all.dispose());
+		await waitFor("it to be outdated", () => all.computers().find((computer) => computer.id === idOf(other))?.status === "outdated");
+		expect(all.computers().find((computer) => computer.id === idOf(other))?.state).toBeUndefined();
+	});
+});

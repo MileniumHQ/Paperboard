@@ -39,6 +39,8 @@ export * from "./service";
 export * from "./serviceCalls";
 export * from "./shape";
 export * from "./contract";
+export * from "./computers";
+export * from "./everywhere";
 export * from "./bridge";
 export * from "./channels";
 export { PROTOCOL_VERSION, type TerminalShell } from "./protocol";

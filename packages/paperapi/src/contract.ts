@@ -8,6 +8,8 @@ import { describeValue } from "./blocksSchema";
 import { STATE_EVENT, STATE_KEY_VALUE, callBlockId, eventBlockId } from "./serviceCalls";
 import { errorMessage } from "./errors";
 import { createPanelBridge } from "./bridge";
+import { debugErr } from "./debug";
+import { getTransport } from "./ipc";
 import { CALL_TIMEOUT_MAX_MS } from "./protocol/rpc";
 import { shape, type Fields, type Infer, type ObjectOf, type ObjectShape, type Shape } from "./shape";
 
@@ -241,7 +243,8 @@ export interface ServiceClient<C extends PanelContract<any>, Reach extends "scop
     readonly keyed: { readonly [F in keyof KeyedOf<C>]: KeyedState<KeyedOf<C>[F]> };
 }
 
-type ScopeArgs<C extends PanelContract<any>> = keyof C["scope"] extends never ? [] : [scope: ScopeOf<C>];
+/** What a client is made with beside the contract: the scope's values, when it has any. */
+export type ScopeArgs<C extends PanelContract<any>> = keyof C["scope"] extends never ? [] : [scope: ScopeOf<C>];
 
 /**
  * What a panel's page uses to reach its own service, made from the
@@ -251,11 +254,16 @@ type ScopeArgs<C extends PanelContract<any>> = keyof C["scope"] extends never ? 
 export function serviceClient<C extends PanelContract<any>>(contract: C, ...scope: ScopeArgs<C>): ServiceClient<C>;
 export function serviceClient<C extends PanelContract<any>>(contract: C): ServiceClient<C, "unscoped">;
 export function serviceClient<C extends PanelContract<any>>(contract: C, scope?: Record<string, unknown>): ServiceClient<C, any> {
+    return clientOn(contract, scope, undefined);
+}
+
+/** The same client for the panel's service on one computer (onComputer's `service`). */
+export function clientOn<C extends PanelContract<any>>(contract: C, scope: Record<string, unknown> | undefined, computer: string | undefined): ServiceClient<C, any> {
     const calls: Record<string, (input?: Record<string, unknown>) => Promise<unknown>> = {};
     const hasScope = Object.keys(contract.scope).length > 0;
     for (const [name, def] of Object.entries(contract.calls as Record<string, CallDefinition>)) {
         const id = callBlockId(name);
-        const options = def.timeoutMs === undefined ? undefined : { timeoutMs: def.timeoutMs };
+        const options = { computer, ...(def.timeoutMs === undefined ? {} : { timeoutMs: def.timeoutMs }) };
         const takesInput = wireInput(contract as AnyContract, name) !== null;
         const withScope = hasScope && !def.unscoped;
         if (withScope && scope === undefined) {
@@ -273,13 +281,13 @@ export function serviceClient<C extends PanelContract<any>>(contract: C, scope?:
     const events: Record<string, Subscribe<unknown>> = {};
     for (const name of Object.keys(contract.events)) {
         const id = eventBlockId(name);
-        events[name] = (onValue) => blocksApi.onEvent(contract.panelId, id, (fired) => onValue(fired.payload));
+        events[name] = (onValue) => blocksApi.onEvent(contract.panelId, id, (fired) => onValue(fired.payload), undefined, computer);
     }
     // the state is mirrored from the moment the client is made, so the page's readiness waits for its first read
     const initial = (contract as AnyContract).state?.initial as Record<string, unknown> | undefined;
-    const state = initial ? holdMirror(contract.panelId, initial) : undefined;
-    const pushes = keyedPushes(contract.panelId);
-    const keyed = Object.fromEntries(Object.keys((contract as AnyContract).keyed).map((field) => [field, keyedState(contract.panelId, field, pushes)]));
+    const state = initial ? holdMirror(contract.panelId, initial, computer) : undefined;
+    const pushes = keyedPushes(contract.panelId, computer);
+    const keyed = Object.fromEntries(Object.keys((contract as AnyContract).keyed).map((field) => [field, keyedState(contract.panelId, field, pushes, computer)]));
     return {
         panelId: contract.panelId,
         calls: calls as ServiceCalls<C>,
@@ -295,7 +303,7 @@ export type KeyedPatch = Record<string, Record<string, unknown>>;
 // One subscription to the service's pushes for the whole client, held only
 // while something reads or follows a key: a client that outlives its window
 // keeps nothing open once its followers have stopped.
-function keyedPushes(panelId: string): (onPatch: (patch: KeyedPatch) => void) => () => void {
+function keyedPushes(panelId: string, computer: string | undefined): (onPatch: (patch: KeyedPatch) => void) => () => void {
     const listeners = new Set<(patch: KeyedPatch) => void>();
     let off: (() => void) | null = null;
     return (onPatch) => {
@@ -304,7 +312,7 @@ function keyedPushes(panelId: string): (onPatch: (patch: KeyedPatch) => void) =>
             const patch = payload?.keyed as KeyedPatch | undefined;
             if (!patch) return;
             for (const listener of [...listeners]) listener(patch);
-        });
+        }, undefined, computer);
         return () => {
             if (!listeners.delete(onPatch) || listeners.size > 0) return;
             off?.();
@@ -313,7 +321,7 @@ function keyedPushes(panelId: string): (onPatch: (patch: KeyedPatch) => void) =>
     };
 }
 
-function keyedState(panelId: string, field: string, pushes: ReturnType<typeof keyedPushes>): KeyedState<unknown> {
+function keyedState(panelId: string, field: string, pushes: ReturnType<typeof keyedPushes>, computer: string | undefined): KeyedState<unknown> {
     const value = (wire: unknown) => (wire === null ? undefined : wire);
     // a read hears the pushes that land while it is out: a key one changed answers with the change
     const read = async <T>(key: string | undefined, settle: (fetched: T, pushed: Record<string, unknown>) => T): Promise<T> => {
@@ -323,13 +331,13 @@ function keyedState(panelId: string, field: string, pushes: ReturnType<typeof ke
             if (changes) Object.assign(pushed, changes);
         });
         try {
-            const fetched = await blocksApi.read<T>(panelId, STATE_KEY_VALUE, key === undefined ? { field } : { field, key });
+            const fetched = await blocksApi.read<T>(panelId, STATE_KEY_VALUE, key === undefined ? { field } : { field, key }, { computer });
             return settle(fetched, pushed);
         } finally {
             off();
         }
     };
-    return {
+    const self: KeyedState<unknown> = {
         read: (key) => read<unknown>(key, (fetched, pushed) => value(Object.hasOwn(pushed, key) ? pushed[key] : fetched)),
         readAll: () =>
             read<Record<string, unknown>>(undefined, (fetched, pushed) => {
@@ -337,23 +345,42 @@ function keyedState(panelId: string, field: string, pushes: ReturnType<typeof ke
                 for (const [key, v] of Object.entries(all)) if (v === null) delete all[key];
                 return all;
             }),
-        follow: (key) => (onValue) =>
-            pushes((patch) => {
+        follow: (key) => (onValue) => {
+            const off = pushes((patch) => {
                 const changes = Object.hasOwn(patch, field) ? patch[field] : undefined;
                 if (changes && Object.hasOwn(changes, key)) onValue(value(changes[key]));
-            }),
+            });
+            // what changed while the connection was lost was pushed to nobody
+            let live = true;
+            let wasLost = false;
+            const transport = getTransport(computer);
+            const onStatus = ({ connected }: { connected: boolean }) => {
+                if (connected && wasLost) {
+                    self.read(key).then((now) => live && onValue(now), (err) => debugErr(`the state of ${key} after a reconnect`, err)); // quiet: the next reconnect reads again
+                }
+                wasLost = !connected;
+            };
+            transport.onStatus(onStatus);
+            return () => {
+                live = false;
+                transport.offStatus(onStatus);
+                off();
+            };
+        },
     };
+    return self;
 }
 
-// One mirror of a panel's state per document, started by the first client
+// One mirror of a panel's state per document and computer, started by the first client
 // made for the panel and shared by every client after it: a client made for
 // each call (one per server, say) reads nothing more. Each client holds it
 // until its state is disposed, and the last to let go stops it.
 const mirrors = new Map<string, { state: ServiceState<Record<string, unknown>>; holders: number }>();
 
-function holdMirror(panelId: string, initial: Record<string, unknown>): ServiceState<Record<string, unknown>> {
-    let mirror = mirrors.get(panelId);
-    if (!mirror) mirrors.set(panelId, (mirror = { state: mirrorState(panelId, initial), holders: 0 }));
+function holdMirror(panelId: string, initial: Record<string, unknown>, computer: string | undefined): ServiceState<Record<string, unknown>> {
+    const at = `${computer ?? ""}\n${panelId}`;
+    let mirror = mirrors.get(at);
+    if (!mirror) mirrors.set(at, (mirror = { state: mirrorState(panelId, initial, computer), holders: 0 }));
     const shared = mirror;
     shared.holders++;
     let held = true;
@@ -377,14 +404,14 @@ function holdMirror(panelId: string, initial: Record<string, unknown>): ServiceS
             for (const off of offs) off();
             offs.clear();
             if (--shared.holders > 0) return;
-            if (mirrors.get(panelId) === shared) mirrors.delete(panelId);
+            if (mirrors.get(at) === shared) mirrors.delete(at);
             shared.state.dispose();
         },
     };
 }
 
-function mirrorState<T extends Record<string, unknown>>(panelId: string, initial: T): ServiceState<T> {
-    const bridge = createPanelBridge<T>({ panelId, defaultState: structuredClone(initial) });
+function mirrorState<T extends Record<string, unknown>>(panelId: string, initial: T, computer: string | undefined): ServiceState<T> {
+    const bridge = createPanelBridge<T>({ panelId, defaultState: structuredClone(initial), computer });
     return {
         current: bridge.getState,
         subscribe: (onValue) => bridge.onStateChange((patch, full) => onValue(full, patch)),

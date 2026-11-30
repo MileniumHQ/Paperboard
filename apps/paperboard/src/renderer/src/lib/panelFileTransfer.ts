@@ -12,6 +12,7 @@ import {
 import type { FileTypeFilter } from "@mileniumhq/paperapi";
 import { isBrowserShell, logToMain, shellIpc } from "./shell";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { computerNamed } from "./sharedComputer";
 
 export const FILE_TRANSFER_REQUEST = "paperboard:file-transfer";
 export const FILE_TRANSFER_RESULT = "paperboard:file-transfer-result";
@@ -25,6 +26,8 @@ export interface PanelFileTransferMessage {
     filters?: unknown;
     selection?: unknown;
     onComputer?: unknown;
+    /** whose storage, when it isn't the computer the frame is on */
+    computerId?: unknown;
 }
 
 /** routing fields only; null for anything that is not a dialog request */
@@ -43,6 +46,7 @@ export function parseFileTransferMessage(data: unknown): PanelFileTransferMessag
         filters: message.filters,
         selection: message.selection,
         onComputer: message.onComputer,
+        computerId: message.computerId,
     };
 }
 
@@ -58,8 +62,14 @@ export async function runPanelFileTransfer(
     if (message.panelId !== framePanelId) {
         return failed("invalid-request", "The panel id does not match the panel that asked");
     }
+    let on: string;
+    try {
+        on = (await computerNamed(message.computerId, computerId)).id;
+    } catch (err) {
+        return failed("unreachable", errorMessage(err));
+    }
     const request = {
-        computerId,
+        computerId: on,
         panelId: framePanelId,
         path: message.path,
         suggestedName: message.suggestedName,

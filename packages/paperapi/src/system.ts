@@ -79,22 +79,24 @@ export interface UsageReport {
     uptimeSeconds?: number;
 }
 
-export const systemApi = {
+export const createSystemApi = (scope?: string) => ({
     /** primary LAN IPv4 address */
-    getLocalIP: (): Promise<string> => RPC_ROUTES["system-get-ip"].call(undefined, {}),
+    getLocalIP: (): Promise<string> => RPC_ROUTES["system-get-ip"].call(scope, {}),
 
     /** full system info; another computer's for the shell, which names it */
-    getInfo: (computerId?: string): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(computerId, {}),
+    getInfo: (computerId: string | undefined = scope): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(computerId, {}),
 
     /** GPUs of the computer, with memory where the OS reports it */
-    getGpus: (): Promise<GpuReport> => RPC_ROUTES["system-gpus"].call(undefined, {}),
+    getGpus: (): Promise<GpuReport> => RPC_ROUTES["system-gpus"].call(scope, {}),
 
     /**
      * CPU and memory use of a computer, split by panel, with its disk,
      * network and uptime. Host only: a panel's
      * scoped token is refused.
      */
-    getUsage: (computerId?: string): Promise<UsageReport> => RPC_ROUTES["system-usage"].call(computerId, {}),
-};
+    getUsage: (computerId: string | undefined = scope): Promise<UsageReport> => RPC_ROUTES["system-usage"].call(computerId, {}),
+});
+
+export const systemApi = createSystemApi();
 
 export const system = systemApi;

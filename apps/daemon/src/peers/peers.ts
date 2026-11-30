@@ -18,7 +18,7 @@ import { secretsMatch } from "../security/secretCompare";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { computerHostname, mdnsHostName } from "../server/hostname";
 import { Refusal } from "../rpc/errors";
-import { remoteHosts } from "../system/remotes";
+import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
@@ -128,13 +128,32 @@ export class Peers extends EventEmitter {
         };
     }
 
+    /** every computer as a panel sees it, this one first */
+    computers(): { id: string; name: string; isThis: boolean }[] {
+        const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        return [{ id: this.ownId(), name: this.ownName(), isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+    }
+
+    /** what every paired computer knows this one by */
+    ownId(): string {
+        return computerId(this.ownPrint());
+    }
+
+    /** how a listed computer is dialed, by its id */
+    remote(id: string): RemoteEntry | undefined {
+        const line = this.others().find((other) => computerId(printIn(other)) === id);
+        if (!line) return undefined;
+        const { name, cert } = factsIn(line);
+        return { id, name, ...this.where(line), cert, token: this.tokensFor(cert).theirs };
+    }
+
     // ── adding one, from here ──
 
     /** Opens this computer to the network, and says what it and its other computers are. Nothing is trusted until keep(). */
     async invite(): Promise<{ lines: SharedLine[]; cert: string; id: string }> {
         const { cert } = await this.options.network.open();
         this.announce({ back: true });
-        return { lines: this.list.all(), cert, id: computerId(this.ownPrint()) };
+        return { lines: this.list.all(), cert, id: this.ownId() };
     }
 
     /** The computer whose code was entered took this one in, and answered with its list. */

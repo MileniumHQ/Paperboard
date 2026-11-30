@@ -110,6 +110,8 @@ export interface BlockTemplateInfo {
 export interface BlockCallOptions {
     /** milliseconds; defaults to 30_000, at most 60_000, null waits it out */
     timeoutMs?: number | null;
+    /** the computer the panel is asked on; the page's own when left out */
+    computer?: string;
 }
 
 /** What the handlers need of the registry the blocks live in: the daemon, or memory in a test. */
@@ -382,15 +384,15 @@ function projectHandle(
 }
 
 async function callEntry<T>(panelId: string, entry: string, request: unknown, options?: BlockCallOptions): Promise<T> {
-    const transport = getTransport();
+    const transport = getTransport(options?.computer);
     await transport.ensureConnected();
     const timeoutMs = options?.timeoutMs === undefined ? 30_000 : options.timeoutMs;
     const res = await transport.call("blocks:call", { panelId, entry, request, timeoutMs }, timeoutMs);
     return res.result as T;
 }
 
-function subscribe<E extends string>(source: E, callback: (payload: EventPayload<E>) => void): () => void {
-    const transport = getTransport();
+function subscribe<E extends string>(source: E, callback: (payload: EventPayload<E>) => void, computer?: string): () => void {
+    const transport = getTransport(computer);
     const off = transport.subscribeEvent(source, callback);
     transport.keepConnected();
     return off;
@@ -469,13 +471,13 @@ export const blocksApi = {
     },
 
     /** Calls back each time a panel's event fires, with its payload. */
-    onEvent: (panelId: string, event: string, callback: (payload: Record<string, unknown>) => void, project?: string): (() => void) => {
+    onEvent: (panelId: string, event: string, callback: (payload: Record<string, unknown>) => void, project?: string, computer?: string): (() => void) => {
         const source = `blocks:${panelId}:${blockEntry("event", event, project)}`;
         // an event fires with its values, which the panel that fired it checked
         return subscribe(source, (payload) => {
             if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error(`${source} fired without its values: ${JSON.stringify(payload)}`);
             callback({ ...payload });
-        });
+        }, computer);
     },
 
     /** Calls back each time a panel says one of its values changed. */

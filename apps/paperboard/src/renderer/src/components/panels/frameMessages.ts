@@ -11,10 +11,14 @@ import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } 
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
 import { setPanelUnsaved, type LeaveAnswer } from "../../lib/unsavedPanels";
+import { computerNamed } from "../../lib/sharedComputer";
+import { errorMessage } from "@mileniumhq/paperapi";
 import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
 
 /** the backup location window a document asked for, answered with `answer` */
 export interface ChooserRequest {
+    /** whose locations */
+    computer: { id: string; name: string };
     answer: (result: BackupLocationChoice) => void;
 }
 
@@ -57,6 +61,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             post(target, { type: LEAVE_REQUEST_MESSAGE, requestId });
         });
 
+    let closed = false;
     const listener = (event: MessageEvent) => {
         const target = options.window();
         if (!target || event.source !== target || event.data?.generation !== generation) return;
@@ -94,7 +99,12 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 if (!request) return;
                 const answer = (result: BackupLocationChoice) => post(target, { type: BACKUP_LOCATION_RESULT, requestId: request.requestId, result });
                 if (request.refused) answer({ status: "failed", message: request.refused });
-                else options.onChooseLocation({ answer });
+                else {
+                    computerNamed(data.computerId, options.computerId).then(
+                        (computer) => !closed && options.onChooseLocation({ computer, answer }),
+                        (err) => answer({ status: "failed", message: errorMessage(err) }),
+                    );
+                }
                 return;
             }
             case LOOPBACK_REDIRECT_REQUEST:
@@ -123,6 +133,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
         // the document is gone: its sign-in redirect stops being caught, and
         // its unsaved work is gone with it, so nothing is left to ask
         close() {
+            closed = true;
             window.removeEventListener("message", listener);
             loopback.closeAll();
             setPanelUnsaved(options.panelKey, null);

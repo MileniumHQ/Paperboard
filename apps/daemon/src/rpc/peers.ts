@@ -22,6 +22,7 @@ function paired(ctx: RpcContext, action: string) {
 }
 
 export const peersRpc = rpcModule({
+    "computers:list": (_, ctx) => ({ computers: peersFor(ctx).computers() }),
     "peer:list": (_, ctx, action) => ({ ...own(ctx, action).peers(), open: ctx.networkOpen() }),
     "peer:invite": (_, ctx, action) => own(ctx, action).invite(),
     "peer:code-show": (_, ctx, action) => own(ctx, action).showCode(),

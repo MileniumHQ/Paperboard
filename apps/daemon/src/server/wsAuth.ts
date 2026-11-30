@@ -141,6 +141,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
             token: relayTo
                 ? auth.issueRelayToken(panelId, relayTo, identity.token ?? undefined)
                 : auth.issuePanelToken(panelId, identity.token ?? undefined),
+            ...(ctx.peers ? { computerId: ctx.peers.ownId() } : {}),
         });
         return true;
     }

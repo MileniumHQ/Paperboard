@@ -385,6 +385,10 @@ export class PanelInstaller {
 
     // ─── Panel data, for backups ─────────────────────────────────────────
 
+    public isPanelInstalled(panelId: string): boolean {
+        return this.findManifestFile(path.join(this.panelsDir, requirePanelId(panelId))) !== null;
+    }
+
     /** the installed panel's manifest version, null when it declares none */
     public installedPanelVersion(panelId: string): string | null {
         const cleanId = requirePanelId(panelId);

@@ -307,6 +307,9 @@ export const RPC = {
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
 
+    // the paired computers, as any panel sees them
+    "computers:list": { params: nothing },
+
     // the paired computers. group, join, sync and call-back answer a computer that
     // paired here; the rest only this computer's own app
     "peer:list": { params: nothing, host: true },
@@ -401,7 +404,8 @@ export interface RpcResults {
     "auth:pair": { success: boolean; token: string } & RpcSystemFacts;
     "auth:verify": { success: boolean; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
     "auth:scope": Ack;
-    "auth:panel-token": { token: string };
+    /** computerId: what every paired computer knows this one by */
+    "auth:panel-token": { token: string; computerId?: string };
     "auth:revoke-self": { revoked: boolean };
     "events:subscribe": { success?: boolean; count?: number };
 
@@ -450,6 +454,7 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
+    "computers:list": { computers: { id: string; name: string; isThis: boolean }[] };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };

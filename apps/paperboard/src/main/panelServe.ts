@@ -29,16 +29,18 @@ const headerValue = (value: string | string[] | undefined): string | undefined =
 // inject computer-scoped creds; scope comes from serving URL.
 // panelId travels with the credentials: identity is a granted fact,
 // never parsed from a URL after the fact. The token is issued by the
-// authenticated local daemon: a local panel gets its own scoped credential,
-// a panel served by another computer gets a relay-only credential that can
-// tunnel to that computer and touch nothing on this one. An unavailable
+// authenticated local daemon, and is the panel's own: paired computers trust
+// each other, so it reaches the panel on any of them. A panel served by a
+// computer paired one way, from before Unity, gets a relay-only credential
+// that can tunnel to that computer and touch nothing on this one. An unavailable
 // issuer refuses the document rather than substituting a master token.
 async function injectCraneCreds(html: string, comp: string, panelId: string): Promise<string> {
     const client = connectionPool.getClient("local");
-    const { token: scoped } = await client.call("auth:panel-token", comp === "local" ? { panelId } : { panelId, relayTo: comp });
+    const own = comp === "local" || connectionPool.getComputer(comp)?.peer;
+    const { token: scoped, computerId } = await client.call("auth:panel-token", own ? { panelId } : { panelId, relayTo: comp });
     const creds = client.getLocalCredentials();
     if (!creds) throw new Error("Paperboard Server on this computer isn't connected yet");
-    return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped));
+    return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped, computerId));
 }
 
 // a panel document gets its credential, how it looks and the CSP nonce, in
