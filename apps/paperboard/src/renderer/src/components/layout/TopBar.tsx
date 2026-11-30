@@ -7,6 +7,8 @@ import styles from "./TopBar.module.css";
 export interface TopBarProps {
     title: string;
     crumbs?: string[];
+    onSelectCrumb?: (index: number) => void;
+    canSelectCrumb?: (index: number) => boolean;
     icon?: JSX.Element;
     onBack: () => void;
     /** nothing else shows while a panel opens: the bar comes with it */
@@ -27,6 +29,8 @@ const TopBar: Component<TopBarProps> = (props) => (
         }}
         title={props.title}
         crumbs={props.crumbs}
+        onSelectCrumb={props.onSelectCrumb}
+        canSelectCrumb={props.canSelectCrumb}
         icon={props.icon}
         onBack={() => props.onBack()}
     />

@@ -4,9 +4,9 @@
 // generation, and every answer carries it. PanelView's frame keeps the
 // document's lifecycle (loading it, its timeout, its overlays); this keeps
 // the protocols: ready and failed, the swipe back, unsaved work and the
-// question whether to leave it, haptics, the pages it names, the backup location window, a
+// question whether to leave it, haptics, the places open in it, the backup location window, a
 // sign-in redirect to catch, and save and open dialogs.
-import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, pagePlaces, type PagePlace, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
@@ -33,8 +33,8 @@ export interface FrameDocumentOptions {
     onFailed: (message: string) => void;
     onSwipeBack: (data: unknown) => void;
     onHaptic: (kind: unknown) => void;
-    /** the panel's own open pages, outermost first, as it names them */
-    onCrumbs: (titles: string[]) => void;
+    /** where the person is in the panel, outermost first */
+    onPlaces: (places: PagePlace[]) => void;
     /** the color the panel reports along its bottom edge, for the strip under the frame */
     onFootColor?: (color: string) => void;
     /** whether a backup location window is already open for this frame */
@@ -88,9 +88,11 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             case HAPTIC_MESSAGE:
                 options.onHaptic(data.kind);
                 return;
-            case PAGE_CRUMBS_MESSAGE:
-                if (Array.isArray(data.titles)) options.onCrumbs(data.titles.filter((title: unknown): title is string => typeof title === "string"));
+            case PAGE_CRUMBS_MESSAGE: {
+                const places = pagePlaces(data);
+                if (places) options.onPlaces(places);
                 return;
+            }
             case FRAME_BACKGROUND_MESSAGE:
                 if (isFrameBackgroundColor(data.color)) options.onFootColor?.(data.color);
                 return;

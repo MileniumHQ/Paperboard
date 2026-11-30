@@ -1,5 +1,5 @@
 import { PaperFlex, PaperPresence, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
-import { PAGE_BACK_MESSAGE, PAGE_BARS_MESSAGE } from "@mileniumhq/paperapi";
+import { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, type PagePlace } from "@mileniumhq/paperapi";
 import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
 import LoadingOverlay from "./LoadingOverlay";
@@ -21,8 +21,6 @@ export type PanelHeading = { icon: JSX.Element; name: string; serviceError?: str
 export interface PanelViewProps {
     /** each panel's icon and name, for its loader; asked once per frame, and followed from then on */
     panelHeading: (key: string) => PanelHeading;
-    /** the phone layout: the shell's bar names the panel's pages */
-    mobile: boolean;
     /** the key of the panel on screen, or last on it */
     current: string;
     /** false while the launcher covers it */
@@ -37,21 +35,23 @@ export interface PanelViewProps {
     /** a panel's page could not load: the shell reads the panel list again, which says why its service failed */
     onPanelFailed?: (key: string) => void;
     /**
-     * A panel's own open pages, outermost first, as it names them. In the
-     * phone layout the shell's bar names them and the pages draw no bar of
-     * their own.
+     * Where the person is in a panel, outermost first. The shell's bar names
+     * it, and the panel's pages draw no bar of their own.
      */
-    onCrumbs: (key: string, titles: string[]) => void;
+    onPlaces: (key: string, places: PagePlace[]) => void;
     /** the color a panel reports along its bottom edge, or undefined before it does */
     onFootColor?: (key: string, color: string | undefined) => void;
-    /** each live panel's way back one of its own pages, by key */
-    backs: Map<string, () => void>;
+    /** each live panel's way back out of its places, by key */
+    backs: Map<string, PlaceBack>;
     /** a panel is opening and nothing else should show; not for long, however slow it is */
     onOpening: (key: string, opening: boolean) => void;
 }
 
 // a panel still opening after this long gets its bar, and the way back on it
 const SLOW_OPEN_MS = 2_000;
+
+/** leaves a panel's innermost place, or goes back to the one at `index` (-1 is the panel itself) */
+export type PlaceBack = (index?: number) => void;
 
 interface Overlay {
     label: string;
@@ -64,7 +64,6 @@ interface Overlay {
 interface PanelFrameProps {
     panelKey: string;
     heading: PanelHeading;
-    mobile: boolean;
     computerName: string;
     /** the frame on screen: only it swipes its page and plays haptics */
     current: boolean;
@@ -75,9 +74,9 @@ interface PanelFrameProps {
     restart?: RestartState;
     retryRestart: () => void;
     failed: () => void;
-    onCrumbs: (titles: string[]) => void;
+    onPlaces: (places: PagePlace[]) => void;
     onFootColor: (color: string | undefined) => void;
-    backs: Map<string, () => void>;
+    backs: Map<string, PlaceBack>;
     onOpening: (opening: boolean) => void;
 }
 
@@ -119,21 +118,24 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             onSwipeBack: (data) => { if (frame && props.current) swipeFromFrame(frame, data as Parameters<typeof swipeFromFrame>[1]); },
             // frames can't vibrate; the shell plays it, if it is a kind it knows
             onHaptic: (kind) => { if (props.current) playHaptic(kind as Parameters<typeof playHaptic>[0]); },
-            onCrumbs: (titles) => props.onCrumbs(titles),
+            onPlaces: (places) => props.onPlaces(places),
             onFootColor: (color) => props.onFootColor(color),
             choosing: () => chooser() !== null,
             onChooseLocation: (request) => setChooser({ ...request, generation: current }),
         });
-        // the shell's Back goes back through the panel's own pages first; a new document has opened none yet
-        props.backs.set(props.panelKey, () => { frame?.contentWindow?.postMessage({ type: PAGE_BACK_MESSAGE, generation: current }, "*"); });
-        props.onCrumbs([]);
+        // the shell's Back leaves the panel's own places first; a new document has opened none yet
+        props.backs.set(props.panelKey, (index) => {
+            const message = index === undefined ? { type: PAGE_BACK_MESSAGE } : { type: GO_TO_PLACE_MESSAGE, index };
+            frame?.contentWindow?.postMessage({ ...message, generation: current }, "*");
+        });
+        props.onPlaces([]);
         props.onFootColor(undefined);
         // a reloaded document asked nothing; its open window closes unanswered,
         // and a document that goes mid-swipe leaves its page where it was
         onCleanup(() => {
             if (frame) swipeFromFrame(frame, { phase: "cancel", dx: 0, velocity: 0 });
             clearTimeout(timer); setChooser(null); doc.close();
-            props.backs.delete(props.panelKey); props.onCrumbs([]); props.onFootColor(undefined);
+            props.backs.delete(props.panelKey); props.onPlaces([]); props.onFootColor(undefined);
         });
     }));
     createEffect(on(failure, (message) => { if (message) props.failed(); }, { defer: true }));
@@ -141,8 +143,6 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     createEffect(on(mobileMode, (mobile) => { if (mobile !== null) frame?.contentWindow?.postMessage({ type: MOBILE_MODE_MESSAGE, generation, mobile }, "*"); }, { defer: true }));
     // and so does a new theme, or animations or blur turned off
     createEffect(on(frameLook, (look) => { if (look !== null) frame?.contentWindow?.postMessage({ type: FRAME_LOOK_MESSAGE, generation, look }, "*"); }, { defer: true }));
-    // the phone layout's bar names the panel's pages, which then draw none of their own; a foldable opening into the wide layout gives them back
-    createEffect(on(() => props.mobile, (pageBars) => { frame?.contentWindow?.postMessage({ type: PAGE_BARS_MESSAGE, generation, pageBars }, "*"); }, { defer: true }));
     // the icon has flown to the middle; a panel that loads faster waits for it
     const [arrived, setArrived] = createSignal(false);
     const overlay = createMemo((): Overlay | null => {
@@ -193,7 +193,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
-            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: props.mobile }, "*"); }}
+            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: true }, "*"); }}
             class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />
         <BackupLocationChooser computerId={choosingOn().id} computerName={choosingOn().name} panelId={panelId()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();
@@ -237,9 +237,9 @@ const PanelView: Component<PanelViewProps> = (props) => {
         <For each={props.openedPanels}>{(key) => {
             const heading = props.panelHeading(key);
             return <Show when={live().has(key)}>
-                <PanelFrame panelKey={key} heading={heading} mobile={props.mobile} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} open={props.open} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
+                <PanelFrame panelKey={key} heading={heading} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} open={props.open} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
                     restart={props.restartStates?.[key]} retryRestart={() => props.onRestartPanel?.(key)} failed={() => props.onPanelFailed?.(key)}
-                    onCrumbs={(titles) => props.onCrumbs(key, titles)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
+                    onPlaces={(places) => props.onPlaces(key, places)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
             </Show>;
         }}</For>
     </PaperFlex>;

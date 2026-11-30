@@ -1,5 +1,6 @@
 import { createMemo, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
+import type { PagePlace } from "@mileniumhq/paperapi";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../lib/shell";
 import type { useComputers } from "../../hooks/useComputers";
@@ -11,7 +12,7 @@ import PanelIcon from "../computer/PanelIcon";
 import PanelTile from "../computer/PanelTile";
 import TopBar from "../layout/TopBar";
 import type { ShellFrame } from "../layout/shellFrame";
-import PanelView, { type PanelHeading } from "./PanelView";
+import PanelView, { type PanelHeading, type PlaceBack } from "./PanelView";
 import styles from "./PanelArea.module.css";
 
 // The opened panel, over the launcher (on a phone, slid in over it). It
@@ -36,18 +37,28 @@ export default function PanelArea(props: {
     const shownKey = () => props.navigation.panelKey() ?? "";
     const computer = createMemo(() => props.computers.computers().find((c) => c.id === shown()?.computerId));
 
-    // a panel's own open pages, named in the bar after the
-    // panel, and each live panel's way back one of them
-    const [panelCrumbs, setPanelCrumbs] = createStore<Record<string, string[]>>({});
-    const frameBacks = new Map<string, () => void>();
-    const setCrumbs = (key: string, titles: string[]) => {
-        // a push that changes nothing notifies nothing
-        if ((panelCrumbs[key] ?? []).join("\u0000") !== titles.join("\u0000")) setPanelCrumbs(key, reconcile(titles));
+    // the bar: the open panel's icon and name
+    const pageTitle = () => {
+        const open = shown();
+        return open ? props.panels.panelName(open.computerId, open.panelId) : "";
     };
-    const openCrumbs = () => panelCrumbs[shownKey()] ?? [];
-    // Back: out of the panel's own pages first, then to the launcher
+
+    // where the person is in each panel, named in the bar after the panel,
+    // and each live panel's way back out of it
+    const [panelPlaces, setPanelPlaces] = createStore<Record<string, PagePlace[]>>({});
+    const frameBacks = new Map<string, PlaceBack>();
+    // a push that changes nothing notifies nothing: reconcile keeps what is equal
+    const setPlaces = (key: string, places: PagePlace[]) => setPanelPlaces(key, reconcile(places, { key: null }));
+    const places = () => panelPlaces[shownKey()] ?? [];
+    // a first place named as the panel is (Drive's own folder) isn't said twice
+    const unsaid = () => (places()[0]?.title === pageTitle() && !places()[0]?.back ? 1 : 0);
+    const crumbs = createMemo(() => places().slice(unsaid()).map((place) => place.title));
+    // a crumb goes back to its place when there is one after it to leave
+    const canGoTo = (index: number) => places().slice(unsaid() + index + 1).some((place) => place.back);
+    const goTo = (index: number) => frameBacks.get(shownKey())?.(unsaid() + index);
+    // Back: out of the panel's own places first, then to the launcher
     const pageBack = () => {
-        const back = openCrumbs().length ? frameBacks.get(shownKey()) : undefined;
+        const back = canGoTo(-1) ? frameBacks.get(shownKey()) : undefined;
         if (back) back();
         else props.navigation.home();
     };
@@ -88,11 +99,6 @@ export default function PanelArea(props: {
         };
     };
 
-    // the bar: the open panel's icon and name
-    const pageTitle = () => {
-        const open = shown();
-        return open ? props.panels.panelName(open.computerId, open.panelId) : "";
-    };
     const shownPanel = createMemo(() => panelsByComputer()[shown()?.computerId ?? ""]?.find((p) => p.id === shown()?.panelId));
     // each bar draws its own
     const PageIcon = () => <PanelIcon computerId={shown()?.computerId ?? ""} panel={shownPanel()} />;
@@ -121,7 +127,9 @@ export default function PanelArea(props: {
             <Show when={!props.navigation.mobile()}>
                 <TopBar
                     title={pageTitle()}
-                    crumbs={openCrumbs()}
+                    crumbs={crumbs()}
+                    onSelectCrumb={goTo}
+                    canSelectCrumb={canGoTo}
                     icon={<PageIcon />}
                     onBack={pageBack}
                     veiled={opening[shownKey()]}
@@ -135,7 +143,9 @@ export default function PanelArea(props: {
                 enabled={props.navigation.mobile()}
                 open={props.navigation.open()}
                 title={pageTitle()}
-                crumbs={openCrumbs()}
+                crumbs={crumbs()}
+                onSelectCrumb={goTo}
+                canSelectCrumb={canGoTo}
                 footColor={footColors[shownKey()]}
                 icon={<PageIcon />}
                 background="surface-app"
@@ -147,7 +157,6 @@ export default function PanelArea(props: {
                     <PaperFlex direction="column" fullHeight overflow="hidden" class={styles.frameLayer}>
                         <PanelView
                             panelHeading={panelHeading}
-                            mobile={props.navigation.mobile()}
                             current={shownKey()}
                             open={props.navigation.open()}
                             computerName={(id) => props.computers.computers().find((c) => c.id === id)?.name || "This Computer"}
@@ -156,7 +165,7 @@ export default function PanelArea(props: {
                             onReloadPanel={props.restarts.bumpReloadToken}
                             restartStates={props.restarts.restartStates()}
                             onPanelFailed={(key) => void props.panels.refreshPanelsForComputer(key.split("::")[0]!)}
-                            onCrumbs={setCrumbs}
+                            onPlaces={setPlaces}
                             onFootColor={setFootColor}
                             backs={frameBacks}
                             onOpening={setOpening}
