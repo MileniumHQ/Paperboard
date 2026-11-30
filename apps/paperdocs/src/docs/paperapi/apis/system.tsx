@@ -43,6 +43,8 @@ interface SystemInfo {
     /** the daemon's version */
     version: string;
     hostname: string;
+    /** the Material symbol of its kind: "laptop_mac", "monitor", "dns"; "indeterminate_question_box" for one like no other */
+    icon?: ComputerIcon;
     /** "linux", "macos" or "windows" */
     os: string;
     /** the release people know; a rolling distribution has none */

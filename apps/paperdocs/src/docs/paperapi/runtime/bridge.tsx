@@ -218,6 +218,8 @@ interface ContractDefinition {
     state?: { shape: ObjectShape; initial: Infer<shape> };
     /** state kept one key at a time, each key's value of one shape */
     keyed?: Record<string, Shape>;
+    /** small values every paired computer holds the same copy of */
+    shared?: Record<string, Shape>;
 }
 
 interface CallDefinition {
@@ -301,6 +303,12 @@ interface CallDefinition {
                         <td><PaperCode>{"Record<string, Shape>"}</PaperCode></td>
                         <td>No keyed state</td>
                         <td>State kept one key at a time, such as each server's own state under its id, with the shape every key's value has. A shape that allows <PaperCode>null</PaperCode> is refused. See <PaperLink href="#keyed-state">Keyed state</PaperLink>.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>shared</PaperCode></td>
+                        <td><PaperCode>{"Record<string, Shape>"}</PaperCode></td>
+                        <td>Nothing is shared</td>
+                        <td>Small values every paired computer holds the same copy of, by name, with the shape every one of a field has. A shape that allows <PaperCode>null</PaperCode> is refused. See <PaperLink href="/docs/paperapi/computers/#shared">sharedBy</PaperLink>.</td>
                     </tr>
                 </tbody>
             </PaperTable>

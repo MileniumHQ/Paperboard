@@ -14,7 +14,8 @@ export default function ComputersApiDoc() {
             <PaperText preset="body" as="p">
                 A panel runs on every paired computer, and its page shows all of them at once.{" "}
                 <PaperCode>everywhere</PaperCode> follows the panel's service on each computer, and <PaperCode>onComputer</PaperCode> gives the panel's APIs on one of them.
-                Nothing is copied between computers: each service keeps its own, and a call goes to the computer it is about.
+                A service's state is never copied: each keeps its own, and a call goes to the computer it is about.{" "}
+                <PaperCode>sharedBy</PaperCode> holds the few small values all of them have in common.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -41,6 +42,7 @@ const remove = (note: { id: string; computer: string }) => all.on(note.computer)
             <PaperCode block language="tsx">
 {`everywhere(contract: PanelContract): Everywhere;
 onComputer(id: string): ComputerApis;
+sharedBy(contract: PanelContract): Shared;
 computersApi.list(): Promise<Computer[]>;
 computersApi.onChanged(listener: () => void): () => void;
 
@@ -48,6 +50,8 @@ interface Computer {
     /** the id every paired computer knows it by */
     id: string;
     name: string;
+    /** the Material symbol of its kind */
+    icon: ComputerIcon;
     /** the one this document is connected to */
     isThis: boolean;
 }
@@ -84,6 +88,54 @@ interface ComputerApis {
     readonly terminals: typeof terminalApi;
 }`}
             </PaperCode>
+
+            <PaperText preset="subheader" as="h2" id="shared">sharedBy</PaperText>
+            <PaperText preset="body" as="p">
+                Some things belong to no one computer: saved commands, the order of a list that mixes all of them. A contract names them in <PaperCode>shared</PaperCode>, and the page and the service read and change them.
+                Every paired computer holds the same copy, so it works while the others are off, and with one computer.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`// the contract
+export const contract = defineContract(PANEL_ID, {
+    shared: { bookmarks: shape.object({ label: shape.text(), url: shape.text() }) },
+});
+
+// the page, or the service
+const shared = sharedBy(contract);
+await shared.ready();
+shared.fields.bookmarks.all(); // { b1: { label: "Docs", url: "https://example.com" } }
+await shared.fields.bookmarks.set("b2", { label: "Status", url: "https://example.com/status" });
+await shared.fields.bookmarks.delete("b1");
+const stop = shared.subscribe(() => show(shared.fields.bookmarks.all()));
+shared.dispose();`}
+            </PaperCode>
+            <PaperCode block language="tsx">
+{`interface Shared {
+    readonly fields: { readonly [field]: SharedField };
+    /** once they are read; rejects with why they can't be */
+    ready(): Promise<void>;
+    /** hears each change, made here or on another computer */
+    subscribe(listener: () => void): () => void;
+    dispose(): void;
+}
+
+interface SharedField {
+    all(): Readonly<Record<string, Value>>;
+    get(name: string): Value | undefined;
+    /** shown at once; rejects when it wasn't kept, and what stands shows again */
+    set(name: string, value: Value): Promise<void>;
+    /** takes it out, for every computer */
+    delete(name: string): Promise<void>;
+}`}
+            </PaperCode>
+            <PaperTextList>
+                <li>The newest change to a name wins. Two people changing different names both keep theirs, so give each thing a name of its own instead of keeping a list in one.</li>
+                <li>A change made while a computer is off reaches it once it is back. Computers that were never on together since haven't met, so they can't agree yet.</li>
+                <li>Every computer reads what is shared, and so does anyone who can use one. Keep secrets in <PaperLink href="/docs/paperapi/secrets/">Secrets</PaperLink>.</li>
+                <li>A panel shares at most 200 values, 16 KB each and 256 KB in all. A name is at most 128 characters, without a slash.</li>
+                <li>A value this version of the panel can't read is left out, and stays for the version that can.</li>
+                <li>What is shared stays when the panel is uninstalled, and each computer keeps its copy when it leaves the others.</li>
+            </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="status">Status</PaperText>
             <PaperTable>
