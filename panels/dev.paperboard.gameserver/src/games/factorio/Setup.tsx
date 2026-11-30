@@ -84,7 +84,7 @@ function InstallStep() {
 export default function FactorioSetup(props: { onComplete(): void }) {
     return (
         <PaperWizard showProgress={false} hideBack={true} finishLabel="Finish Setup" finishVariant="success" onComplete={props.onComplete}>
-            <PaperWizardStep index={0}>
+            <PaperWizardStep name="Install" index={0}>
                 <InstallStep />
             </PaperWizardStep>
         </PaperWizard>

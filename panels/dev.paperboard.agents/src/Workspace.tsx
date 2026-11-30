@@ -4,7 +4,7 @@
 // the right, and the chat steps aside to a column, or all the way off to the left.
 
 import { For, Show, createEffect, createSignal, on, onCleanup, untrack, type JSX } from "solid-js";
-import { createPaperCompact, PaperFlex, PaperMenu, PaperMenuItem, PaperModal } from "@mileniumhq/paperui";
+import { createPaperCompact, createPlace, PaperFlex, PaperMenu, PaperMenuItem, PaperModal } from "@mileniumhq/paperui";
 import Access from "./access/Access";
 import Pages from "./pages/Pages";
 import PageView from "./pages/PageView";
@@ -51,6 +51,7 @@ export default function Workspace(props: { agent: Agent; switcher?: JSX.Element 
     const phone = createPaperCompact();
 
     const pages = createLauncher(props.agent);
+    createPlace({ open: () => pages.shown() !== null, title: () => pages.shown()?.title ?? "", onBack: () => pages.close() });
     // the chat gone off to the left, the page the whole width; a phone only ever shows one
     const [extended, setExtended] = createSignal(false);
     // the page stays drawn while it slides away, and goes once it's off screen

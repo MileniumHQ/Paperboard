@@ -49,7 +49,7 @@ export default function SetupGuide(props: {
             </PaperFlex>
             <PaperFlex flex minHeight={0} fullWidth>
                 <PaperWizard finishLabel={busy() ? "Connecting…" : "Add bot"} finishVariant="success" onComplete={() => void submit()}>
-                    <PaperWizardStep index={0}>
+                    <PaperWizardStep name="Make an application" index={0}>
                         <Step
                             title="Make an application"
                             shot={createApplication}
@@ -66,22 +66,22 @@ export default function SetupGuide(props: {
                             Each bot is its own Discord application. In the Developer Portal, choose New Application, name it and press Create.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={1}>
+                    <PaperWizardStep name="Open the Bot tab" index={1}>
                         <Step title="Open the Bot tab" shot={botTab} alt="The Developer Portal's sidebar with Bot below OAuth2">
                             Choose Bot in the sidebar of your application's settings.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={2}>
+                    <PaperWizardStep name="Reset the token" index={2}>
                         <Step title="Reset the token" shot={resetToken} alt="The Bot tab's token section with the Reset Token button">
                             Press Reset Token, confirm, and copy the token. Discord shows it only once.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={3}>
+                    <PaperWizardStep name="Turn on the intents" index={3}>
                         <Step title="Turn on the intents" shot={intents} alt="The Privileged Gateway Intents switches for server members and message content">
                             Under Privileged Gateway Intents, switch on Server Members and Message Content, so message and member flows get their events.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={4} canProceed={Boolean(appId() && runsOn()) && !busy()}>
+                    <PaperWizardStep name="Paste the token" index={4} canProceed={Boolean(appId() && runsOn()) && !busy()}>
                         <PaperCenteredInterface size="large">
                             <PaperFlex direction="column" gap="full" fullWidth>
                                 <PaperFlex direction="column" gap="half" fullWidth>

@@ -7,6 +7,7 @@ import {
     PaperLoader,
     PaperPresence,
     computerAway,
+    createPlace,
     showError,
     usePaper,
 } from "@mileniumhq/paperui";
@@ -145,6 +146,9 @@ export default function Main() {
         if (!mine()) return asked() ? { label: "Cancel", onClick: cancel } : undefined;
         return other() ? leave() : undefined;
     };
+    // with several agents, whose chat this is; the first agent's meeting is the panel itself
+    createPlace({ open: () => shownAgent() !== undefined && agents.agents().length > 1, title: () => shownAgent()?.name() ?? "" });
+    createPlace({ open: () => home() !== null && asked(), title: () => "New agent", onBack: cancel, canBack: () => !mine() });
     const switcher = (agent: Agent) => (
         <AgentSwitcher agents={agents} shown={agent.computer} onPick={show} onNew={meetAnother} />
     );

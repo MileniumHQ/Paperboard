@@ -3,10 +3,11 @@
 // preview over the page, Space looks at it quickly, and arrows move to the
 // next one while it's open. A Browser shows one place's view (placeView.ts),
 // which keeps its folder, choice and uploads while another place is shown.
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, mapArray, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import {
     ancestorPaths,
     createPaperFileViewDropTarget,
+    createPlace,
     PaperButton,
     PaperContextMenu,
     PaperContextMenuHeader,
@@ -97,6 +98,14 @@ export default function Browser(props: BrowserProps) {
         if (folder() === "") return;
         go(parentOf(folder()), [folder()]);
     };
+
+    // each folder on the way to this one is a place, left for the folder it is in
+    createMemo(
+        mapArray(
+            () => ancestorPaths(folder()),
+            (path) => createPlace({ open: () => true, title: () => baseOf(path), onBack: () => go(parentOf(path), [path]) }),
+        ),
+    );
 
     const chosen = () => selection().map((p) => view?.entry(p)).filter((e): e is PaperFileViewEntry => !!e);
 

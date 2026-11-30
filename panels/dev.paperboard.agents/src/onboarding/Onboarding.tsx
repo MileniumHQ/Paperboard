@@ -405,6 +405,7 @@ function Scenes(props: {
 
             <PaperWizardStep
                 class={styles.step}
+                name="Name"
                 index={STEP.name}
                 canProceed={ready()}
                 onNext={() => {
@@ -429,7 +430,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.place} canProceed={ready()} onNext={moveIn}>
+            <PaperWizardStep class={styles.step} name="Where it runs" index={STEP.place} canProceed={ready()} onNext={moveIn}>
                 <Reveal when={revealed()}>
                     <PaperSelector name="place" value={place()} onValueChange={(v) => setPlace(String(v))}>
                         <For each={props.agents.computers().map((c) => c.id)}>
@@ -446,7 +447,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.brain} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Brain" index={STEP.brain} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSelector name="harness" value={props.harness()} onValueChange={(v) => props.setHarness(v as Harness)}>
                         <For each={HARNESSES}>
@@ -467,7 +468,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.signIn} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Sign in" index={STEP.signIn} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <Show when={props.harness()}>
                         {(h) => (
@@ -492,7 +493,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.model} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Model" index={STEP.model} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSectionHeader title="Choose a model" role="heading" aria-level={2} />
                     <Show when={(loadedModels(models)?.length ?? 0) >= SEARCH_MODELS_FROM}>
@@ -521,7 +522,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.computer} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Computer" index={STEP.computer} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSelector name="computer" value={props.computer()} onValueChange={(v) => props.setComputer(v as "setup" | "later")}>
                         <Show when={machine().phase !== "unsupported"}>
@@ -542,7 +543,7 @@ function Scenes(props: {
             </PaperWizardStep>
 
             {/* always there, so the computer's step is never taken for the last one before it's answered */}
-            <PaperWizardStep class={styles.step} index={STEP.last} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Finish" index={STEP.last} canProceed={ready()}>
                 {/* "Not yet": Finish saves, and a refused save says why here, clear of Finish, which tries it again */}
                 <Show when={props.computer() === "later" && props.saveError()}>
                     {(err) => <PaperError alert title="Couldn't save the settings" error={err()} />}

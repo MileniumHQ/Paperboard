@@ -4,7 +4,7 @@ import { tabIds } from "./lib/tabIds";
 import {
     PaperComputerAway, PaperComputerAwayPage, computerAway,
     PaperPanel, PaperPresence, PaperButton, PaperIcon, PaperLoader, PaperFlex, PaperText, PaperError,
-    PaperSlidePage, getVar,
+    PaperSlidePage, PaperPlaceScope, createPlace, getVar,
     PaperMenu,
     PaperMenuItem,
     PaperMenuLabel,
@@ -121,6 +121,17 @@ export default function App() {
         setShown(null);
         setPageOpen(false);
     };
+    // the list's server, whichever way the layout shows it
+    const serverOpen = () => (compact() ? pageOpen() : selected() !== null);
+    createPlace({
+        open: serverOpen,
+        title: () => servers.find(compact() ? shown() : selected())?.name ?? "",
+        onBack: () => {
+            if (failed()) backToServers();
+            else if (compact()) leaveTab(closeServerPage);
+            else leaveServer();
+        },
+    });
     // the open server's computer: the one its address names, or else whichever has it
     const selectedComputer = () => {
         const open = selected();
@@ -166,9 +177,11 @@ export default function App() {
         }, null, { equals: sameData });
         return (
             <ServerContext.Provider value={server}>
+                <PaperPlaceScope open={serverOpen()}>
                 <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <PaperComputerAwayPage why={why()} leave={leave()} />}</Show>}>
                     <PaperComputerAway why={away()} leave={leave()}>{untrack(() => serverView(server, summary))}</PaperComputerAway>
                 </Show>
+                </PaperPlaceScope>
             </ServerContext.Provider>
         );
     };
@@ -359,7 +372,7 @@ export default function App() {
             <Show when={servers.loaded()} fallback={loading()}>
                 <ServersHome servers={servers} onOpen={openServerPage} />
             </Show>
-            <PaperSlidePage enabled open={pageOpen()} position="fixed" title={shownName()} onBack={() => leaveTab(closeServerPage)}>
+            <PaperSlidePage enabled open={pageOpen()} place={false} position="fixed" title={shownName()} onBack={() => leaveTab(closeServerPage)}>
                 <Show when={shown() !== null && sameRef(shown(), pageServer())} fallback={noPage()}>
                     <PaperFlex direction="column" fullWidth fullHeight>{page()}</PaperFlex>
                 </Show>

@@ -14,6 +14,7 @@ import {
     showError,
     showToast,
     createPaperCompact,
+    createPlace,
     computerAway,
 } from "@mileniumhq/paperui";
 import "@mileniumhq/paperui/style.css";
@@ -104,6 +105,14 @@ export default function App() {
     };
     // the computer of the shell in front, or this one when none is
     const currentComputer = () => shownTab()?.computer ?? own().id;
+    // the tab in front: a place among the others, left by picking another
+    createPlace({
+        open: () => shownTab() !== undefined,
+        title: () => {
+            const tab = shownTab();
+            return tab ? tabTitle(tab, live(), focusedOf(tab)) : "";
+        },
+    });
     const currentScreen = () => activeTerminals.get(currentSession());
     const keys = createKeyRow(mobile, currentScreen);
     const attention = createAttention(tabs, activeTab);

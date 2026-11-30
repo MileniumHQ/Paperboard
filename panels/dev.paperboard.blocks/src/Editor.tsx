@@ -24,6 +24,7 @@ import {
     showError,
     showToast,
     computerAway,
+    createPlace,
 } from "@mileniumhq/paperui";
 import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
 import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
@@ -362,10 +363,16 @@ export default function Editor(props: {
         answerLeave(false);
         return new Promise<boolean>((answer) => setLeaving({ why, answer }));
     };
-    props.onLeaveAway(() => {
+    const leaveAway = () => {
         const away = flows.unsaved() && computerAway(place(), PANEL_NAME);
         if (!away) return props.onHome();
         void askLeave(`${away.title}.`).then((leave) => leave && props.onHome());
+    };
+    props.onLeaveAway(leaveAway);
+    createPlace({
+        open: () => true,
+        title: () => props.project().name,
+        onBack: () => (computerAway(place(), PANEL_NAME) ? leaveAway() : void goHome()),
     });
     createEffect(on(flows.unsaved, (unsaved) => setUnsavedChanges(unsaved ? confirmLeave : null)));
     onCleanup(() => {
