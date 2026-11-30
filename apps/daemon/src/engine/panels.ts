@@ -483,7 +483,7 @@ export class PanelInstaller {
 
     public async uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> {
         const cleanId = requirePanelId(panelId);
-        const result = await this.locked(cleanId, async () => {
+        return this.locked(cleanId, async () => {
             await this.services.stopService(cleanId);
             // the panel's workloads by the ownership ledger: a name is not proof of ownership
             await this.workloads.stopPanelWorkloads(cleanId);
@@ -522,8 +522,7 @@ export class PanelInstaller {
                 }
             }
             return result;
-        });
-        this.changed();
-        return result;
+            // one that failed on its data is gone all the same
+        }).finally(() => this.changed());
     }
 }

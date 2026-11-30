@@ -36,6 +36,9 @@ export const panelsRpc = rpcModule({
         // processes; anything else it runs is stopped for the install and
         // started again by the panel
         if (ifUnused) {
+            // another computer's app already updated it
+            const current = (await ctx.engine.listPanels()).panels.find((panel) => panel.id === panelId);
+            if (current && version !== undefined && current.version === version) return { panel: current };
             const processes = ctx.engine.panelWorkloads(panelId);
             const holding = processes.filter((processId) => ctx.engine.holdsUpdates(processId));
             if (holding.length > 0) return { held: { processes: holding } };

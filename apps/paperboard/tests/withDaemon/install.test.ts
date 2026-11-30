@@ -221,6 +221,32 @@ describe("updates held by running processes", () => {
 		expect(fs.existsSync(path.join(daemon.dataDir, "panels", "test.gone"))).toBe(false);
 	});
 
+	test("an update another computer's app already made isn't made again", async () => {
+		await release(origami, { id: "test.twice", version: "1.0.0" });
+		const daemon = await startDaemon({ dataDir: dataDir() });
+		useFixtureRegistry(daemon);
+		const host = await daemon.rpc();
+		await host.ok("panel:install", { panelId: "test.twice" });
+		const before = downloads("test.twice");
+		const { panel } = await host.ok("panel:install", { panelId: "test.twice", version: "1.0.0", ifUnused: true });
+		expect(panel.version).toBe("1.0.0");
+		expect(downloads("test.twice")).toBe(before);
+	});
+
+	test("an uninstall that fails on the panel's data still says the panel is gone", async () => {
+		await release(origami, { id: "test.leftdata", version: "1.0.0" });
+		const engine = engineFor(dataDir());
+		await engine.installPanel("test.leftdata");
+		engine.onPanelDataDeleted(() => {
+			throw new Error("its backups stayed");
+		});
+		let heard = 0;
+		engine.onPanelsChanged(() => heard++);
+		await expect(engine.uninstallPanel("test.leftdata", { deleteData: true })).rejects.toThrow("its backups stayed");
+		expect(engine.panelPlace("test.leftdata")).toBe(null);
+		expect(heard).toBe(1);
+	});
+
 	test("a process that just started doesn't hold: the update stops it, installs, and the panel starts it again", async () => {
 		const log = path.join(dataDir(), "update.log");
 		const { dir, host, manifest } = await panelWithWorkload("test.unheld", log, {});
