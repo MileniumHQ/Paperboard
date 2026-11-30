@@ -14,6 +14,7 @@ export * from "./components/PaperInlineChip";
 export * from "./components/PaperCopyButton";
 export * from "./components/PaperCode";
 export * from "./components/PaperCollapsible";
+export * from "./components/PaperComputerSelect";
 export * from "./components/PaperConsole";
 export * from "./components/PaperContextMenu";
 export * from "./components/PaperEditor";

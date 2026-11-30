@@ -33,6 +33,13 @@ export interface ReadOptions<T, S> {
      * (see ReadChange): a whole value, or a function for the part it says.
      */
     follow?: (land: (change: ReadChange<T>) => void) => () => void;
+    /**
+     * What says the answer may be another now (a service client's
+     * `onChanged`): a subscribe function, called once with what reads again,
+     * that returns the function that stops it. While nothing is read (`source`
+     * is off) it does nothing.
+     */
+    changed?: (reload: () => void) => () => void;
     /** A failure's words, as the view shows them (default its own message). */
     message?: (err: unknown) => string;
 }
@@ -61,7 +68,7 @@ export interface Read<T> {
  * their identity across reads.
  *
  * Call it in a component, which owns it. Made outside one, it is never
- * dropped and `follow` is never stopped.
+ * dropped and `follow` and `changed` are never stopped.
  */
 export function createRead<T, S = true>(fetcher: (source: S) => Promise<T>, options: ReadOptions<T, S> = {}): Read<T> {
     const key = options.key ?? "id";
@@ -155,6 +162,11 @@ export function createRead<T, S = true>(fetcher: (source: S) => Promise<T>, opti
         const now = untrack(source);
         return off(now) ? Promise.resolve() : start(now);
     };
+
+    if (options.changed) {
+        const stop = options.changed(() => void reload());
+        if (getOwner()) onCleanup(stop);
+    }
 
     return {
         value: () => state.value as T | undefined,

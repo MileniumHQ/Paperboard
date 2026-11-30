@@ -72,6 +72,35 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         }
     };
 
+    /** the open file may have changed on disk: what it says now shows, unless that would take unsaved edits */
+    const refresh = async () => {
+        const state = doc();
+        if (state.status !== "ready" || saving()) return;
+        const { path } = state;
+        const token = readToken;
+        // quiet: the file stays as it was read; opening or saving it says what is wrong
+        const content = await props.read(path).catch(() => null);
+        if (!content || token !== readToken || openPath() !== path || saving()) return;
+        const before = textContent();
+        if (content.kind !== "text" || !before) {
+            if (content.kind !== state.content.kind) void load(path);
+            return;
+        }
+        if (content.text === savedText()) {
+            setVersion(content.version);
+        } else if (dirty()) {
+            setNotice({ tone: "danger", text: `${baseName(path)} was changed elsewhere`, reload: true });
+        } else {
+            batch(() => {
+                setDoc({ status: "ready", path, content });
+                setBuffer(content.text);
+                setSavedText(content.text);
+                setVersion(content.version);
+                setNotice(null);
+            });
+        }
+    };
+
     /**
      * Asks what happens to the unsaved edits: true once they are saved or
      * discarded, false when the person keeps editing. A newer question
@@ -172,6 +201,7 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         editable,
         dirty,
         load,
+        refresh,
         answer,
         confirmLeave,
         open,
