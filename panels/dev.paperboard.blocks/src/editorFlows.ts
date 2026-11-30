@@ -125,6 +125,8 @@ export function createEditorFlows(options: {
             registry.projects(),
             options.isThis() ? null : panelsApi.list(),
         ]);
+        // what is defined here is every editor's: another one, perhaps of another computer's project, has it now
+        if (closed) return;
         // a picture in a panel's folder is read from this page's computer: a panel only the other one has shows its symbol
         const pictured = (panelId: string) => here === null || here.some((p) => p.id === panelId);
         const panelList = there.map((p) => (pictured(p.id) || !p.icon?.includes(".") ? p : { ...p, icon: undefined }));
@@ -143,6 +145,7 @@ export function createEditorFlows(options: {
                 }),
             ),
         );
+        if (closed) return;
         // each panel's colour, worked out over every panel at once so two never share one
         assignPanelStyles([...entries.map((e) => e.panelId), ...Object.values(saved).map((s) => s.panelId)]);
         const liveDefs = registryDefinitions(entries, projects);
@@ -260,11 +263,13 @@ export function createEditorFlows(options: {
         if (!behind || following || busy()) return;
         following = true;
         behind = false;
+        const seen = edits;
         try {
             const flows = await service.loadFlows({ project: options.project });
             if (JSON.stringify(flows.workspace) !== stored) {
                 await refreshBlocks(() => ({ ...schemas, ...flows.schemas }), () => flows.schemas);
-                if (busy()) behind = true;
+                // an edit made and saved meanwhile is newer than what was read
+                if (busy() || seen !== edits) behind = true;
                 else show(flows);
             }
         } catch (err) {
@@ -282,7 +287,15 @@ export function createEditorFlows(options: {
         const workspace = canvas();
         const { scale, scrollX, scrollY } = workspace;
         const selected = Blockly.common.getSelected()?.id;
-        Blockly.serialization.workspaces.load(flows.workspace, workspace);
+        try {
+            Blockly.serialization.workspaces.load(flows.workspace, workspace);
+        } catch (err) {
+            // part of them is on the canvas, and must not be saved over the whole
+            setLoaded(false);
+            workspace.setIsReadOnly(true);
+            setLoadError(errorMessage(err));
+            return;
+        }
         // undoing steps made on the flows before these would change these
         workspace.clearUndo();
         // drawn first: the canvas only scrolls as far as what is on it reaches
@@ -360,6 +373,7 @@ export function createEditorFlows(options: {
         const current = loads();
         // the canvas shows what the service has, in place of any edit not sent
         discard();
+        behind = false;
         setLoaded(false);
         workspace.setIsReadOnly(true);
         try {
@@ -377,6 +391,8 @@ export function createEditorFlows(options: {
                 saveNow().catch(notSaved);
             }
             options.onLoaded();
+            // another window saved while these were on their way
+            void follow();
         } catch (err) {
             if (current()) setLoadError(errorMessage(err));
         }
