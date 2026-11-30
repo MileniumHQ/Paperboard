@@ -40,6 +40,7 @@ const waitFor = async (what: string, check: () => boolean) => {
     const until = Date.now() + 10_000;
     while (!check()) {
         if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+        // quiet: the poll interval of a deadline-bound wait for a condition
         await new Promise((resolve) => setTimeout(resolve, 5));
     }
 };

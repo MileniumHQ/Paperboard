@@ -1,9 +1,12 @@
 // What panels share: a list for each, and how two computers' lists become one.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PanelSync } from "../src/peers/panelSync";
 import { tempDir } from "testkit/fs";
+import { TEST_TIMEOUT_MS } from "testkit/wait";
+
+setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const NOTES = "test.notes";
 
