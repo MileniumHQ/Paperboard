@@ -116,7 +116,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                                     }
                                 >
                                     <PaperPageBar
-                                        slim
+                                        dense
                                         class={styles.header}
                                         title={title()}
                                         titleId={titleId}
@@ -126,8 +126,8 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                                         onBack={local.onBack}
                                     >
                                         <Show when={local.onClose}>
-                                            <PaperButton icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
-                                                <PaperIcon aria-hidden="true">close</PaperIcon>
+                                            <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
+                                                <PaperIcon aria-hidden="true" zeroHeight>close</PaperIcon>
                                             </PaperButton>
                                         </Show>
                                     </PaperPageBar>

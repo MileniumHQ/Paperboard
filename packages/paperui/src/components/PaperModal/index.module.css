@@ -143,6 +143,8 @@
 /* PaperPageBar, whose Close sits at the edge the way Back does (doubled: its
    own styles come after these) */
 .header.header {
+    padding-block: var(--paper-uigap-half);
+    padding-right: var(--paper-uigap);
     user-select: auto;
     -webkit-user-select: auto;
 }

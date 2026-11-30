@@ -25,12 +25,12 @@
     padding-left: var(--paper-uigap);
 }
 
-/* a dialog's header, an app's top-level page */
+/* an app's top-level page */
 .slim {
     min-height: var(--paper-control-size-large);
 }
 
-/* a window's title bar sets its own height */
+/* a dialog's header or a window's title bar sets its own height */
 .dense {
     min-height: 0;
 }
