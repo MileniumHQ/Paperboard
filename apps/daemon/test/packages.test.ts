@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
+import * as http from "node:http";
+import type { AddressInfo } from "node:net";
 import * as path from "node:path";
 import { PaperCraneEngine } from "../src/engine/index";
 import { streamToFileWithProgress } from "../src/packages/download";
 import { parsePackageRecipe, recipeDigest } from "@mileniumhq/release";
-import { RECORD_MAX_BYTES } from "../src/packages/registryRecord";
+import { fetchRegistryRecord, RECORD_MAX_BYTES } from "../src/packages/registryRecord";
 import { tar, tarGz, zip, type TarMember } from "testkit/archive";
 import { killWorkloads, startCrane, workloadRecords } from "testkit/crane";
 import { dataDir, listTree, modeOf, restoreEnv, tempDir } from "testkit/fs";
@@ -95,6 +97,24 @@ describe("downloads", () => {
 		const dir = tempDir();
 		const target = path.join(dir, "big.bin");
 		await expect(streamToFileWithProgress(`${registry.url}/big`, target, undefined, undefined, undefined, { maxBytes: 1024 })).rejects.toThrow("cap");
+		expect(fs.readdirSync(dir)).toEqual([]);
+	});
+
+	test("a server that can't be reached and a download cut off say so, and leave no partial file", async () => {
+		const dir = tempDir();
+		const target = path.join(dir, "file.bin");
+		const server = http.createServer((_req, res) => {
+			res.writeHead(200, { "content-length": "100000" });
+			res.write(Buffer.alloc(1000, 7), () => res.destroy());
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+		await expect(streamToFileWithProgress(`http://${host}/file`, target)).rejects.toThrow("The download was cut off.");
+		expect(fs.readdirSync(dir)).toEqual([]);
+		server.closeAllConnections();
+		await new Promise((resolve) => server.close(resolve));
+		await expect(streamToFileWithProgress(`http://${host}/file`, target)).rejects.toThrow(`Couldn't reach ${host}.`);
+		await expect(fetchRegistryRecord(`http://${host}/record`)).rejects.toThrow("couldn't reach Paperboard's registry");
 		expect(fs.readdirSync(dir)).toEqual([]);
 	});
 });

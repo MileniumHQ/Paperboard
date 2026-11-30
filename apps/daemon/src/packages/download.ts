@@ -94,8 +94,8 @@ export async function streamToFileWithProgress(
         controller.abort();
         await fs.promises.rm(tempFilePath, { force: true });
         if (errorCode(err) === "ENOSPC") throw new Error("This computer's disk is full. Free some space and try again.", { cause: err });
-        // a body cut off midway: undici's word for it is "terminated"
-        if (err instanceof TypeError && err.message === "terminated") throw new Error("The download was cut off. Check this computer's internet connection and try again.", { cause: err });
+        // a body cut off midway: Bun's fetch gives the code, Electron's says "terminated"
+        if (errorCode(err) === "ECONNRESET" || (err instanceof TypeError && err.message === "terminated")) throw new Error("The download was cut off. Check this computer's internet connection and try again.", { cause: err });
         throw err;
     } finally {
         clearTimeout(idle); clearTimeout(lifetime);
