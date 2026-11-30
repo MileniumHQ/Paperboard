@@ -72,15 +72,19 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         }
     };
 
+    let refreshes = 0;
     /** the open file may have changed on disk: what it says now shows, unless that would take unsaved edits */
     const refresh = async () => {
         const state = doc();
         if (state.status !== "ready" || saving()) return;
         const { path } = state;
         const token = readToken;
+        const mine = ++refreshes;
+        // a save in the meantime makes what was read older than the file
+        const at = version();
         // quiet: the file stays as it was read; opening or saving it says what is wrong
         const content = await props.read(path).catch(() => null);
-        if (!content || token !== readToken || openPath() !== path || saving()) return;
+        if (!content || token !== readToken || mine !== refreshes || saving() || version() !== at) return;
         const before = textContent();
         if (content.kind !== "text" || !before) {
             if (content.kind !== state.content.kind) void load(path);
