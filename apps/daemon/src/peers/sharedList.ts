@@ -110,7 +110,7 @@ export class SharedList {
 
     private put(lines: readonly SharedLine[]): void {
         const next = new Map(this.lines);
-        for (const { key, value, count, by, life, gone } of lines) next.set(key, { key, value, count, by, life, ...(gone ? { gone } : {}) });
+        for (const { key, value, count, by, life, gone } of lines) next.set(key, { key, value, count, by, life, ...(gone ? { gone: true as const } : {}) });
         this.save(next);
     }
 

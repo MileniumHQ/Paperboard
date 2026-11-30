@@ -64,6 +64,7 @@ export class PanelKeeper {
             if (this.due(panelId)) continue;
             clearTimeout(timer);
             this.waiting.delete(panelId);
+            this.failed.delete(panelId);
         }
         if (!this.running || this.working) return;
         const next = [...this.options.peers.panels().keys()].find((panelId) => !this.waiting.has(panelId) && this.due(panelId));

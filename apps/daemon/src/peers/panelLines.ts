@@ -75,8 +75,9 @@ export class PanelLines {
     /** the same on every computer that holds the same; null while nothing was ever shared */
     fingerprint(): string | null {
         if (this.kept.seen.size === 0) return null;
+        if (this.print) return this.print;
         const said = [...this.all().map(({ key, by, count }) => [key, by, count]), ...this.kept.seen].map((part) => JSON.stringify(part)).sort();
-        return (this.print ??= crypto.createHash("sha256").update(said.join("\n")).digest("base64url"));
+        return (this.print = crypto.createHash("sha256").update(said.join("\n")).digest("base64url"));
     }
 
     /** Changes a value. False when it already was so. */
