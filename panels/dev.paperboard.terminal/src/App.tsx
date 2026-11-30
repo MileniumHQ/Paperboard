@@ -34,7 +34,7 @@ import { createRenameTab } from "./RenameTab";
 import { ScreenMenu, ShellMenu, SplitMenu, TabMenu } from "./Menus";
 import { TabBar, Toolbar, type TabPlace } from "./TabBar";
 import { awayReason, createPlaces } from "./lib/places";
-import { changedOrders, placeOf, sessionKey, type PlacedTab } from "./lib/placed";
+import { placeOf, sessionKey, type PlacedTab } from "./lib/placed";
 import { SESSION_ERROR_TITLES, tabSessions, tabTitle } from "./lib/tabs";
 import type { SessionErrorKind, SplitDirection, TabLayout, TerminalState } from "./lib/contract";
 
@@ -55,7 +55,8 @@ export default function App() {
     const nameOf = (computer: string) => places.computer(computer)?.name ?? "";
     const tabPlace = (computer: string): TabPlace => {
         const it = places.computer(computer);
-        return { name: it?.name ?? "", isThis: it?.isThis ?? false, home: it?.state?.home ?? "", connected: it?.status === "connected" };
+        const alike = places.computers().filter((other) => !other.isThis && other.icon === it?.icon).length > 1;
+        return { name: it?.name ?? "", isThis: it?.isThis ?? false, icon: it?.icon ?? "indeterminate_question_box", alike, home: it?.state?.home ?? "", connected: it?.status === "connected" };
     };
     // unavailable is not empty, and unreadable tabs are not empty either:
     // no fresh tab opens over a service that did not answer, or over saved ones
@@ -66,7 +67,7 @@ export default function App() {
     };
     const opened = createMemo(() => own().status === "connected" && !ownTabsError());
     // this computer said what it has, or why it can't: a window opens on a tab
-    const settled = createMemo(() => opened() || ownTabsError() !== null || own().error !== undefined);
+    const settled = createMemo(() => places.last() !== undefined && (opened() || ownTabsError() !== null || own().error !== undefined));
     // on a phone the tabs are always along the top: a side list would take
     // most of the width, and split shells share the one screen
     const compact = createPaperCompact();
@@ -119,17 +120,14 @@ export default function App() {
     const unreadable = createMemo(() => (tabs().length === 0 ? [] : places.computers().filter((computer) => computer.state?.tabsError).map((computer) => computer.id)), undefined, {
         equals: (a, b) => a.join("\n") === b.join("\n"),
     });
-    // the saved commands of the computer in front: they run on it
+    // the saved commands, the same on every computer; they run on the one in front
     const [saved, setSaved] = createStore<Pick<TerminalState, "savedCommands" | "commandRuns" | "savedCommandsError">>({ savedCommands: [], commandRuns: {}, savedCommandsError: "" });
     createComputed(
-        on(
-            () => places.computer(currentComputer())?.state,
-            (state) => {
-                const { savedCommands = [], commandRuns = {}, savedCommandsError = "" } = state ?? {};
-                // copied: the store changes its rows in place, and the mirrored state is everyone's
-                setSaved(reconcile(structuredClone({ savedCommands, commandRuns, savedCommandsError }), { key: "id" }));
-            },
-        ),
+        on([() => own().state, () => places.computer(currentComputer())?.state], ([list, front]) => {
+            const { savedCommands = [], savedCommandsError = "" } = list ?? {};
+            // copied: the store changes its rows in place, and the mirrored state is everyone's
+            setSaved(reconcile(structuredClone({ savedCommands, commandRuns: front?.commandRuns ?? {}, savedCommandsError }), { key: "id" }));
+        }),
     );
 
     // what went wrong for the shell in front where no one was waiting on it;
@@ -194,21 +192,37 @@ export default function App() {
         places.computers().map((computer) => ({
             id: computer.id,
             name: computer.name,
-            isThis: computer.isThis,
+            icon: computer.icon,
             shells: shells[computer.id] ?? [],
             status: computer.status,
         }));
 
     // this computer answered, or said why it can't: this window opens on the
-    // tab last used there, and starts a shell when every tab is closed
+    // tab last shown on any computer, and starts a shell when every tab is closed
+    const lastShown = () => {
+        const key = places.last();
+        const tab = key ? tabs().find((t) => t.id === key) : undefined;
+        const status = tab && places.computer(tab.computer)?.status;
+        return status === "connected" || status === "connecting" ? tab!.id : null;
+    };
+    // its computer may say it's there only now: until something is done in
+    // this window, it is still the one to open on
+    let opening = true;
     createEffect(
         on(settled, (now) => {
             if (!now) return;
             if (!activeTab()) {
-                const last = sessionKey(own().id, own().state?.activeTabId ?? "");
-                setActiveTab(tabs().some((t) => t.id === last) ? last : tabs()[0]?.id ?? "");
+                const own = sessionKey(places.own().id, places.own().state?.activeTabId ?? "");
+                setActiveTab(lastShown() ?? (tabs().some((t) => t.id === own) ? own : tabs()[0]?.id ?? ""));
             }
             if (opened() && tabs().length === 0) void addTab();
+        }),
+    );
+    createEffect(
+        on([settled, lastShown], ([ready, last]) => {
+            if (!ready || !opening || !last) return;
+            opening = false;
+            setActiveTab(last);
         }),
     );
 
@@ -261,6 +275,7 @@ export default function App() {
     const nextComputer = () => (connected(currentComputer()) ? currentComputer() : own().id);
     // a new tab opens where you are: in the folder of the shell in front, on its computer
     const addTab = async (computer = nextComputer(), shell?: string) => {
+        opening = false;
         try {
             const besides = currentSession();
             const service = terminalOn(computer);
@@ -285,6 +300,7 @@ export default function App() {
     };
     // a shell picked in the tab list: its tab is shown, and it has the keyboard
     const chooseSession = (id: string) => {
+        opening = false;
         const owner = attention.ownerOf(id);
         if (!owner) return;
         setFocusedPane(owner.id, id);
@@ -292,18 +308,10 @@ export default function App() {
         queueMicrotask(() => activeTerminals.get(id)?.focus());
     };
     const reorder = (ids: string[]) => {
-        for (const { computer, tabs: order } of changedOrders(tabs(), ids)) {
-            // shown at once; the service's order is the truth, so a failed
-            // reorder goes back to it
-            const before = tabs().filter((t) => t.computer === computer);
-            places.arrange(computer, order);
-            terminalOn(computer)
-                .calls.reorderTabs({ orderedIds: order.map((t) => placeOf(t.id).session) })
-                .catch((err) => {
-                    places.arrange(computer, before);
-                    report("Couldn't save the tab order", ". The tabs are back in their saved order.")(err);
-                });
-        }
+        // a split's second shell is listed but moves with its tab
+        const order = ids.filter((id) => tabs().some((t) => t.id === id));
+        if (order.every((id, i) => id === tabs()[i]?.id)) return;
+        places.arrange(order).catch(report("Couldn't save the tab order", ". The tabs are back in their saved order."));
     };
     const split = (tabId: string, direction: SplitDirection) => {
         const { computer, session } = placeOf(tabId);
@@ -406,7 +414,10 @@ export default function App() {
                 id={paneProps.session}
                 connected={connected(paneProps.tab.computer)}
                 focused={activeTab() === paneProps.tab.id && focusedOf(paneProps.tab) === paneProps.session}
-                onFocus={() => setFocusedPane(paneProps.tab.id, paneProps.session)}
+                onFocus={() => {
+                    opening = false;
+                    setFocusedPane(paneProps.tab.id, paneProps.session);
+                }}
                 onContextMenu={terminalMenu.openAtMouse}
                 onActivity={() => attention.output(paneProps.session)}
                 onBell={() => attention.bell(paneProps.session)}
@@ -607,6 +618,7 @@ export default function App() {
             <ShellMenu state={shellMenu} places={shellPlaces()} current={currentComputer()} onPick={(computer, shell) => void addTab(computer, shell)} />
             <SavedCommands
                 menu={savedMenu}
+                own={own().id}
                 computer={currentComputer()}
                 on={several() ? nameOf(currentComputer()) : undefined}
                 connected={connected(currentComputer())}

@@ -1,12 +1,13 @@
 // The tabs of every paired computer, as one list. Each is asked of, and
 // changed on, the computer it is on.
+import { showError } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
-import { createComputed, createMemo, on, onCleanup, type Accessor } from "solid-js";
+import { createComputed, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { PanelComputer } from "@mileniumhq/paperapi";
-import { tabsEverywhere } from "../client";
+import { sharedTabs, tabsEverywhere } from "../client";
 import type { LiveSession, SessionErrors, TerminalState } from "./contract";
-import { placeTabs, sessionKey, type PlacedTab } from "./placed";
+import { inOrder, LAST, ORDER, placeOf, placeTabs, sessionKey, type PlacedTab } from "./placed";
 
 export type TabsComputer = PanelComputer<TerminalState>;
 
@@ -35,13 +36,15 @@ export interface Places {
     own: Accessor<TabsComputer>;
     computer(id: string): TabsComputer | undefined;
     connected(id: string): boolean;
-    /** every computer's tabs, this computer's first */
+    /** every computer's tabs, in the order all of them have */
     tabs: Accessor<PlacedTab[]>;
     /** what each session's shell has said, by key */
     live: Accessor<Record<string, LiveSession>>;
     sessionErrors: Accessor<SessionErrors>;
-    /** shows a computer's tabs in this order before its service says so */
-    arrange(computer: string, tabs: PlacedTab[]): void;
+    /** Puts the tabs in this order on every computer, shown at once; rejects when it wasn't kept. */
+    arrange(keys: string[]): Promise<void>;
+    /** the tab last shown on any computer, once that's known; null before any was */
+    last: Accessor<string | null | undefined>;
     ready(): Promise<void>;
 }
 
@@ -63,11 +66,29 @@ export function createPlaces(): Places {
     const tabsOf = field("tabs");
     const liveOf = field("live");
     const errorsOf = field("sessionErrors");
+    const shared = sharedTabs();
+    onCleanup(shared.dispose);
+    const orderNow = () => shared.fields.tabOrder.get(ORDER) ?? [];
+    const [order, setOrder] = createStateSignal<readonly string[]>(orderNow());
+    const [last, setLast] = createSignal<string | null | undefined>(undefined);
+    shared.subscribe(() => setOrder(orderNow()));
+    // only what it was when the window opened is asked for; the rest is each window's own
+    shared.ready().then(
+        () => setLast(shared.fields.lastTab.get(LAST) ?? null),
+        (err) => {
+            setLast(null);
+            showError("The tab order couldn't be read", err);
+        },
+    );
     const placedRecord = <T>(of: readonly { id: string; value: Record<string, T> | undefined }[]): Record<string, T> =>
         Object.fromEntries(of.flatMap(({ id, value }) => Object.entries(value ?? {}).map(([session, said]) => [sessionKey(id, session), said])));
     // copied: the store changes its rows in place, and the mirrored state is everyone's
     createComputed(
-        on(tabsOf, (of) => setState("tabs", reconcile(structuredClone(of.flatMap(({ id, value }) => placeTabs(id, value ?? []))), { key: "id", merge: false }))),
+        on([tabsOf, order], ([of, names]) => {
+            const placed = new Map(of.flatMap(({ id, value }) => placeTabs(id, value ?? [])).map((tab) => [tab.id, tab]));
+            const next = inOrder([...placed.keys()], names).map((key) => placed.get(key)!);
+            setState("tabs", reconcile(structuredClone(next), { key: "id", merge: false }));
+        }),
     );
     createComputed(on(liveOf, (of) => setState("live", reconcile(structuredClone(placedRecord(of)), { merge: false }))));
     createComputed(on(errorsOf, (of) => setState("errors", reconcile(structuredClone(placedRecord(of)), { merge: false }))));
@@ -81,10 +102,12 @@ export function createPlaces(): Places {
         tabs: () => state.tabs,
         live: () => state.live,
         sessionErrors: () => state.errors,
-        arrange: (id, order) => {
-            const next = [...order];
-            setState("tabs", (tabs) => tabs.map((tab) => (tab.computer === id ? next.shift()! : tab)));
+        arrange: (keys) => {
+            // a computer that hasn't been heard keeps its tabs' places, after these
+            const unheard = new Set(computers().filter((one) => one.state === undefined).map((one) => one.id));
+            return shared.fields.tabOrder.set(ORDER, [...keys, ...orderNow().filter((key) => unheard.has(placeOf(key).computer))]);
         },
+        last,
         ready: all.ready,
     };
 }

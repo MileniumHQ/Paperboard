@@ -1,7 +1,8 @@
 import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 // Saved commands: short shell commands the user keeps in the Terminal panel
-// and runs from Home's "Pinned command" widget. The service owns the list,
-// its file, and every run; the widget only asks. A run's outcome is what the
+// and runs from Home's "Pinned command" widget. The list is shared: every
+// paired computer has the same one (the contract's shared commands). The
+// service owns the runs on its own computer and their file; the widget only asks. A run's outcome is what the
 // daemon reported when the child exited, never what we expected.
 //
 // Bounded: at most MAX_SAVED_COMMANDS commands, MAX_CONCURRENT_RUNS children
@@ -11,7 +12,7 @@ import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 // records each accepted run in its file. A service that stops cleanly kills
 // its runs (dispose); one that restarts after a crash finds the records and
 // takes the runs back with the deadline they had left (init).
-import type { CommandRun, SavedCommand } from "./contract";
+import type { CommandRun, SavedCommand, SharedCommand } from "./contract";
 import { outputTail } from "./shellCommand";
 
 export const MAX_SAVED_COMMANDS = 32;
@@ -34,7 +35,8 @@ interface RunningRecord {
 
 export interface SavedCommandsDoc {
     version: number;
-    commands: SavedCommand[];
+    /** TODO(remove after v0.6): the list, from before it was shared; moved there once */
+    commands?: SavedCommand[];
     /** Finished runs only; a run still going is in `running`. */
     lastRuns: Record<string, CommandRun>;
     /** Runs in flight, so a restarted service can take them back. */
@@ -48,7 +50,17 @@ export interface SavedCommandsView {
     savedCommandsError: string;
 }
 
+/** The shared list (a SharedField): by id, each with its place in the order. */
+export interface CommandList {
+    all(): Readonly<Record<string, SharedCommand>>;
+    set(id: string, command: SharedCommand): Promise<void>;
+    delete(id: string): Promise<void>;
+}
+
 export interface SavedCommandsDeps {
+    list: CommandList;
+    /** once the shared list is read */
+    listReady(): Promise<void>;
     load(): Promise<unknown>;
     save(doc: SavedCommandsDoc): Promise<void>;
     /** Resolves once the daemon accepted the spawn; rejects if it refused. */
@@ -88,6 +100,11 @@ function isFinishedRun(raw: unknown): raw is CommandRun {
     return false;
 }
 
+/** Where a command added now goes: after every other. */
+function nextPlace(list: Readonly<Record<string, SharedCommand>>): number {
+    return Math.max(0, ...Object.values(list).map(({ place }) => place)) + 1;
+}
+
 /** Normalises a user's label and command, or throws saying what is wrong. */
 function validateSavedCommand(label: unknown, command: unknown): { label: string; command: string } {
     if (typeof command !== "string" || !command.trim()) throw new Error("A command is required");
@@ -113,9 +130,9 @@ function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
     if (doc.version !== SAVED_COMMANDS_VERSION) {
         throw new Error(`the saved commands file has version ${String(doc.version)}, expected ${SAVED_COMMANDS_VERSION}`);
     }
-    if (!Array.isArray(doc.commands)) throw new Error("the saved commands file has no command list");
+    if (doc.commands !== undefined && !Array.isArray(doc.commands)) throw new Error("the saved commands file has no command list");
     const commands: SavedCommand[] = [];
-    for (const entry of doc.commands.slice(0, MAX_SAVED_COMMANDS)) {
+    for (const entry of (doc.commands ?? []).slice(0, MAX_SAVED_COMMANDS)) {
         const c = entry as Record<string, unknown> | null;
         if (!c || typeof c.id !== "string" || !ID_PATTERN.test(c.id)) {
             throw new Error("the saved commands file has an entry without a valid id");
@@ -125,9 +142,8 @@ function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
     }
     const lastRuns: Record<string, CommandRun> = {};
     const rawRuns = doc.lastRuns && typeof doc.lastRuns === "object" ? (doc.lastRuns as Record<string, unknown>) : {};
-    for (const command of commands) {
-        const run = rawRuns[command.id];
-        if (isFinishedRun(run)) lastRuns[command.id] = run;
+    for (const [id, run] of Object.entries(rawRuns)) {
+        if (ID_PATTERN.test(id) && isFinishedRun(run)) lastRuns[id] = run;
     }
     const running: RunningRecord[] = [];
     if (doc.running !== undefined) {
@@ -169,7 +185,6 @@ interface LiveRun {
 }
 
 export class SavedCommands {
-    private commands: SavedCommand[] = [];
     private runs: Record<string, CommandRun> = {};
     private live = new Map<string, LiveRun>();
     private loadError = "";
@@ -185,6 +200,19 @@ export class SavedCommands {
         this.newId = deps.newId ?? randomId;
         this.timeoutMs = deps.timeoutMs ?? RUN_TIMEOUT_MS;
         this.graceMs = deps.graceMs ?? EXIT_GRACE_MS;
+    }
+
+    /** the shared list in its order; unknown while it couldn't be read */
+    private get commands(): SavedCommand[] {
+        if (!this.loaded) return [];
+        return Object.entries(this.deps.list.all())
+            .sort(([a, one], [b, two]) => one.place - two.place || (a < b ? -1 : 1))
+            .map(([id, { label, command }]) => ({ id, label, command }));
+    }
+
+    /** The shared list changed, here or on another computer. */
+    listChanged(): void {
+        if (this.loaded) this.publish();
     }
 
     async init(): Promise<void> {
@@ -209,14 +237,20 @@ export class SavedCommands {
         let running: RunningRecord[];
         try {
             const doc = parseSavedCommandsDoc(await this.deps.load());
-            this.commands = doc.commands;
+            await this.deps.listReady();
+            // TODO(remove after v0.6): the list from before it was shared
+            if (doc.commands!.length > 0) {
+                const shared = this.deps.list.all();
+                let place = nextPlace(shared);
+                for (const { id, label, command } of doc.commands!) if (!shared[id]) await this.deps.list.set(id, { label, command, place: place++ });
+                await this.deps.save({ version: SAVED_COMMANDS_VERSION, lastRuns: doc.lastRuns, running: doc.running });
+            }
             this.runs = doc.lastRuns;
             this.loadError = "";
             this.loaded = true;
             running = doc.running;
         } catch (err) {
             // unreadable is not empty: keep nothing, refuse to write over it
-            this.commands = [];
             this.runs = {};
             this.loaded = false;
             this.loadError = `Saved commands could not be read: ${errorMessage(err)}`;
@@ -226,9 +260,10 @@ export class SavedCommands {
     }
 
     view(): SavedCommandsView {
+        const savedCommands = this.commands;
         return {
-            savedCommands: this.commands.map((c) => ({ ...c })),
-            commandRuns: { ...this.runs },
+            savedCommands,
+            commandRuns: Object.fromEntries(savedCommands.flatMap(({ id }) => (this.runs[id] ? [[id, this.runs[id]]] : []))),
             savedCommandsError: this.loadError,
         };
     }
@@ -250,14 +285,11 @@ export class SavedCommands {
             if (!ID_PATTERN.test(id) || this.commands.some((c) => c.id === id)) {
                 throw new Error("Could not allocate a command id; try again");
             }
-            // written before it is believed: a failed save leaves nothing to undo
-            const next = [...this.commands, { id, ...valid }];
             try {
-                await this.deps.save(this.docWith(next, this.runs));
+                await this.deps.list.set(id, { ...valid, place: nextPlace(this.deps.list.all()) });
             } catch (err) {
                 throw new Error(`The command was not saved: ${errorMessage(err)}`);
             }
-            this.commands = next;
             this.publish();
             return id;
         });
@@ -267,18 +299,11 @@ export class SavedCommands {
         return this.transaction(async () => {
             this.requireLoaded();
             const command = this.find(id);
-            const nextCommands = this.commands.filter((c) => c.id !== command.id);
-            const { [command.id]: _dropped, ...nextRuns } = this.runs;
             try {
-                await this.deps.save(this.docWith(nextCommands, nextRuns));
+                await this.deps.list.delete(command.id);
             } catch (err) {
                 throw new Error(`The command was not removed: ${errorMessage(err)}`);
             }
-            // applied to what is current now, not to a snapshot: runs settled
-            // and started while the save was in flight stay
-            this.commands = this.commands.filter((c) => c.id !== command.id);
-            const { [command.id]: _gone, ...runs } = this.runs;
-            this.runs = runs;
             // a run already started keeps going until it exits or times out; its
             // outcome has nowhere to land and is dropped (see settle)
             this.publish();
@@ -553,27 +578,23 @@ export class SavedCommands {
     }
 
     /**
-     * One transaction at a time: a change reads the current list, saves the
-     * proposed one, and only then applies it, so a failed save has nothing to
-     * roll back and a concurrent change is never overwritten.
+     * One transaction at a time: a change of the list or of the runs' file
+     * ends before the next starts.
      */
     private transaction<T>(work: () => Promise<T>): Promise<T> {
         return this.transactions.run(work);
     }
 
     private docNow(): SavedCommandsDoc {
-        return this.docWith(this.commands, this.runs);
-    }
-
-    private docWith(commands: SavedCommand[], runs: Record<string, CommandRun>): SavedCommandsDoc {
         const lastRuns: Record<string, CommandRun> = {};
-        for (const [id, run] of Object.entries(runs)) {
-            if (run.state !== "running") lastRuns[id] = run;
+        for (const { id } of this.commands) {
+            const run = this.runs[id];
+            if (run && run.state !== "running") lastRuns[id] = run;
         }
         const running: RunningRecord[] = [...this.live.values()]
             .filter((live) => live.accepted && !live.settled)
             .map((live) => ({ commandId: live.commandId, procId: live.procId, startedAt: live.startedAt }));
-        return { version: SAVED_COMMANDS_VERSION, commands, lastRuns, running };
+        return { version: SAVED_COMMANDS_VERSION, lastRuns, running };
     }
 
     private publish(): void {

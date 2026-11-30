@@ -6,6 +6,8 @@ import {
     files,
     resolveOneShotShell,
     blocksApi,
+    computersApi,
+    sharedBy,
     type CallHandlers,
     type ContractContext,
     errorMessage,
@@ -22,6 +24,7 @@ import { writeTerminal } from "./lib/terminalWrite";
 import { SavedCommands } from "./lib/savedCommands";
 import type { CommandRun, SavedCommand } from "./lib/contract";
 import { BlocksAnnouncer, commandPayload, exitPayload, finishedPayload, tabPayload, terminalBlocks } from "./blocks";
+import { inOrder, LAST, ORDER, placeOf, sessionKey } from "./lib/placed";
 import { findSession, readLayout, readSavedTabs, tabSessions } from "./lib/tabs";
 import { terminalContract, type LiveSession, type SessionErrorKind, type SessionErrors, type SplitDirection, type TabLayout, type TerminalSession, type TerminalTab } from "./lib/contract";
 
@@ -120,6 +123,12 @@ async function flushScrollback(): Promise<void> {
     await Promise.all(waiting.map(writeScrollback));
 }
 
+// what every paired computer holds of this panel: the saved commands, and the tab bar's order
+const shared = sharedBy(terminalContract);
+// the id every paired computer knows this one by; known from onInit on
+let ownComputer = "";
+const ownKey = (session: string) => sessionKey(ownComputer, session);
+
 // the Blocks panel's handle, and what it was last told changed
 const blocks = blocksApi.panel(PANEL_ID);
 // what fails with no command or button to show it on: the panel's problem, one per kind
@@ -128,7 +137,7 @@ const announcer = new BlocksAnnouncer(blocks, problem);
 
 function publishTabs(ctx: Ctx) {
     ctx.setState({ tabs: structuredClone(tabs), activeTabId, showTab: { ...showTabRequest }, layout, tabsError });
-    announcer.list("tabs", tabs.map((t) => t.id));
+    announcer.list("tabs", orderedTabs().map((t) => t.id));
     announcer.list("active-tab", [activeTabId]);
 }
 
@@ -382,6 +391,8 @@ const SAVED_COMMANDS_FILE = "saved-commands.json";
 let serviceCtx: Ctx | null = null;
 
 const savedCommands = new SavedCommands({
+    list: shared.fields.commands,
+    listReady: () => shared.ready(),
     load: () => config.get(PANEL_ID, SAVED_COMMANDS_FILE),
     save: async (doc) => {
         await config.set(doc, PANEL_ID, SAVED_COMMANDS_FILE);
@@ -469,6 +480,8 @@ async function createTab(ctx: Ctx, label?: string, start: { cwd?: string; shell?
         else await dropSession(id);
         throw err;
     }
+    // the tab is open either way
+    rememberTab(id).catch((err) => problem("The last tab wasn't remembered", `The next window may open on another tab: ${errorMessage(err)}`));
     announcer.fire("tab-opened", tabPayload({ id, label: name }));
     return id;
 }
@@ -570,31 +583,40 @@ async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
     announcer.fire("tab-closed", tabPayload(closing));
 }
 
-/** Puts the tabs in this order; it must be exactly the open tabs, none dropped. */
-async function reorderTabs(ctx: Ctx, orderedIds: unknown): Promise<void> {
-    const ids = Array.isArray(orderedIds) ? orderedIds.map((s) => String(s)) : [];
-    const byId = new Map(tabs.map((t) => [t.id, t]));
-    if (ids.length !== tabs.length || new Set(ids).size !== ids.length || !ids.every((id) => byId.has(id))) {
-        throw new Error("reorder-tabs requires exactly the current tab ids");
-    }
-    await changeTabs(ctx, () => {
-        tabs = ids.map((id) => byId.get(id)!);
-    });
-}
-
-/** Moves a tab to a place in the tab bar, 1 being the first. */
-async function moveTab(ctx: Ctx, tabId: string | undefined, position: number): Promise<void> {
-    const id = resolveTabId(tabId);
+/** Moves a tab to a place in the tab bar, 1 being the first: every computer's tabs are in it. */
+async function moveTab(tabId: string | undefined, position: number): Promise<void> {
+    const key = ownKey(resolveTabId(tabId));
     if (!Number.isInteger(position) || position < 1) throw new Error("Position must be a whole number of at least 1");
-    if (position > tabs.length) {
-        throw new Error(`Position ${position} is past the last tab; there ${tabs.length === 1 ? "is 1 tab" : `are ${tabs.length} tabs`}`);
+    const order = await tabBar();
+    if (position > order.length) {
+        throw new Error(`Position ${position} is past the last tab; there ${order.length === 1 ? "is 1 tab" : `are ${order.length} tabs`}`);
     }
-    const order = tabs.map((t) => t.id).filter((t) => t !== id);
-    order.splice(position - 1, 0, id);
-    await reorderTabs(ctx, order);
+    const moved = order.filter((other) => other !== key);
+    moved.splice(position - 1, 0, key);
+    await shared.fields.tabOrder.set(ORDER, moved);
 }
 
-/** The tab last shown, which a new window opens on. */
+/** The whole tab bar as this computer knows it: what the shared order names of the computers still paired, and its own tabs. */
+async function tabBar(): Promise<string[]> {
+    const computers = new Set((await computersApi.list()).map((computer) => computer.id));
+    const order = shared.fields.tabOrder.get(ORDER) ?? [];
+    const own = tabs.map((tab) => ownKey(tab.id));
+    const others = order.filter((key) => placeOf(key).computer !== ownComputer && computers.has(placeOf(key).computer));
+    return inOrder([...others, ...own], order);
+}
+
+/** this computer's tabs, in tab-bar order */
+function orderedTabs(): TerminalTab[] {
+    const byKey = new Map(tabs.map((tab) => [ownKey(tab.id), tab]));
+    return inOrder([...byKey.keys()], shared.fields.tabOrder.get(ORDER) ?? []).map((key) => byKey.get(key)!);
+}
+
+/** The next window opens on this tab, on every computer. */
+async function rememberTab(id: string): Promise<void> {
+    await shared.fields.lastTab.set(LAST, ownKey(id));
+}
+
+/** This computer's tab last shown. */
 function activeTab(): string {
     if (!tabs.some((t) => t.id === activeTabId)) throw new Error("No terminal tab is open");
     return activeTabId;
@@ -607,6 +629,7 @@ async function showTab(ctx: Ctx, tabId: string | undefined): Promise<void> {
         activeTabId = id;
         showTabRequest = { id, request: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}` };
     });
+    await rememberTab(id);
 }
 
 /** The tab's last whole lines, 1 to 1000 of them (100 when not given). */
@@ -647,13 +670,13 @@ const calls: CallHandlers<typeof terminalContract> = {
     },
     renameTab: (input, ctx) => renameTab(ctx, input.id, input.label),
     closeTab: (input, ctx) => closeTab(ctx, input.id),
-    reorderTabs: (input, ctx) => reorderTabs(ctx, input.orderedIds),
     touchTab: async (input, ctx) => {
         const id = input.id.trim();
         if (!tabs.some((t) => t.id === id)) return false;
         await changeTabs(ctx, () => {
             activeTabId = id;
         });
+        await rememberTab(id);
         return true;
     },
     saveCommand: (input) => savedCommands.add(input.label, input.command),
@@ -673,7 +696,12 @@ export default definePanelService({
     calls,
     async onInit(ctx: Ctx) {
         serviceCtx = ctx;
+        ownComputer = (await computersApi.list()).find((computer) => computer.isThis)!.id;
         await savedCommands.init();
+        shared.subscribe(() => {
+            savedCommands.listChanged();
+            announcer.list("tabs", orderedTabs().map((t) => t.id));
+        });
 
         try {
             const saved = await config.get<any>(PANEL_ID, TABS_FILE);
@@ -727,11 +755,11 @@ export default definePanelService({
 
         await announcer.register(
             terminalBlocks({
-                tabs: () => tabs.map((t) => t.id),
+                tabs: () => orderedTabs().map((t) => t.id),
                 tabLabel,
                 activeTab,
                 showTab: (id) => showTab(liveCtx(), id),
-                moveTab: (id, position) => moveTab(liveCtx(), id, position),
+                moveTab,
                 createTab: (label, folder) => createTab(liveCtx(), label, { cwd: folder }),
                 tabProgram: (id) => live[resolveTabId(id)]?.program ?? "",
                 tabFolder: (id) => {
@@ -755,7 +783,7 @@ export default definePanelService({
                 runSavedCommand: async (id) => void (await savedCommands.run(id)),
                 stopSavedCommand: (id) => savedCommands.stop(id),
             }),
-            { tabs: tabs.map((t) => t.id), "active-tab": [activeTabId], "saved-commands": savedCommands.view().savedCommands.map((c) => c.id) },
+            { tabs: orderedTabs().map((t) => t.id), "active-tab": [activeTabId], "saved-commands": savedCommands.view().savedCommands.map((c) => c.id) },
         );
         publishTabs(ctx);
         // the service runs where the shells do, started by the same daemon: its home is theirs

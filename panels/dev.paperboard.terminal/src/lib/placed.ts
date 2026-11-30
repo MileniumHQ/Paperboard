@@ -32,23 +32,16 @@ export function placeTabs(computer: string, tabs: readonly TerminalTab[]): Place
     }));
 }
 
-/**
- * The orders to save for a list in the order `keys` has: each computer keeps
- * its own tabs' order, so a tab moves among its computer's, and only a
- * computer whose order changed is asked. A split's second shell is listed
- * too, and moves with its tab.
- */
-export function changedOrders(tabs: readonly PlacedTab[], keys: readonly string[]): { computer: string; tabs: PlacedTab[] }[] {
-    const byKey = new Map(tabs.map((tab) => [tab.id, tab]));
-    const moved = new Map<string, PlacedTab[]>();
-    for (const key of keys) {
-        const tab = byKey.get(key);
-        if (tab) moved.set(tab.computer, [...(moved.get(tab.computer) ?? []), tab]);
-    }
-    return [...moved]
-        .map(([computer, order]) => ({ computer, tabs: order }))
-        .filter(({ computer, tabs: order }) => {
-            const now = tabs.filter((tab) => tab.computer === computer);
-            return order.length === now.length && order.some((tab, i) => tab.id !== now[i].id);
-        });
+/** The names of the contract's shared values that have one each. */
+export const ORDER = "order";
+export const LAST = "last";
+
+// a session's id starts with when it was made ("tab_1764512345678_x1y2"); the first tab's doesn't
+const madeAt = (key: string): number => Number(/_(\d+)_/.exec(placeOf(key).session)?.[1] ?? 0);
+
+/** These keys in the shared order; those it doesn't name come after, as they were made. */
+export function inOrder(keys: readonly string[], order: readonly string[]): string[] {
+    const at = new Map(order.map((key, i) => [key, i]));
+    const place = (key: string) => at.get(key) ?? order.length;
+    return [...keys].sort((a, b) => place(a) - place(b) || (at.has(a) ? 0 : madeAt(a) - madeAt(b)));
 }

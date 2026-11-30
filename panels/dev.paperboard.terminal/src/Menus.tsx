@@ -1,7 +1,7 @@
 // The panel's menus: a tab's, a screen's, Split's and New Tab's shells.
 import { createMemo, For, Show, type JSX } from "solid-js";
-import { computerIcon, PaperContextMenu, PaperContextMenuHeader, PaperContextMenuItem, type useContextMenuState } from "@mileniumhq/paperui";
-import type { ComputerStatus, TerminalShell } from "@mileniumhq/paperapi";
+import { PaperContextMenu, PaperContextMenuHeader, PaperContextMenuItem, type useContextMenuState } from "@mileniumhq/paperui";
+import type { ComputerIcon, ComputerStatus, TerminalShell } from "@mileniumhq/paperapi";
 import { shortcutLabel } from "./keys";
 import type { SplitDirection } from "./lib/contract";
 
@@ -123,7 +123,7 @@ export function SplitMenu(props: { state: MenuState; onSplit: (direction: SplitD
 export interface ShellPlace {
     id: string;
     name: string;
-    isThis: boolean;
+    icon: ComputerIcon;
     /** the shells it has, its default first; none known when it couldn't be asked */
     shells: readonly TerminalShell[];
     status: ComputerStatus;
@@ -158,17 +158,15 @@ export function ShellMenu(props: {
                 <For each={ids()}>
                     {(id) => {
                         const place = createMemo<ShellPlace>((last) => props.places.find((one) => one.id === id) ?? last!);
-                        const name = createMemo(() => place().name);
-                        const isThis = createMemo(() => place().isThis);
                         return (
                             <PaperContextMenuItem
                                 value={id}
-                                icon={computerIcon({ name: name(), isThis: isThis() })}
+                                icon={place().icon}
                                 keybind={note(place())}
                                 disabled={place().status !== "connected"}
                                 onClick={() => props.onPick(id)}
                             >
-                                {name()}
+                                {place().name}
                             </PaperContextMenuItem>
                         );
                     }}

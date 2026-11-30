@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { clearWorkloads } from "./helpers/crane";
+import { getTransport } from "@mileniumhq/paperapi";
+import { clearWorkloads, testDaemon } from "./helpers/crane";
 import { call, panelFiles, PANEL_ID, serviceState, startService, stopServices } from "./helpers/service";
 import { stateWhere } from "./helpers/wait";
 
@@ -15,8 +16,11 @@ afterEach(async () => {
     await clearWorkloads();
 });
 
-function savedFile(dir: string): any {
-    return JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8"));
+/** the shared list as the daemon keeps it, in its order */
+async function sharedLabels(): Promise<string[]> {
+    const { values } = await getTransport().call("shared:list", { panelId: PANEL_ID });
+    const commands = Object.values(values.commands ?? {}) as { label: string; place: number }[];
+    return commands.sort((a, b) => a.place - b.place).map((c) => c.label);
 }
 
 // The saved-commands file is never overwritten blindly.
@@ -60,37 +64,41 @@ describe("the saved-commands file is never overwritten blindly", () => {
         // writes work again, and reading again once it is read is nothing to do
         await call.reloadSavedCommands();
         await call.saveCommand({ label: "Test", command: "make test" });
-        expect(savedFile(dir).commands.map((c: any) => c.label)).toEqual(["Build", "Test"]);
+        expect(await sharedLabels()).toEqual(["Build", "Test"]);
+        // the list left the file it was in before it was shared, and is moved only once
+        expect(JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).commands).toBeUndefined();
     });
 
     test("adds and removes sent at once are applied one after another, each saved before it shows", async () => {
-        const dir = await panelFiles();
+        await panelFiles();
         await startService();
         const ids = await Promise.all(["one", "two", "three", "four"].map((name) => call.saveCommand({ label: name, command: `echo ${name}` })));
         expect(new Set(ids).size).toBe(4);
-        expect(savedFile(dir).commands.map((c: any) => c.label)).toEqual(["one", "two", "three", "four"]);
+        expect(await sharedLabels()).toEqual(["one", "two", "three", "four"]);
         await Promise.all([call.removeSavedCommand({ id: ids[1] }), call.saveCommand({ label: "five", command: "echo five" }), call.removeSavedCommand({ id: ids[3] })]);
-        const labels = savedFile(dir).commands.map((c: any) => c.label);
+        const labels = await sharedLabels();
         expect(labels).toEqual(["one", "three", "five"]);
         const state = await stateWhere<any>(PANEL_ID, (s) => s.savedCommands.length === 3, "the list to show three commands");
         expect(state.savedCommands.map((c: any) => c.label)).toEqual(labels);
     });
 
-    test("a save that fails leaves the list and the file as they were", async () => {
-        const dir = await panelFiles();
+    test("a save that fails leaves the list as it was", async () => {
+        await panelFiles();
         await startService();
         const kept = await call.saveCommand({ label: "Keep", command: "echo keep" });
-        const before = fs.readFileSync(path.join(dir, FILE), "utf8");
-        // the daemon writes the file atomically beside itself: a folder it
-        // can't write to fails the save
+        const before = await sharedLabels();
+        // the daemon writes what is shared atomically beside itself: a folder
+        // it can't write to fails the save
+        const dir = path.join((await testDaemon()).dataDir, "local");
+        const mode = fs.statSync(dir).mode;
         fs.chmodSync(dir, 0o555);
         try {
             await expect(call.saveCommand({ label: "New", command: "echo new" })).rejects.toThrow(/The command was not saved: .*(EACCES|permission denied)/i);
             await expect(call.removeSavedCommand({ id: kept })).rejects.toThrow(/The command was not removed: .*(EACCES|permission denied)/i);
         } finally {
-            fs.chmodSync(dir, 0o755);
+            fs.chmodSync(dir, mode);
         }
-        expect(fs.readFileSync(path.join(dir, FILE), "utf8")).toBe(before);
+        expect(await sharedLabels()).toEqual(before);
         expect((await serviceState()).savedCommands.map((c: any) => c.label)).toEqual(["Keep"]);
         expect((await serviceState<{ savedCommands: any[] }>()).savedCommands.map((c) => c.id)).toEqual([kept]);
     });

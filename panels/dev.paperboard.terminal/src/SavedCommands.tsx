@@ -44,11 +44,13 @@ function runOutput(run: CommandRun | undefined): string[] {
 }
 
 interface SavedCommandsProps {
-    /** the computer whose commands these are, and that runs them */
+    /** the computer the page is connected to, which keeps the list for all of them */
+    own: string;
+    /** the computer that runs them */
     computer: string;
     /** its name, said when there are several */
     on: string | undefined;
-    /** it answers; while it doesn't, nothing can be run or changed */
+    /** it answers; while it doesn't, nothing can be run */
     connected: boolean;
     commands: SavedCommand[];
     runs: Record<string, CommandRun>;
@@ -64,7 +66,7 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
     return (
         <>
             <Menu state={props.menu}>
-                <PaperContextMenuHeader>{props.on ? `Saved commands on ${props.on}` : "Saved commands"}</PaperContextMenuHeader>
+                <PaperContextMenuHeader>{props.on ? `Run on ${props.on}` : "Saved commands"}</PaperContextMenuHeader>
                 <Show when={props.loadError}>
                     <PaperContextMenuItem icon="error" disabled description={props.loadError}>
                         Saved commands could not be read
@@ -90,13 +92,14 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
                         </PaperContextMenuItem>
                     )}
                 </For>
-                <PaperContextMenuItem value="manage-saved-commands" icon="edit" disabled={!props.connected} onClick={() => setOpen(true)}>
+                <PaperContextMenuItem value="manage-saved-commands" icon="edit" onClick={() => setOpen(true)}>
                     Manage saved commands…
                 </PaperContextMenuItem>
             </Menu>
             <SavedCommandsModal
                 open={isOpen()}
                 onClose={() => setOpen(false)}
+                own={props.own}
                 computer={props.computer}
                 on={props.on}
                 connected={props.connected}
@@ -117,7 +120,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
     const { run } = createAction();
     // the refusal of the read again is said by the list's own error, in place of the list
     const reading = createAction({ toast: false });
-    const readAgain = () => void reading.run("Couldn't read the saved commands", () => terminalOn(props.computer).calls.reloadSavedCommands());
+    const readAgain = () => void reading.run("Couldn't read the saved commands", () => terminalOn(props.own).calls.reloadSavedCommands());
 
     const full = () => props.commands.length >= MAX_SAVED_COMMANDS;
     // never held back by a save still on its way: the form is empty until the next one is typed, and the service saves in order
@@ -131,7 +134,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
             setLabel("");
             setCommand("");
         });
-        if (await run("Couldn't save the command", () => terminalOn(props.computer).calls.saveCommand(sent))) return;
+        if (await run("Couldn't save the command", () => terminalOn(props.own).calls.saveCommand(sent))) return;
         // refused: what was sent comes back, unless the next one is already being typed
         if (label() === "" && command() === "") {
             batch(() => {
@@ -146,7 +149,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title={props.on ? `Saved commands on ${props.on}` : "Saved commands"}
+            title="Saved commands"
             size="medium"
             footer={
                 <PaperFlex direction="column" gap="half" fullWidth>
@@ -182,7 +185,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
         >
             <PaperFlex direction="column" gap="full" fullWidth>
                 <PaperText preset="text">
-                    Run these from here, or pin one to Home with the Pinned command widget.
+                    {props.on ? `Saved on all your computers. They run on ${props.on}, where you are now.` : "Run these from here, or pin one to Home with the Pinned command widget."}
                 </PaperText>
                 <Show
                     when={props.commands.length > 0}
@@ -235,7 +238,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
                                                 <PaperButton
                                                     size="small"
                                                     icon
-                                                    disabled={props.runs[saved.id]?.state === "running"}
+                                                    disabled={!props.connected || props.runs[saved.id]?.state === "running"}
                                                     title={`Run ${saved.command}`}
                                                     aria-label={`Run ${saved.label}`}
                                                     onClick={() => void run(START_FAILED, () => terminalOn(props.computer).calls.runSavedCommand({ id: saved.id }))}
@@ -248,7 +251,7 @@ function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose
                                                     icon
                                                     title={`Remove ${saved.label}`}
                                                     aria-label={`Remove ${saved.label}`}
-                                                    onClick={() => void run("Couldn't remove the command", () => terminalOn(props.computer).calls.removeSavedCommand({ id: saved.id }))}
+                                                    onClick={() => void run("Couldn't remove the command", () => terminalOn(props.own).calls.removeSavedCommand({ id: saved.id }))}
                                                 >
                                                     <PaperIcon>delete</PaperIcon>
                                                 </PaperButton>

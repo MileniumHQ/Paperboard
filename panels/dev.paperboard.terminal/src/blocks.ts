@@ -6,15 +6,15 @@ import { MAX_COMMAND_LENGTH, MAX_LABEL_LENGTH } from "./lib/savedCommands";
 
 /** What the blocks do, as the service does it. */
 export interface TerminalBlocksHost {
-    /** the tabs' ids, in tab-bar order */
+    /** the tabs' ids on this computer, in tab-bar order */
     tabs(): string[];
     /** throws for a tab that isn't open */
     tabLabel(id: string): string;
-    /** the tab last shown, which a new window opens on; throws when no tab is open */
+    /** the tab of this computer last shown; throws when no tab is open */
     activeTab(): string;
     /** switches every open Terminal window to the tab */
     showTab(id: string): Promise<void>;
-    /** moves the tab to a place in the tab bar, 1 being the first */
+    /** moves the tab to a place in the tab bar, which holds every computer's tabs; 1 is the first */
     moveTab(id: string, position: number): Promise<void>;
     /** opens a tab; its shell starts in the folder, or the home folder */
     createTab(label?: string, folder?: string): Promise<string>;
@@ -127,7 +127,7 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
                 name: "Active Tab",
                 category: CATEGORY.tabs,
                 icon: "tab",
-                description: "The tab last shown in the Terminal panel, which a new window opens on",
+                description: "This computer's tab last shown in the Terminal panel",
                 type: "tab",
                 changes: true,
                 read: () => host.activeTab(),
