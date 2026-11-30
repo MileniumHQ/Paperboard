@@ -79,7 +79,7 @@ export default function PermissionsDoc() {
             </PaperTable>
             <PaperTextList>
                 <li>The call waits while the person answers, then resolves with the stream, or rejects with <PaperCode>NotAllowedError</PaperCode>.</li>
-                <li>A refused panel isn't asked again: its requests reject at once until the person changes the answer in App Settings, under Panel permissions.</li>
+                <li>A refused panel isn't asked again: its requests reject at once until the person changes the answer in Settings, under Panel permissions.</li>
                 <li>Closing the question without answering refuses that one request, and the next one asks again.</li>
                 <li>Answers are kept per panel id by the Paperboard app on the device showing the panel, so the same panel from different computers shares one answer.</li>
                 <li>On macOS and Windows, the system also decides whether Paperboard may use the device. When it refuses, Paperboard tells the person and offers the system's settings, and the request rejects with <PaperCode>NotAllowedError</PaperCode>.</li>
@@ -92,7 +92,7 @@ export default function PermissionsDoc() {
     startRecording(stream);
 } catch (err) {
     if ((err as Error).name === "NotAllowedError") {
-        setError("Recording needs the microphone. Allow it in App Settings, under Panel permissions.");
+        setError("Recording needs the microphone. Allow it in Settings, under Panel permissions.");
     } else {
         setError(\`The microphone isn't available: \${(err as Error).message}\`);
     }

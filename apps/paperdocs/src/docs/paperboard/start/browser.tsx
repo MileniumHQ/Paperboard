@@ -34,7 +34,7 @@ export default function BrowserDoc() {
                 A browser that isn't signed in sees a page that says how to open Paperboard from Paperboard.
             </PaperText>
             <PaperText preset="body" as="p">
-                To sign a browser out, open App Settings and choose <PaperCode>Sign Out</PaperCode>.
+                To sign a browser out, open Settings and choose <PaperCode>Sign Out</PaperCode>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="differences">What's different</PaperText>

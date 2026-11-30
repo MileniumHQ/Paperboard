@@ -228,7 +228,7 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="subheader" as="h2" id="report-an-issue">Report an issue</PaperText>
             <PaperText preset="body" as="p">
-                In <b>App Settings</b>, under <b>Help</b>, select <b>Report an Issue</b>. Say what went wrong and what you expected, then select <b>Send</b>.
+                In <b>Settings</b>, under <b>Help</b>, select <b>Report an Issue</b>. Say what went wrong and what you expected, then select <b>Send</b>.
                 It goes straight to Paperboard's maintainer.
             </PaperText>
             <PaperTextList>
