@@ -35,16 +35,15 @@ export interface ShellHandlerDeps {
     sendIssue: (text: string, details: string) => Promise<void>;
 }
 
-// Report an Issue's diagnostics: the computer the shell shows, its panels,
-// and the end of this computer's log, scrubbed (issueDetails.ts)
+// Report an Issue's diagnostics: this computer, its panels, the end of
+// its log, scrubbed (issueDetails.ts)
 async function collectIssueDetails(): Promise<string> {
     const computers = connectionPool.listComputers();
-    const activeId = connectionPool.getActiveId();
-    const active = computers.find((computer) => computer.id === activeId) ?? computers.find((computer) => computer.id === "local");
+    const own = computers.find((computer) => computer.id === "local");
     const paired = computers.filter((computer) => computer.id !== "local");
     let panels: DetailsInput["panels"];
     try {
-        panels = (await connectionPool.getClient(active?.id ?? "local").listPanels()).map((panel) => ({ id: panel.id, version: panel.version }));
+        panels = (await connectionPool.getClient("local").listPanels()).map((panel) => ({ id: panel.id, version: panel.version }));
     } catch (err) {
         // quiet: an unreadable panel list is itself a finding, and the details say so
         panels = { error: err instanceof Error ? err.message : String(err) };
@@ -52,10 +51,9 @@ async function collectIssueDetails(): Promise<string> {
     return buildDetails(
         {
             computer: {
-                kind: active && active.id !== "local" ? "paired" : "this",
-                os: active?.os,
-                osVersion: active?.osVersion,
-                connected: active?.status.connected ?? false,
+                os: own?.os,
+                osVersion: own?.osVersion,
+                connected: own?.status.connected ?? false,
             },
             pairedCount: paired.length,
             panels,
@@ -94,7 +92,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
 
         "computers-list": () => {
             connectionPool.connectAll();
-            return { computers: connectionPool.listComputers(), activeId: connectionPool.getActiveId() };
+            return { computers: connectionPool.listComputers() };
         },
 
         "computer-probe": ({ host, port }) => connectionPool.probe(host, port),
@@ -116,8 +114,6 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         },
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
         "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
-        "computer-switch": ({ id }) => connectionPool.setActive(id),
-        "computer-reorder": ({ ids }) => connectionPool.reorderComputers(ids),
 
         "discovery-list": () => discovery.look(),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),

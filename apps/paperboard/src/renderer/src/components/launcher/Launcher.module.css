@@ -55,6 +55,10 @@
     max-width: var(--paper-size-panel-large);
 }
 
+.place {
+    position: relative;
+}
+
 .tile {
     display: flex;
     flex-direction: column;
@@ -73,6 +77,37 @@
 
 .tile:disabled {
     cursor: default;
+}
+
+/* a panel that doesn't open: its computer is off, or it's disabled there */
+.resting [data-paper-layered-icon] {
+    filter: grayscale(1);
+    opacity: var(--paper-opacity-disabled);
+}
+
+.resting .name {
+    color: var(--paper-text-subtle);
+}
+
+.name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    /* the mark beside a name doesn't wrap it */
+    margin-inline: calc(var(--paper-uigap-threefourths) * -1);
+}
+
+.stateIcon {
+    flex-shrink: 0;
+    font-size: 1em;
+}
+
+/* on the icon's corner */
+.problems {
+    position: absolute;
+    top: 0;
+    right: calc(50% - var(--paper-layered-icon-size, calc(var(--paper-uigap) * 7)) / 2 - var(--paper-uigap-half));
 }
 
 .errors {

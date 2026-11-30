@@ -91,9 +91,9 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                                             badge={
                                                 <Show
                                                     when={props.library.installs[panel.id]}
-                                                    fallback={<Show when={panel.installedOn}><PaperBadge variant="monochrome" icon="check">Installed</PaperBadge></Show>}
+                                                    fallback={<Show when={panel.installedOn}><PaperBadge variant="monochrome" icon="check">Added</PaperBadge></Show>}
                                                 >
-                                                    <PaperBadge variant="monochrome">Installing</PaperBadge>
+                                                    <PaperBadge variant="monochrome">Adding</PaperBadge>
                                                 </Show>
                                             }
                                             footerLeft={<PaperText size={2} color="text-subtle">{publisherLabel(panel)}</PaperText>}

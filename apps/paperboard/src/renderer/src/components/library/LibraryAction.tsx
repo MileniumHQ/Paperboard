@@ -3,7 +3,7 @@ import { PaperButton, PaperEffect, PaperIcon, PaperProgress } from "@mileniumhq/
 import type { LibraryInstall, LibraryPanel } from "./library";
 import styles from "./Library.module.css";
 
-/** Install, the install's progress, then Open, in one place. */
+/** Add, how far that is, then Open, in one place. */
 const LibraryAction: Component<{
     panel: LibraryPanel;
     install?: LibraryInstall;
@@ -23,13 +23,13 @@ const LibraryAction: Component<{
                             variant={installed() ? "brand" : "primary"}
                             onClick={() => (installed() ? props.onOpen() : props.onInstall())}
                         >
-                            <PaperIcon aria-hidden="true">{installed() ? "open_in_new" : "install_desktop"}</PaperIcon>
-                            {installed() ? "Open" : "Install"}
+                            <PaperIcon aria-hidden="true">{installed() ? "open_in_new" : "add"}</PaperIcon>
+                            {installed() ? "Open" : "Add"}
                         </PaperButton>
                     </PaperEffect>
                 }
             >
-                {(install) => <PaperProgress value={install().percent ?? undefined} aria-label={`Installing ${props.panel.name}`} />}
+                {(install) => <PaperProgress value={install().percent ?? undefined} aria-label={`Adding ${props.panel.name}`} />}
             </Show>
         </div>
     );

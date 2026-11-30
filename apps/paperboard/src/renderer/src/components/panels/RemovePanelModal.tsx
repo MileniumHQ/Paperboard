@@ -1,37 +1,28 @@
 import { Show, createEffect, createMemo, createSignal, on, type Component } from "solid-js";
-import {
-    PaperCheckbox,
-    PaperModal,
-    PaperFlex,
-    PaperButton,
-    PaperText,
-    PaperError,
-    PaperQuote,
-    createAction,
-} from "@mileniumhq/paperui";
+import { PaperCheckbox, PaperModal, PaperFlex, PaperButton, PaperText, PaperError, PaperQuote, createAction } from "@mileniumhq/paperui";
 import { errorMessage, panelsApi, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
 
-export interface UninstallTarget {
+export interface RemoveTarget {
     compId: string;
     panel: PanelItem;
 }
 
-export interface UninstallPanelModalProps {
-    /** the panel being uninstalled; null closes the dialog */
-    target: UninstallTarget | null;
-    /** every computer: the panel's data is deleted on all of them */
+export interface RemovePanelModalProps {
+    /** the panel being removed; null closes the dialog */
+    target: RemoveTarget | null;
+    /** every computer: the panel goes from all of them */
     computers: ComputerInfo[];
     onClose: () => void;
-    /** the panel is gone: the shell lets go of it before the dialog closes */
-    onUninstalled: (target: UninstallTarget) => Promise<void>;
+    /** it is gone from a computer: the shell lets go of it before the dialog closes */
+    onRemoved: (compId: string, panelId: string) => Promise<void>;
 }
 
-// Confirmation dialog for uninstalling a panel. Data is kept unless the
-// person ticks the box, and each opening starts with it unticked. Ticked, the
-// panel and its data go from every computer. An uninstall that left packages
-// behind keeps the dialog open to say so.
-const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
+// Confirmation dialog for removing a panel, which goes from every computer.
+// Data is kept unless the person ticks the box, and each opening starts with
+// it unticked. A removal that left packages behind keeps the dialog open to
+// say so.
+const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
     const action = createAction();
     const busy = action.busy;
     const [deleteData, setDeleteData] = createSignal(false);
@@ -57,9 +48,10 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
         const own = props.computers.find((computer) => computer.id === id);
         return own?.sharedId ? props.computers.filter((computer) => computer.sharedId) : own ? [own] : [];
     });
-    const names = (connected: boolean) =>
-        new Intl.ListFormat("en", { type: "conjunction" }).format(mesh().filter((computer) => computer.status.connected === connected).map((computer) => computer.name));
-    const everywhere = () => deleteData() && mesh().length > 1;
+    const reached = (computer: ComputerInfo) => computer.isLocal === true || computer.status.connected;
+    const list = new Intl.ListFormat("en", { type: "conjunction" });
+    const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
+    const several = () => mesh().length > 1;
 
     const close = () => {
         if (!busy()) props.onClose();
@@ -68,23 +60,23 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
     const confirm = async () => {
         const target = props.target;
         if (!target || busy()) return;
-        await action.run(`Couldn't uninstall ${target.panel.name}`, async () => {
-            const panel = { ...target.panel };
-            const on = everywhere() ? mesh().filter((computer) => computer.status.connected).map(({ id, name }) => ({ id, name })) : [{ id: target.compId, name: "" }];
+        await action.run(`Couldn't remove ${target.panel.name}`, async () => {
+            const { id: panelId } = target.panel;
+            const on = mesh().filter(reached).map(({ id, name }) => ({ id, name: several() ? name : "" }));
             const options = { deleteData: deleteData() };
             const warnings: string[] = [];
             const failures: string[] = [];
             await Promise.all(on.map(async ({ id, name }) => {
                 const said = (text: string) => (name ? `${name}: ${text}` : text);
                 try {
-                    const { packagesWarning } = await panelsApi.uninstall(panel.id, id, options);
+                    const { packagesWarning } = await panelsApi.uninstall(panelId, id, options);
                     if (packagesWarning) warnings.push(said(packagesWarning));
                 } catch (err) {
-                    logToMain("error", "Failed to uninstall panel:", err);
+                    logToMain("error", "Failed to remove panel:", err);
                     failures.push(said(errorMessage(err)));
                     return;
                 }
-                await props.onUninstalled({ compId: id, panel });
+                await props.onRemoved(id, panelId);
             }));
             if (failures.length > 0) throw new Error(failures.join("\n"));
             if (warnings.length > 0) setLeftBehind(warnings.join("\n"));
@@ -96,7 +88,7 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
         <PaperModal
             open={props.target !== null}
             onClose={close}
-            title={leftBehind() ? "Panel Uninstalled" : `Uninstall ${name()}?`}
+            title={leftBehind() ? "Panel Removed" : `Remove ${name()}?`}
             size="small"
             footer={
                 <Show when={!leftBehind()} fallback={<PaperButton onClick={close}>Close</PaperButton>}>
@@ -104,7 +96,7 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
                         Cancel
                     </PaperButton>
                     <PaperButton onClick={() => void confirm()} variant="danger" disabled={busy()}>
-                        {busy() ? "Uninstalling..." : "Uninstall"}
+                        {busy() ? "Removing..." : "Remove"}
                     </PaperButton>
                 </Show>
             }
@@ -115,21 +107,27 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
             <Show when={!leftBehind() && props.target}>
                 <PaperFlex direction="column" gap="full">
                     <PaperText preset="text">
-                        Its settings and files stay unless you delete them, so installing it again picks up where you left off.
+                        {several()
+                            ? "It's removed from every computer, and what it runs there stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off."
+                            : "What it runs stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off."}
                     </PaperText>
                     <PaperCheckbox
                         checked={deleteData()}
                         disabled={busy()}
                         onChange={setDeleteData}
-                        label={mesh().length > 1 ? "Delete it and its data from every computer" : "Delete its settings and files too"}
+                        label={several() ? "Delete its data from every computer too" : "Delete its settings and files too"}
                         description={
-                            mesh().length > 1
+                            several()
                                 ? `Its settings, files, saved keys and backups are deleted on ${names(true)}. This can't be undone.`
                                 : "Saved keys and backups go with them. This can't be undone."
                         }
                     />
-                    <Show when={everywhere() && names(false)}>
-                        {(off) => <PaperQuote variant="warning">{off()} can't be reached right now, so what's there stays.</PaperQuote>}
+                    <Show when={names(false)}>
+                        {(off) => (
+                            <PaperQuote variant={deleteData() ? "warning" : "monochrome"} icon="cloud_off">
+                                {deleteData() ? `${off()} can't be reached right now, so its data there stays. The panel is removed there once it's back.` : `${off()} can't be reached right now. It's removed there once it's back.`}
+                            </PaperQuote>
+                        )}
                     </Show>
                 </PaperFlex>
             </Show>
@@ -137,4 +135,4 @@ const UninstallPanelModal: Component<UninstallPanelModalProps> = (props) => {
     );
 };
 
-export default UninstallPanelModal;
+export default RemovePanelModal;

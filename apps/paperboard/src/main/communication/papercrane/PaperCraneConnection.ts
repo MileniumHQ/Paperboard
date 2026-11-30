@@ -343,7 +343,7 @@ export class PaperCraneConnection extends EventEmitter {
         this.token = token;
         this.cert = cert;
 
-        // a connection that fails before it has a socket: the rail shows why
+        // a connection that fails before it has a socket: Settings shows why
         // this computer is offline
         const failBeforeSocket = (err: unknown, retry: boolean): never => {
             if (gen === this.generation) {

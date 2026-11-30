@@ -94,7 +94,7 @@ test("scrub keeps the numbers of an address that is also a computer's name", () 
 test("an entry is scrubbed before it is cut", () => {
     const secret = "sk-ant-abcdefghijklmnop1234";
     const log = line("10:00:00", "ERROR", `${"x".repeat(1950)} ${secret} tail`);
-    const details = buildDetails({ computer: { kind: "this", connected: true }, pairedCount: 0, panels: [], log }, WHO);
+    const details = buildDetails({ computer: { connected: true }, pairedCount: 0, panels: [], log }, WHO);
     expect(details).not.toContain("sk-ant");
     expect(details).toContain("<secret>");
 });
@@ -118,10 +118,10 @@ test("the log keeps recent warnings and errors with their stacks, then the lates
     const entries = logEntries(log);
     expect(entries[0]).toBe("2026-11-23T10:00:00.000Z [INFO] [Blocks] Registered 34 blocks");
     const details = buildDetails(
-        { computer: { kind: "this", connected: true }, pairedCount: 0, panels: [{ id: "dev.paperboard.terminal", version: "0.4.0" }], log },
+        { computer: { connected: true }, pairedCount: 0, panels: [{ id: "dev.paperboard.terminal", version: "0.4.0" }], log },
         WHO,
     );
-    expect(details).toContain("Looking at: this computer, connected\nPaired computers: 0\nPanels on it (1):\n- dev.paperboard.terminal 0.4.0");
+    expect(details).toContain("This computer: unknown system, connected\nPaired computers: 0\nPanels on it (1):\n- dev.paperboard.terminal 0.4.0");
     expect(details).toContain(
         "Recent warnings and errors (2, oldest first):\n2026-11-23T10:00:01.000Z [ERROR] [Supervisor] crashed\n    at restart (~/app.js:1:1)\n2026-11-23T10:00:02.000Z [WARN] [Updater] slow",
     );
@@ -132,9 +132,9 @@ test("the log keeps recent warnings and errors with their stacks, then the lates
 
 test("diagnostics over the service's limit lose their oldest log lines, never the head", () => {
     const log = Array.from({ length: 200 }, (_, i) => line("10:00:00", "ERROR", `${i} ${"x".repeat(1900)}`)).join("\n");
-    const details = buildDetails({ computer: { kind: "paired", os: "Windows", osVersion: "11", connected: false }, pairedCount: 1, panels: { error: "not connected" }, log }, WHO);
+    const details = buildDetails({ computer: { os: "Windows", osVersion: "11", connected: false }, pairedCount: 1, panels: { error: "not connected" }, log }, WHO);
     expect(details.length).toBeLessThanOrEqual(MAX_DETAILS_LENGTH);
-    expect(details.startsWith("Looking at: a paired computer (Windows 11), not connected\nPaired computers: 1\nPanels: couldn't be read: not connected")).toBe(true);
+    expect(details.startsWith("This computer: Windows 11, not connected\nPaired computers: 1\nPanels: couldn't be read: not connected")).toBe(true);
     // both sections stay, headers and newest entries included, and say older ones were cut
     expect(details).toMatch(/Recent warnings and errors \(\d+, oldest first, older cut\):\n.*\n/);
     expect(details).toMatch(/\n\nLatest log entries \(\d+, older cut\):\n/);

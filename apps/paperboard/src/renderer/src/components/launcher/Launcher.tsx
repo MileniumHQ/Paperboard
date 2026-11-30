@@ -1,13 +1,15 @@
-import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Component } from "solid-js";
+import { createComputed, createEffect, createSignal, For, mapArray, on, onCleanup, onMount, Show, type Component } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { haptic, motionTiming, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
-import type { InvalidPanel, PanelItem } from "@mileniumhq/paperapi";
+import { problemsApi, type InvalidPanel, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, shellApi, type ComputerInfo } from "../../lib/shell";
 import { setPanelLaunch } from "../../motion/panelLaunch";
 import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
+import { followPanelProblems } from "../../lib/panelProblems";
 import PanelTile from "../computer/PanelTile";
 import { launcherPanels, type LauncherPanel } from "./launcherPanels";
+import PanelProblems, { type PlacedProblem } from "./PanelProblems";
 import PaperboardLogo from "./PaperboardLogo";
 import styles from "./Launcher.module.css";
 
@@ -19,11 +21,15 @@ export interface LauncherProps {
     onRetryComputers: () => void;
     panelsByComputer: Record<string, PanelItem[]>;
     invalidPanelsByComputer: Record<string, InvalidPanel[]>;
+    /** panels Paperboard has that a computer couldn't get, with why */
+    missingPanelsByComputer: Record<string, InvalidPanel[]>;
+    panelName: (computerId: string, panelId: string) => string;
     /** why a computer's panels couldn't be listed, by computer ("" once they are) */
     panelsLoadError: Record<string, string>;
     onRefreshPanels: (computerId: string) => void;
     /** `computerId::panelId` of the panels whose new release is installing; they can't be opened */
     updatingPanels: Set<string>;
+    /** opens the panel, or says why it can't be */
     onOpenPanel: (computerId: string, panelId: string) => void;
     onPanelContextMenu: (computerId: string, panel: PanelItem, event: MouseEvent) => void;
     onOpenLibrary: () => void;
@@ -51,25 +57,34 @@ const Launcher: Component<LauncherProps> = (props) => {
         );
     });
 
-    // this computer first: a panel it has opens here
-    const computerIds = createMemo(() => [...props.computers].sort((a, b) => Number(b.isLocal === true) - Number(a.isLocal === true)).map((computer) => computer.id), undefined, {
-        equals: (before, after) => before.join("\u0000") === after.join("\u0000"),
-    });
-    createEffect(on([computerIds, () => props.computersLoaded], ([ids, loaded]) => {
-        if (!loaded) return;
-        for (const id of ids) if (!props.panelsByComputer[id]) props.onRefreshPanels(id);
-    }));
-
     const [panels, setPanels] = createStore<LauncherPanel[]>([]);
-    createComputed(() => setPanels(reconcile(launcherPanels(computerIds(), props.panelsByComputer), { key: "id" })));
+    createComputed(() => setPanels(reconcile(launcherPanels(props.computers, props.panelsByComputer), { key: "id" })));
 
     const answered = (id: string) => props.panelsByComputer[id] !== undefined || props.panelsLoadError[id] !== undefined;
-    const loading = () => panels.length === 0 && !props.computersLoadFailed && (!props.computersLoaded || !computerIds().every(answered));
-    const failed = () => props.computers.filter((computer) => props.panelsLoadError[computer.id]);
+    const loading = () => panels.length === 0 && !props.computersLoadFailed && (!props.computersLoaded || !props.computers.every((computer) => answered(computer.id)));
+    // a computer that's off isn't a failure while there are panels to show
+    const failed = () => props.computers.filter((computer) => props.panelsLoadError[computer.id] && (panels.length === 0 || computer.isLocal || computer.status.connected));
     // installed panels a computer refuses, each with why
     const refused = () => props.computers
         .flatMap((computer) => (props.invalidPanelsByComputer[computer.id] ?? []).map((broken) => `${broken.id} on ${computer.name}: ${broken.error}`))
         .join("\n");
+    // panels that aren't on a computer yet, each with why
+    const missing = () => props.computers
+        .flatMap((computer) => (props.missingPanelsByComputer[computer.id] ?? []).map(({ id, error }) => `${props.panelName(computer.id, id)} on ${computer.name}: ${error}`))
+        .join("\n");
+
+    // what went wrong with each panel, on every computer
+    const followed = mapArray(() => props.computers, (computer) => {
+        const problems = followPanelProblems(computer.id, () => computer.name, () => props.panelsLoadError[computer.id] === "");
+        return (panelId: string): PlacedProblem[] => problems(panelId).map((problem) => ({ ...problem, computerId: computer.id, computerName: computer.name }));
+    });
+    const problemsOf = (panelId: string) => followed().flatMap((problems) => problems(panelId));
+
+    const computerName = (id: string) => props.computers.find((computer) => computer.id === id)?.name ?? "its computer";
+    const why = (panel: LauncherPanel) =>
+        panel.state === "off" ? `${computerName(panel.computerId)} can't be reached`
+            : panel.state === "disabled" ? (props.computers.length > 1 ? `Disabled on ${computerName(panel.computerId)}` : "Disabled")
+                : undefined;
     const updating = (panel: LauncherPanel) => props.updatingPanels.has(`${panel.computerId}::${panel.id}`);
 
     // "leaving" draws over what opened while it fades
@@ -90,8 +105,12 @@ const Launcher: Component<LauncherProps> = (props) => {
         onCleanup(() => clearTimeout(timer));
     }, { defer: true }));
 
-    const open = (id: string, computerId: string, event: MouseEvent) => {
+    const open = ({ id, computerId, state }: LauncherPanel, event: MouseEvent) => {
         haptic("paper");
+        if (state !== "ready") {
+            props.onOpenPanel(computerId, id);
+            return;
+        }
         const icon = (event.currentTarget as HTMLElement).querySelector("[data-paper-layered-icon]");
         if (!icon) throw new Error(`The launcher's ${id} tile has no icon.`);
         setPanelLaunch(`${computerId}::${id}`, icon.getBoundingClientRect());
@@ -115,21 +134,36 @@ const Launcher: Component<LauncherProps> = (props) => {
                         <PaperStagger class={styles.grid} delay={80}>
                             <For each={panels}>
                                 {(panel) => (
-                                    <button
-                                        type="button"
-                                        class={`${styles.tile} ${motion.fades}`}
-                                        classList={{ [motion.launched]: launched() === panel.id }}
-                                        disabled={updating(panel)}
-                                        title={updating(panel) ? `${panel.name} is updating` : undefined}
-                                        onClick={(event) => open(panel.id, panel.computerId, event)}
-                                        onContextMenu={(event) => {
-                                            event.preventDefault();
-                                            props.onPanelContextMenu(panel.computerId, panel.panel, event);
-                                        }}
-                                    >
-                                        <PanelTile computerId={panel.computerId} panel={panel.panel} />
-                                        <PaperText weight={700} breakWord>{panel.name}</PaperText>
-                                    </button>
+                                    <div class={`${styles.place} ${motion.fades}`}>
+                                        <button
+                                            type="button"
+                                            class={styles.tile}
+                                            classList={{ [motion.launched]: launched() === panel.id, [styles.resting]: panel.state !== "ready" }}
+                                            disabled={updating(panel)}
+                                            title={updating(panel) ? `${panel.name} is updating` : why(panel)}
+                                            onClick={(event) => open(panel, event)}
+                                            onContextMenu={(event) => {
+                                                event.preventDefault();
+                                                props.onPanelContextMenu(panel.computerId, panel.panel, event);
+                                            }}
+                                        >
+                                            <PanelTile computerId={panel.computerId} panel={panel.panel} />
+                                            <span class={styles.name}>
+                                                <Show when={panel.state !== "ready"}>
+                                                    <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? "Off" : "Disabled"}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>
+                                                </Show>
+                                                <PaperText weight={700} breakWord>{panel.name}</PaperText>
+                                            </span>
+                                        </button>
+                                        <span class={styles.problems}>
+                                            <PanelProblems
+                                                panelName={panel.name}
+                                                problems={problemsOf(panel.id)}
+                                                several={props.computers.length > 1}
+                                                onDismiss={(problem) => problemsApi.clear(panel.id, problem.key, problem.computerId)}
+                                            />
+                                        </span>
+                                    </div>
                                 )}
                             </For>
                             <button
@@ -156,6 +190,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                                 />
                             )}
                         </For>
+                        <Show when={missing()}>{(why) => <PaperError title="Couldn't add some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
                         <Show when={refused()}>{(why) => <PaperError title="Couldn't load some panels" error={why()} />}</Show>
                     </PaperFlex>
                 </div>

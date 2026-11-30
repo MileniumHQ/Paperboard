@@ -391,7 +391,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                         props.onClose();
                     });
                 },
-                leave: () => {},
+                leave: () => undefined,
             });
             go(PAIRING);
         }));

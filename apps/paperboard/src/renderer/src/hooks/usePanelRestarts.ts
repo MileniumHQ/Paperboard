@@ -7,8 +7,8 @@ import type { useUpdateQueue } from "./useUpdateQueue";
 export interface PanelRestartsOptions {
     updateQueue: ReturnType<typeof useUpdateQueue>;
     setReloadTokens: Setter<Record<string, number>>;
-    /** shows the panel's tab, as a restart does */
-    setComputerTab: (computerId: string, panelId: string) => void;
+    /** opens the panel, as a restart does */
+    showPanel: (computerId: string, panelId: string) => void;
     /** a panel holding unsaved work has its say first; false when it chose to stay */
     mayClosePanels: (keys: string[]) => Promise<boolean>;
     refreshPanelsForComputer: (computerId: string) => Promise<void>;
@@ -38,7 +38,7 @@ export function usePanelRestarts(options: PanelRestartsOptions) {
         const key = `${compId}::${panelId}`;
         if (restartStates()[key]?.kind === "restarting") return;
         if (!(await options.mayClosePanels([key]))) return;
-        options.setComputerTab(compId, panelId);
+        options.showPanel(compId, panelId);
         setRestartState(key, { kind: "restarting" });
         try {
             // false = no service declared; reloading the view is the restart

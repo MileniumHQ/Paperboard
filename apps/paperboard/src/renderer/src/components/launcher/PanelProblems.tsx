@@ -2,20 +2,28 @@ import { createEffect, createSignal, For, on, Show, type Component } from "solid
 import { PaperBadge, PaperButton, PaperFlex, PaperPopover, PaperText } from "@mileniumhq/paperui";
 import type { PanelProblem } from "@mileniumhq/paperapi";
 import { systemErrorWords } from "../../lib/systemErrorWords";
-import styles from "./ComputerSidebar.module.css";
+import styles from "./PanelProblems.module.css";
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
+/** One of a panel's problems, and the computer it has it on. */
+export interface PlacedProblem extends PanelProblem {
+    computerId: string;
+    computerName: string;
+}
+
 /**
- * A panel's problems, on its row in the sidebar: what failed with no button
- * waiting to say it. The badge counts them and opens the list, where each
- * one is read whole and can be dismissed; the panel clears one itself once
- * it is fixed.
+ * A panel's problems, on its tile: what failed with no button waiting to say
+ * it. The badge counts them, whichever computers they are on, and opens the
+ * list, where each one is read whole and can be dismissed; the panel clears
+ * one itself once it is fixed.
  */
 const PanelProblems: Component<{
     panelName: string;
-    problems: PanelProblem[];
-    onDismiss: (key: string) => void;
+    problems: PlacedProblem[];
+    /** whether to say which computer each is on */
+    several: boolean;
+    onDismiss: (problem: PlacedProblem) => void;
 }> = (props) => {
     let button: HTMLButtonElement | undefined;
     const [open, setOpen] = createSignal(false);
@@ -50,9 +58,9 @@ const PanelProblems: Component<{
                         <PaperFlex direction="row" gap="half" align="flex-start" data-problem={problem.key}>
                             <PaperFlex direction="column" flex={1} minWidth={0}>
                                 <PaperText preset="label" breakWord>{problem.title}</PaperText>
-                                <PaperText preset="hint" breakWord>{`${time(problem.at)} · ${systemErrorWords(problem.message)}`}</PaperText>
+                                <PaperText preset="hint" breakWord>{[props.several ? problem.computerName : null, time(problem.at), systemErrorWords(problem.message)].filter(Boolean).join(" · ")}</PaperText>
                             </PaperFlex>
-                            <PaperButton size="tiny" icon aria-label={`Dismiss: ${problem.title}`} onClick={() => props.onDismiss(problem.key)}>
+                            <PaperButton size="tiny" icon aria-label={`Dismiss: ${problem.title}`} onClick={() => props.onDismiss(problem)}>
                                 close
                             </PaperButton>
                         </PaperFlex>

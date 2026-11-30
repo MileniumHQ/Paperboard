@@ -1,14 +1,17 @@
-import { createMemo, For, Match, Show, Switch, type ComponentProps } from "solid-js";
+import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { createPaperCompact, PaperFlex, PaperMenu, PaperMenuItem, PaperModal, PaperPage } from "@mileniumhq/paperui";
 import { isBrowserShell, type ComputerInfo } from "../../lib/shell";
 import ComputerSettings from "../computer/ComputerSettings";
-import GeneralSettings from "./GeneralSettings";
+import type { AppSettingsPage } from "./appSettingsPage";
+import AppearanceSettings from "./AppearanceSettings";
+import GeneralSettings, { hasGeneral } from "./GeneralSettings";
 import ComputersSettings from "./ComputersSettings";
 import PanelPermissionSettings from "./PanelPermissionSettings";
 import HelpSettings from "./HelpSettings";
+import UpdatesSettings from "./UpdatesSettings";
 import styles from "./SettingsModal.module.css";
 
-export type SettingsSection = "general" | "computers" | "permissions" | "help";
+export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "permissions" | "help";
 
 /** where Settings is: a section, and on Computers the one whose info shows */
 export interface SettingsPlace {
@@ -18,6 +21,8 @@ export interface SettingsPlace {
 
 const SECTIONS: { id: SettingsSection; title: string; icon: string }[] = [
     { id: "general", title: "General", icon: "tune" },
+    { id: "appearance", title: "Appearance", icon: "palette" },
+    { id: "updates", title: "Updates", icon: "update" },
     { id: "computers", title: "Computers", icon: "devices" },
     { id: "permissions", title: "Permissions", icon: "privacy_tip" },
     { id: "help", title: "Help", icon: "help" },
@@ -28,7 +33,8 @@ export default function SettingsModal(props: {
     onClose: () => void;
     place: SettingsPlace;
     onPlace: (place: SettingsPlace) => void;
-    general: ComponentProps<typeof GeneralSettings>;
+    /** Paperboard's own settings */
+    app: AppSettingsPage;
     computers: readonly ComputerInfo[];
     /** a panel's name, for the permissions you've given panels; absent where there are none to change */
     panelName?: (panelId: string) => string;
@@ -40,8 +46,13 @@ export default function SettingsModal(props: {
 }) {
     // the menu becomes a strip above the page
     const narrow = createPaperCompact();
-    // browser mode: the browser keeps its own permissions
-    const sections = createMemo(() => SECTIONS.filter((section) => section.id !== "permissions" || (props.panelName && !isBrowserShell())));
+    const has = (id: SettingsSection): boolean => {
+        // browser mode runs no updates and leaves permissions to the browser, and a phone doesn't update itself
+        if (id === "permissions") return props.panelName !== undefined && !isBrowserShell();
+        if (id === "updates") return !props.compact && !isBrowserShell();
+        return id !== "general" || hasGeneral(props.app);
+    };
+    const sections = createMemo(() => SECTIONS.filter((section) => has(section.id)));
     // a section this host doesn't have, or a computer that was removed, is left
     const section = () => sections().find((s) => s.id === props.place.section) ?? sections()[0]!;
     const computer = createMemo(() => (section().id === "computers" ? props.computers.find((c) => c.id === props.place.computerId) : undefined));
@@ -71,7 +82,13 @@ export default function SettingsModal(props: {
                 <PaperFlex flex minWidth={0} minHeight={0} scrollable="y">
                     <Switch>
                         <Match when={section().id === "general"}>
-                            <GeneralSettings {...props.general} />
+                            <GeneralSettings page={props.app} />
+                        </Match>
+                        <Match when={section().id === "appearance"}>
+                            <AppearanceSettings page={props.app} />
+                        </Match>
+                        <Match when={section().id === "updates"}>
+                            <UpdatesSettings compact={props.compact} />
                         </Match>
                         <Match when={section().id === "computers"}>
                             <Show

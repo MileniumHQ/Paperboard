@@ -34,7 +34,6 @@ export function startCommunicator(ipcMain: IpcMain) {
         connectionPool.connectAll();
         pushToShells("computers-changed", {
             computers: connectionPool.listComputers(),
-            activeId: connectionPool.getActiveId(),
         });
     };
     connectionPool.on("change", onPoolChange);

@@ -355,7 +355,7 @@ app.whenReady().then(async () => {
     powerMonitor.on("unlock-screen", () => connectionPool.wake());
 
     // every computer stays listed either way; the failure is this
-    // computer's OS details, which the rail and updates go without
+    // computer's OS details, which Settings and updates go without
     await connectionPool.init().then(
         () => log.info("[Main] ConnectionPool ready"),
         (err) => log.error("[Main]", errorMessage(err)),

@@ -1,0 +1,21 @@
+/* the launcher's color: what opens comes out of it */
+.panelArea {
+    position: relative;
+    background: var(--paper-surface-app);
+    isolation: isolate;
+}
+
+/* the wide layout's panels stop above the home indicator; the launcher runs on under it */
+.panelArea.wide {
+    margin-bottom: var(--paper-safe-area-bottom);
+}
+
+.frameLayer {
+    position: absolute;
+    inset: 0;
+}
+
+/* the phone layout: only its page shows, fixed over the launcher */
+.panelArea.phone {
+    width: 0;
+}

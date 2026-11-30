@@ -2,7 +2,6 @@ import { Show, type Component } from "solid-js";
 import { PaperButton, PaperIcon, showError } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { logToMain, shellApi } from "../../lib/shell";
-import { isShellTab } from "../../lib/shellTabs";
 import type { AppUpdateState } from "../../../../shared/appUpdate";
 import type { UpdateQueueState } from "../../../../shared/updateQueue";
 import UpdatesButton from "./UpdatesButton";
@@ -14,8 +13,8 @@ export interface ShellControlsProps {
     updateQueue: UpdateQueueState;
     onReleaseUpdate: (keys: string[]) => Promise<void>;
     getComputerId: () => string;
-    /** the tab whose folder opens; none opens the computer's own */
-    getTab: () => string | undefined;
+    /** the panel whose folder opens; none opens the computer's own */
+    getPanelId: () => string | undefined;
     /** the host can open a computer's folder beside the person (AppProps.opensFolders) */
     opensFolders: boolean;
 }
@@ -24,10 +23,9 @@ export interface ShellControlsProps {
 const ShellControls: Component<ShellControlsProps> = (props) => {
     const handleFolder = () => {
         const computerId = props.getComputerId();
-        const tab = props.getTab();
         // Local: the panel's files dir (or .paperboard/ without one).
         // Remote: same, over WebDAV (root without one).
-        const panelId = tab === undefined || isShellTab(tab) ? undefined : tab;
+        const panelId = props.getPanelId();
         const failed = (message: string) => {
             logToMain("error", `Couldn't open the folder on computer "${computerId}":`, message);
             showError("Folder not opened", message);

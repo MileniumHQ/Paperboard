@@ -4,7 +4,7 @@ import { createRead, showError } from "@mileniumhq/paperui";
 import { panelsApi, REGISTRY_URL } from "@mileniumhq/paperapi";
 import { mergeRegistryWithInstalled, type PanelItem, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import { panelUrl } from "../../lib/shell";
-import { launcherPanels } from "../launcher/launcherPanels";
+import { launcherPanels, type LauncherComputer } from "../launcher/launcherPanels";
 
 const REGISTRY_ORIGIN = new URL(REGISTRY_URL).origin;
 
@@ -51,9 +51,9 @@ export interface LibraryInstall {
 }
 
 export interface LibraryOptions {
-    computerIds: () => readonly string[];
+    computers: () => readonly LauncherComputer[];
     panelsByComputer: () => Record<string, PanelItem[]>;
-    /** the computer an install goes to */
+    /** the computer that adds a panel, for the others to follow */
     installTo: () => string;
     refreshPanels: (computerId: string) => Promise<void>;
 }
@@ -86,7 +86,7 @@ export function createLibrary(options: LibraryOptions) {
     const merged = createMemo((): LibraryPanel[] => {
         const published = read.value();
         if (!published) return [];
-        const installed = launcherPanels(options.computerIds(), options.panelsByComputer());
+        const installed = launcherPanels(options.computers(), options.panelsByComputer());
         const copies = new Map(installed.map((copy) => [copy.id, copy]));
         return mergeRegistryWithInstalled(published, installed.map((copy) => copy.panel), REGISTRY_URL).map((panel) => {
             const copy = copies.get(panel.id);
@@ -132,7 +132,7 @@ export function createLibrary(options: LibraryOptions) {
             });
             await options.refreshPanels(computerId);
         } catch (err) {
-            showError(`Couldn't install ${panel.name}`, err);
+            showError(`Couldn't add ${panel.name}`, err);
         } finally {
             setInstalls(panel.id, undefined);
         }

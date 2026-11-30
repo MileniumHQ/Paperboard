@@ -10,8 +10,8 @@ export interface ForgetComputerModalProps {
     onForget: (computerId: string) => Promise<void>;
 }
 
-// The one Remove Computer dialog, from Settings, the rail's menu, the
-// can't-reach dialog and the computer's info page. Each opening starts clean.
+// The one Remove Computer dialog, from Settings and the can't-reach dialog.
+// Each opening starts clean.
 const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
     const action = createAction();
     const forgetting = action.busy;

@@ -143,10 +143,7 @@ export const computersApi = {
     codeStatus: () => shellIpc().invoke("computer-code-status"),
     hideCode: () => shellIpc().invoke("computer-code-hide"),
     remove: (id: string) => shellIpc().invoke("computer-remove", { id }),
-    switch: (id: string) => shellIpc().invoke("computer-switch", { id }),
-    /** every computer's id, in the rail's new order */
-    reorder: (ids: string[]) => shellIpc().invoke("computer-reorder", { ids }),
-    onChanged: (cb: (data: { computers: ComputerInfo[]; activeId: string }) => void) => shellIpc().on("computers-changed", cb),
+    onChanged: (cb: (data: { computers: ComputerInfo[] }) => void) => shellIpc().on("computers-changed", cb),
 };
 
 // Setting a computer up over SSH: main runs one setup at a time and pushes its whole state

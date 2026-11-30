@@ -47,7 +47,7 @@ export async function collectPackageUpdates(): Promise<PackageUpdatesState> {
     const state: PackageUpdatesState = { notices: [], failures: [] };
     await connectionPool.forEachComputer(async ({ id, name }) => {
         const client = connectionPool.getClient(id);
-        // an offline computer is the rail's to report; it has nothing
+        // an offline computer is Settings' to report; it has nothing
         // to say about its packages until it is back
         if (!client.getStatus().connected) return;
         try {

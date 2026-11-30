@@ -78,7 +78,6 @@ export interface PairingCode {
 
 export interface ComputerListResult {
     computers: ComputerInfo[];
-    activeId: string;
 }
 
 export interface ComputerProbeResult {
@@ -175,8 +174,6 @@ export const SHELL_CALLS = {
     "computer-code-hide": { browser: true },
     "computer-update": { browser: true },
     "computer-remove": { browser: true },
-    "computer-switch": { browser: true },
-    "computer-reorder": { browser: true },
     "discovery-list": { browser: true },
     "computer-ssh-check": { browser: true },
     "computer-setup-start": { browser: true },
@@ -274,8 +271,6 @@ export interface ShellCallContract {
     "computer-code-hide": { args: void; answer: void };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
     "computer-remove": { args: { id: string }; answer: void };
-    "computer-switch": { args: { id: string }; answer: boolean };
-    "computer-reorder": { args: { ids: string[] }; answer: void };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };
     // whether an SSH server answers for host (an address or ~/.ssh/config alias)
     "computer-ssh-check": { args: { host: string }; answer: { ssh: boolean } };

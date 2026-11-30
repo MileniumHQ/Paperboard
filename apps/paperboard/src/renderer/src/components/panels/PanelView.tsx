@@ -23,8 +23,8 @@ export interface PanelViewProps {
     panelHeading: (key: string) => PanelHeading;
     /** the phone layout: the shell's bar names the panel's pages */
     mobile: boolean;
-    activePanel: string;
-    activeComputerId: string;
+    /** the key of the panel on screen, or last on it */
+    current: string;
     /** what the shell calls each computer; a panel is told its own */
     computerName: (computerId: string) => string;
     openedPanels: string[];
@@ -202,7 +202,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
 
 const PanelView: Component<PanelViewProps> = (props) => {
     const [usageOrder, setUsageOrder] = createSignal<string[]>([]);
-    const currentKey = () => `${props.activeComputerId}::${props.activePanel}`;
+    const currentKey = () => props.current;
     createEffect(on([() => props.openedPanels, currentKey], ([opened, current]) => setUsageOrder((prev) => recordUse(prev, opened, current))));
     // when each panel went out of view, and a clock to notice one has been away too long
     const [away, setAway] = createSignal<Record<string, number>>({});

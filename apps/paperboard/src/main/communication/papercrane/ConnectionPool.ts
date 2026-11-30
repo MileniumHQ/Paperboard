@@ -120,7 +120,7 @@ interface Sighting {
 export const LOCAL_COMPUTER_NAME = "This Computer";
 const COMPUTER_NAME_MAX = 64;
 
-// a name is shown on the rail and in every header; blank or huge is refused
+// a name is shown wherever the computer is; blank or huge is refused
 export function checkComputerName(name: unknown): string {
     if (typeof name !== "string") throw new Error("A computer name must be text.");
     const trimmed = name.trim();
@@ -135,7 +135,6 @@ export function checkComputerName(name: unknown): string {
 export class ConnectionPool extends EventEmitter {
     private computers: Map<string, StoredComputer> = new Map();
     private clients: Map<string, PaperCraneClient> = new Map();
-    private activeId: string = "local";
     private configPath: string;
     // the newest sighting checked per computer: an older check's answer is dropped
     private sightings = new Map<string, number>();
@@ -158,7 +157,7 @@ export class ConnectionPool extends EventEmitter {
         try {
             await this.getClient("local").connect("127.0.0.1");
         } catch (err) {
-            // the rail shows this computer offline, with the reason
+            // Settings shows it offline, with the reason
             logger.warn("[ConnectionPool] the local Paperboard server is not answering yet:", err);
         }
         const failure = await this.localRecorded;
@@ -169,10 +168,8 @@ export class ConnectionPool extends EventEmitter {
         // corrupt = quarantined (paired tokens and pinned certs kept for
         // recovery), never read as "no computers" and overwritten
         const raw = readStateFileSync<{
-            activeId?: string;
             computers?: StoredComputer[];
         }>(this.configPath, {}, "paired computers") ?? {};
-        this.activeId = raw.activeId || "local";
         if (Array.isArray(raw.computers)) {
             for (const c of raw.computers) {
                 // skip corrupt records so one bad entry can't poison the pool
@@ -191,7 +188,6 @@ export class ConnectionPool extends EventEmitter {
     // report success (the caller's IPC answer carries the failure)
     private saveConfig() {
         const data = {
-            activeId: this.activeId,
             computers: Array.from(this.computers.values()),
         };
         writeJsonAtomicSync(this.configPath, data, { mode: 0o600 });
@@ -370,7 +366,7 @@ export class ConnectionPool extends EventEmitter {
                     if (!status.connected) return;
                     client!.call("events:subscribe", { events: [PEERS_EVENT] })
                         .then(() => this.syncPeers())
-                        .catch((err) => logger.warn("[ConnectionPool] this computer's peers couldn't be followed:", err)); // quiet: the rail shows this computer offline, and its next connection follows them
+                        .catch((err) => logger.warn("[ConnectionPool] this computer's peers couldn't be followed:", err)); // quiet: Settings shows it offline, and its next connection follows them
                 });
                 client.on("push", (event: string) => {
                     if (event === PEERS_EVENT) this.lookAtPeers();
@@ -389,10 +385,6 @@ export class ConnectionPool extends EventEmitter {
         for (const id of this.computers.keys()) this.getClient(id);
     }
 
-    public getActiveId(): string {
-        return this.activeId;
-    }
-
     /**
      * Running panel services across every connected computer, for the tray.
      * A paired remote that is offline runs nothing reachable and is skipped;
@@ -407,17 +399,6 @@ export class ConnectionPool extends EventEmitter {
             total += await client.runningServiceCount();
         }
         return total;
-    }
-
-    public setActive(id: string): boolean {
-        if (!this.computers.has(id)) return false;
-        const previous = this.activeId;
-        this.activeId = id;
-        try { this.saveConfig(); }
-        catch (err) { this.activeId = previous; throw err; }
-        this.getClient(id);
-        this.emit("change");
-        return true;
     }
 
     /** what the shell shows of each computer: never a pairing's token or pinned certificate */
@@ -549,7 +530,7 @@ export class ConnectionPool extends EventEmitter {
     }
 
     private lookAtPeers(): void {
-        this.syncPeers().catch((err) => logger.warn("[ConnectionPool] this computer's peers couldn't be read:", err)); // quiet: the rail shows this computer offline, and its next connection looks again
+        this.syncPeers().catch((err) => logger.warn("[ConnectionPool] this computer's peers couldn't be read:", err)); // quiet: Settings shows it offline, and its next connection looks again
     }
 
     private byFingerprint(fingerprint: string): StoredComputer | undefined {
@@ -560,7 +541,6 @@ export class ConnectionPool extends EventEmitter {
         this.clients.get(id)?.disconnect();
         this.clients.delete(id);
         this.computers.delete(id);
-        if (this.activeId === id) this.activeId = "local";
     }
 
     /** other computers can already reach this one */
@@ -697,27 +677,6 @@ export class ConnectionPool extends EventEmitter {
     }
 
     /**
-     * The rail's order, which is the order of the paired computers file.
-     * The ids must be exactly the stored computers: a list that drops or
-     * invents one is refused, so a stale renderer can never lose a pairing.
-     */
-    public reorderComputers(ids: string[]): void {
-        const current = Array.from(this.computers.keys());
-        const unique = new Set(ids);
-        if (unique.size !== ids.length || ids.length !== current.length || current.some((id) => !unique.has(id))) {
-            throw new Error("The computer list changed while you were reordering it. Try again.");
-        }
-        const before = new Map(this.computers);
-        this.computers = new Map(ids.map((id) => [id, before.get(id)!]));
-        try { this.saveConfig(); }
-        catch (err) {
-            this.computers = before;
-            throw err;
-        }
-        this.emit("change");
-    }
-
-    /**
      * Removes a paired computer: gone from here at once, its access with it.
      * This computer's daemon tells the others, and it, as it reaches them.
      */
@@ -731,14 +690,12 @@ export class ConnectionPool extends EventEmitter {
             await this.getClient(id).call("auth:revoke-self", {}, 5000)
                 .catch((err) => logger.warn(`[ConnectionPool] ${id}'s token wasn't given back:`, err)); // quiet: it is listed on that computer
         }
-        const previousActive = this.activeId;
         this.dropComputer(id);
         try { this.saveConfig(); }
         catch (err) {
             // disk still lists it: memory must too, or it reappears on
             // the next launch without anyone having been told
             this.computers.set(id, comp);
-            this.activeId = previousActive;
             throw err;
         }
         this.emit("change");
