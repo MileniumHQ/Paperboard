@@ -10,14 +10,18 @@ const TAKE_MS = 1_500;
 // the window showing a question
 let asking: BrowserWindow | null = null;
 
-/** Brings a window that was put away with its question unanswered back. */
+// closes the system's prompt, which is behind a window opened since
+let prompt: AbortController | null = null;
+
+/** Brings a question that was put away unanswered back; one in the system's prompt is asked again. */
 export function frontQuestion(): void {
+    prompt?.abort();
     if (!asking || asking.isDestroyed()) return;
     asking.show();
     asking.focus();
 }
 
-async function askSystem(question: Question): Promise<boolean> {
+async function askSystem(question: Question, signal: AbortSignal): Promise<boolean> {
     // the app may be in the background, with its prompt behind what's in front
     if (process.platform === "darwin") app.focus({ steal: true });
     // macOS and Windows put the answer first in their own order; GTK takes Cancel first
@@ -32,6 +36,7 @@ async function askSystem(question: Question): Promise<boolean> {
         defaultId: yes,
         cancelId: buttons.indexOf("Cancel"),
         noLink: true,
+        signal,
     });
     return response === yes;
 }
@@ -45,5 +50,9 @@ export async function askQuestion(question: Question, open: BrowserWindow | null
         });
         if (typeof answer === "boolean") return answer;
     }
-    return askSystem(question);
+    const closing = prompt = new AbortController();
+    const yes = await askSystem(question, closing.signal).finally(() => {
+        prompt = null;
+    });
+    return !yes && closing.signal.aborted ? askQuestion(question, open) : yes;
 }
