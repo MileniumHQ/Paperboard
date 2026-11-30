@@ -19,14 +19,9 @@ import connectionPool from "./communication/papercrane/ConnectionPool";
 import { startBackgroundUpdates, stopBackgroundUpdates } from "./updater";
 import { disposeAppUpdater } from "./appUpdater";
 import { agreeToQuit, holdQuit, quitWithoutAsking } from "./quitGate";
-import { initAppSettingsSync } from "./appSettings";
+import { initAppSettingsSync, titleBarOverlay } from "./appSettings";
 import { logger } from "daemon/core/logger";
-import {
-    TITLEBAR_HEIGHT,
-    TITLEBAR_OVERLAY_COLORS,
-    TITLEBAR_SYMBOL_COLORS,
-    WINDOW_BACKGROUND_COLORS,
-} from "daemon/core/themeConstants";
+import { WINDOW_BACKGROUND_COLORS } from "daemon/core/themeConstants";
 import { installPanelPermissions, panelPermissionStore } from "./panelPermissionHost";
 import { SHELL_ORIGIN } from "./shellAssets";
 import { handleAppProtocols, registerAppSchemes } from "./protocols";
@@ -149,19 +144,6 @@ process.on("unhandledRejection", (reason) => {
 
 registerAppSchemes();
 
-function getTitleBarOverlayOptions() {
-    const isDark = nativeTheme.shouldUseDarkColors;
-    return {
-        color: isDark
-            ? TITLEBAR_OVERLAY_COLORS.dark
-            : TITLEBAR_OVERLAY_COLORS.light,
-        symbolColor: isDark
-            ? TITLEBAR_SYMBOL_COLORS.dark
-            : TITLEBAR_SYMBOL_COLORS.light,
-        height: TITLEBAR_HEIGHT,
-    };
-}
-
 function commonWebPreferences() {
     return {
         preload: path.join(__dirname, "../preload/index.js"),
@@ -186,7 +168,7 @@ function createWindow(): void {
         show: false,
         autoHideMenuBar: true,
         titleBarStyle: isDarwin ? "hiddenInset" : "hidden",
-        titleBarOverlay: isDarwin ? false : getTitleBarOverlayOptions(),
+        titleBarOverlay: isDarwin ? false : titleBarOverlay(),
         backgroundColor: isDark
             ? WINDOW_BACKGROUND_COLORS.dark
             : WINDOW_BACKGROUND_COLORS.light,
@@ -378,7 +360,7 @@ app.whenReady().then(async () => {
         else await serveBrowserShell();
     } else {
         createWindow();
-        // updates run in the background; the top bar lists them
+        // updates run in the background; the updates button lists them
         startBackgroundUpdates(process.argv);
     }
 

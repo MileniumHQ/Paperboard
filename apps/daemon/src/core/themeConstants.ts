@@ -1,17 +1,14 @@
-// Single source for native window chrome colors — titlebar overlay and
-// window background must agree, and both variants (dark/light) live here.
-// Kept in papercrane so the Electron host and any future host reuse them.
-//
-// These MIRROR PaperUI tokens the native layer cannot read as CSS vars:
-//   TITLEBAR_OVERLAY  -> --paper-surface-sunken
-//   WINDOW_BACKGROUND -> --paper-surface-raised (light) / --paper-surface-sunkenest (dark)
-// tests/themeConstants.test.ts parses colors.css and fails if they drift.
+// Single source for native window chrome: the colors and the height the
+// native layer needs and cannot read as CSS vars.
 // Native title bar height in px. shell.css repeats it as --paperboard-titlebar-height.
 export const TITLEBAR_HEIGHT = 38;
 
+// The caption buttons draw over whatever is under them (the launcher, an
+// opened panel's bar, a modal's backdrop), so their background has no alpha.
+// Windows still takes the hover shade from its lightness.
 export const TITLEBAR_OVERLAY_COLORS = {
-    dark: "#1a1b1e",
-    light: "#e2e5ea",
+    dark: "rgba(0, 0, 0, 0)",
+    light: "rgba(255, 255, 255, 0)",
 } as const;
 
 export const TITLEBAR_SYMBOL_COLORS = {
@@ -19,7 +16,8 @@ export const TITLEBAR_SYMBOL_COLORS = {
     light: "#0f1319",
 } as const;
 
+// PaperUI's --paper-surface-app, which the launcher draws
 export const WINDOW_BACKGROUND_COLORS = {
     dark: "#141517",
-    light: "#ffffff",
+    light: "#eef0f3",
 } as const;
