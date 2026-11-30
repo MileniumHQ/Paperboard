@@ -52,7 +52,6 @@ export default function ServersHome(props: {
     const [named, setNamed] = createSignal<string>(games[0].id);
     const [busy, setBusy] = createSignal(false);
     const menu = useContextMenuState("below-right");
-    // with one computer, nothing says which one anything is on
     const several = () => props.servers.computers().length > 1;
     const list = props.servers.all;
     const connected = () => props.servers.computers().filter((computer) => computer.status === "connected" && !computer.state?.serversError);
@@ -155,6 +154,9 @@ export default function ServersHome(props: {
                                     banner={gameFor(server.game).art.banner}
                                     bannerAlt={`${gameFor(server.game).name} art`}
                                     icon={<PaperAvatar size="large" shape="square" src={server.icon ?? gameFor(server.game).art.icon} alt="" fallbackIcon={gameFor(server.game).icon} />}
+                                    // with one computer, nothing says which one anything is on
+                                    overline={several() ? server.computerName : undefined}
+                                    overlineIcon="computer"
                                     subtitle={serverSubtitle(gameFor(server.game), { software: server.state.serverSoftware, version: server.state.serverVersion })}
                                     description={
                                         server.state.initFailure ??
@@ -183,24 +185,16 @@ export default function ServersHome(props: {
                                     }
                                     onClick={() => props.onOpen(refOf(server))}
                                     footerLeft={
-                                        <PaperFlex direction="column" gap="onefourth" minWidth={0}>
-                                            <Show when={several()}>
-                                                <PaperFlex direction="row" align="center" gap="half">
-                                                    <PaperIcon>computer</PaperIcon>
-                                                    <PaperText size={2} truncate>{server.computerName}</PaperText>
-                                                </PaperFlex>
-                                            </Show>
-                                            <Show when={!server.away && server.configured && server.state.serverPort}>
-                                                {(port) => (
-                                                    <PaperText size={2} color="text-subtle">
-                                                        Port {port()}
-                                                        <Show when={server.state.serverStatus === "online"}>
-                                                            {` · ${server.state.playerCount}${server.state.maxPlayers === null ? "" : `/${server.state.maxPlayers}`} ${server.state.playerCount === 1 && server.state.maxPlayers === null ? "player" : "players"}`}
-                                                        </Show>
-                                                    </PaperText>
-                                                )}
-                                            </Show>
-                                        </PaperFlex>
+                                        <Show when={!server.away && server.configured && server.state.serverPort}>
+                                            {(port) => (
+                                                <PaperText size={2} color="text-subtle">
+                                                    Port {port()}
+                                                    <Show when={server.state.serverStatus === "online"}>
+                                                        {` · ${server.state.playerCount}${server.state.maxPlayers === null ? "" : `/${server.state.maxPlayers}`} ${server.state.playerCount === 1 && server.state.maxPlayers === null ? "player" : "players"}`}
+                                                    </Show>
+                                                </PaperText>
+                                            )}
+                                        </Show>
                                     }
                                     footerRight={
                                         <PaperButton
@@ -312,7 +306,7 @@ export default function ServersHome(props: {
                         }}
                     />
                     <Show when={dialog() === "add"}>
-                        <PaperComputerSelect fullWidth disabled={busy()} computers={props.servers.computers()} value={runsOn()} onValueChange={setChosen} />
+                        <PaperComputerSelect label="Runs on" disabled={busy()} computers={props.servers.computers()} value={runsOn()} onValueChange={setChosen} />
                     </Show>
                 </Show>
             </PaperModal>
