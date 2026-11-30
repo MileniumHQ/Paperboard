@@ -90,10 +90,22 @@ const Launcher: Component<LauncherProps> = (props) => {
     const [phase, setPhase] = createSignal<"home" | "leaving" | "away">("home");
     // the tile whose icon is flying: hidden here at once
     const [launched, setLaunched] = createSignal<string | null>(null);
+    // what had focus here goes back to having it; a panel that has gone leaves it to the first tile
+    let lastFocused: HTMLElement | undefined;
+    const returnFocus = () => {
+        if (!root || props.away) return;
+        const active = document.activeElement;
+        // a dialog, or something else in view, has it now
+        if (active && active !== document.body && !active.closest("[inert], [hidden]")) return;
+        const to = lastFocused?.isConnected && !lastFocused.matches(":disabled") ? lastFocused : root.querySelector<HTMLElement>("button:not(:disabled)");
+        to?.focus({ preventScroll: true });
+    };
     createEffect(on(() => props.away, (away) => {
         if (!away) {
             setPhase("home");
             setLaunched(null);
+            // once it is drawn again: nothing hidden takes focus
+            queueMicrotask(returnFocus);
             return;
         }
         setPhase("leaving");
@@ -123,6 +135,7 @@ const Launcher: Component<LauncherProps> = (props) => {
             class={styles.launcher}
             classList={{ [motion.leaving]: phase() === "leaving", [styles.wide]: !props.mobile }}
             inert={props.away}
+            onFocusIn={(event) => { lastFocused = event.target as HTMLElement; }}
             hidden={phase() === "away" && !props.mobile}
         >
             <div class={styles.drag} aria-hidden="true" />

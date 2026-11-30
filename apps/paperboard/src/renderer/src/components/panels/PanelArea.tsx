@@ -149,6 +149,7 @@ export default function PanelArea(props: {
                             panelHeading={panelHeading}
                             mobile={props.navigation.mobile()}
                             current={shownKey()}
+                            open={props.navigation.open()}
                             computerName={(id) => props.computers.computers().find((c) => c.id === id)?.name || "This Computer"}
                             openedPanels={props.panels.openedPanels()}
                             reloadTokens={props.panels.reloadTokens()}

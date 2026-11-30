@@ -28,6 +28,8 @@
     position: absolute;
     inset: 0;
     background: var(--paper-surface-app);
+    /* it only holds focus for its page */
+    outline: none;
 }
 
 .panelLayer.away {

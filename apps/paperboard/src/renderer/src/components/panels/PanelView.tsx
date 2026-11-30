@@ -25,6 +25,8 @@ export interface PanelViewProps {
     mobile: boolean;
     /** the key of the panel on screen, or last on it */
     current: string;
+    /** false while the launcher covers it */
+    open: boolean;
     /** what the shell calls each computer; a panel is told its own */
     computerName: (computerId: string) => string;
     openedPanels: string[];
@@ -67,6 +69,8 @@ interface PanelFrameProps {
     computerName: string;
     /** the frame on screen: only it swipes its page and plays haptics */
     current: boolean;
+    /** the panel area shows, not the launcher */
+    open: boolean;
     reload: number;
     retry: () => void;
     restart?: RestartState;
@@ -85,6 +89,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     const [ready, setReady] = createSignal(false);
     const [failure, setFailure] = createSignal("");
     let frame: HTMLIFrameElement | undefined;
+    let layer: HTMLDivElement | undefined;
     let generation = "";
     // the backup location window this frame's document asked for, answered on it
     const [chooser, setChooser] = createSignal<(ChooserRequest & { generation: string }) | null>(null);
@@ -175,7 +180,17 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         onCleanup(() => clearTimeout(timer));
     }));
     onCleanup(() => props.onOpening(false));
-    return <div class={styles.panelLayer} classList={{ [styles.away]: !props.current }}>
+    // What opened it is out of reach, so focus comes along: to the panel as
+    // it opens, then into its page once that shows. Focus that is anywhere
+    // else in view (a dialog, the bar) stays there.
+    createEffect(on([() => props.current && props.open, () => overlay() === null], ([shown, painted]) => {
+        if (!shown || !layer) return;
+        const active = document.activeElement;
+        const left = active?.closest("[data-panel-layer]");
+        const free = !active || active === document.body || active === layer || active.closest("[inert], [hidden]") || (left && left !== layer);
+        if (free) (painted ? frame : layer)?.focus({ preventScroll: true });
+    }));
+    return <div ref={layer} class={styles.panelLayer} classList={{ [styles.away]: !props.current }} data-panel-layer="" role="group" aria-label={props.heading.name} tabIndex={-1}>
         <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
@@ -224,7 +239,7 @@ const PanelView: Component<PanelViewProps> = (props) => {
         <For each={props.openedPanels}>{(key) => {
             const heading = props.panelHeading(key);
             return <Show when={live().has(key)}>
-                <PanelFrame panelKey={key} heading={heading} mobile={props.mobile} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
+                <PanelFrame panelKey={key} heading={heading} mobile={props.mobile} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} open={props.open} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
                     restart={props.restartStates?.[key]} retryRestart={() => props.onRestartPanel?.(key)} failed={() => props.onPanelFailed?.(key)}
                     onCrumbs={(titles) => props.onCrumbs(key, titles)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
             </Show>;
