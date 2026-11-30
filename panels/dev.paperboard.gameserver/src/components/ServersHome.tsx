@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import {
     PaperAvatar,
     PaperBadge,
@@ -68,6 +68,11 @@ export default function ServersHome(props: {
         setChosen((connected().find((computer) => computer.isThis) ?? connected()[0])?.id ?? null);
         setDialog(kind);
     };
+    // a dialog about a server that is gone (removed in another window, its computer unpaired) goes with it
+    createEffect(() => {
+        const kind = dialog();
+        if ((kind === "rename" || kind === "remove") && !busy() && !props.servers.find(refOf(target()!))) setDialog(null);
+    });
     const choosingGame = () => dialog() === "add" && game() === null;
     const submit = async () => {
         if (busy()) return;
