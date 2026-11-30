@@ -37,7 +37,7 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
     const panelName = (compId: string, panelId: string) =>
         panelStore[compId]?.find((p) => p.id === panelId)?.name ?? names.get(panelId) ?? panelId;
 
-    /** a forgotten computer's panels are gone with it: their lists and frames */
+    // a removed computer's panels are gone with it: their lists and frames
     const forgetPanels = (compId: string) =>
         batch(() => {
             setPanelStore(produce((panels) => {
@@ -70,13 +70,21 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
     // Fetches name their computer explicitly. Many things refresh a
     // computer's list at once (a removal, an update, a reconnect): only the
     // newest request's answer lands, so an older list answering last can't
-    // bring back a panel that is gone.
-    const latestRequest: Record<string, number> = {};
-    const refreshPanelsForComputer = async (compId: string) => {
-        const request = (latestRequest[compId] = (latestRequest[compId] ?? 0) + 1);
+    // bring back a panel that is gone. An older request ends with the newest:
+    // whoever waited for it goes on with the list as it is now.
+    const latestRequest = new Map<string, Promise<void>>();
+    const refreshPanelsForComputer = (compId: string): Promise<void> => {
+        const request: Promise<void> = Promise.resolve().then(() => readPanels(compId, () => latestRequest.get(compId) === request)).then(() => {
+            const newest = latestRequest.get(compId);
+            return newest === request ? undefined : newest;
+        });
+        latestRequest.set(compId, request);
+        return request;
+    };
+    const readPanels = async (compId: string, current: () => boolean) => {
         try {
             const { panels, invalid, missing } = await panelsApi.listInstalled(compId);
-            if (latestRequest[compId] !== request) return;
+            if (!current()) return;
             for (const panel of panels) names.set(panel.id, panel.name);
             batch(() => {
                 // by name, the same on every computer: a computer lists its panels in whatever order its disk keeps them
@@ -87,7 +95,7 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
             });
         } catch (err) {
             logToMain("error", "Failed to load installed panels for", compId, err);
-            if (latestRequest[compId] !== request) return;
+            if (!current()) return;
             setPanelsLoadError((prev) => ({ ...prev, [compId]: errorMessage(err) }));
         }
     };
@@ -100,9 +108,10 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
     const follow = mapArray(ids, (id) => {
         void refreshPanelsForComputer(id);
         onCleanup(panelsApi.onChanged(() => void refreshPanelsForComputer(id), id));
-        // gone from the list: an answer still out isn't its
+        // gone from the list, here or on another computer: an answer still out isn't its
         onCleanup(() => {
-            latestRequest[id] = (latestRequest[id] ?? 0) + 1;
+            latestRequest.delete(id);
+            forgetPanels(id);
         });
     });
     createEffect(on(follow, () => undefined));
@@ -112,7 +121,6 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
         invalidPanelsByComputer: () => invalidStore,
         missingPanelsByComputer: () => missingStore,
         panelName,
-        forgetPanels,
         openedPanels,
         openPanel,
         closePanel,

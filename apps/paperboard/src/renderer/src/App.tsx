@@ -157,11 +157,12 @@ const App: Component<AppProps> = (props) => {
         panelState.closePanel(key);
         restarts.setRestartState(key, null);
     });
-    // removed or disabled in another window or on another computer; one that is updating comes back
+    // removed or disabled in another window or on another computer; one that is updating or restarting comes back
     const gone = createMemo(() => openedPanels().filter((key) => {
         const [compId, panelId] = key.split("::") as [string, string];
         const panels = panelsByComputer()[compId];
-        if (!panels || restarts.restartStates()[key]) return false;
+        const restart = restarts.restartStates()[key];
+        if (!panels || (restart && restart.kind !== "failed")) return false;
         return panels.find((panel) => panel.id === panelId)?.disabled ?? !panels.some((panel) => panel.id === panelId);
     }), [], { equals: (before, after) => before.join("\n") === after.join("\n") });
     createEffect(on(gone, (keys) => {
@@ -192,7 +193,6 @@ const App: Component<AppProps> = (props) => {
     // a failed forget rejects with why; the dialog stays open
     const forgetComputer = async (compId: string) => {
         await computersApi.remove(compId);
-        panelState.forgetPanels(compId);
         await refreshComputers();
     };
 
@@ -337,7 +337,10 @@ const App: Component<AppProps> = (props) => {
                     const asked = offline();
                     if (!asked) return;
                     setOffline(null);
-                    void reconnected(asked.computer.id).then(() => openReached(asked.computer.id, asked.panelId));
+                    // something else opened while its panels were read stays
+                    void reconnected(asked.computer.id).then(() => {
+                        if (!nav.open()) openReached(asked.computer.id, asked.panelId);
+                    });
                 }}
             />
 
