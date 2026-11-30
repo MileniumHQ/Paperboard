@@ -178,7 +178,7 @@ export function Example() {
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
             <PaperText preset="subheader" as="h3" id="list">A list in a popover</PaperText>
             <PaperText preset="body" as="p">
-                The top bar's update list is a <PaperCode>flush</PaperCode> popover holding a list that can't be selected.
+                Paperboard's update list is a <PaperCode>flush</PaperCode> popover holding a list that can't be selected.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">
                 <ListDemo />
