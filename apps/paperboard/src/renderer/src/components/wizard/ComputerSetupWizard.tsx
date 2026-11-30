@@ -26,6 +26,7 @@ import {
     logToMain,
     type ComputerSetupState,
     type DiscoveredComputer,
+    type SetupStep,
 } from "../../lib/shell";
 import frameStyles from "./wizardFrame.module.css";
 import { DAEMON_PORT } from "../../lib/daemonPort";
@@ -219,6 +220,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         cancelJob(id);
     };
     onCleanup(stopSetup);
+    const waitsForSignIn = (step: SetupStep) => step.id === "signIn" && Boolean(setup()?.signIn) && !signingIn();
     const signIn = async () => {
         const state = setup();
         if (!state?.signIn || !jobId) return;
@@ -269,7 +271,6 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             names,
             add: () => {
                 setAdds(null);
-                setIsPairing(true);
                 computers.answerPairing(ask, true).then(
                     (paired) => (paired ? finishWith(paired) : close()),
                     (err) => {
@@ -277,7 +278,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                         showError("Couldn't add the computers", err);
                         close();
                     },
-                ).finally(() => setIsPairing(false));
+                );
             },
             leave,
         });
@@ -396,7 +397,6 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 names,
                 add: () => {
                     setAdds(null);
-                    setIsPairing(true);
                     computerSetupApi.addOthers(id).catch((err) => {
                         showError("Couldn't add the computers", err);
                         close();
@@ -430,7 +430,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         <PaperWizard
             onComplete={handleFinish}
             nextLabel={setup()?.signIn ? "Sign In" : undefined}
-            finishLabel={pairing() ? "Done" : adds() ? "Add All" : "Add Computer"}
+            finishLabel={pairing() ? "Done" : adds() ? "Add All" : closing() ? "Adding..." : "Add Computer"}
             finishVariant="success"
             class={frameStyles.wizard}
         >
@@ -567,9 +567,9 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(step) => (
                                     <PaperLoader
                                         percent={step().percent}
-                                        // a step that can't say how far it is spins
-                                        loaderStatus={step().status === "loading" && step().percent === undefined ? "indeterminate" : step().status}
-                                        label={step().status === "loading" ? `${step().label}...` : step().label}
+                                        // a step that can't say how far it is spins; the sign-in waits for its form
+                                        loaderStatus={waitsForSignIn(step()) ? "waiting" : step().status === "loading" && step().percent === undefined ? "indeterminate" : step().status}
+                                        label={waitsForSignIn(step()) ? "Sign in" : step().status === "loading" ? `${step().label}...` : step().label}
                                     />
                                 )}
                             </Index>
