@@ -80,11 +80,11 @@ export function scrollToEnd(el: HTMLElement) {
 
             <PaperText preset="subheader" as="h2" id="script">Motion in script</PaperText>
             <PaperText preset="body" as="p">
-                Two functions animate with these tokens from code. Both take <PaperCode>speed</PaperCode> (default <PaperCode>"medium"</PaperCode>) and <PaperCode>ease</PaperCode> (default <PaperCode>"emphasized"</PaperCode>), named as the variables are, and do nothing under reduced motion.
+                Two functions animate with these tokens from code. Both take <PaperCode>speed</PaperCode> (default <PaperCode>"medium"</PaperCode>) and <PaperCode>ease</PaperCode> (default <PaperCode>"emphasized"</PaperCode>), named as the variables are.
             </PaperText>
             <PaperTextList>
-                <li><PaperCode>motionTiming(el, options)</PaperCode> returns the duration in milliseconds and the easing, as <PaperCode>el.animate()</PaperCode> takes them.</li>
-                <li><PaperCode>flyFrom(el, rect, options)</PaperCode> moves an element from where something else was to where it is laid out now, scaling between the two. It resolves when the element has arrived.</li>
+                <li><PaperCode>motionTiming(el, options)</PaperCode> returns the duration in milliseconds and the easing, as <PaperCode>el.animate()</PaperCode> takes them. The duration is 0 under reduced motion.</li>
+                <li><PaperCode>flyFrom(el, rect, options)</PaperCode> moves an element from where something else was to where it is laid out now, scaling between the two. It resolves when the element has arrived, at once under reduced motion.</li>
             </PaperTextList>
             <PaperCode block language="tsx">
 {`import { flyFrom } from "@mileniumhq/paperui";

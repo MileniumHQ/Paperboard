@@ -128,7 +128,7 @@ export function Example() {
                         <td><PaperCode>onBack</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
-                        <td>A Back button before the title. The system's Back goes there too, while Escape still closes the dialog.</td>
+                        <td>A Back button before the title. The system's Back goes there too, even with <PaperCode>closeOnEsc</PaperCode> off, while Escape still closes the dialog.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>
@@ -176,7 +176,7 @@ export function Example() {
                         <td><PaperCode>closeOnEsc</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>true</PaperCode></td>
-                        <td>Escape and the system Back action call <PaperCode>onClose</PaperCode>. Set <PaperCode>false</PaperCode> to turn both off.</td>
+                        <td>Escape, and the system Back action without an <PaperCode>onBack</PaperCode>, call <PaperCode>onClose</PaperCode>. Set <PaperCode>false</PaperCode> to turn both off.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>concealed</PaperCode></td>
@@ -231,7 +231,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="header">Header rules</PaperText>
             <PaperTextList>
-                <li>The header renders when <PaperCode>noHeader</PaperCode> is off and there is a <PaperCode>title</PaperCode> or an <PaperCode>onClose</PaperCode>. A modal with neither has no header.</li>
+                <li>The header renders when <PaperCode>noHeader</PaperCode> is off and there is a <PaperCode>title</PaperCode>, an <PaperCode>onClose</PaperCode> or an <PaperCode>onBack</PaperCode>. A modal with none of them has no header.</li>
                 <li>A failure that happens inside the modal is a <PaperLink href="/docs/paperui/papertoast/">toast</PaperLink>, and a field's is that field's <PaperCode>error</PaperCode>. Keep the modal open so the user can retry.</li>
                 <li>While a modal is the top one, toasts show inside it, between its content and its footer, so they never cover its buttons. They take room of their own, and the content scrolls to make it. When it closes they go back to the page.</li>
             </PaperTextList>

@@ -45,7 +45,9 @@ export default function PaperComputerAwayDoc() {
 </PaperComputerAway>
 
 // when nothing of it was ever seen
-<PaperComputerAwayPage why={why()} leave={{ label: "All notes", onClick: goHome }} />`}
+<Show when={why()}>
+    {(reason) => <PaperComputerAwayPage why={reason()} leave={{ label: "All notes", onClick: goHome }} />}
+</Show>`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="list">A list</PaperText>
@@ -98,7 +100,7 @@ function computerNotes(props: PaperComputerNotesProps): { id: string; title: str
             <PaperTextList>
                 <li>A computer still connecting says nothing, until it has failed once.</li>
                 <li>A computer whose things are listed as last seen has no note. The things say it themselves.</li>
-                <li>A computer without the panel has no note.</li>
+                <li>A computer without the panel, or with it disabled, has no note.</li>
                 <li>A problem is an error, with Try again when there is an <PaperCode>onRetry</PaperCode>. A computer that is off isn't one.</li>
             </PaperTextList>
         </PaperFlex>
