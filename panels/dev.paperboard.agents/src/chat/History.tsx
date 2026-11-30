@@ -2,7 +2,7 @@
 // continue it (the current one takes its place in the list), or delete one
 // for good after saying so.
 
-import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperLoader, PaperModal, PaperText, createAction, createRead } from "@mileniumhq/paperui";
 import { CURRENT_CONVERSATION as CURRENT, type PastConversation } from "../contract";
 import type { Agent } from "../lib/agent";
@@ -11,6 +11,9 @@ const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: "mediu
 export default function History(props: { agent: Agent; open: boolean; onClose: () => void }) {
     // read afresh each time it opens: the agent may have started or reopened one meanwhile
     const history = createRead(() => props.agent.calls.conversations(), { source: () => props.open });
+    // and again when that changes while it's open, here or in another window
+    const { events } = props.agent;
+    for (const changed of [events.conversations, events.switched, events.cleared]) onCleanup(changed(() => props.open && void history.reload()));
     const list = history.value;
     // a refusal is a toast over the dialog, which stays open
     const { busy, run } = createAction();

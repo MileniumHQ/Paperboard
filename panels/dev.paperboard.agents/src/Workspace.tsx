@@ -3,7 +3,7 @@
 // beside the page. A page opened from a card or the Pages page slides in from
 // the right, and the chat steps aside to a column, or all the way off to the left.
 
-import { For, Show, createEffect, createSignal, on, onCleanup, untrack } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, untrack, type JSX } from "solid-js";
 import { createPaperCompact, PaperFlex, PaperMenu, PaperMenuItem, PaperModal } from "@mileniumhq/paperui";
 import Access from "./access/Access";
 import Pages from "./pages/Pages";
@@ -35,7 +35,7 @@ const SECTIONS: { id: Section; title: string; icon: string }[] = [
 // how long a chosen page may wait for its first read before it shows with its loader
 const HOLD_MS = 300;
 
-export default function Workspace(props: { agent: Agent }) {
+export default function Workspace(props: { agent: Agent; switcher?: JSX.Element }) {
     const [open, setOpen] = createSignal(false);
     // the last page stays chosen while the panel is open; only the open page is mounted,
     // and a newly chosen one beside it, out of sight, until its first read is in
@@ -89,13 +89,13 @@ export default function Workspace(props: { agent: Agent }) {
             <div class={styles.split} classList={{ [styles.open!]: !!pages.shown(), [styles.extended!]: !!pages.shown() && (extended() || phone()) }}>
                 <div class={styles.chatPane} inert={!!pages.shown() && (extended() || phone())}>
                     <div class={styles.chat}>
-                        <Chat agent={props.agent} face={face} pages={pages} onMenu={() => setOpen(true)} />
+                        <Chat agent={props.agent} face={face} pages={pages} switcher={props.switcher} onMenu={() => setOpen(true)} />
                     </div>
                 </div>
                 <div class={styles.pagePane} ref={pagePane} inert={!pages.shown()}>
                     {/* keyed by the page's name: another page is another view, with none of the last one's state */}
                     <Show when={drawn()?.name} keyed>
-                        {(_name) => <PageView page={drawn()!} pages={pages} extended={extended()} phone={phone()} onExtend={() => setExtended((x) => !x)} onClose={pages.close} />}
+                        {(_name) => <PageView page={drawn()!} pages={pages} extended={extended()} phone={phone()} computer={props.agent.computer} onThis={props.agent.isThis()} onExtend={() => setExtended((x) => !x)} onClose={pages.close} />}
                     </Show>
                 </div>
             </div>

@@ -52,7 +52,7 @@ const stampText = (at: number) => {
 };
 
 /** One conversation, like texting a friend. */
-export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; onMenu: () => void }) {
+export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; switcher?: JSX.Element; onMenu: () => void }) {
     const name = () => props.agent.name();
 
     // thinking while the agent is on it, working or writing
@@ -288,14 +288,15 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
             {/* who this is, in the middle, and tapping their name opens their computer and settings; the conversation's buttons on the right,
                 folded into one menu when the chat is narrow */}
             <div class={styles.header} ref={header}>
+                <div class={styles.start}>{props.switcher}</div>
                 <Face class={styles.face} face={props.face} size={AGENT_FACE_PX} frame="sphere" hologram color={props.agent.state.settings?.color} skin={skinFor(props.agent.state.settings?.name)} />
                 <div class={styles.who}>
                     <PaperButton variant="text" size="small" class={styles.name} aria-label={`${name()}: computer and settings`} title="Computer and settings" onClick={() => props.onMenu()}>
                         <span class={styles.nameText}>{name()}</span>
                         <PaperIcon>chevron_right</PaperIcon>
                     </PaperButton>
-                    <Show when={status()}>
-                        <PaperText preset="hint">{status()}</PaperText>
+                    <Show when={[props.agent.on(), status()].filter(Boolean).join(" · ")}>
+                        {(line) => <PaperText preset="hint">{line()}</PaperText>}
                     </Show>
                 </div>
                 <div class={styles.side}>
@@ -368,7 +369,7 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
                                     <ToolServerRequest agent={props.agent} entry={row.entry as ToolServerEntry} name={name()} />
                                 </Show>
                                 <Show when={row.side === "tool-sign-in"}>
-                                    <ToolSignIn entry={row.entry as ToolSignInEntry} name={name()} />
+                                    <ToolSignIn agent={props.agent} entry={row.entry as ToolSignInEntry} name={name()} />
                                 </Show>
                                 <Show when={row.side === "app"}>
                                     <PageCard entry={row.entry as PageEntry} pages={props.pages} />

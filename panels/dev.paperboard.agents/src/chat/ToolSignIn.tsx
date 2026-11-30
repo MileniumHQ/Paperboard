@@ -1,13 +1,14 @@
 import { Match, Switch } from "solid-js";
 import { PaperButton, PaperCard, PaperError, PaperFlex, PaperIcon, PaperLoader, PaperText, createAction } from "@mileniumhq/paperui";
 import type { ToolSignInEntry } from "../contract";
+import type { Agent } from "../lib/agent";
 import { createTools } from "../tools/api";
 import SignInSteps from "../tools/SignInSteps";
 import { hostOf, stateOf, stateText } from "../tools/status";
 
 /** The agent asking the user to sign in to one of its tool servers. How it's going is read live, so an old card says how it is now. */
-export default function ToolSignIn(props: { entry: ToolSignInEntry; name: string }) {
-    const tools = createTools();
+export default function ToolSignIn(props: { agent: Agent; entry: ToolSignInEntry; name: string }) {
+    const tools = createTools(props.agent);
     const e = () => props.entry;
     const spec = () => tools.view()?.config.servers.find((s) => s.name === e().server) ?? null;
     const state = () => {
