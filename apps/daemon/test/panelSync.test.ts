@@ -57,6 +57,21 @@ describe("what panels share", () => {
 		expect(again.fingerprints()).toEqual(a.sync.fingerprints());
 	});
 
+	test("a list that can't be read now is left where it is, and is whole once it can be", () => {
+		const a = computer();
+		a.set("one", 1);
+		const file = path.join(a.dir, `${NOTES}.json`);
+		const whole = `${file}.whole`;
+		fs.renameSync(file, whole);
+		// a folder in its place: refused like a permission or disk error, for any account and system
+		fs.mkdirSync(file);
+		expect(() => new PanelSync(a.dir).values(NOTES)).toThrow();
+		expect(fs.readdirSync(a.dir).filter((name) => name.includes(".corrupt-"))).toEqual([]);
+		fs.rmdirSync(file);
+		fs.renameSync(whole, file);
+		expect(new PanelSync(a.dir).values(NOTES)).toEqual({ notes: { one: 1 } });
+	});
+
 	test("a computer that was off doesn't bring back what was deleted", () => {
 		const [a, b, off] = [computer(), computer(), computer()];
 		for (let i = 0; i < 3; i++) a.set(`n${i}`, i);
