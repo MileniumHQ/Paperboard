@@ -72,7 +72,7 @@ export default function Main() {
     };
 
     createEffect(
-        on([agents.agents, agents.known, agents.homes], ([list, known]) => {
+        on([agents.agents, agents.known, agents.homes, mine], ([list, known]) => {
             const at = home();
             if (at !== null && agents.computer(at)) {
                 if (mine()) return;
@@ -143,11 +143,15 @@ export default function Main() {
     };
     // saved here, the meeting isn't called off anymore, and only another agent is a way out
     const leaveMeeting = () => {
-        if (!mine()) return asked() ? { label: "Cancel", onClick: cancel } : undefined;
+        if (!mine()) {
+            if (asked()) return { label: "Cancel", onClick: cancel };
+            const next = agents.homes().find((c) => c.id !== home());
+            return next && { label: `Continue on ${next.name}`, onClick: () => setHome(next.id) };
+        }
         return other() ? leave() : undefined;
     };
     // with several agents, whose chat this is; the first agent's meeting is the panel itself
-    createPlace({ open: () => shownAgent() !== undefined && agents.agents().length > 1, title: () => shownAgent()?.name() ?? "" });
+    createPlace({ open: () => shownAgent() !== undefined && agents.agents().length > 1, title: () => agents.agents().find((a) => a.computer === shown())?.name ?? "" });
     createPlace({ open: () => home() !== null && asked(), title: () => "New agent", onBack: cancel, canBack: () => !mine() });
     const switcher = (agent: Agent) => (
         <AgentSwitcher agents={agents} shown={agent.computer} onPick={show} onNew={meetAnother} />
@@ -161,6 +165,7 @@ export default function Main() {
                 </PaperFlex>
             }
         >
+            <Match when={home() !== null && !meeting() && why()}>{(reason) => <PaperComputerAwayPage why={reason()} leave={leaveMeeting()} />}</Match>
             <Match when={home() !== null && !meeting() && meetingAgent()?.hydration() === "failed"}>
                 <Failed agent={meetingAgent()!} />
             </Match>
@@ -171,7 +176,7 @@ export default function Main() {
                         agents={agents}
                         onHome={setHome}
                         onCancel={asked() && !mine() ? cancel : undefined}
-                        onSaving={() => setMine(true)}
+                        onSaving={setMine}
                         onDone={() => {
                             setMetHere(true);
                             show(home()!);

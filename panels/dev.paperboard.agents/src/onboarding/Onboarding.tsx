@@ -50,13 +50,13 @@ interface MeetingProps {
     onHome: (computer: string) => void;
     /** back to the agents there are, where this is another one */
     onCancel?: () => void;
-    onSaving: () => void;
+    onSaving: (saving: boolean) => void;
     onDone: () => void;
 }
 
 /**
  * onSaving: the settings are about to be saved, so this window keeps the
- * onboarding open to show the computer's setup; onDone: it's finished.
+ * onboarding open to show the computer's setup (false: they weren't); onDone: it's finished.
  */
 export default function Onboarding(props: MeetingProps) {
     // finishing fades the whole meeting out, and only then hands over to the chat
@@ -103,12 +103,16 @@ function Flow(props: MeetingProps) {
     const save = async (): Promise<boolean> => {
         setSaving(true);
         setSaveError(null);
-        props.onSaving();
+        props.onSaving(true);
+        let saved = false;
         try {
             await props.agent.calls.setup({ settings: { name: name().trim(), color: color(), harness: harness()!, model: model() === DEFAULT_MODEL ? null : (model() ?? null), compaction: "summarize" } });
+            saved = true;
             if (computer() === "setup") await props.agent.calls.installComputer();
             return true;
         } catch (e) {
+            // not saved, the meeting can still be called off
+            if (!saved) props.onSaving(false);
             setSaveError(errorMessage(e));
             return false;
         } finally {
