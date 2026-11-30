@@ -1,5 +1,4 @@
-import { createComputed, createEffect, createSignal, For, mapArray, on, onCleanup, onMount, Show, type Component } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createEffect, createSignal, For, mapArray, on, onCleanup, onMount, Show, type Component } from "solid-js";
 import { haptic, motionTiming, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
 import { problemsApi, type InvalidPanel, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, shellApi, type ComputerInfo } from "../../lib/shell";
@@ -8,7 +7,7 @@ import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import { followPanelProblems } from "../../lib/panelProblems";
 import PanelTile from "../computer/PanelTile";
-import { launcherPanels, type LauncherPanel } from "./launcherPanels";
+import { createLauncherRows, type LauncherRow } from "./launcherPanels";
 import PanelProblems, { type PlacedProblem } from "./PanelProblems";
 import PaperboardLogo from "./PaperboardLogo";
 import styles from "./Launcher.module.css";
@@ -57,8 +56,8 @@ const Launcher: Component<LauncherProps> = (props) => {
         );
     });
 
-    const [panels, setPanels] = createStore<LauncherPanel[]>([]);
-    createComputed(() => setPanels(reconcile(launcherPanels(props.computers, props.panelsByComputer), { key: "id" })));
+    const panels = createLauncherRows(() => props.computers, () => props.panelsByComputer);
+    const panelOf = (row: LauncherRow) => props.panelsByComputer[row.computerId]?.find((panel) => panel.id === row.id);
 
     const answered = (id: string) => props.panelsByComputer[id] !== undefined || props.panelsLoadError[id] !== undefined;
     const loading = () => panels.length === 0 && !props.computersLoadFailed && (!props.computersLoaded || !props.computers.every((computer) => answered(computer.id)));
@@ -81,11 +80,11 @@ const Launcher: Component<LauncherProps> = (props) => {
     const problemsOf = (panelId: string) => followed().flatMap((problems) => problems(panelId));
 
     const computerName = (id: string) => props.computers.find((computer) => computer.id === id)?.name ?? "its computer";
-    const why = (panel: LauncherPanel) =>
+    const why = (panel: LauncherRow) =>
         panel.state === "off" ? `${computerName(panel.computerId)} can't be reached`
             : panel.state === "disabled" ? (props.computers.length > 1 ? `Disabled on ${computerName(panel.computerId)}` : "Disabled")
                 : undefined;
-    const updating = (panel: LauncherPanel) => props.updatingPanels.has(`${panel.computerId}::${panel.id}`);
+    const updating = (panel: LauncherRow) => props.updatingPanels.has(`${panel.computerId}::${panel.id}`);
 
     // "leaving" draws over what opened while it fades
     const [phase, setPhase] = createSignal<"home" | "leaving" | "away">("home");
@@ -105,7 +104,7 @@ const Launcher: Component<LauncherProps> = (props) => {
         onCleanup(() => clearTimeout(timer));
     }, { defer: true }));
 
-    const open = ({ id, computerId, state }: LauncherPanel, event: MouseEvent) => {
+    const open = ({ id, computerId, state }: LauncherRow, event: MouseEvent) => {
         haptic("paper");
         if (state !== "ready") {
             props.onOpenPanel(computerId, id);
@@ -144,10 +143,11 @@ const Launcher: Component<LauncherProps> = (props) => {
                                             onClick={(event) => open(panel, event)}
                                             onContextMenu={(event) => {
                                                 event.preventDefault();
-                                                props.onPanelContextMenu(panel.computerId, panel.panel, event);
+                                                const listed = panelOf(panel);
+                                                if (listed) props.onPanelContextMenu(panel.computerId, listed, event);
                                             }}
                                         >
-                                            <PanelTile computerId={panel.computerId} panel={panel.panel} />
+                                            <PanelTile computerId={panel.computerId} panel={panelOf(panel)} />
                                             <span class={styles.name}>
                                                 <Show when={panel.state !== "ready"}>
                                                     <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? "Off" : "Disabled"}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>

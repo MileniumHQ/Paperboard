@@ -1,3 +1,5 @@
+import { createComputed } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import type { PanelItem } from "@mileniumhq/paperapi";
 
 /** What the launcher needs of a computer. */
@@ -46,4 +48,18 @@ export function launcherPanels(computers: readonly LauncherComputer[], panelsByC
     return [...byId.values()]
         .map(({ rank: _rank, ...panel }) => panel)
         .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/** A tile of the launcher: a panel without its computer's own listing of it. */
+export type LauncherRow = Omit<LauncherPanel, "panel">;
+
+/**
+ * The launcher's panels, kept by id as they change. The rows hold no
+ * computer's own listing: reconciling a row from one computer's to another's
+ * would write the second's over the first's, in the list it belongs to.
+ */
+export function createLauncherRows(computers: () => readonly LauncherComputer[], panelsByComputer: () => Record<string, PanelItem[]>): readonly LauncherRow[] {
+    const [rows, setRows] = createStore<LauncherRow[]>([]);
+    createComputed(() => setRows(reconcile(launcherPanels(computers(), panelsByComputer()).map(({ panel: _panel, ...row }) => row), { key: "id" })));
+    return rows;
 }
