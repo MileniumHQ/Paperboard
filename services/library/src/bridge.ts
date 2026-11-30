@@ -1,12 +1,12 @@
 // The embed contract. The library is a plain web page: when it happens to
-// run inside Paperboard's iframe, the shell announces itself over
+// run inside the iframe of Paperboard 0.4 or older, the shell announces itself over
 // postMessage and the install action becomes a signal round-trip. A direct
 // browser load never completes the handshake and stays standalone, where
 // install is a plain archive download.
 //
 // The sensitive direction is the shell's: Paperboard accepts install
-// requests only from its own frame (see the renderer's libraryFrame). This
-// side holds no authority, so it only validates what it renders.
+// requests only from its own frame. This side holds no authority, so it
+// only validates what it renders.
 import { createSignal } from "solid-js";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import {
