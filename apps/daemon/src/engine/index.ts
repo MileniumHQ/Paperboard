@@ -100,7 +100,7 @@ export class PaperCraneEngine {
     // Removes interrupted download/install artifacts (*.tmp-*, *.staging-*,
     // and writeFileAtomic's *.<12 hex>.tmp)
     // and recovers swaps a crash interrupted (parkedSwap.ts), in packages
-    // and panel releases.
+    // and panel releases, and clears interrupted saves in local/ and sync/.
     //
     // Explicit, NOT in the constructor: sweeping deletes live temp files,
     // so it must only run after this instance owns its port. A second
@@ -121,6 +121,18 @@ export class PaperCraneEngine {
                 if (errorCode(err) !== "ENOENT") {
                     logger.warn(`[engine] interrupted downloads in ${dir} could not be cleared and stay on disk:`, err);
                 }
+            }
+        }
+        // state a killed daemon was saving; this one's own saves are under way already
+        const startedAt = Date.now() - process.uptime() * 1000;
+        for (const dir of [this.localDir, path.join(this.appDataDir, "sync")]) {
+            try {
+                for (const entry of fs.readdirSync(dir)) {
+                    const file = path.join(dir, entry);
+                    if (isWriteFileAtomicTemp(entry) && (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? startedAt) < startedAt) fs.rmSync(file, { force: true });
+                }
+            } catch (err) {
+                if (errorCode(err) !== "ENOENT") logger.warn(`[engine] interrupted saves in ${dir} could not be cleared and stay on disk:`, err);
             }
         }
         this.panels.recoverAtStartup();

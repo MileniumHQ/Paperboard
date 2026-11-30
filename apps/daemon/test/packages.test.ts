@@ -350,3 +350,22 @@ describe("packages no installed panel uses are removed", () => {
 		expect(fs.existsSync(path.join(pkg, "legacy"))).toBe(false);
 	});
 });
+
+// Inventory: Data loss — what a killed daemon was saving goes at the next start, and a save under way stays.
+test("interrupted saves in local/ and sync/ are cleared at startup, and nothing else is", () => {
+	const dir = dataDir();
+	const engine = engineFor(dir);
+	const before = new Date(Date.now() - process.uptime() * 1000 - 60_000);
+	for (const where of ["local", "sync"]) {
+		fs.mkdirSync(path.join(dir, where), { recursive: true });
+		for (const name of ["a.json", "a.json.0123456789ab.tmp", "b.json.ba9876543210.tmp"]) fs.writeFileSync(path.join(dir, where, name), "{}");
+		for (const name of ["a.json", "a.json.0123456789ab.tmp"]) fs.utimesSync(path.join(dir, where, name), before, before);
+	}
+	engine.sweepStartupOrphans();
+	for (const where of ["local", "sync"]) {
+		const left = fs.readdirSync(path.join(dir, where));
+		expect(left).toContain("a.json");
+		expect(left).toContain("b.json.ba9876543210.tmp");
+		expect(left).not.toContain("a.json.0123456789ab.tmp");
+	}
+});
