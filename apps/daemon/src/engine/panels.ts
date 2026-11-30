@@ -211,6 +211,8 @@ export class PanelInstaller {
         for (const panel of panels) {
             const target = `panel:${panel.id}`;
             try {
+                // an update never brings back a panel that was removed meanwhile
+                if (this.panelPlace(panel.id) === null) throw new Error("It was removed from this computer");
                 installed.push(await this.installPanel(panel.id, panel.expected, (payload) => onProgress?.(target, payload)));
             } catch (err) {
                 failures[target] = errorMessage(err);
@@ -236,7 +238,7 @@ export class PanelInstaller {
             try {
                 await this.services.prepareForUpdate(owner, ids);
             } catch (err) {
-                throw new Error(`${owner} could not stop its processes for the update: ${errorMessage(err)}`, { cause: err });
+                throw new Error(`${owner} could not stop its processes: ${errorMessage(err)}`, { cause: err });
             }
         }
         for (const id of processes) {

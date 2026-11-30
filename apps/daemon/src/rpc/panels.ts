@@ -1,4 +1,5 @@
 import type { RpcContext } from "./context";
+import { ErrorCode } from "../core/protocol";
 import { Refusal } from "./errors";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
@@ -46,8 +47,10 @@ export const panelsRpc = rpcModule({
             }
         }
         await ctx.keeper?.settled(panelId);
+        // an update never brings back a panel that was removed meanwhile, here or elsewhere
+        if (ifUnused && ctx.engine.panelPlace(panelId) === null) throw new Refusal(`${panelId} was removed from this computer`, ErrorCode.NOT_FOUND);
         const panel = await ctx.engine.installPanel(panelId, expected, progress);
-        ctx.peers?.addPanel(panelId);
+        if (!ifUnused) ctx.peers?.addPanel(panelId);
         return { panel };
     },
     // Stop and update: stops what the updates wait for, then installs

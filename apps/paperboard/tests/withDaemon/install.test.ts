@@ -208,6 +208,19 @@ describe("updates held by running processes", () => {
 		}
 	});
 
+	// Inventory: Updates — an update queued before a panel was removed doesn't bring it back.
+	test("an update of a panel that was removed is refused, and doesn't install it", async () => {
+		await release(origami, { id: "test.gone", version: "1.0.0" });
+		const daemon = await startDaemon({ dataDir: dataDir() });
+		useFixtureRegistry(daemon);
+		const host = await daemon.rpc();
+		expect((await host.fail("panel:install", { panelId: "test.gone", ifUnused: true })).code).toBe("NOT_FOUND");
+		const { panels, failures } = await host.ok("update:inUse", { panels: [{ id: "test.gone", version: "1.0.0" }] });
+		expect(panels).toEqual([]);
+		expect(failures).toEqual({ "panel:test.gone": "It was removed from this computer" });
+		expect(fs.existsSync(path.join(daemon.dataDir, "panels", "test.gone"))).toBe(false);
+	});
+
 	test("a process that just started doesn't hold: the update stops it, installs, and the panel starts it again", async () => {
 		const log = path.join(dataDir(), "update.log");
 		const { dir, host, manifest } = await panelWithWorkload("test.unheld", log, {});
