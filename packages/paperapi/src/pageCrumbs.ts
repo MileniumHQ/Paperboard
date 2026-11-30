@@ -31,6 +31,8 @@ export interface PageCrumbsMessage {
     type: typeof PAGE_CRUMBS_MESSAGE;
     generation: string;
     places: PagePlace[];
+    /** Back closes something in the panel: a place, or a dialog over them */
+    back: boolean;
     // TODO(remove after v0.6): an app from before places reads these, and goes back from each
     titles: string[];
 }
@@ -41,8 +43,25 @@ export interface PagePlace {
     back: boolean;
 }
 
-/** the places in a frame's message, outermost first; null when it has none that can be read */
-export function pagePlaces(data: Record<string, unknown>): PagePlace[] | null {
+/** what a panel said of where the person is in it */
+export interface PanelPlaces {
+    /** outermost first */
+    places: PagePlace[];
+    /** Back closes something in the panel */
+    back: boolean;
+    /** it can go back to a place; a panel built before places only goes back by one */
+    reachable: boolean;
+}
+
+export function panelPlaces(data: Record<string, unknown>): PanelPlaces | null {
+    const places = pagePlaces(data);
+    // TODO(remove after v0.6): a panel built before places says neither
+    const reachable = Array.isArray(data.places);
+    return places && { places, reachable, back: reachable ? data.back === true : places.length > 0 };
+}
+
+/** the places in a message, outermost first; null when it has none that can be read */
+function pagePlaces(data: Record<string, unknown>): PagePlace[] | null {
     // TODO(remove after v0.6): a panel built before places sends titles alone
     const list = Array.isArray(data.places) ? data.places : Array.isArray(data.titles) ? data.titles.map((title) => ({ title, back: true })) : null;
     if (!list) return null;
@@ -57,12 +76,12 @@ export function pageCrumbsMessage(detail: unknown, session: FrameSession | null)
     if (!session || session.widget || !detail || typeof detail !== "object") return null;
     const places = pagePlaces(detail as Record<string, unknown>);
     if (!places) return null;
-    return { type: PAGE_CRUMBS_MESSAGE, generation: session.generation, places, titles: places.filter((place) => place.back).map((place) => place.title) };
+    return { type: PAGE_CRUMBS_MESSAGE, generation: session.generation, places, back: (detail as { back?: unknown }).back === true, titles: places.filter((place) => place.back).map((place) => place.title) };
 }
 
 if (typeof window !== "undefined" && window.parent !== window) {
     // pages open before the shell's challenge are named once it arrives
-    let latest: unknown = { places: [] };
+    let latest: unknown = { places: [], back: false };
     const forward = () => {
         const message = pageCrumbsMessage(latest, currentFrameSession());
         if (message) window.parent.postMessage(message, "*");
