@@ -158,7 +158,7 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                         <td><PaperCode>beforeUpdate</PaperCode></td>
                         <td><PaperCode>(ctx, options: {"{ processes: string[] }"}) =&gt; void | Promise&lt;void&gt;</PaperCode></td>
                         <td>No default (each process is sent a terminate signal)</td>
-                        <td>Called before an update stops your processes: a new release of your panel, or a runtime package such as Java they run from. Processes that just started are stopped without asking; an <PaperCode>important</PaperCode> one, or one that has run for ten minutes, waits until someone chooses Stop and update. Stop the listed processes your own way, such as a game server saving its world. Any still running when it resolves is sent a terminate signal and given 30 seconds. Throwing refuses the update.</td>
+                        <td>Called before an update stops your processes: a new release of your panel, or a runtime package such as Java they run from. Also called before your panel is disabled on this computer, where no update follows. Processes that just started are stopped without asking; an <PaperCode>important</PaperCode> one, or one that has run for ten minutes, waits until someone chooses Stop and update. Stop the listed processes your own way, such as a game server saving its world. Any still running when it resolves is sent a terminate signal and given 30 seconds. Throwing refuses the update.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterUpdate</PaperCode></td>
