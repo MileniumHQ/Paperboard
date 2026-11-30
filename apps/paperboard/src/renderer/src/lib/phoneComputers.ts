@@ -1,7 +1,7 @@
 // The desktop app's phone mock (`paperboard --mobile`) runs no panels of its
 // own: the computer it runs on (This Computer) is the desktop's, so it lists
 // only paired computers, and with none it opens on the welcome page instead
-// of Home (main.tsx).
+// of the launcher (main.tsx).
 
 interface ListedComputer {
     isLocal?: boolean;
