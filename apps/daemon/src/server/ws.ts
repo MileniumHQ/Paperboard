@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { PaperCraneEngine } from "../engine/index";
 import { PaperCraneAuth } from "../security/auth";
 import { logger } from "../core/logger";
+import { unrefTimer } from "../core/storage";
 import { blocksRegistry } from "./actions";
 import type { RpcContext } from "../rpc/context";
 import { rpcDispatcher } from "../rpc/dispatch";
@@ -17,8 +18,9 @@ import { backupServiceFor, backupsRpc } from "../rpc/backups";
 import { portsRpc } from "../rpc/ports";
 import { problemsFor, problemsRpc } from "../rpc/problems";
 import { peersRpc } from "../rpc/peers";
+import type { PanelKeeper } from "../peers/panelKeeper";
 import type { Peers } from "../peers/peers";
-import { PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
+import { PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
@@ -89,10 +91,12 @@ export function isAllowedOrigin(origin: string): boolean {
 interface ServerOptions extends TunnelOptions {
     staticToken?: string | null;
     peers?: Peers;
+    keeper?: PanelKeeper;
     networkOpen?: () => boolean;
 }
 
 const MAX_CONNECTIONS = 4096;
+const PANELS_SAID_AFTER_MS = 50;
 
 // every action PaperAPI's protocol/rpc.ts declares, past the auth gate
 const dispatch = rpcDispatcher([
@@ -121,6 +125,15 @@ export function setupWebSocketServer(
     const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
     options.peers?.on("shared", onShared);
     const offDataDeleted = engine.onPanelDataDeleted((panelId) => options.peers?.clearShared(panelId));
+    // several at once (every service starting) are said once
+    let panelsTimer: ReturnType<typeof setTimeout> | null = null;
+    const offPanels = engine.onPanelsChanged(() => {
+        panelsTimer ??= setTimeout(() => {
+            panelsTimer = null;
+            events.deliver(PANELS_EVENT, {}, null);
+        }, PANELS_SAID_AFTER_MS);
+        unrefTimer(panelsTimer);
+    });
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {
@@ -136,6 +149,8 @@ export function setupWebSocketServer(
         options.peers?.off("change", onPeers);
         options.peers?.off("shared", onShared);
         offDataDeleted();
+        offPanels();
+        if (panelsTimer) clearTimeout(panelsTimer);
         identities.clear();
         events.clear();
         monitor.clear();
@@ -271,6 +286,7 @@ export function setupWebSocketServer(
                     isOwnHost,
                     remoteAddress: String(req?.socket?.remoteAddress ?? ""),
                     peers: options.peers ?? null,
+                    keeper: options.keeper ?? null,
                     networkOpen: () => options.networkOpen?.() ?? false,
                     sendEvent,
                     broadcastEvent,

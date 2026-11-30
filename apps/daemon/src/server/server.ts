@@ -30,6 +30,7 @@ import { certFingerprint } from "../security/pinnedTls";
 import { logger } from "../core/logger";
 import { NetworkPort, NETWORK_HOST } from "../peers/networkPort";
 import { PanelSync } from "../peers/panelSync";
+import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
@@ -248,14 +249,16 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         advertise: config.options.advertise !== false,
         onChange: networkChanged,
     });
-    const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, icon: config.icon });
+    const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
+    const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,
         peers,
+        keeper,
         networkOpen: () => network.current() !== null,
     });
-    return { server, localServer, wss, network, peers };
+    return { server, localServer, wss, network, peers, keeper };
 }
 
 interface DaemonParts {
@@ -267,6 +270,7 @@ interface DaemonParts {
     localServer: http.Server | null;
     wss: WebSocketServer;
     peers: Peers;
+    keeper: PanelKeeper;
     removeHandshake: () => void;
 }
 
@@ -281,7 +285,7 @@ interface DaemonParts {
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
 function daemonLifecycle(parts: DaemonParts) {
-    const { config, engine, auth, panelServices, server, localServer, wss, peers, removeHandshake } = parts;
+    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
     let stopped = false;
@@ -303,6 +307,7 @@ function daemonLifecycle(parts: DaemonParts) {
         try {
             advertisement?.stop();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
+        keeper.stop();
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
@@ -332,6 +337,7 @@ function daemonLifecycle(parts: DaemonParts) {
             advertisement = null;
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
+        step("leaving the panels as they are", () => keeper.stop());
         step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
             // ws 8 leaves connected sockets open on close(); a
@@ -400,17 +406,18 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 ? { host: NETWORK_HOST, port: open.port, secure: true }
                 : { host, port: (server.address() as { port: number }).port, secure: tlsIdentity !== null });
         };
-        const { server, localServer, wss, network, peers } = createListeners(config, engine, auth, networkChanged);
+        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged);
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
         const lifecycle = daemonLifecycle({
-            config, engine, auth, panelServices, server, localServer, wss, peers,
+            config, engine, auth, panelServices, server, localServer, wss, peers, keeper,
             removeHandshake: () => removeCraneHandshake(handshakeFile, startId),
         });
 
         // this attempt is over: nothing it built stays open
         const abandon = (err: unknown) => {
             try {
+                keeper.stop();
                 peers.stop();
                 for (const client of wss.clients) client.terminate();
                 wss.close();
@@ -496,6 +503,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             }
 
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
+            keeper.start();
 
             if (!headless) {
                 writePidFile();

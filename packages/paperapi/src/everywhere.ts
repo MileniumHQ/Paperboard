@@ -3,6 +3,7 @@
 // them; each service alone changes its own. A computer loads, fails and
 // comes back by itself, and the page never waits for another's.
 import { computersApi, onComputer, type Computer, type ComputerApis } from "./computers";
+import { PANELS_EVENT } from "./channels";
 import { clientOn, type PanelContract, type ServiceClient, type StateOf } from "./contract";
 import { debugErr } from "./debug";
 import { errorCode, errorMessage } from "./errors";
@@ -13,9 +14,9 @@ import { announcePage } from "./pages";
 /**
  * How a computer's service stands: "off" can't be reached, "outdated" says
  * something this version of the panel can't read, "missing" doesn't have
- * the panel (yet).
+ * the panel (yet), and "disabled" has it and doesn't run it.
  */
-export type ComputerStatus = "connecting" | "connected" | "off" | "outdated" | "missing";
+export type ComputerStatus = "connecting" | "connected" | "off" | "outdated" | "missing" | "disabled";
 
 export interface PanelComputer<T> extends Computer {
     status: ComputerStatus;
@@ -136,7 +137,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
                 if (!transport.isConnected()) lost(errorMessage(err));
                 else {
                     // it's there, and its service isn't (yet)
-                    change({ status: errorCode(err) === "NOT_FOUND" ? "missing" : "connecting", error: errorMessage(err), stale: self.entry.state !== undefined });
+                    const code = errorCode(err);
+                    change({ status: code === "NOT_FOUND" ? "missing" : code === "DISABLED" ? "disabled" : "connecting", error: errorMessage(err), stale: self.entry.state !== undefined });
                     retry = setTimeout(() => void self.load().catch(() => undefined), RETRY_MS); // quiet: the entry says why
                 }
                 throw err;
@@ -153,6 +155,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         };
         transport.onStatus(onStatus);
         const off = client.state!.subscribe((state) => got(state as unknown as T));
+        // it may be disabled or removed there, which its service can't say
+        const offPanels = transport.subscribeEvent(PANELS_EVENT, () => void self.load().catch(() => undefined)); // quiet: the entry says why
         self.stop = () => {
             stopped = true;
             clearTimeout(retry);
@@ -161,6 +165,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
                 keep(contract.panelId, id, self.entry.state);
             }
             off();
+            offPanels();
             transport.offStatus(onStatus);
             client.state!.dispose();
         };

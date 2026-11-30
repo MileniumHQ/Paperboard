@@ -36,7 +36,9 @@ export function computerAway(computer: PaperComputerService | undefined, panel: 
         case "outdated":
             return { title: `${name} has another version of ${panel}`, message: `Update ${panel} on both computers.` };
         case "missing":
-            return { title: `${name} doesn't have ${panel}`, message: "Add it there to use it on that computer." };
+            return { title: `${name} doesn't have ${panel}`, message: "Paperboard adds it there as soon as it can." };
+        case "disabled":
+            return { title: `${panel} is disabled on ${name}`, message: "Enable it there to use it on that computer." };
         case "connecting":
             return error === undefined ? null : { title: `Couldn't ask ${name}`, message: error };
     }
@@ -126,7 +128,7 @@ export function computerNotes<C extends PaperComputerService>(props: PaperComput
         const problem = props.problem?.(computer);
         if (problem) return [{ id, failed: true, unread: true, title: several ? `Couldn't read the ${props.what} on ${name}` : `Couldn't read the ${props.what}`, message: problem }];
         const why = computerAway(computer, props.panel);
-        if (!why || status === "missing" || props.listed(computer)) return [];
+        if (!why || status === "missing" || status === "disabled" || props.listed(computer)) return [];
         return status === "connecting"
             ? [{ id, failed: true, title: several ? `Couldn't load the ${props.what} on ${name}` : `Couldn't load the ${props.what}`, message: why.message }]
             : [{ id, failed: false, title: why.title, message: why.message }];

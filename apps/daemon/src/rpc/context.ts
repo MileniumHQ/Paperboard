@@ -1,6 +1,7 @@
 import type { WebSocket, WebSocketServer } from "ws";
 import type { PaperCraneEngine } from "../engine/index";
 import type { PaperCraneAuth } from "../security/auth";
+import type { PanelKeeper } from "../peers/panelKeeper";
 import type { Peers } from "../peers/peers";
 import type { EventPayload } from "@mileniumhq/paperapi/protocol";
 
@@ -22,6 +23,8 @@ export interface RpcContext {
     // the peer's address as the socket reports it
     remoteAddress: string;
     peers: Peers | null;
+    /** what keeps the panels here Paperboard's; null beside no peers */
+    keeper: PanelKeeper | null;
     // other computers can reach this daemon
     networkOpen: () => boolean;
     // an event the contract declares carries its payload (PaperAPI's protocol/events.ts)

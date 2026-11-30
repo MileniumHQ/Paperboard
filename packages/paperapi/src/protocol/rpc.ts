@@ -61,6 +61,8 @@ export interface PanelManifest {
     installSource?: "dev";
     // why its service last failed or exited unasked, until it is ready again
     serviceError?: string;
+    // this computer doesn't run it
+    disabled?: boolean;
 }
 
 /** a shell this computer has, as terminalApi.shells() lists it */
@@ -319,6 +321,7 @@ export const RPC = {
         host: true,
     },
     "panel:uninstall": { params: object({ panelId: panelId(), deleteData: flag() }) },
+    "panel:setEnabled": { params: object({ panelId: panelId(), enabled: shape.boolean(), stop: flag() }), host: true },
     "panel:restartService": { params: object({ panelId: panelId() }) },
     "config:get": { params: object({ id: id(), path: opt(configPath()) }) },
     "config:set": { params: object({ id: id(), path: opt(configPath()), data: shape.optional(shape.json()) }) },
@@ -467,11 +470,12 @@ export interface RpcResults {
     "package:download": { path: string; waiting?: PendingPackageUpdate };
     "package:pending": { updates: PendingPackageUpdate[] };
 
-    "panel:list": { panels: PanelManifest[]; invalid?: InvalidPanel[] };
+    "panel:list": { panels: PanelManifest[]; invalid?: InvalidPanel[]; missing?: InvalidPanel[] };
     "service:count": { running: number };
     "panel:install": { panel?: PanelManifest; held?: { processes: string[] } };
     "update:inUse": { panels: PanelManifest[]; failures: Record<string, string> };
     "panel:uninstall": { success: boolean; packagesWarning?: string };
+    "panel:setEnabled": { held?: string[] };
     "panel:restartService": { restarted: boolean };
     "config:get": { data: unknown };
     "config:set": Success;

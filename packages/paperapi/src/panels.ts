@@ -3,7 +3,8 @@ import { panelInstallParams } from "./transport/params";
 import { REGISTRY_URL, fetchRegistryIndex } from "./config";
 import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord } from "./panelMerge";
 
-import { newClientId } from "./channels";
+import { newClientId, PANELS_EVENT } from "./channels";
+import { whenChanged } from "./transport/whenChanged";
 import type { RpcEventPayloads } from "./protocol/events";
 
 export type { PanelItem };
@@ -25,14 +26,24 @@ export interface InvalidPanel {
     error: string;
 }
 
+export interface InstalledPanels {
+    panels: PanelItem[];
+    /** those whose manifest is broken */
+    invalid: InvalidPanel[];
+    /** those Paperboard has and this computer couldn't get (it tries again), with why */
+    missing: InvalidPanel[];
+}
+
 // panel store and lifecycle; an omitted scope is the computer initPaperApi
 // bound, else the one this context was granted (identity.ts)
 export const panelsApi = {
     list: (scope?: string): Promise<PanelItem[]> =>
         RPC_ROUTES["panels-list"].call(scope, {}),
     /** every installed panel: the ones that load, and the ones whose manifest is broken, with why */
-    listInstalled: (scope?: string): Promise<{ panels: PanelItem[]; invalid: InvalidPanel[] }> =>
+    listInstalled: (scope?: string): Promise<InstalledPanels> =>
         RPC_ROUTES["panels-list-installed"].call(scope, {}),
+    /** Hears that the computer's panels, or how they are, may have changed, and that its connection came back, when they may have. */
+    onChanged: (listener: () => void, scope?: string): (() => void) => whenChanged(PANELS_EVENT, listener, scope),
 
     /** every panel the registry publishes, by id; rejects when the registry can't be read */
     published: (): Promise<Record<string, RegistryPanelRecord>> => fetchRegistryIndex(),
@@ -88,6 +99,14 @@ export const panelsApi = {
         options?: { deleteData?: boolean },
     ): Promise<UninstallResult> =>
         RPC_ROUTES["panel-uninstall"].call(scope, { panelId, deleteData: options?.deleteData === true }),
+    /**
+     * Runs the panel on the computer, or doesn't: its service and what it
+     * runs stop, and its code and data stay. Disabling one that runs
+     * something people rely on does nothing and answers with those processes
+     * as `held`, unless `stop` is true.
+     */
+    setEnabled: (panelId: string, enabled: boolean, scope?: string, options?: { stop?: boolean }): Promise<{ held?: string[] }> =>
+        RPC_ROUTES["panel-set-enabled"].call(scope, { panelId, enabled, stop: options?.stop === true }),
     /** Restarts the panel's service; false when it declares none. */
     restartService: (panelId: string, scope?: string): Promise<boolean> =>
         RPC_ROUTES["panel-restart-service"].call(scope, { panelId }),

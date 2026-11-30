@@ -230,7 +230,7 @@ export const RPC_ROUTES = {
     "panels-list": route("panel:list", (r) => r.panels),
     "panels-list-installed": route("panel:list", (r) => {
         if (!r.invalid) throw new Error("The computer answered the panel list with something that is not one");
-        return { panels: r.panels, invalid: r.invalid };
+        return { panels: r.panels, invalid: r.invalid, missing: r.missing ?? [] };
     }),
     // invoke("panel-install", panelId): the registry's release, as the library showed it
     "panel-install": route("panel:install", (r) => {
@@ -251,6 +251,7 @@ export const RPC_ROUTES = {
         args: ([panelId, deleteData]) => ({ panelId, deleteData: deleteData === true }),
         timeoutMs: null,
     }),
+    "panel-set-enabled": route("panel:setEnabled", (r): { held?: string[] } => (r.held ? { held: r.held } : {}), { timeoutMs: null }),
     // invoke("panel-restart-service", panelId); false when the panel has no
     // service to restart. Stop grace (<=6s) + readiness deadline (20s)
     "panel-restart-service": route("panel:restartService", (r) => r.restarted, { args: ([panelId]) => ({ panelId }), timeoutMs: 60_000 }),

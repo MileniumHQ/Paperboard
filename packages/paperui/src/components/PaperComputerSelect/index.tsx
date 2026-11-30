@@ -8,7 +8,7 @@ export interface PaperComputerOption {
     /** what kind it is, as PaperAPI says it */
     icon: string;
     /** only a connected one can be chosen */
-    status: "connecting" | "connected" | "off" | "outdated" | "missing";
+    status: "connecting" | "connected" | "off" | "outdated" | "missing" | "disabled";
 }
 
 export interface PaperComputerSelectProps {
@@ -26,7 +26,8 @@ const WHY_NOT: Record<Exclude<PaperComputerOption["status"], "connected">, strin
     connecting: "Connecting…",
     off: "Off",
     outdated: "Needs an update",
-    missing: "Doesn't have this panel",
+    missing: "Doesn't have this panel yet",
+    disabled: "This panel is disabled there",
 };
 
 /**

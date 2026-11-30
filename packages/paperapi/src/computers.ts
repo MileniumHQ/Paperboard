@@ -14,6 +14,7 @@ import { createPortApi } from "./ports";
 import { createSecretsApi } from "./secrets";
 import { computerIcon, createSystemApi, type ComputerIcon } from "./system";
 import { createTerminalApi } from "./terminal";
+import { whenChanged } from "./transport/whenChanged";
 
 /** One of the paired computers, by the id all of them know it by. */
 export interface Computer {
@@ -37,21 +38,7 @@ export const computersApi = {
     },
 
     /** Hears that the computers changed (one added, removed, renamed), and that the connection came back, when they may have. */
-    onChanged: (listener: () => void): (() => void) => {
-        const transport = getTransport(CONNECTED);
-        const off = transport.subscribeEvent(PEERS_EVENT, () => listener());
-        let lost = false;
-        const onStatus = ({ connected }: { connected: boolean }) => {
-            if (connected && lost) listener();
-            lost = !connected;
-        };
-        transport.onStatus(onStatus);
-        transport.keepConnected();
-        return () => {
-            off();
-            transport.offStatus(onStatus);
-        };
-    },
+    onChanged: (listener: () => void): (() => void) => whenChanged(PEERS_EVENT, listener, CONNECTED),
 };
 
 /** A panel's APIs on one computer. */

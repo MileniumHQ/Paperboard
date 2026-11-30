@@ -20,7 +20,7 @@ async function failedAs<T>(what: string, run: () => Promise<T>): Promise<T> {
 }
 
 export const panelsRpc = rpcModule({
-    "panel:list": (_, ctx) => ctx.engine.listPanels(),
+    "panel:list": async (_, ctx) => ({ ...(await ctx.engine.listPanels()), missing: ctx.keeper?.failures() ?? [] }),
     // control-plane readout for the shell tray; a scoped panel token must
     // not learn the whole machine's service count
     "service:count": (_, ctx) => ({ running: ctx.engine.runningServiceCount() }),
@@ -45,7 +45,10 @@ export const panelsRpc = rpcModule({
                 return { panel: installed[0] };
             }
         }
-        return { panel: await ctx.engine.installPanel(panelId, expected, progress) };
+        await ctx.keeper?.settled(panelId);
+        const panel = await ctx.engine.installPanel(panelId, expected, progress);
+        ctx.peers?.addPanel(panelId);
+        return { panel };
     },
     // Stop and update: stops what the updates wait for, then installs
     // every panel and swaps in every staged package
@@ -59,12 +62,16 @@ export const panelsRpc = rpcModule({
     "panel:uninstall": ({ panelId, deleteData }, ctx) => {
         const owned = ownPanel(panelId, ctx);
         return failedAs("Uninstall", async () => {
+            await ctx.keeper?.settled(owned);
             const result = await ctx.engine.uninstallPanel(owned, { deleteData: deleteData === true });
             // what went wrong with it went with it
             problemsFor(ctx.engine).clear(owned);
+            ctx.peers?.removePanel(owned);
             return { success: true, ...result };
         });
     },
+    "panel:setEnabled": ({ panelId, enabled, stop }, ctx) =>
+        failedAs(enabled ? "Enabling it" : "Disabling it", () => ctx.engine.setPanelEnabled(panelId, enabled, stop === true)),
     "panel:restartService": ({ panelId }, ctx) => {
         const owned = ownPanel(panelId, ctx);
         return failedAs("Restart", async () => ({ restarted: await ctx.engine.restartPanelService(owned) }));

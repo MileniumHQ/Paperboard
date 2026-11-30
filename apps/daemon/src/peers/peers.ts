@@ -3,8 +3,9 @@
 // computer added to one is added to all. This brings the copies up to date,
 // computer to computer: at once when something changes, and every minute for
 // whatever was off. What is only this computer's to know (where each one
-// answered from here) is in local/peers.json. What panels share travels the
-// same way, in lists of its own (panelSync.ts).
+// answered from here) is in local/peers.json. The list also says which panels
+// Paperboard has, which every computer makes its own match (panelKeeper.ts).
+// What panels share travels the same way, in lists of its own (panelSync.ts).
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
@@ -26,6 +27,7 @@ import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
+import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { SharedList } from "./sharedList";
@@ -60,6 +62,8 @@ export interface PeersOptions {
     network: NetworkPort;
     /** what panels share */
     panels: PanelSync;
+    /** the panels installed here, which pairing makes every computer's */
+    installed: () => string[];
     /** what kind of computer this is, for its icon */
     icon: ComputerIcon;
     /** how often every computer is asked what it knows (tests shorten it) */
@@ -83,7 +87,7 @@ export class Peers extends EventEmitter {
 
     constructor(private readonly options: PeersOptions) {
         super();
-        this.list = new SharedList(path.join(options.dir, "shared.json"), makesSense);
+        this.list = new SharedList(path.join(options.dir, "shared.json"), (line) => (isPanelLine(line) ? panelMakesSense(line) : makesSense(line)));
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers");
         this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
@@ -166,6 +170,7 @@ export class Peers extends EventEmitter {
     async invite(): Promise<{ lines: SharedLine[]; cert: string; id: string }> {
         const { cert } = await this.options.network.open();
         this.announce({ back: true });
+        this.bringPanels();
         return { lines: this.list.all(), cert, id: this.ownId() };
     }
 
@@ -178,6 +183,7 @@ export class Peers extends EventEmitter {
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         this.joined(print);
         this.take(answer.lines);
+        if (this.bringPanels()) this.settle();
         this.learn(print, [where.host, where.address]);
         return computerId(print);
     }
@@ -193,6 +199,7 @@ export class Peers extends EventEmitter {
     async showCode(): Promise<{ code: string; name: string; address: string; until: number }> {
         const { port } = await this.options.network.open();
         this.announce({ back: true });
+        this.bringPanels();
         const code = this.options.auth.startPairing();
         if (this.shown) clearTimeout(this.shown.timer);
         this.shown = { code, timer: this.codeEndsIn(CODE_FOR_MS) };
@@ -259,20 +266,21 @@ export class Peers extends EventEmitter {
             this.leave();
             this.announce({ back: true, past: removedThere.life });
         }
+        this.bringPanels();
         const known = this.list.get(key);
         const together = known !== undefined && !known.gone;
         const fresh = known?.gone === true && known.life >= theirSelf.life;
         const brought = fresh ? [theirSelf] : theirs;
-        this.list.take(brought.filter((line) => !(line.gone && isComputerLine(line) && this.isPresent(line.key) && !together)));
-        // two lists become one: a computer either still has, the other's old removal doesn't take
+        this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
+        // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
             for (const line of brought) {
-                if (!isComputerLine(line) || line.gone || !makesSense(line)) continue;
+                if (!joins(line) || line.gone || !makesSense(line)) continue;
                 if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
             }
             for (const line of theirs) {
                 const mine = this.list.get(line.key);
-                if (line.gone && isComputerLine(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+                if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
             }
         }
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
@@ -326,6 +334,32 @@ export class Peers extends EventEmitter {
         } catch (err) {
             return { reachable: false, error: errorMessage(err) };
         }
+    }
+
+    // ── the panels Paperboard has ──
+
+    /** Every panel the list knows: true while Paperboard has it, false once it was removed. */
+    panels(): Map<string, boolean> {
+        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), !line.gone]));
+    }
+
+    /** A panel was added here: every computer gets it. One on its own brings its panels when it is paired. */
+    addPanel(panelId: string): void {
+        if (this.others().length === 0 || this.isPresent(panelKey(panelId))) return;
+        this.list.start(panelKey(panelId), true, this.ownPrint());
+        this.settle();
+    }
+
+    /** A panel was removed here: it goes from every computer. */
+    removePanel(panelId: string): void {
+        if (this.list.end(panelKey(panelId), this.ownPrint())) this.settle();
+    }
+
+    // Computers that pair have each other's panels. Whether that is news here.
+    private bringPanels(): boolean {
+        const news = this.options.installed().filter((panelId) => !this.isPresent(panelKey(panelId)));
+        for (const panelId of news) this.list.start(panelKey(panelId), true, this.ownPrint());
+        return news.length > 0;
     }
 
     // ── what panels share ──
@@ -690,6 +724,9 @@ export class Peers extends EventEmitter {
         this.kept = next;
     }
 }
+
+/** what two computers' lists say together once they pair, whatever one of them removed before */
+const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line);
 
 /** the address a call came from, when another computer could use it too */
 function seenAs(remoteAddress: string): string | undefined {
