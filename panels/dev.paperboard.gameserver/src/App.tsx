@@ -164,7 +164,7 @@ export default function App() {
         }, null, { equals: sameData });
         return (
             <ServerContext.Provider value={server}>
-                <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={leaveServer} />}</Show>}>
+                <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={compact() ? undefined : leaveServer} />}</Show>}>
                     <AwayNotice why={away()} onLeave={compact() ? undefined : leaveServer}>{untrack(() => serverView(server, summary))}</AwayNotice>
                 </Show>
             </ServerContext.Provider>

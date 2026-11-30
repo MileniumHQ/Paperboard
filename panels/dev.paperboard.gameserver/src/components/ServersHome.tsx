@@ -161,46 +161,46 @@ export default function ServersHome(props: {
                                         server.state.recoveryBlock ??
                                         (!server.configured ? "Finish setup" : undefined)
                                     }
-                                    descriptionExtra={
-                                        <Show when={several()}>
-                                            <PaperFlex direction="row" align="center" gap="half">
-                                                <PaperIcon>computer</PaperIcon>
-                                                <PaperText size={2} color="text-subtle">{server.computerName}</PaperText>
-                                            </PaperFlex>
-                                        </Show>
-                                    }
                                     // as it was last seen: nothing can be asked of it until its computer is back
                                     disabled={server.away}
                                     title={server.name}
                                     badge={
                                         <Show when={!server.away} fallback={<PaperBadge>Unreachable</PaperBadge>}>
-                                        <PaperBadge
-                                            variant={
-                                                server.state.initFailure ?? server.state.recoveryBlock
-                                                    ? "danger"
-                                                    : server.state.serverStatus === "online"
-                                                      ? "success"
-                                                      : "monochrome"
-                                            }
-                                        >
-                                            {server.state.initFailure ?? server.state.recoveryBlock
-                                                ? "Error"
-                                                : server.state.serverStatus}
-                                        </PaperBadge>
+                                            <PaperBadge
+                                                variant={
+                                                    server.state.initFailure ?? server.state.recoveryBlock
+                                                        ? "danger"
+                                                        : server.state.serverStatus === "online"
+                                                          ? "success"
+                                                          : "monochrome"
+                                                }
+                                            >
+                                                {server.state.initFailure ?? server.state.recoveryBlock
+                                                    ? "Error"
+                                                    : server.state.serverStatus}
+                                            </PaperBadge>
                                         </Show>
                                     }
                                     onClick={() => props.onOpen(refOf(server))}
                                     footerLeft={
-                                        <Show when={!server.away && server.configured && server.state.serverPort}>
-                                            {(port) => (
-                                                <PaperText size={2} color="text-subtle">
-                                                    Port {port()}
-                                                    <Show when={server.state.serverStatus === "online"}>
-                                                        {` · ${server.state.playerCount}${server.state.maxPlayers === null ? "" : `/${server.state.maxPlayers}`} ${server.state.playerCount === 1 && server.state.maxPlayers === null ? "player" : "players"}`}
-                                                    </Show>
-                                                </PaperText>
-                                            )}
-                                        </Show>
+                                        <PaperFlex direction="column" gap="onefourth" minWidth={0}>
+                                            <Show when={several()}>
+                                                <PaperFlex direction="row" align="center" gap="half">
+                                                    <PaperIcon>computer</PaperIcon>
+                                                    <PaperText size={2} truncate>{server.computerName}</PaperText>
+                                                </PaperFlex>
+                                            </Show>
+                                            <Show when={!server.away && server.configured && server.state.serverPort}>
+                                                {(port) => (
+                                                    <PaperText size={2} color="text-subtle">
+                                                        Port {port()}
+                                                        <Show when={server.state.serverStatus === "online"}>
+                                                            {` · ${server.state.playerCount}${server.state.maxPlayers === null ? "" : `/${server.state.maxPlayers}`} ${server.state.playerCount === 1 && server.state.maxPlayers === null ? "player" : "players"}`}
+                                                        </Show>
+                                                    </PaperText>
+                                                )}
+                                            </Show>
+                                        </PaperFlex>
                                     }
                                     footerRight={
                                         <PaperButton

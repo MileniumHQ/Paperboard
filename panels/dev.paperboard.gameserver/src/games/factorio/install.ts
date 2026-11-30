@@ -68,12 +68,12 @@ export async function unpackRelease(archive: string, staging: string, release: F
     try {
         result = await run({ id, command: "tar", args: ["-xJf", archive, "-C", staging, "--no-same-owner"], cwd: staging, timeoutMs: 10 * 60_000 });
     } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT" || /ENOENT|not found/i.test(String((err as Error).message))) throw new Error("Unpacking Factorio needs tar, which this computer doesn't have");
+        if ((err as NodeJS.ErrnoException).code === "ENOENT" || /ENOENT|not found/i.test(String((err as Error).message))) throw new Error("Unpacking Factorio needs tar, which the server's computer doesn't have");
         throw err;
     }
     if (result.exitCode !== 0) {
         const said = result.tail.join("\n");
-        if (/xz: Cannot exec|xz: not found/i.test(said)) throw new Error("Unpacking Factorio needs xz, which this computer doesn't have; install it (the xz-utils package on Debian and Ubuntu)");
+        if (/xz: Cannot exec|xz: not found/i.test(said)) throw new Error("Unpacking Factorio needs xz, which the server's computer doesn't have; install it (the xz-utils package on Debian and Ubuntu)");
         throw new Error(`Factorio couldn't be unpacked (tar exited with ${result.exitCode}): ${said || "it said nothing"}`);
     }
     const top = await fs.readdir(staging);

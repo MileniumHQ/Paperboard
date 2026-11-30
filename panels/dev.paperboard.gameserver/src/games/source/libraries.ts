@@ -27,7 +27,7 @@ async function missingLibraries(server: Server, spec: SourceGameSpec, install: s
     return [...missing].sort();
 }
 function checked(spec: SourceGameSpec, missing: string[], folders: string[]): string[] {
-    if (missing.length > 0) throw new Error(`${spec.name}'s server needs ${missing.join(", ")}, which this computer doesn't have. Install ${missing.length === 1 ? "it" : "them"} with your system's package manager, then start again.`);
+    if (missing.length > 0) throw new Error(`${spec.name}'s server needs ${missing.join(", ")}, which the server's computer doesn't have. Install ${missing.length === 1 ? "it" : "them"} with your system's package manager, then start again.`);
     return folders;
 }
 /** The folders the server loads libraries from: its own, then Origami's for what the computer lacks. */
