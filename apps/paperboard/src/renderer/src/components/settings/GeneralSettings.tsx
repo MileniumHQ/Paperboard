@@ -1,6 +1,6 @@
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 import { For, createMemo, createSignal, Show } from "solid-js";
 import {
-    computerIcon,
     PaperSettingList,
     PaperSettingItem,
     PaperSelectMenu,
@@ -26,6 +26,7 @@ import { effectiveLook } from "../../../../shared/graphics";
 export interface StartComputer {
     id: string;
     name: string;
+    icon: ComputerIcon;
     isLocal?: boolean;
 }
 
@@ -44,7 +45,7 @@ function StartOnItems(props: { computers: StartComputer[]; startOn: string }) {
             </Show>
             <For each={props.computers}>
                 {(comp) => (
-                    <PaperSelectMenuItem value={comp.id} icon={computerIcon({ name: comp.name, isThis: comp.isLocal })}>
+                    <PaperSelectMenuItem value={comp.id} icon={comp.icon}>
                         {comp.name}
                     </PaperSelectMenuItem>
                 )}

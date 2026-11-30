@@ -17,8 +17,8 @@ import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarg
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
-import type { PeerRecord, RpcResult } from "@mileniumhq/paperapi/protocol";
-import type { IdentityPart } from "@mileniumhq/paperapi";
+import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
+import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { ComputerInfo, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
 
 export interface StoredComputer {
@@ -40,13 +40,14 @@ export interface StoredComputer {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
+    icon?: ComputerIcon;
     arch?: string;
     isLocal?: boolean;
     /** paired both ways: on the list this computer's daemon shares with the others, which says what it's called and when it's over */
     peer?: boolean;
 }
 
-type OsFacts = Pick<StoredComputer, "os" | "osVersion" | "distroId" | "distroName" | "flavor" | "machine" | "board" | "operator">;
+type OsFacts = Pick<StoredComputer, "os" | "osVersion" | "distroId" | "distroName" | "flavor" | "machine" | "board" | "operator" | "icon">;
 
 /** What a daemon says the computer is: a layer it no longer reports is gone. */
 function osFactsOf(from: OsFacts): OsFacts {
@@ -59,6 +60,7 @@ function osFactsOf(from: OsFacts): OsFacts {
         machine: from.machine,
         board: from.board,
         operator: from.operator,
+        icon: from.icon,
     };
 }
 
@@ -382,6 +384,11 @@ export class ConnectionPool extends EventEmitter {
         return client;
     }
 
+    /** Connects to every computer, so a list of them says which answer. */
+    public connectAll(): void {
+        for (const id of this.computers.keys()) this.getClient(id);
+    }
+
     public getActiveId(): string {
         return this.activeId;
     }
@@ -428,7 +435,7 @@ export class ConnectionPool extends EventEmitter {
             // another machine can use; remote hosts are already the address
             // they were paired with. Computed per call: it follows the network.
             const known = c.isLocal ? own : c.peer ? cert : undefined;
-            return { ...c, status, ...(known ? { sharedId: computerId(printOf(known)) } : {}), ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
+            return { ...c, icon: computerIcon(c.icon), status, ...(known ? { sharedId: computerId(printOf(known)) } : {}), ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
         });
     }
 

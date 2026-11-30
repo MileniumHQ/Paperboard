@@ -26,10 +26,3 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
-/* a glyph and a name's two letters take the same room, so the names line up */
-.icon {
-    display: inline-flex;
-    justify-content: center;
-    width: var(--paper-icon-size-large);
-}

@@ -92,10 +92,10 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             return { ...creds, computerId: "local" };
         },
 
-        "computers-list": () => ({
-            computers: connectionPool.listComputers(),
-            activeId: connectionPool.getActiveId(),
-        }),
+        "computers-list": () => {
+            connectionPool.connectAll();
+            return { computers: connectionPool.listComputers(), activeId: connectionPool.getActiveId() };
+        },
 
         "computer-probe": ({ host, port }) => connectionPool.probe(host, port),
         "computer-reach": ({ id }) => connectionPool.reach(id),

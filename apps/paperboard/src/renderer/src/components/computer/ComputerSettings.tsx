@@ -1,6 +1,5 @@
 import { type Component, createEffect, Index, on, Show } from "solid-js";
 import {
-    computerIcon,
     createRead,
     PaperButton,
     PaperCopyButton,
@@ -78,7 +77,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
             <Show when={props.computer}>
                 {(computer) => (
                     <>
-                        <PaperPageHeader icon={computerIcon({ name: computer().name, isThis: computer().isLocal })} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
+                        <PaperPageHeader icon={computer().icon} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
                                 Change Name

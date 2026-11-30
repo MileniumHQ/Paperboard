@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperPage, PaperSectionHeader } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../lib/shell";
-import ComputerState, { ComputerGlyph } from "../computer/ComputerState";
+import ComputerState from "../computer/ComputerState";
 import ShowCodeModal from "../computer/ShowCodeModal";
 
 /** Settings' Computers page. */
@@ -39,7 +39,7 @@ export default function ComputersSettings(props: {
                     {(computer) => (
                         <PaperListItem
                             value={computer.id}
-                            icon={<ComputerGlyph computer={computer} />}
+                            icon={computer.icon}
                             description={<ComputerState computer={computer} />}
                             actions={
                                 <>

@@ -17,6 +17,7 @@ export function useComputers() {
         {
             id: "local",
             name: "This Computer",
+            icon: "computer",
             host: "127.0.0.1",
             port: DAEMON_PORT,
             isLocal: true,

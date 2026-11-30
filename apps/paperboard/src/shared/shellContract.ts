@@ -6,7 +6,7 @@
 //
 // `browser` marks what browser mode serves too. Everything else needs a
 // window: updates, native dialogs, permissions and quitting.
-import type { IdentityPart } from "@mileniumhq/paperapi";
+import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { AppUpdateState } from "./appUpdate";
 import type { Graphics } from "./graphics";
 import type { LaunchOptions } from "./launchOptions";
@@ -50,6 +50,7 @@ export interface ComputerInfo {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
+    icon: ComputerIcon;
     arch?: string;
     isLocal?: boolean;
     status: ComputerStatus;
