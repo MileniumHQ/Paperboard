@@ -185,6 +185,8 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
     emit<E extends keyof TEvents>(event: E, payload: Infer<TEvents[E]>): void;
     /** the contract's keyed state, by field */
     readonly keyed: { [field]: KeyedEntries<Value> };
+    /** every page of the scope (or all of them) reads again what it shows */
+    changed(scope?: ScopeValues): void;
 }
 
 interface KeyedEntries<Value> {
@@ -216,6 +218,10 @@ interface KeyedEntries<Value> {
                     <tr>
                         <td><PaperCode>keyed</PaperCode></td>
                         <td>The contract's <PaperLink href="/docs/paperapi/bridge/#keyed-state">keyed state</PaperLink>. <PaperCode>set</PaperCode> checks the value against the field's shape, keeps it and sends that one key to every window; a value the shape refuses throws <PaperCode>{"[Service:<id>] The keyed state \"<field>\" was not changed: <problem>"}</PaperCode> and changes nothing. <PaperCode>delete</PaperCode> removes a key, and a window following it hears <PaperCode>undefined</PaperCode>. Sends are merged as <PaperCode>setState</PaperCode>'s are, each key once.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>changed</PaperCode></td>
+                        <td>Tells the panel's pages that what its calls answer may be another. A call marked <PaperCode>changes</PaperCode> does it by itself; this is for what changed another way, such as a block, a schedule or a file.</td>
                     </tr>
                 </tbody>
             </PaperTable>

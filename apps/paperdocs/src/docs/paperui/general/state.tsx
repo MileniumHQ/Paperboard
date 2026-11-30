@@ -30,6 +30,8 @@ interface ReadOptions<T, S> {
     key?: string;
     /** what the service pushes: subscribe with land, return the function that stops it */
     follow?: (land: (change: ReadChange<T>) => void) => () => void;
+    /** what says the answer may be another now: subscribe with reload, return the function that stops it */
+    changed?: (reload: () => void) => () => void;
     /** a failure's words, as the view shows them (default its own message) */
     message?: (err: unknown) => string;
 }
@@ -91,6 +93,7 @@ const tryAgain = () => ({ label: "Try again", disabled: worlds.loading(), onClic
                 <li>A push (through <PaperCode>follow</PaperCode>) and a <PaperCode>set</PaperCode> are changes newer than any read still out. A whole value lands like an answer and drops that read: the list a remove answered with, or the state a service pushed. <PaperCode>set(undefined)</PaperCode> forgets the value, as before the first read: a view whose data went away.</li>
                 <li>A function changes the part it knows, such as a row taken out after it went, or a progress line pushed while the list is read. It applies at once, and again to the answer of the read still out, so that answer can't bring back what it changed.</li>
                 <li><PaperCode>follow</PaperCode> is any subscribe function: it gets <PaperCode>land</PaperCode> and returns the function that stops it. The read stops it when the component goes.</li>
+                <li><PaperCode>changed</PaperCode> reads again each time it is told, while something is read. A service client's <PaperLink href="/docs/paperapi/bridge/#service-client">onChanged</PaperLink> fits it.</li>
                 <li>A service's state pushes only what changed. Follow it as a function, so a push that comes before the first answer joins that answer instead of standing for the whole state: <PaperCode>{"follow: (land) => service.state.subscribe((_state, patch) => land((prev) => prev && { ...prev, ...patch }))"}</PaperCode>.</li>
                 <li>A poll is <PaperLink href="/docs/paperui/utilities/#polling">createPolling</PaperLink> calling <PaperCode>reload</PaperCode>: a tick never starts while the last read is out.</li>
             </PaperTextList>

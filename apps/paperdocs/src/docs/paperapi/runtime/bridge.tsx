@@ -228,6 +228,8 @@ interface CallDefinition {
     timeoutMs?: number | null;
     /** a call the scope is not about: made without it, its handler given none */
     unscoped?: true;
+    /** a call that changes what other calls answer: every page of the same scope hears it */
+    changes?: true;
 }`}
             </PaperCode>
             <PaperTable>
@@ -277,6 +279,12 @@ interface CallDefinition {
                         <td>A call the scope is not about, such as making a server. The page calls it without the scope, and its handler is given none. See <PaperLink href="#unscoped-calls">Unscoped calls</PaperLink>.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>calls.x.changes</PaperCode></td>
+                        <td><PaperCode>true</PaperCode></td>
+                        <td>The call changes nothing another call answers</td>
+                        <td>Once the call ran, or failed on the way, every page of the same scope hears it through <PaperCode>onChanged</PaperCode> and reads again what it shows. A call a page reads with must not be marked: its own read would start the next one.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>events</PaperCode></td>
                         <td><PaperCode>{"Record<string, Shape>"}</PaperCode></td>
                         <td>No events</td>
@@ -314,6 +322,8 @@ interface ServiceClient {
     readonly state: ServiceState<State>;
     /** each keyed state field, read and followed one key at a time */
     readonly keyed: { [field]: KeyedState<Value> };
+    /** hears that what the calls answer may be another */
+    onChanged(listener: () => void): () => void;
 }`}
             </PaperCode>
             <PaperText preset="body" as="p">
@@ -353,6 +363,11 @@ interface ServiceClient {
                         <td><PaperCode>keyed.x</PaperCode></td>
                         <td><PaperCode>{"KeyedState<Infer<shape>>"}</PaperCode></td>
                         <td>One keyed state field, read and followed one key at a time. See <PaperLink href="#keyed-state">Keyed state</PaperLink>.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onChanged(listener)</PaperCode></td>
+                        <td><PaperCode>{"(listener: () => void) => () => void"}</PaperCode></td>
+                        <td>Calls <PaperCode>listener</PaperCode> after a call marked <PaperCode>changes</PaperCode> ran in any window, when the service says so (<PaperCode>ctx.changed</PaperCode>), and when the connection came back. A client with a scope hears only its own. Give it to <PaperLink href="/docs/paperui/state/#create-read">createRead</PaperLink> as <PaperCode>changed</PaperCode>.</td>
                     </tr>
                 </tbody>
             </PaperTable>

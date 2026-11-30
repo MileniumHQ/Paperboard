@@ -40,8 +40,8 @@ const computerId = grantedComputerId();`}
                 <tbody>
                     <tr>
                         <td>Panel page, widget page</td>
-                        <td><PaperCode>window.__PAPERBOARD_CRANE</PaperCode>, injected by the host into the <PaperCode>head</PaperCode> of every HTML file it serves for the panel: <PaperCode>{"{ port, token, scoped, computerId, panelId }"}</PaperCode>.</td>
-                        <td>A token scoped to the panel. A page served from a paired computer gets a token that only relays through the local daemon.</td>
+                        <td><PaperCode>window.__PAPERBOARD_CRANE</PaperCode>, injected by the host into the <PaperCode>head</PaperCode> of every HTML file it serves for the panel: <PaperCode>{"{ port, token, scoped, computerId, panelId, thisComputer }"}</PaperCode>.</td>
+                        <td>A token scoped to the panel, for the computer the app runs on, which relays to the paired ones. <PaperCode>thisComputer</PaperCode> is that computer's id among them.</td>
                     </tr>
                     <tr>
                         <td>Service started by the daemon</td>
@@ -115,7 +115,7 @@ const computerId = grantedComputerId();`}
 
             <PaperText preset="subheader" as="h2" id="transport">Transport</PaperText>
             <PaperTextList>
-                <li>One WebSocket per computer, to <PaperCode>ws://127.0.0.1:&lt;port&gt;</PaperCode>. A paired computer is reached through the local daemon.</li>
+                <li>One WebSocket per computer, to <PaperCode>ws://127.0.0.1:&lt;port&gt;</PaperCode>. A paired computer is reached through the local daemon (<PaperLink href="/docs/paperapi/computers/">Computers</PaperLink>).</li>
                 <li>Opening the socket times out after 10 seconds with <PaperCode>PaperCrane connection timed out</PaperCode>.</li>
                 <li>A call times out after 30 seconds unless its API says otherwise, with <PaperCode>{"PaperCrane '<method>' timed out"}</PaperCode>. Downloads, installs, uninstalls, backups and restores have no timeout.</li>
                 <li>At most 1000 calls wait for an answer at once. The next one throws <PaperCode>PaperCrane transport has 1000 outstanding calls (cap 1000); refusing to queue '&lt;method&gt;'</PaperCode>.</li>

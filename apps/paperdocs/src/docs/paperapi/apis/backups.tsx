@@ -33,21 +33,21 @@ const record = await backupApi.create(PANEL_ID, { label: "Before the city import
 
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
-{`backupApi.status(appId: string, options?: { target?: string }, scope?: string): Promise<BackupStatus>;
+{`backupApi.status(appId: string, options?: { target?: string }): Promise<BackupStatus>;
 backupApi.chooseLocation(appId: string): Promise<ChooseBackupLocationResult>;
-backupApi.create(appId: string, options?: { target?: string; label?: string }, scope?: string): Promise<BackupRecord>;
+backupApi.create(appId: string, options?: { target?: string; label?: string }): Promise<BackupRecord>;
 /** newest first */
-backupApi.list(appId: string, options?: { target?: string }, scope?: string): Promise<BackupRecord[]>;
-backupApi.restore(appId: string, backupId: string, options?: { target?: string }, scope?: string): Promise<BackupRecord>;
-backupApi.delete(appId: string, backupId: string, options?: { target?: string }, scope?: string): Promise<void>;
+backupApi.list(appId: string, options?: { target?: string }): Promise<BackupRecord[]>;
+backupApi.restore(appId: string, backupId: string, options?: { target?: string }): Promise<BackupRecord>;
+backupApi.delete(appId: string, backupId: string, options?: { target?: string }): Promise<void>;
 
 /** every backup or restore running for the panel, of any target */
-backupApi.progress(appId: string, scope?: string): Promise<BackupProgress[]>;
+backupApi.progress(appId: string): Promise<BackupProgress[]>;
 /** returns the unsubscribe; onLost hears why progress can't be heard, and null once it can again */
 backupApi.onProgress(
     appId: string,
     listener: (change: BackupProgressChange) => void,
-    options?: { onLost?: (why: string | null) => void; scope?: string },
+    options?: { onLost?: (why: string | null) => void },
 ): () => void;
 /** 0 to 1; null when the step can't be measured */
 backupProgressFraction(progress: BackupProgress): number | null;
