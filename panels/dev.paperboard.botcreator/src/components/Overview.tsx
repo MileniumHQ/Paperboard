@@ -18,7 +18,7 @@ import {
     showError,
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
-import { botCreator } from "../client";
+import { useBot } from "../client";
 import {
     appendCapped,
     formatDuration,
@@ -36,6 +36,7 @@ interface OverviewProps {
 }
 
 export default function Overview(props: OverviewProps) {
+    const service = useBot();
     // the bot's name, avatar and connection are the service's, kept live
     const connected = () => props.bot().connected;
     // the bot's tag and the messages its session last received, oldest
@@ -43,11 +44,11 @@ export default function Overview(props: OverviewProps) {
     // shown. Each message the service emits shows at once, and joins a read
     // still out too: its snapshot may have been taken before it
     const info = createRead(
-        () => botCreator.calls.getBotInfo({ bot: props.bot().id }).then(({ tag, recentMessages }) => ({ tag, recentMessages })),
+        () => service.calls.getBotInfo({ bot: props.bot().id }).then(({ tag, recentMessages }) => ({ tag, recentMessages })),
         {
             key: "messageId",
             follow: (land) =>
-                botCreator.events.message(({ bot, ...heard }) => {
+                service.events.message(({ bot, ...heard }) => {
                     if (bot !== props.bot().id) return;
                     // heard before the first read answered: no tag is known yet
                     land(({ tag, recentMessages } = { tag: "", recentMessages: [] }) =>
@@ -62,7 +63,7 @@ export default function Overview(props: OverviewProps) {
     const recent = () => info.value()?.recentMessages ?? [];
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
-    const health = createRead(() => botCreator.calls.getHealth({ bot: props.bot().id }));
+    const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }));
     createPolling(health.reload, HEALTH_POLL_MS);
 
     // a bot that comes online has a tag and a fresh session to show
