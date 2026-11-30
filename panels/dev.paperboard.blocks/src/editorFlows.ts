@@ -218,6 +218,8 @@ export function createEditorFlows(options: {
         return { workspace: Blockly.serialization.workspaces.save(workspace) as SavedWorkspace, schemas: canvasSchemas() };
     }
 
+    let discarded = false;
+
     /**
      * Saves the canvas now, when it differs from what the service holds;
      * rejects with why it didn't save. A canvas whose flows didn't load is
@@ -226,7 +228,7 @@ export function createEditorFlows(options: {
     async function saveNow(): Promise<void> {
         clearTimeout(saveTimer);
         const workspace = options.workspace();
-        if (!workspace || !loaded()) return saving;
+        if (!workspace || !loaded() || discarded) return saving;
         // the canvas is read now, before anything is waited on
         const flows = snapshot();
         const seen = edits;
@@ -329,6 +331,7 @@ export function createEditorFlows(options: {
         if (!loaded() || closed) return;
         // a drag that changed nothing may have kept another window's flows waiting
         if (!unsaved() && JSON.stringify(snapshot().workspace) === stored) return void follow();
+        discarded = false;
         edits++;
         setUnsaved(true);
         saveSoon();
@@ -343,8 +346,9 @@ export function createEditorFlows(options: {
         }, SAVE_DELAY_MS);
     }
 
-    /** The project goes with its edits (it is being deleted): none still waiting is sent. */
+    /** The edits go (with a project being deleted, or left without them): none still waiting is sent, until there is another. */
     function discard(): void {
+        discarded = true;
         clearTimeout(saveTimer);
         edits++;
         setUnsaved(false);
