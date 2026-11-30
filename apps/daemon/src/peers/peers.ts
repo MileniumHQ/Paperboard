@@ -270,13 +270,14 @@ export class Peers extends EventEmitter {
      * here on they are all one list. One that was removed from it before and
      * hadn't heard brings only itself.
      */
-    join(from: string, theirs: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean } {
+    join(from: string, handed: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean } {
+        const theirs = handed.filter((line) => this.list.allows(line));
         const own = this.ownPrint();
         const print = printOf(from);
         if (print === own) throw new Refusal("A computer can't be paired with itself");
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
-        if (!theirSelf || !makesSense(theirSelf)) throw new Refusal("The computer pairing didn't say who it is");
+        if (!theirSelf) throw new Refusal("The computer pairing didn't say who it is");
         this.announce({ back: true });
 
         // removed from there, and not heard until now: this computer's others are over
@@ -296,7 +297,7 @@ export class Peers extends EventEmitter {
         // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
             for (const line of brought) {
-                if (!joins(line) || line.gone || !lineMakesSense(line)) continue;
+                if (!joins(line) || line.gone) continue;
                 if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
             }
             for (const line of theirs) {
@@ -530,8 +531,8 @@ export class Peers extends EventEmitter {
     private take(lines: readonly SharedLine[]): void {
         const was = this.others();
         if (!this.list.take(lines)) return;
-        // this computer was removed: the others are over for it
-        if (this.isRemoved() && was.length > 0) this.leave();
+        // this computer was removed: the others are over for it, those that were just heard of too
+        if (this.isRemoved() && (was.length > 0 || this.others().length > 0)) this.leave();
         else this.settle();
     }
 

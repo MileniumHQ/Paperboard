@@ -79,15 +79,16 @@ export class SharedList {
 
     /** Another computer's lines: those that are newer stand. Whether anything changed. */
     take(lines: readonly SharedLine[]): boolean {
-        const newer = lines.filter((line) => {
-            if (!this.allows(line)) return false;
-            const known = this.lines.get(line.key);
-            return known ? wins(line, known) : true;
-        });
-        if (newer.length === 0) return false;
-        const added = newer.filter((line) => !this.lines.has(line.key)).length;
+        const newer = new Map<string, SharedLine>();
+        for (const line of lines) {
+            if (!this.allows(line)) continue;
+            const known = newer.get(line.key) ?? this.lines.get(line.key);
+            if (!known || wins(line, known)) newer.set(line.key, line);
+        }
+        if (newer.size === 0) return false;
+        const added = [...newer.keys()].filter((key) => !this.lines.has(key)).length;
         if (this.lines.size + added > LINES_MAX) throw new Error(`The shared list holds at most ${LINES_MAX} lines`);
-        this.put(newer);
+        this.put([...newer.values()]);
         return true;
     }
 
@@ -96,7 +97,8 @@ export class SharedList {
         this.save(new Map([...this.lines].filter(([key]) => keys.includes(key))));
     }
 
-    private allows(line: SharedLine): boolean {
+    /** whether a line from elsewhere can stand here; one that can't is logged */
+    allows(line: SharedLine): boolean {
         if (isLine(line) && this.makesSense(line)) return true;
         logger.warn(`[peers] a line of the shared list makes no sense and is left out: ${String(line?.key).slice(0, 100)}`);
         return false;

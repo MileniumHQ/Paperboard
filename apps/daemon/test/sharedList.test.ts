@@ -43,6 +43,12 @@ describe("the shared list", () => {
 		expect(mine.take([line({ gone: true, count: 9000 })])).toBe(false);
 	});
 
+	test("a line handed over twice stands as the newer of the two", () => {
+		const mine = list();
+		mine.take([line({ life: 5, gone: true }), line({ life: 2, count: 9 })]);
+		expect(mine.get("note/a")).toMatchObject({ life: 5, gone: true });
+	});
+
 	test("a change counts past everything heard, and the list is read back as it was", () => {
 		const file = path.join(tempDir(), "shared.json");
 		const mine = new SharedList(file, () => true);
@@ -142,6 +148,31 @@ describe("pairing two lists", () => {
 		expect(c.others()).toEqual([]);
 		expect(c.letsIn()).toBe(0);
 		expect(c.peers.peers().over).toHaveLength(2);
+	});
+
+	test("a computer removed while it was pairing with another isn't paired half way", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, c);
+		const { lines, cert } = await a.peers.invite();
+		// asked what joining adds, and meanwhile c removes it
+		c.peers.remove(a.cert);
+		(a.peers as unknown as { take(lines: SharedLine[]): void }).take([c.peers.removedLine(a.peers.peers().peers[0]!.token)!]);
+		expect(a.others()).toEqual([]);
+		const answer = b.peers.join(cert, lines, "127.0.0.1");
+		await expect(a.peers.keep(answer, b.cert, { host: "127.0.0.1", port: 1 })).rejects.toThrow("Try again");
+		expect(a.others()).toEqual([]);
+		await pair(a, b);
+		expect(a.others()).toContain(b.cert);
+		expect(b.others()).toContain(a.cert);
+	});
+
+	test("a joining computer's line with a life that is no count changes nothing here", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		const { lines, cert } = await a.peers.invite();
+		await b.peers.invite();
+		b.peers.join(cert, [...lines, { key: b.key, value: {}, by: "x", count: 1, life: 1e20, gone: true }], "127.0.0.1");
+		const again = new SharedList(path.join(b.dir, "shared.json"), () => true);
+		expect(again.get(b.key)).toMatchObject({ life: 1 });
 	});
 
 	test("paired again, it isn't removed by a computer that only knows the removal", async () => {
