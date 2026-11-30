@@ -241,14 +241,14 @@ export async function shellLoaded(electron: ElectronApp): Promise<void> {
     await electron.waitEvent("shell page", (e) => e.event === "loaded" && e.url === `${SHELL}index.html`);
 }
 
-// The shell is up when its page loaded and it has listed this computer
-// from what the daemon answered.
+// The shell is up when its page loaded and the launcher shows, which waits
+// for the daemon to answer for its panels.
 export async function shellReady(electron: ElectronApp): Promise<void> {
     await shellLoaded(electron);
     await electron.evalIn(SHELL, domCondition(`document.querySelector('button[aria-label="Panel Library"]')`));
 }
 
-/** Opens a panel the way a person does: its tile on the home screen. */
+/** Opens a panel the way a person does: its tile in the launcher. */
 export async function openPanel(electron: ElectronApp, name: string): Promise<void> {
     const tile = `[...document.querySelectorAll("button")].find((button) => button.querySelector("[data-paper-layered-icon]") && button.innerText.trim().endsWith(${JSON.stringify(name)}))`;
     await electron.evalIn(SHELL, domCondition(tile));

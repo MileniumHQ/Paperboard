@@ -164,8 +164,8 @@ async function smokeApp(target: Target, executable: string, shipped: string): Pr
         return devtools !== "";
     });
 
-    // the sidebar lists this computer once the shell is up
-    await untilShell(Number(devtools), `document.body?.textContent.includes("This Computer") === true`, app.output);
+    // the launcher shows once the shell is up and its server has answered
+    await untilShell(Number(devtools), `document.querySelector('button[aria-label="Panel Library"]') !== null`, app.output);
 
     // the daemon the app started answers as this release
     const handshake = readHandshake(dataDir);
