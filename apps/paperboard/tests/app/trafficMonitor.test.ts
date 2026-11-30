@@ -48,7 +48,7 @@ describe("traffic monitor", () => {
         watcher.close();
     }, WAIT_MS);
 
-    test("panel, relay and paired-computer tokens are refused", async () => {
+    test("panel, relay and paired-computer tokens are refused, and make no pairing code", async () => {
         const { code } = await host.call("system:pairing-start");
         const pairing = await CraneSocket.open(daemon.handshake.port);
         const { token: paired } = await pairWith((action, params) => pairing.call(action, params), code, "laptop");
@@ -59,6 +59,8 @@ describe("traffic monitor", () => {
             const refused = await socket.send("monitor:subscribe");
             expect(refused.code).toBe("FORBIDDEN");
             expect(refused.result).toBeNull();
+            // a code it made would let it back in once it's removed
+            expect((await socket.send("system:pairing-start")).code).toBe("FORBIDDEN");
             socket.close();
         }
     }, WAIT_MS);
