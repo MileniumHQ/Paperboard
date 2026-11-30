@@ -131,6 +131,51 @@ test("a place that can be left only now keeps its order under a dialog", () => {
     expect([open(), left]).toEqual([false, []]);
 });
 
+test("a place that opens under a dialog stays under it, and Back says it has something to close", async () => {
+    let back: boolean | undefined;
+    const hear = (event: Event) => (back = (event as CustomEvent<PageCrumbsDetail>).detail.back);
+    window.addEventListener(PAGE_CRUMBS_EVENT, hear);
+    const [page, setPage] = createSignal(false);
+    const [open, setOpen] = createSignal(true);
+    render(() => (
+        <>
+            <Place title="Page" open={page()} onBack={() => setPage(false)} />
+            <PaperModal open={open()} title="Menu" onClose={() => setOpen(false)}>Text</PaperModal>
+        </>
+    ));
+    await Promise.resolve();
+    expect(back).toBe(true);
+    setPage(true);
+    systemBack();
+    expect([open(), page()]).toEqual([false, true]);
+    systemBack();
+    await Promise.resolve();
+    expect([page(), back]).toEqual([false, false]);
+    window.removeEventListener(PAGE_CRUMBS_EVENT, hear);
+});
+
+test("a crumb asks the places inside before it leaves the one around them", async () => {
+    let leave = false;
+    const left: string[] = [];
+    function File() {
+        createPlace({ open: () => true, title: () => "a.txt", onBack: () => left.push("a.txt"), onBeforeLeave: () => Promise.resolve(leave) });
+        return null;
+    }
+    render(() => (
+        <>
+            <Place title="Server" onBack={() => left.push("Server")} />
+            <Place title="Files" onBack={() => left.push("Files")} />
+            <File />
+        </>
+    ));
+    goTo(0);
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    expect(left).toEqual([]);
+    leave = true;
+    goTo(0);
+    await vi.waitFor(() => expect(left).toEqual(["Files"]));
+});
+
 test("a page that is sliding away is no longer a place, nor is anything in it", async () => {
     const [open, setOpen] = createSignal(true);
     render(() => (

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, on, onCleanup, useContext } from "solid-js";
 import { PlaceScopeContext } from "../contexts/place";
-import { createNavigationBack, topBack } from "./navigationBack";
+import { backOverPages, canGoBack, createNavigationBack, onBackLayers } from "./navigationBack";
 
 // Where the person is: every place open in the document that isn't a dialog
 // (a server, its tab, a file), outermost first. The places are the
@@ -23,6 +23,8 @@ export const HOST_BARS_ATTRIBUTE = "data-paper-host-bars";
 export interface PageCrumbsDetail {
     /** the open places, outermost first */
     places: { title: string; /** it can be left */ back: boolean }[];
+    /** Back would close something: a place, or a dialog over them */
+    back: boolean;
 }
 
 export interface PlaceOptions {
@@ -33,6 +35,8 @@ export interface PlaceOptions {
     onBack?: () => void;
     /** whether it can be left now; default true with an onBack */
     canBack?: () => boolean;
+    /** asked before a place it is inside is left from the breadcrumbs: false stays (unsaved edits) */
+    onBeforeLeave?: () => boolean | Promise<boolean>;
 }
 
 interface Place {
@@ -41,12 +45,11 @@ interface Place {
     title: () => string;
     canBack: () => boolean;
     back: () => void;
+    beforeLeave?: () => boolean | Promise<boolean>;
 }
 
 let made = 0;
 const open: Place[] = [];
-// the back layers that are places, not dialogs
-const placeBacks = new WeakSet<() => void>();
 
 const named = () => open.filter((place) => place.title().trim() !== "");
 
@@ -58,22 +61,35 @@ function report() {
     queueMicrotask(() => {
         reporting = false;
         const places = named().map((place) => ({ title: place.title(), back: place.canBack() }));
-        window.dispatchEvent(new CustomEvent<PageCrumbsDetail>(PAGE_CRUMBS_EVENT, { detail: { places } }));
+        window.dispatchEvent(new CustomEvent<PageCrumbsDetail>(PAGE_CRUMBS_EVENT, { detail: { places, back: canGoBack() } }));
     });
 }
 
-function goTo(index: number) {
+let going = 0;
+async function goTo(index: number) {
+    const mine = ++going;
     // a dialog over the places goes first, as with Back
-    const top = topBack();
-    if (top && !placeBacks.has(top)) return top();
-    named().slice(index + 1).find((place) => place.canBack())?.back();
+    const dialog = backOverPages();
+    if (dialog) return dialog();
+    const after = named().slice(index + 1);
+    const left = after.find((place) => place.canBack());
+    if (!left) return;
+    // the innermost first; leaving the one that is left asks for itself
+    for (const place of after.filter((other) => other !== left).reverse()) {
+        if (!place.beforeLeave) continue;
+        if (!(await place.beforeLeave()) || mine !== going) return;
+    }
+    if (open.includes(left)) left.back();
 }
 
 let listening = false;
 function listen() {
     if (listening || typeof window === "undefined") return;
     listening = true;
-    window.addEventListener(GO_TO_PLACE_EVENT, (event) => goTo((event as CustomEvent<{ index: number }>).detail.index));
+    onBackLayers(report);
+    window.addEventListener(GO_TO_PLACE_EVENT, (event) => {
+        void goTo((event as CustomEvent<{ index: number }>).detail.index);
+    });
 }
 
 /**
@@ -87,7 +103,7 @@ export function createPlace(options: PlaceOptions): void {
     const scope = useContext(PlaceScopeContext);
     const isOpen = createMemo(() => scope() === "trail" && options.open());
     const canBack = createMemo(() => options.onBack !== undefined && (options.canBack?.() ?? true));
-    const place: Place = { made: made++, title: () => options.title(), canBack, back: () => options.onBack?.() };
+    const place: Place = { made: made++, title: () => options.title(), canBack, back: () => options.onBack?.(), beforeLeave: options.onBeforeLeave };
     createEffect(
         on(isOpen, (now) => {
             if (!now) return;
@@ -103,7 +119,6 @@ export function createPlace(options: PlaceOptions): void {
     createEffect(on([() => options.title(), canBack], () => isOpen() && report(), { defer: true }));
     // whichever opened last, Back leaves the innermost
     const back = () => open.findLast((other) => other.canBack())?.back();
-    placeBacks.add(back);
-    createNavigationBack(isOpen, back, canBack);
-    createNavigationBack(() => scope() === "dialog" && options.open(), place.back, canBack);
+    createNavigationBack(isOpen, back, { can: canBack, under: true });
+    createNavigationBack(() => scope() === "dialog" && options.open(), place.back, { can: canBack });
 }

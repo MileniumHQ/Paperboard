@@ -233,7 +233,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                     title={props.title}
                     crumbs={trail()}
                     onSelectCrumb={props.onSelectCrumb}
-                    canSelectCrumb={props.canSelectCrumb}
+                    canSelectCrumb={(index) => index < (props.crumbs?.length ?? 0) && (props.canSelectCrumb?.(index) ?? true)}
                     icon={icon()}
                     slim={props.position === "fixed"}
                     onBack={back}

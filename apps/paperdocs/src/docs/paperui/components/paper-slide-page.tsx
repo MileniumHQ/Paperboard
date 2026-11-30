@@ -171,7 +171,7 @@ export function Drilldown(props: { phone: boolean }) {
             <PaperText preset="subheader" as="h3" id="going-back">Going back</PaperText>
             <PaperTextList>
                 <li>The back button in the bar is named "Back".</li>
-                <li>The system Back action closes the newest open page or modal first. A page counts only while it is open.</li>
+                <li>The system Back action closes the newest open page or modal first. A page counts only while it is open, and an app's own fixed page only while it is enabled too.</li>
                 <li>A rightward drag goes back. From the top bar or a strip along the page's left edge any pointer can start it. A finger can start it anywhere on the page, unless what it touched has a horizontal gesture of its own, or is marked <PaperCode>data-paper-no-swipe-back</PaperCode>.</li>
                 <li>The page follows the pointer while dragged. A released drag goes back when it passed about a third of the page's width, or was a quick flick.</li>
             </PaperTextList>
