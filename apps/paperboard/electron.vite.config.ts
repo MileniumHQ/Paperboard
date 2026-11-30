@@ -49,6 +49,7 @@ export default defineConfig({
                     "..",
                     resolve(__dirname, "../../packages/paperui"),
                     resolve(__dirname, "../../packages/paperapi"),
+                    resolve(__dirname, "../../branding"),
                 ],
             },
         },
