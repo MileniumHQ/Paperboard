@@ -36,6 +36,7 @@ const promptProblem = (prompt: string): string => {
 };
 const idProblem = (id: string): string =>
     isResourcePackId(id) ? "" : "The pack id must be a UUID, like 123e4567-e89b-12d3-a456-426614174000.";
+const savedId = (id: string): string => id.trim().toLowerCase();
 const draftError = (next: PackSettings): string => idProblem(next.id) || promptProblem(next.prompt);
 
 // Resource Pack: one pack at a time in the shared add-on browser, plus every
@@ -63,7 +64,15 @@ export default function ResourcePack(props: { active: boolean }) {
                 const stored = browser.listing()?.meta.settings;
                 return stored && { ...stored };
             },
-            (stored) => stored && setSettings({ ...stored, ...unsaved }),
+            // a field that says the same stays as it was typed: a trailing space isn't taken from someone still typing
+            (stored) =>
+                stored &&
+                setSettings((shown) => ({
+                    ...stored,
+                    ...(shown && shown.prompt.trim() === stored.prompt.trim() ? { prompt: shown.prompt } : {}),
+                    ...(shown && savedId(shown.id) === savedId(stored.id) ? { id: shown.id } : {}),
+                    ...unsaved,
+                })),
         ),
     );
 
@@ -86,17 +95,21 @@ export default function ResourcePack(props: { active: boolean }) {
 
     // the fields that were typed in, once typing pauses: the others may have changed in another window
     const persist = () => {
-        const { prompt, id } = unsaved;
-        unsaved = {};
+        const typed = unsaved;
+        const { prompt, id } = typed;
         saves
             .run(() =>
                 server.calls.writeServerProperties({
                     values: {
                         ...(prompt === undefined ? {} : { "resource-pack-prompt": promptToProperty(prompt) }),
-                        ...(id === undefined ? {} : { "resource-pack-id": id.trim().toLowerCase() }),
+                        ...(id === undefined ? {} : { "resource-pack-id": savedId(id) }),
                     },
                 }),
             )
+            .then(() => {
+                // typing meanwhile is still to be saved
+                if (unsaved === typed) unsaved = {};
+            })
             .catch(saveFailed);
     };
 
