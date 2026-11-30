@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, Show, type Component } from "solid-js";
-import { createLatest, PaperButton, PaperError, PaperFlex, PaperModal, PaperText, showError, showToast } from "@mileniumhq/paperui";
+import { createLatest, PaperButton, PaperError, PaperFlex, PaperLink, PaperModal, PaperText, showError, showToast } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { computersApi } from "../../lib/shell";
 import type { PairingCode } from "../../../../shared/shellContract";
@@ -80,7 +80,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
                     <PaperFlex direction="column" align="center" gap="full" padding="full">
                         <PaperText preset="title" aria-label={`Code ${code().code}`}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
                         <PaperText preset="hint" style={{ "text-align": "center" }}>
-                            On the other computer, open Settings, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes.
+                            On the other computer, open Settings, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes. <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">How pairing works</PaperLink>
                         </PaperText>
                     </PaperFlex>
                 )}

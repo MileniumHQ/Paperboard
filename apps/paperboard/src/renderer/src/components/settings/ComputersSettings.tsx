@@ -44,12 +44,12 @@ export default function ComputersSettings(props: {
                             actions={
                                 <>
                                     <Show when={!computer.isLocal}>
-                                        <PaperButton size="tiny" onClick={() => props.onRemove(computer.id)} aria-label={`Remove ${computer.name}`}>
-                                            Remove
+                                        <PaperButton icon size="tiny" onClick={() => props.onRemove(computer.id)} title="Remove" aria-label={`Remove ${computer.name}`}>
+                                            delete
                                         </PaperButton>
                                     </Show>
-                                    <PaperButton size="tiny" onClick={() => props.onInfo(computer.id)} aria-label={`Info on ${computer.name}`}>
-                                        Info
+                                    <PaperButton icon size="tiny" onClick={() => props.onInfo(computer.id)} title="Info" aria-label={`Info on ${computer.name}`}>
+                                        info
                                     </PaperButton>
                                 </>
                             }

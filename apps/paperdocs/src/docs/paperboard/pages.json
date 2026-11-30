@@ -45,6 +45,10 @@
                 "daemon-cli": {
                     "name": "Server daemon reference",
                     "index": 3
+                },
+                "pairing": {
+                    "name": "Pairing",
+                    "index": 4
                 }
             }
         },
