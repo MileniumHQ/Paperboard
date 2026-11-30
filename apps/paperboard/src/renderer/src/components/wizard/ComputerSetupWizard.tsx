@@ -558,7 +558,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                         {/* the steps say what it does; the dialog keeps its height for them */}
                         <PaperText preset="title">Setting Up {name() || host()}</PaperText>
 
-                        <PaperLoaderGroup>
+                        <PaperLoaderGroup aria-live="polite">
                             {/* a step shows once it starts, so the sign-in form has room below the
                                 ones under way; once it fails, only the step that failed stays beside
                                 the error. Steps start in order, so a row keeps its place (and its
