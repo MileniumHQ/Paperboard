@@ -133,7 +133,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 In <b>Settings</b>, open <b>Computers</b> and select <b>Remove</b> beside the computer. Confirm with <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                It and all of your other computers stop reaching each other. One that's off hears it when it's back on.
+                It and your other computers will no longer reach each other. One that's off hears it when it's back on.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 
@@ -154,7 +154,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 Select <b>Attempt Reconnect</b> to try at once. The line under it gives the last error.
             </PaperText>
             <PaperText preset="body" as="p">
-                Opening a panel that only a computer that does not answer has opens <b>Can't reach</b> with the computer's name. Select <b>Try Again</b> once the daemon is running again.
+                Opening a panel whose only computer doesn't answer shows <b>Can't reach</b> with the computer's name. Select <b>Try Again</b> once the daemon is running again.
                 The errors are listed in <PaperLink href="/docs/paperboard/troubleshooting/#connecting">Troubleshooting</PaperLink>.
             </PaperText>
 

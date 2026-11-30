@@ -188,7 +188,7 @@ export class ComputerSetupJob {
         if (!binary && (await this.deps.probe(session.host, DEFAULT_PORT))) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
-            throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from its Add Computer screen instead.`);
+            throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with a code instead: on that computer, choose Show Code in Settings › Computers.`);
         }
         this.done("check", binary ? (running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running") : "Paperboard Server isn't installed yet");
 
@@ -393,6 +393,8 @@ export class ComputerSetupJob {
 
     // the computer is paired with others, which it would add too
     private askToAdd(alsoAdds: string[]): Promise<boolean> {
+        // left while it was pairing: nobody is there to answer
+        if (this.cancelled) return Promise.resolve(false);
         return new Promise((resolve) => {
             this.mayAdd = resolve;
             this.set({ alsoAdds });

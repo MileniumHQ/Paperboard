@@ -82,7 +82,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
         <PaperModal
             open={props.open}
             onClose={() => props.onClose()}
-            title={pairing() ? "Pairing Your Computers" : "Add this computer"}
+            title={pairing() ? "Pairing Your Computers" : "Add This Computer"}
             size="small"
             footer={<PaperButton variant={pairing() ? "primary" : undefined} onClick={() => props.onClose()}>{pairing() ? "Done" : "Cancel"}</PaperButton>}
         >
@@ -107,7 +107,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
                     <PaperFlex direction="column" align="center" gap="full" padding="full">
                         <PaperText preset="title" aria-label={`Code ${code().code.split("").join(" ")}`}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
                         <PaperText preset="hint" style={{ "text-align": "center" }}>
-                            On the other computer, open Settings, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes. <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">How pairing works</PaperLink>
+                            On the other computer, open Settings › Computers, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes. <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">How pairing works</PaperLink>
                         </PaperText>
                     </PaperFlex>
                 )}
