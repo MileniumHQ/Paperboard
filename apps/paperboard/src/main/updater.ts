@@ -98,15 +98,8 @@ async function fetchIndex(
 ): Promise<Record<string, any>> {
     try {
         return await fetchRegistryJson(url, FETCH_TIMEOUT_MS);
-    } catch (err: any) {
-        const aborted =
-            err?.name === "TimeoutError" || err?.name === "AbortError";
-        logger.warn(
-            `[Updater] registry index fetch failed (${url}):`,
-            aborted
-                ? `aborted after ${FETCH_TIMEOUT_MS}ms timeout`
-                : err?.message ?? err,
-        );
+    } catch (err) {
+        logger.warn(`[Updater] registry index fetch failed (${url}):`, err);
         throw err;
     }
 }

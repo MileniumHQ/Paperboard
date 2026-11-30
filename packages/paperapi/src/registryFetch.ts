@@ -17,17 +17,31 @@ async function registryRefusal(res: Response): Promise<string> {
     return match ? `: ${JSON.parse(match[1]) as string}` : "";
 }
 
+// "Failed to fetch", "fetch failed" and "signal is aborted without reason"
+// name no server and no way on
+function unreachable(timedOut: boolean, cause: unknown): Error {
+    const what = timedOut ? "Paperboard's registry didn't answer in time." : "Couldn't reach Paperboard's registry.";
+    return new Error(`${what} Check the internet connection and try again.`, { cause });
+}
+
 export async function fetchRegistryJson(
     url: string,
     timeoutMs = REGISTRY_INDEX_TIMEOUT_MS,
     maxBytes = REGISTRY_INDEX_MAX_BYTES,
 ): Promise<Record<string, any>> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, timeoutMs);
+    const cutOff = (err: unknown): never => {
+        throw unreachable(timedOut, err);
+    };
     try {
         const res = await fetch(url, {
             signal: controller.signal,
-        });
+        }).catch(cutOff);
         if (!res.ok) {
             // the status rides along: a 404 means the registry has no such record
             throw Object.assign(new Error(`Registry returned HTTP ${res.status}${await registryRefusal(res)}`), { status: res.status });
@@ -50,7 +64,7 @@ export async function fetchRegistryJson(
             const chunks: Uint8Array[] = [];
             let received = 0;
             while (true) {
-                const { done, value } = await reader.read();
+                const { done, value } = await reader.read().catch(cutOff);
                 if (done) break;
                 received += value.byteLength;
                 if (received > maxBytes) {
@@ -63,14 +77,20 @@ export async function fetchRegistryJson(
             }
             blob = new Blob(chunks as BlobPart[], { type: "application/json" });
         } else {
-            blob = await res.blob();
+            blob = await res.blob().catch(cutOff);
             if (blob.size > maxBytes) {
                 throw new Error(
                     `Registry index exceeds ${maxBytes} bytes; refusing to parse`,
                 );
             }
         }
-        return JSON.parse(await blob.text()) as Record<string, any>;
+        const text = await blob.text();
+        try {
+            return JSON.parse(text) as Record<string, any>;
+        } catch (err) {
+            // a network's sign-in page answers for every address
+            throw new Error("Paperboard's registry answered with something that can't be read. This network may have a sign-in page to get past first.", { cause: err });
+        }
     } finally {
         clearTimeout(timer);
     }
