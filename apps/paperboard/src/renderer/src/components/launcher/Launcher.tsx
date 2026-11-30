@@ -3,11 +3,10 @@ import { createStore, reconcile } from "solid-js/store";
 import { haptic, motionTiming, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
 import type { InvalidPanel, PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, shellApi, type ComputerInfo } from "../../lib/shell";
-import { setPanelLaunch } from "../../lib/panelLaunch";
+import { setPanelLaunch } from "../../motion/panelLaunch";
+import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import PanelTile from "../computer/PanelTile";
-import ShellControls, { type ShellControlsProps } from "../layout/ShellControls";
-import { createTitlebarInsets } from "../layout/titlebar";
 import { launcherPanels, type LauncherPanel } from "./launcherPanels";
 import PaperboardLogo from "./PaperboardLogo";
 import styles from "./Launcher.module.css";
@@ -27,24 +26,18 @@ export interface LauncherProps {
     updatingPanels: Set<string>;
     onOpenPanel: (computerId: string, panelId: string) => void;
     onPanelContextMenu: (computerId: string, panel: PanelItem, event: MouseEvent) => void;
-    /** the computer the library installs to */
-    libraryComputerId: string;
-    onLibraryContextMenu: (event: MouseEvent) => void;
+    onOpenLibrary: () => void;
     onOpenSettings: () => void;
-    controls: ShellControlsProps;
     mobile: boolean;
     /** something it opened covers it */
     away: boolean;
 }
-
-const LIBRARY = "library";
 
 // Paperboard's home: the logo, and every panel once, whichever computers it
 // is on. Opening something clears the rest away, leaving the opened icon to
 // fly to the middle (LoadingOverlay). The wide layout then leaves the page,
 // and comes back with its entrance; a phone's stays under the page it opened.
 const Launcher: Component<LauncherProps> = (props) => {
-    const insets = createTitlebarInsets();
     let root: HTMLDivElement | undefined;
     const [versionLabel, setVersionLabel] = createSignal<string | null>(null);
     onMount(() => {
@@ -109,16 +102,13 @@ const Launcher: Component<LauncherProps> = (props) => {
         <div
             ref={root}
             class={styles.launcher}
-            classList={{ [styles.leaving]: phase() === "leaving", [styles.wide]: !props.mobile }}
+            classList={{ [motion.leaving]: phase() === "leaving", [styles.wide]: !props.mobile }}
             inert={props.away}
             hidden={phase() === "away" && !props.mobile}
         >
             <div class={styles.drag} aria-hidden="true" />
-            <div class={styles.controls} style={{ left: `${insets.left()}px` }}>
-                <ShellControls {...props.controls} />
-            </div>
             <div class={styles.scroll}>
-                <PaperboardLogo class={styles.logo} />
+                <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
                 <div class={styles.content}>
                     <Show when={!loading()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading panels…" />}>
                         <PaperStagger class={styles.grid} delay={80}>
@@ -126,8 +116,8 @@ const Launcher: Component<LauncherProps> = (props) => {
                                 {(panel) => (
                                     <button
                                         type="button"
-                                        class={styles.tile}
-                                        classList={{ [styles.launched]: launched() === panel.id }}
+                                        class={`${styles.tile} ${motion.fades}`}
+                                        classList={{ [motion.launched]: launched() === panel.id }}
                                         disabled={updating(panel)}
                                         title={updating(panel) ? `${panel.name} is updating` : undefined}
                                         onClick={(event) => open(panel.id, panel.computerId, event)}
@@ -143,21 +133,16 @@ const Launcher: Component<LauncherProps> = (props) => {
                             </For>
                             <button
                                 type="button"
-                                class={styles.tile}
-                                classList={{ [styles.launched]: launched() === LIBRARY }}
+                                class={`${styles.tile} ${motion.fades}`}
                                 title="Panel Library"
                                 aria-label="Panel Library"
-                                onClick={(event) => open(LIBRARY, props.libraryComputerId, event)}
-                                onContextMenu={(event) => {
-                                    event.preventDefault();
-                                    props.onLibraryContextMenu(event);
-                                }}
+                                onClick={() => props.onOpenLibrary()}
                             >
                                 <PaperLayeredIcon dotted>add</PaperLayeredIcon>
                             </button>
                         </PaperStagger>
                     </Show>
-                    <PaperFlex direction="column" gap="half" class={styles.errors}>
+                    <PaperFlex direction="column" gap="half" class={`${styles.errors} ${motion.fades}`}>
                         <Show when={props.computersLoadFailed}>
                             <PaperError title="Couldn't load your computers" error="Paperboard couldn't read its list of computers." action={{ label: "Try again", onClick: () => props.onRetryComputers() }} />
                         </Show>
@@ -174,8 +159,8 @@ const Launcher: Component<LauncherProps> = (props) => {
                     </PaperFlex>
                 </div>
             </div>
-            <PaperText preset="hint" class={styles.version}>{versionLabel()}</PaperText>
-            <PaperButton size="tiny" variant="text" class={styles.settings} onClick={() => props.onOpenSettings()}>
+            <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
+            <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
                 <PaperIcon>settings</PaperIcon>
                 Settings
             </PaperButton>

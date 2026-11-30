@@ -1,7 +1,6 @@
 import { createSignal } from "solid-js";
 import { useContextMenuState } from "@mileniumhq/paperui";
 import type { PanelItem } from "@mileniumhq/paperapi";
-import LibraryContextMenu from "./LibraryContextMenu";
 import PanelContextMenu from "./PanelContextMenu";
 import UninstallPanelModal, { type UninstallTarget } from "./UninstallPanelModal";
 
@@ -13,17 +12,12 @@ export interface PanelDialogsOptions {
     onUninstalled: (target: UninstallTarget) => Promise<void>;
 }
 
-// A panel's right-click menu in the sidebar and the Uninstall Panel dialog
-// it opens, and the Panel Library's menu with the reload it asks for.
+// A panel's right-click menu and the Uninstall Panel dialog it opens.
 // `Dialogs` renders them; the rest opens them.
 export function createPanelDialogs(options: PanelDialogsOptions) {
     const panelMenu = useContextMenuState();
     const [menuPanel, setMenuPanel] = createSignal<UninstallTarget | null>(null);
     const [uninstallTarget, setUninstallTarget] = createSignal<UninstallTarget | null>(null);
-    const libraryMenu = useContextMenuState();
-    // bumping it loads a fresh copy of the library site
-    const [libraryReloadToken, setLibraryReloadToken] = createSignal(0);
-    const reloadLibrary = () => setLibraryReloadToken((token) => token + 1);
 
     const openPanelMenu = (compId: string, panel: PanelItem, e: MouseEvent) => {
         setMenuPanel({ compId, panel });
@@ -55,17 +49,9 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
                 onRestart={restart}
                 onUninstall={requestUninstall}
             />
-            <LibraryContextMenu
-                menu={libraryMenu}
-                onClose={() => libraryMenu.close()}
-                onReload={() => {
-                    libraryMenu.close();
-                    reloadLibrary();
-                }}
-            />
             <UninstallPanelModal target={uninstallTarget()} onClose={() => setUninstallTarget(null)} onUninstalled={options.onUninstalled} />
         </>
     );
 
-    return { openPanelMenu, openLibraryMenu: (e: MouseEvent) => libraryMenu.openAtMouse(e), libraryReloadToken, reloadLibrary, Dialogs };
+    return { openPanelMenu, Dialogs };
 }

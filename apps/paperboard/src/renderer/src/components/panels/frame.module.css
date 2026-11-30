@@ -1,5 +1,5 @@
-/* Shell-owned frames: the panel library and each open panel fill their
- * area, with a loading surface laid over them until they're painted. */
+/* Open panels fill the area, each with a loading surface laid over it until
+ * it's painted. */
 .area {
     position: relative;
 }
@@ -11,13 +11,6 @@
     width: 100%;
     height: 100%;
     border: none;
-    /* a panel zooms in once painted, and out behind a loader or a backup */
-    transition: opacity var(--paper-short-transition) var(--paper-ease-standard), scale var(--paper-medium-transition) var(--paper-ease-emphasized);
-}
-
-/* the library stays mounted while another layer shows */
-.frame.away {
-    display: none;
 }
 
 /* Loaded is not painted: a frame stays transparent until it reports ready.
@@ -25,7 +18,6 @@
  * the page's rAF and font loading and stalls that report. */
 .frame.unpainted {
     opacity: 0;
-    scale: 0.94;
     pointer-events: none;
 }
 
@@ -60,12 +52,6 @@
     position: relative;
     display: flex;
     justify-content: center;
-    transition: translate var(--paper-medium-transition) var(--paper-ease-emphasized);
-}
-
-/* up, to leave the failure room */
-.failed .stage {
-    translate: 0 calc(var(--paper-uigap) * -7);
 }
 
 .stageIcon {
@@ -86,43 +72,6 @@
     max-width: 100%;
 }
 
-.overlayProgress,
-.overlayError {
-    animation: arrive var(--paper-medium-transition) var(--paper-ease-emphasized) backwards;
-}
-
-/* once the icon is nearly there */
-.overlayProgress {
-    animation-delay: var(--paper-short-transition);
-}
-
 .overlayError {
     width: 100%;
-}
-
-.overlayLeave {
-    animation: overlayLeave var(--paper-short-transition) var(--paper-ease-standard) forwards;
-    pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .overlayProgress,
-    .overlayError,
-    .overlayLeave {
-        animation: none;
-    }
-}
-
-@keyframes arrive {
-    from {
-        opacity: 0;
-        transform: translate3d(0, var(--paper-uigap), 0);
-    }
-}
-
-@keyframes overlayLeave {
-    to {
-        opacity: 0;
-        transform: scale(1.06);
-    }
 }

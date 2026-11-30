@@ -20,6 +20,22 @@
     background: var(--paper-surface-app);
 }
 
+/* the shell's controls, in the top corner: the launcher has no bar, and the
+   bar over what opens comes in behind them */
+.controls {
+    position: absolute;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    height: var(--paperboard-titlebar-height);
+    -webkit-app-region: no-drag;
+}
+
+.controls.wide {
+    z-index: var(--paper-z-float);
+}
+
 /* A device's status bar: one solid strip along each edge it takes (the
    top of most phones, a side of a foldable or a landscape phone), ruled off
    from the shell. An edge with no inset draws nothing, not even the rule.

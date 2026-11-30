@@ -2,8 +2,8 @@ import { createSignal, onCleanup, onMount } from "solid-js";
 import { isBrowserShell } from "../../lib/shell";
 import { DEFAULT_LEFT_RESERVE, leftReserve, rightReserve, type OverlayLike } from "./titlebarInsets";
 
-/** The room the window's own buttons take from the top's left and right, in px. */
-export function createTitlebarInsets() {
+/** What the window's top edge holds, in px: the room its own buttons take from the left and right, and the shell's controls beside them. */
+export function createShellFrame() {
     const [left, setLeft] = createSignal(DEFAULT_LEFT_RESERVE);
     const [right, setRight] = createSignal(0);
     onMount(() => {
@@ -19,5 +19,14 @@ export function createTitlebarInsets() {
         overlay?.addEventListener?.("geometrychange", update);
         onCleanup(() => overlay?.removeEventListener?.("geometrychange", update));
     });
-    return { left, right };
+    const [controlsWidth, setControlsWidth] = createSignal(0);
+    /** measures the shell's controls: they come and go with updates */
+    const followControls = (el: HTMLElement) => {
+        const size = new ResizeObserver(() => setControlsWidth(el.offsetWidth));
+        onMount(() => size.observe(el));
+        onCleanup(() => size.disconnect());
+    };
+    return { left, right, controlsWidth, followControls };
 }
+
+export type ShellFrame = ReturnType<typeof createShellFrame>;

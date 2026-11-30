@@ -1,0 +1,212 @@
+/* one height while it loads, lists and shows a page */
+.modal {
+    height: min(85vh, calc(var(--paper-uigap) * 56));
+}
+
+.pages {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.page {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-double);
+    padding: var(--paper-uigap-double);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.page > * {
+    flex-shrink: 0;
+}
+
+.wait {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--paper-uigap-double);
+    text-align: center;
+}
+
+.progress {
+    width: var(--paper-size-field-wide);
+    margin-top: var(--paper-uigap);
+}
+
+.list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--paper-size-split-side)), 1fr));
+    gap: var(--paper-uigap-sixfourths) var(--paper-uigap-double);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap);
+    min-width: 0;
+}
+
+.open {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap);
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.icon {
+    --paper-layered-icon-size: calc(var(--paper-uigap) * 5);
+}
+
+.words {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+.action {
+    flex-shrink: 0;
+    width: calc(var(--paper-uigap) * 6);
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-sixfourths);
+}
+
+.hero .action {
+    width: calc(var(--paper-uigap) * 9);
+}
+
+.heroIcon {
+    display: flex;
+}
+
+.sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-double);
+}
+
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: var(--paper-uigap) 0;
+    border: solid var(--paper-border);
+    border-width: var(--paper-border-width) 0;
+}
+
+.fact {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: var(--paper-size-field-small);
+    padding: 0 var(--paper-uigap-half);
+    text-align: center;
+}
+
+.fact + .fact {
+    border-left: var(--paper-border-width) solid var(--paper-border);
+}
+
+.fact dd {
+    margin: 0;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap);
+}
+
+/* edge to edge, so a picture runs off the side it continues on */
+.shots {
+    display: flex;
+    gap: var(--paper-uigap);
+    margin: 0 calc(var(--paper-uigap-double) * -1);
+    padding: 0 var(--paper-uigap-double);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding: 0 var(--paper-uigap-double);
+    scrollbar-width: none;
+}
+
+.shot {
+    flex: 0 0 auto;
+    width: min(85%, calc(var(--paper-uigap) * 30));
+    padding: 0;
+    border: 0;
+    background: none;
+    scroll-snap-align: start;
+    cursor: zoom-in;
+}
+
+.shot img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    object-position: top;
+    border: var(--paper-border-width) solid var(--paper-border-subtle);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
+@media (max-width: 600px) {
+    .page {
+        gap: var(--paper-uigap-sixfourths);
+        padding: var(--paper-uigap-sixfourths);
+    }
+
+    .hero {
+        flex-wrap: wrap;
+    }
+
+    .hero .action {
+        width: 100%;
+    }
+
+    .facts {
+        row-gap: var(--paper-uigap);
+    }
+
+    .fact {
+        flex-basis: 50%;
+    }
+
+    .fact:nth-child(odd) {
+        border-left: none;
+    }
+
+    .shots {
+        margin: 0 calc(var(--paper-uigap-sixfourths) * -1);
+        padding: 0 var(--paper-uigap-sixfourths);
+    }
+}

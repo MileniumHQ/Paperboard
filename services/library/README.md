@@ -44,6 +44,4 @@ bun run test
 ```
 
 `bun run build:library` in the parent Origami package builds this app; `dev`
-and `deploy` there run it automatically. To develop the library against a
-Paperboard window, set `VITE_PANEL_LIBRARY_URL` when starting Paperboard
-(`VITE_PANEL_LIBRARY_URL=http://localhost:5175/library/ bun run dev`).
+and `deploy` there run it automatically.

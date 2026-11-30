@@ -9,34 +9,6 @@
     display: none;
 }
 
-/* over what opened, which is already there in the same color */
-.launcher.leaving {
-    z-index: var(--paper-z-raised);
-    background: none;
-    pointer-events: none;
-}
-
-.leaving > *,
-.leaving .tile > * {
-    opacity: 0;
-    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
-}
-
-/* fades with its tiles, not as one: the launched one is gone at once */
-.leaving > .scroll {
-    opacity: 1;
-}
-
-.leaving .logo,
-.leaving .errors {
-    opacity: 0;
-    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
-}
-
-.launched > [data-paper-layered-icon] {
-    visibility: hidden;
-}
-
 /* the window's title bar, with nothing drawn */
 .drag {
     position: absolute;
@@ -46,17 +18,6 @@
 
 .wide .drag {
     -webkit-app-region: drag;
-}
-
-.controls {
-    position: absolute;
-    top: 0;
-    z-index: var(--paper-z-raised);
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    height: var(--paperboard-titlebar-height);
-    -webkit-app-region: no-drag;
 }
 
 .scroll {

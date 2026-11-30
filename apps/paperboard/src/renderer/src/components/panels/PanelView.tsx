@@ -3,11 +3,12 @@ import { PAGE_BACK_MESSAGE, PAGE_BARS_MESSAGE } from "@mileniumhq/paperapi";
 import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
 import LoadingOverlay from "./LoadingOverlay";
+import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
 import { panelUrl } from "../../lib/shell";
 import { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, frameLook, mobileMode, requireFrameState } from "../../lib/frameLook";
 import BackupLocationChooser from "../backups/BackupLocationChooser";
-import { takePanelLaunch } from "../../lib/panelLaunch";
+import { takePanelLaunch } from "../../motion/panelLaunch";
 import { unsavedPanels } from "../../lib/unsavedPanels";
 import { createFrameDocument, type ChooserRequest } from "./frameMessages";
 
@@ -175,13 +176,13 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: props.mobile }, "*"); }}
-            class={styles.frame} classList={{ [styles.unpainted]: overlay() !== null }} />
+            class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />
         <BackupLocationChooser computerId={computerId()} computerName={props.computerName} panelId={panelId()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();
             setChooser(null);
             if (request && request.generation === generation) request.answer(result);
         }} />
-        <PaperPresence when={overlay()} enterClass="" exitClass={styles.overlayLeave}>
+        <PaperPresence when={overlay()} enterClass="" exitClass={motion.leave}>
             <LoadingOverlay
                 icon={props.heading.icon}
                 from={takePanelLaunch(props.panelKey)}

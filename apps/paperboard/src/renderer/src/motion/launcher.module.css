@@ -1,0 +1,17 @@
+/* The launcher leaving: everything on it fades over what opened, which is
+   already there in the same color. The opened tile's icon is gone at once: it
+   is the one flying to the middle (LoadingOverlay). */
+.leaving.leaving {
+    z-index: var(--paper-z-raised);
+    background: none;
+    pointer-events: none;
+}
+
+.leaving .fades {
+    opacity: 0;
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+.launched [data-paper-layered-icon] {
+    visibility: hidden;
+}

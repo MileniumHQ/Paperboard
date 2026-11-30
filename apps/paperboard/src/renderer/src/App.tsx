@@ -7,7 +7,7 @@ import "./shell.css";
 
 import { type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { PaperProvider, PaperFlex, PaperModal, PaperSlidePage, showError } from "@mileniumhq/paperui";
+import { getVarCss, PaperProvider, PaperFlex, PaperModal, PaperSlidePage, showError } from "@mileniumhq/paperui";
 import { isBrowserShell, quitApi } from "./lib/shell";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
@@ -26,7 +26,10 @@ import AppUpdateModal from "./components/layout/AppUpdateModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useUpdateQueue } from "./hooks/useUpdateQueue";
 import TopBar from "./components/layout/TopBar";
-import type { ShellControlsProps } from "./components/layout/ShellControls";
+import ShellControls from "./components/layout/ShellControls";
+import { createShellFrame } from "./components/layout/shellFrame";
+import { createLibrary } from "./components/library/library";
+import LibraryModal from "./components/library/LibraryModal";
 import styles from "./App.module.css";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useComputers } from "./hooks/useComputers";
@@ -158,15 +161,14 @@ const App: Component<AppProps> = (props) => {
         forgetComputer: selection.forgetComputer,
     });
 
-    const controls: ShellControlsProps = {
-        get updateState() { return appUpdate.state(); },
-        onOpenUpdate: () => appUpdate.setOpen(true),
-        get updateQueue() { return updateQueue.state(); },
-        onReleaseUpdate: updateQueue.release,
-        getComputerId: activeComputerId,
-        getTab: () => (nav.railMode() === "computer" ? getSelectedTab(activeComputerId()) : undefined),
-        get opensFolders() { return !mobile() && (props.opensFolders ?? true); },
-    };
+    const frame = createShellFrame();
+    const library = createLibrary({
+        computerIds: () => listedComputers().map((computer) => computer.id),
+        panelsByComputer,
+        installTo: activeComputerId,
+        refreshPanels: refreshPanelsForComputer,
+    });
+    const [libraryOpen, setLibraryOpen] = createSignal(false);
 
     return (
         <PaperProvider
@@ -210,7 +212,6 @@ const App: Component<AppProps> = (props) => {
                     <Launcher
                         mobile={mobile()}
                         away={mobile() ? nav.mobilePageOpen() || nav.mobileSettingsOpen() : nav.railMode() !== "home"}
-                        controls={controls}
                         computers={listedComputers()}
                         computersLoaded={computersLoaded()}
                         computersLoadFailed={computersLoadFailed()}
@@ -222,10 +223,26 @@ const App: Component<AppProps> = (props) => {
                         updatingPanels={restarts.updatingPanels()}
                         onOpenPanel={nav.openComputerTab}
                         onPanelContextMenu={panelDialogs.openPanelMenu}
-                        libraryComputerId={activeComputerId()}
-                        onLibraryContextMenu={panelDialogs.openLibraryMenu}
+                        onOpenLibrary={() => setLibraryOpen(true)}
                         onOpenSettings={() => nav.selectRail("__settings")}
                     />
+
+                    <div
+                        ref={frame.followControls}
+                        class={styles.controls}
+                        classList={{ [styles.wide]: !mobile() }}
+                        style={{ right: `calc(${getVarCss("uigap-threefourths")} + ${frame.right()}px)` }}
+                    >
+                        <ShellControls
+                            updateState={appUpdate.state()}
+                            onOpenUpdate={() => appUpdate.setOpen(true)}
+                            updateQueue={updateQueue.state()}
+                            onReleaseUpdate={updateQueue.release}
+                            getComputerId={activeComputerId}
+                            getTab={() => (nav.railMode() === "computer" ? getSelectedTab(activeComputerId()) : undefined)}
+                            opensFolders={!mobile() && (props.opensFolders ?? true)}
+                        />
+                    </div>
 
                     <Show
                         when={nav.railMode() !== "settings"}
@@ -237,7 +254,7 @@ const App: Component<AppProps> = (props) => {
                                 flex={1}
                                 class={styles.settings}
                             >
-                                <TopBar title="Settings" icon="settings" onBack={() => nav.selectRail("__home")} controls={controls} />
+                                <TopBar title="Settings" icon="settings" onBack={() => nav.selectRail("__home")} frame={frame} />
                                 <PaperFlex direction="column" fullWidth flex={1} minHeight={0} overflowY="auto">
                                 <AppSettings
                                     settings={appSettings()}
@@ -260,12 +277,10 @@ const App: Component<AppProps> = (props) => {
                         selection={selection}
                         navigation={nav}
                         restarts={restarts}
-                        panelDialogs={panelDialogs}
                         computerDialogs={computerDialogs}
-                        theme={theme()}
                         panelName={panelName}
                         onPageClosed={() => setPageSliding(false)}
-                        controls={controls}
+                        frame={frame}
                     />
                     </Show>
                     </Show>
@@ -346,6 +361,7 @@ const App: Component<AppProps> = (props) => {
                 <Dynamic component={props.addComputer} open={isSetupOpen()} onClose={() => setIsSetupOpen(false)} />
             </Show>
 
+            <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={nav.openComputerTab} />
             <panelDialogs.Dialogs />
             <computerDialogs.Dialogs />
         </PaperProvider>

@@ -1,7 +1,7 @@
 import type { Component, JSX } from "solid-js";
 import { getVarCss, PaperPageBar } from "@mileniumhq/paperui";
-import ShellControls, { type ShellControlsProps } from "./ShellControls";
-import { createTitlebarInsets } from "./titlebar";
+import motion from "../../motion/topBar.module.css";
+import type { ShellFrame } from "./shellFrame";
 import styles from "./TopBar.module.css";
 
 export interface TopBarProps {
@@ -11,31 +11,25 @@ export interface TopBarProps {
     onBack: () => void;
     /** nothing else shows while a panel opens: the bar comes with it */
     veiled?: boolean;
-    controls: ShellControlsProps;
+    frame: ShellFrame;
 }
 
 // The wide layout's bar over what the launcher opened. It is the window's
-// title bar, and reads as the phone layout's page bar.
-const TopBar: Component<TopBarProps> = (props) => {
-    const insets = createTitlebarInsets();
-    return (
-        <PaperPageBar
-            dense
-            class={`${styles.bar} ${props.veiled ? styles.veiled : ""}`}
-            style={{
-                "padding-left": `calc(${insets.left()}px - ${getVarCss("uigap-half")})`,
-                "padding-right": `calc(${getVarCss("uigap-threefourths")} + ${insets.right()}px)`,
-            }}
-            title={props.title}
-            crumbs={props.crumbs}
-            icon={props.icon}
-            onBack={() => props.onBack()}
-        >
-            <div class={styles.controls}>
-                <ShellControls {...props.controls} />
-            </div>
-        </PaperPageBar>
-    );
-};
+// title bar, and reads as the phone layout's page bar. The shell's controls
+// are drawn over its end (App), where they also are with no bar.
+const TopBar: Component<TopBarProps> = (props) => (
+    <PaperPageBar
+        dense
+        class={`${styles.bar} ${motion.bar} ${props.veiled ? motion.veiled : ""}`}
+        style={{
+            "padding-left": `calc(${props.frame.left()}px - ${getVarCss("uigap-half")})`,
+            "padding-right": `calc(${getVarCss("uigap")} + ${props.frame.right() + props.frame.controlsWidth()}px)`,
+        }}
+        title={props.title}
+        crumbs={props.crumbs}
+        icon={props.icon}
+        onBack={() => props.onBack()}
+    />
+);
 
 export default TopBar;

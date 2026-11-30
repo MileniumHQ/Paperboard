@@ -4,21 +4,8 @@
     z-index: var(--paper-z-chrome);
     height: var(--paperboard-titlebar-height);
     -webkit-app-region: drag;
-    transition: opacity var(--paper-mid-transition) var(--paper-ease-standard), translate var(--paper-mid-transition) var(--paper-ease-emphasized);
 }
 
 .bar button {
     -webkit-app-region: no-drag;
-}
-
-.bar.veiled {
-    opacity: 0;
-    translate: 0 -100%;
-    pointer-events: none;
-}
-
-.controls {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
 }

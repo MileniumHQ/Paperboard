@@ -1,0 +1,146 @@
+import { createComputed, createMemo, createSignal } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+import { createRead, showError } from "@mileniumhq/paperui";
+import { panelsApi, REGISTRY_URL } from "@mileniumhq/paperapi";
+import { mergeRegistryWithInstalled, type PanelItem, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { panelUrl } from "../../lib/shell";
+import { launcherPanels } from "../launcher/launcherPanels";
+
+const REGISTRY_ORIGIN = new URL(REGISTRY_URL).origin;
+
+// an icon slower than this arrives after the list instead of holding it back
+const ICON_WAIT_MS = 3_000;
+
+/** The registry hosts every image its records name; one placed anywhere else is dropped, never loaded. */
+export function registryImage(url: string | undefined): string | undefined {
+    if (!url) return undefined;
+    return URL.parse(url)?.origin === REGISTRY_ORIGIN ? url : undefined;
+}
+
+export function registryListing(store: StoreListing): StoreListing {
+    const screenshots = store.screenshots.flatMap((shot): StoreScreenshot[] => {
+        const light = registryImage(shot.light);
+        if (!light) return [];
+        return [{ light, dark: registryImage(shot.dark), alt: shot.alt }];
+    });
+    return { ...store, screenshots };
+}
+
+export interface LibraryPanel extends PanelItem {
+    /** the computer whose installed copy opens; unset when none has it */
+    installedOn?: string;
+    /** the icon's picture, when the panel has one */
+    picture?: string;
+    /** the registry publishes it; false for a panel only this person has */
+    listed: boolean;
+}
+
+/** an install under way: how much has arrived, or null before that is known */
+export interface LibraryInstall {
+    percent: number | null;
+}
+
+export interface LibraryOptions {
+    computerIds: () => readonly string[];
+    panelsByComputer: () => Record<string, PanelItem[]>;
+    /** the computer an install goes to */
+    installTo: () => string;
+    refreshPanels: (computerId: string) => Promise<void>;
+}
+
+/** the icons drawn and ready, so the list comes in whole */
+async function loadIcons(urls: string[]): Promise<void> {
+    const loads = urls.map((url) => {
+        const image = new Image();
+        image.src = url;
+        // quiet: a picture that can't load is the card's to show
+        return image.decode().catch(() => undefined);
+    });
+    await Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, ICON_WAIT_MS))]);
+}
+
+// What the registry publishes, beside what is installed. Read when the
+// library is first opened and again each time it is, over what it last
+// showed, so only the first opening waits.
+export function createLibrary(options: LibraryOptions) {
+    const [wanted, setWanted] = createSignal<number | undefined>(undefined);
+    const read = createRead(
+        async () => {
+            const published = await panelsApi.published();
+            await loadIcons(Object.values(published).flatMap((record) => registryImage(record.iconUrl) ?? []));
+            return published;
+        },
+        { source: wanted },
+    );
+
+    const merged = createMemo((): LibraryPanel[] => {
+        const published = read.value();
+        if (!published) return [];
+        const installed = launcherPanels(options.computerIds(), options.panelsByComputer());
+        const copies = new Map(installed.map((copy) => [copy.id, copy]));
+        return mergeRegistryWithInstalled(published, installed.map((copy) => copy.panel), REGISTRY_URL).map((panel) => {
+            const copy = copies.get(panel.id);
+            const own = copy && panel.icon?.includes(".") ? panelUrl(copy.computerId, panel.id, panel.icon) : undefined;
+            return {
+                ...panel,
+                store: panel.store && registryListing(panel.store),
+                installedOn: copy?.computerId,
+                picture: own ?? registryImage(panel.iconUrl),
+                listed: panel.id in published,
+            };
+        });
+    });
+
+    // New ones first, by name. The order is settled as the library opens: a
+    // panel installed from it stays where it was pressed, and one that turns
+    // up meanwhile goes last.
+    const [settled, setSettled] = createSignal<string[]>([]);
+    const [panels, setPanels] = createStore<LibraryPanel[]>([]);
+    createComputed(() => {
+        const place = new Map(settled().map((id, index) => [id, index]));
+        const sorted = [...merged()].sort((a, b) => {
+            const at = place.get(a.id);
+            const bt = place.get(b.id);
+            if (at !== undefined || bt !== undefined) return (at ?? Infinity) - (bt ?? Infinity);
+            return Number(Boolean(a.installedOn)) - Number(Boolean(b.installedOn)) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+        });
+        setPanels(reconcile(sorted, { key: "id" }));
+    });
+    const settle = () => setSettled([]);
+    createComputed(() => {
+        if (settled().length === 0 && panels.length > 0) setSettled(panels.map((panel) => panel.id));
+    });
+
+    const [installs, setInstalls] = createStore<Record<string, LibraryInstall | undefined>>({});
+    const install = async (panel: LibraryPanel) => {
+        if (installs[panel.id]) return;
+        const computerId = options.installTo();
+        setInstalls(panel.id, { percent: null });
+        try {
+            await panelsApi.install(panel.id, computerId, {
+                onProgress: (progress) => setInstalls(panel.id, { percent: progress.stage === "downloading" ? progress.percent : null }),
+            });
+            await options.refreshPanels(computerId);
+        } catch (err) {
+            showError(`Couldn't install ${panel.name}`, err);
+        } finally {
+            setInstalls(panel.id, undefined);
+        }
+    };
+
+    return {
+        panels,
+        installs,
+        install,
+        loaded: () => read.value() !== undefined,
+        error: read.error,
+        reload: () => void read.reload(),
+        /** the library is opening: what it shows is read again */
+        open: () => {
+            settle();
+            setWanted((times) => (times ?? 0) + 1);
+        },
+    };
+}
+
+export type Library = ReturnType<typeof createLibrary>;

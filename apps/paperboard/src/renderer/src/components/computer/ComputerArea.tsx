@@ -1,19 +1,14 @@
 import { type JSX, createMemo, For, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
-import { panelsApi } from "@mileniumhq/paperapi";
-import { loadInstalledPanelMedia } from "@mileniumhq/paperapi/internal";
-import { readPanelListingFile, type ComputerInfo } from "../../lib/shell";
+import type { ComputerInfo } from "../../lib/shell";
 import { isShellTab } from "../../lib/shellTabs";
-import type { AppSettingsData } from "../../lib/appSettings";
 import type { useComputers } from "../../hooks/useComputers";
 import type { useComputerSelection } from "../../hooks/useComputerSelection";
 import type { usePanelRestarts } from "../../hooks/usePanelRestarts";
 import type { usePanels } from "../../hooks/usePanels";
 import type { useShellNavigation } from "../../hooks/useShellNavigation";
-import type { createPanelDialogs } from "../panels/panelDialogs";
 import PanelView, { type PanelHeading } from "../panels/PanelView";
-import LibraryFrame from "../panels/LibraryFrame";
 import type { createComputerDialogs } from "./computerDialogs";
 import ComputerSettings from "./ComputerSettings";
 import ConnectionLostOverlay from "./ConnectionLostOverlay";
@@ -21,28 +16,25 @@ import LandingView from "./LandingView";
 import PanelIcon from "./PanelIcon";
 import PanelTile from "./PanelTile";
 import TopBar from "../layout/TopBar";
-import type { ShellControlsProps } from "../layout/ShellControls";
+import type { ShellFrame } from "../layout/shellFrame";
 import { computerIcon } from "./computerIcon";
 import styles from "./ComputerArea.module.css";
 
 // The active computer: its panel list, and beside it (on a phone, slid in
 // over it) the tab it shows. Every layer stays mounted while another one
-// shows, so an open panel or the library keeps its frame and comes back as
-// it was left.
+// shows, so an open panel keeps its frame and comes back as it was left.
 export default function ComputerArea(props: {
     computers: ReturnType<typeof useComputers>;
     panels: ReturnType<typeof usePanels>;
     selection: ReturnType<typeof useComputerSelection>;
     navigation: ReturnType<typeof useShellNavigation>;
     restarts: ReturnType<typeof usePanelRestarts>;
-    panelDialogs: ReturnType<typeof createPanelDialogs>;
     computerDialogs: ReturnType<typeof createComputerDialogs>;
-    theme: AppSettingsData["darkMode"];
     panelName: (computerId: string, panelId: string) => string;
     /** the phone layout's page has finished sliding away (PaperSlidePage's
      * onClosed), or the area went away with it */
     onPageClosed: () => void;
-    controls: ShellControlsProps;
+    frame: ShellFrame;
 }) {
     // a page that goes with the area has closed, though it never slid away
     onCleanup(() => props.onPageClosed());
@@ -50,7 +42,6 @@ export default function ComputerArea(props: {
     const activeComputer = () => props.computers.activeComputer();
     const panelsByComputer = () => props.panels.panelsByComputer();
     const getSelectedTab = (compId: string) => props.panels.getSelectedTab(compId);
-    const setComputerTab = (compId: string, tab: string) => props.panels.setComputerTab(compId, tab);
     const refreshPanelsForComputer = (compId: string) => props.panels.refreshPanelsForComputer(compId);
     const selectedTab = () => getSelectedTab(activeComputerId());
 
@@ -88,22 +79,6 @@ export default function ComputerArea(props: {
     };
     const shownLostComputer = createMemo<ComputerInfo | undefined>((last) => lostComputer() ?? last);
 
-    // The library runs in an iframe and asks for installs over postMessage;
-    // the install path is unchanged — daemon RPC, refresh, open the panel.
-    const installFromLibrary = async (panelId: string) => {
-        const compId = activeComputerId();
-        await panelsApi.install(panelId, compId);
-        await refreshPanelsForComputer(compId);
-        setComputerTab(compId, panelId);
-    };
-
-    // Panels the registry doesn't list still get a full library page: read
-    // their own manifest and store/ files through the panel:// surface.
-    const libraryMedia = (panelId: string, full: boolean) => {
-        const compId = activeComputerId();
-        return loadInstalledPanelMedia((path) => readPanelListingFile(compId, panelId, path), full);
-    };
-
     // A panel's loader heads itself with the panel's icon and name. Asked
     // once per frame: the heading follows the panel from then on, and each
     // loader that shows it draws its own icon, so nothing is redrawn when
@@ -129,12 +104,6 @@ export default function ComputerArea(props: {
         const compId = activeComputerId();
         const tab = getSelectedTab(compId);
         const comp = activeComputer();
-        if (tab === "library") {
-            return {
-                title: "Panel Library",
-                icon: "add_circle",
-            };
-        }
         if (isShellTab(tab)) {
             return { title: comp?.name || "This Computer", icon: comp ? computerIcon(comp) : "computer" };
         }
@@ -171,7 +140,7 @@ export default function ComputerArea(props: {
                     icon={pageHeading().icon}
                     onBack={pageBack}
                     veiled={opening[`${activeComputerId()}::${selectedTab()}`]}
-                    controls={props.controls}
+                    frame={props.frame}
                 />
             </Show>
 
@@ -208,27 +177,6 @@ export default function ComputerArea(props: {
                         )}
                     </For>
 
-                    <PaperFlex
-                        direction="column"
-                        fullHeight
-                        overflow="hidden"
-                        class={styles.frameLayer}
-                        classList={{ [styles.away]: selectedTab() !== "library" }}
-                    >
-                        <LibraryFrame
-                            active={selectedTab() === "library"}
-                            computerId={activeComputerId()}
-                            onOpening={(now) => setOpening(`${activeComputerId()}::library`, now)}
-                            theme={props.theme}
-                            installed={panelsByComputer()[activeComputerId()] || []}
-                            onInstall={installFromLibrary}
-                            onOpen={(panelId) => setComputerTab(activeComputerId(), panelId)}
-                            loadMedia={libraryMedia}
-                            reloadToken={props.panelDialogs.libraryReloadToken()}
-                            onReload={props.panelDialogs.reloadLibrary}
-                        />
-                    </PaperFlex>
-
                     <For each={props.navigation.listedComputers()}>
                         {(comp) => (
                             <PaperFlex
@@ -253,8 +201,7 @@ export default function ComputerArea(props: {
                         )}
                     </For>
 
-                    {/* like the library layer: never tear down a live
-                        panel iframe on a tab switch */}
+                    {/* never tear down a live panel iframe on a tab switch */}
                     <PaperFlex
                         direction="column"
                         fullHeight

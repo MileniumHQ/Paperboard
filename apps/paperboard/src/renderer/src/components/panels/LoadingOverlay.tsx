@@ -1,5 +1,6 @@
 import { type Component, type JSX, onMount, Show } from "solid-js";
 import { flyFrom, PaperError, PaperProgress, PaperText } from "@mileniumhq/paperui";
+import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
 
 export interface LoadingOverlayProps {
@@ -21,8 +22,7 @@ export interface LoadingOverlayProps {
     onRetry?: () => void;
 }
 
-// The one loading surface for shell-owned frames: panels and the panel
-// library both sit behind this until their content is loaded and painted.
+// The loading surface a panel sits behind until it is loaded and painted.
 // The icon holds the middle with the bar under it; a failure moves it up and
 // says why in the bar's place.
 const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
@@ -36,16 +36,16 @@ const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
         void flyFrom(icon, from, { speed: "medium" }).then(() => props.onArrived?.());
     });
     return (
-        <div class={styles.overlay} classList={{ [styles.failed]: Boolean(props.error) }}>
-            <div class={styles.stage}>
+        <div class={styles.overlay}>
+            <div class={`${styles.stage} ${motion.stage}`} classList={{ [motion.failed]: Boolean(props.error) }}>
                 <div ref={icon} class={styles.stageIcon}>{props.icon}</div>
                 <div class={styles.stageFoot}>
                     <Show
                         when={props.error}
-                        fallback={<PaperProgress aria-label={props.label ?? "Loading"} class={styles.overlayProgress} />}
+                        fallback={<PaperProgress aria-label={props.label ?? "Loading"} class={`${styles.overlayProgress} ${motion.progress}`} />}
                     >
                         {(error) => (
-                            <div class={styles.overlayError}>
+                            <div class={`${styles.overlayError} ${motion.error}`}>
                                 <PaperError
                                     fill
                                     alert

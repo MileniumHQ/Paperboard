@@ -20,7 +20,7 @@ export interface ShellControlsProps {
     opensFolders: boolean;
 }
 
-// The shell's own controls: on the launcher, and at the end of the bar over what it opens.
+// The shell's own controls, in the window's top corner whatever it shows.
 const ShellControls: Component<ShellControlsProps> = (props) => {
     const handleFolder = () => {
         const computerId = props.getComputerId();
