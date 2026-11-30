@@ -91,3 +91,12 @@ export function injectFrameLook(html: string, mobile: boolean, look: FrameLook |
     const writes = attributes.map(([name, value]) => (value === null ? `${root}.removeAttribute(${JSON.stringify(name)});` : `${root}.setAttribute(${JSON.stringify(name)},${JSON.stringify(value)});`));
     return insertAtHeadStart(html, `<script>${writes.join("")}</script>`);
 }
+
+/** What a panel's frame loads when its page can't be served: it answers the
+ * shell's challenge with why, as a page that failed to start does. */
+export function refusedPanelDocument(reason: string, nonce: string): string {
+    const message = JSON.stringify(reason).replace(/</g, "\\u003c");
+    return `<!doctype html><script nonce="${nonce}">addEventListener("message",(event)=>{`
+        + `if(event.source===parent&&event.data?.type==="paperboard:initialize")`
+        + `parent.postMessage({type:"paperboard:failed",generation:event.data.generation,message:${message}},"*");});</script>`;
+}

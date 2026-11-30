@@ -17,7 +17,7 @@ import {
     buildPanelCsp,
     remotePanelHtmlCsp,
 } from "./panelAssets";
-import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable } from "../shared/panelDocument";
+import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
 import { launchOptionsFromArgv } from "../shared/launchOptions";
 import type { FrameLook } from "@mileniumhq/paperapi/frameLook";
 
@@ -72,6 +72,22 @@ async function readLocalFile(file: string): Promise<Buffer | null> {
 // `look` is stamped on a panel document, and only read for one (main's
 // appSettings servedFrameLook); null leaves it to the shell's challenge
 export async function servePanelAsset(
+    urlComp: string,
+    panelId: string,
+    pathname: string,
+    look: () => FrameLook | null,
+): Promise<Response> {
+    const answer = await serve(urlComp, panelId, pathname, look);
+    if (answer.ok || !/^\/*(index\.html)?$/.test(pathname)) return answer;
+    // the page itself: the shell waiting on its frame is told why at once
+    const nonce = panelCspNonce();
+    return new Response(refusedPanelDocument(await answer.text(), nonce), {
+        status: answer.status,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": buildPanelCsp(nonce) },
+    });
+}
+
+async function serve(
     urlComp: string,
     panelId: string,
     pathname: string,
@@ -146,7 +162,7 @@ export async function servePanelAsset(
             logger.warn(`[PanelProtocol] ${name} did not serve ${cleanPanelId}/${subpath}:`, err);
             return new Response(`${name} could not be reached: ${classifyProbeError(err)}`, { status: 502 });
         }
-        // the daemon's own reason, which the panel frame shows
+        // the daemon's own reason, which the shell shows
         if (!res.ok) {
             const reason = new TextDecoder().decode(res.body).trim().slice(0, 2000) || (STATUS_CODES[res.status] ?? "Error");
             return new Response(`${connectionPool.getComputer(comp)?.name ?? comp} refused ${cleanPanelId}/${subpath}: ${reason}`, { status: res.status });
