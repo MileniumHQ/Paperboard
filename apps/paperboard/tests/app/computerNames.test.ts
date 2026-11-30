@@ -33,6 +33,16 @@ describe("computer names", () => {
     });
     afterAll(() => fs.rmSync(file(), { force: true }));
 
+    test("a list that can't be read is said, never taken as no computers", async () => {
+        fs.rmSync(file());
+        fs.mkdirSync(file());
+        try {
+            expect((await openPool()).loadError?.message).toContain("paired computers couldn't be read");
+        } finally {
+            fs.rmdirSync(file());
+        }
+    });
+
     test("This Computer keeps the name it was given across launches", async () => {
         const pool = await openPool();
         expect(await pool.renameComputer("local", "  Workstation  ")).toBe(true);

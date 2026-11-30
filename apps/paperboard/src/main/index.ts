@@ -249,6 +249,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+    if (connectionPool.loadError) throw connectionPool.loadError;
     if (electronDataError) {
         log.error("[Main]", electronDataError.message);
         dialog.showErrorBox("Paperboard's app data", electronDataError.message);

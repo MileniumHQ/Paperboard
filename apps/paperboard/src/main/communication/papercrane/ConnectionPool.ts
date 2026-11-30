@@ -142,13 +142,17 @@ export class ConnectionPool extends EventEmitter {
     // the newest look at the daemon's peers: an older one's answer is dropped
     private peersLook = 0;
     private looking: Promise<void> = Promise.resolve();
+    /** the paired computers couldn't be read: Paperboard must not run as if there were none (index.ts) */
+    public readonly loadError: Error | null = null;
     /** resolves once this computer's record carries its OS details, or to why it can't */
     public readonly localRecorded: Promise<string | null>;
 
     constructor() {
         super();
         this.configPath = path.join(getLocalDir(), "paired_computers.json");
-        this.loadConfig();
+        // built as the app's code loads, before anything can show a failure
+        try { this.loadConfig(); }
+        catch (err) { this.loadError = new Error(`The list of paired computers couldn't be read: ${errorMessage(err)}`, { cause: err }); } // quiet: index.ts says it and quits
         this.localRecorded = this.ensureLocalComputer();
     }
 

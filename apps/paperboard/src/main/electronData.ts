@@ -76,8 +76,9 @@ export function moveElectronData(from: string, to: string): ElectronDataMove {
 
 /**
  * Points Electron at electronDataDir(), moving an older install's data
- * there first. Returns the error when the move failed; Electron then keeps
- * whichever folder holds the data for this run and the caller reports it.
+ * there first. Returns the error when the move failed, or the folder couldn't
+ * be made (a full disk, a folder this account can't write); Electron then
+ * keeps whichever folder holds the data for this run and the caller reports it.
  */
 export function relocateElectronData(app: App): Error | null {
     // an explicit --user-data-dir is the caller's choice
@@ -101,7 +102,11 @@ export function relocateElectronData(app: App): Error | null {
         move = "moved";
     }
     if (move === "in-use") return null;
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    } catch (err) {
+        return new Error(`Paperboard couldn't make its data folder ${dir}: ${errorMessage(err)}. Check that the disk has room and that you can write there, then start Paperboard again.`);
+    }
     app.setPath("userData", dir);
     app.setPath("sessionData", dir);
     app.setPath("crashDumps", path.join(dir, "Crashpad"));
