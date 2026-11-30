@@ -1,5 +1,5 @@
 import { PaperFlex, PaperPresence, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
-import { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, type PagePlace } from "@mileniumhq/paperapi";
+import { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, type PanelPlaces } from "@mileniumhq/paperapi";
 import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
 import LoadingOverlay from "./LoadingOverlay";
@@ -38,7 +38,7 @@ export interface PanelViewProps {
      * Where the person is in a panel, outermost first. The shell's bar names
      * it, and the panel's pages draw no bar of their own.
      */
-    onPlaces: (key: string, places: PagePlace[]) => void;
+    onPlaces: (key: string, places: PanelPlaces) => void;
     /** the color a panel reports along its bottom edge, or undefined before it does */
     onFootColor?: (key: string, color: string | undefined) => void;
     /** each live panel's way back out of its places, by key */
@@ -46,6 +46,9 @@ export interface PanelViewProps {
     /** a panel is opening and nothing else should show; not for long, however slow it is */
     onOpening: (key: string, opening: boolean) => void;
 }
+
+/** a panel that has said nothing yet; a new one each time, as a store keeps and changes what it is given */
+export const noPlaces = (): PanelPlaces => ({ places: [], back: false, reachable: true });
 
 // a panel still opening after this long gets its bar, and the way back on it
 const SLOW_OPEN_MS = 2_000;
@@ -74,7 +77,7 @@ interface PanelFrameProps {
     restart?: RestartState;
     retryRestart: () => void;
     failed: () => void;
-    onPlaces: (places: PagePlace[]) => void;
+    onPlaces: (places: PanelPlaces) => void;
     onFootColor: (color: string | undefined) => void;
     backs: Map<string, PlaceBack>;
     onOpening: (opening: boolean) => void;
@@ -128,14 +131,14 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             const message = index === undefined ? { type: PAGE_BACK_MESSAGE } : { type: GO_TO_PLACE_MESSAGE, index };
             frame?.contentWindow?.postMessage({ ...message, generation: current }, "*");
         });
-        props.onPlaces([]);
+        props.onPlaces(noPlaces());
         props.onFootColor(undefined);
         // a reloaded document asked nothing; its open window closes unanswered,
         // and a document that goes mid-swipe leaves its page where it was
         onCleanup(() => {
             if (frame) swipeFromFrame(frame, { phase: "cancel", dx: 0, velocity: 0 });
             clearTimeout(timer); setChooser(null); doc.close();
-            props.backs.delete(props.panelKey); props.onPlaces([]); props.onFootColor(undefined);
+            props.backs.delete(props.panelKey); props.onPlaces(noPlaces()); props.onFootColor(undefined);
         });
     }));
     createEffect(on(failure, (message) => { if (message) props.failed(); }, { defer: true }));

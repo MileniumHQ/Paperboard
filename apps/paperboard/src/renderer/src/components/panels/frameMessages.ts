@@ -6,7 +6,7 @@
 // the protocols: ready and failed, the swipe back, unsaved work and the
 // question whether to leave it, haptics, the places open in it, the backup location window, a
 // sign-in redirect to catch, and save and open dialogs.
-import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, pagePlaces, type PagePlace, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
@@ -34,7 +34,7 @@ export interface FrameDocumentOptions {
     onSwipeBack: (data: unknown) => void;
     onHaptic: (kind: unknown) => void;
     /** where the person is in the panel, outermost first */
-    onPlaces: (places: PagePlace[]) => void;
+    onPlaces: (places: PanelPlaces) => void;
     /** the color the panel reports along its bottom edge, for the strip under the frame */
     onFootColor?: (color: string) => void;
     /** whether a backup location window is already open for this frame */
@@ -89,7 +89,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 options.onHaptic(data.kind);
                 return;
             case PAGE_CRUMBS_MESSAGE: {
-                const places = pagePlaces(data);
+                const places = panelPlaces(data);
                 if (places) options.onPlaces(places);
                 return;
             }

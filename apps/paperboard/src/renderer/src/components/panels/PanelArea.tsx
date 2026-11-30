@@ -1,6 +1,6 @@
 import { createMemo, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import type { PagePlace } from "@mileniumhq/paperapi";
+import type { PanelPlaces } from "@mileniumhq/paperapi";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../lib/shell";
 import type { useComputers } from "../../hooks/useComputers";
@@ -12,7 +12,7 @@ import PanelIcon from "../computer/PanelIcon";
 import PanelTile from "../computer/PanelTile";
 import TopBar from "../layout/TopBar";
 import type { ShellFrame } from "../layout/shellFrame";
-import PanelView, { type PanelHeading, type PlaceBack } from "./PanelView";
+import PanelView, { noPlaces, type PanelHeading, type PlaceBack } from "./PanelView";
 import styles from "./PanelArea.module.css";
 
 // The opened panel, over the launcher (on a phone, slid in over it). It
@@ -45,20 +45,21 @@ export default function PanelArea(props: {
 
     // where the person is in each panel, named in the bar after the panel,
     // and each live panel's way back out of it
-    const [panelPlaces, setPanelPlaces] = createStore<Record<string, PagePlace[]>>({});
+    const [panelPlaces, setPanelPlaces] = createStore<Record<string, PanelPlaces>>({});
     const frameBacks = new Map<string, PlaceBack>();
     // a push that changes nothing notifies nothing: reconcile keeps what is equal
-    const setPlaces = (key: string, places: PagePlace[]) => setPanelPlaces(key, reconcile(places, { key: null }));
-    const places = () => panelPlaces[shownKey()] ?? [];
+    const setPlaces = (key: string, said: PanelPlaces) => setPanelPlaces(key, reconcile(said, { key: null }));
+    const said = () => panelPlaces[shownKey()] ?? noPlaces();
+    const places = () => said().places;
     // a first place named as the panel is (Drive's own folder) isn't said twice
     const unsaid = () => (places()[0]?.title === pageTitle() && !places()[0]?.back ? 1 : 0);
     const crumbs = createMemo(() => places().slice(unsaid()).map((place) => place.title));
     // a crumb goes back to its place when there is one after it to leave
-    const canGoTo = (index: number) => places().slice(unsaid() + index + 1).some((place) => place.back);
+    const canGoTo = (index: number) => said().reachable && places().slice(unsaid() + index + 1).some((place) => place.back);
     const goTo = (index: number) => frameBacks.get(shownKey())?.(unsaid() + index);
-    // Back: out of the panel's own places first, then to the launcher
+    // Back: what is open in the panel first, then to the launcher
     const pageBack = () => {
-        const back = canGoTo(-1) ? frameBacks.get(shownKey()) : undefined;
+        const back = said().back ? frameBacks.get(shownKey()) : undefined;
         if (back) back();
         else props.navigation.home();
     };
