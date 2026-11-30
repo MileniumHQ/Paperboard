@@ -78,7 +78,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 <li>Select <b>Add Computer</b>.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                The computer appears in the rail under its own computer name, and Paperboard opens it.
+                The computer appears in <b>Settings</b>, under <b>Computers</b>, by its own computer name.
                 Install panels on it from its <b>Panel Library</b>. See <PaperLink href="/docs/paperboard/panels/">Install and manage panels</PaperLink>.
             </PaperText>
 
@@ -133,7 +133,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 In <b>Settings</b>, open <b>Computers</b> and select <b>Remove</b> beside the computer. Confirm with <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                Neither computer reaches the other from then on. One that is off is told when it's back, for up to 7 days.
+                It and all of your other computers stop reaching each other. One that's off hears it when it's back on.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 

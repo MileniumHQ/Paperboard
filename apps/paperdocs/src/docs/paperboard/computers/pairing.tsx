@@ -5,7 +5,7 @@ export default function PairingDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Pairing</PaperText>
             <PaperText preset="body" as="p">
-                Two paired computers can open each other's panels and files. You pair them once, with a code.
+                Paired computers can open each other's panels and files. You pair them once, with a code.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="pair">Pair two computers</PaperText>
@@ -15,6 +15,11 @@ export default function PairingDoc() {
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Both computers have to be on and able to reach each other, such as on the same network, with Paperboard up to date. A code waits for 10 minutes in the app, and works once.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="more">More than two</PaperText>
+            <PaperText preset="body" as="p">
+                All of your computers pair with each other. Add a third to any one of them, and the others have it too. One that's off pairs when it's back on.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="network">Your network</PaperText>
@@ -29,7 +34,7 @@ export default function PairingDoc() {
 
             <PaperText preset="subheader" as="h2" id="remove">Remove a computer</PaperText>
             <PaperText preset="body" as="p">
-                In <b>Computers</b>, select <b>Remove</b>, the trash, beside it. Neither computer reaches the other from then on. One that is off is told when it's back, for up to 7 days.
+                In <b>Computers</b>, select <b>Remove</b>, the trash, beside it. It leaves all of your computers. One that's off hears it when it's back on, and until then it and the removed computer can still reach each other.
             </PaperText>
         </PaperFlex>
     );
