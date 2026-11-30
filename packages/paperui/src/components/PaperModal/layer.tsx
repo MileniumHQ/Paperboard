@@ -20,6 +20,7 @@ import { ThemedPortal } from "../shared/ThemedPortal";
 import { PaperPresence } from "../../motion/PaperPresence";
 import { focusBeforeMenu } from "../shared/menuFocus";
 import { cx } from "../../utils/cx";
+import { PlaceScopeContext } from "../../contexts/place";
 import { getVarCss } from "../../utils/theme";
 
 export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
@@ -279,7 +280,9 @@ export function ModalLayer(props: ModalLayerProps) {
                         {...rest}
                         class={cx(styles.dialog, motion.dialog, local.class)}
                     >
-                        <Held open={isOpen()}>{local.content}</Held>
+                        <PlaceScopeContext.Provider value={() => "dialog"}>
+                            <Held open={isOpen()}>{local.content}</Held>
+                        </PlaceScopeContext.Provider>
                     </div>
                 </div>
             </PaperPresence>

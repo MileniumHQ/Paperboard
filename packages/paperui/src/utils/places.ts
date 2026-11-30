@@ -1,0 +1,109 @@
+import { createEffect, createMemo, on, onCleanup, useContext } from "solid-js";
+import { PlaceScopeContext } from "../contexts/place";
+import { createNavigationBack, topBack } from "./navigationBack";
+
+// Where the person is: every place open in the document that isn't a dialog
+// (a server, its tab, a file), outermost first. The places are the
+// breadcrumbs: in a framed document (a panel) they are reported on window
+// (PAGE_CRUMBS_EVENT) so the shell holding the frame names them in its bar,
+// "Game Server › My Server › Overview". A shell that does marks the document
+// [data-paper-host-bars], and the frame's pages draw no bar of their own. The
+// shell's Back leaves the innermost place that can be left ("paperboard:back",
+// see navigationBack), and its breadcrumbs go back to one (GO_TO_PLACE_EVENT).
+
+/** dispatched on window in a framed document when its open places change */
+export const PAGE_CRUMBS_EVENT = "paperui:page-crumbs";
+
+/** dispatched on window to go back to one of the reported places; -1 is the document itself */
+export const GO_TO_PLACE_EVENT = "paperui:go-to-place";
+
+/** set on the root by a host that draws the frame's page bars itself */
+export const HOST_BARS_ATTRIBUTE = "data-paper-host-bars";
+
+export interface PageCrumbsDetail {
+    /** the open places, outermost first */
+    places: { title: string; /** it can be left */ back: boolean }[];
+}
+
+export interface PlaceOptions {
+    /** whether the person is there */
+    open: () => boolean;
+    title: () => string;
+    /** leaves it for the place before; without it, it can't be left (a tab among tabs) */
+    onBack?: () => void;
+    /** whether it can be left now; default true with an onBack */
+    canBack?: () => boolean;
+}
+
+interface Place {
+    /** places are made outermost first, whatever order they open in */
+    made: number;
+    title: () => string;
+    canBack: () => boolean;
+    back: () => void;
+}
+
+let made = 0;
+const open: Place[] = [];
+// the back layers that are places, not dialogs
+const placeBacks = new WeakSet<() => void>();
+
+const named = () => open.filter((place) => place.title().trim() !== "");
+
+let reporting = false;
+function report() {
+    if (reporting || typeof window === "undefined" || window.parent === window) return;
+    reporting = true;
+    // once the changes made together have all settled
+    queueMicrotask(() => {
+        reporting = false;
+        const places = named().map((place) => ({ title: place.title(), back: place.canBack() }));
+        window.dispatchEvent(new CustomEvent<PageCrumbsDetail>(PAGE_CRUMBS_EVENT, { detail: { places } }));
+    });
+}
+
+function goTo(index: number) {
+    // a dialog over the places goes first, as with Back
+    const top = topBack();
+    if (top && !placeBacks.has(top)) return top();
+    named().slice(index + 1).find((place) => place.canBack())?.back();
+}
+
+let listening = false;
+function listen() {
+    if (listening || typeof window === "undefined") return;
+    listening = true;
+    window.addEventListener(GO_TO_PLACE_EVENT, (event) => goTo((event as CustomEvent<{ index: number }>).detail.index));
+}
+
+/**
+ * Adds a place to the trail while it is open, and lets Back leave it. Call it
+ * in a component, outside the places inside it. PaperSlidePage, PaperPanel's
+ * tabs, PaperSplit and named wizard steps add their own; a panel adds what it
+ * opens itself. Inside a dialog it is only for Back.
+ */
+export function createPlace(options: PlaceOptions): void {
+    listen();
+    const scope = useContext(PlaceScopeContext);
+    const isOpen = createMemo(() => scope() === "trail" && options.open());
+    const canBack = createMemo(() => options.onBack !== undefined && (options.canBack?.() ?? true));
+    const place: Place = { made: made++, title: () => options.title(), canBack, back: () => options.onBack?.() };
+    createEffect(
+        on(isOpen, (now) => {
+            if (!now) return;
+            const at = open.findIndex((other) => other.made > place.made);
+            open.splice(at === -1 ? open.length : at, 0, place);
+            report();
+            onCleanup(() => {
+                open.splice(open.indexOf(place), 1);
+                report();
+            });
+        }),
+    );
+    createEffect(on([() => options.title(), canBack], () => isOpen() && report(), { defer: true }));
+    // whichever opened last, Back leaves the innermost
+    const back = () => open.findLast((other) => other.canBack())?.back();
+    placeBacks.add(back);
+    createNavigationBack(isOpen, back, canBack);
+    createNavigationBack(() => scope() === "dialog" && options.open(), place.back, canBack);
+}

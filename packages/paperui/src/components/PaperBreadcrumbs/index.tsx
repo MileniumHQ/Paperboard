@@ -11,6 +11,8 @@ export interface PaperBreadcrumbsProps {
     crumbs?: readonly string[];
     /** makes every place but the last a button back to it: -1 is the title, then the crumbs' own indexes */
     onSelect?: (index: number) => void;
+    /** which of them; default every one but the last */
+    canSelect?: (index: number) => boolean;
     /** "large" for a page's own bar; default "medium" */
     size?: "medium" | "large";
     /** for aria-labelledby: the id of the title's element */
@@ -28,7 +30,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     const title = children(() => props.title);
     // drawn anew for each form: one element can't be in both
     const place = (index: number, content: () => JSX.Element) => (
-        <Show when={props.onSelect && !last(index)} fallback={content()}>
+        <Show when={props.onSelect && !last(index) && (props.canSelect?.(index) ?? true)} fallback={content()}>
             <button type="button" class={styles.link} onClick={() => props.onSelect?.(index)}>
                 {content()}
             </button>

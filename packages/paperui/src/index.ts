@@ -80,6 +80,7 @@ export * from "./templates/PaperWidget";
 
 export * from "./contexts/layout";
 export * from "./contexts/panel";
+export { PaperPlaceScope } from "./contexts/place";
 export {
     PaperSettingListContext,
     useSettingListValue,
@@ -93,7 +94,7 @@ export * from "./utils/clipboard";
 export * from "./utils/polling";
 export * from "./utils/swipeBack";
 export * from "./utils/pressCancel";
-export * from "./utils/pageCrumbs";
+export * from "./utils/places";
 export * from "./utils/mobileMode";
 export * from "./utils/frameBackground";
 export * from "./utils/pageZoom";

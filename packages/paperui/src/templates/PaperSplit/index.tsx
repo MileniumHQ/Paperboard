@@ -13,6 +13,7 @@ import {
 import { getVarCss } from "../../utils/theme";
 import { PaperSlidePage } from "../../components/PaperSlidePage";
 import { cx } from "../../utils/cx";
+import { createPlace } from "../../utils/places";
 
 export interface PaperSplitProps {
     /** the list/roster pane, held at a fixed width beside the detail */
@@ -94,6 +95,16 @@ export function PaperSplit(props: ParentProps<PaperSplitProps>) {
     // the collapsed page is open while the detail is and Back hasn't closed it
     const pageOpen = () => Boolean(props.detailActive) && !closing();
 
+    const back = () => {
+        const before = props.onBeforeDetailClose;
+        if (!before) return setClosing(true);
+        void Promise.resolve(before()).then((close) => {
+            if (close) setClosing(true);
+        });
+    };
+    // beside the side pane, the detail is where the person is but not left for anywhere
+    createPlace({ open: () => !collapsed() || pageOpen(), title: () => props.detailTitle ?? "", onBack: back, canBack: collapsed });
+
     const sideStyle = () => ({
         width:
             typeof props.sideWidth === "number"
@@ -134,13 +145,8 @@ export function PaperSplit(props: ParentProps<PaperSplitProps>) {
                         position="fixed"
                         open={pageOpen()}
                         title={local.detailTitle ?? ""}
-                        onBack={() => {
-                            const before = local.onBeforeDetailClose;
-                            if (!before) return setClosing(true);
-                            void Promise.resolve(before()).then((close) => {
-                                if (close) setClosing(true);
-                            });
-                        }}
+                        place={false}
+                        onBack={back}
                         onClosed={() => {
                             if (closing()) local.onDetailClose?.();
                         }}

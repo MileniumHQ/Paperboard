@@ -3,6 +3,7 @@ import { createContext, onCleanup, useContext, Show, splitProps, type JSX, type 
 import { PaperPage, type PaperPageWidth } from "../PaperPage";
 import { usePaperPanel } from "../../contexts/panel";
 import { PaperSlidePage } from "../../components/PaperSlidePage";
+import { createPlace } from "../../utils/places";
 import { cx } from "../../utils/cx";
 
 const InterfaceGroupContext = createContext<() => string | number>();
@@ -45,12 +46,20 @@ export function PaperInterfaceGroup(props: ParentProps<PaperInterfaceGroupProps>
     // the panel reopens what this shows when it narrows into the phone layout
     const unregisterShown = panel?.registerShown?.(() => local.value);
     if (unregisterShown) onCleanup(unregisterShown);
+    // beside the menu, a tab is where the person is but not left for anywhere
+    createPlace({
+        open: () => (panel?.compact?.() ? Boolean(panel.pageOpen?.()) : entry() !== undefined),
+        title: () => entry()?.title() ?? "",
+        onBack: () => panel?.closePage?.(),
+        canBack: () => Boolean(panel?.compact?.()),
+    });
 
     return (
         <InterfaceGroupContext.Provider value={() => local.value}>
             <PaperSlidePage
                 enabled={Boolean(panel?.compact?.())}
                 open={Boolean(panel?.pageOpen?.())}
+                place={false}
                 title={entry()?.title() ?? ""}
                 icon={entry()?.icon}
                 onBack={() => panel?.closePage?.()}

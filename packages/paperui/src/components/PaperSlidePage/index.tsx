@@ -1,11 +1,12 @@
 import { type JSX, Show, children, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { PaperPlaceScope } from "../../contexts/place";
 import { PaperSlidePageTitleContext, useSlidePageTitle } from "../../contexts/slidePage";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
 import { PaperPageBar } from "../PaperPageBar";
 import { createSwipeBack } from "../../utils/swipeBack";
 import { createNavigationBack } from "../../utils/navigationBack";
-import { createPageCrumb } from "../../utils/pageCrumbs";
+import { createPlace } from "../../utils/places";
 import { resolveBackground } from "../../utils/theme";
 import type { PaperBackgroundSurface } from "../../types";
 import styles from "./index.module.css";
@@ -41,9 +42,18 @@ export interface PaperSlidePageProps {
      * Where the person is inside the page, after its title, outermost
      * first: the bar reads "Title › Crumb › Crumb", the last crumb kept
      * whole and the earlier ones shortened. An app shell passes the open
-     * pages a panel frame reports (pageCrumbs).
+     * places a panel frame reports (PAGE_CRUMBS_EVENT).
      */
     crumbs?: string[];
+    /** makes the crumbs buttons back to them (see PaperBreadcrumbs); the page's own title is -1 */
+    onSelectCrumb?: (index: number) => void;
+    /** which of them; default every one but the last */
+    canSelectCrumb?: (index: number) => boolean;
+    /**
+     * false: what opens the page adds it to the trail itself (createPlace).
+     * Default, an open page is a place in either layout.
+     */
+    place?: boolean;
     /** a Material icon name, or an element (an app's own icon) */
     icon?: JSX.Element;
     onBack: () => void;
@@ -104,11 +114,13 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     // layout; disabled, the page isn't there, so whatever page holds it
     const outerTitle = useSlidePageTitle();
     const barTitle = () => (props.enabled ? props.title : outerTitle());
-    createNavigationBack(() => props.enabled && props.open, () => props.onBack());
-    // a page inside a panel names itself to the shell's bar; a fixed one too,
+    // a page inside a panel is a place in either layout; a fixed one too,
     // which in a frame covers the panel, not the screen
     const framed = typeof window !== "undefined" && window.parent !== window;
-    createPageCrumb(() => props.enabled && props.open && (props.position !== "fixed" || framed), () => props.title);
+    const isPlace = () => props.place !== false && (props.position !== "fixed" || framed);
+    createPlace({ open: () => props.open && isPlace(), title: () => props.title, onBack: () => props.onBack() });
+    // an app shell's own page, outside the trail
+    createNavigationBack(() => props.enabled && props.open && props.place !== false && !isPlace(), () => props.onBack());
     let pageRef: HTMLDivElement | undefined;
     const swipe = createSwipeBack({
         width: () => pageRef?.clientWidth ?? window.innerWidth,
@@ -220,6 +232,8 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                     class={styles.bar}
                     title={props.title}
                     crumbs={trail()}
+                    onSelectCrumb={props.onSelectCrumb}
+                    canSelectCrumb={props.canSelectCrumb}
                     icon={icon()}
                     slim={props.position === "fixed"}
                     onBack={back}
@@ -240,7 +254,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                 style={{ "background-color": props.enabled ? props.footColor : undefined }}
             >
                 <PaperSlidePageTitleContext.Provider value={barTitle}>
-                    {props.children}
+                    <PaperPlaceScope open={!props.enabled || props.open}>{props.children}</PaperPlaceScope>
                 </PaperSlidePageTitleContext.Provider>
                 <Show when={props.enabled}>
                     {/* above content that would otherwise take the touch (an iframe) */}

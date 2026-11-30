@@ -11,13 +11,15 @@ export interface PaperPageBarProps {
     crumbs?: readonly string[];
     /** makes the trail's earlier places buttons back to them (see PaperBreadcrumbs) */
     onSelectCrumb?: (index: number) => void;
+    /** which of them; default every one but the last */
+    canSelectCrumb?: (index: number) => boolean;
     /** a Material icon name, or an element (an app's own icon) */
     icon?: JSX.Element;
     /** the Back button; without it there is none */
     onBack?: () => void;
-    /** smaller text and buttons, for a window's title bar */
+    /** smaller text and buttons: a dialog's header, a window's title bar */
     dense?: boolean;
-    /** a shorter bar with a smaller title: a dialog's header, an app's top-level page */
+    /** a shorter bar with a smaller title: an app's top-level page */
     slim?: boolean;
     /** controls at the bar's end */
     children?: JSX.Element;
@@ -57,6 +59,7 @@ export function PaperPageBar(props: PaperPageBarProps) {
                 titleId={props.titleId}
                 crumbs={props.crumbs}
                 onSelect={props.onSelectCrumb}
+                canSelect={props.canSelectCrumb}
                 size={props.dense || props.slim ? "medium" : "large"}
             />
             {props.children}
