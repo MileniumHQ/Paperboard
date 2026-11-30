@@ -40,9 +40,24 @@ panelsApi.restartService(panelId: string, scope?: string): Promise<boolean>;
 panelsApi.uninstall(panelId: string, scope?: string, options?: { deleteData?: boolean }): Promise<{ packagesWarning?: string }>;
 /** Paperboard only */
 panelsApi.setEnabled(panelId: string, enabled: boolean, scope?: string, options?: { stop?: boolean }): Promise<{ held?: string[] }>;
-/** resolves with the installed panel's manifest */
+/** every panel the registry publishes, by id */
 panelsApi.published(): Promise<Record<string, RegistryPanelRecord>>;
-panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem>;`}
+/** Paperboard only: resolves with the installed panel's manifest */
+panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem>;
+
+interface InstalledPanels {
+    panels: PanelItem[];
+    invalid: { id: string; error: string }[];
+    missing: { id: string; error: string }[];
+}
+
+interface PanelInstallProgress {
+    stage: "starting" | "checking" | "stopping" | "downloading" | "verifying" | "extracting" | "completed" | "error";
+    /** of the download, while stage is "downloading" */
+    percent: number;
+    bytesLoaded?: number;
+    bytesTotal?: number;
+}`}
             </PaperCode>
             <PaperTable>
                 <thead>
@@ -159,6 +174,9 @@ panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (pro
                     <tr><td><PaperCode>panel:install is host-only</PaperCode></td><td><PaperCode>FORBIDDEN</PaperCode></td><td>A panel called <PaperCode>install</PaperCode>.</td></tr>
                     <tr><td><PaperCode>Install refused for "&lt;id&gt;": the registry does not list "&lt;id&gt;"</PaperCode></td><td>No code</td><td><PaperCode>install</PaperCode> looks the panel up in the registry before it asks the daemon, so an unlisted id fails here first.</td></tr>
                     <tr><td><PaperCode>Restart failed: Panel &lt;id&gt; is not installed</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td><PaperCode>restartService</PaperCode> for a panel that isn't there.</td></tr>
+                    <tr><td><PaperCode>Couldn't reach Paperboard's registry. Check the internet connection and try again.</PaperCode></td><td>No code</td><td>The fetch failed. Its own error is the <PaperCode>cause</PaperCode>.</td></tr>
+                    <tr><td><PaperCode>Paperboard's registry didn't answer in time. Check the internet connection and try again.</PaperCode></td><td>No code</td><td>The answer took more than 10 seconds.</td></tr>
+                    <tr><td><PaperCode>Paperboard's registry answered with something that can't be read. This network may have a sign-in page to get past first.</PaperCode></td><td>No code</td><td>The answer isn't JSON.</td></tr>
                     <tr><td><PaperCode>Registry returned HTTP &lt;status&gt;</PaperCode></td><td>No code</td><td>The registry answered with an error.</td></tr>
                     <tr><td><PaperCode>Registry index exceeds 1048576 bytes; refusing to parse</PaperCode></td><td>No code</td><td>The index is over the cap.</td></tr>
                 </tbody>
