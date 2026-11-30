@@ -3,7 +3,7 @@ import { PaperButton, PaperEffect, PaperIcon, PaperPage, PaperSettingItem, Paper
 import { checkForUpdates } from "../../hooks/useAppUpdate";
 import type { UpdateCheckOutcome } from "../../../../shared/updateQueue";
 
-const UPDATE_NOTE = "Looks for updates to Paperboard, every panel, package, and computer now. The top bar shows them as they run.";
+const UPDATE_NOTE = "Looks for updates to Paperboard, every panel, package, and computer now. They show at the top right as they run.";
 const UPDATE_CHECKING = "Looking for updates to Paperboard, every panel, package, and computer...";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -13,7 +13,7 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 export function updateOutcomeText(outcome: UpdateCheckOutcome): string {
     const said: string[] = [];
     if (outcome.updated) said.push(`Installed ${count(outcome.updated, "update", "updates")}.`);
-    if (outcome.held) said.push(`${count(outcome.held, "update waits", "updates wait")} until what uses it stops. The top bar lists them.`);
+    if (outcome.held) said.push(`${count(outcome.held, "update waits", "updates wait")} until what uses it stops. They are listed at the top right.`);
     if (outcome.failed) said.push(sentence(outcome.problem ?? `${count(outcome.failed, "update", "updates")} failed`));
     if (!said.length) said.push("Everything is up to date.");
     if (outcome.linked) {
