@@ -4,6 +4,9 @@ import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
 import styles from "./index.module.css";
 
+// the last to wait its turn: a long list isn't held back for its whole length
+const LAST_INDEX = 24;
+
 export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
     /** the element or component around the children, such as PaperMediaCardGroup; default a div. It must pass on class and style. */
     as?: ValidComponent;
@@ -16,7 +19,7 @@ export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * Lets its children in one after another. A box around them, laid out by its
+ * Lets its children in one after another, those past the 25th together. A box around them, laid out by its
  * own class or style; the children keep theirs. Plays when it first shows,
  * and again each time it comes back from display: none.
  */
@@ -26,7 +29,7 @@ export function PaperStagger(props: PaperStaggerProps) {
     // a prerendered page has no elements to number
     if (!isServer) createRenderEffect(() => {
         items.toArray().filter((item): item is HTMLElement => item instanceof HTMLElement).forEach((el, index) => {
-            el.style.setProperty("--paper-stagger-index", String(index));
+            el.style.setProperty("--paper-stagger-index", String(Math.min(index, LAST_INDEX)));
         });
     });
     return (
