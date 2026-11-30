@@ -45,7 +45,7 @@ export interface PendingActionCall {
 }
 
 // result of a namespace write; ok:false with code "CONFLICT" means the name
-// is already owned by a different socket; `block` names the entry it is
+// is already owned by a different open socket; `block` names the entry it is
 // refused for, when it is an entry
 export type RegistryResult =
     | { ok: true }
@@ -69,6 +69,18 @@ export class BlocksRegistry {
         return `${panelId}:${action}`;
     }
 
+    // A socket whose other end is gone is CLOSING for a moment before its
+    // "close" frees what it registered. A panel's restarted service can ask
+    // within that moment, so only an open socket refuses another.
+    private heldByAnother(owner: WebSocket, ws: WebSocket): boolean {
+        return owner !== ws && owner.readyState === WebSocket.OPEN;
+    }
+
+    /** Frees everything a closed owner registered, so its late "close" takes nothing from `ws`. */
+    private freeFromClosed(owner: WebSocket | undefined, ws: WebSocket): void {
+        if (owner && owner !== ws) this.handleSocketClose(owner);
+    }
+
     /**
      * Registers one pass of a panel's blocks: all of them, or none when one
      * is owned by another socket or names a project this socket didn't define.
@@ -80,7 +92,7 @@ export class BlocksRegistry {
     ): RegistryResult {
         for (const { entry } of entries) {
             const existing = this.actions.get(this.actionKey(panelId, entry));
-            if (existing && existing.ws !== ws) {
+            if (existing && this.heldByAnother(existing.ws, ws)) {
                 logger.warn(
                     `[Blocks] Refused to register "${entry}" for panel "${panelId}": already registered by another socket`,
                 );
@@ -88,6 +100,7 @@ export class BlocksRegistry {
             }
             this.assertProjectOwned(panelId, entry, ws);
         }
+        for (const { entry } of entries) this.freeFromClosed(this.actions.get(this.actionKey(panelId, entry))?.ws, ws);
 
         let set = this.socketActions.get(ws);
         if (!set) {
@@ -112,14 +125,14 @@ export class BlocksRegistry {
         if (actionName) {
             const key = this.actionKey(panelId, actionName);
             const existing = this.actions.get(key);
-            if (existing && ws && existing.ws !== ws) {
+            if (existing && ws && this.heldByAnother(existing.ws, ws)) {
                 logger.warn(
                     `[Blocks] Refused to unregister "${actionName}" for panel "${panelId}": registered by another socket`,
                 );
                 return { ok: false, code: "CONFLICT", owner: existing.ws };
             }
             this.actions.delete(key);
-            if (ws) this.socketActions.get(ws)?.delete(key);
+            if (existing) this.socketActions.get(existing.ws)?.delete(key);
             return { ok: true };
         }
 
@@ -151,10 +164,11 @@ export class BlocksRegistry {
         if (!name) throw new ProjectError(`Project "${project.id}" needs a name`);
         const key = this.actionKey(panelId, project.id);
         const existing = this.projects.get(key);
-        if (existing && existing.ws !== ws) {
+        if (existing && this.heldByAnother(existing.ws, ws)) {
             logger.warn(`[Blocks] Refused to define project "${project.id}" for panel "${panelId}": defined by another socket`);
             return { ok: false, code: "CONFLICT", owner: existing.ws };
         }
+        this.freeFromClosed(existing?.ws, ws);
         this.projects.set(key, {
             panelId,
             id: project.id,
@@ -178,7 +192,7 @@ export class BlocksRegistry {
         const key = this.actionKey(panelId, projectId);
         const existing = this.projects.get(key);
         if (!existing) return { ok: true };
-        if (existing.ws !== ws) {
+        if (this.heldByAnother(existing.ws, ws)) {
             logger.warn(`[Blocks] Refused to remove project "${projectId}" for panel "${panelId}": defined by another socket`);
             return { ok: false, code: "CONFLICT", owner: existing.ws };
         }
