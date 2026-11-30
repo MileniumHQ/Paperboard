@@ -94,7 +94,13 @@ export default function App() {
         setShown(ref);
         setPageOpen(true);
     };
-    const leaveServer = () => leaveTab(() => setSelected(null));
+    const leaveServer = () =>
+        leaveTab(() => {
+            setSelected(null);
+            // narrowed later, it isn't open there either
+            setShown(null);
+            setPageOpen(false);
+        });
     // a phone leaves with the page's own back button
     const leave = () => (compact() ? undefined : { label: "All servers", onClick: leaveServer });
     const closeServerPage = () => {
@@ -125,7 +131,8 @@ export default function App() {
     const serverOpen = () => (compact() ? pageOpen() : selected() !== null);
     createPlace({
         open: serverOpen,
-        title: () => servers.find(compact() ? shown() : selected())?.name ?? "",
+        // one that is gone, or whose computer is away, has no name here
+        title: () => servers.find(compact() ? shown() : selected())?.name ?? "Server",
         onBack: () => {
             if (failed()) backToServers();
             else if (compact()) leaveTab(closeServerPage);
