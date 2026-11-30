@@ -77,9 +77,9 @@ export function Example() {
                     </tr>
                     <tr>
                         <td><PaperCode>style</PaperCode></td>
-                        <td><PaperCode>JSX.CSSProperties</PaperCode></td>
+                        <td><PaperCode>JSX.CSSProperties | string</PaperCode></td>
                         <td>No default</td>
-                        <td>Lays the children out. An object, not a string.</td>
+                        <td>Lays the children out.</td>
                     </tr>
                 </tbody>
             </PaperTable>

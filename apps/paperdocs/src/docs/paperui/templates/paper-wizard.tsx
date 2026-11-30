@@ -296,6 +296,11 @@ import type { WizardContextType } from "@mileniumhq/paperui";`}
                         <td>Sets whether the active step can be passed, from inside the step. A step's <PaperCode>canProceed</PaperCode> prop sets the same flag, and the active step resets it to its prop (or true) when it becomes active.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>canBack</PaperCode></td>
+                        <td><PaperCode>() =&gt; boolean</PaperCode></td>
+                        <td>Whether the active step has a Back.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>setBackHidden</PaperCode></td>
                         <td><PaperCode>(hidden: boolean) =&gt; void</PaperCode></td>
                         <td>Hides or shows Back for the active step.</td>
