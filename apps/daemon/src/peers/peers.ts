@@ -3,13 +3,14 @@
 // computer added to one is added to all. This brings the copies up to date,
 // computer to computer: at once when something changes, and every minute for
 // whatever was off. What is only this computer's to know (where each one
-// answered from here) is in local/peers.json. The list also holds what panels
-// share (panelLine.ts), paired or not.
+// answered from here) is in local/peers.json. What panels share travels the
+// same way, in lists of its own (panelSync.ts).
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
 import type { PeerRecord, SharedLine, SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ErrorCode } from "../core/protocol";
 import { getNetworkIp } from "../core/util";
@@ -25,7 +26,7 @@ import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
-import { isPanelKey, panelIn, panelKey, panelValues, requireRoom } from "./panelLine";
+import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { SharedList } from "./sharedList";
 
@@ -57,6 +58,8 @@ export interface PeersOptions {
     dir: string;
     auth: PaperCraneAuth;
     network: NetworkPort;
+    /** what panels share */
+    panels: PanelSync;
     /** what kind of computer this is, for its icon */
     icon: ComputerIcon;
     /** how often every computer is asked what it knows (tests shorten it) */
@@ -77,16 +80,10 @@ export class Peers extends EventEmitter {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
-    // the computers on the list, or what they say, changed since it was last settled
-    private computersChanged = false;
 
     constructor(private readonly options: PeersOptions) {
         super();
         this.list = new SharedList(path.join(options.dir, "shared.json"), makesSense);
-        this.list.onChange = (keys) => {
-            if (keys.some((key) => !isPanelKey(key))) this.computersChanged = true;
-            for (const panelId of new Set(keys.filter(isPanelKey).map(panelIn))) this.emit("shared", panelId);
-        };
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers");
         this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
@@ -335,21 +332,61 @@ export class Peers extends EventEmitter {
 
     /** What a panel shares, by field and name. */
     shared(panelId: string): SharedValues {
-        return panelValues(this.list.all(), panelId);
+        return this.options.panels.values(panelId);
     }
 
     /** Changes one shared value, for every computer; null takes it out. */
     setShared(panelId: string, field: string, name: string, value: unknown): void {
-        const key = panelKey(panelId, field, name);
-        const own = this.ownPrint();
-        if (value === null) {
-            if (this.list.end(key, own, true)) this.tellSoon();
-            return;
-        }
-        requireRoom(this.list.all(), panelId, key, value);
-        if (this.list.get(key)?.gone) this.list.start(key, value, own);
-        else if (!this.list.set(key, value, own)) return;
+        if (this.options.panels.set(panelId, field, name, value, this.ownPrint())) this.sharedChanged(panelId);
+    }
+
+    /** Deletes this computer's copy of what a panel shares. */
+    forgetShared(panelId: string): void {
+        this.options.panels.forget(panelId);
+        this.emit("shared", panelId);
+    }
+
+    /** Another computer says what it holds of each panel, and hears which differ here. */
+    differing(token: string, fingerprints: Record<string, string>): { differ: string[] } {
+        this.requireListed(token);
+        return { differ: this.options.panels.differing(fingerprints) };
+    }
+
+    /** Another computer's lines of a panel, for the lines both hold from here on. */
+    exchange(token: string, panelId: string, lines: readonly SharedLine[]): { lines: SharedLine[] } {
+        this.requireListed(token);
+        this.takePanel(panelId, lines);
+        return { lines: this.options.panels.lines(panelId) };
+    }
+
+    private requireListed(token: string): void {
+        if (!this.lineOf(token)) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
+    }
+
+    private takePanel(panelId: string, lines: readonly SharedLine[]): void {
+        if (this.options.panels.take(panelId, lines)) this.sharedChanged(panelId);
+    }
+
+    private sharedChanged(panelId: string): void {
+        this.emit("shared", panelId);
         this.tellSoon();
+    }
+
+    // only the panels that differ are handed over
+    private async syncPanels(line: SharedLine): Promise<void> {
+        const { answer } = await this.call(line, "peer:panels", { fingerprints: this.options.panels.fingerprints() });
+        const differ = (answer as { differ?: unknown } | null)?.differ;
+        for (const panelId of Array.isArray(differ) ? differ.filter(isPanelId) : []) {
+            if (!this.running || !this.isPresent(line.key)) return;
+            try {
+                const { answer } = await this.call(line, "peer:panel", { panelId, lines: this.options.panels.lines(panelId) });
+                if (!this.running || !this.isPresent(line.key)) return;
+                this.takePanel(panelId, (answer as { lines?: SharedLine[] } | null)?.lines ?? []);
+            } catch (err) {
+                // one panel's trouble isn't the next one's
+                logger.warn(`[peers] what ${panelId} shares wasn't brought up to date with ${factsIn(line).name}:`, errorMessage(err)); // quiet: the next round tries again
+            }
+        }
     }
 
     // a few changes at once travel together
@@ -413,23 +450,19 @@ export class Peers extends EventEmitter {
 
     private take(lines: readonly SharedLine[]): void {
         const was = this.others();
-        this.computersChanged = false;
         if (!this.list.take(lines)) return;
-        // only what panels share: the others may not have heard it
-        if (!this.computersChanged) return this.tellSoon();
         // this computer was removed: the others are over for it
         if (this.list.get(computerKey(this.ownPrint()))?.gone && was.length > 0) this.leave();
         else this.settle();
     }
 
-    // Of the computers, only this one's own line stays, so that it comes back as more than
+    // Only this computer's own line stays, so that it comes back as more than
     // was removed.
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         this.list.end(key, this.ownPrint());
-        // what panels share is this computer's own copy, which it keeps
-        this.list.keepOnly([key, ...this.list.all().map((line) => line.key).filter(isPanelKey)]);
+        this.list.keepOnly([key]);
         this.settle(left);
     }
 
@@ -508,6 +541,12 @@ export class Peers extends EventEmitter {
             return;
         }
         this.take(lines);
+        if (!this.isPresent(line.key)) return;
+        try { await this.syncPanels(line); }
+        catch (err) {
+            // quiet: it was reached a moment ago, and the next round asks again
+            logger.warn(`[peers] what panels share wasn't compared with ${factsIn(line).name}:`, errorMessage(err));
+        }
     }
 
     // a removed computer is told its own line, until it has heard it

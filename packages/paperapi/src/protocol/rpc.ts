@@ -107,7 +107,7 @@ export interface RpcPairingStatus {
 
 /** One fact every paired computer holds the same copy of: the newest wins. */
 export interface SharedLine {
-    /** what it is about ("computer/" and a certificate's fingerprint) */
+    /** what it is about ("computer/" and a certificate's fingerprint, or a panel's shared field and a name) */
     key: string;
     value: unknown;
     /** the computer that changed it last */
@@ -331,6 +331,8 @@ export const RPC = {
     "peer:group": { params: nothing, host: true },
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
     "peer:sync": { params: object({ lines: sharedLines() }), host: true },
+    "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true },
+    "peer:panel": { params: object({ panelId: panelId(), lines: sharedLines() }), host: true },
     "peer:call-back": { params: nothing, host: true },
     "system:update": {
         params: object({ downloadUrl: opt(anyText()), sha256: opt(anyText()), version: opt(anyText()), signature: opt(anyText()) }),
@@ -476,6 +478,8 @@ export interface RpcResults {
     "peer:group": { computers: { id: string; name: string }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
     "peer:sync": { lines: SharedLine[] };
+    "peer:panels": { differ: string[] };
+    "peer:panel": { lines: SharedLine[] };
     "peer:call-back": { reachable: boolean; error?: string };
     "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
 

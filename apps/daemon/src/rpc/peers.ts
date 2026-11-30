@@ -62,6 +62,14 @@ export const peersRpc = rpcModule({
         const { peers, token } = paired(ctx, action);
         return peers.sync(token, lines, ctx.remoteAddress);
     },
+    "peer:panels": ({ fingerprints }, ctx, action) => {
+        const { peers, token } = paired(ctx, action);
+        return peers.differing(token, fingerprints);
+    },
+    "peer:panel": ({ panelId, lines }, ctx, action) => {
+        const { peers, token } = paired(ctx, action);
+        return peers.exchange(token, panelId, lines);
+    },
     "peer:call-back": (_, ctx, action) => {
         const { peers, token } = paired(ctx, action);
         return peers.callBack(token);

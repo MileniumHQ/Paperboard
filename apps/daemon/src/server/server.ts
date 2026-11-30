@@ -29,6 +29,7 @@ import { loadOrCreateTlsIdentity, type TlsIdentity } from "../security/tlsIdenti
 import { certFingerprint } from "../security/pinnedTls";
 import { logger } from "../core/logger";
 import { NetworkPort, NETWORK_HOST } from "../peers/networkPort";
+import { PanelSync } from "../peers/panelSync";
 import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
@@ -247,7 +248,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         advertise: config.options.advertise !== false,
         onChange: networkChanged,
     });
-    const peers = new Peers({ dir: getLocalDir(), auth, network, icon: config.icon });
+    const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, icon: config.icon });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,

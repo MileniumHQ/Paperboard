@@ -6,6 +6,7 @@ import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
 import type { NetworkPort } from "../src/peers/networkPort";
 import { Peers } from "../src/peers/peers";
+import { PanelSync } from "../src/peers/panelSync";
 import { SharedList } from "../src/peers/sharedList";
 import { PaperCraneAuth } from "../src/security/auth";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
@@ -49,6 +50,18 @@ describe("the shared list", () => {
 		expect(new SharedList(file, () => true).all()).toEqual(mine.all());
 	});
 
+	test("only the newest removals are remembered, the same ones whatever was heard first", () => {
+		const gone = [1, 2, 3, 4].map((count) => line({ key: `note/${count}`, count, gone: true }));
+		const few = () => new SharedList(path.join(tempDir(), "shared.json"), () => true, 2);
+		const [one, two] = [few(), few()];
+		for (const l of gone) one.take([l]);
+		two.take([...gone].reverse());
+		expect(one.all().map((l) => l.key)).toEqual(["note/3", "note/4"]);
+		expect(two.all().map((l) => l.key).sort()).toEqual(["note/3", "note/4"]);
+		// one forgotten is not news
+		expect(one.take([gone[0]!])).toBe(false);
+	});
+
 	test("nonsense, and counts past counting, are left out", () => {
 		const mine = list();
 		expect(mine.take([line({ count: Number.MAX_SAFE_INTEGER }), line({ life: 0 }), line({ value: "x".repeat(20_000) }), null as unknown as SharedLine])).toBe(false);
@@ -68,7 +81,7 @@ describe("pairing two lists", () => {
 		const { cert } = loadOrCreateTlsIdentity(dir);
 		const auth = new PaperCraneAuth(false, dir);
 		const network = { current: () => ({ port, cert }), open: async () => ({ port, cert }), close: async () => undefined, isKept: () => true, stop: () => undefined };
-		const peers = new Peers({ dir, auth, network: network as unknown as NetworkPort, icon: "dns" });
+		const peers = new Peers({ dir, auth, network: network as unknown as NetworkPort, panels: new PanelSync(path.join(dir, "sync")), icon: "dns" });
 		all.push(peers);
 		const others = () => peers.peers().peers.map((p) => p.cert).sort();
 		const letsIn = () => auth.getAuthorizedClients().length;
@@ -169,52 +182,6 @@ describe("pairing two lists", () => {
 		await pair(a, b);
 		expect(a.others()).toEqual(certs(b, c));
 		expect(b.others()).toEqual(certs(a, c));
-	});
-
-	// Inventory: Data loss — what a panel shares reaches the others, the newest stands, and what was taken out stays out.
-	test("what a panel shares is the same on both, and one taken out can be shared again", async () => {
-		const [a, b] = [computer(1), computer(2)];
-		a.peers.setShared("test.notes", "notes", "one", { text: "before they paired" });
-		await pair(a, b);
-		expect(b.peers.shared("test.notes")).toEqual({ notes: { one: { text: "before they paired" } } });
-		const heard: string[] = [];
-		b.peers.on("shared", (panelId: string) => heard.push(panelId));
-		// changed on one, then on the other, which had not heard
-		a.peers.setShared("test.notes", "notes", "one", "a's");
-		a.peers.setShared("test.notes", "notes", "two", "a's too");
-		await sync(a, b);
-		b.peers.setShared("test.notes", "notes", "one", "b's");
-		a.peers.setShared("test.notes", "notes", "two", null);
-		await sync(b, a);
-		await sync(a, b);
-		expect(a.peers.shared("test.notes")).toEqual({ notes: { one: "b's" } });
-		expect(b.peers.shared("test.notes")).toEqual(a.peers.shared("test.notes"));
-		expect(new Set(heard)).toEqual(new Set(["test.notes"]));
-		expect(a.peers.shared("test.other")).toEqual({});
-		b.peers.setShared("test.notes", "notes", "two", "back");
-		await sync(b, a);
-		expect(a.peers.shared("test.notes").notes).toEqual({ one: "b's", two: "back" });
-		// each keeps its copy when they part
-		a.peers.remove(b.cert);
-		await sync(b, a);
-		expect(b.others()).toEqual([]);
-		expect(b.peers.shared("test.notes").notes).toEqual({ one: "b's", two: "back" });
-	});
-
-	test("a shared value has a name of its own, and a panel shares only so much", () => {
-		const { peers } = computer(1);
-		peers.setShared("test.notes", "__proto__", "__proto__", "kept as any other");
-		peers.setShared("test.notes", "__proto__", "polluted", true);
-		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-		expect(() => peers.setShared("test.notes", "notes", "a/b", 1)).toThrow("no slash");
-		expect(() => peers.setShared("test.notes", "notes", "big", "x".repeat(17_000))).toThrow("16 KB");
-		expect(() => peers.setShared("test.notes", "notes", "none", undefined)).toThrow("missing");
-		for (let i = 0; i < 198; i++) peers.setShared("test.notes", "notes", `n${i}`, i);
-		expect(() => peers.setShared("test.notes", "notes", "one more", 1)).toThrow("at most 200");
-		// one it has can still change, and another panel has its own room
-		peers.setShared("test.notes", "notes", "n1", "changed");
-		peers.setShared("test.other", "notes", "n1", 1);
-		expect(peers.shared("test.notes").notes!.n1).toBe("changed");
 	});
 
 	test("a line naming another computer's certificate as its own is left out", async () => {

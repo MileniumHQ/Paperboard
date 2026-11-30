@@ -89,7 +89,7 @@ describe("the saved-commands file is never overwritten blindly", () => {
         const before = await sharedLabels();
         // the daemon writes what is shared atomically beside itself: a folder
         // it can't write to fails the save
-        const dir = path.join((await testDaemon()).dataDir, "local");
+        const dir = path.join((await testDaemon()).dataDir, "sync");
         const mode = fs.statSync(dir).mode;
         fs.chmodSync(dir, 0o555);
         try {
