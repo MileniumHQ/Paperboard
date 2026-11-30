@@ -158,6 +158,8 @@ export async function replaceToken(entry: BotEntry): Promise<void> {
         throw new Error(`Discord refused the new token, so the saved one is kept: ${errorMessage(err)}`);
     }
     if (expected && user !== expected) throw new Error(other);
+    // deleted while Discord was asked: its token isn't kept, and it doesn't come back online
+    if (bots.get(entry.stored.id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
     await secretsApi.set(tokenName(entry.stored.id), token, PANEL_ID);
     entry.hasToken = true;
     // the token is replaced: the login it starts can take minutes on a rate
