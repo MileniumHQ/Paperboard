@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, Show, type Component } from "solid-js";
+import { createEffect, createSignal, Index, on, Show, type Component } from "solid-js";
 import { PaperBadge, PaperButton, PaperFlex, PaperPopover, PaperText } from "@mileniumhq/paperui";
 import type { PanelProblem } from "@mileniumhq/paperapi";
 import { systemErrorWords } from "../../lib/systemErrorWords";
@@ -53,19 +53,19 @@ const PanelProblems: Component<{
                 <PaperBadge variant="danger">{count()}</PaperBadge>
             </PaperButton>
             <PaperPopover open={open()} anchor={button} onClose={() => setOpen(false)} title={props.panelName}>
-                <For each={props.problems}>
+                <Index each={props.problems}>
                     {(problem) => (
-                        <PaperFlex direction="row" gap="half" align="flex-start" data-problem={problem.key}>
+                        <PaperFlex direction="row" gap="half" align="flex-start" data-problem={problem().key}>
                             <PaperFlex direction="column" flex={1} minWidth={0}>
-                                <PaperText preset="label" breakWord>{problem.title}</PaperText>
-                                <PaperText preset="hint" breakWord>{[props.several ? problem.computerName : null, time(problem.at), systemErrorWords(problem.message)].filter(Boolean).join(" · ")}</PaperText>
+                                <PaperText preset="label" breakWord>{problem().title}</PaperText>
+                                <PaperText preset="hint" breakWord>{[props.several ? problem().computerName : null, time(problem().at), systemErrorWords(problem().message)].filter(Boolean).join(" · ")}</PaperText>
                             </PaperFlex>
-                            <PaperButton size="tiny" icon aria-label={`Dismiss: ${problem.title}`} onClick={() => props.onDismiss(problem)}>
+                            <PaperButton size="tiny" icon aria-label={`Dismiss: ${problem().title}`} onClick={() => props.onDismiss(problem())}>
                                 close
                             </PaperButton>
                         </PaperFlex>
                     )}
-                </For>
+                </Index>
             </PaperPopover>
         </Show>
     );
