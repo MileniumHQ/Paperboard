@@ -129,9 +129,9 @@ export default function TroubleshootingDoc() {
                 After 10 wrong codes from one address, or 100 in total, the daemon stops accepting codes. Start pairing again on the daemon for a new code.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="pairing-not-active">Pairing is not currently active on this computer</PaperText>
+            <PaperText preset="title" as="h3" id="pairing-not-active">No pairing code is open on the computer you're adding</PaperText>
             <PaperText preset="body" as="p">
-                No code is open on the daemon. It was cancelled, or used by another computer. Press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
+                The code ran out, was cancelled, or was used by another computer. On that computer, choose Show Code in Settings &gt; Computers, press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="vault-full">Token vault is full (200 paired clients)</PaperText>

@@ -41,7 +41,7 @@ export interface PairingProof {
     proven: (finish: string) => boolean;
 }
 
-const NOT_PAIRING = "Pairing is not currently active on this computer.";
+const NOT_PAIRING = "No pairing code is open on the computer you're adding: it ended, or was used. Show a new code there.";
 const BASE_LOCKOUT_MS = 5_000;
 const ESCALATED_LOCKOUT_MS = 30_000;
 const LOCKOUT_ESCALATION_THRESHOLD = 3;

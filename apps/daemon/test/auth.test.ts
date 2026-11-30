@@ -183,7 +183,7 @@ describe("pairing is opt-in and penalised per peer", () => {
 	test("a fresh daemon refuses pairing until it is started; a spaced code then yields a persisted pc_ token", async () => {
 		const daemon = await startDaemon();
 		const early = await Rpc.open(daemon.url);
-		expect((await early.fail("auth:pair-begin", { request: "x" })).error).toContain("not currently active");
+		expect((await early.fail("auth:pair-begin", { request: "x" })).error).toContain("No pairing code is open");
 
 		const code = daemon.instance.auth.startPairing();
 		const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -249,7 +249,7 @@ describe("pairing is opt-in and penalised per peer", () => {
 		}
 		expect((await begin("10.9.9.8")).error).toContain("Pairing has ended");
 		expect(auth.isPairingActive()).toBe(false);
-		expect((await begin("10.9.9.9")).error).toContain("not currently active");
+		expect((await begin("10.9.9.9")).error).toContain("No pairing code is open");
 		auth.dispose();
 	});
 
@@ -271,7 +271,7 @@ describe("pairing is opt-in and penalised per peer", () => {
 		const finish = late.finish(proof.response, "AA:AA");
 		expect(finish).not.toBeNull();
 		auth.startPairing();
-		expect(auth.pair(proof, finish)).toEqual({ error: expect.stringContaining("not currently active") });
+		expect(auth.pair(proof, finish)).toEqual({ error: expect.stringContaining("No pairing code is open") });
 		expect(auth.hasPairedClients()).toBe(false);
 
 		// what isn't a proof at all is a guess too
