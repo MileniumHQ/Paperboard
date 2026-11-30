@@ -69,11 +69,16 @@ export const panelsRpc = rpcModule({
         const owned = ownPanel(panelId, ctx);
         return failedAs("Uninstall", async () => {
             await ctx.keeper?.settled(owned);
-            const result = await ctx.engine.uninstallPanel(owned, { deleteData: deleteData === true });
-            // what went wrong with it went with it
-            problemsFor(ctx.engine).clear(owned);
-            ctx.peers?.removePanel(owned);
-            return { success: true, ...result };
+            try {
+                return { success: true, ...(await ctx.engine.uninstallPanel(owned, { deleteData: deleteData === true })) };
+            } finally {
+                // one that failed on its data is gone all the same, or the list would bring it back
+                if (ctx.engine.panelPlace(owned) === null) {
+                    // what went wrong with it went with it
+                    problemsFor(ctx.engine).clear(owned);
+                    ctx.peers?.removePanel(owned);
+                }
+            }
         });
     },
     "panel:setEnabled": ({ panelId, enabled, stop }, ctx) =>

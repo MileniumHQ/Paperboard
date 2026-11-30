@@ -72,6 +72,22 @@ describe("tokens persist and revocation is exact", () => {
 		await host.close();
 	});
 
+	test("a panel whose data could not be deleted is off the shared list too, so it isn't brought back", async () => {
+		const dir = dataDir();
+		await installPanelFiles(dir, { id: "test.gone" });
+		const shared = path.join(dir, "local", "shared.json");
+		fs.mkdirSync(path.dirname(shared), { recursive: true });
+		fs.writeFileSync(shared, JSON.stringify({ lines: [{ key: "panel/test.gone", value: true, by: "x", count: 1, life: 1 }] }));
+		const daemon = await startDaemon({ dataDir: dir });
+		daemon.instance.engine.onPanelDataDeleted(() => { throw new Error("the disk is full"); });
+		const host = await daemon.rpc();
+		expect((await host.fail("panel:uninstall", { panelId: "test.gone", deleteData: true })).error).toContain("the disk is full");
+		const { lines } = JSON.parse(fs.readFileSync(shared, "utf8"));
+		expect(lines.find((line: { key: string }) => line.key === "panel/test.gone")).toMatchObject({ gone: true });
+		expect(fs.existsSync(path.join(dir, "panels", "test.gone"))).toBe(false);
+		await host.close();
+	});
+
 	test("revoking a token ends DAV Basic sessions minted from it", async () => {
 		const daemon = await startDaemon();
 		const host = await daemon.rpc();
