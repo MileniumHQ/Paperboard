@@ -200,6 +200,16 @@ export function ModalLayer(props: ModalLayerProps) {
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (local.concealed || openModals().at(-1) !== layer) return;
+            // a menu opened from the dialog has these keys while it has focus
+            const inMenu = document.activeElement?.closest("[data-context-level]");
+            if (inMenu && e.key === "Escape") return;
+            if (inMenu && e.key === "Tab") {
+                // the menu closes and the browser moves on from where it was opened: back in, if that led out
+                requestAnimationFrame(() => {
+                    if (dialog && openModals().at(-1) === layer && !dialog.contains(document.activeElement) && !document.activeElement?.closest("[data-paper-toasts]")) dialog.focus({ preventScroll: true });
+                });
+                return;
+            }
             if ((local.closeOnEsc ?? true) && e.key === "Escape") {
                 local.onClose?.();
                 return;
