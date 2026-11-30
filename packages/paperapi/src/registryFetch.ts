@@ -13,7 +13,9 @@ const REFUSAL_MAX_BYTES = 4096;
 async function registryRefusal(res: Response): Promise<string> {
     const declared = Number(res.headers.get("content-length"));
     if (!Number.isFinite(declared) || declared <= 0 || declared > REFUSAL_MAX_BYTES) return "";
-    const match = /"error"\s*:\s*("(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")/.exec(await res.text());
+    // quiet: the status says it was refused, with or without the reason
+    const body = await res.text().catch(() => "");
+    const match = /"error"\s*:\s*("(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")/.exec(body);
     return match ? `: ${JSON.parse(match[1]) as string}` : "";
 }
 
