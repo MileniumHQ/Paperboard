@@ -373,7 +373,7 @@ async function writeToTerminal(tabId: string | undefined, text: string | undefin
     } catch (err) {
         throw new Error(`Terminal session "${id}" could not be created; keystrokes were not sent: ${errorMessage(err)}`);
     }
-    await writeTerminal(id, text || "");
+    await writeTerminal(terminalApi, id, text || "");
 }
 
 const SAVED_COMMANDS_FILE = "saved-commands.json";

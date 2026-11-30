@@ -20,7 +20,7 @@ import {
     createAction,
     showError,
 } from "@mileniumhq/paperui";
-import { terminal } from "./client";
+import { terminalOn } from "./client";
 import type { CommandRun, SavedCommand } from "./lib/contract";
 import { MAX_LABEL_LENGTH, MAX_SAVED_COMMANDS } from "./lib/savedCommands";
 import { describeRun, type RunTone } from "./lib/runStatus";
@@ -44,6 +44,12 @@ function runOutput(run: CommandRun | undefined): string[] {
 }
 
 interface SavedCommandsProps {
+    /** the computer whose commands these are, and that runs them */
+    computer: string;
+    /** its name, said when there are several */
+    on: string | undefined;
+    /** it answers; while it doesn't, nothing can be run or changed */
+    connected: boolean;
     commands: SavedCommand[];
     runs: Record<string, CommandRun>;
     loadError: string;
@@ -54,11 +60,11 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
     const now = createAgoClock(props.menu.isOpen);
     const [isOpen, setOpen] = createSignal(false);
     // a run started from the menu that the service refused: a toast, since the menu has closed by then
-    const run = (id: string) => terminal.calls.runSavedCommand({ id }).catch((err) => showError(START_FAILED, err));
+    const run = (id: string) => terminalOn(props.computer).calls.runSavedCommand({ id }).catch((err) => showError(START_FAILED, err));
     return (
         <>
             <Menu state={props.menu}>
-                <PaperContextMenuHeader>Saved commands</PaperContextMenuHeader>
+                <PaperContextMenuHeader>{props.on ? `Saved commands on ${props.on}` : "Saved commands"}</PaperContextMenuHeader>
                 <Show when={props.loadError}>
                     <PaperContextMenuItem icon="error" disabled description={props.loadError}>
                         Saved commands could not be read
@@ -77,20 +83,23 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
                             description={cmd.command}
                             keybind={describeRun(props.runs[cmd.id], now()).value}
                             title={describeRun(props.runs[cmd.id], now()).detail}
-                            disabled={props.runs[cmd.id]?.state === "running"}
+                            disabled={!props.connected || props.runs[cmd.id]?.state === "running"}
                             onClick={() => void run(cmd.id)}
                         >
                             {cmd.label}
                         </PaperContextMenuItem>
                     )}
                 </For>
-                <PaperContextMenuItem value="manage-saved-commands" icon="edit" onClick={() => setOpen(true)}>
+                <PaperContextMenuItem value="manage-saved-commands" icon="edit" disabled={!props.connected} onClick={() => setOpen(true)}>
                     Manage saved commands…
                 </PaperContextMenuItem>
             </Menu>
             <SavedCommandsModal
                 open={isOpen()}
                 onClose={() => setOpen(false)}
+                computer={props.computer}
+                on={props.on}
+                connected={props.connected}
                 commands={props.commands}
                 runs={props.runs}
                 loadError={props.loadError}
@@ -99,13 +108,7 @@ export default function SavedCommands(props: SavedCommandsProps & { menu: MenuSt
     );
 }
 
-function SavedCommandsModal(props: {
-    open: boolean;
-    onClose: () => void;
-    commands: SavedCommand[];
-    runs: Record<string, CommandRun>;
-    loadError: string;
-}) {
+function SavedCommandsModal(props: SavedCommandsProps & { open: boolean; onClose: () => void }) {
     const now = createAgoClock(() => props.open);
     const [label, setLabel] = createSignal("");
     const [command, setCommand] = createSignal("");
@@ -114,7 +117,7 @@ function SavedCommandsModal(props: {
     const { run } = createAction();
     // the refusal of the read again is said by the list's own error, in place of the list
     const reading = createAction({ toast: false });
-    const readAgain = () => void reading.run("Couldn't read the saved commands", terminal.calls.reloadSavedCommands);
+    const readAgain = () => void reading.run("Couldn't read the saved commands", () => terminalOn(props.computer).calls.reloadSavedCommands());
 
     const full = () => props.commands.length >= MAX_SAVED_COMMANDS;
     // never held back by a save still on its way: the form is empty until the next one is typed, and the service saves in order
@@ -128,7 +131,7 @@ function SavedCommandsModal(props: {
             setLabel("");
             setCommand("");
         });
-        if (await run("Couldn't save the command", () => terminal.calls.saveCommand(sent))) return;
+        if (await run("Couldn't save the command", () => terminalOn(props.computer).calls.saveCommand(sent))) return;
         // refused: what was sent comes back, unless the next one is already being typed
         if (label() === "" && command() === "") {
             batch(() => {
@@ -143,7 +146,7 @@ function SavedCommandsModal(props: {
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="Saved commands"
+            title={props.on ? `Saved commands on ${props.on}` : "Saved commands"}
             size="medium"
             footer={
                 <PaperFlex direction="column" gap="half" fullWidth>
@@ -235,7 +238,7 @@ function SavedCommandsModal(props: {
                                                     disabled={props.runs[saved.id]?.state === "running"}
                                                     title={`Run ${saved.command}`}
                                                     aria-label={`Run ${saved.label}`}
-                                                    onClick={() => void run(START_FAILED, () => terminal.calls.runSavedCommand({ id: saved.id }))}
+                                                    onClick={() => void run(START_FAILED, () => terminalOn(props.computer).calls.runSavedCommand({ id: saved.id }))}
                                                 >
                                                     <PaperIcon>play_arrow</PaperIcon>
                                                 </PaperButton>
@@ -245,7 +248,7 @@ function SavedCommandsModal(props: {
                                                     icon
                                                     title={`Remove ${saved.label}`}
                                                     aria-label={`Remove ${saved.label}`}
-                                                    onClick={() => void run("Couldn't remove the command", () => terminal.calls.removeSavedCommand({ id: saved.id }))}
+                                                    onClick={() => void run("Couldn't remove the command", () => terminalOn(props.computer).calls.removeSavedCommand({ id: saved.id }))}
                                                 >
                                                     <PaperIcon>delete</PaperIcon>
                                                 </PaperButton>

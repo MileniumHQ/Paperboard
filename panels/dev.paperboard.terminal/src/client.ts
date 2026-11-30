@@ -1,6 +1,18 @@
-// The page's line to its service, made from the panel's contract: its calls,
-// and the state every window mirrors.
-import { serviceClient } from "@mileniumhq/paperapi";
+// The panel's service and the shells of every paired computer. Nothing here
+// means one computer by default: a call is made on the computer it names.
+import { everywhere, onComputer, type ServiceClient } from "@mileniumhq/paperapi";
 import { terminalContract } from "./lib/contract";
 
-export const terminal = serviceClient(terminalContract);
+/** The service on every paired computer, with its tabs as this window mirrors them. */
+export const tabsEverywhere = () => everywhere(terminalContract);
+
+const services = new Map<string, ServiceClient<typeof terminalContract>>();
+/** The service on one computer. */
+export function terminalOn(computer: string): ServiceClient<typeof terminalContract> {
+    let service = services.get(computer);
+    if (!service) services.set(computer, (service = onComputer(computer).service(terminalContract)));
+    return service;
+}
+
+/** The shells on one computer. */
+export const shellsOn = (computer: string) => onComputer(computer).terminals;

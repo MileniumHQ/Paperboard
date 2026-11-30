@@ -2,7 +2,8 @@
 // so a refusal is a toast over it, and the name typed is still there to retry.
 import { createSignal } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, showError } from "@mileniumhq/paperui";
-import { terminal } from "./client";
+import { terminalOn } from "./client";
+import { placeOf } from "./lib/placed";
 
 export function createRenameTab() {
     const [tabId, setTabId] = createSignal<string | null>(null);
@@ -22,7 +23,8 @@ export function createRenameTab() {
         setSaving(true);
         try {
             // the new label arrives through the service's state
-            await terminal.calls.renameTab({ id, label: value().trim() });
+            const { computer, session } = placeOf(id);
+            await terminalOn(computer).calls.renameTab({ id: session, label: value().trim() });
             close();
         } catch (err) {
             showError("Couldn't rename the tab", err);
