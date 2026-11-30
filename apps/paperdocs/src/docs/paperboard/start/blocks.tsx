@@ -13,12 +13,13 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 Blocks builds automations by snapping blocks together.
                 A flow starts on an event, such as a player joining your server or the agent texting you, and runs the steps under it.
-                Every panel you install adds its own blocks, so one flow can reach across your panels.
+                Every panel you add brings its own blocks, so one flow can reach across your panels.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
             <PaperText preset="body" as="p">
-                Install Blocks from the Panel Library on the computer the flows should run on, and install the panels the flows use on that computer too.
+                Add Blocks from the Panel Library, and the panels the flows use.
+                Every one of your computers gets them. A flow runs on its project's computer, and uses the panels there.
                 See <PaperLink href="/docs/paperboard/panels/">Add and manage panels</PaperLink>.
             </PaperText>
 
@@ -26,7 +27,8 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 Blocks opens on your projects. A project is one canvas of flows.
                 Select <b>New project</b> to start one, or select a project to open it.
-                New project asks what to start with: an empty project, or a template that is ready to run.
+                With several computers, New project also asks which one the project runs on.
+                It asks what to start with: an empty project, or a template that is ready to run.
                 Blocks has <b>Count runs with Data</b>, and other panels add their own while they run, such as Game Server's <b>Restart a game server every night</b> and <b>Log when a backup fails</b>.
                 A template that can't be made yet is greyed out and says why, such as <b>Make a server in Game Server first</b>.
                 A project's <b>⋮</b> menu has <b>Open</b>, <b>Rename</b>, <b>Make a copy</b> and <b>Delete</b>.

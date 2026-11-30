@@ -168,7 +168,10 @@ export default function WidgetsGuideDoc() {
             <PaperText preset="body" as="p">
                 A widget is a small live tile from a panel that a person places on Paperboard's Home.
                 This guide adds the Weather example panel's Forecast widget, which shows the temperature in one followed city.
-                At the end, the widget is in Home's gallery, asks which city to show, and says what is wrong when it can't show a reading.
+                At the end, the widget declares its city option and sizes, and says what is wrong when it can't show a reading.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard doesn't show Home, so a widget can't be placed or seen in it. The panel still builds, declares and ships its widgets.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
@@ -277,14 +280,8 @@ export default function WidgetsGuideDoc() {
             <PaperText preset="subheader" as="h2" id="check-it">Check it</PaperText>
             <PaperTextList ordered>
                 <li>Run <PaperCode>bun run build</PaperCode> and <PaperCode>bunx paperapi doctor</PaperCode>. The Build line lists <PaperCode>dist/widget.html</PaperCode>.</li>
-                <li>In Paperboard, right-click the panel in the list and choose Restart Panel, so it reads the new manifest.</li>
-                <li>On Home, press Edit Home. The Add widgets gallery lists Weather, with Forecast under it.</li>
-                <li>Open it, pick a city and a size, and drag the preview onto Home or press it to add it. Press Done.</li>
-                <li>Place the widget for a city whose check failed. The tile says <PaperCode>No reading yet</PaperCode> and the reason.</li>
+                <li>In Paperboard, right-click the panel and choose Restart Panel, so it reads the new manifest.</li>
             </PaperTextList>
-            <PaperText preset="body" as="p">
-                A widget page that fails to load shows its reason on Home with a Reload widget button.
-            </PaperText>
 
             <PaperText preset="body" as="p">
                 Next: <PaperLink href="/docs/developers/testing/">test the panel</PaperLink>.

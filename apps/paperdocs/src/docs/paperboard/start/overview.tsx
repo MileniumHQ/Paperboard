@@ -14,7 +14,7 @@ export default function PaperboardOverviewDoc() {
             <PaperText preset="body" as="p">
                 Paperboard is a desktop app that runs self-hosted programs, called panels, on computers you own.
                 A panel is an app inside Paperboard, such as a game server manager or a terminal.
-                One Paperboard window manages this computer and any other computer you connect to it.
+                One Paperboard window manages this computer and every other computer you pair it with.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="the-parts">The parts</PaperText>
@@ -57,12 +57,12 @@ export default function PaperboardOverviewDoc() {
             <PaperText preset="subheader" as="h2" id="one-computer-or-many">One computer or many</PaperText>
             <PaperText preset="body" as="p">
                 With only the desktop app, Paperboard runs panels on the computer it is installed on.
-                That built-in daemon listens on this computer only, so no other computer can connect to it.
+                Its daemon listens on that computer only, until you pair another one.
             </PaperText>
             <PaperText preset="body" as="p">
-                To manage another computer, run the Paperboard server daemon on it and pair it once with the desktop app.
-                After that what the computer runs shows in your panels, and its panels keep running when your desktop app is closed.
-                See <PaperLink href="/docs/paperboard/server-daemon/">Install the server daemon</PaperLink>.
+                To add another computer, install the desktop app or the Paperboard server daemon on it and pair the two once.
+                After that each computer shows what both of them run, and neither is in charge.
+                See <PaperLink href="/docs/paperboard/pairing/">Pairing</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="first-party-panels">Panels from the Paperboard team</PaperText>

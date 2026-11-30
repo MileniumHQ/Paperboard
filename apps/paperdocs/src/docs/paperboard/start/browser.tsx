@@ -43,7 +43,7 @@ export default function BrowserDoc() {
                 <li>Paperboard updates itself only when it runs as a window.</li>
                 <li>The browser keeps its own permissions for the microphone, camera and screen, so it asks for them itself.</li>
                 <li>Backup locations that sign in through the desktop app, like Google Drive, are added from the window.</li>
-                <li>Only this computer can open it. Paperboard listens on <PaperCode>127.0.0.1</PaperCode>, never on your network. To use another computer's panels, <PaperLink href="/docs/paperboard/connect/">connect that computer</PaperLink> to Paperboard.</li>
+                <li>Only this computer can open it. Paperboard serves it on <PaperCode>127.0.0.1</PaperCode>, never on your network. To use another computer's panels, <PaperLink href="/docs/paperboard/connect/">connect that computer</PaperLink> to Paperboard.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 See <PaperLink href="/docs/paperboard/security/#browser">Security and trust</PaperLink> for what protects it.

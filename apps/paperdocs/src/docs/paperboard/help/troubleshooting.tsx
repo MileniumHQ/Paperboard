@@ -57,7 +57,7 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 The daemon could not read its certificate, <PaperCode>local/tls_identity.json</PaperCode>. The start of the message says what is wrong with it.
                 The daemon does not start, rather than make a new certificate behind your back.
-                Restore the file from a copy if you have one. Otherwise move it aside: the daemon makes a new one, and every paired computer has to be forgotten and paired again.
+                Restore the file from a copy if you have one. Otherwise move it aside: the daemon makes a new one, and every paired computer has to be removed and paired again.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="service">Running as a service</PaperText>
@@ -156,7 +156,7 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 The daemon at that address shows a different certificate from the one saved at pairing.
                 Either its <PaperCode>local/tls_identity.json</PaperCode> was replaced, or another program answers at that address.
-                If you replaced the identity or reinstalled the computer, forget the computer in Paperboard and pair it again. If you did not, find out what answers at that address before you pair.
+                If you replaced the identity or reinstalled the computer, remove the computer in Paperboard and pair it again. If you did not, find out what answers at that address before you pair.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="pair-it-again">Remove this computer and pair it again</PaperText>
@@ -178,9 +178,9 @@ export default function TroubleshootingDoc() {
                 Paperboard couldn't reach the Panel Library. Check the internet connection, then select <b>Try again</b>.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="updates-waiting">1 update waiting</PaperText>
+            <PaperText preset="title" as="h3" id="updates-waiting">1 update is waiting</PaperText>
             <PaperText preset="body" as="p">
-                A package update is ready, but a running panel is using the package. Select the button to see which panel. Stop that panel's processes, and the update installs.
+                A package update is ready, but a running panel is using the package. Select the button to see which panel, then <b>Stop and update</b>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="backups">Backups</PaperText>
@@ -234,7 +234,7 @@ export default function TroubleshootingDoc() {
             <PaperTextList>
                 <li>Paperboard sends what you typed, its version, your operating system and its version, and whether you used the app or a browser.</li>
                 <li>
-                    With <b>Include logs and panel versions</b> on, it also sends the panels on the computer you're looking at and their versions, and recent warnings, errors and lines from
+                    With <b>Include logs and panel versions</b> on, it also sends this computer's panels and their versions, and recent warnings, errors and lines from
                     this computer's log. Paths, user and computer names, network addresses, emails and keys are replaced first. <b>See what's sent</b> shows exactly that text. Turn it off to send only what you typed.
                 </li>
                 <li>

@@ -70,6 +70,12 @@ export function Example(props: { onSelect: (index: number) => void }) {
                         <td>No default</td>
                         <td>The id of the title's element, for <PaperCode>aria-labelledby</PaperCode>.</td>
                     </tr>
+                    <tr>
+                        <td><PaperCode>class</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td>No default</td>
+                        <td>Added to the trail.</td>
+                    </tr>
                 </tbody>
             </PaperTable>
 

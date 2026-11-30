@@ -21,7 +21,7 @@ export default function SecurityDoc() {
                 <li>The server daemon listens on every network on port <PaperCode>45464</PaperCode> unless you choose otherwise.</li>
                 <li>A daemon that other computers can reach accepts only encrypted (TLS) connections from them. It makes its own certificate the first time it starts, keeps it in <PaperCode>local/tls_identity.json</PaperCode>, and uses it for ten years.</li>
                 <li>Unencrypted connections exist only inside the computer, on <PaperCode>127.0.0.1</PaperCode>, for Paperboard and panels running on that same computer.</li>
-                <li>The daemon built into the desktop app listens on <PaperCode>127.0.0.1</PaperCode> only. No other computer can connect to it.</li>
+                <li>The daemon built into the desktop app listens on <PaperCode>127.0.0.1</PaperCode> only, until you show a code or add a computer. It asks first, then opens a port to your network, encrypted like the one above, and closes it with the last computer.</li>
                 <li>Every request needs a token, except a health check that answers with <PaperCode>ok</PaperCode> and the daemon's version, and the pairing request itself.</li>
                 <li>The daemon refuses requests addressed to a name it does not have. This stops a web page in your browser from reaching the daemon under a borrowed address.</li>
                 <li>On a local network, the daemon announces itself with its computer name, version, operating system and a random id, so Paperboard can list it. It announces no codes, tokens or certificates.</li>
@@ -39,7 +39,7 @@ export default function SecurityDoc() {
             <PaperTextList>
                 <li>Each pair of computers has its own tokens, which both work out from their own key and the other's certificate. The daemon keeps the ones it accepts in <PaperCode>local/authorized_tokens.json</PaperCode>; the desktop app keeps its copies in <PaperCode>local/paired_computers.json</PaperCode>. All are plain files inside the private <PaperCode>local/</PaperCode> folder.</li>
                 <li>All of your computers pair with each other, and each can open the others' panels and files. Adding a computer to one adds it to all of them, and any of them can remove another. The list they share is in <PaperCode>local/shared.json</PaperCode>. What panels share, such as Terminal's saved commands, is in <PaperCode>sync/</PaperCode>. The desktop app listens on your network only while a computer is added, and asks before the first one. Removing a computer ends its access at once, and on each of the others as they hear of it.</li>
-                <li>Tokens do not expire. A token works until you forget the computer in Paperboard or remove it on the daemon. See <PaperLink href="/docs/paperboard/connect/#remove-from-the-daemon">Remove a paired computer from the daemon</PaperLink>.</li>
+                <li>Tokens do not expire. A token works until you remove the computer in Paperboard or on the daemon. See <PaperLink href="/docs/paperboard/connect/#remove-from-the-daemon">Remove a paired computer from the daemon</PaperLink>.</li>
                 <li>Programs on the same computer reach the daemon through <PaperCode>local/crane.json</PaperCode>, which holds a token and only your account can read. The daemon proves it holds that token before a program sends it, so a different program on the same port learns nothing.</li>
                 <li>Each panel gets a token of its own, which reaches only that panel's own settings, files and secrets through Paperboard.</li>
             </PaperTextList>
@@ -56,7 +56,7 @@ export default function SecurityDoc() {
             </PaperText>
             <PaperText preset="body" as="p">
                 This is why every panel in the Panel Library is reviewed by the Paperboard team before it is published.
-                Installing a panel means trusting it as much as any program you install. See <PaperLink href="/docs/developers/panel-library/">Get into the Panel Library</PaperLink> for what the review checks.
+                Adding a panel means trusting it as much as any program you install. See <PaperLink href="/docs/developers/panel-library/">Get into the Panel Library</PaperLink> for what the review checks.
             </PaperText>
             <PaperText preset="body" as="p">
                 The daemon runs as your account, never as root unless you install a system service with <PaperCode>--run-as root</PaperCode>. That would give every panel root.

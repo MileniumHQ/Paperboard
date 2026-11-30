@@ -54,7 +54,7 @@ export function Example(props: { onBack: () => void }) {
                     </tr>
                     <tr>
                         <td><PaperCode>crumbs</PaperCode></td>
-                        <td><PaperCode>string[]</PaperCode></td>
+                        <td><PaperCode>readonly string[]</PaperCode></td>
                         <td>No default</td>
                         <td>Where the person is inside the page, outermost first. The last is kept whole and the others shorten.</td>
                     </tr>

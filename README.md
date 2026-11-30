@@ -25,7 +25,7 @@ The repo has four kinds of parts:
 - **PaperUI** (`packages/paperui`) provides a distinctive and unified design language for Paperboard UI. It's primarily components, with over 40 of them. It also includes tokens for spacing, fonts, and colors.
 - **PaperDocs** (`apps/paperdocs`) is a Cloudflare Worker that serves the landing pages for Paperboard as well as the official docs and blog. It contains the entire documentation for PaperAPI and PaperUI.
 - **Origami** (`services/origami`) is a Cloudflare Worker behind package downloads and updates. It contains a registry of packages like Java, as well as CDN services for panels and Paperboard.
-- **Library** (`services/library`) is the panel store, served by Origami as a web page and inside the app.
+- **Library** (`services/library`) is the panel store as a web page, served by Origami. The app has its own, which reads the same registry.
 - **Arilink** (`services/arilink`) is a worker that provides shortlinks on https://pbd.lc.
 - **Panel APIs** (`services/panelapis`) provides web APIs for panels that need them.
 - **Issues** (`services/issues`) collects the issues people send from the app's Report an Issue, at https://issues.ariapis.com.

@@ -63,27 +63,10 @@ export default function PanelsDoc() {
                 With the checkbox on, Paperboard also deletes the panel's settings, files, saved credentials and routine backups on every computer it can reach. This cannot be undone.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="home-widgets">Put widgets on Home</PaperText>
-            <PaperText preset="body" as="p">
-                Home shows widgets from all of your computers on one page.
-                Paperboard has its own widgets (Clock, CPU, Memory, Disk, Network, Uptime, Panels, Computers and Flag), and panels add more.
-            </PaperText>
-            <PaperTextList ordered>
-                <li>Open <b>Home</b>.</li>
-                <li>Select <b>Add widgets</b>. Once Home has widgets, select <b>Edit Home</b> instead.</li>
-                <li>Choose where the widget comes from: <b>Paperboard</b>, or one of your panels.</li>
-                <li>Drag a widget onto Home, or click it to add it.</li>
-                <li>Select <b>Done</b>.</li>
-            </PaperTextList>
-            <PaperText preset="body" as="p">
-                To remove a widget, choose <b>Remove from Home</b> on it.
-                A widget can be moved with the arrow keys and removed with Delete.
-            </PaperText>
-
             <PaperText preset="subheader" as="h2" id="microphone-camera-screen">Microphone, camera and screen</PaperText>
             <PaperText preset="body" as="p">
                 The first time a panel asks for your microphone, camera or screen, Paperboard asks you and remembers the answer for that panel.
-                Change it later in <b>Settings</b>, under <b>Panel permissions</b>.
+                Change it later in <b>Settings</b>, under <b>Permissions</b>.
             </PaperText>
             <PaperText preset="body" as="p">
                 Panels are not sandboxed. A panel can do anything the account running Paperboard can do on its computer.

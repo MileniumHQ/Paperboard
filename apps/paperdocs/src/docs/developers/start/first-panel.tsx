@@ -281,7 +281,7 @@ $ bunx paperapi call dev.example.hello command.reset-greetings
 ✓ dev.example.hello command.reset-greetings · 0.5 ms`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                <PaperCode>paperapi restart</PaperCode> runs the new service. The open window still shows the old page: right-click Hello in the list and choose Restart Panel, which restarts the service and reloads the page.
+                <PaperCode>paperapi restart</PaperCode> runs the new service. The open window still shows the old page: right-click Hello and choose Restart Panel, which restarts the service and reloads the page.
                 The Service page now has a Reset count button.
             </PaperText>
 
@@ -312,7 +312,7 @@ $ bunx paperapi call dev.example.hello command.reset-greetings
             <PaperTextList>
                 <li>A panel folder that builds, tests, and runs in Paperboard from where it is.</li>
                 <li>A service with two blocks that the Blocks panel, other panels and agents can run, and calls for its own page.</li>
-                <li>A Greetings widget, which Edit Home on the Home page offers under Hello.</li>
+                <li>A Greetings widget, which the panel declares for Home. Paperboard doesn't show Home.</li>
                 <li>The daily loop: <PaperCode>bun run build</PaperCode>, <PaperCode>bunx paperapi restart</PaperCode>, Restart Panel, and <PaperCode>doctor</PaperCode>, <PaperCode>call</PaperCode> and <PaperCode>monitor</PaperCode> when something is off.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
