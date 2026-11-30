@@ -83,6 +83,7 @@ interface ComputerApis {
     readonly files: typeof fileApi;
     readonly ports: typeof portApi;
     readonly backups: typeof backupApi;
+    readonly blocks: Pick<typeof blocksApi, "list" | "projects" | "templates" | "choices" | "typeChoices" | "onRegistryChange">;
     readonly packages: typeof packageApi;
     readonly secrets: typeof secretsApi;
     readonly system: typeof systemApi;

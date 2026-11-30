@@ -398,7 +398,54 @@ function subscribe<E extends string>(source: E, callback: (payload: EventPayload
     return off;
 }
 
+/** What a computer's registry offers, for a page that shows it. */
+export const createBlocksReader = (computer?: string) => ({
+    /** Every registered block, or one panel's. */
+    list: async (panelId?: string): Promise<BlockInfo[]> => {
+        const transport = getTransport(computer);
+        await transport.ensureConnected();
+        const res = await transport.call("blocks:list", { panelId });
+        return res.entries;
+    },
+
+    projects: async (panelId?: string): Promise<BlockProjectInfo[]> => {
+        const transport = getTransport(computer);
+        await transport.ensureConnected();
+        const res = await transport.call("blocks:projects", { panelId });
+        return res.projects;
+    },
+
+    /** Every panel's templates, or one panel's: the flows a new Blocks project can start with. */
+    templates: async (panelId?: string): Promise<BlockTemplateInfo[]> => {
+        const transport = getTransport(computer);
+        await transport.ensureConnected();
+        const res = await transport.call("blocks:templates", { panelId });
+        return res.templates;
+    },
+
+    /**
+     * The choices a dropdown offers now, for an input whose choices the
+     * panel works out. `entry` is the block's registry entry, as listed.
+     */
+    choices: (panelId: string, entry: string, input: string, options?: BlockCallOptions): Promise<BlockChoice[]> =>
+        callEntry<BlockChoice[]>(panelId, entry, { choices: input }, { computer, ...options }),
+
+    /**
+     * The values of a type there are now ("panel.id:type"), for a type that
+     * lists them: in one of its panel's projects, when given.
+     */
+    typeChoices: async (typeRef: string, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]> => {
+        const { panelId, entry } = splitTypeRef(typeRef, "typeChoices");
+        return callEntry<BlockChoice[]>(panelId, entry, { choices: true, ...(options?.project ? { project: options.project } : {}) }, { computer, ...options });
+    },
+
+    /** Calls back whenever blocks or projects come or go. */
+    onRegistryChange: (callback: (change: unknown) => void): (() => void) => subscribe("blocks:registry-updated", callback, computer),
+});
+
 export const blocksApi = {
+    ...createBlocksReader(),
+
     /** The panel's own blocks: types, and blocks that belong to no project. */
     panel: (panelId?: string): BlocksHandle => handleFor(resolvePanel(panelId), undefined, processRegistered, daemon),
 
@@ -412,29 +459,6 @@ export const blocksApi = {
         const define = (p: BlockProjectDefinition) => getTransport().defineBlocksProject(pid, { id: p.id, name: p.name, ...(p.icon ? { icon: p.icon } : {}), ...(p.image ? { image: p.image } : {}) });
         await define(project);
         return projectHandle(pid, project, processRegistered, daemon, define, () => getTransport().removeBlocksProject(pid, project.id));
-    },
-
-    /** Every registered block, or one panel's. */
-    list: async (panelId?: string): Promise<BlockInfo[]> => {
-        const transport = getTransport();
-        await transport.ensureConnected();
-        const res = await transport.call("blocks:list", { panelId });
-        return res.entries;
-    },
-
-    projects: async (panelId?: string): Promise<BlockProjectInfo[]> => {
-        const transport = getTransport();
-        await transport.ensureConnected();
-        const res = await transport.call("blocks:projects", { panelId });
-        return res.projects;
-    },
-
-    /** Every panel's templates, or one panel's: the flows a new Blocks project can start with. */
-    templates: async (panelId?: string): Promise<BlockTemplateInfo[]> => {
-        const transport = getTransport();
-        await transport.ensureConnected();
-        const res = await transport.call("blocks:templates", { panelId });
-        return res.templates;
     },
 
     /** Runs a command; its inputs and result are checked by the panel that owns it. */
@@ -454,22 +478,6 @@ export const blocksApi = {
         return callEntry<T>(panelId, entry, { field, value, ...(options?.project ? { project: options.project } : {}) }, options);
     },
 
-    /**
-     * The choices a dropdown offers now, for an input whose choices the
-     * panel works out. `entry` is the block's registry entry, as listed.
-     */
-    choices: (panelId: string, entry: string, input: string, options?: BlockCallOptions): Promise<BlockChoice[]> =>
-        callEntry<BlockChoice[]>(panelId, entry, { choices: input }, options),
-
-    /**
-     * The values of a type there are now ("panel.id:type"), for a type that
-     * lists them: in one of its panel's projects, when given.
-     */
-    typeChoices: async (typeRef: string, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]> => {
-        const { panelId, entry } = splitTypeRef(typeRef, "typeChoices");
-        return callEntry<BlockChoice[]>(panelId, entry, { choices: true, ...(options?.project ? { project: options.project } : {}) }, options);
-    },
-
     /** Calls back each time a panel's event fires, with its payload. */
     onEvent: (panelId: string, event: string, callback: (payload: Record<string, unknown>) => void, project?: string, computer?: string): (() => void) => {
         const source = `blocks:${panelId}:${blockEntry("event", event, project)}`;
@@ -484,8 +492,6 @@ export const blocksApi = {
     onChange: (panelId: string, value: string, callback: () => void, project?: string): (() => void) =>
         subscribe(`blocks:${panelId}:${blockEntry("value", value, project)}`, () => callback()),
 
-    /** Calls back whenever blocks or projects come or go. */
-    onRegistryChange: (callback: (change: unknown) => void): (() => void) => subscribe("blocks:registry-updated", callback),
 };
 
 export const blocks = blocksApi;

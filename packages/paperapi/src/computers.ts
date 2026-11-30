@@ -3,6 +3,7 @@
 // which computer it means is said once, where the page opens, and never left
 // to a default.
 import { createBackupApi } from "./backups";
+import { createBlocksReader } from "./blocks";
 import { PEERS_EVENT } from "./channels";
 import { clientOn, type PanelContract, type ScopeArgs, type ServiceClient } from "./contract";
 import { createFileApi } from "./file";
@@ -62,6 +63,8 @@ export interface ComputerApis {
     readonly files: ReturnType<typeof createFileApi>;
     readonly ports: ReturnType<typeof createPortApi>;
     readonly backups: ReturnType<typeof createBackupApi>;
+    /** what its Blocks registry offers */
+    readonly blocks: ReturnType<typeof createBlocksReader>;
     readonly packages: ReturnType<typeof createPackageApi>;
     readonly secrets: ReturnType<typeof createSecretsApi>;
     readonly system: ReturnType<typeof createSystemApi>;
@@ -81,6 +84,7 @@ export function onComputer(id: string): ComputerApis {
             files: createFileApi(id),
             ports: createPortApi(id),
             backups: createBackupApi(id),
+            blocks: createBlocksReader(id),
             packages: createPackageApi(id),
             secrets: createSecretsApi(id),
             system: createSystemApi(id),
