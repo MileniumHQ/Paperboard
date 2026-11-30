@@ -103,7 +103,7 @@ export function PaperSplit(props: ParentProps<PaperSplitProps>) {
         });
     };
     // beside the side pane, the detail is where the person is but not left for anywhere
-    createPlace({ open: () => !collapsed() || pageOpen(), title: () => props.detailTitle ?? "", onBack: back, canBack: collapsed });
+    createPlace({ open: pageOpen, title: () => props.detailTitle ?? "", onBack: back, canBack: collapsed });
 
     const sideStyle = () => ({
         width:
