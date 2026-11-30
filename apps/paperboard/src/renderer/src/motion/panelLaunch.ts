@@ -5,7 +5,7 @@ let launch: { key: string; rect: DOMRectReadOnly; at: number } | null = null;
 // a launch nothing picked up (the panel was still loaded) is over
 const FRESH_MS = 1000;
 
-/** `key` is `computerId::panelId`, or a shell tab's `computerId::tab` */
+/** `key` is `computerId::panelId` */
 export function setPanelLaunch(key: string, rect: DOMRectReadOnly): void {
     launch = { key, rect, at: performance.now() };
 }

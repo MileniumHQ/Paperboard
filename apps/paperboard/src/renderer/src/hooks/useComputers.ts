@@ -32,8 +32,6 @@ export function useComputers() {
     /** takes the list as it is now, keeping each computer's object */
     const setComputers = (list: readonly ComputerInfo[]) =>
         setComputerList(reconcile(list.map((computer) => copyOf(computer)), { key: "id" }));
-    const [offlineTarget, setOfflineTarget] =
-        createSignal<ComputerInfo | null>(null);
     // the list didn't load: the launcher says so with a retry
     const [computersLoadFailed, setComputersLoadFailed] =
         createSignal<boolean>(false);
@@ -73,8 +71,6 @@ export function useComputers() {
 
     return {
         computers,
-        offlineTarget,
-        setOfflineTarget,
         refreshComputers,
         subscribeComputerChanges,
         computersLoadFailed,
