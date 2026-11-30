@@ -1,6 +1,7 @@
 import { children, createRenderEffect, splitProps, type JSX, type ValidComponent } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
 import { cx } from "../../utils/cx";
+import { mergeStyle } from "../../utils/style";
 import styles from "./index.module.css";
 
 export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
@@ -33,11 +34,13 @@ export function PaperStagger(props: PaperStaggerProps) {
             component={local.as ?? "div"}
             {...rest}
             class={cx(styles.PaperStagger, styles[local.motion ?? "rise"], local.class)}
-            style={{
-                ...(typeof local.style === "object" ? local.style : {}),
-                "--paper-stagger-step": `${local.step ?? 40}ms`,
-                "--paper-stagger-delay": `${local.delay ?? 0}ms`,
-            }}
+            style={mergeStyle(
+                {
+                    "--paper-stagger-step": `${local.step ?? 40}ms`,
+                    "--paper-stagger-delay": `${local.delay ?? 0}ms`,
+                },
+                local.style,
+            )}
         >
             {items()}
         </Dynamic>
