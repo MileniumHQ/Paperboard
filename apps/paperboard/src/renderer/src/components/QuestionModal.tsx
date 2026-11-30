@@ -7,6 +7,8 @@ import { questionsApi } from "../lib/shell";
 const QuestionModal: Component = () => {
     const [asked, setAsked] = createSignal<{ askId: string; question: Question } | null>(null);
     onCleanup(questionsApi.onAsk(async (ask) => {
+        // one is already up: main asks this one elsewhere
+        if (asked()) return;
         // main asks elsewhere when this window takes too long to
         const taken = await questionsApi.take(ask.askId).catch((err) => {
             showError("Paperboard couldn't ask you something", err);
