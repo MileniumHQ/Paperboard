@@ -359,7 +359,10 @@ export class Drive {
             if (offset !== upload.written) throw new Error(`Expected the piece at ${upload.written}, got one at ${String(offset)}.`);
             if (data.length === 0 || data.length > CHUNK_BYTES) throw new Error(`A piece is 1 to ${CHUNK_BYTES} bytes.`);
             if (upload.written + data.length > upload.size) throw new Error("That's more than the file's size.");
-            await upload.handle.write(data, 0, data.length, upload.written);
+            // a write can stop short, as on a disk about to be full
+            for (let at = 0; at < data.length; ) {
+                at += (await upload.handle.write(data, at, data.length - at, upload.written + at)).bytesWritten;
+            }
             upload.written += data.length;
             clearTimeout(upload.idle);
             upload.idle = this.idleTimer(id as string);
