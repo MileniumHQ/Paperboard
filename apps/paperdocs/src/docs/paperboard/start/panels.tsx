@@ -43,7 +43,7 @@ export default function PanelsDoc() {
             </PaperText>
             <PaperText preset="body" as="p">
                 Some panels use packages, such as a Java runtime for a Minecraft server.
-                When a package needs an update while a panel is using it, the top bar shows <b>1 update is waiting</b>.
+                When a package needs an update while a panel is using it, the top right of the window shows <b>1 update is waiting</b>.
                 Select it to see which panel is using the package, then <b>Stop and update</b>. The panel stops what it runs, the update installs, and the panel starts it again.
             </PaperText>
 
