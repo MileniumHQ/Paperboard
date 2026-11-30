@@ -20,6 +20,7 @@ test("going to another place in a dialog keeps focus in it when what had focus g
     const field = screen.getByLabelText("Kept");
     field.focus();
     setPlace("Terminal");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // the dialog looks a frame after the change
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(document.activeElement).toBe(field);
 });
