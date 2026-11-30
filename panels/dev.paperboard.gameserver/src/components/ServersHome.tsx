@@ -48,12 +48,10 @@ export default function ServersHome(props: {
     const several = () => props.servers.computers().length > 1;
     const list = props.servers.all;
     const connected = () => props.servers.computers().filter((computer) => computer.status === "connected" && !computer.state?.serversError);
-    // the computer the new server runs on: the chosen one, this one, or the first that answers
+    // the computer the new server runs on: this one or the first that answers as its dialog
+    // opens, or the chosen one. One that goes away meanwhile isn't swapped for another.
     const [chosen, setChosen] = createSignal<string | null>(null);
-    const runsOn = createMemo(() => {
-        const able = connected();
-        return (able.find((computer) => computer.id === chosen()) ?? able.find((computer) => computer.isThis) ?? able[0])?.id;
-    });
+    const runsOn = createMemo(() => connected().find((computer) => computer.id === chosen())?.id);
     const unlisted = (): PaperComputerNotesProps<ServersComputer> => ({
         computers: props.servers.computers(),
         panel: PANEL_NAME,
@@ -67,7 +65,7 @@ export default function ServersHome(props: {
         menu.close();
         setName(kind === "rename" ? target()!.name : "");
         setGame(null);
-        setChosen(null);
+        setChosen((connected().find((computer) => computer.isThis) ?? connected()[0])?.id ?? null);
         setDialog(kind);
     };
     const choosingGame = () => dialog() === "add" && game() === null;
@@ -112,7 +110,7 @@ export default function ServersHome(props: {
     };
     const newServer = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={runsOn() === undefined} onClick={() => ask("add")}>
+            <PaperButton variant="success" disabled={connected().length === 0} onClick={() => ask("add")}>
                 <PaperIcon>add</PaperIcon>
                 New server
             </PaperButton>
@@ -302,7 +300,7 @@ export default function ServersHome(props: {
                         }}
                     />
                     <Show when={dialog() === "add"}>
-                        <PaperComputerSelect fullWidth label="Runs on" disabled={busy()} computers={props.servers.computers()} value={runsOn()} onValueChange={setChosen} />
+                        <PaperComputerSelect fullWidth label="Runs on" disabled={busy()} computers={props.servers.computers()} value={chosen() ?? undefined} onValueChange={setChosen} />
                     </Show>
                 </Show>
             </PaperModal>
