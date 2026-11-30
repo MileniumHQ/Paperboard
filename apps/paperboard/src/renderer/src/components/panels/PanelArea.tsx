@@ -1,4 +1,4 @@
-import { type JSX, createMemo, onCleanup, Show } from "solid-js";
+import { createMemo, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../lib/shell";
@@ -89,13 +89,13 @@ export default function PanelArea(props: {
     };
 
     // the bar: the open panel's icon and name
-    const pageHeading = createMemo((): { title: string; icon: JSX.Element } => {
+    const pageTitle = () => {
         const open = shown();
-        if (!open) return { title: "", icon: "dashboard" };
-        const panel = panelsByComputer()[open.computerId]?.find((p) => p.id === open.panelId);
-        const title = props.panels.panelName(open.computerId, open.panelId);
-        return { title, icon: panel ? <PanelIcon computerId={open.computerId} panel={panel} /> : "dashboard" };
-    });
+        return open ? props.panels.panelName(open.computerId, open.panelId) : "";
+    };
+    const shownPanel = createMemo(() => panelsByComputer()[shown()?.computerId ?? ""]?.find((p) => p.id === shown()?.panelId));
+    // each bar draws its own
+    const PageIcon = () => <PanelIcon computerId={shown()?.computerId ?? ""} panel={shownPanel()} />;
 
     return (
         // hidden, not unmounted, while the launcher shows: open panels keep
@@ -120,9 +120,9 @@ export default function PanelArea(props: {
 
             <Show when={!props.navigation.mobile()}>
                 <TopBar
-                    title={pageHeading().title}
+                    title={pageTitle()}
                     crumbs={openCrumbs()}
-                    icon={pageHeading().icon}
+                    icon={<PageIcon />}
                     onBack={pageBack}
                     veiled={opening[shownKey()]}
                     frame={props.frame}
@@ -134,10 +134,10 @@ export default function PanelArea(props: {
                 arrival="instant"
                 enabled={props.navigation.mobile()}
                 open={props.navigation.open()}
-                title={pageHeading().title}
+                title={pageTitle()}
                 crumbs={openCrumbs()}
                 footColor={footColors[shownKey()]}
-                icon={pageHeading().icon}
+                icon={<PageIcon />}
                 background="surface-app"
                 onBack={pageBack}
                 onClosed={props.onPageClosed}

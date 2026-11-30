@@ -174,7 +174,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     }));
     onCleanup(() => props.onOpening(false));
     return <div class={styles.panelLayer} classList={{ [styles.away]: !props.current }}>
-        <iframe ref={frame} data-panel-key={props.panelKey} title={panelId()}
+        <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: props.mobile }, "*"); }}
