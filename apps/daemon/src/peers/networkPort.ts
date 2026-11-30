@@ -7,7 +7,7 @@
 import * as fs from "fs";
 import * as https from "https";
 import * as path from "path";
-import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
+import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { logger } from "../core/logger";
 import { createHostAuthorityCheck } from "../server/hostAuthority";
 import { advertisePaperCrane, type AdvertisementHandle } from "../system/discovery";
@@ -68,7 +68,7 @@ export class NetworkPort {
             if (this.options.refusal) throw new Error(this.options.refusal);
             if (this.stopped) throw new Error("Paperboard Server is stopping");
             const identity = loadOrCreateTlsIdentity(this.options.dir);
-            const kept = readStateFileSync<{ port?: unknown }>(this.file, {}, "network port").port;
+            const kept = readStateFileSync<{ port?: unknown }>(this.file, {}, "network port", isRecord).port;
             const wanted = typeof kept === "number" && Number.isInteger(kept) && kept > 0 && kept <= 65535 ? kept : this.options.preferredPort;
             const listener = await this.listen(identity, wanted);
             const port = (listener.address() as { port: number }).port;

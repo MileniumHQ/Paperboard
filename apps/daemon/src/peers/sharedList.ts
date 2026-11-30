@@ -9,7 +9,7 @@
 //
 // A line this version doesn't know is kept and handed on as it came.
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
-import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
+import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { logger } from "../core/logger";
 
 const LINES_MAX = 2000;
@@ -42,7 +42,7 @@ export class SharedList {
         /** whether a line's value is what its name says; one that isn't is left out */
         private readonly makesSense: (line: SharedLine) => boolean,
     ) {
-        const kept = readStateFileSync<{ lines?: SharedLine[] }>(file, {}, "shared list").lines ?? [];
+        const kept = readStateFileSync<{ lines: SharedLine[] }>(file, { lines: [] }, "shared list", (read) => isRecord(read) && Array.isArray(read.lines)).lines;
         this.lines = new Map(kept.filter((line) => this.allows(line)).map((line) => [line.key, line]));
     }
 
