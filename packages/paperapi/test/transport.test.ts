@@ -282,6 +282,18 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         expect(plainRequests()).toEqual([]);
     });
 
+    test("a call that waits as long as it takes is refused once its tunnel closes", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.answer = (action) => (action === "file:read" ? new Promise(() => {}) : {});
+        const call = t.call("file:read", { targetPath: "x" }, null).then(
+            () => null,
+            (err: Error) => err,
+        );
+        await server.next("file:read", isAction("file:read"));
+        server.closeTunnel();
+        expect((await call)?.message).toBe("The tunnel to remote-1 closed");
+    });
+
     test("a tunnel that closes and can't reopen is reported, then reopens and replays attaches on its own", async () => {
         const t = transport({ computerId: "remote-1" });
         await t.call("term:write", { id: "ping", data: "" });

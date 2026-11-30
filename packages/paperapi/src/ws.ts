@@ -430,6 +430,8 @@ export class CraneTransport {
                 if (frame.id !== this.tunnelId) return;
                 this.tunnelId = null;
                 this.emitStatus(false, `The tunnel to ${this.computerId} closed`);
+                // what was asked through it is answered by nothing anymore
+                this.rejectAllPending(`The tunnel to ${this.computerId} closed`);
                 this.keepConnected();
                 return;
             case "action_call":
