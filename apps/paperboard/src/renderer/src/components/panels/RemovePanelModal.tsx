@@ -51,6 +51,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
     });
     const list = new Intl.ListFormat("en", { type: "conjunction" });
     const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
+    const reachable = () => mesh().some(reached);
     const several = () => mesh().length > 1;
 
     const close = () => {
@@ -59,7 +60,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
 
     const confirm = async () => {
         const target = props.target;
-        if (!target || busy()) return;
+        if (!target || busy() || !reachable()) return;
         await action.run(`Couldn't remove ${target.panel.name}`, async () => {
             const { id: panelId } = target.panel;
             const on = mesh().filter(reached).map(({ id, name }) => ({ id, name: several() ? name : "" }));
@@ -95,7 +96,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
                     <PaperButton onClick={close} variant="text" disabled={busy()}>
                         Cancel
                     </PaperButton>
-                    <PaperButton onClick={() => void confirm()} variant="danger" disabled={busy()}>
+                    <PaperButton onClick={() => void confirm()} variant="danger" disabled={busy() || !reachable()}>
                         {busy() ? "Removing..." : "Remove"}
                     </PaperButton>
                 </Show>
@@ -113,11 +114,11 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
                     </PaperText>
                     <PaperCheckbox
                         checked={deleteData()}
-                        disabled={busy()}
+                        disabled={busy() || !reachable()}
                         onChange={setDeleteData}
                         label={several() ? "Delete its data from every computer too" : "Delete its settings and files too"}
                         description={
-                            several()
+                            several() && reachable()
                                 ? `Its settings, files, saved keys and backups are deleted on ${names(true)}. This can't be undone.`
                                 : "Saved keys and backups go with them. This can't be undone."
                         }
@@ -125,7 +126,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
                     <Show when={names(false)}>
                         {(off) => (
                             <PaperQuote variant={deleteData() ? "warning" : "monochrome"} icon="cloud_off">
-                                {deleteData() ? `${off()} can't be reached right now, so its data there stays. The panel is removed there once it's back.` : `${off()} can't be reached right now. It's removed there once it's back.`}
+                                {!reachable() ? `${off()} can't be reached right now, so it can't be removed.` : deleteData() ? `${off()} can't be reached right now, so its data there stays. The panel is removed there once it's back.` : `${off()} can't be reached right now. It's removed there once it's back.`}
                             </PaperQuote>
                         )}
                     </Show>
