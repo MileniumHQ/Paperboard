@@ -98,11 +98,11 @@ export interface InitOptions {
 
 // re-init reuses the existing transport
 export function initPaperApi(opts: InitOptions = {}): Promise<void> {
-    const scope = opts.computerId || grantedComputerId();
+    const scope = transportId(opts.computerId || grantedComputerId());
     initializedComputerId = scope;
     if (transports.get(scope)?.isDisposed()) transports.delete(scope);
     if (!transports.has(scope)) {
-        const transport = new CraneTransport(opts);
+        const transport = new CraneTransport({ ...opts, computerId: scope });
         transport.credentialProvider = hostCredentialProvider;
         transports.set(scope, transport);
     } else if (
