@@ -35,6 +35,16 @@ export interface LibraryPanel extends PanelItem {
     listed: boolean;
 }
 
+/** Publisher and source are independent facts: an unknown publisher never borrows the registry's name. */
+export function publisherLabel(panel: PanelItem): string {
+    return panel.publisher || "Publisher not provided";
+}
+
+/** what stands for a panel with no picture: its icon when that is a glyph's name */
+export function panelGlyph(panel: PanelItem): string {
+    return panel.icon && !/[./]/.test(panel.icon) ? panel.icon : "dashboard";
+}
+
 /** an install under way: how much has arrived, or null before that is known */
 export interface LibraryInstall {
     percent: number | null;

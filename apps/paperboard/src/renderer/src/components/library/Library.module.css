@@ -1,6 +1,6 @@
 /* one height while it loads, lists and shows a page */
 .modal {
-    height: min(85vh, calc(var(--paper-uigap) * 56));
+    height: 85vh;
 }
 
 .pages {
@@ -13,16 +13,8 @@
 .page {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--paper-uigap-double);
-    padding: var(--paper-uigap-double);
-    overflow-y: auto;
     overflow-x: hidden;
-}
-
-.page > * {
-    flex-shrink: 0;
+    overflow-y: auto;
 }
 
 .wait {
@@ -40,55 +32,18 @@
     margin-top: var(--paper-uigap);
 }
 
-.list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--paper-size-split-side)), 1fr));
-    gap: var(--paper-uigap-sixfourths) var(--paper-uigap-double);
-}
-
-.row {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap);
-    min-width: 0;
-}
-
-.open {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap);
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
+/* the library's one picture, edge to edge in its column; its shape is held
+   before it has loaded */
+.banner {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2160 / 860;
+    border-radius: var(--paper-border-radius);
 }
 
 .icon {
-    --paper-layered-icon-size: calc(var(--paper-uigap) * 5);
-}
-
-.words {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-}
-
-.description {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-}
-
-.action {
-    flex-shrink: 0;
-    width: calc(var(--paper-uigap) * 6);
+    --paper-layered-icon-size: var(--paper-media-icon-size);
 }
 
 .hero {
@@ -97,12 +52,36 @@
     gap: var(--paper-uigap-sixfourths);
 }
 
-.hero .action {
-    width: calc(var(--paper-uigap) * 9);
+.heroIcon {
+    --paper-layered-icon-size: var(--paper-size-field-medium);
+    display: flex;
+    flex-shrink: 0;
 }
 
-.heroIcon {
+.heroText {
     display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+}
+
+.title {
+    line-height: var(--paper-leading-tight);
+}
+
+/* one width for the button and the progress in its place */
+.action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    width: calc(var(--paper-size-field) + var(--paper-uigap-half));
+    min-height: var(--paper-control-size-xlarge);
+}
+
+.actionButton {
+    min-width: var(--paper-size-field);
 }
 
 .sections {
@@ -111,55 +90,29 @@
     gap: var(--paper-uigap-double);
 }
 
-.facts {
+.gallery {
     display: flex;
-    flex-wrap: wrap;
-    margin: 0;
-    padding: var(--paper-uigap) 0;
-    border: solid var(--paper-border);
-    border-width: var(--paper-border-width) 0;
-}
-
-.fact {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
     align-items: center;
-    min-width: var(--paper-size-field-small);
-    padding: 0 var(--paper-uigap-half);
-    text-align: center;
+    gap: var(--paper-uigap-half);
 }
 
-.fact + .fact {
-    border-left: var(--paper-border-width) solid var(--paper-border);
+.arrow {
+    flex-shrink: 0;
 }
 
-.fact dd {
-    margin: 0;
-}
-
-.section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--paper-uigap);
-}
-
-/* edge to edge, so a picture runs off the side it continues on */
 .shots {
     display: flex;
+    flex: 1;
     gap: var(--paper-uigap);
-    margin: 0 calc(var(--paper-uigap-double) * -1);
-    padding: 0 var(--paper-uigap-double);
+    min-width: 0;
     overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding: 0 var(--paper-uigap-double);
+    scroll-snap-type: x mandatory;
     scrollbar-width: none;
 }
 
 .shot {
     flex: 0 0 auto;
-    width: min(85%, calc(var(--paper-uigap) * 30));
+    width: min(var(--paper-size-panel-medium), 85%);
     padding: 0;
     border: 0;
     background: none;
@@ -179,34 +132,22 @@
     background: var(--paper-surface-inset);
 }
 
+/* a phone: the hero stacks and centers */
 @media (max-width: 600px) {
-    .page {
-        gap: var(--paper-uigap-sixfourths);
-        padding: var(--paper-uigap-sixfourths);
+    .modal {
+        height: 100%;
     }
 
     .hero {
-        flex-wrap: wrap;
+        flex-direction: column;
+        text-align: center;
     }
 
-    .hero .action {
-        width: 100%;
+    .heroText {
+        align-items: center;
     }
 
-    .facts {
-        row-gap: var(--paper-uigap);
-    }
-
-    .fact {
-        flex-basis: 50%;
-    }
-
-    .fact:nth-child(odd) {
-        border-left: none;
-    }
-
-    .shots {
-        margin: 0 calc(var(--paper-uigap-sixfourths) * -1);
-        padding: 0 var(--paper-uigap-sixfourths);
+    .action {
+        justify-content: center;
     }
 }

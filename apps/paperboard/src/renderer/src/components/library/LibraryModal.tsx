@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type Component } from "solid-js";
-import { PaperEmptyState, PaperError, PaperInput, PaperLayeredIcon, PaperModal, PaperPresence, PaperProgress, PaperStagger, PaperText } from "@mileniumhq/paperui";
+import { PaperBadge, PaperEmptyState, PaperError, PaperLayeredIcon, PaperMediaCard, PaperMediaCardGroup, PaperModal, PaperPage, PaperPresence, PaperProgress, PaperStagger, PaperText } from "@mileniumhq/paperui";
+import banner from "../../../../../../../branding/library-banners/beta-5/banner.webp";
 import { setPanelLaunch } from "../../motion/panelLaunch";
 import motion from "../../motion/library.module.css";
-import type { Library, LibraryPanel } from "./library";
-import LibraryAction from "./LibraryAction";
+import { panelGlyph, publisherLabel, type Library, type LibraryPanel } from "./library";
 import LibraryListing from "./LibraryListing";
 import styles from "./Library.module.css";
 
@@ -15,15 +15,13 @@ export interface LibraryModalProps {
 }
 
 // The Panel Library: every panel there is, and a page for each that comes in
-// over the list.
+// over them.
 const LibraryModal: Component<LibraryModalProps> = (props) => {
-    const [search, setSearch] = createSignal("");
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
-    // where the opened panel's icon stood in the list, for its page's to come from
+    // where the opened panel's icon stood on its card, for its page's to come from
     const [from, setFrom] = createSignal<DOMRectReadOnly | undefined>();
     createEffect(on(() => props.open, (open) => {
         if (!open) return;
-        setSearch("");
         setSelectedId(null);
         props.library.open();
     }));
@@ -31,14 +29,6 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
     const selected = createMemo(() => props.library.panels.find((panel) => panel.id === selectedId()));
     // still drawn while its page leaves
     const shown = createMemo<LibraryPanel | undefined>((last) => selected() ?? last);
-    const found = createMemo(() => {
-        const words = search().trim().toLowerCase().split(/\s+/).filter(Boolean);
-        return props.library.panels.filter((panel) => {
-            const text = `${panel.name} ${panel.description ?? ""} ${panel.publisher ?? ""}`.toLowerCase();
-            return words.every((word) => text.includes(word));
-        });
-    });
-
     const show = (panel: LibraryPanel, event: MouseEvent) => {
         setFrom((event.currentTarget as HTMLElement).querySelector("[data-paper-layered-icon]")?.getBoundingClientRect());
         setSelectedId(panel.id);
@@ -58,7 +48,7 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
             crumbs={selected() ? [selected()!.name] : undefined}
             onSelectCrumb={() => setSelectedId(null)}
             onBack={selected() ? () => setSelectedId(null) : undefined}
-            size="large"
+            size="full"
             noPadding
             class={styles.modal}
         >
@@ -82,39 +72,38 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                     }
                 >
                     <div class={`${styles.page} ${motion.list}`} classList={{ [motion.under]: selected() !== undefined }} inert={selected() !== undefined}>
-                        <PaperInput fullWidth icon="search" label="Search" value={search()} onInput={(event) => setSearch(event.currentTarget.value)} />
-                        {/* what it last showed stays, under why it couldn't be read again */}
-                        <Show when={props.library.error()}>
-                            {(why) => <PaperError title="Couldn't refresh the Panel Library" error={why()} action={{ label: "Try again", onClick: props.library.reload }} />}
-                        </Show>
-                        <Show when={found().length === 0}>
-                            <PaperEmptyState
-                                icon={search() ? "search_off" : "dashboard"}
-                                title={search() ? "No panels found" : "No panels published yet"}
-                                description={search() ? `Nothing in the library matches "${search().trim()}".` : undefined}
-                            />
-                        </Show>
-                        <PaperStagger class={styles.list} step={35}>
-                            <For each={found()}>
-                                {(panel) => (
-                                    <div class={styles.row}>
-                                        <button type="button" class={styles.open} onClick={(event) => show(panel, event)}>
-                                            <PaperLayeredIcon src={panel.picture} class={styles.icon}>{panel.icon ?? "dashboard"}</PaperLayeredIcon>
-                                            <span class={styles.words}>
-                                                <PaperText size={3} weight={700}>{panel.name}</PaperText>
-                                                <PaperText size={2} color="text-subtle" class={styles.description}>{panel.description}</PaperText>
-                                            </span>
-                                        </button>
-                                        <LibraryAction
-                                            panel={panel}
-                                            install={props.library.installs[panel.id]}
-                                            onInstall={() => void props.library.install(panel)}
-                                            onOpen={(button) => openPanel(panel, button.parentElement!.querySelector("[data-paper-layered-icon]"))}
+                        <PaperPage>
+                            <img class={`${styles.banner} ${motion.arrive}`} src={banner} alt="Panel Library - Find and launch powerful tools in just a click" />
+                            {/* what it last showed stays, under why it couldn't be read again */}
+                            <Show when={props.library.error()}>
+                                {(why) => <PaperError title="Couldn't refresh the Panel Library" error={why()} action={{ label: "Try again", onClick: props.library.reload }} />}
+                            </Show>
+                            <Show when={props.library.panels.length === 0}>
+                                <PaperEmptyState icon="dashboard" title="No panels published yet" description="Panels published to this registry appear here." />
+                            </Show>
+                            <PaperStagger as={PaperMediaCardGroup} delay={80}>
+                                <For each={props.library.panels}>
+                                    {(panel) => (
+                                        <PaperMediaCard
+                                            icon={<PaperLayeredIcon src={panel.picture} class={styles.icon}>{panelGlyph(panel)}</PaperLayeredIcon>}
+                                            title={panel.name}
+                                            description={panel.description}
+                                            badge={
+                                                <Show
+                                                    when={props.library.installs[panel.id]}
+                                                    fallback={<Show when={panel.installedOn}><PaperBadge variant="monochrome" icon="check">Installed</PaperBadge></Show>}
+                                                >
+                                                    <PaperBadge variant="monochrome">Installing</PaperBadge>
+                                                </Show>
+                                            }
+                                            footerLeft={<PaperText size={2} color="text-subtle">{publisherLabel(panel)}</PaperText>}
+                                            footerRight={<PaperText size={2} color="text-subtle">{panel.version ? `v${panel.version}` : "–"}</PaperText>}
+                                            onClick={(event) => show(panel, event)}
                                         />
-                                    </div>
-                                )}
-                            </For>
-                        </PaperStagger>
+                                    )}
+                                </For>
+                            </PaperStagger>
+                        </PaperPage>
                     </div>
                     <PaperPresence when={selected()} enterClass={motion.listingIn} exitClass={motion.listingOut}>
                         <div class={styles.page}>

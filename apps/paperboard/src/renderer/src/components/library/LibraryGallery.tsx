@@ -1,0 +1,64 @@
+import { createEffect, createSignal, For, on, onCleanup, onMount, type Component } from "solid-js";
+import { PaperButton, PaperIcon, PaperPreviewModal, usePaper } from "@mileniumhq/paperui";
+import type { StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import styles from "./Library.module.css";
+
+/**
+ * A panel's screenshots in one row, moved by the arrows or a swipe. The arrows
+ * disable at either end, so the row never pretends there is more to see.
+ */
+const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }> = (props) => {
+    const paper = usePaper();
+    const picture = (shot: StoreScreenshot) => (paper?.resolvedTheme() === "dark" ? shot.dark ?? shot.light : shot.light);
+    const alt = (shot: StoreScreenshot, index: number) => shot.alt ?? `${props.panelName} screenshot ${index + 1}`;
+    const [preview, setPreview] = createSignal<number | null>(null);
+    const previewed = () => (preview() === null ? undefined : props.shots[preview()!]);
+
+    let track!: HTMLDivElement;
+    const [atStart, setAtStart] = createSignal(true);
+    const [atEnd, setAtEnd] = createSignal(true);
+    const sync = () => {
+        setAtStart(track.scrollLeft <= 1);
+        setAtEnd(track.scrollLeft + track.clientWidth >= track.scrollWidth - 1);
+    };
+    const step = (direction: 1 | -1) => {
+        const frame = track.firstElementChild as HTMLElement;
+        track.scrollBy({ left: direction * (frame.offsetWidth + parseFloat(getComputedStyle(track).columnGap)), behavior: "smooth" });
+    };
+    // frames added or removed move the end without resizing the track
+    createEffect(on(() => props.shots.length, sync, { defer: true }));
+    onMount(() => {
+        const observer = new ResizeObserver(sync);
+        observer.observe(track);
+        onCleanup(() => observer.disconnect());
+    });
+
+    return (
+        <section class={styles.gallery} aria-label="Screenshots">
+            <PaperButton class={styles.arrow} icon variant="text" aria-label="Previous screenshot" disabled={atStart()} onClick={() => step(-1)}>
+                <PaperIcon aria-hidden="true">chevron_left</PaperIcon>
+            </PaperButton>
+            <div class={styles.shots} ref={track} onScroll={sync}>
+                <For each={props.shots}>
+                    {(shot, index) => (
+                        <button type="button" class={styles.shot} onClick={() => setPreview(index())}>
+                            <img src={picture(shot)} alt={alt(shot, index())} decoding="async" draggable={false} />
+                        </button>
+                    )}
+                </For>
+            </div>
+            <PaperButton class={styles.arrow} icon variant="text" aria-label="Next screenshot" disabled={atEnd()} onClick={() => step(1)}>
+                <PaperIcon aria-hidden="true">chevron_right</PaperIcon>
+            </PaperButton>
+            <PaperPreviewModal
+                open={previewed() !== undefined}
+                onClose={() => setPreview(null)}
+                src={previewed() && picture(previewed()!)}
+                name={previewed() ? alt(previewed()!, preview()!) : ""}
+                kind="image"
+            />
+        </section>
+    );
+};
+
+export default LibraryGallery;
