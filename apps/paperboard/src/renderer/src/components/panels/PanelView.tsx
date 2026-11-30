@@ -57,7 +57,6 @@ interface Overlay {
     label: string;
     error?: string;
     errorTitle: string;
-    detail?: string;
     retryLabel: string;
     retry: () => void;
 }
@@ -162,9 +161,9 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         const stopped = failure() ? props.heading.serviceError : undefined;
         return {
             label: "Connecting panel…",
-            error: failure() || undefined,
+            // what the page made of its service's absence says nothing more
+            error: stopped ? `Its service stopped: ${stopped}` : failure() || undefined,
             errorTitle: `Couldn't load ${props.heading.name}`,
-            detail: stopped && `Its service stopped: ${stopped}`,
             retryLabel: stopped ? "Restart panel" : "Reload panel",
             retry: stopped ? props.retryRestart : props.retry,
         };
@@ -209,7 +208,6 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
                 label={shownOverlay().label}
                 error={shownOverlay().error}
                 errorTitle={shownOverlay().errorTitle}
-                detail={shownOverlay().detail}
                 retryLabel={shownOverlay().retryLabel}
                 onRetry={() => shownOverlay().retry()}
             />

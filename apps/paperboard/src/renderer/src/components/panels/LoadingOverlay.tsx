@@ -1,5 +1,5 @@
 import { type Component, type JSX, onMount, Show } from "solid-js";
-import { flyFrom, PaperError, PaperProgress, PaperText } from "@mileniumhq/paperui";
+import { flyFrom, PaperError, PaperProgress } from "@mileniumhq/paperui";
 import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
 
@@ -12,8 +12,6 @@ export interface LoadingOverlayProps {
     onArrived?: () => void;
     /** accessible name for the bar; never rendered as visible text */
     label?: string;
-    /** under the failure */
-    detail?: string;
     /** when set, replaces the bar with the failure and its recovery */
     error?: string;
     /** what failed, as "Couldn't …", over the failure's reason */
@@ -53,9 +51,6 @@ const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
                                     error={error()}
                                     action={props.onRetry ? { label: props.retryLabel ?? "Reload", onClick: props.onRetry } : undefined}
                                 />
-                                <Show when={props.detail}>
-                                    <PaperText preset="hint">{props.detail}</PaperText>
-                                </Show>
                             </div>
                         )}
                     </Show>
