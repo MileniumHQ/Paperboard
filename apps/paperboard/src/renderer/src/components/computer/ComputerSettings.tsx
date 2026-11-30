@@ -23,6 +23,7 @@ import { computerFacts } from "./osBrand";
 
 export interface ComputerSettingsProps {
     computer?: ComputerInfo;
+    compact?: boolean;
     /** the page is in view: what it shows is read again each time it comes into view */
     shown: boolean;
     /** opens the Remove dialog */
@@ -73,7 +74,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
     createEffect(on(() => [props.computer?.id, props.computer?.status.error] as const, ([, error]) => reach.reset(error ?? null)));
 
     return (
-        <PaperPage>
+        <PaperPage padding={props.compact ? "full" : undefined}>
             <Show when={props.computer}>
                 {(computer) => (
                     <>
