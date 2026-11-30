@@ -67,7 +67,7 @@ describe("pairing two lists", () => {
 		const dir = tempDir();
 		const { cert } = loadOrCreateTlsIdentity(dir);
 		const auth = new PaperCraneAuth(false, dir);
-		const network = { current: () => ({ port, cert }), open: async () => ({ port, cert }), close: async () => {}, isKept: () => true, stop: () => {} };
+		const network = { current: () => ({ port, cert }), open: async () => ({ port, cert }), close: async () => undefined, isKept: () => true, stop: () => undefined };
 		const peers = new Peers({ dir, auth, network: network as unknown as NetworkPort });
 		all.push(peers);
 		const others = () => peers.peers().peers.map((p) => p.cert).sort();

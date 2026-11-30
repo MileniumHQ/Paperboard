@@ -94,10 +94,15 @@ describe("a panel's contract", () => {
         const other = serviceClient(notesContract, { book: "chores" });
         const unscoped = serviceClient(notesContract);
         const heard: string[] = [];
-        const offs = [groceries.onChanged(() => heard.push("groceries")), other.onChanged(() => heard.push("chores")), unscoped.onChanged(() => heard.push("any"))];
+        let woke = () => {};
+        const hear = (who: string) => () => {
+            heard.push(who);
+            woke();
+        };
+        const offs = [groceries.onChanged(hear("groceries")), other.onChanged(hear("chores")), unscoped.onChanged(hear("any"))];
         await getTransport().subscriptionsSettled();
         const until = async (count: number) => {
-            while (heard.length < count) await new Promise((resolve) => setTimeout(resolve, 5));
+            while (heard.length < count) await new Promise<void>((resolve) => (woke = resolve));
         };
         await service.calls.listNotes();
         await service.calls.addNote({ text: "milk" });
