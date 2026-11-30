@@ -83,6 +83,16 @@ describe("the service's runtime", () => {
     });
 });
 
+test("every window hears whose flows a project holds now: a window's, or a backup's", async () => {
+    const s = setup();
+    await s.ready;
+    const id = await s.make("Mine", flows(onRun(say("one"))));
+    await expect(s.call.saveFlows({ project: "gone", flows: flows(onRun(say("x"))), preview: null, by: "b window" })).rejects.toThrow("no project");
+    await s.runtime.backup.beforeRestore(null);
+    await s.runtime.backup.restored();
+    expect(s.saves).toEqual([{ project: id, by: "a window" }, { project: id, by: null }]);
+});
+
 describe("backups", () => {
     test("hold changes back while the files are copied, then go on", async () => {
         const s = setup();
@@ -90,7 +100,7 @@ describe("backups", () => {
         const id = await s.make("Mine", flows(onRun(say("one"))));
         expect(await s.runtime.backup.beforeBackup(null)).toEqual({ paths: [""] });
         let written = false;
-        const saving = s.call.saveFlows({ project: id, flows: flows(onRun(say("two"))), preview: null }).then(() => (written = true));
+        const saving = s.call.saveFlows({ project: id, flows: flows(onRun(say("two"))), preview: null, by: "a window" }).then(() => (written = true));
         await new Promise((resolve) => setImmediate(resolve));
         expect(written).toBe(false);
         await s.runtime.backup.resume();

@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperLoader, PaperModal, PaperSelector, PaperSelectorItem, PaperText, createAction, createRead, formatBytes, showError } from "@mileniumhq/paperui";
-import { backupApi, fileApi, errorMessage } from "@mileniumhq/paperapi";
+import { onComputer, errorMessage } from "@mileniumhq/paperapi";
 import { PANEL_ID, type SavedFlows } from "./panel";
 import type { Notice } from "./bridge";
 import { flowFileText, MAX_FLOW_FILE_BYTES, parseFlowFile } from "./lib/flowFile";
@@ -20,6 +20,8 @@ const dateText = (iso: string) => new Date(iso).toLocaleString();
 // Blocks keeps (every project and its flows). The operations go in the
 // menus; the Load Backup window is drawn by the returned component.
 export function createFileActions(props: {
+    /** the project's computer, whose files and backups these are */
+    computer: string;
     /** the project's name, which an exported file is named after */
     name: () => string;
     loaded: () => boolean;
@@ -32,6 +34,7 @@ export function createFileActions(props: {
     reload: () => Promise<void>;
     onNotice: (notice: Notice) => void;
 }) {
+    const { files: fileApi, backups: backupApi } = onComputer(props.computer);
     // this window's own temporary file names, so two windows never share one
     const clientId = crypto.randomUUID();
     // one at a time; what fails is a toast

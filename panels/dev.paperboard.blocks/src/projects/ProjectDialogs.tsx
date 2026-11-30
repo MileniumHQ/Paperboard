@@ -3,6 +3,7 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
 import { MAX_PROJECT_NAME } from "../lib/projects";
+import type { PlacedProject } from "./state";
 
 
 /** The project's name in the editor's top bar, renamed in place: Enter or
@@ -63,19 +64,19 @@ export function ProjectNameField(props: {
 
 export function RenameProjectModal(props: {
     /** the project being renamed; closed when null */
-    project: { id: string; name: string } | null;
-    onRename: (id: string, name: string) => Promise<unknown>;
+    project: PlacedProject | null;
+    onRename: (project: PlacedProject, name: string) => Promise<unknown>;
     onClose: () => void;
 }) {
     const [name, setName] = createSignal("");
     const [busy, setBusy] = createSignal(false);
     // a fresh form each time the dialog opens for a project; the list changing
     // under it (a new announcement) never resets what was typed or a request in flight.
-    // The id is a memo: `on` runs again whenever its source is recomputed, and the
+    // The key is a memo: `on` runs again whenever its source is recomputed, and the
     // project prop is recomputed with every announcement of the list
-    const openFor = createMemo(() => props.project?.id);
-    createEffect(on(openFor, (id) => {
-        if (!id) return;
+    const openFor = createMemo(() => props.project?.key);
+    createEffect(on(openFor, (key) => {
+        if (!key) return;
         setName(props.project!.name);
         setBusy(false);
     }));
@@ -84,7 +85,7 @@ export function RenameProjectModal(props: {
         if (!project || busy()) return;
         setBusy(true);
         try {
-            await props.onRename(project.id, name());
+            await props.onRename(project, name());
             props.onClose();
         } catch (err) {
             showError("Couldn't rename the project", err);
@@ -122,8 +123,8 @@ export function RenameProjectModal(props: {
 }
 
 export function DeleteProjectModal(props: {
-    project: { id: string; name: string; flowCount: number } | null;
-    onDelete: (id: string) => Promise<unknown>;
+    project: PlacedProject | null;
+    onDelete: (project: PlacedProject) => Promise<unknown>;
     onClose: () => void;
 }) {
     const [busy, setBusy] = createSignal(false);
@@ -132,7 +133,7 @@ export function DeleteProjectModal(props: {
         if (!project || busy()) return;
         setBusy(true);
         try {
-            await props.onDelete(project.id);
+            await props.onDelete(project);
             props.onClose();
         } catch (err) {
             showError("Couldn't delete the project", err);

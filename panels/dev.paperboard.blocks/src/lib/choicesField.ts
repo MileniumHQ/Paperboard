@@ -48,7 +48,10 @@ function labelOf(value: string): string {
 /** Asks the panel for a dropdown's choices now, and keeps them for every dropdown of that input. */
 export async function refreshChoices(source: ChoicesSource): Promise<void> {
     if (!backend) throw new Error("The choices dropdown was used before registerChoicesField");
-    const choices = await backend.fetch(source);
+    const asked = backend;
+    const choices = await asked.fetch(source);
+    // another editor is open, perhaps of another computer's project: the answer isn't about its choices
+    if (backend !== asked) return;
     known.set(
         keyOf(source),
         choices.map((c) => [c.label, choiceValue(c.value)]),
@@ -145,5 +148,7 @@ class ChoicesField extends Blockly.FieldDropdown {
 /** Registers the field with Blockly, asking `with` for choices. */
 export function registerChoicesField(with_: ChoicesBackend): void {
     backend = with_;
+    // what another editor was told may be another computer's
+    known.clear();
     if (!Blockly.registry.hasItem(Blockly.registry.Type.FIELD, CHOICES_FIELD)) Blockly.fieldRegistry.register(CHOICES_FIELD, ChoicesField);
 }

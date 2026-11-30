@@ -6,7 +6,7 @@
 import { createSignal } from "solid-js";
 import * as Blockly from "blockly";
 import { createLatest, dismissToast, showError } from "@mileniumhq/paperui";
-import { blocksApi, panelsApi, type BlockInfo, type BlockProjectInfo, type PanelItem, errorMessage } from "@mileniumhq/paperapi";
+import { onComputer, panelsApi, type BlockInfo, type BlockProjectInfo, type PanelItem, errorMessage } from "@mileniumhq/paperapi";
 import { BUILTIN_BLOCKS, choicesSources, registryDefinitions, type Definitions } from "./lib/blockDefs";
 import { refreshChoices } from "./lib/choicesField";
 import { assignPanelStyles, blockFill } from "./lib/blockStyles";
@@ -16,7 +16,7 @@ import { appendWorkspace } from "./lib/appendWorkspace";
 import { uiGap } from "./lib/libraryFlyout";
 import type { SavedWorkspace } from "./lib/interpreter";
 import { MAX_PREVIEW_BLOCKS, MAX_PREVIEW_PATH, type CanvasPreview, type SavedFlows } from "./panel";
-import { service, type Notice } from "./bridge";
+import type { blocksOn, Notice } from "./bridge";
 
 type Json = Record<string, unknown>;
 type Schemas = SavedFlows["schemas"];
@@ -66,7 +66,11 @@ function canvasPreview(workspace: Blockly.WorkspaceSvg): CanvasPreview | null {
 }
 
 export function createEditorFlows(options: {
-    project: () => string;
+    project: string;
+    /** the project's computer, and its service there */
+    computer: string;
+    service: ReturnType<typeof blocksOn>;
+    isThis: () => boolean;
     workspace: () => Blockly.WorkspaceSvg | undefined;
     /** what the registry offers now, each time the blocks are defined again */
     onRegistry: (registry: Registry) => void;
@@ -76,6 +80,10 @@ export function createEditorFlows(options: {
     /** the project was made with flows (a template) and has no miniature yet: its card gets one once they are drawn */
     needsPreview: () => boolean;
 }) {
+    const service = options.service.calls;
+    const { blocks: registry } = onComputer(options.computer);
+    // this editor's name on its saves: another's are shown on the canvas
+    const editor = crypto.randomUUID();
     const fail = (title: string) => (err: unknown) => options.onNotice({ kind: "failed", title, text: errorMessage(err) });
     const canvas = () => {
         const workspace = options.workspace();
@@ -98,6 +106,7 @@ export function createEditorFlows(options: {
     let closed = false;
     // the save in flight, so leaving waits for it
     let saving: Promise<void> = Promise.resolve();
+    let sending: Promise<void> | null = null;
     // the refresh of the blocks in flight, which the next one waits for
     let refreshing: Promise<void> = Promise.resolve();
     // the canvas as the service holds it (once the saves sent have landed), or null when
@@ -110,7 +119,16 @@ export function createEditorFlows(options: {
      * `shown` holds the schemas of the blocks the canvas shows (or is about to).
      */
     async function defineBlocks(saved: Schemas, shown: Schemas): Promise<void> {
-        const [entries, panelList, projects] = await Promise.all([blocksApi.list(), panelsApi.list(), blocksApi.projects()]);
+        const [entries, there, offered, here] = await Promise.all([
+            registry.list(),
+            panelsApi.list(options.computer),
+            registry.projects(),
+            options.isThis() ? null : panelsApi.list(),
+        ]);
+        // a picture in a panel's folder is read from this page's computer: a panel only the other one has shows its symbol
+        const pictured = (panelId: string) => here === null || here.some((p) => p.id === panelId);
+        const panelList = there.map((p) => (pictured(p.id) || !p.icon?.includes(".") ? p : { ...p, icon: undefined }));
+        const projects = offered.map((p) => (pictured(p.panelId) || !p.image || p.image.startsWith("data:") ? p : { ...p, image: undefined }));
         // ask for every dropdown's choices now, so the canvas and the Library show them. One on the canvas that
         // fails says so here; one only in the Library says so when its dropdown is opened, which asks again,
         // so a panel that isn't set up yet doesn't warn in every project
@@ -216,14 +234,65 @@ export function createEditorFlows(options: {
             saving = saving
                 // quiet: the earlier save's failure was shown by its own handler; this only orders the next one
                 .catch(() => undefined)
-                .then(() => service.saveFlows({ project: options.project(), flows, preview }))
+                .then(() => service.saveFlows({ project: options.project, flows, preview, by: editor }))
                 .then(saved, (err: unknown) => {
                     stored = null;
                     throw err;
                 });
+            const mine = saving;
+            sending = mine;
+            const sent = () => {
+                if (sending === mine) sending = null;
+            };
+            mine.then(sent, sent);
         }
         await saving;
         if (seen === edits) setUnsaved(false);
+        void follow();
+    }
+
+    // Another window saved other flows. The newest save is the one kept, so one this editor still has to send, or is
+    // sending, wins: until then the canvas isn't touched, and after it what the service holds is shown.
+    let behind = false;
+    let following = false;
+    async function follow(): Promise<void> {
+        const busy = () => closed || !loaded() || unsaved() || sending !== null || (options.workspace()?.isDragging() ?? true);
+        if (!behind || following || busy()) return;
+        following = true;
+        behind = false;
+        try {
+            const flows = await service.loadFlows({ project: options.project });
+            if (JSON.stringify(flows.workspace) !== stored) {
+                await refreshBlocks(() => ({ ...schemas, ...flows.schemas }), () => flows.schemas);
+                if (busy()) behind = true;
+                else show(flows);
+            }
+        } catch (err) {
+            // the next save made elsewhere, or the computer coming back, tries again
+            if (!closed) fail("Couldn't show the changes made in another window")(err);
+        } finally {
+            following = false;
+        }
+        // another was saved while this one was read
+        if (behind) void follow();
+    }
+
+    /** Puts other flows on the canvas, the person looking at the same place of it. */
+    function show(flows: SavedFlows): void {
+        const workspace = canvas();
+        const { scale, scrollX, scrollY } = workspace;
+        const selected = Blockly.common.getSelected()?.id;
+        Blockly.serialization.workspaces.load(flows.workspace, workspace);
+        // undoing steps made on the flows before these would change these
+        workspace.clearUndo();
+        // drawn first: the canvas only scrolls as far as what is on it reaches
+        Blockly.renderManagement.triggerQueuedRenders(workspace);
+        workspace.setScale(scale);
+        workspace.scroll(scrollX, scrollY);
+        if (selected) workspace.getBlockById(selected)?.select();
+        markAway();
+        stored = JSON.stringify(snapshot().workspace);
+        options.onLoaded();
     }
 
     // a save that failed is a toast, which stays once the editor has closed
@@ -245,11 +314,20 @@ export function createEditorFlows(options: {
      */
     function edited(): void {
         if (!loaded() || closed) return;
-        if (!unsaved() && JSON.stringify(snapshot().workspace) === stored) return;
+        // a drag that changed nothing may have kept another window's flows waiting
+        if (!unsaved() && JSON.stringify(snapshot().workspace) === stored) return void follow();
         edits++;
         setUnsaved(true);
+        saveSoon();
+    }
+
+    /** Saves once the edits pause; a block still being dragged isn't anywhere yet. */
+    function saveSoon(): void {
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => void saveNow().catch(notSaved), SAVE_DELAY_MS);
+        saveTimer = setTimeout(() => {
+            if (options.workspace()?.isDragging()) saveSoon();
+            else void saveNow().catch(notSaved);
+        }, SAVE_DELAY_MS);
     }
 
     /** The project goes with its edits (it is being deleted): none still waiting is sent. */
@@ -285,7 +363,7 @@ export function createEditorFlows(options: {
         setLoaded(false);
         workspace.setIsReadOnly(true);
         try {
-            const flows = await service.loadFlows({ project: options.project() });
+            const flows = await service.loadFlows({ project: options.project });
             await refreshBlocks(() => flows.schemas);
             if (!current() || closed) return;
             Blockly.serialization.workspaces.load(flows.workspace, workspace);
@@ -335,6 +413,21 @@ export function createEditorFlows(options: {
         discard,
         flush,
         addFlows,
+        /** other flows were saved, by that editor or (null) from a backup */
+        savedElsewhere: (by: string | null) => {
+            if (by === editor) return;
+            behind = true;
+            void follow();
+        },
+        /** a block being dragged was let go */
+        dropped: () => void follow(),
+        /** the project's computer is back */
+        reconnected: () => {
+            if (loadError()) return void load();
+            behind = true;
+            if (unsaved()) void saveNow().catch(notSaved);
+            else void follow();
+        },
         /** the schema a block on the canvas was defined from, if it is a registry block */
         schemaOf: (type: string) => schemas[type]?.schema,
         /** The editor goes: what isn't saved is sent from the canvas as it is now, before the canvas goes. */

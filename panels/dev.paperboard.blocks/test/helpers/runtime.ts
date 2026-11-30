@@ -104,13 +104,14 @@ export function setup(
     const registry = memoryBlocks(PANEL_ID, { fired: (event, payload) => fired.push({ event, payload }) });
     const runtime = createRuntime({ storage, blocks, handle: registry.panel, ...(options.clock ? { clock: options.clock } : {}) });
     let state: PanelState = structuredClone(blocksContract.state.initial);
+    const saves: { project: string; by: string | null }[] = [];
     const ready = runtime.init((patch) => {
         state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
-    });
+    }, (one) => void saves.push(one));
     const call = runtime.calls;
     const make = async (name: string, saved: SavedFlows) => {
         const made = await call.createProject({ name });
-        await call.saveFlows({ project: made.id, flows: saved, preview: null });
+        await call.saveFlows({ project: made.id, flows: saved, preview: null, by: "a window" });
         return made.id;
     };
     const subscribers = (key: string) => listeners.get(key)?.size ?? 0;
@@ -118,6 +119,6 @@ export function setup(
         for (const listener of listeners.get(key) ?? []) listener(payload);
     };
     const said = (project: string) => state.log.filter((l) => l.project === project).map((l) => `${l.level}: ${l.message}`);
-    return { ready, call, make, subscribers, fire, said, fired, ran, registry, files, runtime, state: () => state };
+    return { ready, call, make, subscribers, fire, said, fired, saves, ran, registry, files, runtime, state: () => state };
 }
 
