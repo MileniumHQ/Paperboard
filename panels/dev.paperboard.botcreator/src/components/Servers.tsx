@@ -92,7 +92,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
     // what was read of the open server, reconciled by id on every reload so
     // its rows keep their place; only the newest look at a server lands, so a
     // slow answer for one server never shows on the page of the one chosen after it
-    const detailRead = createRead((guildId) => service.calls.getGuildDetail({ bot: bot(), guildId }), { source: selectedId });
+    const detailRead = createRead((guildId) => service.calls.getGuildDetail({ bot: bot(), guildId }), { source: selectedId, changed: service.onChanged });
     const detail = () => detailRead.value();
     // the open server's name: as read, or as announced while it is read or couldn't be
     const serverName = () => detail()?.name ?? guilds().find((g) => g.id === shownId())?.name ?? "Loading server…";

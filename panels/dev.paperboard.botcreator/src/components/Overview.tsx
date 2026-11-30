@@ -47,6 +47,8 @@ export default function Overview(props: OverviewProps) {
         () => service.calls.getBotInfo({ bot: props.bot().id }).then(({ tag, recentMessages }) => ({ tag, recentMessages })),
         {
             key: "messageId",
+            // what was heard while the bot's computer was away was not heard here
+            changed: service.onChanged,
             follow: (land) =>
                 service.events.message(({ bot, ...heard }) => {
                     if (bot !== props.bot().id) return;
@@ -63,7 +65,7 @@ export default function Overview(props: OverviewProps) {
     const recent = () => info.value()?.recentMessages ?? [];
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
-    const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }));
+    const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
     createPolling(health.reload, HEALTH_POLL_MS);
 
     // a bot that comes online has a tag and a fresh session to show

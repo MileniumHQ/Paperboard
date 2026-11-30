@@ -64,7 +64,7 @@ export function createBots() {
         /** this computer answered, or it's known why not, or another's bots are known */
         loaded: createMemo(() => {
             const [own] = computers();
-            return own?.state !== undefined || own?.error !== undefined || state.bots.length > 0;
+            return own?.state !== undefined || own?.error !== undefined || own?.status !== "connecting" || state.bots.length > 0;
         }),
         /** this computer's first, each computer's oldest first */
         list: () => state.bots,
@@ -76,6 +76,8 @@ export function createBots() {
             const [own] = computers();
             return own?.status === "connected" && state.bots.length === 0 && computers().every((computer) => !computer.state?.botsError && computer.status !== "connecting");
         }),
+        /** a computer answered with what it has */
+        answered: createMemo(() => computers().some((computer) => computer.status === "connected" && !computer.state?.botsError)),
         /** the service reads its saved bots again, after it couldn't at the start; throws why when it still can't */
         readAgain: (computer: string) => botOn(computer).calls.readBotsAgain(),
         /**

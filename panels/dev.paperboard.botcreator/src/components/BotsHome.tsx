@@ -19,6 +19,7 @@ import {
     PaperPageHeader,
     PaperSeparator,
     PaperToggle,
+    computerAway,
     computerNotes,
     createAction,
     dismissToast,
@@ -79,7 +80,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
 
     const newBot = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={props.bots.computers().every((computer) => computer.status !== "connected" || computer.state?.botsError)} onClick={() => setAdding(true)}>
+            <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setAdding(true)}>
                 <PaperIcon>add</PaperIcon>
                 New bot
             </PaperButton>
@@ -98,7 +99,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                         when={props.bots.list().length > 0}
                         fallback={
                             // a list that couldn't be read is not an empty one
-                            <Show when={!computerNotes(unlisted()).some((note) => note.failed)}>
+                            <Show when={props.bots.answered() && !computerNotes(unlisted()).some((note) => note.failed)}>
                                 <PaperEmptyState icon="smart_toy" title="No bots yet" description="All a bot needs is a token from the Discord Developer Portal. Then decide what it does in Blocks." />
                             </Show>
                         }
@@ -116,7 +117,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                         disabled={bot.away}
                                         title={bot.name}
                                         subtitle={botStatusText(bot)}
-                                        description={bot.connected ? undefined : bot.lastError ?? undefined}
+                                        description={bot.away ? computerAway(props.bots.computer(bot.computer), PANEL_NAME)?.title : bot.connected ? undefined : bot.lastError ?? undefined}
                                         badge={
                                             bot.away
                                                 ? <PaperBadge>Unreachable</PaperBadge>

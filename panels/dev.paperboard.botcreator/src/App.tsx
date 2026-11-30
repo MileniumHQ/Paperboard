@@ -139,8 +139,9 @@ export default function App() {
     };
     const listShown = () => compact() || !shown();
 
-    // no bots, and the guide not yet finished or skipped
-    const guideShown = () => bots.empty() && !bots.guideSeen() && !opened();
+    // no bots, and the guide not yet finished or skipped; a computer that comes
+    // or goes meanwhile doesn't take away the step someone is at
+    const guideShown = createMemo<boolean>((was) => (bots.empty() || (was && bots.list().length === 0)) && !bots.guideSeen() && !opened(), false);
     const skipGuide = () => {
         bots.markSetupGuideSeen().catch((err) => showError("Couldn't skip the guide", err, { retry: skipGuide }));
     };

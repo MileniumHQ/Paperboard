@@ -30,10 +30,11 @@ export default function Invite(props: { bot: () => BotSummary }) {
     // read again for each change of the permissions; only the newest lands
     const invite = createRead((permissions) => service.calls.getInviteUrl({ bot: props.bot().id, permissions }), {
         source: selectedPermissions,
+        changed: service.onChanged,
     });
     // a link for the old permissions must not be copied as the new one
     const inviteUrl = () => (invite.error() ? "" : invite.value() ?? "");
-    const userInstall = createRead(() => service.calls.getUserInstallUrl({ bot: props.bot().id }));
+    const userInstall = createRead(() => service.calls.getUserInstallUrl({ bot: props.bot().id }), { changed: service.onChanged });
     const userInstallUrl = () => userInstall.value() ?? "";
 
     const isSelected = (permId: string) =>
