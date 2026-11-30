@@ -89,7 +89,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                             <Show when={needsPairing(computer())}>
                                 <PaperError
                                     title={`${computer().name} needs to be re-paired`}
-                                    error="Update Paperboard on it, then add it again with a new pairing code."
+                                    error="This computer needs to be re-paired, and potentially updated."
                                 />
                             </Show>
 

@@ -57,7 +57,7 @@ function quitQuestion(): Question {
         body: !server
             ? "Panels keep running, because Paperboard Server runs on its own on this computer."
             : server.isOpenToNetwork()
-              ? "Quitting Paperboard will quit all panels and their services, and your other computers won't reach this one."
+              ? "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable."
               : "Quitting Paperboard will quit all panels and their services.",
         confirm: "Quit",
         danger: true,
