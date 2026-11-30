@@ -48,7 +48,7 @@ const serverInAddress = (): ServerRef | null => {
 
 export default function App() {
     const servers = createServers();
-    // the page failed and stands empty: it says why, and Try again goes back to the servers
+    // the page failed and stands empty: it says why, and All servers goes back to the list
     const [failed, setFailed] = createSignal<{ title: string; error: unknown } | null>(null);
     // The open server is this page's state, not its address: switching is a
     // change here, and the server's page is made again for the new server
@@ -133,7 +133,7 @@ export default function App() {
         if (open === null || servers.find(open) || !servers.loaded()) return null;
         const asked = open.computer === null ? servers.computers() : [selectedComputer()].filter((computer) => computer !== undefined);
         if (asked.some((computer) => computer.status !== "connected")) return null;
-        return asked[0]?.state?.serversError ?? (asked.length > 0 ? "Choose a server that has not been removed" : "Its computer is no longer paired with this one");
+        return asked[0]?.state?.serversError ?? (asked.length > 0 ? "It was removed." : "Its computer is no longer paired with this one.");
     });
     createEffect(on(gone, (why) => { if (why !== null) fail("open the server", new Error(why)); }));
 
@@ -337,7 +337,7 @@ export default function App() {
             when={!failed()}
             fallback={
                 <Show when={failed()}>
-                    {(failure) => <PaperError fill title={failure().title} error={failure().error} action={{ label: "Try again", onClick: backToServers }} />}
+                    {(failure) => <PaperError fill title={failure().title} error={failure().error} action={{ label: "All servers", onClick: backToServers }} />}
                 </Show>
             }
         >
