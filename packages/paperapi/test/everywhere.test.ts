@@ -111,6 +111,22 @@ describe("another computer's mirror", () => {
         all.dispose();
     });
 
+    test("a list that couldn't be read while connected is read again", async () => {
+        let refuse = true;
+        server.answer = (action) => {
+            if (action === "blocks:call") return { result: { items: [], done: false } };
+            if (action !== "computers:list") return {};
+            if (refuse) throw new Error("not now");
+            return { computers: COMPUTERS };
+        };
+        const all = everywhere(lists);
+        await all.ready();
+        expect(all.computers()).toHaveLength(1);
+        refuse = false;
+        await waitFor("the list", () => all.computers().length === 2);
+        all.dispose();
+    });
+
     test("a disposed one says so when it is waited for", async () => {
         const { all } = await open(() => ({ items: [], done: false }));
         all.dispose();

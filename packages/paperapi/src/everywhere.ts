@@ -226,15 +226,19 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     follow([own()]);
 
     let asked = 0;
+    let again: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
         const mine = ++asked;
+        clearTimeout(again);
         try {
             const computers = await computersApi.list();
             if (disposed || mine !== asked) return;
             forget(computers);
             follow(computers);
         } catch (err) {
-            debugErr("the paired computers", err); // quiet: this computer's own state says it isn't connected, and the list is read again once it is
+            debugErr("the paired computers", err); // quiet: this computer's own state says when it isn't connected, and the list is read again
+            // the connection coming back reads again by itself
+            if (!disposed && mine === asked && getTransport("local").isConnected()) again = setTimeout(() => void refresh(), RETRY_MS);
         }
     };
     const offChanged = computersApi.onChanged(() => void refresh());
@@ -255,6 +259,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         on: onComputer,
         dispose: () => {
             disposed = true;
+            clearTimeout(again);
             listeners.clear();
             offChanged();
             for (const w of watched.values()) w.stop();
