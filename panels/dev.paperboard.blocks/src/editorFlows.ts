@@ -373,7 +373,6 @@ export function createEditorFlows(options: {
         const current = loads();
         // the canvas shows what the service has, in place of any edit not sent
         discard();
-        behind = false;
         setLoaded(false);
         workspace.setIsReadOnly(true);
         try {
