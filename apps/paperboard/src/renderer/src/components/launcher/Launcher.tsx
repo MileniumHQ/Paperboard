@@ -51,7 +51,8 @@ const Launcher: Component<LauncherProps> = (props) => {
         );
     });
 
-    const computerIds = createMemo(() => props.computers.map((computer) => computer.id), undefined, {
+    // this computer first: a panel it has opens here
+    const computerIds = createMemo(() => [...props.computers].sort((a, b) => Number(b.isLocal === true) - Number(a.isLocal === true)).map((computer) => computer.id), undefined, {
         equals: (before, after) => before.join("\u0000") === after.join("\u0000"),
     });
     createEffect(on([computerIds, () => props.computersLoaded], ([ids, loaded]) => {
