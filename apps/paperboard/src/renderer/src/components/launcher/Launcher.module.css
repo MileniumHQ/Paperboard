@@ -28,12 +28,13 @@
 
 .scroll {
     position: absolute;
-    inset: 0;
+    /* a long grid ends above the version, not under it */
+    inset: 0 0 var(--launcher-foot);
     display: flex;
     flex-direction: column;
     align-items: center;
     overflow-y: auto;
-    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) var(--launcher-foot);
+    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) 0;
     box-sizing: border-box;
 }
 
