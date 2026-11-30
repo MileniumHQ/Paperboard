@@ -242,7 +242,7 @@ export function cs2Service(ctx: Server): GameService {
             const mode = modeOf(saved);
             // the server holds its output in a buffer when it isn't a terminal, and loads Steam's client library from ~/.steam/sdk64
             const stdbuf = (await Promise.all(STDBUF.map(async (p) => ((await exists(p)) ? p : null)))).find(Boolean);
-            if (!stdbuf) throw new Error("Counter-Strike 2's console needs stdbuf from coreutils, which the server's computer doesn't have");
+            if (!stdbuf) throw new Error("Counter-Strike 2's console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.");
             const home = path.join(await ctx.root(), "profile");
             const sdk = path.join(home, ".steam", "sdk64");
             await fs.mkdir(sdk, { recursive: true });
