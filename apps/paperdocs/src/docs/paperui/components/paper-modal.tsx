@@ -128,7 +128,7 @@ export function Example() {
                         <td><PaperCode>onBack</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
-                        <td>A Back button before the title.</td>
+                        <td>A Back button before the title. The system's Back goes there too, while Escape still closes the dialog.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>

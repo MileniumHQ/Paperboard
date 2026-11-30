@@ -16,7 +16,7 @@ export interface PaperModalProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>
     onSelectCrumb?: (index: number) => void;
     /** before the title: a Material icon name, or an element */
     icon?: JSX.Element;
-    /** a Back button before the title */
+    /** a Back button before the title, and where the system's Back goes; Escape still closes */
     onBack?: () => void;
     size?: "small" | "medium" | "large" | "full";
     fullscreen?: boolean;
@@ -80,6 +80,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         <ModalLayer
             open={local.open}
             onClose={local.onClose}
+            onBack={local.onBack}
             closeOnBackdropClick={local.closeOnBackdropClick}
             closeOnEsc={local.closeOnEsc}
             placement={local.placement}
@@ -95,7 +96,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                                 <Show
                                     when={
                                         !local.noHeader &&
-                                        (title() || local.onClose)
+                                        (title() || local.onClose || local.onBack)
                                     }
                                 >
                                     <PaperPageBar

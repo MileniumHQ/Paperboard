@@ -25,6 +25,8 @@ import { getVarCss } from "../../utils/theme";
 export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
     open?: boolean;
     onClose?: () => void;
+    /** where the system's Back goes in place of closing it */
+    onBack?: () => void;
     closeOnBackdropClick?: boolean;
     closeOnEsc?: boolean;
     /** "bottom" rises from the screen's bottom edge, like a phone's sheet */
@@ -115,6 +117,7 @@ export function ModalLayer(props: ModalLayerProps) {
     const [local, rest] = splitProps(props, [
         "open",
         "onClose",
+        "onBack",
         "closeOnBackdropClick",
         "closeOnEsc",
         "placement",
@@ -128,7 +131,8 @@ export function ModalLayer(props: ModalLayerProps) {
     ]);
 
     createNavigationBack(() => !!local.open && !local.concealed, () => {
-        if (local.closeOnEsc ?? true) local.onClose?.();
+        if (local.onBack) local.onBack();
+        else if (local.closeOnEsc ?? true) local.onClose?.();
     });
 
     // A closing dialog lets go of the page (aria-modal follows open), and
