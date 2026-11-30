@@ -68,7 +68,7 @@ test("quitting with an unsaved note asks the note: Stay keeps Paperboard running
     // the shell shows the page once it answered the shell's challenge. A note
     // typed before that is told to the shell only with that answer, after the
     // marker below, and the quit would find nothing unsaved.
-    await electron.evalIn(SHELL, domCondition(`(() => { const frame = document.querySelector('iframe[title="dev.paperboard.testnotes"]'); return Boolean(frame) && ![...frame.classList].some((name) => name.includes("unpainted")); })()`));
+    await electron.evalIn(SHELL, domCondition(`(() => { const frame = document.querySelector('iframe[data-panel-key="local::dev.paperboard.testnotes"]'); return Boolean(frame) && ![...frame.classList].some((name) => name.includes("unpainted")); })()`));
     await electron.evalInFrame(FRAME, `(() => { const note = document.getElementById("note"); note.value = "groceries"; note.dispatchEvent(new Event("input")); })()`);
     await toldMain();
 
