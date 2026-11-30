@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { configureHostConnection, defineContract, everywhere, onComputer, shape, type Everywhere } from "@mileniumhq/paperapi";
+import { configureHostConnection, defineContract, everywhere, onComputer, shape, sharedBy, type Everywhere } from "@mileniumhq/paperapi";
 import { computerId, printOf } from "daemon/peers/computerLine";
 import { readTlsCert } from "daemon/security/tlsIdentity";
 import { startCrane, type CraneProcess } from "testkit/crane";
@@ -23,6 +23,7 @@ const definition = `{
 const lists = defineContract(LISTS, {
 	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
 	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
+	shared: { notes: shape.object({ text: shape.text() }) },
 });
 const service = (from: string) => `import { defineContract, definePanelService, shape } from ${JSON.stringify(PAPERAPI)};
 const contract = defineContract(${JSON.stringify(LISTS)}, ${definition});
@@ -144,6 +145,44 @@ describe("a panel on every paired computer", () => {
 		await waitFor("its new name", () => row(all, idOf(other))?.name === "Workshop");
 		await pool.unpairComputer(added.id);
 		await waitFor("it to leave", () => row(all, idOf(other)) === undefined);
+	});
+
+	test("what it shares is heard by the others, kept while one is off, and read by what each can read", async () => {
+		const { other, there } = await three();
+		const shared = sharedBy(lists);
+		ends.push(() => shared.dispose());
+		await shared.ready();
+		let heard = 0;
+		shared.subscribe(() => heard++);
+		const saved = shared.fields.notes.set("one", { text: "from here" });
+		expect(shared.fields.notes.get("one")).toEqual({ text: "from here" });
+		await saved;
+		expect(heard).toBe(1);
+
+		const theirs = async (crane: CraneProcess) => {
+			const rpc = await crane.rpc();
+			const { values } = await rpc.ok("shared:list", { panelId: LISTS });
+			await rpc.close();
+			return values.notes ?? {};
+		};
+		await waitFor("it to reach the other", async () => JSON.stringify(await theirs(there)) === JSON.stringify({ one: { text: "from here" } }));
+		const far = await there.rpc();
+		await far.ok("shared:set", { panelId: LISTS, field: "notes", name: "two", value: { text: "from there" } });
+		await far.ok("shared:set", { panelId: LISTS, field: "notes", name: "odd", value: 12 });
+		await far.close();
+		await waitFor("its change to show", () => shared.fields.notes.get("two")?.text === "from there");
+		expect(Object.keys(shared.fields.notes.all()).sort()).toEqual(["one", "two"]);
+
+		await expect(shared.fields.notes.set("one", { text: 4 } as never)).rejects.toThrow("was not changed");
+		await expect(shared.fields.notes.set("a/b", { text: "no" })).rejects.toThrow("slash");
+		expect(Object.keys(shared.fields.notes.all()).sort()).toEqual(["one", "two"]);
+
+		const port = there.port;
+		await there.stop();
+		await shared.fields.notes.delete("one");
+		await shared.fields.notes.set("two", { text: "while it was off" });
+		const back = await crane(other, port);
+		await waitFor("what it missed", async () => JSON.stringify(await theirs(back)) === JSON.stringify({ two: { text: "while it was off" }, odd: 12 }));
 	});
 
 	test("a state this page can't read is outdated, and says what it says no more", async () => {

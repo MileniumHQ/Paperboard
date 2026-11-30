@@ -3,12 +3,15 @@
 // only join, hand its lines over and be called back.
 import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
+import { resourcePanelId } from "../security/principal";
 import { forbidden, Refusal } from "./errors";
 
 function peersFor(ctx: RpcContext) {
     if (!ctx.peers) throw new Refusal("This daemon keeps no peers");
     return ctx.peers;
 }
+
+const ownerOf = (panelId: string, ctx: RpcContext) => resourcePanelId(ctx.callerPanelId(), panelId)!;
 
 function own(ctx: RpcContext, action: string) {
     if (!ctx.isOwnHost()) throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);
@@ -23,6 +26,11 @@ function paired(ctx: RpcContext, action: string) {
 
 export const peersRpc = rpcModule({
     "computers:list": (_, ctx) => ({ computers: peersFor(ctx).computers() }),
+    "shared:list": ({ panelId }, ctx) => ({ values: peersFor(ctx).shared(ownerOf(panelId, ctx)) }),
+    "shared:set": ({ panelId, field, name, value }, ctx) => {
+        peersFor(ctx).setShared(ownerOf(panelId, ctx), field, name, value);
+        return { success: true };
+    },
     "peer:list": (_, ctx, action) => ({ ...own(ctx, action).peers(), open: ctx.networkOpen() }),
     "peer:invite": (_, ctx, action) => own(ctx, action).invite(),
     "peer:code-show": (_, ctx, action) => own(ctx, action).showCode(),

@@ -1,4 +1,7 @@
 import { RPC_ROUTES } from "./ipc";
+import type { ComputerIcon } from "./computerIcon";
+
+export { computerIcon, type ComputerIcon } from "./computerIcon";
 
 /** One named layer of a computer's identity. */
 export interface IdentityPart {
@@ -13,6 +16,7 @@ export interface SystemInfo {
     service: string;
     version: string;
     hostname: string;
+    icon?: ComputerIcon;
     os: string;
     osVersion?: string;
     distroId?: string;

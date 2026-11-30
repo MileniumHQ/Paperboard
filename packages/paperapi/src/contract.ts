@@ -55,6 +55,12 @@ export interface ContractDefinition {
      * keys it shows. Starts with no keys.
      */
     keyed?: Record<string, Shape<any>>;
+    /**
+     * Small facts every paired computer holds the same copy of (saved
+     * commands, an order): each field's values by name, every one of one
+     * shape. The newest wins. Never a secret. See sharedBy.
+     */
+    shared?: Record<string, Shape<any>>;
 }
 
 // a contract's initial state is checked against its shape where it is written
@@ -67,6 +73,7 @@ export interface PanelContract<D extends ContractDefinition = ContractDefinition
     readonly events: D["events"] extends Record<string, Shape<any>> ? D["events"] : {};
     readonly state: D["state"] extends { shape: ObjectShape<any> } ? { shape: D["state"]["shape"]; initial: Infer<D["state"]["shape"]> } : undefined;
     readonly keyed: D["keyed"] extends Record<string, Shape<any>> ? D["keyed"] : {};
+    readonly shared: D["shared"] extends Record<string, Shape<any>> ? D["shared"] : {};
     /** each call's whole input as it travels, its fields and the scope's; null for one that takes nothing */
     readonly inputs: Record<string, ObjectShape | null>;
 }
@@ -79,6 +86,7 @@ export interface AnyContract {
     readonly events: Record<string, Shape<any>>;
     readonly state: { shape: ObjectShape; initial: unknown } | undefined;
     readonly keyed: Record<string, Shape<any>>;
+    readonly shared: Record<string, Shape<any>>;
     readonly inputs: Record<string, ObjectShape | null>;
 }
 
@@ -96,6 +104,8 @@ export type CallScope<C extends PanelContract<any>, D extends CallDefinition> = 
 export type UnscopedCallsOf<C extends PanelContract<any>> = { [K in keyof CallsOf<C>]: CallsOf<C>[K] extends { unscoped: true } ? K : never }[keyof CallsOf<C>];
 /** Each keyed state field's value, by field. */
 export type KeyedOf<C extends PanelContract<any>> = { [F in keyof C["keyed"]]: Infer<C["keyed"][F]> };
+/** Each shared field's value, by field. */
+export type SharedOf<C extends PanelContract<any>> = { [F in keyof C["shared"]]: Infer<C["shared"][F]> };
 export type CallOutput<D extends CallDefinition> = Infer<D["output"]>;
 
 /**
@@ -142,7 +152,12 @@ export function defineContract<const D extends ContractDefinition>(panelId: stri
         // a key's null on the wire is the key gone, so a value can't be null
         if (value.check(null, "", false) === null) throw new Error(`The keyed state "${field}" of ${panelId} can't be null: a key without a value is removed`);
     }
-    return { panelId, scope, calls, events: definition.events ?? {}, state: definition.state, keyed, inputs } as unknown as PanelContract<D>;
+    const shared = definition.shared ?? {};
+    for (const [field, value] of Object.entries(shared)) {
+        if (field.includes("/")) throw new Error(`The shared field "${field}" of ${panelId} has a slash in its name`);
+        if (value.check(null, "", false) === null) throw new Error(`The shared field "${field}" of ${panelId} can't be null: a name without a value is removed`);
+    }
+    return { panelId, scope, calls, events: definition.events ?? {}, state: definition.state, keyed, shared, inputs } as unknown as PanelContract<D>;
 }
 
 function wireInput(contract: AnyContract, name: string): ObjectShape | null {

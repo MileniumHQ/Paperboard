@@ -1,6 +1,7 @@
 // The daemon's servers: what one start builds (engine, auth, HTTP and
 // WebSocket listeners), how it ends (daemonLifecycle), and the port retry
 // that reclaims a port from this computer's own stale daemon.
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 import * as http from "http";
 import * as https from "https";
 import * as path from "path";
@@ -14,6 +15,7 @@ import { davMaxUploadBytes } from "./dav";
 import { DavSessionStore } from "./davAuth";
 import { setupWebSocketServer } from "./ws";
 import { PaperCraneTui } from "../cli/tui";
+import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
 import { writeFileAtomicSync } from "../core/storage";
 import { getDisplayHost } from "../core/util";
@@ -83,6 +85,7 @@ interface DaemonConfig {
     // set off loopback: reachable from other computers = TLS with this
     // computer's pinned identity. Plaintext exists only on loopback.
     tlsIdentity: TlsIdentity | null;
+    icon: ComputerIcon;
 }
 
 // handshake file for local clients, written on every listen. Throws: a
@@ -147,6 +150,7 @@ export async function startPaperCraneServer(
         headless: options.headless ?? false,
         staticToken: options.staticToken ?? (noAuth ? null : crypto.randomBytes(24).toString("hex")),
         tlsIdentity: isLoopbackHost(host) ? null : loadOrCreateTlsIdentity(getLocalDir()),
+        icon: (await getDetailedOsInfo()).icon,
     };
 
     const port = options.port ?? DEFAULT_PORT;
@@ -243,7 +247,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         advertise: config.options.advertise !== false,
         onChange: networkChanged,
     });
-    const peers = new Peers({ dir: getLocalDir(), auth, network });
+    const peers = new Peers({ dir: getLocalDir(), auth, network, icon: config.icon });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,

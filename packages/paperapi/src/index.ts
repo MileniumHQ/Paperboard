@@ -40,6 +40,7 @@ export * from "./shape";
 export * from "./contract";
 export * from "./computers";
 export * from "./everywhere";
+export * from "./shared";
 export * from "./bridge";
 export * from "./channels";
 export { PROTOCOL_VERSION, type TerminalShell } from "./protocol";

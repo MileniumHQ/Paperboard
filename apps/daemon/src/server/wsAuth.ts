@@ -38,6 +38,7 @@ async function computerFacts() {
         machine: osInfo.machine,
         board: osInfo.board,
         operator: osInfo.operator,
+        icon: osInfo.icon,
         arch: process.arch,
         ...(mdnsName ? { mdnsName } : {}),
     };

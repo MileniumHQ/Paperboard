@@ -6,7 +6,7 @@
 // function the tests drive with a machine's real files.
 import * as fs from "fs";
 import * as os from "os";
-import type { IdentityPart } from "@mileniumhq/paperapi";
+import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 
 export interface SystemProbe {
     platform: NodeJS.Platform;
@@ -25,9 +25,13 @@ export interface SystemProbe {
     registry: Readonly<Record<string, Readonly<Record<string, string>>>>;
     /** macOS: whether it runs under a hypervisor (sysctl kern.hv_vmm_present) */
     macVirtual?: boolean;
+    /** Windows and macOS: whether it has a battery of its own */
+    battery?: boolean;
 }
 
 export interface ComputerIdentity {
+    /** what kind of computer it is, as its icon */
+    icon: ComputerIcon;
     os: string;
     /** the release people know; a rolling distro (Arch, Debian sid) has none */
     osVersion?: string;
@@ -374,6 +378,42 @@ function operator(probe: SystemProbe): IdentityPart | undefined {
     return undefined;
 }
 
+// ---------------------------------------------------------------- icon
+
+// SMBIOS chassis types: rack, blade and tower servers
+const SERVER_CHASSIS = new Set(["17", "23", "25", "28", "29"]);
+// hand-helds, tablets, IoT gateways and stick PCs
+const ODD_CHASSIS = new Set(["11", "30", "33", "36"]);
+
+const SERVER_FLAVORS = new Set(["proxmox", "truenas", "unraid", "synology"]);
+const CLOUDS = new Set(["azure", "aws", "gcp", "digitalocean", "hetzner", "linode", "vultr", "oracle", "scaleway", "alibaba", "openstack"]);
+// a box that comes and goes with whatever made it
+const CONTAINERS = new Set(["docker", "podman", "codespaces", "gitpod"]);
+/** A computer of its own kind, or one nothing is known of. */
+export const ODD_ICON: ComputerIcon = "indeterminate_question_box";
+
+/** The computer itself, as a Material symbol. */
+function iconOf(probe: SystemProbe, known: Omit<ComputerIdentity, "icon">, dmi: Dmi): ComputerIcon {
+    const machine = known.machine?.id ?? "";
+    if (known.operator || CONTAINERS.has(machine)) return ODD_ICON;
+    if (machine === "chromeos") return "laptop_chromebook";
+    if (probe.platform === "darwin") return probe.battery ? "laptop_mac" : "desktop_mac";
+    const batteries = probe.platform === "linux" && probe.list("/sys/class/power_supply").some((name) => /^(BAT\d|CMB\d|macsmc-battery)/.test(name));
+    const portable = probe.battery || batteries || (dmi.chassis !== undefined && PORTABLE_CHASSIS.has(dmi.chassis));
+    if (known.distroId === "windows-server" || SERVER_FLAVORS.has(known.flavor?.id ?? "") || CLOUDS.has(machine)) return "dns";
+    if (probe.platform === "win32" || machine === "wsl") return portable ? "laptop_windows" : "desktop_windows";
+    if (probe.platform !== "linux") return ODD_ICON;
+    // a Steam Deck says it is a laptop or a hand-held, depending on its firmware
+    if (dmi.vendor === "Valve" || ODD_CHASSIS.has(dmi.chassis ?? "")) return ODD_ICON;
+    if (SERVER_CHASSIS.has(dmi.chassis ?? "")) return "dns";
+    if (/^Apple\b/.test(dmi.vendor ?? dmi.model ?? "") && machine === "") return portable ? "laptop_mac" : "desktop_mac";
+    if (portable) return /^google$/i.test(dmi.vendor ?? "") ? "laptop_chromebook" : "computer";
+    // no chassis says whether someone sits at it; a desktop to sign in to does
+    // (NixOS keeps its sessions in the second folder)
+    const desktop = ["/usr/share", "/run/current-system/sw/share"].some((share) => ["wayland-sessions", "xsessions"].some((dir) => probe.list(`${share}/${dir}`).length > 0));
+    return desktop ? "monitor" : "dns";
+}
+
 // ---------------------------------------------------------------- identify
 
 function windowsRelease(probe: SystemProbe): { id: string; name: string; version: string } {
@@ -392,6 +432,12 @@ function windowsRelease(probe: SystemProbe): { id: string; name: string; version
 
 /** This computer's identity, from what the probe reads. */
 export function identify(probe: SystemProbe): ComputerIdentity {
+    const dmi = probe.platform === "win32" ? windowsDmi(probe) : probe.platform === "linux" ? linuxDmi(probe) : {};
+    const known = named(probe, dmi);
+    return { icon: iconOf(probe, known, dmi), ...known };
+}
+
+function named(probe: SystemProbe, dmi: Dmi): Omit<ComputerIdentity, "icon"> {
     const layers = (machine: IdentityPart | undefined, dmi: Dmi): Partial<ComputerIdentity> => {
         const board = machine ? undefined : boardName(dmi) ?? dmi.model;
         const op = operator(probe);
@@ -417,7 +463,6 @@ export function identify(probe: SystemProbe): ComputerIdentity {
 
     if (probe.platform === "win32") {
         const release = windowsRelease(probe);
-        const dmi = windowsDmi(probe);
         return {
             os: "windows",
             osVersion: release.version,
@@ -432,7 +477,6 @@ export function identify(probe: SystemProbe): ComputerIdentity {
         const release = text ? parseOsRelease(text) : {};
         const version = release.VERSION_ID || (release.BUILD_ID && release.BUILD_ID !== "rolling" ? release.BUILD_ID : undefined);
         const flavor = FLAVORS.reduce<IdentityPart | undefined>((found, detect) => found ?? detect(probe, release), undefined);
-        const dmi = linuxDmi(probe);
         return {
             os: "linux",
             ...(version ? { osVersion: version } : {}),
@@ -454,7 +498,7 @@ const ABSENT = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EISDIR", "EINVA
 const absent = (err: unknown) => ABSENT.has((err as NodeJS.ErrnoException)?.code ?? "");
 
 /** A probe of the computer this process runs on. Windows and macOS facts are read by the caller and passed in. */
-export function liveProbe(extra: { registry?: SystemProbe["registry"]; macVirtual?: boolean } = {}): SystemProbe {
+export function liveProbe(extra: Pick<Partial<SystemProbe>, "registry" | "macVirtual" | "battery"> = {}): SystemProbe {
     let username = process.env.USER || process.env.USERNAME || "";
     try {
         username = os.userInfo().username;
@@ -487,5 +531,6 @@ export function liveProbe(extra: { registry?: SystemProbe["registry"]; macVirtua
         },
         registry: extra.registry ?? {},
         macVirtual: extra.macVirtual,
+        battery: extra.battery,
     };
 }

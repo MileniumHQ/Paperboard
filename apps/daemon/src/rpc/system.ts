@@ -68,6 +68,7 @@ export const systemRpc = rpcModule({
             service: "papercrane",
             version: PAPERCRANE_VERSION,
             hostname: computerHostname(),
+            icon: osInfo.icon,
             os: osInfo.os,
             osVersion: osInfo.osVersion,
             distroId: osInfo.distroId,

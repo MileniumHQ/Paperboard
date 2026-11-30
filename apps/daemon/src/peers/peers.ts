@@ -3,10 +3,12 @@
 // computer added to one is added to all. This brings the copies up to date,
 // computer to computer: at once when something changes, and every minute for
 // whatever was off. What is only this computer's to know (where each one
-// answered from here) is in local/peers.json.
+// answered from here) is in local/peers.json. The list also holds what panels
+// share (panelLine.ts), paired or not.
 import { EventEmitter } from "events";
 import * as path from "path";
-import type { PeerRecord, SharedLine } from "@mileniumhq/paperapi/protocol";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PeerRecord, SharedLine, SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ErrorCode } from "../core/protocol";
@@ -18,10 +20,12 @@ import { secretsMatch } from "../security/secretCompare";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { computerHostname, mdnsHostName } from "../server/hostname";
 import { Refusal } from "../rpc/errors";
+import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
+import { isPanelKey, panelIn, panelKey, panelValues, requireRoom } from "./panelLine";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { SharedList } from "./sharedList";
 
@@ -46,17 +50,20 @@ type Standing = { state: "paired" } | { state: "waiting"; error: string };
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
+const TELL_AFTER_MS = 150;
 
 export interface PeersOptions {
     /** local/ */
     dir: string;
     auth: PaperCraneAuth;
     network: NetworkPort;
+    /** what kind of computer this is, for its icon */
+    icon: ComputerIcon;
     /** how often every computer is asked what it knows (tests shorten it) */
     roundEveryMs?: number;
 }
 
-/** Emits "change" when the peers changed. */
+/** Emits "change" when the peers changed, and "shared" with a panel's id when what it shares did. */
 export class Peers extends EventEmitter {
     private readonly list: SharedList;
     private readonly file: string;
@@ -69,10 +76,17 @@ export class Peers extends EventEmitter {
     private asking = new Map<string, boolean>();
     private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
+    private telling: ReturnType<typeof setTimeout> | null = null;
+    // the computers on the list, or what they say, changed since it was last settled
+    private computersChanged = false;
 
     constructor(private readonly options: PeersOptions) {
         super();
         this.list = new SharedList(path.join(options.dir, "shared.json"), makesSense);
+        this.list.onChange = (keys) => {
+            if (keys.some((key) => !isPanelKey(key))) this.computersChanged = true;
+            for (const panelId of new Set(keys.filter(isPanelKey).map(panelIn))) this.emit("shared", panelId);
+        };
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers");
         this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
@@ -104,6 +118,8 @@ export class Peers extends EventEmitter {
         this.shown = null;
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
+        if (this.telling) clearTimeout(this.telling);
+        this.telling = null;
         this.options.network.stop();
     }
 
@@ -129,9 +145,9 @@ export class Peers extends EventEmitter {
     }
 
     /** every computer as a panel sees it, this one first */
-    computers(): { id: string; name: string; isThis: boolean }[] {
+    computers(): { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] {
         const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-        return [{ id: this.ownId(), name: this.ownName(), isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+        return [{ id: this.ownId(), name: this.ownName(), icon: this.options.icon, isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
     }
 
     /** what every paired computer knows this one by */
@@ -212,8 +228,8 @@ export class Peers extends EventEmitter {
     };
 
     /** The others a computer that entered the code is added to. */
-    group(): { id: string; name: string }[] {
-        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name }));
+    group(): { id: string; name: string; icon: ComputerIcon }[] {
+        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name, icon: factsIn(line).icon ?? ODD_ICON }));
     }
 
     // its code was used, hidden, or ended by wrong guesses: nobody else is waited for
@@ -315,6 +331,37 @@ export class Peers extends EventEmitter {
         }
     }
 
+    // ── what panels share ──
+
+    /** What a panel shares, by field and name. */
+    shared(panelId: string): SharedValues {
+        return panelValues(this.list.all(), panelId);
+    }
+
+    /** Changes one shared value, for every computer; null takes it out. */
+    setShared(panelId: string, field: string, name: string, value: unknown): void {
+        const key = panelKey(panelId, field, name);
+        const own = this.ownPrint();
+        if (value === null) {
+            if (this.list.end(key, own, true)) this.tellSoon();
+            return;
+        }
+        requireRoom(this.list.all(), panelId, key, value);
+        if (this.list.get(key)?.gone) this.list.start(key, value, own);
+        else if (!this.list.set(key, value, own)) return;
+        this.tellSoon();
+    }
+
+    // a few changes at once travel together
+    private tellSoon(): void {
+        if (!this.running || this.telling) return;
+        this.telling = setTimeout(() => {
+            this.telling = null;
+            for (const line of this.others()) this.ask(printIn(line));
+        }, TELL_AFTER_MS);
+        unrefTimer(this.telling);
+    }
+
     // ── changing the list ──
 
     /** Names a computer, for all of them; no certificate: this one. */
@@ -366,19 +413,23 @@ export class Peers extends EventEmitter {
 
     private take(lines: readonly SharedLine[]): void {
         const was = this.others();
+        this.computersChanged = false;
         if (!this.list.take(lines)) return;
+        // only what panels share: the others may not have heard it
+        if (!this.computersChanged) return this.tellSoon();
         // this computer was removed: the others are over for it
         if (this.list.get(computerKey(this.ownPrint()))?.gone && was.length > 0) this.leave();
         else this.settle();
     }
 
-    // Only this computer's own line stays, so that it comes back as more than
+    // Of the computers, only this one's own line stays, so that it comes back as more than
     // was removed.
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         this.list.end(key, this.ownPrint());
-        this.list.keepOnly([key]);
+        // what panels share is this computer's own copy, which it keeps
+        this.list.keepOnly([key, ...this.list.all().map((line) => line.key).filter(isPanelKey)]);
         this.settle(left);
     }
 
@@ -512,6 +563,7 @@ export class Peers extends EventEmitter {
             name: before?.name ?? (computerHostname() || "Paperboard"),
             cert: at.cert,
             port: at.port,
+            icon: this.options.icon,
             hosts: withHosts(before?.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
         };
         if (!line || line.gone) this.list.start(computerKey(print), facts, print, past);

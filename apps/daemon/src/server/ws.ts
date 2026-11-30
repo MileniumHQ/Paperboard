@@ -18,7 +18,7 @@ import { portsRpc } from "../rpc/ports";
 import { problemsFor, problemsRpc } from "../rpc/problems";
 import { peersRpc } from "../rpc/peers";
 import type { Peers } from "../peers/peers";
-import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
+import { PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
@@ -118,6 +118,8 @@ export function setupWebSocketServer(
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
     const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
     options.peers?.on("change", onPeers);
+    const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
+    options.peers?.on("shared", onShared);
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {
@@ -131,6 +133,7 @@ export function setupWebSocketServer(
         offBackupProgress();
         offProblems();
         options.peers?.off("change", onPeers);
+        options.peers?.off("shared", onShared);
         identities.clear();
         events.clear();
         monitor.clear();

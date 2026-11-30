@@ -3,6 +3,8 @@
 export const BACKUP_PROGRESS_EVENT = "backup:progress";
 /** The computers paired both ways changed. */
 export const PEERS_EVENT = "peers:changed";
+/** What a panel shares between the paired computers changed. */
+export const SHARED_EVENT = "shared:changed";
 
 // collision-free client ids
 export function newClientId(prefix: string): string {

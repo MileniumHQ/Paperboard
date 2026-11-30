@@ -5,7 +5,7 @@ import type { WidgetDeclaration } from "../widgetManifest";
 import type { BackupLocation, BackupLocationUsage, BackupProgress, BackupRecord, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
-import type { GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
 import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
@@ -85,6 +85,7 @@ export interface RpcOsFacts {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
+    icon?: ComputerIcon;
 }
 
 // the .local name a computer says it answers to: a hint, kept only once its
@@ -117,6 +118,9 @@ export interface SharedLine {
     life: number;
     gone?: true;
 }
+
+/** What a panel shares: each field's values by name. */
+export type SharedValues = Record<string, Record<string, unknown>>;
 
 /** A computer paired with this one: its certificate is who it is, its addresses only where. */
 export interface PeerRecord {
@@ -309,6 +313,8 @@ export const RPC = {
 
     // the paired computers, as any panel sees them
     "computers:list": { params: nothing },
+    "shared:list": { params: object({ panelId: panelId() }) },
+    "shared:set": { params: object({ panelId: panelId(), field: text(64), name: text(128), value: typed<unknown>() }) },
 
     // the paired computers. group, join, sync and call-back answer a computer that
     // paired here; the rest only this computer's own app
@@ -454,7 +460,9 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
-    "computers:list": { computers: { id: string; name: string; isThis: boolean }[] };
+    "shared:list": { values: SharedValues };
+    "shared:set": Success;
+    "computers:list": { computers: { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };

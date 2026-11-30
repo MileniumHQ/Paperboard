@@ -10,13 +10,14 @@ import { learnThisComputer } from "./identity";
 import { getTransport } from "./ipc";
 import { createPackageApi } from "./package";
 import { createPortApi } from "./ports";
-import { createSystemApi } from "./system";
+import { computerIcon, createSystemApi, type ComputerIcon } from "./system";
 import { createTerminalApi } from "./terminal";
 
 /** One of the paired computers, by the id all of them know it by. */
 export interface Computer {
     id: string;
     name: string;
+    icon: ComputerIcon;
     /** the one this document is connected to */
     isThis: boolean;
 }
@@ -30,7 +31,7 @@ export const computersApi = {
         const { computers } = await getTransport(CONNECTED).call("computers:list", {});
         const own = computers.find((computer) => computer.isThis);
         if (own) learnThisComputer(own.id);
-        return computers;
+        return computers.map((computer) => ({ ...computer, icon: computerIcon(computer.icon) }));
     },
 
     /** Hears that the computers changed (one added, removed, renamed), and that the connection came back, when they may have. */

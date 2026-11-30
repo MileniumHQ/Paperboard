@@ -12,7 +12,7 @@ import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { logger } from "../core/logger";
 
-const LINES_MAX = 2000;
+const LINES_MAX = 5000;
 const VALUE_MAX = 16 * 1024;
 // far past any real count, and far below where counting by one stops working
 const COUNT_MAX = 2 ** 48;
@@ -36,6 +36,8 @@ export function wins(a: SharedLine, b: SharedLine): boolean {
 
 export class SharedList {
     private lines: Map<string, SharedLine>;
+    /** hears the names of lines that changed */
+    onChange: ((keys: readonly string[]) => void) | undefined;
 
     constructor(
         private readonly file: string,
@@ -69,11 +71,11 @@ export class SharedList {
         this.put([{ key, value, by, count: this.next(), life }]);
     }
 
-    /** Takes a line out, for good. False when it isn't there. */
-    end(key: string, by: string): boolean {
+    /** Takes a line out, for good. False when it isn't there. `forget`: what it said goes too. */
+    end(key: string, by: string, forget = false): boolean {
         const line = this.lines.get(key);
         if (!line || line.gone) return false;
-        this.put([{ ...line, by, count: this.next(), gone: true }]);
+        this.put([{ ...line, by, count: this.next(), gone: true, ...(forget ? { value: null } : {}) }]);
         return true;
     }
 
@@ -112,6 +114,7 @@ export class SharedList {
         const next = new Map(this.lines);
         for (const { key, value, count, by, life, gone } of lines) next.set(key, { key, value, count, by, life, ...(gone ? { gone } : {}) });
         this.save(next);
+        this.onChange?.(lines.map((line) => line.key));
     }
 
     // memory says what the disk does

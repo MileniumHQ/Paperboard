@@ -3,7 +3,7 @@
 // Events named at run time (a Blocks event, "blocks:<panel>:<entry>") carry
 // what the panel that fires them says, and are not declared here.
 import type { BackupProgress } from "../backups";
-import type { BACKUP_PROGRESS_EVENT, PEERS_EVENT } from "../channels";
+import type { BACKUP_PROGRESS_EVENT, PEERS_EVENT, SHARED_EVENT } from "../channels";
 import type { PROBLEMS_EVENT, PanelProblem } from "../problemShape";
 
 export type ProgressStage = "starting" | "checking" | "stopping" | "downloading" | "verifying" | "extracting" | "completed" | "error";
@@ -50,6 +50,8 @@ export interface RpcEventPayloads {
     };
     /** the computers paired both ways changed */
     [PEERS_EVENT]: Record<string, never>;
+    /** what a panel shares changed, here or on another computer */
+    [SHARED_EVENT]: { panelId: string };
     "blocks:registry-updated": RegistryChangeEvent;
 }
 
