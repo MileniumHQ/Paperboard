@@ -71,7 +71,7 @@ export function createProjects() {
         several: createMemo(() => computers().length > 1),
         /** every computer's projects are read, or it's known why not; or some projects are known */
         loaded: createMemo(() => {
-            if (state.projects.length > 0) return true;
+            if (state.projects.some((p) => !p.draft)) return true;
             return listed() && computers().every((c) => c.error !== undefined || c.state?.loaded || (c.status !== "connected" && c.status !== "connecting"));
         }),
         /** the projects Home shows: a draft is only seen in its editor */
