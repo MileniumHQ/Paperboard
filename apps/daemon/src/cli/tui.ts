@@ -60,7 +60,7 @@ export class PaperCraneTui {
         this.auth.on("revoked", (client: AuthorizedToken) => {
             this.render();
             if (client.clientName && client.clientName !== "host") {
-                console.log(`\n  [x] Revoked access for: ${client.clientName}\n`);
+                console.log(`\n  [x] Removed: ${client.clientName}\n`);
             }
         });
     }
@@ -118,13 +118,13 @@ export class PaperCraneTui {
                     const clients = this.visibleClients();
                     if (clients.length === 0) {
                         this.render();
-                        console.log("\n  No paired computers to revoke.");
+                        console.log("\n  No paired computers to remove.");
                     } else if (clients.length === 1) {
                         this.auth.revokeToken(clients[0].token);
                         this.render();
                     } else {
                         this.isPromptingRevoke = true;
-                        process.stdout.write(`\n  Type the number of the computer to revoke (1-${clients.length}): `);
+                        process.stdout.write(`\n  Type the number of the computer to remove (1-${clients.length}): `);
                     }
                 } else if (key.name === "s" || key.name === "q") {
                     this.stop();
@@ -166,7 +166,7 @@ export class PaperCraneTui {
                     console.log(`  ${idx + 1}. ${c.clientName || "Unknown Computer"} ${date ? `(paired ${date})` : ""}`);
                 });
             }
-            console.log("\n[p] Pair new computer    [r] Revoke computer    [s] Stop server");
+            console.log("\n[p] Pair new computer    [r] Remove computer    [s] Stop server");
         }
     }
 

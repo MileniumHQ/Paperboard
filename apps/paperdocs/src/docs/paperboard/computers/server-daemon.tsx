@@ -122,7 +122,7 @@ Share the pairing code only with the computer you are pairing. Once paired, the 
 Paired Computers (0):
   (None)
 
-[p] Pair new computer    [r] Revoke computer    [s] Stop server`}
+[p] Pair new computer    [r] Remove computer    [s] Stop server`}
             </PaperCode>
             <PaperText preset="body" as="p">
                 The second line is the address other computers use: this computer's network address and port <PaperCode>45464</PaperCode>.
