@@ -126,7 +126,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
                     <Show when={names(false)}>
                         {(off) => (
                             <PaperQuote variant={deleteData() ? "warning" : "monochrome"} icon="cloud_off">
-                                {!reachable() ? `${off()} can't be reached right now, so the panel can't be removed.` : deleteData() ? `${off()} can't be reached right now, so the panel's data there stays. The panel is removed there at the next connection.` : `${off()} can't be reached right now. The panel is removed there at the next connection.`}
+                                {!reachable() ? `${off()} can't be reached right now, so the panel can't be removed.` : deleteData() ? `${off()} can't be reached right now, so its data there stays. The panel is removed there once it's back.` : `${off()} can't be reached right now. It's removed there once it's back.`}
                             </PaperQuote>
                         )}
                     </Show>

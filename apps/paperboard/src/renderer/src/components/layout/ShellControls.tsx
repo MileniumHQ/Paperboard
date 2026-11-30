@@ -28,7 +28,7 @@ const ShellControls: Component<ShellControlsProps> = (props) => {
         const panelId = props.getPanelId();
         const failed = (message: string) => {
             logToMain("error", `Couldn't open the folder on computer "${computerId}":`, message);
-            showError("Couldn't open the folder", message);
+            showError("Folder not opened", message);
         };
         shellApi.openPanelFolder(computerId, panelId).then(
             (result) => {

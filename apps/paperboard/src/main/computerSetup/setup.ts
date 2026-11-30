@@ -188,7 +188,7 @@ export class ComputerSetupJob {
         if (!binary && (await this.deps.probe(session.host, DEFAULT_PORT))) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
-            throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with a code instead: on that computer, choose Show Code in Settings › Computers.`);
+            throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
         }
         this.done("check", binary ? (running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running") : "Paperboard Server isn't installed yet");
 

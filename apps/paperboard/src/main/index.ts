@@ -55,7 +55,7 @@ function quitQuestion(): Question {
     return {
         title: "Are you sure?",
         body: !server
-            ? "Panels keep running, because Paperboard Server runs on its own on this computer."
+            ? "Panels keep running, because this computer's server daemon runs on its own."
             : server.isOpenToNetwork()
               ? "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable."
               : "Quitting Paperboard will quit all panels and their services.",

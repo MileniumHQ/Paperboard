@@ -133,7 +133,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 In <b>Settings</b>, open <b>Computers</b> and select <b>Remove</b> beside the computer. Confirm with <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                It and your other computers will no longer reach each other. One that's off hears it when it's back on.
+                It and all of your other computers stop reaching each other. One that's off hears it when it's back on.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 
