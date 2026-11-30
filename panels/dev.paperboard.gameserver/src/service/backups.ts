@@ -245,7 +245,9 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
         let retrySoon = false;
         try {
             await serverOperation(server, () => makeBackup(server, ROUTINE_BACKUP_LABEL));
-            const message = await prune(server, schedule.keep);
+            // as it is set now: one changed while the backup ran deletes nothing by the old count
+            const kept = scheduleOf(server)?.keep;
+            const message = kept === undefined ? null : await prune(server, kept);
             result = { at: new Date(now()).toISOString(), ok: message === null, message };
             if (message === null) settle(server, ROUTINE_FAILED);
             else report(server, ROUTINE_FAILED, new Error(message));
