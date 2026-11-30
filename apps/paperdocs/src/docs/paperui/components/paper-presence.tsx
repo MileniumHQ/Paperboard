@@ -111,7 +111,7 @@ export function Example() {
                 <PaperCode>PaperMotion</PaperCode> is exported from <PaperCode>@mileniumhq/paperui</PaperCode>:
             </PaperText>
             <PaperCode block language="ts">
-{`type PaperMotion = "fade" | "pop" | "slide-up" | "slide-down" | "slide-start" | "slide-end";`}
+{`type PaperMotion = "fade" | "pop" | "zoom" | "rise" | "slide-up" | "slide-down" | "slide-start" | "slide-end";`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
@@ -131,6 +131,14 @@ export function Example() {
                     <tr>
                         <td><PaperCode>"pop"</PaperCode></td>
                         <td>Fading in while rising a half gap and growing from 96% of its size.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>"zoom"</PaperCode></td>
+                        <td>Fading in while growing from 94% of its size.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>"rise"</PaperCode></td>
+                        <td>Fading in while rising a double gap.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>"slide-up"</PaperCode></td>

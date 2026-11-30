@@ -129,6 +129,12 @@ export function Drilldown(props: { phone: boolean }) {
                         <td>The page's surface. A fixed page's content stops above the home indicator, and this surface fills that strip, so match what the content shows at its foot.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>arrival</PaperCode></td>
+                        <td><PaperCode>"slide" | "instant"</PaperCode></td>
+                        <td><PaperCode>"slide"</PaperCode></td>
+                        <td>How an opened page comes in. <PaperCode>"instant"</PaperCode> is there at once, for content that makes its own entrance. Closing always slides.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>footColor</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>The page's background</td>

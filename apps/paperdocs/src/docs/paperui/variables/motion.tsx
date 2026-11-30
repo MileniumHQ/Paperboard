@@ -12,7 +12,7 @@ export default function MotionDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Motion and effects</PaperText>
             <PaperText preset="body" as="p">
-                PaperUI animates with five durations and five easing curves, and dims, blurs, and scales with named steps.
+                PaperUI animates with five durations and six easing curves, and dims, blurs, and scales with named steps.
                 Components apply these for you, and a panel built from components inherits them, including the switch to no motion.
                 Read a token yourself only for an element PaperUI has no component for.
             </PaperText>
@@ -48,6 +48,7 @@ export default function MotionDoc() {
                     <tr><td><PaperCode>--paper-ease-emphasized</PaperCode></td><td><PaperCode>cubic-bezier(0.16, 1, 0.3, 1)</PaperCode></td><td>A stronger settle for things that arrive: modals, slide pages, wizard steps, and PaperPresence.</td></tr>
                     <tr><td><PaperCode>--paper-ease-symmetric</PaperCode></td><td><PaperCode>cubic-bezier(0.2, 0, 0.2, 1)</PaperCode></td><td>Even acceleration and deceleration. Loaders, progress bars, and charts use it.</td></tr>
                     <tr><td><PaperCode>--paper-ease-slide</PaperCode></td><td><PaperCode>cubic-bezier(0.7, 0, 0.2, 1)</PaperCode></td><td>A slow start and a firm landing. The toggle uses it.</td></tr>
+                    <tr><td><PaperCode>--paper-ease-spring</PaperCode></td><td><PaperCode>cubic-bezier(0.34, 1.56, 0.64, 1)</PaperCode></td><td>Overshoots and settles, for something let go. PaperStagger uses it. Never use it for a fade.</td></tr>
                     <tr><td><PaperCode>--paper-ease-indeterminate</PaperCode></td><td><PaperCode>cubic-bezier(0.4, 0, 0.6, 1)</PaperCode></td><td>The curve of an indeterminate progress bar.</td></tr>
                 </tbody>
             </PaperTable>
@@ -75,6 +76,23 @@ export function scrollToEnd(el: HTMLElement) {
         top: el.scrollHeight,
         behavior: prefersReducedMotion(el) ? "auto" : "smooth",
     });
+}`}
+            </PaperCode>
+
+            <PaperText preset="subheader" as="h2" id="script">Motion in script</PaperText>
+            <PaperText preset="body" as="p">
+                Two functions animate with these tokens from code. Both take <PaperCode>speed</PaperCode> (default <PaperCode>"medium"</PaperCode>) and <PaperCode>ease</PaperCode> (default <PaperCode>"emphasized"</PaperCode>), named as the variables are, and do nothing under reduced motion.
+            </PaperText>
+            <PaperTextList>
+                <li><PaperCode>motionTiming(el, options)</PaperCode> returns the duration in milliseconds and the easing, as <PaperCode>el.animate()</PaperCode> takes them.</li>
+                <li><PaperCode>flyFrom(el, rect, options)</PaperCode> moves an element from where something else was to where it is laid out now, scaling between the two. It resolves when the element has arrived.</li>
+            </PaperTextList>
+            <PaperCode block language="tsx">
+{`import { flyFrom } from "@mileniumhq/paperui";
+
+export async function open(thumbnail: HTMLElement, showLarge: () => HTMLElement) {
+    const from = thumbnail.getBoundingClientRect();
+    await flyFrom(showLarge(), from);
 }`}
             </PaperCode>
 
