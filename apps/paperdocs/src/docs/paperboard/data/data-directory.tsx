@@ -89,6 +89,8 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>process-owners.json</PaperCode></td><td>Which panel owns which running program.</td></tr>
                     <tr><td><PaperCode>machine-id.json</PaperCode></td><td>A random id the daemon announces on the local network.</td></tr>
                     <tr><td><PaperCode>paired_computers.json</PaperCode></td><td>The desktop app's list of computers it is paired with, with their tokens and certificates.</td></tr>
+                    <tr><td><PaperCode>peers.json</PaperCode></td><td>The computers paired with this one both ways, and the removed ones still to be told. Kept by the daemon.</td></tr>
+                    <tr><td><PaperCode>network.json</PaperCode></td><td>The port other computers reach this one at, while the desktop app has a computer added.</td></tr>
                     <tr><td><PaperCode>app-settings.json</PaperCode></td><td>The desktop app's settings: appearance, animations, blur, start page, run on startup.</td></tr>
                     <tr><td><PaperCode>panel-permissions.json</PaperCode></td><td>Your microphone, camera and screen answers for each panel.</td></tr>
                     <tr><td><PaperCode>last_update.json</PaperCode></td><td>When the last update check ran.</td></tr>

@@ -37,7 +37,8 @@ export default function SecurityDoc() {
 
             <PaperText preset="subheader" as="h2" id="tokens">Tokens</PaperText>
             <PaperTextList>
-                <li>Each paired computer gets its own random token. The daemon keeps them in <PaperCode>local/authorized_tokens.json</PaperCode>, and the desktop app keeps its copies in <PaperCode>local/paired_computers.json</PaperCode>. Both are plain files inside the private <PaperCode>local/</PaperCode> folder.</li>
+                <li>Each paired computer gets its own random token. The daemon keeps them in <PaperCode>local/authorized_tokens.json</PaperCode>, and keeps the tokens it holds for other computers in <PaperCode>local/peers.json</PaperCode>; the desktop app keeps its copies in <PaperCode>local/paired_computers.json</PaperCode>. All are plain files inside the private <PaperCode>local/</PaperCode> folder.</li>
+                <li>Pairing goes both ways: each computer can open the other's panels and files. The desktop app listens on your network only while a computer is added, and asks before the first one. Forgetting a computer ends its access at once, and it is asked to forget this one for up to 7 days.</li>
                 <li>Tokens do not expire. A token works until you forget the computer in Paperboard or remove it on the daemon. See <PaperLink href="/docs/paperboard/connect/#remove-from-the-daemon">Remove a paired computer from the daemon</PaperLink>.</li>
                 <li>Programs on the same computer reach the daemon through <PaperCode>local/crane.json</PaperCode>, which holds a token and only your account can read. The daemon proves it holds that token before a program sends it, so a different program on the same port learns nothing.</li>
                 <li>Each panel gets a token of its own, which reaches only that panel's own settings, files and secrets through Paperboard.</li>
