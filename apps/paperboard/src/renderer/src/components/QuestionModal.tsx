@@ -6,14 +6,17 @@ import { questionsApi } from "../lib/shell";
 /** The yes-or-no questions main asks in this window. */
 const QuestionModal: Component = () => {
     const [asked, setAsked] = createSignal<{ askId: string; question: Question } | null>(null);
+    let taking = false;
     onCleanup(questionsApi.onAsk(async (ask) => {
-        // one is already up: main asks this one elsewhere
-        if (asked()) return;
+        // one is already up, or about to be: main asks this one elsewhere
+        if (taking || asked()) return;
+        taking = true;
         // main asks elsewhere when this window takes too long to
         const taken = await questionsApi.take(ask.askId).catch((err) => {
             showError("Paperboard couldn't ask you something", err);
             return false;
         });
+        taking = false;
         if (taken) setAsked(ask);
     }));
     const answer = (yes: boolean) => {
