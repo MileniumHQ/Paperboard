@@ -18,7 +18,8 @@ export const DAV_PREFIX = "/dav";
 // (vault, paired tokens, TLS identity, paired computers, crane.json). The
 // whole directory is refused rather than a list of names inside it: a
 // name list missed tls_identity.json, the daemon's TLS private key.
-const BLOCKED_TOP_LEVEL = new Set(["sockets", "local"]);
+// sync/: the daemon holds its files in memory and writes them itself.
+const BLOCKED_TOP_LEVEL = new Set(["sockets", "local", "sync"]);
 
 // credential/server-local files are never visible through WebDAV,
 // for any method (resolveDavPath is the single enforcement point)

@@ -74,6 +74,7 @@ describe("WebDAV", () => {
 			"/dav/local/crane.json",
 			"/dav/LOCAL/crane.json",
 			"/dav/Local/authorized_tokens.json",
+			"/dav/sync/test.notes.json",
 			"/dav/local/",
 			"/dav/sockets/",
 			"/dav/files/test.dav/server.key",
