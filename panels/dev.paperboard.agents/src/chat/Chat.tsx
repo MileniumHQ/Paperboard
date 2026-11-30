@@ -51,6 +51,9 @@ const stampText = (at: number) => {
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { dateStyle: "medium" })}, ${time}`;
 };
 
+/** what was typed to each computer's agent and not sent */
+const unsent = new Map<string, string>();
+
 /** One conversation, like texting a friend. */
 export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; switcher?: JSX.Element; onMenu: () => void }) {
     const name = () => props.agent.name();
@@ -76,7 +79,10 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
     };
 
     const [replyTo, setReplyTo] = createSignal<Said | null>(null);
-    const [draft, setDraft] = createSignal("");
+    // kept while another agent is shown
+    const { computer } = props.agent;
+    const [draft, setDraft] = createSignal(unsent.get(computer) ?? "");
+    onCleanup(() => unsent.set(computer, draft()));
     const tray = createTray(props.agent);
     const [historyOpen, setHistoryOpen] = createSignal(false);
     const [startingNew, setStartingNew] = createSignal(false);
