@@ -3,7 +3,7 @@ import { createMemo, For, splitProps, type JSX } from "solid-js";
 import { marked, type Token, type Tokens } from "marked";
 import { PaperCode } from "../PaperCode";
 import { PaperLink } from "../PaperLink";
-import { prefersReducedMotion } from "../PaperPresence";
+import { prefersReducedMotion } from "../../motion/reducedMotion";
 import { PaperQuote } from "../PaperQuote";
 import { PaperSeparator } from "../PaperSeparator";
 import { PaperTable } from "../PaperTable";

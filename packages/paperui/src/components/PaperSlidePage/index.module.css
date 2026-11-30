@@ -27,6 +27,11 @@
     box-shadow: none;
 }
 
+/* a drag handle */
+.bar {
+    touch-action: none;
+}
+
 /* an app's top-level page keeps its bar slim: the screen's height is for
    the content */
 .fixed > .bar {

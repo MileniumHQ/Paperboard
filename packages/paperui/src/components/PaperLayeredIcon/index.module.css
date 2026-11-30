@@ -23,7 +23,6 @@
 
 .front {
     clip-path: inset(0 8.5714% 8.5714% 0 round 17.1429%);
-    transition: transform var(--paper-short-transition);
 }
 
 .PaperLayeredIcon img {
@@ -52,41 +51,31 @@
     font-size: calc(var(--size) * 0.5);
 }
 
-.dotted .backTile {
-    background: var(--paper-border);
+/* an empty place: only the rim of the back tile, and an outline for the front */
+.outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+}
+
+.rimFill {
+    fill: color-mix(in srgb, var(--paper-contrast) 12%, transparent);
 }
 
 .dots {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: calc(var(--size) * 800 / 875);
-    height: calc(var(--size) * 800 / 875);
-    fill: none;
-    stroke: var(--paper-text-muted);
-    stroke-width: 30;
+    fill: color-mix(in srgb, var(--paper-contrast) 5%, transparent);
+    stroke: var(--paper-text-faint);
+    stroke-width: 28;
     stroke-linecap: round;
-    /* the outline is 2829 around: 44 dots */
-    stroke-dasharray: 0 64.3;
+    /* 24 dashes around the 2832 of the outline */
+    stroke-dasharray: 50 68;
 }
 
-/* PaperEffect's motion: a third of the depth up off the back tile, or all the way down onto it */
-@media (hover: hover) {
-    :is(button, a):hover:not(:active, :disabled) > .PaperLayeredIcon .front {
-        transform: translate3d(calc(var(--depth) / -3), calc(var(--depth) / -3), 0);
-    }
-}
-
-:is(button, a):active:not(:disabled) > .PaperLayeredIcon .front {
-    transform: translate3d(var(--depth), var(--depth), 0);
-}
-
-:global([data-paperui-motion="reduced"]) .front.front {
-    transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .front.front {
-        transform: none;
-    }
+.dotted .frontTile {
+    background: none;
+    color: var(--paper-text-subtle);
+    clip-path: none;
 }

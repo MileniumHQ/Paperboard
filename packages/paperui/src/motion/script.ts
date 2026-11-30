@@ -1,10 +1,10 @@
 // Element.animate() with PaperUI's motion tokens: the durations and easings
 // are read from the element, so reduced motion and a theme that changes them
 // apply to scripted motion the same as to CSS.
-import { prefersReducedMotion } from "../components/PaperPresence";
+import { prefersReducedMotion } from "./reducedMotion";
 
 export type PaperMotionSpeed = "tiny" | "short" | "mid" | "medium" | "long";
-export type PaperMotionEase = "standard" | "emphasized" | "symmetric" | "slide" | "spring";
+export type PaperMotionEase = "standard" | "emphasized" | "symmetric" | "slide";
 
 export interface PaperMotionOptions {
     /** default "medium" */

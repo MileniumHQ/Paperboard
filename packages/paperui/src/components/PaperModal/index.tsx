@@ -1,7 +1,7 @@
 import styles from "./index.module.css";
 import { children, splitProps, createUniqueId, Show, type JSX, type ParentProps } from "solid-js";
 import { ModalLayer } from "./layer";
-import { PaperText } from "../PaperText";
+import { PaperPageBar } from "../PaperPageBar";
 import { PaperIcon } from "../PaperIcon";
 import { PaperButton } from "../PaperButton";
 import { cx } from "../../utils/cx";
@@ -10,6 +10,14 @@ export interface PaperModalProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>
     open?: boolean;
     onClose?: () => void;
     title?: JSX.Element | string;
+    /** where the person is inside the dialog, after its title, outermost first */
+    crumbs?: readonly string[];
+    /** makes the trail's earlier places buttons back to them (see PaperBreadcrumbs) */
+    onSelectCrumb?: (index: number) => void;
+    /** before the title: a Material icon name, or an element */
+    icon?: JSX.Element;
+    /** a Back button before the title */
+    onBack?: () => void;
     size?: "small" | "medium" | "large" | "full";
     fullscreen?: boolean;
     closeOnBackdropClick?: boolean;
@@ -33,6 +41,10 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         "open",
         "onClose",
         "title",
+        "crumbs",
+        "onSelectCrumb",
+        "icon",
+        "onBack",
         "size",
         "fullscreen",
         "closeOnBackdropClick",
@@ -86,27 +98,22 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                                         (title() || local.onClose)
                                     }
                                 >
-                                    <div class={styles.header}>
-                                        <Show when={title()}>
-                                            <span id={titleId}><PaperText size={4} weight={700}>
-                                                {title()}
-                                            </PaperText></span>
-                                        </Show>
-
+                                    <PaperPageBar
+                                        slim
+                                        class={styles.header}
+                                        title={title()}
+                                        titleId={titleId}
+                                        crumbs={local.crumbs}
+                                        onSelectCrumb={local.onSelectCrumb}
+                                        icon={local.icon}
+                                        onBack={local.onBack}
+                                    >
                                         <Show when={local.onClose}>
-                                            <PaperButton size="tiny"
-                                                icon
-                                                type="button"
-                                                variant="text"
-                                                onClick={() => local.onClose?.()}
-                                                aria-label="Close modal"
-                                                class={styles.closeBtn}>
-                                                <PaperIcon aria-hidden="true" zeroHeight>
-                                                    close
-                                                </PaperIcon>
+                                            <PaperButton icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
+                                                <PaperIcon aria-hidden="true">close</PaperIcon>
                                             </PaperButton>
                                         </Show>
-                                    </div>
+                                    </PaperPageBar>
                                 </Show>
 
                                 <Show when={local.noHeader && local.onClose}>

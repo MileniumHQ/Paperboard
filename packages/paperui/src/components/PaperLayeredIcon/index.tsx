@@ -2,6 +2,7 @@ import { Show, splitProps, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
+import motion from "../../motion/layers.module.css";
 import styles from "./index.module.css";
 
 export interface PaperLayeredIconProps extends JSX.HTMLAttributes<HTMLSpanElement> {
@@ -9,7 +10,7 @@ export interface PaperLayeredIconProps extends JSX.HTMLAttributes<HTMLSpanElemen
     src?: string;
     /** any CSS length; default seven gaps (84px) */
     size?: string;
-    /** without `src`: outlines the front tile in dots, for an empty place to fill */
+    /** without `src`: an outline in place of the front tile, for an empty place to fill */
     dotted?: boolean;
     /** without `src`: a Material icon name, drawn on the front tile */
     children?: JSX.Element;
@@ -34,11 +35,16 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
                 when={local.src}
                 fallback={
                     <>
-                        <span class={cx(styles.back, styles.backTile)} />
-                        <span class={cx(styles.front, styles.frontTile)}>
+                        <Show when={local.dotted} fallback={<span class={cx(styles.back, styles.backTile)} />}>
+                            {/* the back tile, less what the front one covers at rest */}
+                            <svg class={styles.outline} viewBox="0 0 875 875">
+                                <path class={styles.rimFill} fill-rule="evenodd" d="M75 786V725C75 807.843 142.157 875 225 875H650C774.264 875 875 774.264 875 650V225C875 162 838 112 789 89Q800 118 800 150V650C800 732.843 732.843 800 650 800H150Q111 800 75 786Z" />
+                            </svg>
+                        </Show>
+                        <span class={cx(styles.front, motion.front, styles.frontTile)}>
                             <Show when={local.dotted}>
-                                <svg class={styles.dots} viewBox="0 0 800 800">
-                                    <rect x="18" y="18" width="764" height="764" rx="132" />
+                                <svg class={styles.outline} viewBox="0 0 875 875">
+                                    <rect class={styles.dots} x="18" y="18" width="764" height="764" rx="132" />
                                 </svg>
                             </Show>
                             <PaperIcon>{local.children}</PaperIcon>
@@ -55,7 +61,7 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
                             <img src={src()} alt="" draggable={false} />
                             <img class={styles.rim} src={src()} alt="" draggable={false} />
                         </span>
-                        <span class={styles.front}>
+                        <span class={cx(styles.front, motion.front)}>
                             <img src={src()} alt="" draggable={false} />
                         </span>
                     </>

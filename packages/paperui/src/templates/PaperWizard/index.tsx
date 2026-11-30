@@ -1,9 +1,10 @@
 import { PaperButton } from "../../components/PaperButton";
 import { PaperIcon } from "../../components/PaperIcon";
-import { PaperEffect } from "../../components/PaperEffect";
-import { PaperPresence } from "../../components/PaperPresence";
+import { PaperEffect } from "../../motion/PaperEffect";
+import { PaperPresence } from "../../motion/PaperPresence";
 import type { PaperButtonVariant, PaperRole } from "../../types";
 import { PaperText } from "../../components/PaperText";
+import motion from "../../motion/wizard.module.css";
 import styles from "./index.module.css";
 import {
     type JSX,
@@ -372,7 +373,7 @@ export function PaperWizardStep(props: ParentProps<PaperWizardStepProps>) {
     // the step leaving stays over the one arriving until it has faded, so a
     // step change crossfades instead of passing through an empty frame
     return (
-        <PaperPresence when={isActive()} appear enterClass={styles.stepEnter} exitClass={styles.stepExit}>
+        <PaperPresence when={isActive()} appear enterClass={motion.stepEnter} exitClass={motion.stepExit}>
             <div
                 {...rest}
                 ref={(el) => {

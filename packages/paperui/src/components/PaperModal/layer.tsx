@@ -4,6 +4,7 @@
 // in it; PaperPreviewModal draws a file with its close button above it.
 
 import { createNavigationBack } from "../../utils/navigationBack";
+import motion from "../../motion/modal.module.css";
 import styles from "./index.module.css";
 import {
     createEffect,
@@ -16,7 +17,7 @@ import {
     type JSX,
 } from "solid-js";
 import { ThemedPortal } from "../shared/ThemedPortal";
-import { PaperPresence } from "../PaperPresence";
+import { PaperPresence } from "../../motion/PaperPresence";
 import { focusBeforeMenu } from "../shared/menuFocus";
 import { cx } from "../../utils/cx";
 
@@ -242,14 +243,14 @@ export function ModalLayer(props: ModalLayerProps) {
             <PaperPresence
                 when={shown()}
                 appear
-                enterClass={styles.backdropTransitionIn}
-                exitClass={styles.backdropTransitionOut}
+                enterClass={motion.enter}
+                exitClass={motion.exit}
                 onExited={() => local.onExited?.()}
             >
                 <div
                     class={cx(styles.backdrop, local.backdropClass)}
                     classList={{
-                        [styles.bottom]: local.placement === "bottom",
+                        [cx(styles.bottom, motion.bottom)]: local.placement === "bottom",
                         [styles.concealed]: !!local.concealed,
                         [styles.closing]: !local.open,
                         [styles.over]: over(),
@@ -267,7 +268,7 @@ export function ModalLayer(props: ModalLayerProps) {
                         role="dialog"
                         aria-modal={local.open ? "true" : undefined}
                         {...rest}
-                        class={cx(styles.dialog, local.class)}
+                        class={cx(styles.dialog, motion.dialog, local.class)}
                     >
                         <Held open={isOpen()}>{local.content}</Held>
                     </div>

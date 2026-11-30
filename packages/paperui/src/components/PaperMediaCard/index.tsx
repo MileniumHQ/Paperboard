@@ -5,7 +5,7 @@ import { children, splitProps, For, Show, type JSX, type ParentProps } from "sol
 import { Dynamic } from "solid-js/web";
 import { PaperText } from "../PaperText";
 import { PaperIcon } from "../PaperIcon";
-import { PaperEffect } from "../PaperEffect";
+import { PaperEffect } from "../../motion/PaperEffect";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
 

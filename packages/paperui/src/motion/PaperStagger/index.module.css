@@ -1,6 +1,6 @@
 .PaperStagger > * {
     animation-duration: var(--paper-long-transition);
-    animation-timing-function: var(--paper-ease-spring);
+    animation-timing-function: var(--paper-ease-emphasized);
     animation-delay: calc(var(--paper-stagger-delay) + var(--paper-stagger-index, 0) * var(--paper-stagger-step));
     animation-fill-mode: backwards;
 }
@@ -19,7 +19,7 @@
 }
 
 /* the wait goes too, not only the motion */
-:global([data-paperui-motion="reduced"]) .PaperStagger > * {
+[data-paperui-motion="reduced"] .PaperStagger > * {
     animation: none;
 }
 

@@ -8,7 +8,6 @@
     padding: 0 var(--paper-uigap-half);
     background: var(--paper-surface-sunken);
     border-bottom: var(--paper-border-width) solid var(--paper-border);
-    touch-action: none;
     /* a drag handle: a swipe across it goes back and selects none of its
        text, or the next press there would drag that text instead */
     user-select: none;
@@ -21,42 +20,14 @@
     flex-shrink: 0;
 }
 
-/* "Title › Crumb › Crumb" on one line: the last crumb stays whole (up to
-   most of the line) and the ones before it shorten first */
-.trail {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-sixth);
-    overflow: hidden;
+/* with no Back, the title keeps the bar's edge as its own */
+.plain {
+    padding-left: var(--paper-uigap);
 }
 
-.title,
-.crumb {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.title {
-    flex: 0 1 auto;
-}
-
-.crumb {
-    flex: 0 2 auto;
-}
-
-.crumb.current {
-    flex: 0 0 auto;
-    max-width: 65%;
-}
-
-.separator {
-    flex-shrink: 0;
-    font-size: var(--paper-icon-size-small);
-    color: var(--paper-text-faint);
+/* a dialog's header, an app's top-level page */
+.slim {
+    min-height: var(--paper-control-size-large);
 }
 
 /* a window's title bar sets its own height */

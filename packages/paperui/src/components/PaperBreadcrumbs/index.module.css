@@ -1,0 +1,60 @@
+/* "Title › Crumb › Crumb" on one line: the last crumb stays whole (up to
+   most of the line) and the ones before it shorten first */
+.trail {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-sixth);
+    overflow: hidden;
+}
+
+.title,
+.crumb {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.title {
+    flex: 0 1 auto;
+}
+
+.crumb {
+    flex: 0 2 auto;
+}
+
+.crumb.current {
+    flex: 0 0 auto;
+    max-width: 65%;
+}
+
+.separator {
+    flex-shrink: 0;
+    font-size: var(--paper-icon-size-small);
+    color: var(--paper-text-faint);
+}
+
+.titleBox {
+    display: flex;
+    min-width: 0;
+}
+
+.link {
+    display: flex;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--paper-border-radius-half);
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .link:hover {
+        text-decoration: underline;
+    }
+}

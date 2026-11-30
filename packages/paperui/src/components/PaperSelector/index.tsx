@@ -2,7 +2,7 @@ import styles from "./index.module.css";
 import { children, splitProps, Show, type ParentProps, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
-import { PaperEffect } from "../PaperEffect";
+import { PaperEffect } from "../../motion/PaperEffect";
 import {
     SelectionProvider,
     SelectionRadioInput,

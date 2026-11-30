@@ -1,5 +1,6 @@
 import styles from "./index.module.css";
 import { onCleanup, Show, type JSX } from "solid-js";
+import { prefersReducedMotion } from "../reducedMotion";
 import { Transition } from "solid-transition-group";
 
 /** How an element arrives; it leaves the same way, in reverse. */
@@ -31,11 +32,6 @@ const PRESETS: Record<PaperMotion, string> = {
     "slide-start": styles.slideStart,
     "slide-end": styles.slideEnd,
 };
-
-export function prefersReducedMotion(el?: Element): boolean {
-    if (el?.closest('[data-paperui-motion="reduced"]')) return true;
-    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
 
 // longest animation on the element itself, in ms ("0.2s, 150ms" lists)
 function longestAnimation(el: Element): number {

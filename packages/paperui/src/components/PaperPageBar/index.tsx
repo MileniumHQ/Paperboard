@@ -1,23 +1,28 @@
-import { children, For, Show, type JSX } from "solid-js";
+import { children, Show, type JSX } from "solid-js";
+import { PaperBreadcrumbs } from "../PaperBreadcrumbs";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
-import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
 import styles from "./index.module.css";
 
 export interface PaperPageBarProps {
-    title: string;
+    title: JSX.Element;
     /** where the person is inside the page, after its title, outermost first; the last one is kept whole */
-    crumbs?: string[];
+    crumbs?: readonly string[];
+    /** makes the trail's earlier places buttons back to them (see PaperBreadcrumbs) */
+    onSelectCrumb?: (index: number) => void;
     /** a Material icon name, or an element (an app's own icon) */
     icon?: JSX.Element;
-    onBack: () => void;
+    /** the Back button; without it there is none */
+    onBack?: () => void;
     /** smaller text and buttons, for a window's title bar */
     dense?: boolean;
-    /** smaller title at the bar's own height, as an app's top-level page has */
+    /** a shorter bar with a smaller title: a dialog's header, an app's top-level page */
     slim?: boolean;
     /** controls at the bar's end */
     children?: JSX.Element;
+    /** for aria-labelledby: the id of the title's element */
+    titleId?: string;
     class?: string;
     style?: JSX.CSSProperties;
     onPointerDown?: (e: PointerEvent) => void;
@@ -25,46 +30,35 @@ export interface PaperPageBarProps {
     noSwipeBack?: boolean;
 }
 
-/** The bar over an opened page: Back, the page's icon, and "Title › Crumb › Crumb". */
+/** The bar over an opened page or dialog: Back, its icon, and "Title › Crumb › Crumb". */
 export function PaperPageBar(props: PaperPageBarProps) {
     const icon = children(() => props.icon);
-    const last = (index: number) => index === (props.crumbs?.length ?? 0) - 1;
     return (
         <header
-            class={cx(styles.bar, props.dense ? styles.dense : "", props.class)}
+            class={cx(styles.bar, props.slim ? styles.slim : "", props.dense ? styles.dense : "", props.onBack ? "" : styles.plain, props.class)}
             style={props.style}
             onPointerDown={(e) => props.onPointerDown?.(e)}
             data-paper-no-swipe-back={props.noSwipeBack ? "" : undefined}
         >
-            <PaperButton icon variant="text" size={props.dense ? "tiny" : undefined} aria-label="Back" onClick={() => props.onBack()}>
-                <PaperIcon>arrow_back</PaperIcon>
-            </PaperButton>
+            <Show when={props.onBack}>
+                {(onBack) => (
+                    <PaperButton icon variant="text" size={props.dense ? "tiny" : undefined} aria-label="Back" onClick={() => onBack()()}>
+                        <PaperIcon>arrow_back</PaperIcon>
+                    </PaperButton>
+                )}
+            </Show>
             <Show when={icon()}>
                 <span class={styles.icon} aria-hidden="true">
                     {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
                 </span>
             </Show>
-            <span class={styles.trail}>
-                <PaperText class={styles.title} size={props.dense || props.slim ? 2 : 3} weight={700}>
-                    {props.title}
-                </PaperText>
-                <For each={props.crumbs}>
-                    {(crumb, index) => (
-                        <>
-                            <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
-                            <PaperText
-                                class={styles.crumb}
-                                classList={{ [styles.current]: last(index()) }}
-                                size={2}
-                                weight={last(index()) ? 700 : 600}
-                                color={last(index()) ? undefined : "text-subtle"}
-                            >
-                                {crumb}
-                            </PaperText>
-                        </>
-                    )}
-                </For>
-            </span>
+            <PaperBreadcrumbs
+                title={props.title}
+                titleId={props.titleId}
+                crumbs={props.crumbs}
+                onSelect={props.onSelectCrumb}
+                size={props.dense || props.slim ? "medium" : "large"}
+            />
             {props.children}
         </header>
     );
