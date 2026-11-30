@@ -107,7 +107,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-pair-answer": ({ ask, yes }) => answerPairing(ask, yes),
         "computer-network": () => connectionPool.isOpenToNetwork(),
         "computer-pairing-states": () => connectionPool.pairingStates(),
-        "computer-code-show": () => connectionPool.getClient("local").call("peer:code-show", {}),
+        "computer-code-show": () => connectionPool.showCode(),
         "computer-code-status": () => connectionPool.getClient("local").call("peer:code-status", {}),
         "computer-code-hide": async () => {
             await connectionPool.getClient("local").call("peer:code-hide", {});

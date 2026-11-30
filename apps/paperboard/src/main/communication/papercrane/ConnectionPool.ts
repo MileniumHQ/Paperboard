@@ -89,6 +89,9 @@ const NOT_THE_DAEMON = "Something other than Paperboard answered there. Check th
 const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with --host 0.0.0.0";
 
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
+const ownTooOld = (err: unknown): never => {
+    throw isUnknownAction(err) ? new Error("This computer's own Paperboard Server is too old to pair both ways. Update it, then try again", { cause: err }) : err;
+};
 
 /** the person saw what else pairing adds, and didn't want it */
 export class PairingTakenBack extends Error {
@@ -549,7 +552,12 @@ export class ConnectionPool extends EventEmitter {
 
     /** other computers can already reach this one */
     public async isOpenToNetwork(): Promise<boolean> {
-        return (await this.getClient("local").call("peer:list", {})).open;
+        return (await this.getClient("local").call("peer:list", {}).catch(ownTooOld)).open;
+    }
+
+    /** lets other computers in with a code */
+    public showCode() {
+        return this.getClient("local").call("peer:code-show", {}).catch(ownTooOld);
     }
 
     /** the paired computers, and whether each knows this one yet */
@@ -593,9 +601,7 @@ export class ConnectionPool extends EventEmitter {
             // an ssh tunnel and this computer's own daemon share 127.0.0.1
             const own = readTlsCert(getLocalDir());
             if (own && certFingerprint(own) === certFingerprint(cert)) throw new Error(OWN_DAEMON);
-            const invitation = await local.call("peer:invite", {}).catch((err) => {
-                throw isUnknownAction(err) ? new Error("This computer's own Paperboard Server is too old to pair both ways. Update it, then try again", { cause: err }) : err;
-            });
+            const invitation = await local.call("peer:invite", {}).catch(ownTooOld);
             invited = true;
             const pairRes = await tempClient.pair(code, os.hostname().replace(/\.local$/i, "") || "Paperboard App");
             if (!pairRes.success || !pairRes.token) {
