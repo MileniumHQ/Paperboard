@@ -15,7 +15,9 @@ let prompt: AbortController | null = null;
 
 /** Brings a question that was put away unanswered back; one in the system's prompt is asked again. */
 export function frontQuestion(): void {
-    prompt?.abort();
+    // macOS can't close a prompt that has no window; it is the app's, and comes to the front with it
+    if (prompt && process.platform === "darwin") app.focus({ steal: true });
+    else prompt?.abort();
     if (!asking || asking.isDestroyed()) return;
     asking.show();
     asking.focus();
