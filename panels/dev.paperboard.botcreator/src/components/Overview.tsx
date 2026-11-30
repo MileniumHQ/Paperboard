@@ -17,7 +17,7 @@ import {
     dismissToast,
     showError,
 } from "@mileniumhq/paperui";
-import type { BotSummary } from "../bots";
+import type { PlacedBot } from "../state";
 import { useBot } from "../client";
 import {
     appendCapped,
@@ -30,7 +30,7 @@ import { DiscordAvatar } from "../picture";
 const HEALTH_POLL_MS = 10000;
 
 interface OverviewProps {
-    bot: () => BotSummary;
+    bot: () => PlacedBot;
     /** turns the bot on or off; rejects with the reason it couldn't */
     onSetEnabled: (enabled: boolean) => Promise<unknown>;
 }
@@ -66,7 +66,8 @@ export default function Overview(props: OverviewProps) {
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
     const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
-    createPolling(health.reload, HEALTH_POLL_MS);
+    // a computer that's away has nothing to say; once it's back it is read again
+    createPolling(() => (props.bot().away ? undefined : health.reload()), HEALTH_POLL_MS);
 
     // a bot that comes online has a tag and a fresh session to show
     createEffect(on(connected, (now, before) => {

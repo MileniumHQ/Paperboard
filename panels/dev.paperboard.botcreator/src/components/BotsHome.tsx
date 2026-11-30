@@ -1,7 +1,7 @@
 // The first thing Bot Creator shows: every bot as a card, whether it is
 // online and how many servers it is in, and a way to add another. Each bot
 // runs on its own, with its own token, commands and Blocks project.
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import {
     PaperBadge,
     PaperButton,
@@ -72,6 +72,15 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
     const [menuFor, setMenuFor] = createSignal<PlacedBot | null>(null);
     const [replacing, setReplacing] = createSignal<PlacedBot | null>(null);
     const [deleting, setDeleting] = createSignal<PlacedBot | null>(null);
+    // a dialog about a bot that is gone (deleted in another window, its computer unpaired) goes with it
+    createEffect(() => {
+        const bot = replacing();
+        if (bot && !props.bots.find(bot.key)) setReplacing(null);
+    });
+    createEffect(() => {
+        const bot = deleting();
+        if (bot && !props.bots.find(bot.key)) setDeleting(null);
+    });
     const fromMenu = (act: (bot: PlacedBot) => void) => () => {
         const bot = menuFor();
         menu.close();
