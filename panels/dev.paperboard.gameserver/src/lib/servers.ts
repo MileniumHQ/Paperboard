@@ -73,7 +73,7 @@ export function createServers(): Servers {
         all,
         loaded: createMemo(() => {
             const [own] = list();
-            return own?.state !== undefined || own?.error !== undefined || all().length > 0;
+            return own?.state !== undefined || own?.error !== undefined || own?.status === "off" || all().length > 0;
         }),
         // this computer has no name until they are
         paired: createMemo(() => list().some((computer) => computer.isThis && computer.name !== "")),

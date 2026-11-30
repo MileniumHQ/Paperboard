@@ -130,8 +130,8 @@ export default function ServersHome(props: {
                 <Show
                     when={list().length}
                     fallback={
-                        // a list that couldn't be read is not an empty one
-                        <Show when={!asking() && !computerNotes(unlisted()).some((note) => note.failed)}>
+                        // a list that couldn't be read, or that nothing answered for, is not an empty one
+                        <Show when={!asking() && !computerNotes(unlisted()).some((note) => note.failed || connected().length === 0)}>
                             <PaperEmptyState
                                 icon="dns"
                                 title="No servers yet"
@@ -198,6 +198,7 @@ export default function ServersHome(props: {
                                             variant="text"
                                             title="More"
                                             aria-label={`More for ${server.name}`}
+                                            disabled={server.away}
                                             onClick={(e) => {
                                                 setTarget(server);
                                                 menu.openBelow(e, { align: "right" });
