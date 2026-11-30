@@ -166,11 +166,11 @@ describe("the panels of every computer", () => {
 		await panel.close();
 	});
 
-	test("disabling a panel that runs something people rely on asks first", async () => {
+	test("disabling a panel that runs something asks first", async () => {
 		const id = "test.busy";
 		const service = serviceSource({
 			extra: `import { processApi } from ${JSON.stringify(path.resolve(import.meta.dir, "../../../../packages/paperapi/src/index.ts"))};`,
-			calls: `{ go: async () => { await processApi.start({ id: "busy", command: process.platform === "win32" ? "ping" : "sleep", args: process.platform === "win32" ? ["-n", "600", "127.0.0.1"] : ["600"], important: true } as any); return true; } }`,
+			calls: `{ go: async () => { await processApi.start({ id: "busy", command: process.platform === "win32" ? "ping" : "sleep", args: process.platform === "win32" ? ["-n", "600", "127.0.0.1"] : ["600"] }); return true; } }`,
 		});
 		await release(origami, { id, version: "1.0.0", service });
 		const first = await crane(dataDir());

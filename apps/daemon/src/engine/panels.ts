@@ -419,7 +419,7 @@ export class PanelInstaller {
     /**
      * Runs the panel on this computer, or doesn't: its service and what it
      * runs stop, and its code and data stay. Disabling one that runs
-     * something people rely on is held unless `stop`, and answers with it.
+     * something is held unless `stop`, and answers with it.
      */
     public async setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> {
         const cleanId = requirePanelId(panelId);
@@ -431,8 +431,7 @@ export class PanelInstaller {
                 return {};
             }
             const processes = this.workloads.panelWorkloads(cleanId);
-            const held = processes.filter((id) => this.workloads.holdsUpdates(id));
-            if (held.length > 0 && !stop) return { held };
+            if (processes.length > 0 && !stop) return { held: processes };
             await this.stopWorkloadsForUpdate(processes);
             this.services.disabled.set(cleanId, true);
             await this.services.stopService(cleanId);

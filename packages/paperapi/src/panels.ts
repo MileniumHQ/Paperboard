@@ -102,8 +102,8 @@ export const panelsApi = {
     /**
      * Runs the panel on the computer, or doesn't: its service and what it
      * runs stop, and its code and data stay. Disabling one that runs
-     * something people rely on does nothing and answers with those processes
-     * as `held`, unless `stop` is true.
+     * something does nothing and answers with those processes as `held`,
+     * unless `stop` is true.
      */
     setEnabled: (panelId: string, enabled: boolean, scope?: string, options?: { stop?: boolean }): Promise<{ held?: string[] }> =>
         RPC_ROUTES["panel-set-enabled"].call(scope, { panelId, enabled, stop: options?.stop === true }),
