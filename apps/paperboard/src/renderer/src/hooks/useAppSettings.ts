@@ -21,9 +21,17 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
     const [graphics, setGraphics] = createSignal<Graphics>({ gpu: true });
     const look = () => effectiveLook(appSettings(), graphics());
 
-    onCleanup(shellApi.onGraphicsChanged(setGraphics));
+    // a push is newer than the first read
+    let pushed = false;
+    onCleanup(shellApi.onGraphicsChanged((now) => {
+        pushed = true;
+        setGraphics(now);
+    }));
     // said once, on its own: a settings failure later must not hide it
-    shellApi.getGraphics().then(setGraphics, (err) => {
+    shellApi.getGraphics().then((read) => {
+        if (!pushed) setGraphics(read);
+    }, (err) => {
+        if (pushed) return;
         logToMain("error", "Couldn't tell whether Paperboard is drawn on a GPU:", err);
         showError("Graphics card not checked", `Animations and blur stay on unless you turn them off, even if this computer has no graphics card: ${errorMessage(err)}`);
     });

@@ -49,6 +49,7 @@ export function usePanels(computerIds: () => readonly string[], computersLoaded:
             setMissingStore(produce((missing) => {
                 delete missing[compId];
             }));
+            setPanelsLoadError(({ [compId]: _, ...others }) => others);
             setOpenedPanels((prev) => prev.filter((k) => !k.startsWith(`${compId}::`)));
         });
 
