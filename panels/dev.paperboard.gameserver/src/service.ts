@@ -25,7 +25,6 @@ import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, serverOperation, sharedBlocks, sharedTypes } from "./service/blocks";
 import { backUp, backupHooks, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
-import { readScheduleChoice } from "./backupSchedule";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
 import { errorMessage, problemsApi } from "@mileniumhq/paperapi";
@@ -495,7 +494,7 @@ const serversCalls: Pick<Handlers, ServersCallName> = {
     backUp: ({ label }, _ctx, { server }) => onBackups(server, (s) => backUp(s, label)),
     restoreBackup: ({ backupId }, _ctx, { server }) => onBackups(server, (s) => restoreBackup(s, backupId)),
     readBackupSchedule: (_input, _ctx, { server }) => requireServer(server).stored.backupSchedule ?? null,
-    writeBackupSchedule: ({ schedule }, _ctx, { server }) => onBackups(server, (s) => routine.set(s, schedule && readScheduleChoice(schedule))),
+    writeBackupSchedule: ({ schedule }, _ctx, { server }) => onBackups(server, (s) => routine.set(s, schedule)),
     servedPicture: (input) => pictureCall(input),
     steamAvatar: ({ steamId, size }) => steamAvatar(steamId, size),
 };
@@ -616,8 +615,8 @@ export const gameServerService = definePanelService({
     async beforeUpdate(_ctx, { processes }) {
         for (const server of serversRunning(processes)) {
             if (server.state.serverStatus === "restarting")
-                throw new Error(`${server.name} is restarting; update once it's back online`);
-            server.console.say("info", "[Server] Stopping for an update...");
+                throw new Error(`${server.name} is restarting; try again once it's back online`);
+            server.console.say("info", "[Server] Stopping...");
             await stopServerInstance(server);
             await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 90_000, `${server.name} to stop`);
         }

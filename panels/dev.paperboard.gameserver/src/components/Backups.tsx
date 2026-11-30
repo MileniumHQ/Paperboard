@@ -129,7 +129,13 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         async (next) => {
             // a first routine backup needs somewhere to go; closing the picker calls it off
             if (next && !(await ensureLocation())) return false;
-            const saved = await server.calls.writeBackupSchedule({ schedule: next });
+            // only what was changed: another window may have changed the other
+            const was = schedule();
+            const saved = await server.calls.writeBackupSchedule({
+                schedule: next && was
+                    ? { ...(next.everyHours === was.everyHours ? {} : { everyHours: next.everyHours }), ...(next.keep === was.keep ? {} : { keep: next.keep }) }
+                    : next,
+            });
             read.set((prev) => prev && { ...prev, schedule: saved });
         },
     );
@@ -204,7 +210,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             <PaperSettingList autoHeight>
                 <PaperSettingItem
                     title="Kept in"
-                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where backups go. Every server's go to the same place."}
+                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where backups go. Servers on the same computer share it."}
                 >
                     <PaperButton size="small" disabled={busy() !== null || status() === null} onClick={() => void changeLocation()}>
                         {status()?.location ? "Change" : "Choose"}

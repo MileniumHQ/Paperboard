@@ -56,7 +56,8 @@ export default function SourceMaps(props: { spec: SourceGameSpec; active: boolea
         setNotice("");
         try {
             // a save's answer wins over a read sent before it
-            cycle.set(await calls.sourceMapCycleSet({ maps }));
+            // a list changed in another window meanwhile isn't written over
+            cycle.set(await calls.sourceMapCycleSet({ maps, ...(maps ? { from: view()!.custom ? [...view()!.maps] : null } : {}) }));
             return true;
         } catch (err) {
             showError(title, errorMessage(err));

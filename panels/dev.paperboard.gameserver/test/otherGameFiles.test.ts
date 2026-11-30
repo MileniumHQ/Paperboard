@@ -110,6 +110,11 @@ describe("other games' files", () => {
         expect(fs.readFileSync(cfg("paperboard_mapcycle.txt"), "utf8").split("\n").filter((l) => !l.startsWith("//"))).toEqual(["pl_upward", "ctf_2fort", ""]);
         expect(fs.readFileSync(cfg("mapcycle.txt"), "utf8")).toBe(userCycle);
 
+        // a change made to a rotation another window changed meanwhile is refused; one made to what is saved isn't
+        await expect(call("sourceMapCycleSet", { maps: ["ctf_2fort"], from: ["ctf_2fort", "cp_dustbowl"] })).rejects.toThrow("changed in another window");
+        await expect(call("sourceMapCycleSet", { maps: ["ctf_2fort"], from: null })).rejects.toThrow("changed in another window");
+        expect(await call("sourceMapCycleSet", { maps: ["ctf_2fort", "pl_upward"], from: ["pl_upward", "ctf_2fort"] })).toMatchObject({ maps: ["ctf_2fort", "pl_upward"] });
+
         // handing the rotation back removes only Paperboard's file
         await call("sourceMapCycleSet", { maps: null });
         expect(fs.existsSync(cfg("paperboard_mapcycle.txt"))).toBe(false);

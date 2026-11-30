@@ -282,9 +282,9 @@ const serversCalls = {
     restoreBackup: { input: shape.object({ backupId: shape.text() }), output: backupRecord, timeoutMs: null, changes: true },
     /** the server's routine backups; null when it has none */
     readBackupSchedule: { output: shape.nullable(backupSchedule) },
-    /** turns the server's routine backups on, changes them, or (with null) turns them off; gives what was saved */
+    /** turns the server's routine backups on, changes what is given of them, or (with null) turns them off; gives what was saved */
     writeBackupSchedule: {
-        input: shape.object({ schedule: shape.nullable(shape.object({ everyHours: shape.oneOf(...ROUTINE_BACKUP_HOURS), keep: shape.number() })) }),
+        input: shape.object({ schedule: shape.nullable(shape.object({ everyHours: shape.optional(shape.oneOf(...ROUTINE_BACKUP_HOURS)), keep: shape.optional(shape.number()) })) }),
         output: shape.nullable(backupSchedule),
         changes: true,
     },
@@ -602,8 +602,8 @@ const sourceCalls = {
     sourceMapPictures: { output: shape.object({ source: shape.object({ name: shape.text(), url: shape.text() }), titles: shape.record(shape.text()) }) },
     sourceMapPicture: { input: shape.object({ map: shape.text() }), output: shape.nullable(text) },
     sourceMapCycle: { output: sourceMapCycle },
-    /** null hands the rotation back to the game's map cycle file */
-    sourceMapCycleSet: { input: shape.object({ maps: shape.nullable(texts) }), output: sourceMapCycle, changes: true },
+    /** null hands the rotation back to the game's map cycle file; `from` is the saved rotation the change was made to, null for none */
+    sourceMapCycleSet: { input: shape.object({ maps: shape.nullable(texts), from: shape.optional(shape.nullable(texts)) }), output: sourceMapCycle, changes: true },
     /** setup's last choice: a mode makes its installed maps the rotation, the chosen map first; no mode leaves the rotation to the game */
     sourcePlay: { input: shape.object({ mode: shape.nullable(shape.text()), map: shape.text() }), output: sourceMapCycle, changes: true },
     sourceWorkshopMaps: { output: sourceWorkshopMaps },

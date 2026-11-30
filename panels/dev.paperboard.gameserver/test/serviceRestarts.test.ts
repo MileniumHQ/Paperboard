@@ -236,10 +236,18 @@ describe("servers through restarts", () => {
         const schedule = await serverCalls("s-a").writeBackupSchedule({ schedule: { everyHours: 24, keep: 1 } });
         expect(schedule).toMatchObject({ everyHours: 24, keep: 1, last: null });
         expect(Date.parse(schedule!.nextRunAt) - Date.now()).toBeGreaterThan(23 * 60 * 60 * 1000);
+        // two windows each change one part of it: both land
+        await Promise.all([
+            serverCalls("s-a").writeBackupSchedule({ schedule: { everyHours: 12 } }),
+            serverCalls("s-a").writeBackupSchedule({ schedule: { keep: 7 } }),
+        ]);
+        expect(await serverCalls("s-a").readBackupSchedule()).toMatchObject({ everyHours: 12, keep: 7 });
+        const restored = await serverCalls("s-a").writeBackupSchedule({ schedule: { everyHours: 24, keep: 1 } });
+        expect(restored).toMatchObject({ everyHours: 24, keep: 1 });
         // the schedule is the server's own, beside the settings a restore replaces
         const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
         const entry = config.servers.find((s: { id: string }) => s.id === "s-a");
-        expect(entry.backupSchedule).toEqual(schedule);
+        expect(entry.backupSchedule).toEqual(restored);
         expect(entry.settings.backupSchedule).toBeUndefined();
 
         // a day later: it is due as the service starts
