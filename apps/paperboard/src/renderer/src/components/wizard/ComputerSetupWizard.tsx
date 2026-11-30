@@ -243,6 +243,13 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         return code().replace(/\s+/g, "").length === 6 && !isPairing();
     };
 
+    // a pairing can outlast the wizard: its answer then closes nothing, and asks nothing
+    let gone = false;
+    onCleanup(() => (gone = true));
+    const close = () => {
+        if (!gone) props.onClose();
+    };
+
     // once a computer is added: all of them, while they pair with each other
     const [pairing, setPairing] = createSignal<PairingState[] | null>(null);
     // the others the computer is paired with, shown before anything is added
@@ -251,40 +258,43 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     const dontAdd = () => {
         adds()?.leave();
         setAdds(null);
-        props.onClose();
+        close();
     };
     // the wizard's last step stands from the first question until it closes
     const closing = createMemo<boolean>((was) => was || adds() !== null || pairing() !== null, false);
     const askToAdd = (ask: string, names: string[]) => {
+        const leave = () => void computers.answerPairing(ask, false).catch((err) => showError("Couldn't stop pairing", err));
+        if (gone) return leave();
         setAdds({
             names,
             add: () => {
                 setAdds(null);
                 setIsPairing(true);
                 computers.answerPairing(ask, true).then(
-                    (paired) => (paired ? finishWith(paired) : props.onClose()),
+                    (paired) => (paired ? finishWith(paired) : close()),
                     (err) => {
                         logToMain("error", "Pairing a computer failed:", err);
                         showError("Couldn't add the computers", err);
-                        props.onClose();
+                        close();
                     },
                 ).finally(() => setIsPairing(false));
             },
-            leave: () => void computers.answerPairing(ask, false).catch((err) => showError("Couldn't stop pairing", err)),
+            leave,
         });
         goTo?.(PAIRING);
     };
     const finishWith = async (paired: { notice?: string }) => {
         // said where it outlives the wizard
         if (paired.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: paired.notice });
+        if (gone) return;
         let others: PairingState[];
         try {
             others = await computers.pairingStates();
         } catch (err) {
             showError("Couldn't see how the other computers are pairing", err);
-            return props.onClose();
+            return close();
         }
-        if (others.length < 2) return props.onClose();
+        if (others.length < 2) return close();
         setPairing(others);
         goTo?.(PAIRING);
     };
@@ -306,7 +316,8 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             else await finishWith(res);
         } catch (err) {
             logToMain("error", "Pairing a computer failed:", err);
-            setPairError(errorMessage(err));
+            if (gone) showError(`Couldn't add ${name().trim() || host()}`, err);
+            else setPairError(errorMessage(err));
         } finally {
             setIsPairing(false);
         }
@@ -388,7 +399,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     setIsPairing(true);
                     computerSetupApi.addOthers(id).catch((err) => {
                         showError("Couldn't add the computers", err);
-                        props.onClose();
+                        close();
                     });
                 },
                 leave: () => undefined,
@@ -402,6 +413,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             jobId = null;
             if ("paired" in result) {
                 void finishWith(result.paired);
+            } else if (closing()) {
+                // past the question there's no step to go back to
+                showError("Couldn't add the computers", "failed" in result ? result.failed : result.useCode);
+                close();
             } else if ("useCode" in result) {
                 setCodeHint(result.useCode);
                 go(CODE);
@@ -666,11 +681,22 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                     <>
                                         <PaperFlex direction="column" gap="half">
                                             <PaperText preset="title">Pairing Your Computers</PaperText>
-                                            <PaperText preset="text">
-                                                They all pair with each other, even if you close this.
-                                            </PaperText>
+                                            <Show when={pairing()}>
+                                                <PaperText preset="text">
+                                                    They all pair with each other, even if you close this.
+                                                </PaperText>
+                                            </Show>
                                         </PaperFlex>
-                                        <PairingProgress first={pairing() ?? []} />
+                                        <Show
+                                            when={pairing()}
+                                            fallback={
+                                                <PaperLoaderGroup>
+                                                    <PaperLoader loaderStatus="indeterminate" label={`Adding ${name() || host()}...`} />
+                                                </PaperLoaderGroup>
+                                            }
+                                        >
+                                            {(first) => <PairingProgress first={first()} />}
+                                        </Show>
                                     </>
                                 }
                             >
