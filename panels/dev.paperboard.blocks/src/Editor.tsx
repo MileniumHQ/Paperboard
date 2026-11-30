@@ -82,6 +82,8 @@ export default function Editor(props: {
     const [ready, setReady] = createSignal(false);
     // the newest log line already pointed at on the canvas
     let shownLogId = 0;
+    // the newest one when Run last cleared the canvas of what earlier runs said
+    let clearedLogId = 0;
 
     const notify = (notice: Notice) =>
         void (notice.kind === "failed" ? showError(notice.title, notice.text) : showToast({ variant: "success", title: notice.title, message: notice.text }));
@@ -100,7 +102,10 @@ export default function Editor(props: {
         onRegistry: library.setRegistry,
         onNotice: notify,
         // the log lines from before the flows were shown are on the blocks they name
-        onLoaded: showErrors,
+        onLoaded: () => {
+            shownLogId = clearedLogId;
+            showErrors();
+        },
         needsPreview: () => {
             const project = props.project();
             return project.preview === null && project.editedAt === project.createdAt;
@@ -138,7 +143,9 @@ export default function Editor(props: {
             if (entry.id <= shownLogId) continue;
             if (entry.project === projectId && entry.level === "error" && entry.blockId) workspace.getBlockById(entry.blockId)?.setWarningText(entry.message, "run");
         }
-        shownLogId = entries.at(-1)?.id ?? shownLogId;
+        // a service that starts again has an empty log, and counts its lines from the start
+        shownLogId = entries.at(-1)?.id ?? 0;
+        clearedLogId = Math.min(clearedLogId, shownLogId);
     }
 
     createEffect(on(() => state().log, showErrors));
@@ -285,6 +292,7 @@ export default function Editor(props: {
     const runs = createAction();
     const run = () => {
         for (const block of workspace?.getAllBlocks(false) ?? []) block.setWarningText(null, "run");
+        clearedLogId = shownLogId;
         // Run starts what is saved, so the latest edits go first
         void runs.run(RUN_FAILED, async () => {
             await flows.saveNow();
