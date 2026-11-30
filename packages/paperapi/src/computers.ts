@@ -10,6 +10,7 @@ import { learnThisComputer } from "./identity";
 import { getTransport } from "./ipc";
 import { createPackageApi } from "./package";
 import { createPortApi } from "./ports";
+import { createSecretsApi } from "./secrets";
 import { computerIcon, createSystemApi, type ComputerIcon } from "./system";
 import { createTerminalApi } from "./terminal";
 
@@ -62,6 +63,7 @@ export interface ComputerApis {
     readonly ports: ReturnType<typeof createPortApi>;
     readonly backups: ReturnType<typeof createBackupApi>;
     readonly packages: ReturnType<typeof createPackageApi>;
+    readonly secrets: ReturnType<typeof createSecretsApi>;
     readonly system: ReturnType<typeof createSystemApi>;
     readonly terminals: ReturnType<typeof createTerminalApi>;
 }
@@ -80,6 +82,7 @@ export function onComputer(id: string): ComputerApis {
             ports: createPortApi(id),
             backups: createBackupApi(id),
             packages: createPackageApi(id),
+            secrets: createSecretsApi(id),
             system: createSystemApi(id),
             terminals: createTerminalApi(id),
         };
