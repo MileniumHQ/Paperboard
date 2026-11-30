@@ -100,6 +100,12 @@ export function installMenuKeyboard(menu: OpenMenu) {
         const level = current?.closest(LEVEL_SELECTOR) ?? root;
         const inSub = level !== root;
 
+        // Tab leaves the menu: focus is back where it was by the time the browser moves it on
+        if (e.key === "Tab") {
+            if (!e.defaultPrevented) menu.close();
+            return;
+        }
+
         if (e.key === "Escape") {
             if (inSub) {
                 e.preventDefault();
