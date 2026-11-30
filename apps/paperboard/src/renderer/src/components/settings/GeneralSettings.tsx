@@ -8,8 +8,6 @@ import {
     PaperEffect,
     PaperButton,
     PaperIcon,
-    PaperMarkdown,
-    PaperModal,
     PaperPage,
     PaperError,
     PaperSectionHeader,
@@ -22,12 +20,6 @@ import { START_ON_HOME, startTarget } from "../../lib/startOn";
 import type { AppSettingsData } from "../../lib/appSettings";
 import type { UpdateCheckOutcome } from "../../../../shared/updateQueue";
 import { computerIcon } from "../computer/computerIcon";
-import PanelPermissionSettings from "./PanelPermissionSettings";
-import IssueReport from "./IssueReport";
-// Inlined at build time: the viewer always shows the exact files shipped
-// in this repo, so the text cannot drift from the license on disk.
-import paperboardLicenseText from "../../../../../LICENSE?raw";
-import mitLicenseText from "@mileniumhq/paperui/LICENSE?raw";
 import { effectiveLook } from "../../../../shared/graphics";
 
 /** a computer Paperboard can open on */
@@ -102,18 +94,6 @@ function HostItem(props: { item: HostSettingsItem }) {
     );
 }
 
-type LicenseKind = "paperboard" | "mit";
-
-const LICENSE_TITLES: Record<LicenseKind, string> = {
-    paperboard: "PolyForm Noncommercial 1.0.0",
-    mit: "MIT license",
-};
-
-const LICENSE_TEXTS: Record<LicenseKind, string> = {
-    paperboard: paperboardLicenseText,
-    mit: mitLicenseText,
-};
-
 const UPDATE_NOTE = "Looks for updates to Paperboard, every panel, package, and computer now. The top bar shows them as they run.";
 const UPDATE_CHECKING = "Looking for updates to Paperboard, every panel, package, and computer...";
 
@@ -132,7 +112,6 @@ export function updateOutcomeText(outcome: UpdateCheckOutcome): string {
     }
     return said.join(" ");
 }
-const REPORT_NOTE = "Tell Paperboard's maintainer what went wrong.";
 const QUIT_NOTE = "Closes Paperboard and its panels.";
 
 const quitApp = () => shellIpc().send("quit-app");
@@ -140,13 +119,12 @@ const SIGN_OUT_NOTE = "Signs this browser out. Open Paperboard in the browser fr
 const signOut = () =>
     signOutOfBrowser().catch((err) => showError("Couldn't sign out", err));
 
-export default function AppSettings(props: {
+/** Settings' General page. */
+export default function GeneralSettings(props: {
     settings: AppSettingsData;
     onChange: (next: AppSettingsData) => void;
     /** the computers Paperboard can open on, besides Home */
     computers: StartComputer[];
-    /** a panel's name, for the permissions you've given panels */
-    panelName?: (panelId: string) => string;
     /** the phone layout: only what applies on a phone */
     compact?: boolean;
     /** why the stored settings couldn't be read: none of them shows, only the failure, with Try again */
@@ -158,17 +136,7 @@ export default function AppSettings(props: {
     /** false where there's no GPU: animations and blur are off until the user chooses */
     gpu: boolean;
     onRetryLoad?: () => void;
-    onAddComputer: () => void;
-    onForgetComputer: (id: string) => void;
 }) {
-    // the license stays in the modal after it closes, so it fades out whole
-    const [license, setLicense] = createSignal<LicenseKind>("paperboard");
-    const [licenseOpen, setLicenseOpen] = createSignal(false);
-    const viewLicense = (kind: LicenseKind) => {
-        setLicense(kind);
-        setLicenseOpen(true);
-    };
-
     // the last look for updates from here: running, or what it came to
     const [updateCheck, setUpdateCheck] = createSignal<"checking" | UpdateCheckOutcome | null>(null);
     const updateNow = () => {
@@ -188,8 +156,6 @@ export default function AppSettings(props: {
         const check = updateCheck();
         return check === null ? UPDATE_NOTE : check === "checking" ? UPDATE_CHECKING : updateOutcomeText(check);
     };
-
-    const [reportOpen, setReportOpen] = createSignal(false);
 
     const startOnMissing = () => startTarget(props.settings.startOn, props.computers).missing;
     // one value object per settings change, not a new one on every read
@@ -301,59 +267,6 @@ export default function AppSettings(props: {
                     </PaperSettingItem>
                 </Show>
             </PaperSettingList>
-
-            <PaperSectionHeader icon="devices" title="Computers" />
-            <PaperSettingList autoHeight>
-                <For each={props.computers.filter((comp) => !comp.isLocal)}>
-                    {(comp) => (
-                        <PaperSettingItem title={comp.name}>
-                            <PaperButton variant="text" onClick={() => props.onForgetComputer(comp.id)} aria-label={`Forget ${comp.name}`}>
-                                Forget
-                            </PaperButton>
-                        </PaperSettingItem>
-                    )}
-                </For>
-                <PaperSettingItem title="Add a computer" description="Use its panels from here, and these from there.">
-                    <PaperButton onClick={() => props.onAddComputer()}>
-                        <PaperIcon>add</PaperIcon>
-                        Add Computer
-                    </PaperButton>
-                </PaperSettingItem>
-            </PaperSettingList>
-
-            {/* browser mode: the browser keeps its own permissions */}
-            <Show when={!isBrowserShell() && props.panelName}>
-                {(panelName) => <PanelPermissionSettings panelName={panelName()} />}
-            </Show>
-
-            <PaperSectionHeader icon="help" title="Help" />
-            <PaperSettingList autoHeight>
-                <PaperSettingItem title="Report an Issue" description={REPORT_NOTE}>
-                    <PaperButton onClick={() => setReportOpen(true)}>
-                        <PaperIcon>bug_report</PaperIcon>
-                        Report an Issue
-                    </PaperButton>
-                </PaperSettingItem>
-            </PaperSettingList>
-            <IssueReport open={reportOpen()} onClose={() => setReportOpen(false)} />
-
-            <PaperSectionHeader icon="license" title="Licenses" />
-            <PaperSettingList autoHeight>
-                <PaperSettingItem title={LICENSE_TITLES.paperboard} description="Your Paperboard experience">
-                    <PaperButton size="small" onClick={() => viewLicense("paperboard")} aria-label={`View ${LICENSE_TITLES.paperboard} license`}>
-                        View
-                    </PaperButton>
-                </PaperSettingItem>
-                <PaperSettingItem title={LICENSE_TITLES.mit} description="Applies to SDKs">
-                    <PaperButton size="small" onClick={() => viewLicense("mit")} aria-label={`View ${LICENSE_TITLES.mit}`}>
-                        View
-                    </PaperButton>
-                </PaperSettingItem>
-            </PaperSettingList>
-
-            <PaperModal open={licenseOpen()} onClose={() => setLicenseOpen(false)} title={LICENSE_TITLES[license()]} size="large">
-                <PaperMarkdown text={LICENSE_TEXTS[license()]} />
-            </PaperModal>
         </PaperPage>
     );
 }

@@ -134,6 +134,10 @@ export const computersApi = {
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
     /** whether other computers can already reach this one */
     isOpen: () => shellIpc().invoke("computer-network"),
+    /** shows a code another computer enters to be added, which opens this one to the network */
+    showCode: () => shellIpc().invoke("computer-code-show"),
+    codeStatus: () => shellIpc().invoke("computer-code-status"),
+    hideCode: () => shellIpc().invoke("computer-code-hide"),
     remove: (id: string) => shellIpc().invoke("computer-remove", { id }),
     switch: (id: string) => shellIpc().invoke("computer-switch", { id }),
     /** every computer's id, in the rail's new order */

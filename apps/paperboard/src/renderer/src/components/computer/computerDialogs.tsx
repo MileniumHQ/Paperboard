@@ -31,7 +31,7 @@ export function createComputerDialogs(options: ComputerDialogsOptions) {
         menu.openAtMouse(e);
     };
 
-    // Forget Computer opens once the computer's panels with unsaved work have had their say
+    // Remove Computer opens once the computer's panels with unsaved work have had their say
     const openForget = async (compId: string) => {
         if (await options.mayLeaveComputer(compId)) setForgetComputerId(compId);
     };

@@ -46,7 +46,7 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
                     <PaperButton
                         variant="danger"
                         onClick={props.onForget}>
-                        Forget Computer
+                        Remove Computer
                     </PaperButton>
                     <PaperButton disabled={reach.checking()} onClick={attemptReconnect}>
                         <PaperIcon>restart_alt</PaperIcon>

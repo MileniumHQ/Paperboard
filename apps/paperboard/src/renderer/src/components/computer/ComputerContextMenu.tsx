@@ -31,7 +31,7 @@ const ComputerContextMenu: Component<ComputerContextMenuProps> = (props) => {
             </PaperContextMenuItem>
             <Show when={!props.isLocal}>
                 <PaperContextMenuItem icon="delete" danger onClick={() => props.onForget()}>
-                    Forget Computer
+                    Remove Computer
                 </PaperContextMenuItem>
             </Show>
         </PaperContextMenu>

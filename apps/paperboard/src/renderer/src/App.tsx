@@ -12,7 +12,8 @@ import { computersApi, isBrowserShell, quitApi } from "./lib/shell";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
 import { unsavedPanels } from "./lib/unsavedPanels";
-import AppSettings, { type HostSettingsGroup } from "./components/settings/AppSettings";
+import SettingsModal, { type SettingsPlace } from "./components/settings/SettingsModal";
+import type { HostSettingsGroup } from "./components/settings/GeneralSettings";
 import QuestionModal from "./components/QuestionModal";
 import PanelPermissionPrompt from "./components/panels/PanelPermissionPrompt";
 import type { UninstallTarget } from "./components/panels/UninstallPanelModal";
@@ -83,20 +84,29 @@ const App: Component<AppProps> = (props) => {
     const panelState = usePanels();
     const { panelsByComputer, openedPanels, setOpenedPanels, getSelectedTab, setComputerTab, refreshPanelsForComputer } = panelState;
     const [isSetupOpen, setIsSetupOpen] = createSignal<boolean>(false);
+    // the network dialog, and what waits for its answer
     const [askingToOpen, setAskingToOpen] = createSignal(false);
-    // a host adds computers its own way; the desktop app's opens this computer
-    // to the network with the first one, so the person is asked before
-    const addComputer = async () => {
-        if (props.addComputer) {
-            setIsSetupOpen(true);
-            return;
-        }
+    let openAnswer: ((allowed: boolean) => void) | undefined;
+    const answerOpen = (allowed: boolean) => {
+        setAskingToOpen(false);
+        openAnswer?.(allowed);
+        openAnswer = undefined;
+    };
+    // other computers reach this one from its first pairing on, so the person is asked before
+    const mayOpenToNetwork = async (): Promise<boolean> => {
         try {
-            if (await computersApi.isOpen()) setIsSetupOpen(true);
-            else setAskingToOpen(true);
+            if (await computersApi.isOpen()) return true;
         } catch (err) {
             showError("Couldn't add a computer", err);
+            return false;
         }
+        openAnswer?.(false);
+        setAskingToOpen(true);
+        return new Promise((resolve) => { openAnswer = resolve; });
+    };
+    const addComputer = async () => {
+        // a host adds computers its own way
+        if (props.addComputer || (await mayOpenToNetwork())) setIsSetupOpen(true);
     };
     // the wizard stays through the fade and starts over on the next open
     const setupShown = createShownWhileClosing(isSetupOpen);
@@ -170,10 +180,17 @@ const App: Component<AppProps> = (props) => {
         },
     });
 
+    const [settingsOpen, setSettingsOpen] = createSignal(false);
+    const [settingsPlace, setSettingsPlace] = createSignal<SettingsPlace>({ section: "general" });
+    const openSettings = (place: SettingsPlace) => {
+        setSettingsPlace(place);
+        setSettingsOpen(true);
+    };
+
     const computerDialogs = createComputerDialogs({
         computers,
         mayLeaveComputer: (compId) => nav.mayClosePanels(openedPanels().filter((key) => key.startsWith(`${compId}::`))),
-        openComputerInfo: (compId) => nav.openComputerTab(compId, "settings"),
+        openComputerInfo: (compId) => openSettings({ section: "computers", computerId: compId }),
         forgetComputer: selection.forgetComputer,
     });
 
@@ -185,7 +202,6 @@ const App: Component<AppProps> = (props) => {
         refreshPanels: refreshPanelsForComputer,
     });
     const [libraryOpen, setLibraryOpen] = createSignal(false);
-    const [settingsOpen, setSettingsOpen] = createSignal(false);
 
     return (
         <PaperProvider
@@ -302,14 +318,7 @@ const App: Component<AppProps> = (props) => {
                 }}
             />
 
-            <OpenToNetworkModal
-                open={askingToOpen()}
-                onClose={() => setAskingToOpen(false)}
-                onAllow={() => {
-                    setAskingToOpen(false);
-                    setIsSetupOpen(true);
-                }}
-            />
+            <OpenToNetworkModal open={askingToOpen()} onClose={() => answerOpen(false)} onAllow={() => answerOpen(true)} />
 
             <Show
                 when={props.addComputer}
@@ -335,22 +344,30 @@ const App: Component<AppProps> = (props) => {
             </Show>
 
             <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={nav.openComputerTab} />
-            <PaperModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} title="Settings" size="large" noPadding>
-                <AppSettings
-                    compact={mobile()}
-                    settings={appSettings()}
-                    panelName={mobile() ? undefined : (panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
-                    onChange={handleAppSettingsChange}
-                    host={props.hostSettings}
-                    appearance={props.appearance}
-                    computers={listedComputers()}
-                    loadError={loadError()}
-                    gpu={graphics().gpu}
-                    onRetryLoad={retryLoadAppSettings}
-                    onAddComputer={() => void addComputer()}
-                    onForgetComputer={(id) => void computerDialogs.openForget(id)}
-                />
-            </PaperModal>
+            <SettingsModal
+                open={settingsOpen()}
+                onClose={() => setSettingsOpen(false)}
+                place={settingsPlace()}
+                onPlace={setSettingsPlace}
+                general={{
+                    get compact() { return mobile(); },
+                    get settings() { return appSettings(); },
+                    onChange: handleAppSettingsChange,
+                    get host() { return props.hostSettings; },
+                    get appearance() { return props.appearance; },
+                    get computers() { return listedComputers(); },
+                    get loadError() { return loadError(); },
+                    get gpu() { return graphics().gpu; },
+                    onRetryLoad: retryLoadAppSettings,
+                }}
+                compact={mobile()}
+                computers={listedComputers()}
+                panelName={mobile() ? undefined : (panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
+                onAddComputer={() => void addComputer()}
+                onRemoveComputer={(id) => void computerDialogs.openForget(id)}
+                onRenameComputer={computerDialogs.openRename}
+                onShowCode={props.addComputer || props.hidesThisComputer ? undefined : mayOpenToNetwork}
+            />
             <panelDialogs.Dialogs />
             <computerDialogs.Dialogs />
         </PaperProvider>
