@@ -69,7 +69,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
         const proof = proofs.get(ctx.ws);
         if (!proof) {
             // TODO(remove after v0.6): an app from before the code stayed secret sends the code itself
-            reply(null, params?.code === undefined ? "Pairing begins with auth:pair-begin" : "The computer you're adding has a newer Paperboard. Update Paperboard on the other one, then pair again.");
+            reply(null, params?.code === undefined ? "Pairing begins with auth:pair-begin" : "That computer's Paperboard is newer. Update Paperboard on yours, then pair again.");
             return true;
         }
         proofs.delete(ctx.ws);

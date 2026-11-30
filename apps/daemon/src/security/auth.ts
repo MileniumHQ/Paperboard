@@ -243,7 +243,7 @@ export class PaperCraneAuth extends EventEmitter {
 
     /** a computer that lets itself in with a token made for it (pairing both ways) */
     public grant(token: string, clientName: string): void {
-        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`That computer is already paired with as many computers as it can hold (${MAX_TOKENS}). Remove one there, then pair again.`);
+        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`);
         const at = new Date().toISOString();
         this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at });
         this.saveTokens();
@@ -387,13 +387,13 @@ export class PaperCraneAuth extends EventEmitter {
         const addressKey = pairingAddressKey(peerAddress);
         const attempt = this.pairingAttempts.get(addressKey) ?? { failures: 0, lockedUntil: 0 };
         if (attempt.failures >= MAX_PAIRING_FAILURES_PER_ADDRESS) {
-            return { error: "Too many wrong pairing codes from this address. Show a new code on the computer you're adding." };
+            return { error: "Too many wrong pairing codes from this address. Start pairing again on the computer you're adding to retry." };
         }
         const { locked, remainingSeconds } = this.isLocked(peerAddress);
         if (locked) return { error: `Pairing is locked after a wrong code. Try again in ${remainingSeconds} seconds.` };
         if (this.sessionFailures >= MAX_PAIRING_FAILURES) {
             this.cancelPairing("too-many-failures");
-            return { error: "Too many wrong pairing codes, so pairing ended. Show a new code on the computer you're adding." };
+            return { error: "Too many wrong pairing codes. Pairing has ended; start pairing again on the computer you're adding for a new code." };
         }
         attempt.failures++;
         this.sessionFailures++;
@@ -427,7 +427,7 @@ export class PaperCraneAuth extends EventEmitter {
         if (!this.pairingActive || this.pairingCode !== proof.code) return { error: NOT_PAIRING };
         if (!proof.proven(String(finish))) return { error: "That code didn't match." };
         if (this.pairedClients().length >= MAX_TOKENS) {
-            return { error: `That computer is already paired with as many computers as it can hold (${MAX_TOKENS}). Remove one there, then pair again.` };
+            return { error: `Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.` };
         }
 
         const token = "pc_" + crypto.randomBytes(24).toString("hex");

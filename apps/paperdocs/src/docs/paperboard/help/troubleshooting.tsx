@@ -134,7 +134,7 @@ export default function TroubleshootingDoc() {
                 The code ended, was cancelled, or was used by another computer. On that computer, open <b>Settings</b>, then <b>Computers</b>, and select <b>Show Code</b>, press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="vault-full">That computer is already paired with as many computers as it can hold (200)</PaperText>
+            <PaperText preset="title" as="h3" id="vault-full">Token vault is full (200 paired clients)</PaperText>
             <PaperText preset="body" as="p">
                 The daemon already has 200 paired computers. Remove ones you no longer use on the daemon, then pair again.
             </PaperText>

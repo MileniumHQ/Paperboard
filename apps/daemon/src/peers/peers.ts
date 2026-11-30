@@ -195,7 +195,7 @@ export class Peers extends EventEmitter {
         // something else may have closed it since invite(), and it stays open from here on
         await this.options.network.open();
         const print = printOf(cert);
-        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is. Update Paperboard on both, then pair again");
+        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is");
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
@@ -276,7 +276,7 @@ export class Peers extends EventEmitter {
         if (print === own) throw new Refusal("A computer can't be paired with itself");
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
-        if (!theirSelf || !makesSense(theirSelf)) throw new Refusal("The computer pairing didn't say who it is. Update Paperboard on both, then pair again");
+        if (!theirSelf || !makesSense(theirSelf)) throw new Refusal("The computer pairing didn't say who it is");
         this.announce({ back: true });
 
         // removed from there, and not heard until now: this computer's others are over
