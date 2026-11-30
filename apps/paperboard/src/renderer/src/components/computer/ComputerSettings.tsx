@@ -18,7 +18,7 @@ import type { ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
 import BackupLocations from "../backups/BackupLocations";
 import ComputerPorts from "./ComputerPorts";
-import ComputerState, { computerState } from "./ComputerState";
+import ComputerState, { computerState, needsPairing } from "./ComputerState";
 import { computerFacts } from "./osBrand";
 
 export interface ComputerSettingsProps {
@@ -85,6 +85,13 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                         </PaperPageHeader>
 
                         <PaperFlex direction="column" gap="double" fullWidth>
+                            <Show when={needsPairing(computer())}>
+                                <PaperError
+                                    title={`${computer().name} needs to be re-paired`}
+                                    error="This computer needs to be re-paired, and potentially updated."
+                                />
+                            </Show>
+
                             <Show when={state() === "unavailable"}>
                                 <PaperError
                                     title={`${computer().name} can't be reached`}
