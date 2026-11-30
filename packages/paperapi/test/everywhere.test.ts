@@ -5,7 +5,7 @@ import { defineContract } from "../src/contract";
 import { onComputer } from "../src/computers";
 import { everywhere } from "../src/everywhere";
 import { configureHostConnection, getTransport } from "../src/ipc";
-import { PEERS_EVENT, SHARED_EVENT } from "../src/channels";
+import { PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "../src/channels";
 import { STATE_EVENT } from "../src/serviceCalls";
 import { shape } from "../src/shape";
 import { sharedBy } from "../src/shared";
@@ -99,6 +99,27 @@ describe("another computer's mirror", () => {
         answer({ items: ["far"], done: false });
         await waitFor("its state", () => far()?.status === "connected");
         expect(far()?.state).toEqual({ items: ["far"], done: true });
+        all.dispose();
+    });
+
+    test("a read that answers after a newer one was refused doesn't say it can be asked", async () => {
+        const reads: ((answer: unknown) => void)[] = [];
+        const { all, far } = await open(() => new Promise((resolve) => reads.push(resolve)));
+        await waitFor("the first reads", () => reads.length > 0);
+        await getTransport("far").subscriptionsSettled();
+        for (const answer of reads.splice(0)) answer({ items: ["far"], done: false });
+        await waitFor("its state", () => far()?.status === "connected");
+        server.emit(PANELS_EVENT, {});
+        await waitFor("the slow read", () => reads.length === 1);
+        server.emit(PANELS_EVENT, {});
+        await waitFor("the newer read", () => reads.length === 2);
+        reads[1]!(Promise.reject(Object.assign(new Error("It's disabled"), { code: "DISABLED" })));
+        await waitFor("the refusal", () => far()?.status !== "connected");
+        const refused = far()?.status;
+        reads[0]!({ items: ["older"], done: false });
+        await getTransport("far").call("computers:list", {});
+        expect(far()?.status).toBe(refused!);
+        expect(far()?.state).toEqual({ items: ["far"], done: false });
         all.dispose();
     });
 

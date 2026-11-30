@@ -129,18 +129,23 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         const lost = (error: string | undefined) => change({ status: "off", error: error ?? self.entry.error, stale: self.entry.state !== undefined });
         let reading = 0;
         let failed = 0;
+        // the newest answer said why it can't be asked: nothing older, nor a push over it, says otherwise
+        let failing = false;
         self.load = async () => {
             const read = ++reading;
             clearTimeout(retry);
             retry = undefined;
             try {
                 const state = await mirror.refresh();
+                // a later read already said why it can't be asked
+                if (read < failed) return;
                 seen = true;
-                // the mirror's newest, unless a later read already said why it can't be asked
-                if (read > failed) got(state as unknown as T);
+                failing = false;
+                got(state as unknown as T);
             } catch (err) {
                 if (stopped || read !== reading) throw err;
                 failed = read;
+                failing = true;
                 if (!transport.isConnected()) lost(errorMessage(err));
                 else {
                     // it's there, and its service isn't (yet)
@@ -162,8 +167,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         };
         transport.onStatus(onStatus);
         const off = mirror.subscribe((state) => {
-            if (seen) got(state as unknown as T);
-            // its service is there after all
+            if (seen && !failing) got(state as unknown as T);
+            // its service may be there after all
             else if (retry !== undefined) void self.load().catch(() => undefined); // quiet: the entry says why
         });
         // it may be disabled or removed there, which its service can't say
