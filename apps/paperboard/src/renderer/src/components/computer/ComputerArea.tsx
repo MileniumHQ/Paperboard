@@ -1,6 +1,6 @@
 import { type JSX, createMemo, For, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
+import { computerIcon, PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../lib/shell";
 import { isShellTab } from "../../lib/shellTabs";
 import type { useComputers } from "../../hooks/useComputers";
@@ -17,7 +17,6 @@ import PanelIcon from "./PanelIcon";
 import PanelTile from "./PanelTile";
 import TopBar from "../layout/TopBar";
 import type { ShellFrame } from "../layout/shellFrame";
-import { computerIcon } from "./computerIcon";
 import styles from "./ComputerArea.module.css";
 
 // The active computer: its panel list, and beside it (on a phone, slid in
@@ -105,7 +104,7 @@ export default function ComputerArea(props: {
         const tab = getSelectedTab(compId);
         const comp = activeComputer();
         if (isShellTab(tab)) {
-            return { title: comp?.name || "This Computer", icon: comp ? computerIcon(comp) : "computer" };
+            return { title: comp?.name || "This Computer", icon: comp ? computerIcon({ name: comp.name, isThis: comp.isLocal }) : "computer" };
         }
         const panel = panelsByComputer()[compId]?.find((p) => p.id === tab);
         if (!panel) return { title: tab, icon: "dashboard" };

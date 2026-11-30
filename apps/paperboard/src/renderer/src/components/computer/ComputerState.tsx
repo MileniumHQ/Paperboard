@@ -1,7 +1,6 @@
 import { createMemo } from "solid-js";
 import { computerAddress, type ComputerInfo } from "../../lib/shell";
-import { PaperIcon } from "@mileniumhq/paperui";
-import { computerIcon } from "./computerIcon";
+import { computerIcon, PaperIcon } from "@mileniumhq/paperui";
 import styles from "./ComputerState.module.css";
 
 type State = "connected" | "connecting" | "unavailable";
@@ -30,6 +29,6 @@ export default function ComputerState(props: { computer: ComputerInfo }) {
 
 /** A computer's icon at the head of a row. */
 export function ComputerGlyph(props: { computer: ComputerInfo }) {
-    const icon = createMemo(() => computerIcon(props.computer));
+    const icon = createMemo(() => computerIcon({ name: props.computer.name, isThis: props.computer.isLocal }));
     return <span class={styles.icon}>{typeof icon() === "string" ? <PaperIcon zeroHeight>{icon()}</PaperIcon> : icon()}</span>;
 }

@@ -28,6 +28,10 @@ export interface PaperMediaCardProps
      */
     poster?: string;
     posterAlt?: string;
+    /** A short line in capitals above the title: where it is, whose it is, what kind it is. */
+    overline?: string | JSX.Element;
+    /** An icon before the overline. */
+    overlineIcon?: string | JSX.Element;
     title: string | JSX.Element;
     subtitle?: string | JSX.Element;
     description?: string | JSX.Element;
@@ -88,6 +92,8 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
         "icon",
         "poster",
         "posterAlt",
+        "overline",
+        "overlineIcon",
         "title",
         "subtitle",
         "description",
@@ -117,6 +123,8 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
     // each JSX prop is resolved once: reading one again would build it again
     const banner = children(() => local.banner as JSX.Element);
     const icon = children(() => local.icon);
+    const overline = children(() => local.overline);
+    const overlineIcon = children(() => local.overlineIcon);
     const title = children(() => local.title);
     const subtitle = children(() => local.subtitle);
     const description = children(() => local.description);
@@ -263,6 +271,14 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
 
                 <div class={styles.headerRow}>
                     <div class={styles.titleColumn}>
+                        <Show when={overline()}>
+                            <PaperText preset="section" class={styles.overline}>
+                                <Show when={overlineIcon()}>
+                                    {typeof overlineIcon() === "string" ? <PaperIcon>{overlineIcon()}</PaperIcon> : overlineIcon()}
+                                </Show>
+                                <span>{overline()}</span>
+                            </PaperText>
+                        </Show>
                         <PaperText size={4} weight={700} breakWord class={styles.title}>
                             {title()}
                         </PaperText>

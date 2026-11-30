@@ -28,7 +28,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    aspect-ratio: 1;
+    width: var(--paper-icon-monogram-width);
+    flex-shrink: 0;
     line-height: 1;
     text-align: center;
 }

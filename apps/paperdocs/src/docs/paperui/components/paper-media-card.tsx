@@ -32,6 +32,8 @@ export default function PaperMediaCardDoc() {
                 <PaperMediaCardGroup>
                     <PaperMediaCard
                         icon="deployed_code"
+                        overline="Computer"
+                        overlineIcon="computer"
                         title="Card"
                         subtitle="Subtitle"
                         description="A short description that explains what choosing this card does."
@@ -55,6 +57,8 @@ export function Example(props: { onOpen: () => void }) {
         <PaperMediaCardGroup>
             <PaperMediaCard
                 icon="deployed_code"
+                overline="Computer"
+                overlineIcon="computer"
                 title="Card"
                 subtitle="Subtitle"
                 description="A short description that explains what choosing this card does."
@@ -95,6 +99,18 @@ export function Example(props: { onOpen: () => void }) {
                         <td><PaperCode>string | JSX.Element</PaperCode></td>
                         <td>No default (required)</td>
                         <td>The card's name. A long word with no spaces, such as a file name, breaks instead of overflowing.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>overline</PaperCode></td>
+                        <td><PaperCode>string | JSX.Element</PaperCode></td>
+                        <td>No default</td>
+                        <td>A short line in capitals above the title, such as the computer a project is on. It is cut off after one line.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>overlineIcon</PaperCode></td>
+                        <td><PaperCode>string | JSX.Element</PaperCode></td>
+                        <td>No default</td>
+                        <td>An icon before the overline: a Material icon name or an element. It shows only with an overline.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>subtitle</PaperCode></td>

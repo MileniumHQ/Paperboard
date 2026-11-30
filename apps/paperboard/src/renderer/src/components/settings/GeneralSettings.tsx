@@ -1,5 +1,6 @@
 import { For, createMemo, createSignal, Show } from "solid-js";
 import {
+    computerIcon,
     PaperSettingList,
     PaperSettingItem,
     PaperSelectMenu,
@@ -19,7 +20,6 @@ import { checkForUpdates } from "../../hooks/useAppUpdate";
 import { START_ON_HOME, startTarget } from "../../lib/startOn";
 import type { AppSettingsData } from "../../lib/appSettings";
 import type { UpdateCheckOutcome } from "../../../../shared/updateQueue";
-import { computerIcon } from "../computer/computerIcon";
 import { effectiveLook } from "../../../../shared/graphics";
 
 /** a computer Paperboard can open on */
@@ -44,7 +44,7 @@ function StartOnItems(props: { computers: StartComputer[]; startOn: string }) {
             </Show>
             <For each={props.computers}>
                 {(comp) => (
-                    <PaperSelectMenuItem value={comp.id} icon={computerIcon(comp)}>
+                    <PaperSelectMenuItem value={comp.id} icon={computerIcon({ name: comp.name, isThis: comp.isLocal })}>
                         {comp.name}
                     </PaperSelectMenuItem>
                 )}

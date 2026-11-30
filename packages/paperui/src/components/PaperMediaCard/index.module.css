@@ -225,6 +225,21 @@
     min-width: 0;
 }
 
+/* one line, so cards beside each other keep their titles in line */
+.overline {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+}
+
+.overline > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .title {
     line-height: 1.25;
 }

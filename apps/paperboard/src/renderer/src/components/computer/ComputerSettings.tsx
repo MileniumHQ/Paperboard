@@ -1,5 +1,6 @@
 import { type Component, createEffect, Index, on, Show } from "solid-js";
 import {
+    computerIcon,
     createRead,
     PaperButton,
     PaperCopyButton,
@@ -16,7 +17,6 @@ import {
 import { systemApi } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
-import { computerIcon } from "./computerIcon";
 import BackupLocations from "../backups/BackupLocations";
 import ComputerPorts from "./ComputerPorts";
 import ComputerState, { computerState } from "./ComputerState";
@@ -78,7 +78,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
             <Show when={props.computer}>
                 {(computer) => (
                     <>
-                        <PaperPageHeader icon={computerIcon(computer())} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
+                        <PaperPageHeader icon={computerIcon({ name: computer().name, isThis: computer().isLocal })} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
                                 Change Name

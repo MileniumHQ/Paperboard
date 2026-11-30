@@ -14,7 +14,6 @@ export * from "./components/PaperInlineChip";
 export * from "./components/PaperCopyButton";
 export * from "./components/PaperCode";
 export * from "./components/PaperCollapsible";
-export * from "./components/PaperComputerSelect";
 export * from "./components/PaperConsole";
 export * from "./components/PaperContextMenu";
 export * from "./components/PaperEditor";
@@ -67,6 +66,7 @@ export * from "./components/PaperVideo";
 
 export * from "./templates/PaperCenteredInterface";
 export * from "./templates/PaperFileBrowser";
+export * from "./templates/PaperComputerSelect";
 export * from "./templates/PaperFlex";
 export * from "./templates/PaperInterfaceGroup";
 export * from "./templates/PaperPanel";

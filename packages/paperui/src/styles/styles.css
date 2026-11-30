@@ -262,6 +262,8 @@ body[data-unselectable="true"],
     --paper-console-line-height: 1.45em;
     --paper-media-icon-size: 3em;
     --paper-icon-font-scale: 0.56em;
+    /* a glyph's width, in the monogram's own smaller em */
+    --paper-icon-monogram-width: calc(1em / 0.56);
     --paper-icon-tracking: -0.02em;
     --paper-icon-em: 1em;
     --paper-rail-item-height: 50px;

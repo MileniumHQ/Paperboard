@@ -1,13 +1,13 @@
 import type { JSX } from "solid-js";
 import { For, Show } from "solid-js";
 import {
+    computerIcon,
     PaperRail,
     PaperRailItem,
     PaperRailAction,
     PaperSeparator,
 } from "@mileniumhq/paperui";
 import styles from "./ComputerRail.module.css";
-import { computerIcon } from "./computerIcon";
 
 import type { AppUpdateState } from "../../../../shared/appUpdate";
 
@@ -52,7 +52,7 @@ const ComputerRail = (props: ComputerRailProps): JSX.Element => {
                 {(comp) => (
                     <PaperRailItem
                         value={comp.id}
-                        icon={computerIcon(comp)}
+                        icon={computerIcon({ name: comp.name, isThis: comp.isLocal })}
                         label={comp.via ? comp.name : `${comp.name} (${comp.host})`}
                         reorderable
                         onContextMenu={(e: MouseEvent) => props.onComputerContextMenu?.(comp.id, e)}
