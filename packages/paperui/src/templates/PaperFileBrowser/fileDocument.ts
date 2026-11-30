@@ -80,11 +80,9 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         const { path } = state;
         const token = readToken;
         const mine = ++refreshes;
-        // a save in the meantime makes what was read older than the file
-        const at = version();
         // quiet: the file stays as it was read; opening or saving it says what is wrong
         const content = await props.read(path).catch(() => null);
-        if (!content || token !== readToken || mine !== refreshes || saving() || version() !== at) return;
+        if (!content || token !== readToken || mine !== refreshes || saving()) return;
         const before = textContent();
         if (content.kind === "text" && before && content.text === savedText()) {
             setVersion(content.version);
@@ -153,6 +151,8 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         if (!path || !props.write || !editable() || saving()) return false;
         const text = buffer();
         setSaving(true);
+        // what is being read is older than the file now
+        refreshes++;
         setNotice(null);
         try {
             const result = await props.write(path, text, version());
