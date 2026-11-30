@@ -116,7 +116,9 @@ describe("HTTP and WebSocket authorities are allowlisted", () => {
 		const rpc = await Rpc.open(crane.url);
 		for (const token of [{}, [], 7, true]) expect((await rpc.fail(`${forged}${"x".repeat(5000)}`, { token })).code).toBe("AUTH_REQUIRED");
 		expect((await rpc.fail("auth:verify", { token: {} })).code).toBe("AUTH_REQUIRED");
+		const answered = new Promise((resolve) => rpc.ws.once("message", (raw) => resolve(JSON.parse(String(raw)))));
 		rpc.send(null);
+		expect(await answered).toMatchObject({ id: null, error: "Request failed: a frame is an object", code: "INVALID_PARAMS" });
 		rpc.send(`{"id":1,"action":"${forged}`);
 		rpc.send(`${"y".repeat(5000)}`);
 		await rpc.closed;

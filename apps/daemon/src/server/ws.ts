@@ -24,7 +24,7 @@ import { PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/ch
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
-import { rpcErrorCode } from "../rpc/errors";
+import { invalidParams, rpcErrorCode } from "../rpc/errors";
 import { TrafficMonitor } from "./monitor";
 import { secretsMatch } from "../security/secretCompare";
 import { MONITOR_PROTOCOL, MONITOR_SUBSCRIBE, MONITOR_UNSUBSCRIBE } from "@mileniumhq/paperapi/monitorProtocol";
@@ -259,9 +259,9 @@ export function setupWebSocketServer(
 
                 if (tunnels.handleFrame(maybe)) return;
 
-                const msg = maybe;
-                failedId = (msg as any)?.id ?? null;
-                const { id, action, params } = msg;
+                if (!maybe || typeof maybe !== "object") throw invalidParams("a frame is an object");
+                failedId = maybe.id ?? null;
+                const { id, action, params } = maybe;
                 failedAction = typeof action === "string" ? action : null;
                 if (monitor.active) {
                     const at = Date.now();
