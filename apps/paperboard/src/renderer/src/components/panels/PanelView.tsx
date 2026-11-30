@@ -153,13 +153,15 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             };
         }
         if (ready() && arrived() && !failure()) return null;
+        // a service that stopped may have been given up on: loading the page again doesn't start it
+        const stopped = failure() ? props.heading.serviceError : undefined;
         return {
             label: "Connecting panel…",
             error: failure() || undefined,
             errorTitle: `Couldn't load ${props.heading.name}`,
-            detail: failure() && props.heading.serviceError ? `Its service stopped: ${props.heading.serviceError}` : undefined,
-            retryLabel: "Reload panel",
-            retry: props.retry,
+            detail: stopped && `Its service stopped: ${stopped}`,
+            retryLabel: stopped ? "Restart panel" : "Reload panel",
+            retry: stopped ? props.retryRestart : props.retry,
         };
     });
     // still drawn while it leaves
