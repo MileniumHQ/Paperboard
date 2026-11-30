@@ -78,7 +78,7 @@ export async function servePanelAsset(
     look: () => FrameLook | null,
 ): Promise<Response> {
     try {
-        // deliberately no fallback to active computer
+        // deliberately no fallback to another computer
         const comp = urlComp === "local" || connectionPool.getComputer(urlComp) ? urlComp : null;
         if (!comp) {
             return new Response(`Unknown computer: ${urlComp}`, {

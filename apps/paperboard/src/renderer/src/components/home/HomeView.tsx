@@ -164,7 +164,7 @@ const HomeView: Component<HomeViewProps> = (props) => {
         layout.show(phoneLayoutFrom(from === "default" ? defaults : from, rows, new Set(shown.split("\n"))));
     }));
 
-    // ── what each widget shows (homeWidgets.ts) ──────────────────────────
+    // ── what each widget shows (homeWidgets.tsx) ──────────────────────────
     const { statusOf, panelName, frameFacts, labelOf, content } = createHomeWidgets({
         computers: () => props.computers,
         panelsByComputer: () => props.panelsByComputer,

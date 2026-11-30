@@ -79,7 +79,7 @@ export function createLibraryModel(options: {
     });
 
     const panelName = (id: string) => registry().panels.find((p) => p.id === id)?.name ?? id;
-    /** A panel's icon as the app shows it: the image it declares, or the symbol the sidebar shows when it has none. */
+    /** A panel's icon as the app shows it: the image it declares, or the symbol the launcher shows when it has none. */
     const panelIcon = (id: string): BlockIcon => {
         const found = registry().panels.find((p) => p.id === id);
         if (found?.iconUrl) return { src: found.iconUrl };
