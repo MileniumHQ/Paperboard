@@ -26,7 +26,11 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             if (!current()) return;
             if (!status.waiting) {
                 if (status.paired) {
-                    const computers = await computersApi.pairingStates();
+                    // it's added, whether or not the others can be seen
+                    const computers = await computersApi.pairingStates().catch((err) => {
+                        showError("Couldn't see how the other computers are pairing", err);
+                        return [];
+                    });
                     if (!current()) return;
                     setShown(null);
                     if (computers.length > 1) return void setPairing(computers);
