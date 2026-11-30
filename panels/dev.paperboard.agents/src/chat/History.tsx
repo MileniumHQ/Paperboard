@@ -14,6 +14,7 @@ export default function History(props: { agent: Agent; open: boolean; onClose: (
     // and again when that changes while it's open, here or in another window
     const { events } = props.agent;
     for (const changed of [events.conversations, events.switched, events.cleared]) onCleanup(changed(() => props.open && void history.reload()));
+    onCleanup(props.agent.onBack(() => props.open && void history.reload()));
     const list = history.value;
     // a refusal is a toast over the dialog, which stays open
     const { busy, run } = createAction();

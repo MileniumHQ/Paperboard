@@ -4,7 +4,7 @@
 // so every open window agrees.
 
 import { errorMessage, onComputer } from "@mileniumhq/paperapi";
-import { createLatest } from "@mileniumhq/paperui";
+import { createLatest, showError } from "@mileniumhq/paperui";
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { createFiles } from "./files";
@@ -50,10 +50,13 @@ export function createAgent(computer: string, agents: Agents) {
     const latest = createLatest();
     /**
      * The state (when asked) and then the current conversation so far; entries that arrived as events
-     * while it was on its way are kept. Failure is shown, with a way to retry.
+     * while it was on its way are kept. Failure is shown, with a way to retry; a conversation already shown
+     * and only read again (`again`) stays.
      */
-    const load = async (withState: boolean) => {
+    const load = async (withState: boolean, again = false) => {
         const current = latest();
+        // what is shown as it starts is the history's to say: another conversation may be the current one by now
+        const before = new Set(entries.map((e) => e.id));
         try {
             if (withState) {
                 const full = await mirror.refresh();
@@ -62,10 +65,15 @@ export function createAgent(computer: string, agents: Agents) {
             const history = await calls.history({ limit: LIMITS.history });
             if (!current()) return;
             const known = new Set(history.map((e) => e.id));
-            setEntries(reconcile([...history, ...entries.filter((e) => !known.has(e.id))]));
+            setEntries(reconcile([...history, ...entries.filter((e) => !known.has(e.id) && !before.has(e.id))]));
             setHydration("ready");
         } catch (e) {
             if (!current()) return;
+            if (again && hydration() === "ready") {
+                // a computer that went away again says so itself, and is read when it's back
+                if (place()?.status === "connected") showError("Couldn't read the conversation again", e);
+                return;
+            }
             setError(errorMessage(e));
             setHydration("failed");
         }
@@ -86,7 +94,7 @@ export function createAgent(computer: string, agents: Agents) {
             () => place()?.status === "connected",
             (connected) => {
                 if (!connected) return;
-                void load(true);
+                void load(true, true);
                 if (seen) for (const back of [...backs]) back();
                 seen = true;
             },
@@ -107,6 +115,8 @@ export function createAgent(computer: string, agents: Agents) {
         isThis: () => place()?.isThis ?? false,
         /** where it runs, in a sentence: "this computer", or another's name */
         where: () => (place()?.isThis ? "this computer" : (place()?.name ?? "its computer")),
+        /** the same, as the person's: "your computer", or another's name */
+        yours: () => (place()?.isThis ? "your computer" : (place()?.name ?? "its computer")),
         /** the name of its computer, where there are several */
         on: () => (agents.several() ? place()?.name : undefined),
         state,

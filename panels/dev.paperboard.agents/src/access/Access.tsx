@@ -71,8 +71,8 @@ export default function Access(props: { agent: Agent }) {
                             <PaperFlex padding="double">
                                 <PaperEmptyState
                                     icon="shield_person"
-                                    title="Nothing on your computer"
-                                    description={`${name()} works on its own computer. When you want something fixed or changed on yours, it asks first, and what you always allow shows here.`}
+                                    title={`Nothing on ${props.agent.yours()}`}
+                                    description={`${name()} works on its own computer. When you want something fixed or changed on ${props.agent.isThis() ? "yours" : props.agent.where()}, it asks first, and what you always allow shows here.`}
                                 />
                             </PaperFlex>
                         }

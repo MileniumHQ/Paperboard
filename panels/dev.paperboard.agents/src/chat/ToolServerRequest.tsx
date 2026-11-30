@@ -8,7 +8,7 @@ import RequestEnd from "./RequestEnd";
 export default function ToolServerRequest(props: { agent: Agent; entry: ToolServerEntry; name: string }) {
     const e = () => props.entry;
     const { busy, run } = createAction();
-    const title = () => (e().change ? `${props.name} wants to change what ${e().server} runs` : `${props.name} wants to run ${e().server} on ${props.agent.isThis() ? "your computer" : props.agent.where()}`);
+    const title = () => (e().change ? `${props.name} wants to change what ${e().server} runs` : `${props.name} wants to run ${e().server} on ${props.agent.yours()}`);
 
     const answer = (allow: boolean) => void run("Couldn't send your answer", () => props.agent.calls.answerToolServer({ id: e().id, allow }));
 
