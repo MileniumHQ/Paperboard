@@ -38,7 +38,7 @@ export default function PairingProgress(props: { first: PairingState[] }) {
 
     return (
         <>
-            <PaperLoaderGroup>
+            <PaperLoaderGroup aria-live="polite">
                 <For each={computers}>
                     {(computer) => (
                         <PaperLoader

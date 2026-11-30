@@ -142,7 +142,7 @@ const Launcher: Component<LauncherProps> = (props) => {
             <div class={styles.scroll}>
                 <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
                 <div class={styles.content}>
-                    <Show when={!loading()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading panels…" />}>
+                    <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label="Loading panels…" />}>
                         <PaperStagger class={styles.grid} delay={80}>
                             <For each={panels}>
                                 {(panel) => (

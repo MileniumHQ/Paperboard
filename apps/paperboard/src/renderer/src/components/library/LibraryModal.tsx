@@ -60,7 +60,7 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                             <Show
                                 when={props.library.error()}
                                 fallback={
-                                    <div class={motion.arrive}>
+                                    <div class={motion.arrive} role="status">
                                         <PaperText as="p" color="text-subtle">Loading Panel Library…</PaperText>
                                         <PaperProgress aria-label="Loading Panel Library…" class={styles.progress} />
                                     </div>
