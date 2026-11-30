@@ -95,6 +95,10 @@ interface ServerOptions extends TunnelOptions {
     networkOpen?: () => boolean;
 }
 
+const MAX_LOGGED_TEXT = 500;
+// what a socket sent, paired or not, stays a short part of one log line
+const logText = (text: string) => text.slice(0, MAX_LOGGED_TEXT).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+
 const MAX_CONNECTIONS = 4096;
 const PANELS_SAID_AFTER_MS = 50;
 
@@ -354,7 +358,7 @@ export function setupWebSocketServer(
                 } catch (replyErr) {
                     logger.debug("[Paperboard Server:RPC] error reply failed:", replyErr);
                 }
-                logger.error(`[Paperboard Server:RPC] ${failedAction ?? "a frame"} failed:`, err?.message || err);
+                logger.error(`[Paperboard Server:RPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`, logText(String(err?.message || err)));
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {
                 inFlight--;

@@ -149,8 +149,8 @@ export class PaperCraneAuth extends EventEmitter {
     // identity index lookup: hash the presented token, one Map probe, then
     // exactly ONE constant-time secretsMatch against the found entry, so the
     // per-request work does not scale with vault size
-    public matchToken(token?: string): AuthorizedToken | null {
-        if (!token) return null;
+    public matchToken(token?: unknown): AuthorizedToken | null {
+        if (typeof token !== "string" || !token) return null;
         const entry = this.tokenIndex.get(this.tokenHash(token));
         if (entry && secretsMatch(entry.token, token)) {
             return entry;
