@@ -1,4 +1,4 @@
-import { For, Show, createComputed, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createComputed, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX, type Signal } from "solid-js";
 import { PAPER_PANEL_COMPACT_WIDTH, PaperButton, PaperContextMenu, PaperError, PaperContextMenuItem, PaperEmptyState, PaperFlex, PaperIcon, copyText, haptic, PaperMarkdown, useContextMenuState, PaperPresence, PaperProgress, PaperText, getVarCss, showError, type MarkdownImage, type MarkdownLink } from "@mileniumhq/paperui";
 import { createStore, reconcile } from "solid-js/store";
 import { AGENT_FACE_PX, Face } from "../face/Face";
@@ -51,8 +51,9 @@ const stampText = (at: number) => {
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { dateStyle: "medium" })}, ${time}`;
 };
 
-/** what was typed to each computer's agent and not sent */
-const unsent = new Map<string, string>();
+/** what was typed to each computer's agent and not sent: a message that goes through after another agent is shown leaves it too */
+const unsent = new Map<string, Signal<string>>();
+const draftTo = (computer: string) => unsent.get(computer) ?? unsent.set(computer, createSignal("")).get(computer)!;
 
 /** One conversation, like texting a friend. */
 export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; switcher?: JSX.Element; onMenu: () => void }) {
@@ -80,9 +81,7 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
 
     const [replyTo, setReplyTo] = createSignal<Said | null>(null);
     // kept while another agent is shown
-    const { computer } = props.agent;
-    const [draft, setDraft] = createSignal(unsent.get(computer) ?? "");
-    onCleanup(() => unsent.set(computer, draft()));
+    const [draft, setDraft] = draftTo(props.agent.computer);
     const tray = createTray(props.agent);
     const [historyOpen, setHistoryOpen] = createSignal(false);
     const [startingNew, setStartingNew] = createSignal(false);
