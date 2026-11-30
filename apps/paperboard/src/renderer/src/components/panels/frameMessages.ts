@@ -101,7 +101,13 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 if (request.refused) answer({ status: "failed", message: request.refused });
                 else {
                     computerNamed(data.computerId, options.computerId).then(
-                        (computer) => !closed && options.onChooseLocation({ computer, answer }),
+                        (computer) => {
+                            if (closed) return;
+                            // another request of the document opened it meanwhile
+                            const refused = parseBackupLocationRequest(data, panelId, options.choosing())?.refused;
+                            if (refused) answer({ status: "failed", message: refused });
+                            else options.onChooseLocation({ computer, answer });
+                        },
                         (err) => answer({ status: "failed", message: errorMessage(err) }),
                     );
                 }

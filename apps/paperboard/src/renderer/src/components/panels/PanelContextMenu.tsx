@@ -1,4 +1,4 @@
-import { For, Show, type Component } from "solid-js";
+import { Index, Show, type Component } from "solid-js";
 import { PaperContextMenu, PaperContextMenuItem, PaperContextMenuSub, useContextMenuState } from "@mileniumhq/paperui";
 import type { PanelPlace } from "./panelDialogs";
 
@@ -28,13 +28,13 @@ const PanelContextMenu: Component<PanelContextMenuProps> = (props) => (
             }
         >
             <PaperContextMenuSub icon="power_off" label="Disable On">
-                <For each={props.places}>
+                <Index each={props.places}>
                     {(place) => (
-                        <PaperContextMenuItem icon={place.icon} checked={place.disabled} disabled={!place.connected} onClick={() => props.onToggle(place)}>
-                            {place.name}
+                        <PaperContextMenuItem icon={place().icon} checked={place().disabled} disabled={!place().connected} onClick={() => props.onToggle(place())}>
+                            {place().name}
                         </PaperContextMenuItem>
                     )}
-                </For>
+                </Index>
             </PaperContextMenuSub>
         </Show>
         <PaperContextMenuItem icon="delete" danger onClick={() => props.onRemove()}>
