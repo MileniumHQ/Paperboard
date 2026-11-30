@@ -38,8 +38,8 @@ export default function BackupsDoc() {
 
             <PaperText preset="subheader" as="h2" id="locations">Backup locations</PaperText>
             <PaperText preset="body" as="p">
-                Each computer has its own list of locations, on its Computer Info page under <b>Backups</b>.
-                Open it by selecting the computer in the rail, then the top entry of its sidebar.
+                Each computer has its own list of locations, in its info under <b>Backups</b>.
+                Open it in <b>Settings</b>, under <b>Computers</b>.
             </PaperText>
             <PaperTable>
                 <thead>
@@ -69,7 +69,7 @@ export default function BackupsDoc() {
 
             <PaperText preset="title" as="h3" id="add-a-location">Add a location</PaperText>
             <PaperTextList ordered>
-                <li>On the computer's Computer Info page, under <b>Backups</b>, select <b>Add Location</b>.</li>
+                <li>In the computer's info, under <b>Backups</b>, select <b>Add Location</b>.</li>
                 <li>For Google Drive, choose it and select <b>Sign In With Google</b>. Finish signing in in your browser.</li>
                 <li>For a bucket, choose <b>S3 bucket</b> and fill in <b>Name</b>, <b>Server address</b>, <b>Region</b>, <b>Bucket name</b>, <b>Access key ID</b> and <b>Secret access key</b>. <b>Folder (optional)</b> keeps backups under a folder in the bucket. Turn on <b>Self-hosted server</b> for MinIO and other servers you run yourself. Select <b>Add Bucket</b>, and Paperboard tests the connection before saving it.</li>
             </PaperTextList>

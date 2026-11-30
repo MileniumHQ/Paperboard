@@ -161,7 +161,7 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="title" as="h3" id="pair-it-again">Remove this computer and pair it again</PaperText>
             <PaperText preset="body" as="p">
-                The daemon no longer accepts this app's token: the computer was removed on the daemon, or its data directory was replaced. Select <b>Forget Computer</b>, then add it again.
+                The daemon no longer accepts this app's token: the computer was removed on the daemon, or its data directory was replaced. Select <b>Remove Computer</b>, then add it again.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="panels">Panels</PaperText>
@@ -202,7 +202,7 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="title" as="h3" id="destinations-damaged">The backup locations file destinations.json could not be read</PaperText>
             <PaperText preset="body" as="p">
-                The computer's list of backup locations is damaged. On its Computer Info page, under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
+                The computer's list of backup locations is damaged. In <b>Settings</b>, under <b>Computers</b>, open its info and under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
                 The damaged file is kept beside the new one, and backups already at your locations are not deleted. Panels ask for a location again.
             </PaperText>
 

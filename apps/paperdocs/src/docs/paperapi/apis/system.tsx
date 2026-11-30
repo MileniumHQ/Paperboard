@@ -31,7 +31,7 @@ if (report.errors.length > 0) {
 
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
-{`systemApi.getInfo(): Promise<SystemInfo>;
+{`systemApi.getInfo(computerId?: string): Promise<SystemInfo>;
 systemApi.getLocalIP(): Promise<string>;
 systemApi.getGpus(): Promise<GpuReport>;
 /** Paperboard only */

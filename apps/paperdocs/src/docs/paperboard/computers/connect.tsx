@@ -48,9 +48,10 @@ export default function ConnectDoc() {
 
             <PaperText preset="subheader" as="h2" id="show-a-pairing-code">1. Show a pairing code</PaperText>
             <PaperText preset="body" as="p">
-                On the computer running the daemon, do one of these:
+                On the computer you are adding, do one of these:
             </PaperText>
             <PaperTextList>
+                <li>In the desktop app, open <b>Settings</b>, then <b>Computers</b>, and select <b>Show Code</b>. The code waits for 10 minutes or until you close it.</li>
                 <li>If the daemon's own screen is open in a terminal, press <PaperKbd>p</PaperKbd>. The screen shows <PaperCode>Pairing Code: 123 456</PaperCode>.</li>
                 <li>If it runs as a service, or in another terminal, run <PaperCode>papercrane pair</PaperCode>.</li>
             </PaperTextList>
@@ -107,13 +108,13 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 A daemon holds at most 200 paired computers.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="computer-info">The Computer Info page</PaperText>
+            <PaperText preset="subheader" as="h2" id="computer-info">Computer info</PaperText>
             <PaperText preset="body" as="p">
-                Select a computer in the rail, then the top entry of its sidebar, which shows its name and operating system.
-                Its Computer Info page shows its address, what the computer is, its backup locations, the network ports its panels hold, and for a paired computer, <b>Forget Computer</b>.
+                In <b>Settings</b>, open <b>Computers</b> and select <b>Info</b> beside a computer.
+                It shows whether the computer can be reached, what it is, the addresses it answers at, its backup locations, the network ports its panels hold, and for a paired computer, <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                The <b>System</b> section lists what Paperboard detected about the computer, and the sidebar entry is tinted in that system's color:
+                The <b>System</b> section lists what Paperboard detected about the computer:
             </PaperText>
             <PaperTextList>
                 <li><b>Operated by</b>: an autonomous agent working on the computer, such as Claude Duet, Claude Code on the web or Grok Bot.</li>
@@ -127,12 +128,12 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 A paired computer's details are read again each time Paperboard connects to it. Run <PaperCode>papercrane identify</PaperCode> on a computer to see what it reports.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="forget-a-computer">Forget a computer</PaperText>
+            <PaperText preset="subheader" as="h2" id="forget-a-computer">Remove a computer</PaperText>
             <PaperText preset="body" as="p">
-                Right-click the computer in the rail and choose <b>Forget Computer</b>, or select <b>Forget Computer</b> on its Computer Info page. Confirm with <b>Forget Computer</b>.
+                In <b>Settings</b>, open <b>Computers</b> and select <b>Remove</b> beside the computer. Confirm with <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                Paperboard removes the computer from the rail and, if it can reach it, tells the daemon to drop this pairing.
+                Neither computer reaches the other from then on. One that is off is told when it's back, for up to 7 days.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 
