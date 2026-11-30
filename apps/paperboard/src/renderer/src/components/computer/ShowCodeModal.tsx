@@ -89,7 +89,8 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <Show when={failure()}>
                 {(failed) => <PaperError title={failed().title} error={failed().why} action={{ label: "Try again", onClick: failed().retry }} />}
             </Show>
-            <Show when={!shown() && !pairing() && !failure()}>
+            {/* not as the dialog leaves */}
+            <Show when={props.open && !shown() && !pairing() && !failure()}>
                 <PaperFlex direction="column" padding="full">
                     <PaperLoader percent={0} loaderStatus="indeterminate" label="Getting a code..." />
                 </PaperFlex>
