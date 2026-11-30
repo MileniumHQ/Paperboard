@@ -24,6 +24,7 @@ export interface PaperBreadcrumbsProps {
  */
 export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     const last = (index: number) => index === (props.crumbs?.length ?? 0) - 1;
+    const current = (index: number) => (props.onSelect && last(index) ? "page" : undefined);
     const title = children(() => props.title);
     // drawn anew for each form: one element can't be in both
     const place = (index: number, content: () => JSX.Element) => (
@@ -38,7 +39,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
             {place(
                 -1,
                 () => <span id={props.titleId} class={styles.titleBox}>
-                    <PaperText class={styles.title} size={props.size === "large" ? 3 : 2} weight={700}>
+                    <PaperText class={styles.title} aria-current={current(-1)} size={props.size === "large" ? 3 : 2} weight={700}>
                         {title()}
                     </PaperText>
                 </span>,
@@ -51,6 +52,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
                             index(),
                             () => <PaperText
                                 class={styles.crumb}
+                                aria-current={current(index())}
                                 classList={{ [styles.current]: last(index()) }}
                                 size={2}
                                 weight={last(index()) ? 700 : 600}

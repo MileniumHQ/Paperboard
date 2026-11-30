@@ -62,18 +62,21 @@ export function PaperComputerAway(props: ParentProps<PaperComputerAwayProps>) {
     const said = createMemo<PaperComputerAwayReason | null>((last) => props.why ?? last, null);
     return (
         <PaperFlex direction="column" fullWidth fullHeight>
-            <PaperPresence when={props.why !== null} motion="fade">
-                <PaperFlex padding="half" fullWidth>
-                    <PaperQuote variant="warning" icon="cloud_off" title={said()?.title} style={{ width: "100%" }}>
-                        <PaperFlex direction="row" align="center" justify="space-between" gap="half" wrap>
-                            {said()?.message}
-                            <Show when={props.leave}>
-                                {(leave) => <PaperButton size="small" onClick={() => leave().onClick()}>{leave().label}</PaperButton>}
-                            </Show>
-                        </PaperFlex>
-                    </PaperQuote>
-                </PaperFlex>
-            </PaperPresence>
+            {/* there before its words are, so they are read out as they come */}
+            <div role="status">
+                <PaperPresence when={props.why !== null} motion="fade">
+                    <PaperFlex padding="half" fullWidth>
+                        <PaperQuote variant="warning" icon="cloud_off" title={said()?.title} style={{ width: "100%" }}>
+                            <PaperFlex direction="row" align="center" justify="space-between" gap="half" wrap>
+                                {said()?.message}
+                                <Show when={props.leave}>
+                                    {(leave) => <PaperButton size="small" onClick={() => leave().onClick()}>{leave().label}</PaperButton>}
+                                </Show>
+                            </PaperFlex>
+                        </PaperQuote>
+                    </PaperFlex>
+                </PaperPresence>
+            </div>
             <PaperFlex direction="column" flex minHeight={0} fullWidth inert={props.why !== null} style={{ opacity: props.why ? getVarCss("opacity-disabled") : undefined }}>
                 {props.children}
             </PaperFlex>

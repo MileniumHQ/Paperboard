@@ -140,8 +140,9 @@
     }
 }
 
-/* PaperPageBar, whose Close sits at the edge the way Back does */
-.header {
+/* PaperPageBar, whose Close sits at the edge the way Back does (doubled: its
+   own styles come after these) */
+.header.header {
     user-select: auto;
     -webkit-user-select: auto;
 }

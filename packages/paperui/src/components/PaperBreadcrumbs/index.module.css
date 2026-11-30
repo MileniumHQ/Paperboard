@@ -53,6 +53,11 @@
     cursor: pointer;
 }
 
+/* inside its edge: the trail clips what is past it */
+.link:focus-visible {
+    outline-offset: calc(-1 * var(--paper-thick-border-width));
+}
+
 @media (hover: hover) {
     .link:hover {
         text-decoration: underline;
