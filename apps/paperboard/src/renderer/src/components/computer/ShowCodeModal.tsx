@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, Show, type Component } from "solid-js";
-import { createLatest, PaperButton, PaperError, PaperFlex, PaperLink, PaperModal, PaperText, showError, showToast } from "@mileniumhq/paperui";
+import { createLatest, PaperButton, PaperError, PaperFlex, PaperLink, PaperLoader, PaperModal, PaperText, showError, showToast } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { computersApi } from "../../lib/shell";
 import PairingProgress from "./PairingProgress";
@@ -12,7 +12,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
     const [shown, setShown] = createSignal<PairingCode | null>(null);
     // who entered the code, when there are more computers to pair with
     const [pairing, setPairing] = createSignal<PairingState[] | null>(null);
-    const [failure, setFailure] = createSignal<string | null>(null);
+    const [failure, setFailure] = createSignal<{ title: string; why: string; retry: () => void } | null>(null);
     const latest = createLatest();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -21,6 +21,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
     };
 
     const look = async (current: () => boolean) => {
+        setFailure(null);
         try {
             const status = await computersApi.codeStatus();
             if (!current()) return;
@@ -41,7 +42,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             }
         } catch (err) {
             if (!current()) return;
-            setFailure(errorMessage(err));
+            setFailure({ title: "Couldn't check whether the code was entered", why: errorMessage(err), retry: () => void look(current) });
             return;
         }
         timer = setTimeout(() => void look(current), LOOK_MS);
@@ -58,7 +59,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             setShown(code);
             void look(current);
         } catch (err) {
-            if (current()) setFailure(errorMessage(err));
+            if (current()) setFailure({ title: "Couldn't show a code", why: errorMessage(err), retry: () => void show() });
         }
     };
 
@@ -86,7 +87,12 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             footer={<PaperButton variant={pairing() ? "primary" : undefined} onClick={() => props.onClose()}>{pairing() ? "Done" : "Cancel"}</PaperButton>}
         >
             <Show when={failure()}>
-                {(why) => <PaperError title="Couldn't show a code" error={why()} action={{ label: "Try again", onClick: () => void show() }} />}
+                {(failed) => <PaperError title={failed().title} error={failed().why} action={{ label: "Try again", onClick: failed().retry }} />}
+            </Show>
+            <Show when={!shown() && !pairing() && !failure()}>
+                <PaperFlex direction="column" padding="full">
+                    <PaperLoader percent={0} loaderStatus="indeterminate" label="Getting a code..." />
+                </PaperFlex>
             </Show>
             <Show when={pairing()}>
                 {(computers) => (
@@ -98,7 +104,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <Show when={shown()}>
                 {(code) => (
                     <PaperFlex direction="column" align="center" gap="full" padding="full">
-                        <PaperText preset="title" aria-label={`Code ${code().code}`}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
+                        <PaperText preset="title" aria-label={`Code ${code().code.split("").join(" ")}`}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
                         <PaperText preset="hint" style={{ "text-align": "center" }}>
                             On the other computer, open Settings, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes. <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">How pairing works</PaperLink>
                         </PaperText>
