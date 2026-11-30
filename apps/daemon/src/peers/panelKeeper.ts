@@ -50,7 +50,8 @@ export class PanelKeeper {
 
     /** The panels Paperboard has and this computer couldn't get, each with why. */
     failures(): { id: string; error: string }[] {
-        return [...this.waiting].flatMap(([id, { error }]) => (error !== undefined && this.due(id) === "install" ? [{ id, error }] : []));
+        const panels = this.options.peers.panels();
+        return [...this.waiting].flatMap(([id, { error }]) => (error !== undefined && this.due(id, panels) === "install" ? [{ id, error }] : []));
     }
 
     /** Once nothing is done here to the panel. */
@@ -60,14 +61,16 @@ export class PanelKeeper {
 
     // one at a time: a small computer isn't given every panel at once
     private readonly match = () => {
+        // read once: every panel is asked about
+        const panels = this.options.peers.panels();
         for (const [panelId, { timer }] of this.waiting) {
-            if (this.due(panelId)) continue;
+            if (this.due(panelId, panels)) continue;
             clearTimeout(timer);
             this.waiting.delete(panelId);
             this.failed.delete(panelId);
         }
         if (!this.running || this.working) return;
-        const next = [...this.options.peers.panels().keys()].find((panelId) => !this.waiting.has(panelId) && this.due(panelId));
+        const next = [...panels.keys()].find((panelId) => !this.waiting.has(panelId) && this.due(panelId, panels));
         if (!next) return;
         const done = this.work(next).finally(() => {
             this.working = null;
@@ -76,8 +79,8 @@ export class PanelKeeper {
         this.working = { panelId: next, done };
     };
 
-    private due(panelId: string): "install" | "remove" | null {
-        const has = this.options.peers.panels().get(panelId);
+    private due(panelId: string, panels = this.options.peers.panels()): "install" | "remove" | null {
+        const has = panels.get(panelId);
         const place = this.options.engine.panelPlace(panelId);
         if (has === true && place === null) return "install";
         return has === false && place === "installed" ? "remove" : null;
