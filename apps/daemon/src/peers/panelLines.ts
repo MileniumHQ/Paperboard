@@ -53,8 +53,10 @@ export class PanelLines {
     private print: string | null = null;
 
     constructor(private readonly file: string) {
+        // one that can't be read now is left alone: it may be whole
+        const read = readStateFileSync<PanelList>(file, { self: newWriter(), lines: [], seen: {} }, path.basename(file));
         try {
-            this.kept = readList(readStateFileSync<PanelList>(file, { self: newWriter(), lines: [], seen: {} }, path.basename(file)));
+            this.kept = readList(read);
         } catch (err) {
             const aside = `${file}.corrupt-${Date.now()}`;
             fs.renameSync(file, aside);

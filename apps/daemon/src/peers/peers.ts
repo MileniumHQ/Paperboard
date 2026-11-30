@@ -91,7 +91,7 @@ export class Peers extends EventEmitter {
 
     constructor(private readonly options: PeersOptions) {
         super();
-        this.list = new SharedList(path.join(options.dir, "shared.json"), (line) => (isPanelLine(line) ? panelMakesSense(line) : makesSense(line)));
+        this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers");
         this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
@@ -188,7 +188,7 @@ export class Peers extends EventEmitter {
         // something else may have closed it since invite(), and it stays open from here on
         await this.options.network.open();
         const print = printOf(cert);
-        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone)) throw new Refusal("The other computer didn't say who it is");
+        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is");
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
@@ -264,13 +264,13 @@ export class Peers extends EventEmitter {
      * hadn't heard brings only itself.
      */
     join(from: string, theirs: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean } {
-        this.announce({ back: true });
         const own = this.ownPrint();
         const print = printOf(from);
         if (print === own) throw new Refusal("A computer can't be paired with itself");
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
         if (!theirSelf || !makesSense(theirSelf)) throw new Refusal("The computer pairing didn't say who it is");
+        this.announce({ back: true });
 
         // removed from there, and not heard until now: this computer's others are over
         const self = this.list.get(computerKey(own));
@@ -289,7 +289,7 @@ export class Peers extends EventEmitter {
         // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
             for (const line of brought) {
-                if (!joins(line) || line.gone || !makesSense(line)) continue;
+                if (!joins(line) || line.gone || !lineMakesSense(line)) continue;
                 if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
             }
             for (const line of theirs) {
@@ -764,11 +764,14 @@ export class Peers extends EventEmitter {
     }
 }
 
+const lineMakesSense = (line: SharedLine): boolean => (isPanelLine(line) ? panelMakesSense(line) : makesSense(line));
+
 /** what two computers' lists say together once they pair, whatever one of them removed before */
 const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line);
 
 /** the address a call came from, when another computer could use it too */
 function seenAs(remoteAddress: string): string | undefined {
     const seen = remoteAddress.replace(/^::ffff:/i, "");
-    return isAddress(seen) ? seen : undefined;
+    // a zone (fe80::1%eth0) is this computer's own, and means nothing on another
+    return isAddress(seen) && !seen.includes("%") ? seen : undefined;
 }

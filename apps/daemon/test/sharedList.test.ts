@@ -185,6 +185,17 @@ describe("pairing two lists", () => {
 		expect(a.peers.panels().get("test.notes")).toBe(true);
 	});
 
+	test("a panel's line that makes no sense isn't taken in by pairing", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		const { lines, cert } = await a.peers.invite();
+		await b.peers.invite();
+		b.peers.addPanel("test.notes");
+		const panel = (key: string, value: unknown): SharedLine => ({ key, value, by: "x", count: 1, life: 1 });
+		b.peers.join(cert, [...lines, panel("panel/../x", true), panel("panel/test.odd", "odd")], "127.0.0.1");
+		expect([...b.peers.panels().keys()].filter((id) => id !== "test.notes")).toEqual([]);
+		expect(() => b.peers.join(a.cert, [], "127.0.0.1")).toThrow("didn't say who it is");
+	});
+
 	// Inventory: Security — a code that was entered leaves nothing behind when nobody joins.
 	test("what a code let in is over when nobody joined in time", async () => {
 		jest.useFakeTimers();

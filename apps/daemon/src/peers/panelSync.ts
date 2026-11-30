@@ -67,8 +67,9 @@ export class PanelSync {
 
     /** The panels another computer and this one don't hold the same of. */
     differing(theirs: Record<string, string>): string[] {
-        const ids = new Set([...Object.keys(theirs).filter(isPanelId), ...this.known()]);
-        return [...ids].filter((panelId) => this.of(panelId).fingerprint() !== (Object.hasOwn(theirs, panelId) ? theirs[panelId] : null));
+        const known = new Set(this.known());
+        const ids = new Set([...Object.keys(theirs).filter(isPanelId), ...known]);
+        return [...ids].filter((panelId) => (known.has(panelId) ? this.of(panelId).fingerprint() : null) !== (Object.hasOwn(theirs, panelId) ? theirs[panelId] : null));
     }
 
     list(panelId: string): PanelList {
