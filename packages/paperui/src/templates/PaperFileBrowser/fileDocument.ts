@@ -86,14 +86,12 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         const content = await props.read(path).catch(() => null);
         if (!content || token !== readToken || mine !== refreshes || saving() || version() !== at) return;
         const before = textContent();
-        if (content.kind !== "text" || !before) {
-            if (content.kind !== state.content.kind) void load(path);
-            return;
-        }
-        if (content.text === savedText()) {
+        if (content.kind === "text" && before && content.text === savedText()) {
             setVersion(content.version);
         } else if (dirty()) {
             setNotice({ tone: "danger", text: `${baseName(path)} was changed elsewhere`, reload: true });
+        } else if (content.kind !== "text" || !before) {
+            if (content.kind !== state.content.kind) void load(path);
         } else {
             batch(() => {
                 setDoc({ status: "ready", path, content });

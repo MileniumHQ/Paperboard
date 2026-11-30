@@ -198,4 +198,24 @@ describe("PaperFileBrowser save safety", () => {
         await Promise.resolve();
         expect(editor().value).toBe("motd=saved");
     });
+
+    test("a file that becomes one the editor can't show keeps its unsaved edits", async () => {
+        const owner = files({ "server.properties": "motd=hi" });
+        let unavailable = false;
+        const read = (path: string): Promise<PaperFileContent> =>
+            unavailable ? Promise.resolve({ kind: "unavailable", reason: "Too large to edit" }) : owner.read(path);
+        let changed!: () => void;
+        render(() => <PaperFileBrowser rootLabel="Server" list={owner.list} read={read} write={owner.write} changed={(reload) => ((changed = reload), () => {})} />);
+        await openFile("server.properties");
+        typeInto("motd=mine");
+
+        unavailable = true;
+        changed();
+        expect((await screen.findByRole("alert")).textContent).toContain("was changed elsewhere");
+        expect(editor().value).toBe("motd=mine");
+
+        fireEvent.click(screen.getByRole("button", { name: /Reload/ }));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Discard" }));
+        await waitFor(() => expect(screen.getByText("Too large to edit")).toBeTruthy());
+    });
 });
