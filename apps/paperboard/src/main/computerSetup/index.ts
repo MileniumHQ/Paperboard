@@ -26,8 +26,8 @@ export const computerSetups = new ComputerSetups(() => ({
         };
     },
     probe: async (host, port) => (await connectionPool.probe(host, port)).reachable,
-    pair: async (host, port, code, expect) => {
-        const { id, notice } = await connectionPool.pairComputer(host, port, code, expect);
+    pair: async (host, port, code, expect, mayAdd) => {
+        const { id, notice } = await connectionPool.pairComputer(host, port, code, expect, mayAdd);
         return { id, notice };
     },
     tempDir: defaultTempDir,

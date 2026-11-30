@@ -47,6 +47,7 @@ export const peersRpc = rpcModule({
         own(ctx, action).moved(cert, { host, address, port });
         return { success: true };
     },
+    "peer:group": (_, ctx, action) => ({ computers: paired(ctx, action).peers.group() }),
     "peer:join": ({ from, lines }, ctx, action) => paired(ctx, action).peers.join(from, lines, ctx.remoteAddress),
     "peer:sync": ({ lines }, ctx, action) => {
         const { peers, token } = paired(ctx, action);

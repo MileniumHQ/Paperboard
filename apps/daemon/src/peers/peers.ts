@@ -20,7 +20,7 @@ import { computerHostname, mdnsHostName } from "../server/hostname";
 import { Refusal } from "../rpc/errors";
 import { remoteHosts } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
-import { computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
+import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { SharedList } from "./sharedList";
@@ -45,8 +45,6 @@ type Standing = { state: "paired" } | { state: "waiting"; error: string };
 
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
-// between the code being proven and the computer that entered it joining
-const JOIN_FOR_MS = 30_000;
 const ROUND_EVERY_MS = 60_000;
 
 export interface PeersOptions {
@@ -63,7 +61,7 @@ export class Peers extends EventEmitter {
     private readonly list: SharedList;
     private readonly file: string;
     private kept: Kept;
-    private shown: { code: string; timer: ReturnType<typeof setTimeout> } | null = null;
+    private shown: { code: string; timer: ReturnType<typeof setTimeout>; /** what the code let in */ entered?: string } | null = null;
     private letIn: string | null = null;
     private standing = new Map<string, Standing>();
     private readonly tokens = new Map<string, PeerTokens>();
@@ -117,7 +115,7 @@ export class Peers extends EventEmitter {
                 const { name, cert } = factsIn(line);
                 const standing = this.standing.get(print);
                 return {
-                    id: `peer-${print.slice(0, 16)}`,
+                    id: computerId(print),
                     name,
                     ...this.where(line),
                     cert,
@@ -133,10 +131,10 @@ export class Peers extends EventEmitter {
     // ── adding one, from here ──
 
     /** Opens this computer to the network, and says what it and its other computers are. Nothing is trusted until keep(). */
-    async invite(): Promise<{ lines: SharedLine[]; cert: string }> {
+    async invite(): Promise<{ lines: SharedLine[]; cert: string; id: string }> {
         const { cert } = await this.options.network.open();
         this.announce({ back: true });
-        return { lines: this.list.all(), cert };
+        return { lines: this.list.all(), cert, id: computerId(this.ownPrint()) };
     }
 
     /** The computer whose code was entered took this one in, and answered with its list. */
@@ -149,7 +147,7 @@ export class Peers extends EventEmitter {
         this.joined(print);
         this.take(answer.lines);
         this.learn(print, [where.host, where.address]);
-        return `peer-${print.slice(0, 16)}`;
+        return computerId(print);
     }
 
     /** Pairing stopped: the network closes again when nothing else uses it. */
@@ -187,12 +185,17 @@ export class Peers extends EventEmitter {
         return timer;
     }
 
-    // its code was entered: the computer that did joins next
-    private readonly onPaired = () => {
+    // its code was entered: whoever did is shown what joining adds, and joins or takes it back
+    private readonly onPaired = (entry: AuthorizedToken) => {
         if (!this.shown) return;
         clearTimeout(this.shown.timer);
-        this.shown.timer = this.codeEndsIn(JOIN_FOR_MS);
+        this.shown = { ...this.shown, entered: entry.token, timer: this.codeEndsIn(CODE_FOR_MS) };
     };
+
+    /** The others a computer that entered the code is added to. */
+    group(): { id: string; name: string }[] {
+        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name }));
+    }
 
     // its code was used, hidden, or ended by wrong guesses: nobody else is waited for
     private readonly codeOver = () => {
@@ -335,6 +338,8 @@ export class Peers extends EventEmitter {
     // a token was revoked here (the terminal screen, say): its computer is out
     private readonly onRevoked = (entry: AuthorizedToken) => {
         if (entry.panelId) return;
+        // it was entered, and taken back
+        if (this.shown?.entered === entry.token) this.codeOver();
         const line = this.lineOf(entry.token);
         if (line) this.takeOut(printIn(line), true);
         else this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));

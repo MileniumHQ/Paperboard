@@ -31,7 +31,7 @@ export interface ComputerSetupDeps {
     craneIndex(): Promise<{ entries: Record<string, CraneIndexEntry>; downloadUrl(target: string): string }>;
     /** whether a Paperboard Server answers at host:port */
     probe(host: string, port: number): Promise<boolean>;
-    pair(host: string, port: number, code: string, expect: { fingerprint: string }): Promise<{ id: string; notice?: string }>;
+    pair(host: string, port: number, code: string, expect: { fingerprint: string }, mayAdd: (names: string[]) => Promise<boolean>): Promise<{ id: string; notice?: string }>;
     /** where the download is unpacked; removed afterwards */
     tempDir(): string;
     /** called with each new state */
@@ -113,6 +113,7 @@ export class ComputerSetupJob {
     private answer: { resolve: (c: { username: string; password: string }) => void; reject: (e: Error) => void } | null = null;
     // kept only while the job runs: sudo on the computer may need it once more
     private password: string | undefined;
+    private mayAdd: ((yes: boolean) => void) | null = null;
     private stopPairing: (() => void) | null = null;
     // something to know once it's paired, said after the wizard closes
     private notice: string | undefined;
@@ -128,6 +129,7 @@ export class ComputerSetupJob {
             host,
             steps: (Object.keys(STEP_LABELS) as SetupStepId[]).map((step) => ({ id: step, status: "waiting", label: STEP_LABELS[step].doing })),
             signIn: null,
+            alsoAdds: null,
             result: null,
         };
     }
@@ -166,6 +168,8 @@ export class ComputerSetupJob {
         this.cancelled = true;
         this.answer?.reject(new Cancelled());
         this.answer = null;
+        this.mayAdd?.(false);
+        this.mayAdd = null;
         this.stopPairing?.();
         this.session?.close();
     }
@@ -382,9 +386,24 @@ export class ComputerSetupJob {
         this.check();
         // a daemon on every address is reached where SSH reached it
         const host = listen.host === "0.0.0.0" || listen.host === "::" ? session.host : listen.host;
-        const paired = await this.deps.pair(host, listen.port, code, { fingerprint });
+        const paired = await this.deps.pair(host, listen.port, code, { fingerprint }, (names) => this.askToAdd(names));
         if (paired.notice) this.notice = [this.notice, paired.notice].filter(Boolean).join(" ");
         return paired.id;
+    }
+
+    // the computer is paired with others, which it would add too
+    private askToAdd(alsoAdds: string[]): Promise<boolean> {
+        return new Promise((resolve) => {
+            this.mayAdd = resolve;
+            this.set({ alsoAdds });
+        });
+    }
+
+    addOthers(): void {
+        if (!this.mayAdd) throw new Error("This setup isn't waiting to add computers.");
+        this.mayAdd(true);
+        this.mayAdd = null;
+        this.set({ alsoAdds: null });
     }
 
     // ── state ──
@@ -425,7 +444,7 @@ export class ComputerSetupJob {
     }
 
     private finish(result: NonNullable<ComputerSetupState["result"]>): void {
-        this.set({ signIn: null, result });
+        this.set({ signIn: null, alsoAdds: null, result });
     }
 }
 
@@ -446,6 +465,10 @@ export class ComputerSetups {
 
     signIn(jobId: string, username: string, password: string): void {
         this.find(jobId).signIn(username, password);
+    }
+
+    addOthers(jobId: string): void {
+        this.find(jobId).addOthers();
     }
 
     cancel(jobId: string): void {

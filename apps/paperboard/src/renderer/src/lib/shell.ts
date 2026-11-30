@@ -131,6 +131,8 @@ export const computersApi = {
     reach: (id: string) => shellIpc().invoke("computer-reach", { id }),
     pair: (host: string, port: number | undefined, code: string) =>
         shellIpc().invoke("computer-pair", { host, port, code }),
+    /** whether to add the other computers a pairing asked about */
+    answerPairing: (ask: string, yes: boolean) => shellIpc().invoke("computer-pair-answer", { ask, yes }),
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
     /** whether other computers can already reach this one */
     isOpen: () => shellIpc().invoke("computer-network"),
@@ -152,6 +154,7 @@ export const computerSetupApi = {
     sshCheck: (host: string) => shellIpc().invoke("computer-ssh-check", { host }),
     start: (host: string) => shellIpc().invoke("computer-setup-start", { host }),
     signIn: (jobId: string, username: string, password: string) => shellIpc().invoke("computer-setup-sign-in", { jobId, username, password }),
+    addOthers: (jobId: string) => shellIpc().invoke("computer-setup-answer", { jobId }),
     cancel: (jobId: string) => shellIpc().invoke("computer-setup-cancel", { jobId }),
     onChanged: (cb: (state: PushPayload<"computer-setup-changed">) => void) => shellIpc().on("computer-setup-changed", cb),
 };

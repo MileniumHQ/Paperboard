@@ -53,6 +53,9 @@ export interface ComputerInfo {
     status: ComputerStatus;
 }
 
+/** A pairing that's done, or that asks first: the computer has others, which it adds too. */
+export type PairingOutcome = { id: string; notice?: string } | { ask: string; alsoAdds: string[] };
+
 /** Whether a paired computer knows this one yet. */
 export interface PairingState {
     id: string;
@@ -111,6 +114,8 @@ export interface ComputerSetupState {
     signIn: { username: string; error?: string } | null;
     // paired (the computer's id, and what to know about it now: "stops when
     // you sign out"), the pairing code is the way left (why), or what stopped it
+    /** the other computers pairing adds, while the person is asked */
+    alsoAdds: string[] | null;
     result: { paired: { id: string; notice?: string } } | { useCode: string } | { failed: string } | null;
 }
 
@@ -159,6 +164,7 @@ export const SHELL_CALLS = {
     "computer-probe": { browser: true },
     "computer-reach": { browser: true },
     "computer-pair": { browser: true },
+    "computer-pair-answer": { browser: true },
     "computer-network": { browser: true },
     "computer-pairing-states": { browser: true },
     "computer-code-show": { browser: true },
@@ -172,6 +178,7 @@ export const SHELL_CALLS = {
     "computer-ssh-check": { browser: true },
     "computer-setup-start": { browser: true },
     "computer-setup-sign-in": { browser: true },
+    "computer-setup-answer": { browser: true },
     "computer-setup-cancel": { browser: true },
     "open-panel-folder": { browser: true },
     "panel-listing-file": { browser: true },
@@ -250,8 +257,10 @@ export interface ShellCallContract {
         args: { host: string; port?: number | string; code: string };
         // the id of the computer it paired, and nothing more: the
         // pairing's token stays in main
-        answer: { id?: string; notice?: string };
+        answer: PairingOutcome;
     };
+    // whether to add the other computers too; null once nothing was added
+    "computer-pair-answer": { args: { ask: string; yes: boolean }; answer: { id: string; notice?: string } | null };
     // whether other computers can already reach this one
     "computer-network": { args: void; answer: boolean };
     // every paired computer, and whether it knows this one yet
@@ -272,6 +281,8 @@ export interface ShellCallContract {
     // answers with the setup as it stands, so what it pushed before the answer isn't missed
     "computer-setup-start": { args: { host: string }; answer: ComputerSetupState };
     // the password is used for this setup alone, and never stored
+    // adds the other computers the setup asked about; leaving it is a no
+    "computer-setup-answer": { args: { jobId: string }; answer: void };
     "computer-setup-sign-in": { args: { jobId: string; username: string; password: string }; answer: void };
     "computer-setup-cancel": { args: { jobId: string }; answer: void };
     "open-panel-folder": { args: { computerId: string; panelId?: string }; answer: { opened: boolean; error?: string } };

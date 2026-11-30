@@ -307,7 +307,7 @@ export const RPC = {
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
 
-    // the paired computers. join, sync and call-back answer a computer that
+    // the paired computers. group, join, sync and call-back answer a computer that
     // paired here; the rest only this computer's own app
     "peer:list": { params: nothing, host: true },
     "peer:invite": { params: nothing, host: true },
@@ -319,6 +319,7 @@ export const RPC = {
     "peer:rename": { params: object({ cert: opt(text(8192)), name: text(256) }), host: true },
     "peer:remove": { params: object({ cert: text(8192) }), host: true },
     "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
+    "peer:group": { params: nothing, host: true },
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
     "peer:sync": { params: object({ lines: sharedLines() }), host: true },
     "peer:call-back": { params: nothing, host: true },
@@ -450,7 +451,7 @@ export interface RpcResults {
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
-    "peer:invite": { lines: SharedLine[]; cert: string };
+    "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };
     "peer:code-status": { waiting: boolean; paired: string | null };
     "peer:code-hide": Success;
@@ -459,6 +460,7 @@ export interface RpcResults {
     "peer:rename": Success;
     "peer:remove": Success;
     "peer:moved": Success;
+    "peer:group": { computers: { id: string; name: string }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
     "peer:sync": { lines: SharedLine[] };
     "peer:call-back": { reachable: boolean; error?: string };

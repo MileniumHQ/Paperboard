@@ -9,6 +9,7 @@ import * as path from "path";
 import connectionPool, { LOCAL_COMPUTER_NAME } from "./papercrane/ConnectionPool";
 import discovery from "./discovery";
 import { computerSetups, sshAnswers } from "../computerSetup";
+import { answerPairing, startPairing } from "./pairingAsk";
 import { getPaperboardDir, getFilesDir, getLogsDir, ensureDir } from "daemon/core/paths";
 import { buildDetails, localScrubber, readLogTail, type DetailsInput } from "../issueDetails";
 import { sanitizeId } from "daemon/core/storage";
@@ -100,10 +101,12 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-reach": ({ id }) => connectionPool.reach(id),
         // which computer it paired; its token and pinned
         // certificate stay in main, which dials it
-        "computer-pair": async ({ host, port, code }) => {
-            const { id, notice } = await connectionPool.pairComputer(host, port, code);
-            return { id, notice };
-        },
+        "computer-pair": ({ host, port, code }) =>
+            startPairing(async (mayAdd) => {
+                const { id, notice } = await connectionPool.pairComputer(host, port, code, undefined, mayAdd);
+                return { id, notice };
+            }),
+        "computer-pair-answer": ({ ask, yes }) => answerPairing(ask, yes),
         "computer-network": () => connectionPool.isOpenToNetwork(),
         "computer-pairing-states": () => connectionPool.pairingStates(),
         "computer-code-show": () => connectionPool.getClient("local").call("peer:code-show", {}),
@@ -120,6 +123,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
         "computer-setup-start": ({ host }) => computerSetups.start(host),
         "computer-setup-sign-in": ({ jobId, username, password }) => computerSetups.signIn(jobId, username, password),
+        "computer-setup-answer": ({ jobId }) => computerSetups.addOthers(jobId),
         "computer-setup-cancel": ({ jobId }) => computerSetups.cancel(jobId),
 
         // local dir or panel files dir; remotes mount an ephemeral session

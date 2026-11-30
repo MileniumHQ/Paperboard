@@ -195,6 +195,35 @@ describe("pairing both ways", () => {
 		await rpc.close();
 	});
 
+	// Inventory: Security — nothing is added before the person has seen what is.
+	test("what else pairing adds is asked first, and a no adds nothing", async () => {
+		const { theirs, far, pool } = await pair();
+		const other = dataDir();
+		process.env.PAPERBOARD_DIR = other;
+		const joining = openPool();
+		await joining.init();
+		const asked: string[][] = [];
+		const answering = (yes: boolean) => async (names: string[]) => {
+			asked.push(names);
+			return yes;
+		};
+		await expect(joining.pairComputer("127.0.0.1", far.port, await code(far), undefined, answering(false))).rejects.toThrow("Nothing was added");
+		expect(asked).toHaveLength(1);
+		expect(asked[0]).toHaveLength(1);
+		expect(listed(theirs)).toHaveLength(2);
+		expect(tokens(theirs)).toHaveLength(1);
+		expect(tokens(other)).toEqual([]);
+		expect(fs.existsSync(local(other, "network.json"))).toBe(false);
+
+		await joining.pairComputer("127.0.0.1", far.port, await code(far), undefined, answering(true));
+		expect(listed(theirs)).toHaveLength(3);
+		expect(joining.listComputers()).toHaveLength(3);
+		// added already: nothing more to ask
+		await joining.pairComputer("127.0.0.1", far.port, await code(far), undefined, answering(false));
+		expect(asked).toHaveLength(2);
+		expect(pool.listComputers().length).toBeGreaterThan(1);
+	});
+
 	test("a wrong code leaves neither computer open or trusted", async () => {
 		const mine = dataDir();
 		const theirs = dataDir();

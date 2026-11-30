@@ -63,7 +63,7 @@ describe("setting a computer up over SSH", () => {
 				throw new Error("this test publishes no releases");
 			},
 			probe: async (host, port) => (await pool.probe(host, port)).reachable,
-			pair: async (host, port, code, expect) => ({ id: (await pool.pairComputer(host, port, code, expect)).id }),
+			pair: async (host, port, code, expect, mayAdd) => ({ id: (await pool.pairComputer(host, port, code, expect, mayAdd)).id }),
 			tempDir: () => tempDir(),
 			changed: (state) => {
 				states.push(state);

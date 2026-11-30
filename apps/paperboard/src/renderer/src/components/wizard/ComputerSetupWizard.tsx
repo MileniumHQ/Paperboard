@@ -1,4 +1,4 @@
-import { type Component, createSignal, createEffect, on, Show, For, Index, onCleanup, batch } from "solid-js";
+import { type Component, createSignal, createEffect, createMemo, on, Show, For, Index, onCleanup, batch } from "solid-js";
 import {
     PaperWizard,
     PaperWizardStep,
@@ -12,6 +12,8 @@ import {
     PaperError,
     PaperLoader,
     PaperLoaderGroup,
+    PaperList,
+    PaperListItem,
     useWizard,
     createRead,
     showError,
@@ -40,7 +42,7 @@ const CHOOSE = 0;
 const DETAILS = 1;
 const SETUP = 2;
 const CODE = 3;
-// only when the computer brought others, or there were some already
+// the others it adds, then all of them pairing: only when there are more than the two
 const PAIRING = 4;
 
 export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
@@ -203,7 +205,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             },
             (err) => {
                 if (token !== startToken) return;
-                setSetup({ jobId: "", revision: 0, host: target, steps: [], signIn: null, result: { failed: errorMessage(err) } });
+                setSetup({ jobId: "", revision: 0, host: target, steps: [], signIn: null, alsoAdds: null, result: { failed: errorMessage(err) } });
             },
         );
     };
@@ -243,6 +245,35 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
 
     // once a computer is added: all of them, while they pair with each other
     const [pairing, setPairing] = createSignal<PairingState[] | null>(null);
+    // the others the computer is paired with, shown before anything is added
+    const [adds, setAdds] = createSignal<{ names: string[]; add: () => void; leave: () => void } | null>(null);
+    onCleanup(() => adds()?.leave());
+    const dontAdd = () => {
+        adds()?.leave();
+        setAdds(null);
+        props.onClose();
+    };
+    // the wizard's last step stands from the first question until it closes
+    const closing = createMemo<boolean>((was) => was || adds() !== null || pairing() !== null, false);
+    const askToAdd = (ask: string, names: string[]) => {
+        setAdds({
+            names,
+            add: () => {
+                setAdds(null);
+                setIsPairing(true);
+                computers.answerPairing(ask, true).then(
+                    (paired) => (paired ? finishWith(paired) : props.onClose()),
+                    (err) => {
+                        logToMain("error", "Pairing a computer failed:", err);
+                        showError("Couldn't add the computers", err);
+                        props.onClose();
+                    },
+                ).finally(() => setIsPairing(false));
+            },
+            leave: () => void computers.answerPairing(ask, false).catch((err) => showError("Couldn't stop pairing", err)),
+        });
+        goTo?.(PAIRING);
+    };
     const finishWith = async (paired: { notice?: string }) => {
         // said where it outlives the wizard
         if (paired.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: paired.notice });
@@ -260,6 +291,8 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
 
     const handleFinish = async () => {
         if (pairing()) return props.onClose();
+        const asked = adds();
+        if (asked) return asked.add();
         setIsPairing(true);
         setPairError("");
         try {
@@ -269,8 +302,8 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 code().trim(),
             );
 
-            if (!res.id) throw new Error("The computer answered the pairing without saying who it is.");
-            await finishWith(res);
+            if ("ask" in res) askToAdd(res.ask, res.alsoAdds);
+            else await finishWith(res);
         } catch (err) {
             logToMain("error", "Pairing a computer failed:", err);
             setPairError(errorMessage(err));
@@ -344,6 +377,24 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             else if (prev === CODE && step === SETUP) go(beforeConnecting());
             else if (prev === SETUP) go(beforeConnecting());
         }));
+        // it would add others too: leaving the wizard stops the setup, which adds nothing
+        createEffect(on(() => setup()?.alsoAdds, (names) => {
+            if (!names || !jobId) return;
+            const id = jobId;
+            setAdds({
+                names,
+                add: () => {
+                    setAdds(null);
+                    setIsPairing(true);
+                    computerSetupApi.addOthers(id).catch((err) => {
+                        showError("Couldn't add the computers", err);
+                        props.onClose();
+                    });
+                },
+                leave: () => {},
+            });
+            go(PAIRING);
+        }));
         // the setup ends on its own: paired goes to the computer, the code is the way left goes to the code step
         createEffect(on(() => setup()?.result, (result) => {
             if (!result) return;
@@ -364,7 +415,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         <PaperWizard
             onComplete={handleFinish}
             nextLabel={setup()?.signIn ? "Sign In" : undefined}
-            finishLabel={pairing() ? "Done" : "Add Computer"}
+            finishLabel={pairing() ? "Done" : adds() ? "Add All" : "Add Computer"}
             finishVariant="success"
             class={frameStyles.wizard}
         >
@@ -605,22 +656,46 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 </PaperFlex>
             </PaperWizardStep>
 
-            <Show when={pairing()}>
-                {(computers) => (
-                    <PaperWizardStep index={PAIRING} hideBack>
-                        <PaperFlex center fullWidth fullHeight padding="full">
-                            <PaperFlex direction="column" gap="full" fullWidth maxWidth="panel-small">
-                                <PaperFlex direction="column" gap="half">
-                                    <PaperText preset="title">Pairing Your Computers</PaperText>
-                                    <PaperText preset="text">
-                                        They all pair with each other, even if you close this.
-                                    </PaperText>
-                                </PaperFlex>
-                                <PairingProgress first={computers()} />
-                            </PaperFlex>
+            <Show when={closing()}>
+                <PaperWizardStep index={PAIRING} canProceed={adds() !== null || pairing() !== null} hideBack>
+                    <PaperFlex center fullWidth fullHeight padding="full">
+                        <PaperFlex direction="column" gap="full" fullWidth maxWidth="panel-small">
+                            <Show
+                                when={adds()}
+                                fallback={
+                                    <>
+                                        <PaperFlex direction="column" gap="half">
+                                            <PaperText preset="title">Pairing Your Computers</PaperText>
+                                            <PaperText preset="text">
+                                                They all pair with each other, even if you close this.
+                                            </PaperText>
+                                        </PaperFlex>
+                                        <PairingProgress first={pairing() ?? []} />
+                                    </>
+                                }
+                            >
+                                {(asked) => (
+                                    <>
+                                        <PaperFlex direction="column" gap="half">
+                                            <PaperText preset="title">This Also Adds</PaperText>
+                                            <PaperText preset="text">
+                                                {name() || host()} is paired with other computers. All of them pair with yours, and can open each other's panels and files.
+                                            </PaperText>
+                                        </PaperFlex>
+                                        <PaperList selectable={false} standalone>
+                                            <For each={asked().names}>
+                                                {(other, index) => <PaperListItem value={String(index())} icon="desktop_windows">{other}</PaperListItem>}
+                                            </For>
+                                        </PaperList>
+                                        <PaperFlex>
+                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Don't add any</PaperButton>
+                                        </PaperFlex>
+                                    </>
+                                )}
+                            </Show>
                         </PaperFlex>
-                    </PaperWizardStep>
-                )}
+                    </PaperFlex>
+                </PaperWizardStep>
             </Show>
         </PaperWizard>
     );

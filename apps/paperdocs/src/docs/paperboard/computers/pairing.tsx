@@ -19,7 +19,7 @@ export default function PairingDoc() {
 
             <PaperText preset="subheader" as="h2" id="more">More than two</PaperText>
             <PaperText preset="body" as="p">
-                All of your computers pair with each other. Add a third to any one of them, and the others have it too. One that's off pairs when it's back on.
+                All of your computers pair with each other. Add a third to any one of them, and the others have it too. If the computer you add has others of its own, you see them first, and they're added with it. One that's off pairs when it's back on.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="network">Your network</PaperText>

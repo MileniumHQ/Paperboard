@@ -18,6 +18,8 @@ const HOSTS_MAX = 8;
 
 /** a certificate's fingerprint, as names and ids say it */
 export const printOf = (cert: string): string => certFingerprint(cert).replace(/[^a-fA-F0-9]/g, "").toLowerCase();
+/** the id every computer knows this one by */
+export const computerId = (print: string): string => `c-${print.slice(0, 16)}`;
 export const computerKey = (print: string): string => PREFIX + print;
 export const isComputerLine = (line: SharedLine): boolean => line.key.startsWith(PREFIX);
 export const printIn = (line: SharedLine): string => line.key.slice(PREFIX.length);

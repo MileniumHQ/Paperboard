@@ -87,6 +87,13 @@ const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with -
 
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
 
+/** the person saw what else pairing adds, and didn't want it */
+export class PairingTakenBack extends Error {
+    constructor() {
+        super("Nothing was added");
+    }
+}
+
 const OWN_DAEMON = "That's this computer's own Paperboard server, not another computer";
 
 /** a plain (unencrypted) server answered where a paired daemon's TLS was expected */
@@ -569,6 +576,8 @@ export class ConnectionPool extends EventEmitter {
         // the certificate the computer must answer with, when something it
         // trusts already named it (`papercrane pair --json` over SSH)
         expect?: { fingerprint: string },
+        // asked before anything is added, when that computer has others: their names
+        mayAdd: (names: string[]) => Promise<boolean> = async () => true,
     ): Promise<StoredComputer & { notice?: string }> {
         const checked = checkProbeTarget(host, port);
         if ("error" in checked) throw new Error(checked.error);
@@ -601,9 +610,13 @@ export class ConnectionPool extends EventEmitter {
             // proven: the other computer takes this one in, and its list comes back
             let answer: RpcResult<"peer:join">;
             try {
-                answer = await tempClient.call("peer:join", { from: invitation.cert, lines: invitation.lines }).catch((err) => {
+                const { computers } = await tempClient.call("peer:group", {}).catch((err) => {
                     throw isUnknownAction(err) ? new Error(OLDER_DAEMON, { cause: err }) : err;
                 });
+                const have = new Set([...(await local.call("peer:list", {})).peers.map((peer) => peer.id), invitation.id]);
+                const also = computers.filter((computer) => !have.has(computer.id)).map((computer) => computer.name);
+                if (also.length > 0 && !(await mayAdd(also))) throw new PairingTakenBack();
+                answer = await tempClient.call("peer:join", { from: invitation.cert, lines: invitation.lines });
             } finally {
                 // what the code let in is over: from here on both sign in as the list has it
                 await tempClient.call("auth:revoke-self", {}, 5000)

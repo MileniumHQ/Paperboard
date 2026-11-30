@@ -510,6 +510,7 @@ async function scriptedRemote(
 				const value = { name: "far", cert: identity.cert, port: (server.address() as net.AddressInfo).port, hosts: [] };
 				reply({ type: "response", id: frame.id, result: { lines: [{ key: `computer/${print}`, value, by: print, count: 1, life: 1 }] } });
 			}
+			if (frame.action === "peer:group") reply({ type: "response", id: frame.id, result: { computers: [] } });
 			if (frame.action === "auth:revoke-self") reply({ type: "response", id: frame.id, result: { revoked: true } });
 			script(frame, reply);
 		});
