@@ -83,8 +83,10 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
     const gathered = new Map<string, string>();
     return {
         // throws until the local daemon is verified: why it isn't, once known
-        "crane-credentials": () => {
+        "crane-credentials": async () => {
             const local = connectionPool.getClient("local");
+            // a daemon that didn't start may start now: this try's error, not the last one's
+            if (!local.getLocalCredentials()) await local.connect();
             const creds = local.getLocalCredentials();
             if (!creds) throw new Error(local.getStatus().error ?? "Paperboard Server isn't ready yet. Try again in a moment.");
             return { ...creds, computerId: "local" };
