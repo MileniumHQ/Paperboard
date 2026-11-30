@@ -12,7 +12,7 @@
 // For the app: unpack the installer the way the OS does (Archive Utility's
 // ditto on macOS, the setup's own payload on Windows, the AppImage's
 // filesystem on Linux), check the bundle's signature (macOS), launch it on
-// a throwaway data dir and wait for the shell to list this computer.
+// a throwaway data dir and wait for its launcher.
 // Anything off throws, with what the program printed.
 import * as fs from "node:fs";
 import * as path from "node:path";
