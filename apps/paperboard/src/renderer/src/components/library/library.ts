@@ -13,8 +13,7 @@ const ICON_WAIT_MS = 3_000;
 
 /** The registry hosts every image its records name; one placed anywhere else is dropped, never loaded. */
 export function registryImage(url: string | undefined): string | undefined {
-    if (!url) return undefined;
-    return URL.parse(url)?.origin === REGISTRY_ORIGIN ? url : undefined;
+    return url?.startsWith(`${REGISTRY_ORIGIN}/`) ? url : undefined;
 }
 
 export function registryListing(store: StoreListing): StoreListing {
@@ -93,6 +92,8 @@ export function createLibrary(options: LibraryOptions) {
             const own = copy && panel.icon?.includes(".") ? panelUrl(copy.computerId, panel.id, panel.icon) : undefined;
             return {
                 ...panel,
+                // a computer's own list still holds it, and reconciling would write over it there
+                widgets: undefined,
                 store: panel.store && registryListing(panel.store),
                 installedOn: copy?.computerId,
                 picture: own ?? registryImage(panel.iconUrl),
