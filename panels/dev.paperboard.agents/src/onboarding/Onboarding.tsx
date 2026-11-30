@@ -189,7 +189,8 @@ function Scenes(props: {
 }) {
     const wizard = useWizard()!;
     // before any scene plays, so the kept step's is the first
-    wizard.setCurrentStep(Math.min(props.keptStep, STEP.computer));
+    // (where it runs isn't asked anymore with one computer left)
+    wizard.setCurrentStep(props.keptStep === STEP.place && !props.agents.several() ? STEP.brain : Math.min(props.keptStep, STEP.computer));
     const name = () => props.name().trim();
     const machine = () => props.agent.state.computer;
     // where it runs: asked with several computers, of those that can have an agent
@@ -459,6 +460,10 @@ function Scenes(props: {
                     <PaperText preset="hint">
                         You can change this later.
                     </PaperText>
+                    {/* say why Next waits */}
+                    <Show when={props.agent.hydration() === "failed"}>
+                        <PaperError title="Couldn't reach the Agent service" error={props.agent.error()} action={{ label: "Try again", onClick: () => void props.agent.hydrate() }} />
+                    </Show>
                 </Reveal>
             </PaperWizardStep>
 

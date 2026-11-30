@@ -61,22 +61,33 @@ export default function Main() {
     };
 
     const cancel = () => {
+        // the one shown before may have gone with its computer, and the last one leaves only this meeting
+        const list = agents.agents();
+        const back = list.find((a) => a.computer === shown()) ?? list[0];
+        if (!back) return void setAsked(false);
         // its answers go too: the next new agent starts from its name
         meetingAgent()?.calls.keepOnboarding(NO_ONBOARDING).catch((e) => showError("Couldn't clear your answers", e));
-        show(shown()!);
+        show(back.computer);
     };
 
     createEffect(
         on([agents.agents, agents.known, agents.homes], ([list, known]) => {
-            if (mine()) return;
             const at = home();
             if (at !== null && agents.computer(at)) {
+                if (mine()) return;
                 // it was made in another window, or an agent turned up that wasn't known of
                 const made = list.find((a) => a.computer === at) ?? (asked() ? undefined : list[0]);
                 if (made) show(made.computer);
                 return;
             }
-            if (at !== null) setHome(null);
+            // its computer was removed
+            if (at !== null) {
+                batch(() => {
+                    setHome(null);
+                    setAsked(false);
+                    setMine(false);
+                });
+            }
             const now = shown();
             if (now !== null && list.some((a) => a.computer === now)) return;
             const last = list.find((a) => a.computer === lastAgent());
@@ -145,7 +156,7 @@ export default function Main() {
                 <Failed agent={meetingAgent()!} />
             </Match>
             <Match when={meeting()}>
-                <PaperComputerAway why={why()}>
+                <PaperComputerAway why={why()} leave={asked() && !mine() ? { label: "Cancel", onClick: cancel } : undefined}>
                     <Onboarding
                         agent={meetingAgent()!}
                         agents={agents}
