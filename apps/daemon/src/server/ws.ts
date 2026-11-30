@@ -16,6 +16,9 @@ import { secretsRpc } from "../rpc/secrets";
 import { backupServiceFor, backupsRpc } from "../rpc/backups";
 import { portsRpc } from "../rpc/ports";
 import { problemsFor, problemsRpc } from "../rpc/problems";
+import { peersRpc } from "../rpc/peers";
+import type { Peers } from "../peers/peers";
+import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
@@ -74,6 +77,8 @@ export function isAllowedOrigin(origin: string): boolean {
 // to rpc/*.
 interface ServerOptions extends TunnelOptions {
     staticToken?: string | null;
+    peers?: Peers;
+    networkOpen?: () => boolean;
 }
 
 const MAX_CONNECTIONS = 4096;
@@ -81,7 +86,7 @@ const MAX_CONNECTIONS = 4096;
 // every action PaperAPI's protocol/rpc.ts declares, past the auth gate
 const dispatch = rpcDispatcher([
     terminalRpc, processRpc, filesRpc, packagesRpc, panelsRpc, blocksRpc,
-    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc,
+    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc,
 ]);
 const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 
@@ -100,6 +105,8 @@ export function setupWebSocketServer(
     const offBackupProgress = backupServiceFor(engine).onProgress((change) => events.deliver(BACKUP_PROGRESS_EVENT, change, null));
     // a panel's problems changed: the shell shows them by its name, and its page may follow its own
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
+    const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
+    options.peers?.on("change", onPeers);
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {
@@ -112,6 +119,7 @@ export function setupWebSocketServer(
         offRevocations();
         offBackupProgress();
         offProblems();
+        options.peers?.off("change", onPeers);
         identities.clear();
         events.clear();
         monitor.clear();
@@ -157,6 +165,12 @@ export function setupWebSocketServer(
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
                 ws.close(4429, "Slow event consumer");
             }
+        };
+
+        const isOwnHost = () => {
+            const hostToken = options.staticToken;
+            return !!hostToken && !!identity.token && identity.panelId === null &&
+                identity.relayTo === null && secretsMatch(identity.token, hostToken);
         };
 
         const broadcastEvent: RpcContext["broadcastEvent"] = (event, payload) => events.deliver(event, payload, identity.panelId);
@@ -237,6 +251,11 @@ export function setupWebSocketServer(
                     engine,
                     auth,
                     callerPanelId: () => identity.panelId,
+                    callerToken: () => identity.token,
+                    isOwnHost,
+                    remoteAddress: String(req?.socket?.remoteAddress ?? ""),
+                    peers: options.peers ?? null,
+                    networkOpen: () => options.networkOpen?.() ?? false,
                     sendEvent,
                     broadcastEvent,
                     reply: send,
@@ -253,7 +272,7 @@ export function setupWebSocketServer(
                     return;
                 }
 
-                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, reply, revokeSockets })) return;
+                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, reply, revokeSockets, peers: options.peers })) return;
 
                 if (action === "events:subscribe") {
                     reply({ success: true, count: events.subscribe(ws, readParams(action, params).events) });
@@ -264,10 +283,7 @@ export function setupWebSocketServer(
                 // this computer's own host credential (local/crane.json)
                 // only: never a panel, a relay, or a paired computer's token
                 if (action === MONITOR_SUBSCRIBE) {
-                    const hostToken = options.staticToken;
-                    const local = !!hostToken && !!identity.token && identity.panelId === null &&
-                        identity.relayTo === null && secretsMatch(identity.token, hostToken);
-                    if (!local) {
+                    if (!isOwnHost()) {
                         reply(null, `${MONITOR_SUBSCRIBE} needs this computer's own host credential (local/crane.json)`, ErrorCode.FORBIDDEN);
                         return;
                     }

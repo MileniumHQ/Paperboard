@@ -104,7 +104,28 @@ export interface RpcPairingStatus {
     computers: Array<{ name?: string; pairedAt: string }>;
 }
 
+/** how a computer is reached: its certificate is who it is, its addresses only where */
+export interface PeerIntroduction {
+    name: string;
+    host: string;
+    address?: string;
+    port: number;
+    cert: string;
+    /** what the computer lets the other in with */
+    token: string;
+}
+
+/** a computer paired both ways */
+export interface PeerRecord extends PeerIntroduction {
+    id: string;
+}
+
 const nothing = object({});
+const tcpPort = (): Shape<number> => ({
+    check: (value, at) => (Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535 ? null : `Invalid parameter: ${at} must be a port`),
+});
+const endpoint = { host: text(256), address: opt(text(256)), port: tcpPort(), cert: text(8192), token: text(128) };
+const introduction = () => object({ name: text(256), ...endpoint });
 const supervisedId = () => text(128);
 const appId = opt(text(128));
 const panelFilter = opt(text(128));
@@ -270,6 +291,17 @@ export const RPC = {
     "system:pairing-start": { params: nothing },
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
+
+    // pairing both ways. introduce and call-back answer a computer that
+    // paired here; the rest only this computer's own app
+    "peer:list": { params: nothing, host: true },
+    "peer:invite": { params: nothing, host: true },
+    "peer:keep": { params: object({ peer: object({ id: id(), name: text(256), ...endpoint }), issued: text(128) }), host: true },
+    "peer:abandon": { params: object({ other: opt(object(endpoint)) }), host: true },
+    "peer:forget": { params: object({ computer: object(endpoint) }), host: true },
+    "peer:moved": { params: object({ cert: text(8192), host: text(256), address: opt(text(256)), port: tcpPort() }), host: true },
+    "peer:introduce": { params: object({ from: introduction() }), host: true },
+    "peer:call-back": { params: nothing, host: true },
     "system:update": {
         params: object({ downloadUrl: opt(anyText()), sha256: opt(anyText()), version: opt(anyText()), signature: opt(anyText()) }),
     },
@@ -396,6 +428,14 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
+    "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
+    "peer:invite": PeerIntroduction;
+    "peer:keep": Success;
+    "peer:abandon": Success;
+    "peer:forget": Success;
+    "peer:moved": Success;
+    "peer:introduce": Success;
+    "peer:call-back": { reachable: boolean; error?: string };
     "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
 
     "secrets:set": Success;

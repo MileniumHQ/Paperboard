@@ -8,7 +8,7 @@ import "./shell.css";
 import { type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { getVarCss, PaperProvider, PaperFlex, PaperModal, showError } from "@mileniumhq/paperui";
-import { isBrowserShell, quitApi } from "./lib/shell";
+import { computersApi, isBrowserShell, quitApi } from "./lib/shell";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
 import { unsavedPanels } from "./lib/unsavedPanels";
@@ -22,6 +22,7 @@ import { createComputerDialogs } from "./components/computer/computerDialogs";
 import { createShownWhileClosing } from "./lib/openings";
 import OfflineComputerModal from "./components/computer/OfflineComputerModal";
 import Launcher from "./components/launcher/Launcher";
+import OpenToNetworkModal from "./components/computer/OpenToNetworkModal";
 import AppUpdateModal from "./components/layout/AppUpdateModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useUpdateQueue } from "./hooks/useUpdateQueue";
@@ -81,6 +82,21 @@ const App: Component<AppProps> = (props) => {
     const panelState = usePanels();
     const { panelsByComputer, openedPanels, setOpenedPanels, getSelectedTab, setComputerTab, refreshPanelsForComputer } = panelState;
     const [isSetupOpen, setIsSetupOpen] = createSignal<boolean>(false);
+    const [askingToOpen, setAskingToOpen] = createSignal(false);
+    // a host adds computers its own way; the desktop app's opens this computer
+    // to the network with the first one, so the person is asked before
+    const addComputer = async () => {
+        if (props.addComputer) {
+            setIsSetupOpen(true);
+            return;
+        }
+        try {
+            if (await computersApi.isOpen()) setIsSetupOpen(true);
+            else setAskingToOpen(true);
+        } catch (err) {
+            showError("Couldn't add a computer", err);
+        }
+    };
     // the wizard stays through the fade and starts over on the next open
     const setupShown = createShownWhileClosing(isSetupOpen);
     const panelName = (compId: string, panelId: string) =>
@@ -201,7 +217,7 @@ const App: Component<AppProps> = (props) => {
                             <Show when={computersLoaded() || computersLoadFailed()}>
                                 <Dynamic
                                     component={props.noComputers}
-                                    onAdd={() => setIsSetupOpen(true)}
+                                    onAdd={() => void addComputer()}
                                     loadFailed={computersLoadFailed()}
                                     onRetryLoad={() => void refreshComputers()}
                                 />
@@ -284,6 +300,15 @@ const App: Component<AppProps> = (props) => {
                 }}
             />
 
+            <OpenToNetworkModal
+                open={askingToOpen()}
+                onClose={() => setAskingToOpen(false)}
+                onAllow={() => {
+                    setAskingToOpen(false);
+                    setIsSetupOpen(true);
+                }}
+            />
+
             <Show
                 when={props.addComputer}
                 fallback={
@@ -320,6 +345,8 @@ const App: Component<AppProps> = (props) => {
                     loadError={loadError()}
                     gpu={graphics().gpu}
                     onRetryLoad={retryLoadAppSettings}
+                    onAddComputer={() => void addComputer()}
+                    onForgetComputer={(id) => void computerDialogs.openForget(id)}
                 />
             </PaperModal>
             <panelDialogs.Dialogs />

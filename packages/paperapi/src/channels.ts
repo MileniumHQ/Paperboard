@@ -1,6 +1,8 @@
 // shared protocol names
 /** A panel's running backup or restore moved on a step, or ended. */
 export const BACKUP_PROGRESS_EVENT = "backup:progress";
+/** The computers paired both ways changed. */
+export const PEERS_EVENT = "peers:changed";
 
 // collision-free client ids
 export function newClientId(prefix: string): string {

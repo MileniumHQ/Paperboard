@@ -141,6 +141,7 @@ export const SHELL_CALLS = {
     "computer-probe": { browser: true },
     "computer-reach": { browser: true },
     "computer-pair": { browser: true },
+    "computer-network": { browser: true },
     "computer-update": { browser: true },
     "computer-remove": { browser: true },
     "computer-switch": { browser: true },
@@ -224,12 +225,12 @@ export interface ShellCallContract {
         args: { host: string; port?: number | string; code: string; name?: string };
         // the id of the computer it paired, which the shell goes to, and
         // nothing more: the pairing's token stays in main
-        answer: { id?: string };
+        answer: { id?: string; notice?: string };
     };
+    // whether other computers can already reach this one
+    "computer-network": { args: void; answer: boolean };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
-    // null once forgotten; otherwise why the computer couldn't be told, and
-    // nothing was forgotten unless evenIfUntold
-    "computer-remove": { args: { id: string; evenIfUntold?: boolean }; answer: string | null };
+    "computer-remove": { args: { id: string }; answer: void };
     "computer-switch": { args: { id: string }; answer: boolean };
     "computer-reorder": { args: { ids: string[] }; answer: void };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };

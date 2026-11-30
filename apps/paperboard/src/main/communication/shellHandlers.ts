@@ -100,9 +100,13 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-reach": ({ id }) => connectionPool.reach(id),
         // the shell goes to the computer it paired; its token and pinned
         // certificate stay in main, which dials it
-        "computer-pair": async ({ host, port, code, name }) => ({ id: (await connectionPool.pairComputer(host, port, code, name)).id }),
+        "computer-pair": async ({ host, port, code, name }) => {
+            const { id, notice } = await connectionPool.pairComputer(host, port, code, name);
+            return { id, notice };
+        },
+        "computer-network": () => connectionPool.isOpenToNetwork(),
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
-        "computer-remove": ({ id, evenIfUntold }) => connectionPool.unpairComputer(id, evenIfUntold === true),
+        "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
         "computer-switch": ({ id }) => connectionPool.setActive(id),
         "computer-reorder": ({ ids }) => connectionPool.reorderComputers(ids),
 

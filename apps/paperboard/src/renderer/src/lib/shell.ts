@@ -131,9 +131,9 @@ export const computersApi = {
     pair: (host: string, port: number | undefined, code: string, name?: string) =>
         shellIpc().invoke("computer-pair", { host, port, code, name }),
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
-    /** null once forgotten; otherwise why the computer couldn't be told, and
-     * nothing was forgotten unless `evenIfUntold` */
-    remove: (id: string, evenIfUntold = false) => shellIpc().invoke("computer-remove", { id, evenIfUntold }),
+    /** whether other computers can already reach this one */
+    isOpen: () => shellIpc().invoke("computer-network"),
+    remove: (id: string) => shellIpc().invoke("computer-remove", { id }),
     switch: (id: string) => shellIpc().invoke("computer-switch", { id }),
     /** every computer's id, in the rail's new order */
     reorder: (ids: string[]) => shellIpc().invoke("computer-reorder", { ids }),

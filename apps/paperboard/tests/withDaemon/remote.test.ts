@@ -261,6 +261,7 @@ describe("paired computers", () => {
 			if (frame.action === "auth:pair") {
 				reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", hostname: "far", os: "linux", arch: "x64" } });
 			}
+			bothWays(frame, reply);
 		});
 		const pool = new ConnectionPool();
 		try {
@@ -328,6 +329,7 @@ describe("a paired computer found again", () => {
 		const facts = { hostname: "far", os: "linux", arch: "x64", mdnsName };
 		if (frame.action === "auth:pair") reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", ...facts } });
 		if (frame.action === "auth:verify") reply({ type: "response", id: frame.id, result: { success: true, ...facts } });
+		bothWays(frame, reply);
 	};
 
 	// Inventory: Security — a name is kept for a paired computer only when its pinned certificate answers there.
@@ -436,6 +438,12 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 // A daemon whose RPC answers are scripted. It serves /health like a daemon
 // does, and can take another's identity (the same computer at a new address)
 // and listen at any address and port.
+// takes the introduction, and says it can reach back
+const bothWays = (frame: any, reply: (frame: unknown) => void) => {
+	if (frame.action === "peer:introduce") reply({ type: "response", id: frame.id, result: { success: true } });
+	if (frame.action === "peer:call-back") reply({ type: "response", id: frame.id, result: { reachable: true } });
+};
+
 async function scriptedRemote(
 	script: (frame: any, reply: (frame: unknown) => void) => void,
 	at: { identity?: { key: string; cert: string }; bind?: string; port?: number } = {},

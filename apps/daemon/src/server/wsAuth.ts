@@ -9,6 +9,7 @@ import { mdnsHostName } from "./hostname";
 import { ErrorCode } from "../core/protocol";
 import { readParams } from "@mileniumhq/paperapi/protocol";
 import { requireHost } from "../security/principal";
+import type { Peers } from "../peers/peers";
 import type { SocketIdentity } from "./wsIdentity";
 
 export interface AuthContext {
@@ -19,6 +20,7 @@ export interface AuthContext {
     remoteAddress: unknown;
     reply: (result: any, error?: string, code?: string) => void;
     revokeSockets: (sockets?: Set<WebSocket>) => void;
+    peers?: Peers;
 }
 
 async function computerFacts() {
@@ -136,6 +138,8 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
         // revocation broadcast cannot close it before its own reply is sent.
         identity.unindexToken();
         try {
+            // a peer leaving is forgotten here as it is there
+            ctx.peers?.leave(identity.token);
             auth.revokeToken(identity.token);
         } catch (err) {
             identity.reindexToken();

@@ -31,7 +31,7 @@ export interface ComputerSetupDeps {
     craneIndex(): Promise<{ entries: Record<string, CraneIndexEntry>; downloadUrl(target: string): string }>;
     /** whether a Paperboard Server answers at host:port */
     probe(host: string, port: number): Promise<boolean>;
-    pair(host: string, port: number, code: string, name: string | undefined, expect: { fingerprint: string }): Promise<{ id: string }>;
+    pair(host: string, port: number, code: string, name: string | undefined, expect: { fingerprint: string }): Promise<{ id: string; notice?: string }>;
     /** where the download is unpacked; removed afterwards */
     tempDir(): string;
     /** called with each new state */
@@ -384,6 +384,7 @@ export class ComputerSetupJob {
         // a daemon on every address is reached where SSH reached it
         const host = listen.host === "0.0.0.0" || listen.host === "::" ? session.host : listen.host;
         const paired = await this.deps.pair(host, listen.port, code, this.name, { fingerprint });
+        if (paired.notice) this.notice = [this.notice, paired.notice].filter(Boolean).join(" ");
         return paired.id;
     }
 

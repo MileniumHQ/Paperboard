@@ -252,6 +252,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             if (!res.id) throw new Error("The computer answered the pairing without saying who it is.");
             props.onComplete({ id: res.id });
             props.onClose();
+            if (res.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: res.notice });
         } catch (err) {
             logToMain("error", "Pairing a computer failed:", err);
             setPairError(errorMessage(err));

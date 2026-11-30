@@ -229,6 +229,23 @@ export class PaperCraneAuth extends EventEmitter {
         return token;
     }
 
+    /** a computer that lets itself in with a token made for it (pairing both ways) */
+    public grant(token: string, clientName: string): void {
+        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`);
+        const at = new Date().toISOString();
+        this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at });
+        this.saveTokens();
+    }
+
+    private pairedClients(): AuthorizedToken[] {
+        return [...this.authorizedTokens.values()].filter((entry) => !entry.panelId && entry.clientName !== "host");
+    }
+
+    /** some computer is let in here */
+    public hasPairedClients(): boolean {
+        return this.pairedClients().length > 0;
+    }
+
     public startPairing(): string {
         this.pairingCode = this.generatePairingCode();
         this.pairingActive = true;
@@ -413,8 +430,7 @@ export class PaperCraneAuth extends EventEmitter {
             };
         }
 
-        const pairedCount = [...this.authorizedTokens.values()].filter((entry) => !entry.panelId && entry.clientName !== "host").length;
-        if (pairedCount >= MAX_TOKENS) {
+        if (this.pairedClients().length >= MAX_TOKENS) {
             return {
                 success: false,
                 error: `Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`,

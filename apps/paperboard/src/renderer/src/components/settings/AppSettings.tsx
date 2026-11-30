@@ -158,6 +158,8 @@ export default function AppSettings(props: {
     /** false where there's no GPU: animations and blur are off until the user chooses */
     gpu: boolean;
     onRetryLoad?: () => void;
+    onAddComputer: () => void;
+    onForgetComputer: (id: string) => void;
 }) {
     // the license stays in the modal after it closes, so it fades out whole
     const [license, setLicense] = createSignal<LicenseKind>("paperboard");
@@ -298,6 +300,25 @@ export default function AppSettings(props: {
                         </PaperButton>
                     </PaperSettingItem>
                 </Show>
+            </PaperSettingList>
+
+            <PaperSectionHeader icon="devices" title="Computers" />
+            <PaperSettingList autoHeight>
+                <For each={props.computers.filter((comp) => !comp.isLocal)}>
+                    {(comp) => (
+                        <PaperSettingItem title={comp.name}>
+                            <PaperButton variant="text" onClick={() => props.onForgetComputer(comp.id)} aria-label={`Forget ${comp.name}`}>
+                                Forget
+                            </PaperButton>
+                        </PaperSettingItem>
+                    )}
+                </For>
+                <PaperSettingItem title="Add a computer" description="Use its panels from here, and these from there.">
+                    <PaperButton onClick={() => props.onAddComputer()}>
+                        <PaperIcon>add</PaperIcon>
+                        Add Computer
+                    </PaperButton>
+                </PaperSettingItem>
             </PaperSettingList>
 
             {/* browser mode: the browser keeps its own permissions */}

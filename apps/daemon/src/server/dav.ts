@@ -27,6 +27,7 @@ const BLOCKED_FILE_NAMES = new Set([
     "crane.json",
     "authorized_tokens.json",
     "paired_computers.json",
+    "peers.json",
     "machine-id.json",
     "vault-recovery",
     "tls_identity.json",
