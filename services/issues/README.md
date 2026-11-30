@@ -1,6 +1,6 @@
 # Issues
 
-Collects the issues people send from **App Settings → Help → Report an Issue**, at `issues.ariapis.com`. The maintainer reads them on `/dashboard`, behind Cloudflare Access, and downloads each one as a prompt a coding agent runs to open a GitHub issue and a pull request that fixes it.
+Collects the issues people send from **Settings → Help → Report an Issue**, at `issues.ariapis.com`. The maintainer reads them on `/dashboard`, behind Cloudflare Access, and downloads each one as a prompt a coding agent runs to open a GitHub issue and a pull request that fixes it.
 
 - `src/worker`: the Worker. `index.ts` routes and validates, `store.ts` is the Durable Object that keeps the issues, `access.ts` checks the Access token, `prompt.ts` writes the download.
 - `src/dashboard`: the dashboard, a PaperUI page built by Vite into `dist/dashboard` and served by the Worker as static assets.

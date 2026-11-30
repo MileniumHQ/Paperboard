@@ -55,7 +55,7 @@ bun run setup
 
 ## Issues
 
-If you find a bug, Issues are welcome and encouraged! Just submit a fairly comprehensive report based on your problem and we'll try our best to reproduce it. In the app, **App Settings → Help → Report an Issue** sends what you type straight to us.
+If you find a bug, Issues are welcome and encouraged! Just submit a fairly comprehensive report based on your problem and we'll try our best to reproduce it. In the app, **Settings → Help → Report an Issue** sends what you type straight to us.
 
 **HOWEVER, if you want to avoid back and forth...**
 
