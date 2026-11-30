@@ -20,6 +20,12 @@
     -webkit-app-region: drag;
 }
 
+/* scrolled under the title bar, a tile is still pressed, not dragged */
+.wide .place,
+.wide .tile {
+    -webkit-app-region: no-drag;
+}
+
 .scroll {
     position: absolute;
     inset: 0;
