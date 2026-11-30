@@ -128,14 +128,14 @@ export default function App() {
     };
     // a server that isn't there: it was removed, or its computer was. One
     // whose computer hasn't answered yet, or can't, isn't said to be gone.
-    createEffect(() => {
+    const gone = createMemo(() => {
         const open = selected();
-        if (open === null || servers.find(open) || !servers.loaded()) return;
+        if (open === null || servers.find(open) || !servers.loaded()) return null;
         const asked = open.computer === null ? servers.computers() : [selectedComputer()].filter((computer) => computer !== undefined);
-        if (asked.some((computer) => computer.status !== "connected")) return;
-        const why = asked[0]?.state?.serversError ?? (asked.length > 0 ? "Choose a server that has not been removed" : "Its computer is no longer paired with this one");
-        untrack(() => fail("open the server", new Error(why)));
+        if (asked.some((computer) => computer.status !== "connected")) return null;
+        return asked[0]?.state?.serversError ?? (asked.length > 0 ? "Choose a server that has not been removed" : "Its computer is no longer paired with this one");
     });
+    createEffect(on(gone, (why) => { if (why !== null) fail("open the server", new Error(why)); }));
 
     // The open server's page: made for one server, with its own state, tabs
     // and dialogs, and dropped with everything it owns when another opens.
