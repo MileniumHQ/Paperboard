@@ -10,3 +10,9 @@
     background-color: transparent !important;
     overflow-y: auto !important;
 }
+
+/* xterm paints only whole rows: the pane behind them is the one color of both
+ * the rows and what is left under the last */
+.xterm .xterm-scrollable-element {
+    background-color: transparent !important;
+}
