@@ -109,7 +109,7 @@
     padding: var(--paper-uigap-onefourth) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-2);
     border-radius: var(--paper-border-radius-half);
-    gap: var(--paper-uigap-onefourth);
+    gap: var(--paper-uigap-half);
     color: var(--paper-text-subtle);
     background: transparent;
     transition: var(--paper-tiny-transition) background;

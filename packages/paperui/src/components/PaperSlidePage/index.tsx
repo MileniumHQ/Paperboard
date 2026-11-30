@@ -1,8 +1,8 @@
-import { type JSX, For, Show, children, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type JSX, Show, children, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { PaperSlidePageTitleContext, useSlidePageTitle } from "../../contexts/slidePage";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
-import { PaperText } from "../PaperText";
+import { PaperPageBar } from "../PaperPageBar";
 import { createSwipeBack } from "../../utils/swipeBack";
 import { createNavigationBack } from "../../utils/navigationBack";
 import { createPageCrumb } from "../../utils/pageCrumbs";
@@ -73,6 +73,11 @@ export interface PaperSlidePageProps {
      * reports (FRAME_BACKGROUND_EVENT). Default the page's background.
      */
     footColor?: string;
+    /**
+     * "slide" (default): comes in from the right. "instant": is there at
+     * once, for content that makes its own entrance. Closing always slides.
+     */
+    arrival?: "slide" | "instant";
     children: JSX.Element;
 }
 
@@ -157,6 +162,19 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
         on(
             () => props.open,
             (open) => {
+                if (!open || props.arrival !== "instant" || !pageRef) return;
+                pageRef.style.transition = "none";
+                void pageRef.offsetWidth;
+                pageRef.style.transition = "";
+            },
+            { defer: true },
+        ),
+    );
+
+    createEffect(
+        on(
+            () => props.open,
+            (open) => {
                 const el = pageRef;
                 if (open || !props.enabled || !props.onClosed) return;
                 if (!el || !parseFloat(getComputedStyle(el).transitionDuration)) {
@@ -198,36 +216,16 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
         >
             <Show when={props.enabled}>
                 {/* a finger on the bar drags the page it goes back from (dragBack), not the page under it */}
-                <header class={styles.bar} onPointerDown={dragBack} data-paper-no-swipe-back={innermost() ? "" : undefined}>
-                    <PaperButton icon variant="text" aria-label="Back" onClick={back}>
-                        <PaperIcon>arrow_back</PaperIcon>
-                    </PaperButton>
-                    <Show when={icon()}>
-                        <span class={styles.icon} aria-hidden="true">
-                            {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
-                        </span>
-                    </Show>
-                    <span class={styles.trail}>
-                        <PaperText class={styles.title} size={props.position === "fixed" ? 2 : 3} weight={700}>
-                            {props.title}
-                        </PaperText>
-                        <For each={trail()}>
-                            {(crumb, index) => (
-                                <>
-                                    <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
-                                    <PaperText
-                                        class={styles.crumb}
-                                        classList={{ [styles.current]: index() === trail().length - 1 }}
-                                        size={2}
-                                        weight={index() === trail().length - 1 ? 700 : 600}
-                                        color={index() === trail().length - 1 ? undefined : "text-subtle"}
-                                    >
-                                        {crumb}
-                                    </PaperText>
-                                </>
-                            )}
-                        </For>
-                    </span>
+                <PaperPageBar
+                    class={styles.bar}
+                    title={props.title}
+                    crumbs={trail()}
+                    icon={icon()}
+                    slim={props.position === "fixed"}
+                    onBack={back}
+                    onPointerDown={dragBack}
+                    noSwipeBack={innermost() !== undefined}
+                >
                     <Show when={props.onMore}>
                         {(onMore) => (
                             <PaperButton icon variant="text" aria-label={props.moreLabel ?? "More"} onClick={(e: MouseEvent) => onMore()(e)}>
@@ -235,7 +233,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                             </PaperButton>
                         )}
                     </Show>
-                </header>
+                </PaperPageBar>
             </Show>
             <div
                 class={props.enabled ? styles.content : styles.passthrough}

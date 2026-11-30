@@ -3,7 +3,7 @@ import { onCleanup, Show, type JSX } from "solid-js";
 import { Transition } from "solid-transition-group";
 
 /** How an element arrives; it leaves the same way, in reverse. */
-export type PaperMotion = "fade" | "pop" | "slide-up" | "slide-down" | "slide-start" | "slide-end";
+export type PaperMotion = "fade" | "pop" | "zoom" | "rise" | "slide-up" | "slide-down" | "slide-start" | "slide-end";
 
 export interface PaperPresenceProps {
     /** shown while truthy; stays mounted until its exit animation ends */
@@ -24,6 +24,8 @@ export interface PaperPresenceProps {
 const PRESETS: Record<PaperMotion, string> = {
     fade: styles.fade,
     pop: styles.pop,
+    zoom: styles.zoom,
+    rise: styles.rise,
     "slide-up": styles.slideUp,
     "slide-down": styles.slideDown,
     "slide-start": styles.slideStart,

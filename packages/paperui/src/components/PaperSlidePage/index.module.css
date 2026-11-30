@@ -27,23 +27,6 @@
     box-shadow: none;
 }
 
-.bar {
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    flex-shrink: 0;
-    min-height: var(--paper-size-bar);
-    padding: 0 var(--paper-uigap-half);
-    background: var(--paper-surface-sunken);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
-    touch-action: none;
-    /* a drag handle: a swipe across it goes back and selects none of its
-       text, or the next press there would drag that text instead */
-    user-select: none;
-    -webkit-user-select: none;
-}
-
 /* an app's top-level page keeps its bar slim: the screen's height is for
    the content */
 .fixed > .bar {
@@ -51,50 +34,6 @@
     padding-top: var(--paper-safe-area-top);
     padding-left: calc(var(--paper-uigap-half) + var(--paper-safe-area-left));
     padding-right: calc(var(--paper-uigap-half) + var(--paper-safe-area-right));
-}
-
-.icon {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-}
-
-/* "Title › Crumb › Crumb" on one line: the last crumb stays whole (up to
-   most of the line) and the ones before it shorten first */
-.trail {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-sixth);
-    overflow: hidden;
-}
-
-.title,
-.crumb {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.title {
-    flex: 0 1 auto;
-}
-
-.crumb {
-    flex: 0 2 auto;
-}
-
-.crumb.current {
-    flex: 0 0 auto;
-    max-width: 65%;
-}
-
-.separator {
-    flex-shrink: 0;
-    font-size: var(--paper-icon-size-small);
-    color: var(--paper-text-faint);
 }
 
 /* a page inside another page is named in the outer page's bar */
