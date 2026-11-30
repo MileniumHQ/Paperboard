@@ -6,7 +6,7 @@
 
 .under {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(var(--paper-scale-press));
     pointer-events: none;
 }
 

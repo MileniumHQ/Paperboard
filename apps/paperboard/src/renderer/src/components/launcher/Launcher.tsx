@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Component } from "solid-js";
+import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type Component } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { haptic, motionTiming, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
 import type { InvalidPanel, PanelItem } from "@mileniumhq/paperapi";
@@ -60,7 +60,7 @@ const Launcher: Component<LauncherProps> = (props) => {
     }));
 
     const [panels, setPanels] = createStore<LauncherPanel[]>([]);
-    createEffect(() => setPanels(reconcile(launcherPanels(computerIds(), props.panelsByComputer), { key: "id" })));
+    createComputed(() => setPanels(reconcile(launcherPanels(computerIds(), props.panelsByComputer), { key: "id" })));
 
     const answered = (id: string) => props.panelsByComputer[id] !== undefined || props.panelsLoadError[id] !== undefined;
     const loading = () => panels.length === 0 && !props.computersLoadFailed && (!props.computersLoaded || !computerIds().every(answered));

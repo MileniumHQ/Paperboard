@@ -49,6 +49,6 @@
 @keyframes leave {
     to {
         opacity: 0;
-        transform: scale(1.06);
+        transform: scale(var(--paper-scale-hover));
     }
 }

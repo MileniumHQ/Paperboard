@@ -8,6 +8,7 @@
 
 .logo :global(#layer-3) path {
     transform-box: view-box;
+    /* paper-literal-ok: in the drawing's own units */
     transform-origin: 423.037px 392px;
     --turn: -60deg;
 }
@@ -52,6 +53,7 @@
 
 @keyframes unstack {
     from {
+        /* paper-literal-ok: in the drawing's own units */
         transform: translate(-75px, -75px);
     }
 }
@@ -59,6 +61,7 @@
 @keyframes slideOut {
     from {
         opacity: 0;
+        /* paper-literal-ok: in the drawing's own units */
         transform: translateX(-120px);
     }
 }
