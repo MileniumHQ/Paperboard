@@ -120,7 +120,7 @@ export function setupWebSocketServer(
     options.peers?.on("change", onPeers);
     const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
     options.peers?.on("shared", onShared);
-    const offDataDeleted = engine.onPanelDataDeleted((panelId) => options.peers?.forgetShared(panelId));
+    const offDataDeleted = engine.onPanelDataDeleted((panelId) => options.peers?.clearShared(panelId));
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {

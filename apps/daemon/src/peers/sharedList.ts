@@ -1,7 +1,6 @@
-// A list of facts every paired computer holds the same copy of: one line
+// The list of facts every paired computer holds the same copy of: one line
 // per name, the newest wins, and any two computers bring each other up to
-// date by handing their lines over (Peers does). The computers are one (local/shared.json), and what
-// each panel shares is one (sync/, panelSync.ts).
+// date by handing their lines over (Peers does). Kept in local/shared.json.
 //
 // "Newest" is counted, never timed: a line changed here counts one past
 // every line seen here, so a wrong clock decides nothing. A line taken out
@@ -9,7 +8,6 @@
 // start() can, which begins the line's next life.
 //
 // A line this version doesn't know is kept and handed on as it came.
-import * as path from "path";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { logger } from "../core/logger";
@@ -43,10 +41,8 @@ export class SharedList {
         private readonly file: string,
         /** whether a line's value is what its name says; one that isn't is left out */
         private readonly makesSense: (line: SharedLine) => boolean,
-        /** how many gone lines are remembered, the newest: the same ones on every computer that heard the same lines */
-        private readonly goneMax = Infinity,
     ) {
-        const kept = readStateFileSync<{ lines?: SharedLine[] }>(file, {}, path.basename(file)).lines ?? [];
+        const kept = readStateFileSync<{ lines?: SharedLine[] }>(file, {}, "shared list").lines ?? [];
         this.lines = new Map(kept.filter((line) => this.allows(line)).map((line) => [line.key, line]));
     }
 
@@ -73,11 +69,11 @@ export class SharedList {
         this.put([{ key, value, by, count: this.next(), life }]);
     }
 
-    /** Takes a line out, for good. False when it isn't there. `forget`: what it said goes too. */
-    end(key: string, by: string, forget = false): boolean {
+    /** Takes a line out, for good. False when it isn't there. */
+    end(key: string, by: string): boolean {
         const line = this.lines.get(key);
         if (!line || line.gone) return false;
-        this.put([{ ...line, by, count: this.next(), gone: true, ...(forget ? { value: null } : {}) }]);
+        this.put([{ ...line, by, count: this.next(), gone: true }]);
         return true;
     }
 
@@ -90,8 +86,9 @@ export class SharedList {
         });
         if (newer.length === 0) return false;
         const added = newer.filter((line) => !this.lines.has(line.key)).length;
-        if (this.lines.size + added > LINES_MAX) throw new Error(`${path.basename(this.file)} holds at most ${LINES_MAX} lines`);
-        return this.put(newer);
+        if (this.lines.size + added > LINES_MAX) throw new Error(`The shared list holds at most ${LINES_MAX} lines`);
+        this.put(newer);
+        return true;
     }
 
     /** Forgets every line but these, without saying they are gone. */
@@ -101,7 +98,7 @@ export class SharedList {
 
     private allows(line: SharedLine): boolean {
         if (isLine(line) && this.makesSense(line)) return true;
-        logger.warn(`[peers] a line of ${path.basename(this.file)} makes no sense and is left out: ${String(line?.key).slice(0, 100)}`);
+        logger.warn(`[peers] a line of the shared list makes no sense and is left out: ${String(line?.key).slice(0, 100)}`);
         return false;
     }
 
@@ -111,19 +108,10 @@ export class SharedList {
         return count + 1;
     }
 
-    // whether any of them stands
-    private put(lines: readonly SharedLine[]): boolean {
+    private put(lines: readonly SharedLine[]): void {
         const next = new Map(this.lines);
         for (const { key, value, count, by, life, gone } of lines) next.set(key, { key, value, count, by, life, ...(gone ? { gone } : {}) });
-        const gone = [...next.values()].filter((line) => line.gone);
-        if (gone.length > this.goneMax) {
-            gone.sort((a, b) => b.count - a.count || (a.by === b.by ? (a.key < b.key ? -1 : 1) : a.by < b.by ? -1 : 1));
-            for (const line of gone.slice(this.goneMax)) next.delete(line.key);
-        }
-        // heard again, after it was forgotten
-        if (!lines.some((line) => next.has(line.key))) return false;
         this.save(next);
-        return true;
     }
 
     // memory says what the disk does

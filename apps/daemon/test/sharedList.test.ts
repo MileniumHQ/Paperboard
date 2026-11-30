@@ -50,18 +50,6 @@ describe("the shared list", () => {
 		expect(new SharedList(file, () => true).all()).toEqual(mine.all());
 	});
 
-	test("only the newest removals are remembered, the same ones whatever was heard first", () => {
-		const gone = [1, 2, 3, 4].map((count) => line({ key: `note/${count}`, count, gone: true }));
-		const few = () => new SharedList(path.join(tempDir(), "shared.json"), () => true, 2);
-		const [one, two] = [few(), few()];
-		for (const l of gone) one.take([l]);
-		two.take([...gone].reverse());
-		expect(one.all().map((l) => l.key)).toEqual(["note/3", "note/4"]);
-		expect(two.all().map((l) => l.key).sort()).toEqual(["note/3", "note/4"]);
-		// one forgotten is not news
-		expect(one.take([gone[0]!])).toBe(false);
-	});
-
 	test("nonsense, and counts past counting, are left out", () => {
 		const mine = list();
 		expect(mine.take([line({ count: Number.MAX_SAFE_INTEGER }), line({ life: 0 }), line({ value: "x".repeat(20_000) }), null as unknown as SharedLine])).toBe(false);

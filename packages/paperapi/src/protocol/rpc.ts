@@ -107,7 +107,7 @@ export interface RpcPairingStatus {
 
 /** One fact every paired computer holds the same copy of: the newest wins. */
 export interface SharedLine {
-    /** what it is about ("computer/" and a certificate's fingerprint, or a panel's shared field and a name) */
+    /** what it is about ("computer/" and a certificate's fingerprint) */
     key: string;
     value: unknown;
     /** the computer that changed it last */
@@ -117,6 +117,25 @@ export interface SharedLine {
     /** a line taken out is over for this life; only adding it anew starts the next */
     life: number;
     gone?: true;
+}
+
+/** One value a panel shares, and the change that made it so. */
+export interface PanelLine {
+    /** its field and name */
+    key: string;
+    value: unknown;
+    by: string;
+    /** past every count its writer knew */
+    count: number;
+}
+
+/** What one panel shares, as one computer holds it. */
+export interface PanelList {
+    /** what this computer's changes are made as */
+    self: string;
+    lines: PanelLine[];
+    /** by writer, how far its changes were heard */
+    seen: Record<string, number>;
 }
 
 /** What a panel shares: each field's values by name. */
@@ -144,6 +163,8 @@ const tcpPort = (): Shape<number> => ({
 });
 const where = { host: text(256), address: opt(text(256)), port: tcpPort() };
 const sharedLines = () => list(object({ key: text(256), value: typed<unknown>(), by: text(128), count: numeric(), life: numeric(), gone: opt(typed<true>()) }));
+/** A panel's list as it travels. */
+export const panelList = () => object({ self: text(128), lines: list(object({ key: text(256), value: typed<unknown>(), by: text(128), count: numeric() })), seen: shape.record(shape.number()) });
 const supervisedId = () => text(128);
 const appId = opt(text(128));
 const panelFilter = opt(text(128));
@@ -332,7 +353,7 @@ export const RPC = {
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
     "peer:sync": { params: object({ lines: sharedLines() }), host: true },
     "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true },
-    "peer:panel": { params: object({ panelId: panelId(), lines: sharedLines() }), host: true },
+    "peer:panel": { params: object({ panelId: panelId(), list: panelList() }), host: true },
     "peer:call-back": { params: nothing, host: true },
     "system:update": {
         params: object({ downloadUrl: opt(anyText()), sha256: opt(anyText()), version: opt(anyText()), signature: opt(anyText()) }),
@@ -479,7 +500,7 @@ export interface RpcResults {
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
     "peer:sync": { lines: SharedLine[] };
     "peer:panels": { differ: string[] };
-    "peer:panel": { lines: SharedLine[] };
+    "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };
     "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
 

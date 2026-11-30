@@ -8,7 +8,7 @@
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
-import type { PeerRecord, SharedLine, SharedValues } from "@mileniumhq/paperapi/protocol";
+import { panelList, readValue, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -337,13 +337,12 @@ export class Peers extends EventEmitter {
 
     /** Changes one shared value, for every computer; null takes it out. */
     setShared(panelId: string, field: string, name: string, value: unknown): void {
-        if (this.options.panels.set(panelId, field, name, value, this.ownPrint())) this.sharedChanged(panelId);
+        if (this.options.panels.set(panelId, field, name, value)) this.sharedChanged(panelId);
     }
 
-    /** Deletes this computer's copy of what a panel shares. */
-    forgetShared(panelId: string): void {
-        this.options.panels.forget(panelId);
-        this.emit("shared", panelId);
+    /** Takes out all a panel shares, for every computer. */
+    clearShared(panelId: string): void {
+        if (this.options.panels.clear(panelId)) this.sharedChanged(panelId);
     }
 
     /** Another computer says what it holds of each panel, and hears which differ here. */
@@ -352,19 +351,19 @@ export class Peers extends EventEmitter {
         return { differ: this.options.panels.differing(fingerprints) };
     }
 
-    /** Another computer's lines of a panel, for the lines both hold from here on. */
-    exchange(token: string, panelId: string, lines: readonly SharedLine[]): { lines: SharedLine[] } {
+    /** Another computer's list of a panel, for the one both hold from here on. */
+    exchange(token: string, panelId: string, list: PanelList): { list: PanelList } {
         this.requireListed(token);
-        this.takePanel(panelId, lines);
-        return { lines: this.options.panels.lines(panelId) };
+        this.takePanel(panelId, list);
+        return { list: this.options.panels.list(panelId) };
     }
 
     private requireListed(token: string): void {
         if (!this.lineOf(token)) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
     }
 
-    private takePanel(panelId: string, lines: readonly SharedLine[]): void {
-        if (this.options.panels.take(panelId, lines)) this.sharedChanged(panelId);
+    private takePanel(panelId: string, list: PanelList): void {
+        if (this.options.panels.take(panelId, list)) this.sharedChanged(panelId);
     }
 
     private sharedChanged(panelId: string): void {
@@ -379,9 +378,9 @@ export class Peers extends EventEmitter {
         for (const panelId of Array.isArray(differ) ? differ.filter(isPanelId) : []) {
             if (!this.running || !this.isPresent(line.key)) return;
             try {
-                const { answer } = await this.call(line, "peer:panel", { panelId, lines: this.options.panels.lines(panelId) });
+                const { answer } = await this.call(line, "peer:panel", { panelId, list: this.options.panels.list(panelId) });
                 if (!this.running || !this.isPresent(line.key)) return;
-                this.takePanel(panelId, (answer as { lines?: SharedLine[] } | null)?.lines ?? []);
+                this.takePanel(panelId, readValue(panelList(), (answer as { list?: unknown } | null)?.list, "the answer"));
             } catch (err) {
                 // one panel's trouble isn't the next one's
                 logger.warn(`[peers] what ${panelId} shares wasn't brought up to date with ${factsIn(line).name}:`, errorMessage(err)); // quiet: the next round tries again
