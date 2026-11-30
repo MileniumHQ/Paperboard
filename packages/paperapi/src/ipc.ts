@@ -358,9 +358,9 @@ const isSendChannel = (channel: string): channel is SendChannel => Object.hasOwn
 // A refused keystroke or resize reaches the terminal that sent it, which can
 // say the session is gone and retry; a refused process write reaches its
 // caller, which decides what it means (a console line is not a protocol frame).
-export function send<C extends string>(channel: C, params?: SendParams<C>): Promise<void> {
+export function send<C extends string>(channel: C, params?: SendParams<C>, scope?: string): Promise<void> {
     if (!isSendChannel(channel)) throw new Error(`[paperapi] IPC channel not allowed: ${channel}`);
-    const t = getTransport();
+    const t = getTransport(scope);
     const sent = given(params);
     const id = typeof sent.id === "string" ? sent.id : "";
     // a destroyed or killed resource is gone: its ledger dies with it, so a

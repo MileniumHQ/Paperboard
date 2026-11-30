@@ -81,6 +81,7 @@ interface ComputerApis {
     readonly backups: typeof backupApi;
     readonly packages: typeof packageApi;
     readonly system: typeof systemApi;
+    readonly terminals: typeof terminalApi;
 }`}
             </PaperCode>
 
@@ -106,7 +107,7 @@ interface ComputerApis {
                 <li>A page never waits for another computer. <PaperCode>ready</PaperCode> and the page's start-up wait for this one only.</li>
                 <li>The state a computer said last is kept in the page's storage, up to 256 KB, so a page opened while it is off still shows its rows, with <PaperCode>stale</PaperCode> set. It is dropped when the computer leaves.</li>
                 <li>A row is known by its computer and its id: ids are made on each computer by itself.</li>
-                <li>Say which computer only when there are several. <PaperLink href="/docs/paperui/papercomputerselect/">PaperComputerSelect</PaperLink> goes below a new project's name, and shows nothing with one computer.</li>
+                <li>Say which computer only when there are several. A <PaperLink href="/docs/paperui/papermediacard/">PaperMediaCard</PaperLink> says it in its <PaperCode>overline</PaperCode>. <PaperLink href="/docs/paperui/papercomputerselect/">PaperComputerSelect</PaperLink> goes below a new project's name, and shows nothing with one computer.</li>
                 <li>A call to a computer that is off rejects. Nothing is queued.</li>
                 <li>The plain <PaperCode>fileApi</PaperCode>, <PaperCode>portApi</PaperCode> and the others act on the computer the page was served for. Anything about one computer's project goes through <PaperCode>onComputer</PaperCode>.</li>
             </PaperTextList>

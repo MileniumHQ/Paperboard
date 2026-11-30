@@ -11,6 +11,7 @@ import { getTransport } from "./ipc";
 import { createPackageApi } from "./package";
 import { createPortApi } from "./ports";
 import { createSystemApi } from "./system";
+import { createTerminalApi } from "./terminal";
 
 /** One of the paired computers, by the id all of them know it by. */
 export interface Computer {
@@ -61,6 +62,7 @@ export interface ComputerApis {
     readonly backups: ReturnType<typeof createBackupApi>;
     readonly packages: ReturnType<typeof createPackageApi>;
     readonly system: ReturnType<typeof createSystemApi>;
+    readonly terminals: ReturnType<typeof createTerminalApi>;
 }
 
 const bound = new Map<string, ComputerApis>();
@@ -78,6 +80,7 @@ export function onComputer(id: string): ComputerApis {
             backups: createBackupApi(id),
             packages: createPackageApi(id),
             system: createSystemApi(id),
+            terminals: createTerminalApi(id),
         };
         bound.set(id, apis);
     }
