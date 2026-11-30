@@ -51,7 +51,11 @@ function Projects() {
     // whether the open project is in the list: null while none is open
     const inList = () => {
         const project = opened();
-        return project ? Boolean(projects.find(project.key)) : null;
+        if (!project) return null;
+        if (projects.find(project.key)) return true;
+        // a service that is starting, or couldn't read its projects, lists none of them
+        const state = projects.computer(project.computer)?.state;
+        return state !== undefined && (!state.loaded || state.projectsError !== null);
     };
     createEffect(
         on([opened, inList], ([, present]) => {
@@ -60,6 +64,8 @@ function Projects() {
         }),
     );
 
+    // the open editor's own way out, which asks about what isn't saved
+    let leave = () => {};
     // its computer is away: the canvas stays as it was last seen, and nothing in it can be pressed
     const why = createMemo(() => {
         const project = opened();
@@ -69,8 +75,8 @@ function Projects() {
     return (
         <Show when={opened()?.key} keyed fallback={<ProjectsHome projects={projects} onOpen={open} />}>
             {(key) => (
-                <PaperComputerAway why={why()} leave={{ label: "All projects", onClick: () => setOpened(null) }}>
-                    <Editor project={createMemo<PlacedProject>((last) => projects.find(key) ?? last, opened()!)} projects={projects} onHome={() => setOpened(null)} onOpen={open} />
+                <PaperComputerAway why={why()} leave={{ label: "All projects", onClick: () => leave() }}>
+                    <Editor project={createMemo<PlacedProject>((last) => projects.find(key) ?? last, opened()!)} projects={projects} onLeaveAway={(way) => (leave = way)} onHome={() => setOpened(null)} onOpen={open} />
                 </PaperComputerAway>
             )}
         </Show>

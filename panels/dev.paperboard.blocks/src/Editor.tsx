@@ -23,6 +23,7 @@ import {
     createAction,
     showError,
     showToast,
+    computerAway,
 } from "@mileniumhq/paperui";
 import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
 import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
@@ -40,7 +41,7 @@ import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
-import { blocksContract, type SavedFlows } from "./panel";
+import { PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
 import { AUTO_START, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
 import { NewProjectModal } from "./projects/NewProjectModal";
@@ -58,6 +59,8 @@ const HEADING_CLASSES: HeadingInfo["classes"] = { heading: styles.heading!, icon
 export default function Editor(props: {
     project: () => PlacedProject;
     projects: ProjectsState;
+    /** takes the way out while the project's computer is away */
+    onLeaveAway: (leave: () => void) => void;
     onHome: () => void;
     onOpen: (project: PlacedProject) => void;
 }) {
@@ -345,9 +348,17 @@ export default function Editor(props: {
     const confirmLeave = async () => {
         const saved = await flows.flush();
         if (saved.ok) return true;
-        answerLeave(false);
-        return new Promise<boolean>((answer) => setLeaving({ why: saved.message, answer }));
+        return askLeave(saved.message);
     };
+    const askLeave = (why: string) => {
+        answerLeave(false);
+        return new Promise<boolean>((answer) => setLeaving({ why, answer }));
+    };
+    props.onLeaveAway(() => {
+        const away = flows.unsaved() && computerAway(place(), PANEL_NAME);
+        if (!away) return props.onHome();
+        void askLeave(`${away.title}.`).then((leave) => leave && props.onHome());
+    });
     createEffect(on(flows.unsaved, (unsaved) => setUnsavedChanges(unsaved ? confirmLeave : null)));
     onCleanup(() => {
         answerLeave(false);

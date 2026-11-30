@@ -1,7 +1,7 @@
 // The projects of every paired computer, as one list, and the changes a
 // person makes to one. Each is changed on the computer it is on, whose service
 // writes it and announces it.
-import { createComputed, createMemo, onCleanup } from "solid-js";
+import { createComputed, createMemo, createSignal, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { ComputerIcon, PanelComputer } from "@mileniumhq/paperapi";
 import { computerAway } from "@mileniumhq/paperui";
@@ -36,6 +36,10 @@ export function createProjects() {
     onCleanup(all.dispose);
     const [computers, setComputers] = createStateSignal<readonly BlocksComputer[]>(all.computers());
     all.subscribe((next) => setComputers(next));
+    // the list of computers is in, and this one answered or said why it can't
+    const [listed, setListed] = createSignal(false);
+    const heard = () => setListed(true);
+    all.ready().then(heard, heard); // quiet: the computer's own entry says why
     const placed = (project: ProjectSummary, computer: BlocksComputer): PlacedProject => ({
         // the store's own: it changes its rows in place, and this is everyone's
         ...structuredClone(project),
@@ -65,10 +69,10 @@ export function createProjects() {
         computers,
         computer,
         several: createMemo(() => computers().length > 1),
-        /** this computer answered, or it's known why not, or another's projects are known */
+        /** every computer's projects are read, or it's known why not; or some projects are known */
         loaded: createMemo(() => {
-            const [own] = computers();
-            return own?.state?.loaded || own?.error !== undefined || state.projects.length > 0;
+            if (state.projects.length > 0) return true;
+            return listed() && computers().every((c) => c.error !== undefined || (c.state ? c.state.loaded : c.status !== "connecting"));
         }),
         /** the projects Home shows: a draft is only seen in its editor */
         kept: () => state.projects.filter((p) => !p.draft),
