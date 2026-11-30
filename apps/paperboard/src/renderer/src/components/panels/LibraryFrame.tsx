@@ -10,6 +10,8 @@ import {
 } from "solid-js";
 import {
     PaperFlex,
+    PaperLayeredIcon,
+    PaperPresence,
     type ThemeMode,
 } from "@mileniumhq/paperui";
 import {
@@ -25,6 +27,7 @@ import {
     parseLibraryMessage,
     shellToLibrary,
 } from "../../lib/libraryFrame";
+import { takePanelLaunch } from "../../lib/panelLaunch";
 import LoadingOverlay from "./LoadingOverlay";
 import styles from "./frame.module.css";
 
@@ -37,7 +40,14 @@ const LIBRARY_CONNECT_TIMEOUT_MS = 10_000;
 // sits beyond that sum so a slow-but-live library is not mistaken for dead.
 const LIBRARY_READY_TIMEOUT_MS = 30_000;
 
+// a library still opening after this long gets its bar, and the way back on it
+const SLOW_OPEN_MS = 2_000;
+
 export interface LibraryFrameProps {
+    /** the computer it installs to */
+    computerId: string;
+    /** it is opening and nothing else should show; not for long, however slow it is */
+    onOpening: (opening: boolean) => void;
     /** Library tab is the selected tab; mounting is lazy on first activation. */
     active: boolean;
     theme: ThemeMode;
@@ -74,6 +84,18 @@ const LibraryFrame: Component<LibraryFrameProps> = (props) => {
             readyCapable: readyCapable(),
             failure: failure(),
         });
+
+    // the icon has flown to the middle; a library that loads faster waits for it
+    const [arrived, setArrived] = createSignal(false);
+    const covered = () => phase() !== "ready" || !arrived();
+    const [slow, setSlow] = createSignal(false);
+    const opening = createMemo(() => props.active && covered() && phase() !== "failed" && !slow());
+    createEffect(on(opening, (now) => {
+        props.onOpening(now);
+        if (!now) return;
+        const timer = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
+        onCleanup(() => clearTimeout(timer));
+    }));
 
     // VITE_PANEL_LIBRARY_URL lets `bun run dev` point at the library's own
     // dev server; production builds without it use the registry origin.
@@ -231,20 +253,23 @@ const LibraryFrame: Component<LibraryFrameProps> = (props) => {
                     class={styles.frame}
                     classList={{
                         [styles.away]: !props.active,
-                        [styles.unpainted]: phase() !== "ready",
+                        [styles.unpainted]: covered(),
                     }}
                 />
             </Show>
-            <Show when={phase() === "loading"}>
-                <LoadingOverlay label="Loading panel library…" />
-            </Show>
-            <Show when={phase() === "failed"}>
-                <LoadingOverlay
-                    errorTitle="Couldn't load the panel library"
-                    error="The panel library didn't answer."
-                    retryLabel="Reload library"
-                    onRetry={props.onReload}
-                />
+            <Show when={mounted()}>
+                <PaperPresence when={covered()} enterClass="" exitClass={styles.overlayLeave}>
+                    <LoadingOverlay
+                        icon={<PaperLayeredIcon dotted>add</PaperLayeredIcon>}
+                        from={takePanelLaunch(`${props.computerId}::library`)}
+                        onArrived={() => setArrived(true)}
+                        label="Loading panel library…"
+                        errorTitle="Couldn't load the panel library"
+                        error={phase() === "failed" ? "The panel library didn't answer." : undefined}
+                        retryLabel="Reload library"
+                        onRetry={props.onReload}
+                    />
+                </PaperPresence>
             </Show>
         </PaperFlex>
     );

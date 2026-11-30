@@ -11,8 +11,8 @@
     width: 100%;
     height: 100%;
     border: none;
-    /* a panel fades in once painted, and out behind a loader or a backup */
-    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
+    /* a panel zooms in once painted, and out behind a loader or a backup */
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard), scale var(--paper-medium-transition) var(--paper-ease-emphasized);
 }
 
 /* the library stays mounted while another layer shows */
@@ -25,12 +25,8 @@
  * the page's rAF and font loading and stalls that report. */
 .frame.unpainted {
     opacity: 0;
+    scale: 0.94;
     pointer-events: none;
-}
-
-/* beside the panel list; the phone's page has nothing beside it */
-.panelFrame {
-    border-left: var(--paper-border-width) solid var(--paper-border);
 }
 
 /* every opened panel stays mounted; only the current one shows. It sits on
@@ -50,9 +46,39 @@
 .overlay {
     position: absolute;
     inset: 0;
-    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: var(--paper-uigap-double);
+    box-sizing: border-box;
     text-align: center;
+}
+
+/* only the icon is laid out, so it alone holds the middle: what stands under
+   it can change without moving it */
+.stage {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    transition: translate var(--paper-medium-transition) var(--paper-ease-emphasized);
+}
+
+/* up, to leave the failure room */
+.failed .stage {
+    translate: 0 calc(var(--paper-uigap) * -7);
+}
+
+.stageIcon {
+    display: flex;
+    font-size: 0;
+}
+
+.stageFoot {
+    position: absolute;
+    top: calc(100% + var(--paper-uigap-double));
+    display: flex;
+    justify-content: center;
+    width: min(var(--paper-size-panel-small), calc(100vw - var(--paper-uigap-quadruple)));
 }
 
 .overlayProgress {
@@ -60,25 +86,43 @@
     max-width: 100%;
 }
 
-/* a failure fills the overlay's width, and keeps to the height of what it says */
+.overlayProgress,
+.overlayError {
+    animation: arrive var(--paper-medium-transition) var(--paper-ease-emphasized) backwards;
+}
+
+/* once the icon is nearly there */
+.overlayProgress {
+    animation-delay: var(--paper-short-transition);
+}
+
 .overlayError {
     width: 100%;
 }
 
-/* the panel's icon centered on its name, and the line no taller than the
-   name, so the overlay's gap is all the room between it and the bar */
-.overlayHeading {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    max-width: 100%;
-    line-height: var(--paper-leading-none);
+.overlayLeave {
+    animation: overlayLeave var(--paper-short-transition) var(--paper-ease-standard) forwards;
+    pointer-events: none;
 }
 
-/* a long panel name ends in an ellipsis instead of leaving the overlay */
-.overlayName {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+    .overlayProgress,
+    .overlayError,
+    .overlayLeave {
+        animation: none;
+    }
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap), 0);
+    }
+}
+
+@keyframes overlayLeave {
+    to {
+        opacity: 0;
+        transform: scale(1.06);
+    }
 }

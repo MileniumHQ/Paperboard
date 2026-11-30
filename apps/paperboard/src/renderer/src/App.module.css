@@ -1,4 +1,4 @@
-/* The shell's frame: the top bar over the rail and the main area. */
+/* The shell's frame: the launcher, and what it opens over it. */
 .window {
     box-sizing: border-box;
     width: 100vw;
@@ -10,7 +10,14 @@
 }
 
 .main {
+    position: relative;
+    isolation: isolate;
     min-height: 0;
+}
+
+.settings {
+    position: relative;
+    background: var(--paper-surface-app);
 }
 
 /* A device's status bar: one solid strip along each edge it takes (the

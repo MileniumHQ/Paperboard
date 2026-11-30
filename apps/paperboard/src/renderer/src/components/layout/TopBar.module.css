@@ -1,38 +1,24 @@
-/* The window's title bar. On the desktop it drags the window and sits
- * above the content; on a phone the open page slides over it. */
+/* The window's title bar: it drags the window and sits above the content. */
 .bar {
     position: relative;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
+    z-index: var(--paper-z-chrome);
     height: var(--paperboard-titlebar-height);
-    background: var(--paper-surface-sunken);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
-    user-select: none;
+    -webkit-app-region: drag;
+    transition: opacity var(--paper-mid-transition) var(--paper-ease-standard), translate var(--paper-mid-transition) var(--paper-ease-emphasized);
+}
+
+.bar button {
     -webkit-app-region: no-drag;
 }
 
-.bar.desktop {
-    -webkit-app-region: drag;
-    z-index: var(--paper-z-chrome);
-}
-
-.title {
+.bar.veiled {
+    opacity: 0;
+    translate: 0 -100%;
     pointer-events: none;
 }
 
-/* the version label and the controls sit at the bar's edges, clear of
- * the window's own caption buttons */
-.version,
 .controls {
-    position: absolute;
     display: flex;
     align-items: center;
-    -webkit-app-region: no-drag;
-}
-
-.controls {
     gap: var(--paper-uigap-half);
 }

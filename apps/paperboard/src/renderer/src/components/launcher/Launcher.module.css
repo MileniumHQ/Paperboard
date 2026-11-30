@@ -1,0 +1,162 @@
+.launcher {
+    --launcher-foot: calc(var(--paper-uigap) * 4 + var(--paper-safe-area-bottom));
+    position: absolute;
+    inset: 0;
+    background: var(--paper-surface-app);
+}
+
+.launcher[hidden] {
+    display: none;
+}
+
+/* over what opened, which is already there in the same color */
+.launcher.leaving {
+    z-index: var(--paper-z-raised);
+    background: none;
+    pointer-events: none;
+}
+
+.leaving > *,
+.leaving .tile > * {
+    opacity: 0;
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+/* fades with its tiles, not as one: the launched one is gone at once */
+.leaving > .scroll {
+    opacity: 1;
+}
+
+.leaving .logo,
+.leaving .errors {
+    opacity: 0;
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+.launched > [data-paper-layered-icon] {
+    visibility: hidden;
+}
+
+/* the window's title bar, with nothing drawn */
+.drag {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--paperboard-titlebar-height);
+}
+
+.wide .drag {
+    -webkit-app-region: drag;
+}
+
+.controls {
+    position: absolute;
+    top: 0;
+    z-index: var(--paper-z-raised);
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    height: var(--paperboard-titlebar-height);
+    -webkit-app-region: no-drag;
+}
+
+.scroll {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) var(--launcher-foot);
+    box-sizing: border-box;
+}
+
+.logo {
+    flex-shrink: 0;
+    width: min(100%, calc(var(--paper-uigap) * 20));
+}
+
+/* centred in the window, not in what the logo leaves */
+.content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap-quadruple);
+    width: 100%;
+    margin: auto;
+    padding: var(--paper-uigap-triple) 0;
+}
+
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--paper-uigap-double) var(--paper-uigap);
+    max-width: var(--paper-size-panel-large);
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap-threefourths);
+    width: calc(var(--paper-uigap) * 10);
+    padding: var(--paper-uigap-half);
+    border: 0;
+    border-radius: var(--paper-border-radius);
+    background: none;
+    color: var(--paper-text);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+.tile:disabled {
+    cursor: default;
+}
+
+.errors {
+    width: 100%;
+    max-width: var(--paper-size-panel-small);
+}
+
+.errors:empty {
+    display: none;
+}
+
+.version,
+.settings {
+    position: absolute;
+    bottom: calc(var(--paper-uigap-half) + var(--paper-safe-area-bottom));
+    display: flex;
+    align-items: center;
+    height: var(--paper-control-size-small);
+}
+
+.version {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.settings {
+    right: var(--paper-uigap-half);
+}
+
+@media (max-width: 600px) {
+    .launcher {
+        --paper-layered-icon-size: calc(var(--paper-uigap) * 5.5);
+    }
+
+    .scroll {
+        padding-inline: var(--paper-uigap);
+    }
+
+    .grid {
+        gap: var(--paper-uigap-sixfourths) 0;
+    }
+
+    .tile {
+        width: calc(var(--paper-uigap) * 8.5);
+    }
+}

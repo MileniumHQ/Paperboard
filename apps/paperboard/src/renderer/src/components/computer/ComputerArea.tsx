@@ -1,4 +1,4 @@
-import { type JSX, createMemo, For, onCleanup } from "solid-js";
+import { type JSX, createMemo, For, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
 import { panelsApi } from "@mileniumhq/paperapi";
@@ -16,13 +16,13 @@ import PanelView, { type PanelHeading } from "../panels/PanelView";
 import LibraryFrame from "../panels/LibraryFrame";
 import type { createComputerDialogs } from "./computerDialogs";
 import ComputerSettings from "./ComputerSettings";
-import ComputerSidebar from "./ComputerSidebar";
 import ConnectionLostOverlay from "./ConnectionLostOverlay";
 import LandingView from "./LandingView";
 import PanelIcon from "./PanelIcon";
+import PanelTile from "./PanelTile";
+import TopBar from "../layout/TopBar";
+import type { ShellControlsProps } from "../layout/ShellControls";
 import { computerIcon } from "./computerIcon";
-import libraryIcon from "../../assets/PanelLibrary.png";
-import iconStyles from "./panelIcon.module.css";
 import styles from "./ComputerArea.module.css";
 
 // The active computer: its panel list, and beside it (on a phone, slid in
@@ -42,6 +42,7 @@ export default function ComputerArea(props: {
     /** the phone layout's page has finished sliding away (PaperSlidePage's
      * onClosed), or the area went away with it */
     onPageClosed: () => void;
+    controls: ShellControlsProps;
 }) {
     // a page that goes with the area has closed, though it never slid away
     onCleanup(() => props.onPageClosed());
@@ -53,7 +54,7 @@ export default function ComputerArea(props: {
     const refreshPanelsForComputer = (compId: string) => props.panels.refreshPanelsForComputer(compId);
     const selectedTab = () => getSelectedTab(activeComputerId());
 
-    // a panel's own open pages, named in the phone layout's bar after the
+    // a panel's own open pages, named in the bar after the
     // panel, and each live panel's way back one of them
     const [panelCrumbs, setPanelCrumbs] = createStore<Record<string, string[]>>({});
     const frameBacks = new Map<string, () => void>();
@@ -62,12 +63,16 @@ export default function ComputerArea(props: {
         if ((panelCrumbs[key] ?? []).join("\u0000") !== titles.join("\u0000")) setPanelCrumbs(key, reconcile(titles));
     };
     const openCrumbs = () => (isShellTab(selectedTab()) ? [] : panelCrumbs[`${activeComputerId()}::${selectedTab()}`] ?? []);
-    // Back from the panel's page: out of the panel's own pages first, then to the list
-    const mobilePageBack = () => {
+    // Back: out of the panel's own pages first, then to the launcher
+    const pageBack = () => {
         const back = openCrumbs().length ? frameBacks.get(`${activeComputerId()}::${selectedTab()}`) : undefined;
         if (back) back();
-        else props.navigation.setMobilePageOpen(false);
+        else if (props.navigation.mobile()) props.navigation.setMobilePageOpen(false);
+        else props.navigation.selectRail("__home");
     };
+
+    // what is opening, by tab key: the wide layout's bar waits for it
+    const [opening, setOpening] = createStore<Record<string, boolean>>({});
 
     // the color along each panel's foot, which fills the strip under its frame
     const [footColors, setFootColors] = createStore<Record<string, string | undefined>>({});
@@ -108,7 +113,7 @@ export default function ComputerArea(props: {
         const panel = createMemo(() => panelsByComputer()[compId]?.find((p) => p.id === panelId));
         return {
             get icon() {
-                return <PanelIcon computerId={compId} panel={panel()} />;
+                return <PanelTile computerId={compId} panel={panel()} />;
             },
             get name() {
                 return panel()?.name ?? panelId;
@@ -119,15 +124,15 @@ export default function ComputerArea(props: {
         };
     };
 
-    // the mobile page's top bar: the open tab's icon and name
-    const mobilePageHeading = createMemo((): { title: string; icon: JSX.Element } => {
+    // the bar: the open tab's icon and name
+    const pageHeading = createMemo((): { title: string; icon: JSX.Element } => {
         const compId = activeComputerId();
         const tab = getSelectedTab(compId);
         const comp = activeComputer();
         if (tab === "library") {
             return {
                 title: "Panel Library",
-                icon: <img src={libraryIcon} alt="" class={iconStyles.panelIcon} />,
+                icon: "add_circle",
             };
         }
         if (isShellTab(tab)) {
@@ -142,12 +147,12 @@ export default function ComputerArea(props: {
         // hidden, not unmounted, while Home shows: open panels keep their
         // frames and come back as left
         <PaperFlex
-            direction="row"
+            direction="column"
             fullHeight
-            flex={1}
+            flex={props.navigation.mobile() ? undefined : 1}
             overflow="hidden"
             class={styles.computerArea}
-            classList={{ [styles.wide]: !props.navigation.mobile() }}
+            classList={{ [styles.wide]: !props.navigation.mobile(), [styles.phone]: props.navigation.mobile() }}
             hidden={props.navigation.railMode() !== "computer"}
         >
             {/* with the rail covered (a phone's open page), the whole screen */}
@@ -159,35 +164,28 @@ export default function ComputerArea(props: {
                 />
             </PaperPresence>
 
-            <ComputerSidebar
-                computers={props.navigation.listedComputers()}
-                activeComputerId={activeComputerId()}
-                selectedTab={getSelectedTab}
-                onSelectTab={setComputerTab}
-                onActivateTab={props.navigation.openMobilePage}
-                panelsByComputer={panelsByComputer()}
-                invalidPanelsByComputer={props.panels.invalidPanelsByComputer()}
-                updatingPanels={props.restarts.updatingPanels()}
-                switchError={props.selection.switchError()}
-                onRetrySwitch={(compId) => void props.selection.connectComputer(compId)}
-                panelsLoadError={props.panels.panelsLoadError()}
-                onRetryPanels={(compId) => void refreshPanelsForComputer(compId)}
-                onPanelContextMenu={props.panelDialogs.openPanelMenu}
-                onLibraryContextMenu={props.panelDialogs.openLibraryMenu}
-                mobile={props.navigation.mobile()}
-                inert={props.navigation.mobilePageOpen()}
-            />
+            <Show when={!props.navigation.mobile()}>
+                <TopBar
+                    title={pageHeading().title}
+                    crumbs={openCrumbs()}
+                    icon={pageHeading().icon}
+                    onBack={pageBack}
+                    veiled={opening[`${activeComputerId()}::${selectedTab()}`]}
+                    controls={props.controls}
+                />
+            </Show>
 
             <PaperSlidePage
                 position="fixed"
+                arrival="instant"
                 enabled={props.navigation.mobile()}
                 open={props.navigation.mobilePageOpen()}
-                title={mobilePageHeading().title}
+                title={pageHeading().title}
                 crumbs={openCrumbs()}
                 footColor={openFootColor()}
-                icon={mobilePageHeading().icon}
+                icon={pageHeading().icon}
                 background="surface-app"
-                onBack={mobilePageBack}
+                onBack={pageBack}
                 onClosed={props.onPageClosed}
             >
                 <PaperFlex direction="column" fullHeight flex={1} overflow="hidden" class={styles.computerArea}>
@@ -219,6 +217,8 @@ export default function ComputerArea(props: {
                     >
                         <LibraryFrame
                             active={selectedTab() === "library"}
+                            computerId={activeComputerId()}
+                            onOpening={(now) => setOpening(`${activeComputerId()}::library`, now)}
                             theme={props.theme}
                             installed={panelsByComputer()[activeComputerId()] || []}
                             onInstall={installFromLibrary}
@@ -276,6 +276,7 @@ export default function ComputerArea(props: {
                             onCrumbs={setCrumbs}
                             onFootColor={setFootColor}
                             backs={frameBacks}
+                            onOpening={setOpening}
                             onRestartPanel={(key) => {
                                 const [compId, panelId] = key.split("::");
                                 void props.restarts.restartPanel(compId, panelId, props.panelName(compId, panelId));

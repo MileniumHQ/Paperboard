@@ -1,5 +1,7 @@
+/* the launcher's color: what opens comes out of it */
 .computerArea {
     position: relative;
+    background: var(--paper-surface-app);
     isolation: isolate;
 }
 
@@ -19,4 +21,9 @@
 .frameLayer.away {
     visibility: hidden;
     pointer-events: none;
+}
+
+/* the phone layout: only its page shows, fixed over the launcher */
+.computerArea.phone {
+    width: 0;
 }

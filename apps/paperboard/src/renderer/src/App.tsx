@@ -21,13 +21,12 @@ import ComputerArea from "./components/computer/ComputerArea";
 import { createComputerDialogs } from "./components/computer/computerDialogs";
 import { createShownWhileClosing } from "./lib/openings";
 import OfflineComputerModal from "./components/computer/OfflineComputerModal";
-import ComputerRail from "./components/computer/ComputerRail";
-import HomeView from "./components/home/HomeView";
+import Launcher from "./components/launcher/Launcher";
 import AppUpdateModal from "./components/layout/AppUpdateModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useUpdateQueue } from "./hooks/useUpdateQueue";
-import { pendingUpdates } from "../../shared/updateQueue";
 import TopBar from "./components/layout/TopBar";
+import type { ShellControlsProps } from "./components/layout/ShellControls";
 import styles from "./App.module.css";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useComputers } from "./hooks/useComputers";
@@ -60,9 +59,6 @@ export interface AppProps {
      * motion preference, and App Settings offers neither (the phone app).
      * Default "settings": the person's choices in App Settings. */
     appearance?: "settings" | "system";
-    /** false: the wide layout draws no title bar (the phone app has no window
-     * to name); the bar still comes to say an update is waiting. Default true. */
-    windowBar?: boolean;
     /** true in the phone app: the shell and its panels take touch behavior
      * (PaperUI's mobile mode). Not the layout: a narrow browser window gets
      * the phone layout with a mouse's behavior. Default false. */
@@ -81,7 +77,7 @@ const App: Component<AppProps> = (props) => {
     const computerState = useComputers();
     const { computers, activeComputerId, offlineTarget, setOfflineTarget, refreshComputers, computersLoadFailed, computersLoaded } = computerState;
     const panelState = usePanels();
-    const { panelsByComputer, openedPanels, setOpenedPanels, reloadTokens, panelsLoadFailed, getSelectedTab, setComputerTab, refreshPanelsForComputer } = panelState;
+    const { panelsByComputer, openedPanels, setOpenedPanels, getSelectedTab, setComputerTab, refreshPanelsForComputer } = panelState;
     const [isSetupOpen, setIsSetupOpen] = createSignal<boolean>(false);
     // the wizard stays through the fade and starts over on the next open
     const setupShown = createShownWhileClosing(isSetupOpen);
@@ -147,6 +143,7 @@ const App: Component<AppProps> = (props) => {
             restarts.setRestartState(key, null);
             if (getSelectedTab(target.compId) === target.panel.id) {
                 setComputerTab(target.compId, "landing");
+                if (nav.railMode() === "computer") nav.selectRail("__home");
                 // the phone layout's landing is the panel list underneath
                 nav.setMobilePageOpen(false);
             }
@@ -161,11 +158,15 @@ const App: Component<AppProps> = (props) => {
         forgetComputer: selection.forgetComputer,
     });
 
-    const showTopBar = () =>
-        (!mobile() && props.windowBar !== false) ||
-        pendingUpdates(updateQueue.state()).length > 0 ||
-        updateQueue.state().holds.length > 0 ||
-        appUpdate.state().status === "ready";
+    const controls: ShellControlsProps = {
+        get updateState() { return appUpdate.state(); },
+        onOpenUpdate: () => appUpdate.setOpen(true),
+        get updateQueue() { return updateQueue.state(); },
+        onReleaseUpdate: updateQueue.release,
+        getComputerId: activeComputerId,
+        getTab: () => (nav.railMode() === "computer" ? getSelectedTab(activeComputerId()) : undefined),
+        get opensFolders() { return !mobile() && (props.opensFolders ?? true); },
+    };
 
     return (
         <PaperProvider
@@ -185,20 +186,6 @@ const App: Component<AppProps> = (props) => {
                     <div class={styles.statusTop} aria-hidden="true" />
                     <div class={styles.statusLeft} aria-hidden="true" />
                     <div class={styles.statusRight} aria-hidden="true" />
-                </Show>
-                {/* a phone has no window title to show: the bar comes only to say an update is waiting */}
-                <Show when={showTopBar()}>
-                <TopBar
-                    updateState={appUpdate.state()}
-                    onOpenUpdate={() => appUpdate.setOpen(true)}
-                    updateQueue={updateQueue.state()}
-                    onReleaseUpdate={updateQueue.release}
-                    getComputerId={activeComputerId}
-                    getSelectedTab={() => getSelectedTab(activeComputerId())}
-                    mobile={mobile()}
-                    opensFolders={props.opensFolders ?? true}
-                    inert={nav.mobilePageOpen()}
-                />
                 </Show>
                 <PaperFlex
                     direction="row"
@@ -220,19 +207,24 @@ const App: Component<AppProps> = (props) => {
                             </Show>
                         }
                     >
-                    <ComputerRail
-                        updateState={appUpdate.state()}
-                        showUpdate={nav.railMode() === "home" || (nav.railMode() === "computer" && getSelectedTab(activeComputerId()) === "landing")}
-                        onOpenUpdate={() => appUpdate.setOpen(true)}
+                    <Launcher
+                        mobile={mobile()}
+                        away={mobile() ? nav.mobilePageOpen() || nav.mobileSettingsOpen() : nav.railMode() !== "home"}
+                        controls={controls}
                         computers={listedComputers()}
-                        value={nav.railValue()}
-                        onSelect={nav.selectRail}
-                        onAdd={() => setIsSetupOpen(true)}
-                        onComputerContextMenu={computerDialogs.openMenu}
-                        onReorder={(ids) => void computerState.reorderComputers(ids)}
-                        loadFailed={computersLoadFailed()}
-                        onRetryLoad={() => void refreshComputers()}
-                        inert={nav.mobilePageOpen()}
+                        computersLoaded={computersLoaded()}
+                        computersLoadFailed={computersLoadFailed()}
+                        onRetryComputers={() => void refreshComputers()}
+                        panelsByComputer={panelsByComputer()}
+                        invalidPanelsByComputer={panelState.invalidPanelsByComputer()}
+                        panelsLoadError={panelState.panelsLoadError()}
+                        onRefreshPanels={(compId) => void refreshPanelsForComputer(compId)}
+                        updatingPanels={restarts.updatingPanels()}
+                        onOpenPanel={nav.openComputerTab}
+                        onPanelContextMenu={panelDialogs.openPanelMenu}
+                        libraryComputerId={activeComputerId()}
+                        onLibraryContextMenu={panelDialogs.openLibraryMenu}
+                        onOpenSettings={() => nav.selectRail("__settings")}
                     />
 
                     <Show
@@ -243,8 +235,10 @@ const App: Component<AppProps> = (props) => {
                                 fullWidth
                                 fullHeight
                                 flex={1}
-                                overflowY="auto"
+                                class={styles.settings}
                             >
+                                <TopBar title="Settings" icon="settings" onBack={() => nav.selectRail("__home")} controls={controls} />
+                                <PaperFlex direction="column" fullWidth flex={1} minHeight={0} overflowY="auto">
                                 <AppSettings
                                     settings={appSettings()}
                                     panelName={(panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
@@ -256,6 +250,7 @@ const App: Component<AppProps> = (props) => {
                                     gpu={graphics().gpu}
                                     onRetryLoad={retryLoadAppSettings}
                                 />
+                                </PaperFlex>
                             </PaperFlex>
                         }
                     >
@@ -270,24 +265,8 @@ const App: Component<AppProps> = (props) => {
                         theme={theme()}
                         panelName={panelName}
                         onPageClosed={() => setPageSliding(false)}
+                        controls={controls}
                     />
-                    </Show>
-
-                    {/* each layout has its own Home arrangement: a layout change draws the other */}
-                    <Show when={props.layout ?? "desktop"} keyed>
-                        {(layout) => (
-                            <HomeView
-                                mobile={layout === "phone"}
-                                visible={nav.railMode() === "home"}
-                                computers={listedComputers()}
-                                panelsByComputer={panelsByComputer()}
-                                panelsLoadFailed={panelsLoadFailed()}
-                                onRefreshPanels={(compId) => void refreshPanelsForComputer(compId)}
-                                onOpenPanel={nav.openComputerTab}
-                                onOpenComputer={nav.selectRail}
-                                reloadTokens={reloadTokens()}
-                            />
-                        )}
                     </Show>
                     </Show>
                 </PaperFlex>

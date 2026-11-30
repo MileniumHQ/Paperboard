@@ -1,0 +1,76 @@
+.logo svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.logo :global(#wordmark) {
+    fill: var(--paper-text);
+}
+
+/* the pinwheel turns on its hub, its faint blade last and furthest; the back
+   tile comes out from under the front one */
+.logo :global(#layer-1),
+.logo :global(#layer-3) path,
+.logo :global(#wordmark) {
+    animation: turn calc(var(--paper-long-transition) * 2) var(--paper-ease-emphasized) backwards;
+}
+
+.logo :global(#layer-3) path {
+    transform-box: view-box;
+    transform-origin: 423.037px 392px;
+    --turn: -60deg;
+}
+
+.logo :global(#layer-3) path:nth-child(1) {
+    --turn: -120deg;
+    animation-duration: calc(var(--paper-long-transition) * 2.5);
+}
+
+.logo :global(#layer-3) path:nth-child(3) {
+    --turn: -75deg;
+}
+
+.logo :global(#layer-3) path:nth-child(4) {
+    --turn: -90deg;
+}
+
+.logo :global(#layer-1) {
+    animation-name: unstack;
+    animation-duration: var(--paper-long-transition);
+    animation-timing-function: var(--paper-ease-spring);
+}
+
+.logo :global(#wordmark) {
+    animation-name: slideOut;
+}
+
+:global([data-paperui-motion="reduced"]) .logo * {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .logo * {
+        animation: none;
+    }
+}
+
+@keyframes turn {
+    from {
+        transform: rotate(var(--turn));
+    }
+}
+
+@keyframes unstack {
+    from {
+        transform: translate(-75px, -75px);
+    }
+}
+
+@keyframes slideOut {
+    from {
+        opacity: 0;
+        transform: translateX(-120px);
+    }
+}

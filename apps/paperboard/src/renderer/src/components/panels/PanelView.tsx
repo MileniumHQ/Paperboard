@@ -1,4 +1,4 @@
-import { PaperFlex, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
+import { PaperFlex, PaperPresence, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
 import { PAGE_BACK_MESSAGE, PAGE_BARS_MESSAGE } from "@mileniumhq/paperapi";
 import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
@@ -7,19 +7,20 @@ import styles from "./frame.module.css";
 import { panelUrl } from "../../lib/shell";
 import { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, frameLook, mobileMode, requireFrameState } from "../../lib/frameLook";
 import BackupLocationChooser from "../backups/BackupLocationChooser";
+import { takePanelLaunch } from "../../lib/panelLaunch";
 import { unsavedPanels } from "../../lib/unsavedPanels";
 import { createFrameDocument, type ChooserRequest } from "./frameMessages";
 
 // restarting: the panel's service restarts; updating: a new release of the panel installs
 export type RestartState = { kind: "restarting" } | { kind: "updating" } | { kind: "failed"; message: string };
 
-/** a panel's loader heading, and why its service last failed (followed, like the rest) */
+/** what a panel's loader shows, and why its service last failed (followed, like the rest) */
 export type PanelHeading = { icon: JSX.Element; name: string; serviceError?: string };
 
 export interface PanelViewProps {
-    /** each panel's icon and name, headed on its loader; asked once per frame, and followed from then on */
+    /** each panel's icon and name, for its loader; asked once per frame, and followed from then on */
     panelHeading: (key: string) => PanelHeading;
-    /** the phone layout: the loader's heading draws smaller */
+    /** the phone layout: the shell's bar names the panel's pages */
     mobile: boolean;
     activePanel: string;
     activeComputerId: string;
@@ -42,6 +43,20 @@ export interface PanelViewProps {
     onFootColor?: (key: string, color: string | undefined) => void;
     /** each live panel's way back one of its own pages, by key */
     backs: Map<string, () => void>;
+    /** a panel is opening and nothing else should show; not for long, however slow it is */
+    onOpening: (key: string, opening: boolean) => void;
+}
+
+// a panel still opening after this long gets its bar, and the way back on it
+const SLOW_OPEN_MS = 2_000;
+
+interface Overlay {
+    label: string;
+    error?: string;
+    errorTitle: string;
+    detail?: string;
+    retryLabel: string;
+    retry: () => void;
 }
 
 interface PanelFrameProps {
@@ -59,6 +74,7 @@ interface PanelFrameProps {
     onCrumbs: (titles: string[]) => void;
     onFootColor: (color: string | undefined) => void;
     backs: Map<string, () => void>;
+    onOpening: (opening: boolean) => void;
 }
 
 const PanelFrame: Component<PanelFrameProps> = (props) => {
@@ -120,40 +136,64 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     createEffect(on(frameLook, (look) => { if (look !== null) frame?.contentWindow?.postMessage({ type: FRAME_LOOK_MESSAGE, generation, look }, "*"); }, { defer: true }));
     // the phone layout's bar names the panel's pages, which then draw none of their own; a foldable opening into the wide layout gives them back
     createEffect(on(() => props.mobile, (pageBars) => { frame?.contentWindow?.postMessage({ type: PAGE_BARS_MESSAGE, generation, pageBars }, "*"); }, { defer: true }));
+    // the icon has flown to the middle; a panel that loads faster waits for it
+    const [arrived, setArrived] = createSignal(false);
+    const overlay = createMemo((): Overlay | null => {
+        const restart = props.restart;
+        if (restart) {
+            return {
+                label: restart.kind === "updating" ? "Updating panel…" : "Restarting panel service…",
+                error: restart.kind === "failed" ? restart.message : undefined,
+                errorTitle: `Couldn't restart ${props.heading.name}`,
+                retryLabel: "Restart panel",
+                retry: props.retryRestart,
+            };
+        }
+        if (ready() && arrived() && !failure()) return null;
+        return {
+            label: "Connecting panel…",
+            error: failure() || undefined,
+            errorTitle: `Couldn't load ${props.heading.name}`,
+            detail: failure() && props.heading.serviceError ? `Its service stopped: ${props.heading.serviceError}` : undefined,
+            retryLabel: "Reload panel",
+            retry: props.retry,
+        };
+    });
+    // still drawn while it leaves
+    const shownOverlay = createMemo<Overlay>((last) => overlay() ?? last, { label: "" , errorTitle: "", retryLabel: "", retry: () => undefined });
+    const [slow, setSlow] = createSignal(false);
+    const opening = createMemo(() => overlay() !== null && !overlay()?.error && !props.restart && !slow());
+    createEffect(on(opening, (now) => {
+        props.onOpening(now);
+        if (!now) return;
+        const timer = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
+        onCleanup(() => clearTimeout(timer));
+    }));
+    onCleanup(() => props.onOpening(false));
     return <div class={styles.panelLayer} classList={{ [styles.away]: !props.current }}>
         <iframe ref={frame} data-panel-key={props.panelKey} title={panelId()}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: props.mobile }, "*"); }}
-            class={styles.frame} classList={{ [styles.panelFrame]: !props.mobile, [styles.unpainted]: !ready() || Boolean(failure()) || Boolean(props.restart) }} />
+            class={styles.frame} classList={{ [styles.unpainted]: overlay() !== null }} />
         <BackupLocationChooser computerId={computerId()} computerName={props.computerName} panelId={panelId()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();
             setChooser(null);
             if (request && request.generation === generation) request.answer(result);
         }} />
-        <Show when={props.restart}>{(restart) => (
+        <PaperPresence when={overlay()} enterClass="" exitClass={styles.overlayLeave}>
             <LoadingOverlay
-                heading={props.heading}
-                compact={props.mobile}
-                label={restart().kind === "failed" ? undefined : restart().kind === "updating" ? "Updating panel…" : "Restarting panel service…"}
-                error={restart().kind === "failed" ? (restart() as { message: string }).message : undefined}
-                errorTitle={`Couldn't restart ${props.heading.name}`}
-                retryLabel="Restart panel"
-                onRetry={props.retryRestart}
+                icon={props.heading.icon}
+                from={takePanelLaunch(props.panelKey)}
+                onArrived={() => setArrived(true)}
+                label={shownOverlay().label}
+                error={shownOverlay().error}
+                errorTitle={shownOverlay().errorTitle}
+                detail={shownOverlay().detail}
+                retryLabel={shownOverlay().retryLabel}
+                onRetry={() => shownOverlay().retry()}
             />
-        )}</Show>
-        <Show when={!props.restart && (!ready() || failure())}>
-            <LoadingOverlay
-                heading={props.heading}
-                compact={props.mobile}
-                label={failure() ? undefined : "Connecting panel…"}
-                error={failure() || undefined}
-                errorTitle={`Couldn't load ${props.heading.name}`}
-                detail={failure() ? (props.heading.serviceError ? `Its service stopped: ${props.heading.serviceError}` : undefined) : undefined}
-                retryLabel="Reload panel"
-                onRetry={props.retry}
-            />
-        </Show>
+        </PaperPresence>
     </div>;
 };
 
@@ -181,7 +221,7 @@ const PanelView: Component<PanelViewProps> = (props) => {
             return <Show when={live().has(key)}>
                 <PanelFrame panelKey={key} heading={heading} mobile={props.mobile} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
                     restart={props.restartStates?.[key]} retryRestart={() => props.onRestartPanel?.(key)} failed={() => props.onPanelFailed?.(key)}
-                    onCrumbs={(titles) => props.onCrumbs(key, titles)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} />
+                    onCrumbs={(titles) => props.onCrumbs(key, titles)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
             </Show>;
         }}</For>
     </PaperFlex>;
