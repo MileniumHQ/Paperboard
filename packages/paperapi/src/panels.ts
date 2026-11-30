@@ -1,7 +1,10 @@
-import { RPC_ROUTES } from "./ipc";
+import { getTransport, RPC_ROUTES } from "./ipc";
 import { panelInstallParams } from "./transport/params";
 import { REGISTRY_URL, fetchRegistryIndex } from "./config";
-import { mergeRegistryWithInstalled, type PanelItem } from "./panelMerge";
+import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord } from "./panelMerge";
+
+import { newClientId } from "./channels";
+import type { RpcEventPayloads } from "./protocol/events";
 
 export type { PanelItem };
 
@@ -10,6 +13,9 @@ export interface UninstallResult {
     /** the packages only this panel used that could not be removed, each with why */
     packagesWarning?: string;
 }
+
+/** how far an install is: `percent` is of the download while `stage` is "downloading" */
+export type PanelInstallProgress = Pick<RpcEventPayloads["progress"], "stage" | "percent" | "bytesLoaded" | "bytesTotal">;
 
 /** an installed panel that isn't listed, because its manifest is unreadable or invalid */
 export interface InvalidPanel {
@@ -27,6 +33,9 @@ export const panelsApi = {
     /** every installed panel: the ones that load, and the ones whose manifest is broken, with why */
     listInstalled: (scope?: string): Promise<{ panels: PanelItem[]; invalid: InvalidPanel[] }> =>
         RPC_ROUTES["panels-list-installed"].call(scope, {}),
+
+    /** every panel the registry publishes, by id; rejects when the registry can't be read */
+    published: (): Promise<Record<string, RegistryPanelRecord>> => fetchRegistryIndex(),
 
     /** merges registry index with installed panels */
     registry: async (scope?: string): Promise<PanelItem[]> => {
@@ -53,8 +62,19 @@ export const panelsApi = {
     },
 
     /** resolves with the installed panel's manifest */
-    install: async (panelId: string, scope?: string): Promise<PanelItem> =>
-        RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId)),
+    install: async (panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem> => {
+        const onProgress = options?.onProgress;
+        if (!onProgress) return RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId));
+        const downloadId = newClientId(panelId);
+        const off = getTransport(scope).subscribeEvent("progress", (progress) => {
+            if (progress.downloadId === downloadId) onProgress(progress);
+        });
+        try {
+            return await RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId, downloadId));
+        } finally {
+            off();
+        }
+    },
     /**
      * Removes the panel's code. Config, files and saved credentials are
      * kept unless `deleteData` is explicitly true. Rejects when the panel
