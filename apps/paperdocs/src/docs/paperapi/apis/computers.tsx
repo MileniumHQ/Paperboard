@@ -21,7 +21,8 @@ export default function ComputersApiDoc() {
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
             <PaperCode block language="tsx">
 {`import { everywhere } from "@mileniumhq/paperapi";
-import { createStateSignal, PaperComputerSelect } from "@mileniumhq/paperui";
+import { createStateSignal } from "@mileniumhq/paperui";
+import { onCleanup } from "solid-js";
 import { contract } from "./contract";
 
 const all = everywhere(contract);
@@ -135,7 +136,7 @@ interface SharedField {
                 <li>A change made while a computer is off reaches it once it is back. Computers that were never on together since haven't met, so they can't agree yet.</li>
                 <li>Every computer reads what is shared, and so does anyone who can use one. Keep secrets in <PaperLink href="/docs/paperapi/secrets/">Secrets</PaperLink>.</li>
                 <li>Each panel has a file of its own, <PaperCode>sync/&lt;panel id&gt;.json</PaperCode>, and only panels that differ are sent between computers.</li>
-                <li>A panel shares at most 200 values, 16 KB each and 256 KB in all, whatever the others share. A name is at most 128 characters, without a slash.</li>
+                <li>A panel shares at most 200 values, 16 KB each and 256 KB in all, whatever the others share. A value's name is at most 128 characters, and a field's at most 64, without a slash.</li>
                 <li>What was deleted stays deleted, however long a computer was off. A value changed on one computer while another deletes it stays.</li>
                 <li>A value this version of the panel can't read is left out, and stays for the version that can.</li>
                 <li>What is shared stays when the panel is uninstalled. Deleting the panel's data takes it out on every computer. Each computer keeps its copy when it leaves the others.</li>
