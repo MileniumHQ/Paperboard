@@ -17,21 +17,19 @@ export interface ShellNavigationOptions {
     hidesThisComputer: () => boolean;
 }
 
-// What the main area shows: Home (where Paperboard opens), App Settings, or
-// the active computer's panels, and on a phone which page is slid in over
+// What the main area shows: Home (where Paperboard opens) or the active
+// computer's panels, and on a phone which page is slid in over
 // the rail and panel list.
 export function useShellNavigation(options: ShellNavigationOptions) {
     const { computers, activeComputerId, setOfflineTarget } = options.computers;
     const { getSelectedTab, setComputerTab } = options.panels;
     const selection = options.selection;
 
-    const [railMode, setRailMode] = createSignal<"home" | "settings" | "computer">("home");
+    const [railMode, setRailMode] = createSignal<"home" | "computer">("home");
     // the phone layout: the rail and panel list fill the screen, and what's
     // opened from them slides in over them as its own page
     const mobile = () => options.layout() === "phone";
     const [mobilePageOpen, setMobilePageOpen] = createSignal(false);
-    // the rail's Settings opens as a page over whatever the rail shows
-    const [mobileSettingsOpen, setMobileSettingsOpen] = createSignal(false);
     // the computers the shell lists
     const listedComputers = () => shownComputers(computers(), options.hidesThisComputer());
     // The layout can change under a running shell (a foldable opening or
@@ -39,16 +37,9 @@ export function useShellNavigation(options: ShellNavigationOptions) {
     // new layout's way. The shell never remounts, so no panel reloads.
     createEffect(on(mobile, (phone) => {
         if (phone) {
-            // settings and an open panel are pages over the rail
-            if (railMode() === "settings") {
-                setRailMode("home");
-                setMobileSettingsOpen(true);
-            }
             setMobilePageOpen(railMode() === "computer" && getSelectedTab(activeComputerId()) !== "landing");
         } else {
             // beside the rail, nothing is a page
-            if (mobileSettingsOpen()) setRailMode("settings");
-            setMobileSettingsOpen(false);
             setMobilePageOpen(false);
         }
     }, { defer: true }));
@@ -56,22 +47,15 @@ export function useShellNavigation(options: ShellNavigationOptions) {
         if (mobile()) setMobilePageOpen(true);
     };
 
-    /** the rail's value: "__home", "__settings", or a computer id */
-    const railValue = () =>
-        railMode() === "home" ? "__home" : railMode() === "settings" ? "__settings" : activeComputerId();
+    /** the rail's value: "__home" or a computer id */
+    const railValue = () => (railMode() === "home" ? "__home" : activeComputerId());
 
     const selectRail = (val: string) => {
         selection.supersedeSelection();
         setOfflineTarget(null);
-        if (val === "__settings" && mobile()) {
-            setMobileSettingsOpen(true);
-            return;
-        }
         setMobilePageOpen(false);
         if (val === "__home") {
             setRailMode("home");
-        } else if (val === "__settings") {
-            setRailMode("settings");
         } else {
             setRailMode("computer");
             void selection.selectComputer(val);
@@ -118,8 +102,6 @@ export function useShellNavigation(options: ShellNavigationOptions) {
         listedComputers,
         mobilePageOpen,
         setMobilePageOpen,
-        mobileSettingsOpen,
-        setMobileSettingsOpen,
         openMobilePage,
         selectRail,
         openAddedComputer,

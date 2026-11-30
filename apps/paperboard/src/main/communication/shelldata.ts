@@ -112,7 +112,7 @@ export default function registerShellIpc(ipcMain: IpcMain) {
             }),
 
             // panel permissions: your answer to a question the window was asked,
-            // and the saved answers App Settings lists and changes
+            // and the saved answers Settings lists and changes
             "panel-permission-answer": (answer, event) => answerPanelPermissionAsk(event.sender, answer),
             "panel-permissions-list": () => panelPermissionStore().list(),
             "panel-permission-set": ({ panelId, permission, answer }) => panelPermissionStore().set(panelId, permission, answer),

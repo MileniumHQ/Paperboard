@@ -140,7 +140,7 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
                     </>
                 }
             >
-                <PaperText preset="text">Paperboard remembers your answer for {name(ask())}. You can change it in App Settings.</PaperText>
+                <PaperText preset="text">Paperboard remembers your answer for {name(ask())}. You can change it in Settings.</PaperText>
             </PaperModal>
 
             <PaperModal

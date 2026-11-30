@@ -15,11 +15,6 @@
     min-height: 0;
 }
 
-.settings {
-    position: relative;
-    background: var(--paper-surface-app);
-}
-
 /* the shell's controls, in the top corner: the launcher has no bar, and the
    bar over what opens comes in behind them */
 .controls {

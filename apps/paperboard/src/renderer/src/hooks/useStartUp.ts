@@ -37,7 +37,7 @@ export function useStartUp(options: StartUpOptions) {
         // points at this copy of Paperboard, or macOS asks again)
         if (await settingsLoaded) await applyAppSettings();
 
-        // Launch lands on Home or the computer App Settings starts on, never
+        // Launch lands on Home or the computer Settings starts on, never
         // on a panel: opening the last-used panel on boot made a misbehaving
         // panel the first thing the user saw, with no deliberate action to
         // blame. Home's widgets each fail inside their own tile.
@@ -48,7 +48,7 @@ export function useStartUp(options: StartUpOptions) {
                 showToast({
                     variant: "warning",
                     title: "Opened Home instead",
-                    message: "Paperboard is set to open on a computer that isn't listed anymore. Choose where it opens in App Settings.",
+                    message: "Paperboard is set to open on a computer that isn't listed anymore. Choose where it opens in Settings.",
                 });
             }
             if (start.computerId) options.navigation.selectRail(start.computerId);

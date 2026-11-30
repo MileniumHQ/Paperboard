@@ -7,7 +7,7 @@ import "./shell.css";
 
 import { type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { getVarCss, PaperProvider, PaperFlex, PaperModal, PaperSlidePage, showError } from "@mileniumhq/paperui";
+import { getVarCss, PaperProvider, PaperFlex, PaperModal, showError } from "@mileniumhq/paperui";
 import { isBrowserShell, quitApi } from "./lib/shell";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
@@ -25,7 +25,6 @@ import Launcher from "./components/launcher/Launcher";
 import AppUpdateModal from "./components/layout/AppUpdateModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useUpdateQueue } from "./hooks/useUpdateQueue";
-import TopBar from "./components/layout/TopBar";
 import ShellControls from "./components/layout/ShellControls";
 import { createShellFrame } from "./components/layout/shellFrame";
 import { createLibrary } from "./components/library/library";
@@ -55,12 +54,12 @@ export interface AppProps {
      * way than pairing over the network: a modal of its own, shown while
      * `open`. Defaults to the pairing wizard. */
     addComputer?: Component<{ open: boolean; onClose: () => void }>;
-    /** a group the host adds to the top of App Settings, such as the
+    /** a group the host adds to the top of Settings, such as the
      * account it's signed in to */
     hostSettings?: HostSettingsGroup;
     /** "system": the shell follows the system's light and dark and its
-     * motion preference, and App Settings offers neither (the phone app).
-     * Default "settings": the person's choices in App Settings. */
+     * motion preference, and Settings offers neither (the phone app).
+     * Default "settings": the person's choices in Settings. */
     appearance?: "settings" | "system";
     /** true in the phone app: the shell and its panels take touch behavior
      * (PaperUI's mobile mode). Not the layout: a narrow browser window gets
@@ -169,6 +168,7 @@ const App: Component<AppProps> = (props) => {
         refreshPanels: refreshPanelsForComputer,
     });
     const [libraryOpen, setLibraryOpen] = createSignal(false);
+    const [settingsOpen, setSettingsOpen] = createSignal(false);
 
     return (
         <PaperProvider
@@ -178,7 +178,6 @@ const App: Component<AppProps> = (props) => {
         >
             <PaperFlex
                 direction="column"
-                inert={nav.mobileSettingsOpen()}
                 class={styles.window}
                 overflow="hidden"
             >
@@ -211,7 +210,7 @@ const App: Component<AppProps> = (props) => {
                     >
                     <Launcher
                         mobile={mobile()}
-                        away={mobile() ? nav.mobilePageOpen() || nav.mobileSettingsOpen() : nav.railMode() !== "home"}
+                        away={mobile() ? nav.mobilePageOpen() : nav.railMode() !== "home"}
                         computers={listedComputers()}
                         computersLoaded={computersLoaded()}
                         computersLoadFailed={computersLoadFailed()}
@@ -224,7 +223,7 @@ const App: Component<AppProps> = (props) => {
                         onOpenPanel={nav.openComputerTab}
                         onPanelContextMenu={panelDialogs.openPanelMenu}
                         onOpenLibrary={() => setLibraryOpen(true)}
-                        onOpenSettings={() => nav.selectRail("__settings")}
+                        onOpenSettings={() => setSettingsOpen(true)}
                     />
 
                     <div
@@ -244,33 +243,6 @@ const App: Component<AppProps> = (props) => {
                         />
                     </div>
 
-                    <Show
-                        when={nav.railMode() !== "settings"}
-                        fallback={
-                            <PaperFlex
-                                direction="column"
-                                fullWidth
-                                fullHeight
-                                flex={1}
-                                class={styles.settings}
-                            >
-                                <TopBar title="Settings" icon="settings" onBack={() => nav.selectRail("__home")} frame={frame} />
-                                <PaperFlex direction="column" fullWidth flex={1} minHeight={0} overflowY="auto">
-                                <AppSettings
-                                    settings={appSettings()}
-                                    panelName={(panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
-                                    onChange={handleAppSettingsChange}
-                                    host={props.hostSettings}
-                                    appearance={props.appearance}
-                                    computers={listedComputers()}
-                                    loadError={loadError()}
-                                    gpu={graphics().gpu}
-                                    onRetryLoad={retryLoadAppSettings}
-                                />
-                                </PaperFlex>
-                            </PaperFlex>
-                        }
-                    >
                     <ComputerArea
                         computers={computerState}
                         panels={panelState}
@@ -283,34 +255,8 @@ const App: Component<AppProps> = (props) => {
                         frame={frame}
                     />
                     </Show>
-                    </Show>
                 </PaperFlex>
             </PaperFlex>
-
-            <Show when={mobile()}>
-                <PaperSlidePage
-                    position="fixed"
-                    enabled
-                    open={nav.mobileSettingsOpen()}
-                    title="Settings"
-                    icon="settings"
-                    onBack={() => nav.setMobileSettingsOpen(false)}
-                >
-                    <PaperFlex direction="column" flex={1} minHeight={0} overflowY="auto">
-                        <AppSettings
-                            compact
-                            settings={appSettings()}
-                            onChange={handleAppSettingsChange}
-                            host={props.hostSettings}
-                            appearance={props.appearance}
-                            computers={listedComputers()}
-                            loadError={loadError()}
-                            gpu={graphics().gpu}
-                            onRetryLoad={retryLoadAppSettings}
-                        />
-                    </PaperFlex>
-                </PaperSlidePage>
-            </Show>
 
             {/* browser mode: the browser asks itself */}
             <Show when={!isBrowserShell()}>
@@ -362,6 +308,20 @@ const App: Component<AppProps> = (props) => {
             </Show>
 
             <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={nav.openComputerTab} />
+            <PaperModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} title="Settings" size="large" noPadding>
+                <AppSettings
+                    compact={mobile()}
+                    settings={appSettings()}
+                    panelName={mobile() ? undefined : (panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
+                    onChange={handleAppSettingsChange}
+                    host={props.hostSettings}
+                    appearance={props.appearance}
+                    computers={listedComputers()}
+                    loadError={loadError()}
+                    gpu={graphics().gpu}
+                    onRetryLoad={retryLoadAppSettings}
+                />
+            </PaperModal>
             <panelDialogs.Dialogs />
             <computerDialogs.Dialogs />
         </PaperProvider>

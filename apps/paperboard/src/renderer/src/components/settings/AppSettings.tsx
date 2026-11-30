@@ -11,7 +11,6 @@ import {
     PaperMarkdown,
     PaperModal,
     PaperPage,
-    PaperPageHeader,
     PaperError,
     PaperSectionHeader,
     showError,
@@ -62,7 +61,7 @@ function StartOnItems(props: { computers: StartComputer[]; startOn: string }) {
     );
 }
 
-/** A group a host adds to the top of App Settings, such as the account
+/** A group a host adds to the top of Settings, such as the account
  * it is signed in to. Each item is a line with one action. */
 export interface HostSettingsGroup {
     title: string;
@@ -148,7 +147,7 @@ export default function AppSettings(props: {
     computers: StartComputer[];
     /** a panel's name, for the permissions you've given panels */
     panelName?: (panelId: string) => string;
-    /** the phone layout: a page of its own, with only what applies on a phone */
+    /** the phone layout: only what applies on a phone */
     compact?: boolean;
     /** why the stored settings couldn't be read: none of them shows, only the failure, with Try again */
     loadError?: string | null;
@@ -206,16 +205,9 @@ export default function AppSettings(props: {
     };
 
     return (
-        // the phone's page has its own title bar, and a phone doesn't start
-        // at login, update itself, or quit: those rows are the desktop's
+        // a phone doesn't start at login, update itself, or quit: those rows
+        // are the desktop's
         <PaperPage padding={props.compact ? "full" : undefined}>
-            <Show when={!props.compact}>
-                <PaperPageHeader
-                    icon="settings"
-                    title="App Settings"
-                    subtitle={isBrowserShell() ? "Appearance, startup, help, and licenses." : "Appearance, startup, updates, help, and licenses."}
-                />
-            </Show>
             {/* settings that didn't load are the defaults, not yours: none shows until they load */}
             <Show when={props.loadError}>
                 {(why) => (
