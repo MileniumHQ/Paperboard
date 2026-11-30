@@ -97,6 +97,7 @@ export function PaperSelectorItem(props: ParentProps<PaperSelectorItemProps>) {
         cx(
             styles.PaperSelectorItem,
             isSelected() ? styles.selected : "",
+            local.disabled ? styles.disabled : "",
             local.reverse ? styles.reverse : "",
             local.class,
         );
