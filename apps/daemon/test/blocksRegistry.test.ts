@@ -25,7 +25,7 @@ afterAll(() => {
 async function connect(): Promise<WebSocket> {
 	const served = new Promise<WebSocket>((resolve) => wss.once("connection", resolve));
 	const client = new WebSocket(`ws://127.0.0.1:${(wss.address() as AddressInfo).port}`);
-	client.on("error", () => {}); // quiet: the far end is cut off when the suite ends
+	client.on("error", () => undefined); // quiet: the far end is cut off when the suite ends
 	return within("the connection", served);
 }
 
