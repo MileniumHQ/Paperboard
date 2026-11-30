@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { backupApi, backupLocationsApi } from "@mileniumhq/paperapi";
+import { backupApi, backupLocationsApi, serviceClient } from "@mileniumhq/paperapi";
 import { waitFor } from "testkit/wait";
 import { serverCalls } from "./helpers/serverCall";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
@@ -10,6 +10,7 @@ import { installFakeJava } from "./helpers/fakeJava";
 import { installPanel, restartService, servicesState, waitForFile } from "./helpers/installedPanel";
 import { readTree, writeTree } from "./helpers/tmp";
 import { PANEL_ID } from "../src/servers";
+import { gameServerContract } from "../src/service/contract";
 import { javaPackageFor } from "../src/lib/versionProfile";
 import { joinPort } from "../src/core/portNames";
 import { ROUTINE_BACKUP_LABEL } from "../src/backupSchedule";
@@ -194,6 +195,17 @@ describe("servers through restarts", () => {
         // its settings are the backup's, saved and read again
         expect(await serverCalls("s-a").readAutomation()).toEqual(automation);
         expect(settingsOf("s-a")).toEqual(settingsThen);
+
+        // a server's backup is deleted by that server alone
+        await expect(serverCalls("s-b").deleteBackup({ backupId: backup.id })).rejects.toThrow();
+        expect((await backupApi.list(PANEL_ID, { target: "s-a" })).map((b) => b.id)).toEqual([backup.id]);
+        // and every window of it hears
+        let heard = 0;
+        const off = serviceClient(gameServerContract, { server: "s-a" }).onChanged(() => heard++);
+        await serverCalls("s-a").deleteBackup({ backupId: backup.id });
+        expect(await backupApi.list(PANEL_ID, { target: "s-a" })).toEqual([]);
+        await waitFor("the other windows to hear it", () => heard > 0);
+        off();
 
         const before = readTree(serverDir("s-b"));
         expect(await serverCalls("s-b").removeServer()).toEqual({ removed: "s-b" });

@@ -280,6 +280,8 @@ const serversCalls = {
     backUp: { input: shape.object({ label: shape.optional(shape.text()) }), output: backupRecord, timeoutMs: null, changes: true },
     /** puts one of the server's backups back, its files and its settings; a running server stops for it and starts again */
     restoreBackup: { input: shape.object({ backupId: shape.text() }), output: backupRecord, timeoutMs: null, changes: true },
+    /** deletes one of the server's backups; where it is kept may take a while */
+    deleteBackup: { input: shape.object({ backupId: shape.text() }), output: done, timeoutMs: null, changes: true },
     /** the server's routine backups; null when it has none */
     readBackupSchedule: { output: shape.nullable(backupSchedule) },
     /** turns the server's routine backups on, changes what is given of them, or (with null) turns them off; gives what was saved */

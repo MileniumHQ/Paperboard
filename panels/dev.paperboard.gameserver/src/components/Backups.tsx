@@ -163,7 +163,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         let done = false;
         try {
             if (asked.kind === "restore") await server.calls.restoreBackup({ backupId: asked.record.id });
-            else await backupApi.delete(PANEL_ID, asked.record.id, ofServer);
+            else await server.calls.deleteBackup({ backupId: asked.record.id });
             done = true;
         } catch (err) {
             showError(asked.kind === "restore" ? "Couldn't restore the backup" : "Couldn't delete the backup", errorMessage(err));

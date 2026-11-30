@@ -180,6 +180,11 @@ export function restoreBackup(server: Server, backupId: string): Promise<BackupR
     return backupApi.restore(PANEL_ID, backupId, { target: server.id });
 }
 
+/** Deletes one of the server's backups. */
+export function deleteBackup(server: Server, backupId: string): Promise<void> {
+    return backupApi.delete(PANEL_ID, backupId, { target: server.id });
+}
+
 /** a routine backup that failed tries again this soon */
 const RETRY_MS = 15 * 60 * 1000;
 /** the timer wakes at least this often, so a changed clock is noticed */

@@ -24,7 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, serverOperation, sharedBlocks, sharedTypes } from "./service/blocks";
-import { backUp, backupHooks, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
+import { backUp, backupHooks, deleteBackup, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
 import { errorMessage, problemsApi } from "@mileniumhq/paperapi";
@@ -416,6 +416,8 @@ const backupsHost: BackupsHost = {
                 return next ? { ...rest, backupSchedule: next } : rest;
             }),
         }));
+        // a routine backup's result and next time too, which no call brought about
+        rootContext.changed({ server: server.id });
         return next;
     },
     async replaceSettings(server, settings) {
@@ -493,6 +495,7 @@ const serversCalls: Pick<Handlers, ServersCallName> = {
     retryInitialize: async (_input, _ctx, { server }) => (await retryInitialize(server), true),
     backUp: ({ label }, _ctx, { server }) => onBackups(server, (s) => backUp(s, label)),
     restoreBackup: ({ backupId }, _ctx, { server }) => onBackups(server, (s) => restoreBackup(s, backupId)),
+    deleteBackup: ({ backupId }, _ctx, { server }) => onBackups(server, async (s) => (await deleteBackup(s, backupId), true)),
     readBackupSchedule: (_input, _ctx, { server }) => requireServer(server).stored.backupSchedule ?? null,
     writeBackupSchedule: ({ schedule }, _ctx, { server }) => onBackups(server, (s) => routine.set(s, schedule)),
     servedPicture: (input) => pictureCall(input),
@@ -613,12 +616,26 @@ export const gameServerService = definePanelService({
     // stops each server in its way the way Stop does, saving the world,
     // and starts it again once the update ends
     async beforeUpdate(_ctx, { processes }) {
-        for (const server of serversRunning(processes)) {
+        const running = serversRunning(processes);
+        for (const server of running) {
             if (server.state.serverStatus === "restarting")
                 throw new Error(`${server.name} is restarting; try again once it's back online`);
-            server.console.say("info", "[Server] Stopping...");
-            await stopServerInstance(server);
-            await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 90_000, `${server.name} to stop`);
+        }
+        const stopped: Server[] = [];
+        try {
+            for (const server of running) {
+                server.console.say("info", "[Server] Stopping...");
+                await stopServerInstance(server);
+                stopped.push(server);
+                await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 90_000, `${server.name} to stop`);
+            }
+        } catch (err) {
+            // one that won't stop refuses the update, and no one says it ended: those stopped for it start again
+            for (const server of stopped) {
+                startServerInstance(server, [{ type: "warn", content: `[Server] The update was called off: ${errorMessage(err)}. Starting again.` }])
+                    .catch((failed) => console.error(`[gameserver] ${server.name} could not start again after the update was called off:`, failed)); // quiet: startServerInstance puts its own failure in the console
+            }
+            throw err;
         }
     },
     async afterUpdate(_ctx, { processes, ok, error }) {
