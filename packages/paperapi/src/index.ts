@@ -23,7 +23,7 @@ export * from "./ports";
 export * from "./loopback";
 export { SWIPE_BACK_MESSAGE, swipeBackMessage, type SwipeBackMessage } from "./swipeBack";
 export { HAPTIC_MESSAGE, hapticMessage, type HapticMessage } from "./haptics";
-export { PAGE_BACK_MESSAGE, PAGE_BARS_MESSAGE, PAGE_CRUMBS_MESSAGE, pageCrumbsMessage, type PageCrumbsMessage } from "./pageCrumbs";
+export { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, PAGE_CRUMBS_MESSAGE, pageCrumbsMessage, pagePlaces, type PageCrumbsMessage, type PagePlace } from "./pageCrumbs";
 export { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, type FrameLook } from "./frameLook";
 export { LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, setUnsavedChanges, UNSAVED_CHANGES_MESSAGE, type LeaveAnswerMessage, type UnsavedChangesMessage } from "./unsavedChanges";
 export { FRAME_BACKGROUND_MESSAGE, frameBackgroundMessage, isFrameBackgroundColor, type FrameBackgroundMessage } from "./frameBackground";
