@@ -120,7 +120,8 @@ export class NetworkPort {
         try {
             return await this.listenOn(identity, wanted);
         } catch (err) {
-            if (errorCode(err) !== "EADDRINUSE") throw err;
+            // Windows answers EACCES for the ranges Hyper-V and WSL set aside, chosen anew at each boot
+            if (errorCode(err) !== "EADDRINUSE" && errorCode(err) !== "EACCES") throw err;
             // another program has it; paired computers find the new port over mDNS
             logger.warn(`[Paperboard Server] port ${wanted} is taken; other computers reach this one on another`);
             return this.listenOn(identity, 0);
