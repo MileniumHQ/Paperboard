@@ -621,7 +621,10 @@ function orderedTabs(): TerminalTab[] {
 
 /** The next window opens on this tab, on every computer. */
 async function rememberTab(id: string): Promise<void> {
-    await shared.fields.lastTab.set(LAST, ownKey(id));
+    await shared.fields.lastTab.set(LAST, ownKey(id)).catch((err) => {
+        // TODO(remove after v0.6): a Paperboard Server from before anything was shared has nowhere to remember it
+        if (errorCode(err) !== "NOT_FOUND") throw err;
+    });
 }
 
 /** This computer's tab last shown. */
