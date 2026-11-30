@@ -81,9 +81,11 @@ export default function ServersHome(props: {
                 if (computer === undefined) throw new Error("No computer can run the server right now");
                 const panel = panelOn(computer);
                 const added = await panel.calls.addServer({ name: name(), game: picked });
+                // asked for once: it is this one that is let go of
+                const { state } = panel;
                 try {
                     // in the list before its page opens
-                    await panel.state.refresh();
+                    await state.refresh();
                 } catch (err) {
                     // it's there: the dialog doesn't offer to add it again
                     setDialog(null);
@@ -91,7 +93,7 @@ export default function ServersHome(props: {
                     showError("The server was added, but couldn't be opened", errorMessage(err));
                     return;
                 } finally {
-                    panel.state.dispose();
+                    state.dispose();
                 }
                 setDialog(null);
                 setBusy(false);
