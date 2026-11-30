@@ -114,10 +114,10 @@ export interface ComputerSetupState {
     steps: SetupStep[];
     // keys and the agent didn't sign in: the account and password are asked
     signIn: { username: string; error?: string } | null;
-    // paired (the computer's id, and what to know about it now: "stops when
-    // you sign out"), the pairing code is the way left (why), or what stopped it
     /** the other computers pairing adds, while the person is asked */
     alsoAdds: string[] | null;
+    // paired (the computer's id, and what to know about it now: "stops when
+    // you sign out"), the pairing code is the way left (why), or what stopped it
     result: { paired: { id: string; notice?: string } } | { useCode: string } | { failed: string } | null;
 }
 
@@ -278,9 +278,9 @@ export interface ShellCallContract {
     // A new setup cancels the one before it.
     // answers with the setup as it stands, so what it pushed before the answer isn't missed
     "computer-setup-start": { args: { host: string }; answer: ComputerSetupState };
-    // the password is used for this setup alone, and never stored
     // adds the other computers the setup asked about; leaving it is a no
     "computer-setup-answer": { args: { jobId: string }; answer: void };
+    // the password is used for this setup alone, and never stored
     "computer-setup-sign-in": { args: { jobId: string; username: string; password: string }; answer: void };
     "computer-setup-cancel": { args: { jobId: string }; answer: void };
     "open-panel-folder": { args: { computerId: string; panelId?: string }; answer: { opened: boolean; error?: string } };

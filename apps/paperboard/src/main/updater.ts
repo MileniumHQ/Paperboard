@@ -49,7 +49,7 @@ export function shouldSkipUpdate(argv: string[]): boolean {
         state = readUpdateState();
     } catch (err) {
         // an unreadable state file is not "no cooldown": don't run the
-        // updater on bookkeeping we cannot trust, and say so in the top bar
+        // updater on bookkeeping we cannot trust, and say so on the updates button
         logger.warn("[Updater] update state unreadable; skipping this run:", err);
         updateQueue.setChecking(false, `Paperboard didn't look for updates: ${errorMessage(err)}`);
         return true;

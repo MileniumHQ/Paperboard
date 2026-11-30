@@ -1,4 +1,4 @@
-// The update queue the top bar shows: every update Paperboard is doing
+// The update queue the updates button shows: every update Paperboard is doing
 // (itself, panels, runtime packages, Paperboard Server on paired
 // computers), and the updates held back because something is using what
 // they replace.
@@ -83,7 +83,7 @@ export const initialUpdateQueueState: UpdateQueueState = {
     holdsError: null,
 };
 
-/** Items still to do: what the top bar's count shows. */
+/** Items still to do: what the updates button's count shows. */
 export function pendingUpdates(state: UpdateQueueState): UpdateItem[] {
     return state.items.filter((item) => item.status === "queued" || item.status === "running");
 }
