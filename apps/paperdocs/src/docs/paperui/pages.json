@@ -105,6 +105,10 @@
                     "name": "PaperColorChip",
                     "file": "paper-color-chip"
                 },
+                "papercomputeraway": {
+                    "name": "PaperComputerAway",
+                    "file": "paper-computer-away"
+                },
                 "papercomputerselect": {
                     "name": "PaperComputerSelect",
                     "file": "paper-computer-select"

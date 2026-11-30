@@ -11,25 +11,6 @@ import { inOrder, LAST, ORDER, placeOf, placeTabs, sessionKey, type PlacedTab } 
 
 export type TabsComputer = PanelComputer<TerminalState>;
 
-/** Why a computer's shells can't be used, or null when they can (or are about to be). */
-export function awayReason(computer: TabsComputer): { title: string; message: string } | null {
-    const { name, status, error, isThis } = computer;
-    switch (status) {
-        case "connected":
-            return null;
-        case "off":
-            return isThis
-                ? { title: "The terminal service is not answering", message: error ?? "Paperboard keeps trying." }
-                : { title: `${name} can't be reached`, message: "It may be off or away from this network. Paperboard keeps trying." };
-        case "outdated":
-            return { title: `${name} has another version of Terminal`, message: "Update Terminal on both computers." };
-        case "missing":
-            return { title: `${name} doesn't have Terminal`, message: "Add it there to open shells on it." };
-        case "connecting":
-            return error === undefined ? null : { title: `Couldn't ask ${name}`, message: error };
-    }
-}
-
 export interface Places {
     computers: Accessor<readonly TabsComputer[]>;
     /** the computer the page is connected to */

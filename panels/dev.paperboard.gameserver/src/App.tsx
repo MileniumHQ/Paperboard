@@ -2,6 +2,7 @@ import GameOptions from "./components/GameOptions";
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, ErrorBoundary, For, Index, Show, type Accessor } from "solid-js";
 import { tabIds } from "./lib/tabIds";
 import {
+    PaperComputerAway, PaperComputerAwayPage, computerAway,
     PaperPanel, PaperPresence, PaperButton, PaperIcon, PaperLoader, PaperFlex, PaperText, PaperError,
     PaperSlidePage, getVar,
     PaperMenu,
@@ -13,8 +14,7 @@ import {
     createPaperCompact,
 } from "@mileniumhq/paperui";
 import { createServerPage, ServerContext } from "./lib/server";
-import { awayReason, createServers, refOf, sameRef, type PlacedServer, type ServerRef } from "./lib/servers";
-import { AwayNotice, AwayPage } from "./components/Away";
+import { createServers, PANEL_NAME, refOf, sameRef, type PlacedServer, type ServerRef } from "./lib/servers";
 import ServersHome from "./components/ServersHome";
 import RecoveryNotice from "./components/RecoveryNotice";
 import { gameFor } from "./games";
@@ -95,6 +95,8 @@ export default function App() {
         setPageOpen(true);
     };
     const leaveServer = () => leaveTab(() => setSelected(null));
+    // a phone leaves with the page's own back button
+    const leave = () => (compact() ? undefined : { label: "All servers", onClick: leaveServer });
     const closeServerPage = () => {
         setPageOpen(false);
         const closed = shown();
@@ -160,12 +162,12 @@ export default function App() {
         );
         const away = createMemo(() => {
             const computer = servers.computer(opened.computer);
-            return computer ? awayReason(computer) : null;
+            return computerAway(computer, PANEL_NAME);
         }, null, { equals: sameData });
         return (
             <ServerContext.Provider value={server}>
-                <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={compact() ? undefined : leaveServer} />}</Show>}>
-                    <AwayNotice why={away()} onLeave={compact() ? undefined : leaveServer}>{untrack(() => serverView(server, summary))}</AwayNotice>
+                <Show when={server.loaded()} fallback={<Show when={away()} fallback={loading()}>{(why) => <PaperComputerAwayPage why={why()} leave={leave()} />}</Show>}>
+                    <PaperComputerAway why={away()} leave={leave()}>{untrack(() => serverView(server, summary))}</PaperComputerAway>
                 </Show>
             </ServerContext.Provider>
         );
@@ -320,10 +322,10 @@ export default function App() {
     // the open server's computer can't be asked, and nothing was last seen of it
     const unseen = createMemo(() => {
         const computer = selectedComputer();
-        return computer ? awayReason(computer) : null;
+        return computerAway(computer, PANEL_NAME);
     }, null, { equals: sameData });
     // in place of a server's page that isn't there (yet)
-    const noPage = () => <Show when={unseen()} fallback={loading()}>{(why) => <AwayPage why={why()} onLeave={compact() ? undefined : leaveServer} />}</Show>;
+    const noPage = () => <Show when={unseen()} fallback={loading()}>{(why) => <PaperComputerAwayPage why={why()} leave={leave()} />}</Show>;
 
     const loading = () => (
         // centred, and only after a moment: most servers load at once

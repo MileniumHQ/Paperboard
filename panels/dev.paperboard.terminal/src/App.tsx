@@ -14,6 +14,7 @@ import {
     showError,
     showToast,
     createPaperCompact,
+    computerAway,
 } from "@mileniumhq/paperui";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
@@ -33,7 +34,7 @@ import { createCloseConfirm } from "./CloseConfirm";
 import { createRenameTab } from "./RenameTab";
 import { ScreenMenu, ShellMenu, SplitMenu, TabMenu } from "./Menus";
 import { TabBar, Toolbar, type TabPlace } from "./TabBar";
-import { awayReason, createPlaces } from "./lib/places";
+import { createPlaces } from "./lib/places";
 import { placeOf, sessionKey, type PlacedTab } from "./lib/placed";
 import { SESSION_ERROR_TITLES, tabSessions, tabTitle } from "./lib/tabs";
 import type { SessionErrorKind, SplitDirection, TabLayout, TerminalState } from "./lib/contract";
@@ -113,8 +114,7 @@ export default function App() {
 
     // the shell in front can't be used: its computer is away
     const awayShown = createMemo(() => {
-        const computer = shownTab() && places.computer(currentComputer());
-        return computer ? awayReason(computer) : null;
+        return shownTab() ? computerAway(places.computer(currentComputer()), "Terminal") : null;
     });
     // computers whose tabs couldn't be read, while another's are listed
     const unreadable = createMemo(() => (tabs().length === 0 ? [] : places.computers().filter((computer) => computer.state?.tabsError).map((computer) => computer.id)), undefined, {
@@ -240,8 +240,7 @@ export default function App() {
     // a tab whose computer is away can't be asked: refused at once, with why
     const reachable = (tab: PlacedTab, refused: string) => {
         if (connected(tab.computer)) return true;
-        const computer = places.computer(tab.computer);
-        const why = computer && awayReason(computer);
+        const why = computerAway(places.computer(tab.computer), "Terminal");
         showError(refused, why ? `${why.title}. ${why.message}` : `${nameOf(tab.computer)} is still connecting.`);
         return false;
     };

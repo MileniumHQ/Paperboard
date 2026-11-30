@@ -1,11 +1,15 @@
 // The servers of every paired computer, as one list. Each is asked of, and
 // changed on, the computer it is on.
+import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { createComputed, createMemo, onCleanup, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { ComputerIcon, PanelComputer } from "@mileniumhq/paperapi";
 import type { ServersState, ServerSummary } from "../service";
 import { panelEverywhere } from "./api";
+
+/** the panel's name, where one is said */
+export const PANEL_NAME = "Game Server";
 
 export type ServersComputer = PanelComputer<ServersState>;
 
@@ -26,23 +30,6 @@ export interface ServerRef {
 
 export const refOf = (server: PlacedServer): ServerRef => ({ server: server.id, computer: server.computer });
 export const sameRef = (a: ServerRef | null, b: ServerRef | null) => a === b || (a !== null && b !== null && a.server === b.server && a.computer === b.computer);
-
-/** Why a computer can't be asked about its servers, or null when it can (or is about to be). */
-export function awayReason(computer: ServersComputer): { title: string; message: string } | null {
-    const { name, status, error } = computer;
-    switch (status) {
-        case "connected":
-            return null;
-        case "off":
-            return { title: `${name} can't be reached`, message: "It may be off or away from this network. Paperboard keeps trying." };
-        case "outdated":
-            return { title: `${name} has another version of Game Server`, message: "Update Game Server on both computers." };
-        case "missing":
-            return { title: `${name} doesn't have Game Server`, message: "Add it there to run servers on it." };
-        case "connecting":
-            return error === undefined ? null : { title: `Couldn't ask ${name}`, message: error };
-    }
-}
 
 export interface Servers {
     computers: Accessor<readonly ServersComputer[]>;
@@ -70,7 +57,7 @@ export function createServers(): Servers {
                 computer: computer.id,
                 computerName: computer.name,
                 computerIcon: computer.icon,
-                away: awayReason(computer) !== null,
+                away: computerAway(computer, PANEL_NAME) !== null,
             })),
         );
         setPlaced(reconcile(next, { key: "id", merge: true }));

@@ -3,12 +3,12 @@ import {
     PaperAvatar,
     PaperBadge,
     PaperButton,
+    PaperComputerNotes,
     PaperComputerSelect,
     PaperContextMenu,
     PaperContextMenuItem,
     PaperEffect,
     PaperEmptyState,
-    PaperError,
     PaperFlex,
     PaperIcon,
     PaperInput,
@@ -17,26 +17,19 @@ import {
     PaperModal,
     PaperPage,
     PaperPageHeader,
-    PaperQuote,
     PaperSeparator,
     PaperText,
-    keepUnchanged,
+    computerNotes,
     showError,
+    type PaperComputerNotesProps,
     useContextMenuState,
 } from "@mileniumhq/paperui";
 import { panelOn, serverOn } from "../lib/api";
-import { awayReason, refOf, type PlacedServer, type ServerRef, type Servers } from "../lib/servers";
+import { PANEL_NAME, refOf, type PlacedServer, type ServerRef, type Servers, type ServersComputer } from "../lib/servers";
 import { gameFor, games, serverSubtitle } from "../games";
 import GamePicker from "./GamePicker";
 import { SERVER_NAME_MAX } from "../servers";
 import { errorMessage } from "../lib/failure";
-/** A computer whose servers can't be listed, and why. */
-interface Note {
-    id: string;
-    failed: boolean;
-    title: string;
-    message: string;
-}
 
 export default function ServersHome(props: {
     servers: Servers;
@@ -61,18 +54,13 @@ export default function ServersHome(props: {
         const able = connected();
         return (able.find((computer) => computer.id === chosen()) ?? able.find((computer) => computer.isThis) ?? able[0])?.id;
     });
-    // the computers whose servers can't be listed at all, each with why; a
-    // note that says the same again keeps its place
-    const notes = createMemo<Note[]>((prev) => keepUnchanged(prev, props.servers.computers().flatMap((computer): Note[] => {
-        const { id, name, state, status } = computer;
-        if (state?.serversError) return [{ id, failed: true, title: several() ? `Couldn't read the servers on ${name}` : "Couldn't read the servers", message: state.serversError }];
-        const why = awayReason(computer);
-        // those that were seen before are in the list, as they were
-        if (!why || status === "missing" || state?.servers.length) return [];
-        return status === "connecting"
-            ? [{ id, failed: true, title: several() ? `Couldn't load the servers on ${name}` : "Couldn't load the servers", message: why.message }]
-            : [{ id, failed: false, title: why.title, message: why.message }];
-    })), []);
+    const unlisted = (): PaperComputerNotesProps<ServersComputer> => ({
+        computers: props.servers.computers(),
+        panel: PANEL_NAME,
+        what: "servers",
+        problem: (computer) => computer.state?.serversError,
+        listed: (computer) => Boolean(computer.state?.servers.length),
+    });
     const ask = (kind: "add" | "rename" | "remove") => {
         menu.close();
         setName(kind === "rename" ? target()!.name : "");
@@ -126,16 +114,12 @@ export default function ServersHome(props: {
                     {/* an empty page offers this in its empty state instead */}
                     <Show when={list().length > 0}>{newServer()}</Show>
                 </PaperPageHeader>
-                <For each={notes()}>
-                    {(note) => note.failed
-                        ? <PaperError title={note.title} error={note.message} />
-                        : <PaperQuote variant="monochrome" icon="cloud_off" title={note.title}>{note.message}</PaperQuote>}
-                </For>
+                <PaperComputerNotes {...unlisted()} />
                 <Show
                     when={list().length}
                     fallback={
                         // a list that couldn't be read is not an empty one
-                        <Show when={!notes().some((note) => note.failed)}>
+                        <Show when={!computerNotes(unlisted()).some((note) => note.failed)}>
                             <PaperEmptyState
                                 icon="dns"
                                 title="No servers yet"
