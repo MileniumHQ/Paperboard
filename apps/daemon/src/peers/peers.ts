@@ -54,6 +54,8 @@ const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
 const TELL_AFTER_MS = 150;
+// how long a computer that joined has to give back what its code let in
+const SPENT_AFTER_MS = 30_000;
 
 export interface PeersOptions {
     /** local/ */
@@ -77,6 +79,8 @@ export class Peers extends EventEmitter {
     private kept: Kept;
     private shown: { code: string; timer: ReturnType<typeof setTimeout>; /** what the code let in */ entered?: string } | null = null;
     private letIn: string | null = null;
+    // tokens codes let in, until each is given back or taken back here
+    private readonly ending = new Map<string, ReturnType<typeof setTimeout>>();
     private standing = new Map<string, Standing>();
     private readonly tokens = new Map<string, PeerTokens>();
     // computers being asked, and those to ask again once that's done
@@ -121,6 +125,11 @@ export class Peers extends EventEmitter {
         this.timer = null;
         if (this.telling) clearTimeout(this.telling);
         this.telling = null;
+        for (const [token, timer] of this.ending) {
+            clearTimeout(timer);
+            this.revoke(token);
+        }
+        this.ending.clear();
         this.options.network.stop();
     }
 
@@ -175,7 +184,9 @@ export class Peers extends EventEmitter {
     }
 
     /** The computer whose code was entered took this one in, and answered with its list. */
-    keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): string {
+    async keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): Promise<string> {
+        // something else may have closed it since invite(), and it stays open from here on
+        await this.options.network.open();
         const print = printOf(cert);
         if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone)) throw new Refusal("The other computer didn't say who it is");
         // it was removed from these computers' list, or this one from its: the old ones are over
@@ -183,6 +194,7 @@ export class Peers extends EventEmitter {
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         this.joined(print);
         this.take(answer.lines);
+        if (!this.isPresent(computerKey(print))) throw new Refusal("The other computer left again before it was added");
         if (this.bringPanels()) this.settle();
         this.learn(print, [where.host, where.address]);
         return computerId(print);
@@ -228,7 +240,9 @@ export class Peers extends EventEmitter {
     private readonly onPaired = (entry: AuthorizedToken) => {
         if (!this.shown) return;
         clearTimeout(this.shown.timer);
-        this.shown = { ...this.shown, entered: entry.token, timer: this.codeEndsIn(CODE_FOR_MS) };
+        this.shown = { ...this.shown, entered: entry.token };
+        // not joined nor taken back by then: it is over, hidden or not, which ends the code too
+        this.revokeIn(entry.token, CODE_FOR_MS);
     };
 
     /** The others a computer that entered the code is added to. */
@@ -294,6 +308,27 @@ export class Peers extends EventEmitter {
         return { lines: this.list.all(), ...(fresh ? { fresh } : {}) };
     }
 
+    /** What the code let in has joined: it gives its token back, and is let in by the list from here on. */
+    spent(token: string): void {
+        if (this.lineOf(token)) return;
+        this.revokeIn(token, SPENT_AFTER_MS);
+    }
+
+    private revokeIn(token: string, ms: number): void {
+        const timer = setTimeout(() => {
+            this.ending.delete(token);
+            this.revoke(token);
+        }, ms);
+        unrefTimer(timer);
+        clearTimeout(this.ending.get(token));
+        this.ending.set(token, timer);
+    }
+
+    private revoke(token: string): void {
+        try { this.options.auth.revokeToken(token); }
+        catch (err) { logger.error("[peers] a pairing's own token wasn't taken back:", err); }
+    }
+
     // what the others knew was before this one joined: each is asked anew
     private joined(print: string): void {
         this.standing.clear();
@@ -345,7 +380,9 @@ export class Peers extends EventEmitter {
 
     /** A panel was added here: every computer gets it. One on its own brings its panels when it is paired. */
     addPanel(panelId: string): void {
-        if (this.others().length === 0 || this.isPresent(panelKey(panelId))) return;
+        const line = this.list.get(panelKey(panelId));
+        // one the list knows as removed would go from here again, alone or not
+        if (line ? !line.gone : this.others().length === 0) return;
         this.list.start(panelKey(panelId), true, this.ownPrint());
         this.settle();
     }
@@ -474,6 +511,8 @@ export class Peers extends EventEmitter {
     // a token was revoked here (the terminal screen, say): its computer is out
     private readonly onRevoked = (entry: AuthorizedToken) => {
         if (entry.panelId) return;
+        clearTimeout(this.ending.get(entry.token));
+        this.ending.delete(entry.token);
         // it was entered, and taken back
         if (this.shown?.entered === entry.token) this.codeOver();
         const line = this.lineOf(entry.token);
@@ -710,7 +749,7 @@ export class Peers extends EventEmitter {
 
     // the last computer is gone: this one listens to itself again
     private async closeUnused(): Promise<void> {
-        if (!this.inUse()) await this.options.network.close();
+        if (!this.inUse()) await this.options.network.close(() => this.inUse());
     }
 
     private inUse(): boolean {

@@ -1,13 +1,14 @@
 // The list every paired computer holds: which line stands, and how two lists
 // become one when their computers pair.
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import * as path from "node:path";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
-import type { NetworkPort } from "../src/peers/networkPort";
+import { NetworkPort } from "../src/peers/networkPort";
 import { Peers } from "../src/peers/peers";
 import { PanelSync } from "../src/peers/panelSync";
 import { SharedList } from "../src/peers/sharedList";
+import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
 import { tempDir } from "testkit/fs";
@@ -73,14 +74,14 @@ describe("pairing two lists", () => {
 		all.push(peers);
 		const others = () => peers.peers().peers.map((p) => p.cert).sort();
 		const letsIn = () => auth.getAuthorizedClients().length;
-		return { cert, peers, others, letsIn, key: computerKey(printOf(cert)) };
+		return { cert, auth, peers, others, letsIn, key: computerKey(printOf(cert)) };
 	}
 	type Computer = ReturnType<typeof computer>;
 
 	async function pair(from: Computer, to: Computer): Promise<void> {
 		const { lines, cert } = await from.peers.invite();
 		const answer = to.peers.join(cert, lines, "127.0.0.1");
-		from.peers.keep(answer, to.cert, { host: "127.0.0.1", port: 1 });
+		await from.peers.keep(answer, to.cert, { host: "127.0.0.1", port: 1 });
 	}
 	/** one hands its lines to the other, and hears what that one knows */
 	async function sync(from: Computer, to: Computer): Promise<void> {
@@ -172,6 +173,39 @@ describe("pairing two lists", () => {
 		expect(b.others()).toEqual(certs(a, c));
 	});
 
+	// Inventory: Data loss — a panel added again on a computer alone isn't removed by what it removed before.
+	test("a panel removed and added again counts as added, with no other computer left too", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		a.peers.addPanel("test.notes");
+		a.peers.remove(b.cert);
+		a.peers.removePanel("test.notes");
+		expect(a.peers.panels().get("test.notes")).toBe(false);
+		a.peers.addPanel("test.notes");
+		expect(a.peers.panels().get("test.notes")).toBe(true);
+	});
+
+	// Inventory: Security — a code that was entered leaves nothing behind when nobody joins.
+	test("what a code let in is over when nobody joined in time", async () => {
+		jest.useFakeTimers();
+		try {
+			const a = computer(1);
+			const { code } = await a.peers.showCode();
+			const { request, finish } = await proveCode(code);
+			const begun = await a.auth.beginPairing(request, "");
+			if ("error" in begun) throw new Error(begun.error);
+			expect(a.auth.pair(begun, finish(begun.response, ""))).toHaveProperty("token");
+			expect(a.letsIn()).toBe(1);
+			// the dialog that showed it closes meanwhile
+			a.peers.hideCode();
+			jest.advanceTimersByTime(10 * 60_000);
+			expect(a.letsIn()).toBe(0);
+			expect(a.peers.codeStatus()).toEqual({ waiting: false, paired: null });
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	test("a line naming another computer's certificate as its own is left out", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);
@@ -180,4 +214,20 @@ describe("pairing two lists", () => {
 		(b.peers as unknown as { take(lines: SharedLine[]): void }).take([forged]);
 		expect(b.others()).toEqual(certs(a));
 	});
+});
+
+// Inventory: Security — the port is open exactly while it's used, in whatever order it was asked to open and close.
+test("a close asked for while the port opens doesn't close it under what uses it", async () => {
+	const dir = tempDir();
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	let used = false;
+	const opening = port.open().then(() => { used = true; });
+	await Promise.all([opening, port.close(() => used)]);
+	expect(port.current()).not.toBeNull();
+	expect(port.isKept()).toBe(true);
+	used = false;
+	await port.close(() => used);
+	expect(port.current()).toBeNull();
+	expect(port.isKept()).toBe(false);
+	port.stop();
 });

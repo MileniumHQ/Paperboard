@@ -39,7 +39,7 @@ export const peersRpc = rpcModule({
         own(ctx, action).hideCode();
         return { success: true };
     },
-    "peer:keep": ({ answer, cert, host, address, port }, ctx, action) => ({ id: own(ctx, action).keep(answer, cert, { host, address, port }) }),
+    "peer:keep": async ({ answer, cert, host, address, port }, ctx, action) => ({ id: await own(ctx, action).keep(answer, cert, { host, address, port }) }),
     "peer:abandon": async (_, ctx, action) => {
         await own(ctx, action).abandon();
         return { success: true };
@@ -57,7 +57,12 @@ export const peersRpc = rpcModule({
         return { success: true };
     },
     "peer:group": (_, ctx, action) => ({ computers: paired(ctx, action).peers.group() }),
-    "peer:join": ({ from, lines }, ctx, action) => paired(ctx, action).peers.join(from, lines, ctx.remoteAddress),
+    "peer:join": ({ from, lines }, ctx, action) => {
+        const { peers, token } = paired(ctx, action);
+        const answer = peers.join(from, lines, ctx.remoteAddress);
+        peers.spent(token);
+        return answer;
+    },
     "peer:sync": ({ lines }, ctx, action) => {
         const { peers, token } = paired(ctx, action);
         return peers.sync(token, lines, ctx.remoteAddress);

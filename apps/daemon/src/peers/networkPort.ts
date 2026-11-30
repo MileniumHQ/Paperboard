@@ -89,9 +89,10 @@ export class NetworkPort {
         });
     }
 
-    /** back to this computer only */
-    close(): Promise<void> {
+    /** back to this computer only, unless it is used again once what was asked for before is done */
+    close(inUse: () => boolean = () => false): Promise<void> {
         return this.next(async () => {
+            if (inUse()) return;
             fs.rmSync(this.file, { force: true });
             if (!this.listener) return;
             this.shut();
