@@ -61,6 +61,8 @@ export default function ServersHome(props: {
         problem: (computer) => computer.state?.serversError,
         listed: (computer) => Boolean(computer.state?.servers.length),
     });
+    // a computer that hasn't answered yet may have some
+    const asking = () => props.servers.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
     const ask = (kind: "add" | "rename" | "remove") => {
         menu.close();
         setName(kind === "rename" ? target()!.name : "");
@@ -81,8 +83,18 @@ export default function ServersHome(props: {
                 if (computer === undefined) throw new Error("No computer can run the server right now");
                 const panel = panelOn(computer);
                 const added = await panel.calls.addServer({ name: name(), game: picked });
-                // in the list before its page opens
-                await panel.state.refresh();
+                try {
+                    // in the list before its page opens
+                    await panel.state.refresh();
+                } catch (err) {
+                    // it's there: the dialog doesn't offer to add it again
+                    setDialog(null);
+                    setBusy(false);
+                    showError("The server was added, but couldn't be opened", errorMessage(err));
+                    return;
+                } finally {
+                    panel.state.dispose();
+                }
                 setDialog(null);
                 setBusy(false);
                 props.onOpen({ server: added.id, computer });
@@ -119,7 +131,7 @@ export default function ServersHome(props: {
                     when={list().length}
                     fallback={
                         // a list that couldn't be read is not an empty one
-                        <Show when={!computerNotes(unlisted()).some((note) => note.failed)}>
+                        <Show when={!asking() && !computerNotes(unlisted()).some((note) => note.failed)}>
                             <PaperEmptyState
                                 icon="dns"
                                 title="No servers yet"
