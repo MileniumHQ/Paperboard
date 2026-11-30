@@ -61,12 +61,17 @@ export function moveElectronData(from: string, to: string): ElectronDataMove {
         fs.renameSync(from, to);
     } catch (err) {
         if (errorCode(err) !== "EXDEV") throw err;
-        // another filesystem: copy, then drop the original only once the
-        // copy is whole; a partial copy is removed so the next launch retries
+        // another filesystem: copied beside it, and the original dropped only
+        // once the whole copy is in place; a partial one is removed, so the
+        // next launch retries. A second launch copies into its own.
+        const copy = `${to}.moving-${process.pid}`;
         try {
-            fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
+            fs.cpSync(from, copy, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
+            fs.renameSync(copy, to);
         } catch (copyErr) {
-            fs.rmSync(to, { recursive: true, force: true });
+            fs.rmSync(copy, { recursive: true, force: true });
+            // the other launch was first
+            if (fs.existsSync(to)) return "current";
             throw copyErr;
         }
         fs.rmSync(from, { recursive: true });
