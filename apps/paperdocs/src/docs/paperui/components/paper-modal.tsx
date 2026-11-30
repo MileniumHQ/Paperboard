@@ -107,6 +107,30 @@ export function Example() {
                         <td>The header text. It also names the dialog for assistive technology.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>crumbs</PaperCode></td>
+                        <td><PaperCode>readonly string[]</PaperCode></td>
+                        <td>No default</td>
+                        <td>Where the person is inside the dialog, after its title. The header reads "Title › Crumb".</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onSelectCrumb</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>Makes the trail's earlier places buttons back to them. See PaperBreadcrumbs.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>icon</PaperCode></td>
+                        <td><PaperCode>JSX.Element</PaperCode></td>
+                        <td>No default</td>
+                        <td>Before the title: a Material icon name, or an element.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onBack</PaperCode></td>
+                        <td><PaperCode>() =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>A Back button before the title.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>size</PaperCode></td>
                         <td><PaperCode>"small" | "medium" | "large" | "full"</PaperCode></td>
                         <td><PaperCode>"medium"</PaperCode></td>

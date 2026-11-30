@@ -66,7 +66,7 @@ export function Example() {
                         <td><PaperCode>dotted</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
-                        <td>Without <PaperCode>src</PaperCode>: outlines the front tile in dots, for an empty place to fill.</td>
+                        <td>Without <PaperCode>src</PaperCode>: an outline in place of the front tile, for an empty place to fill.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>

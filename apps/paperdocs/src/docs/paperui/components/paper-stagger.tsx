@@ -52,10 +52,16 @@ export function Example() {
                 </thead>
                 <tbody>
                     <tr>
+                        <td><PaperCode>as</PaperCode></td>
+                        <td><PaperCode>ValidComponent</PaperCode></td>
+                        <td><PaperCode>"div"</PaperCode></td>
+                        <td>The element or component around the children, such as PaperMediaCardGroup. It must pass on <PaperCode>class</PaperCode> and <PaperCode>style</PaperCode>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>motion</PaperCode></td>
                         <td><PaperCode>"rise" | "pop" | "fade"</PaperCode></td>
                         <td><PaperCode>"rise"</PaperCode></td>
-                        <td>How each child arrives: springing up from below, springing up in size, or only fading.</td>
+                        <td>How each child arrives: coming up from below, growing, or only fading.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>step</PaperCode></td>

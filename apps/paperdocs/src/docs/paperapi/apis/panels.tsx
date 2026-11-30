@@ -38,7 +38,8 @@ panelsApi.restartService(panelId: string, scope?: string): Promise<boolean>;
 panelsApi.uninstall(panelId: string, scope?: string, options?: { deleteData?: boolean }): Promise<{ packagesWarning?: string }>;
 /** Paperboard only */
 /** resolves with the installed panel's manifest */
-panelsApi.install(panelId: string, scope?: string): Promise<PanelItem>;`}
+panelsApi.published(): Promise<Record<string, RegistryPanelRecord>>;
+panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem>;`}
             </PaperCode>
             <PaperTable>
                 <thead>
@@ -60,6 +61,11 @@ panelsApi.install(panelId: string, scope?: string): Promise<PanelItem>;`}
                         <td>The same panels as <PaperCode>list</PaperCode>, plus <PaperCode>invalid</PaperCode>: each installed panel the daemon refuses, as <PaperCode>{"{ id, error }"}</PaperCode>, where <PaperCode>id</PaperCode> is its folder name and <PaperCode>error</PaperCode> says what is wrong with its manifest. Paperboard lists these under the computer's panels. A panel whose service failed to start, or exited without being asked, carries <PaperCode>serviceError</PaperCode>: the reason, from the last lines it wrote to stderr when it gave one. It goes once the service is ready again. Paperboard shows it when the panel's page can't load.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>published</PaperCode></td>
+                        <td>Any panel</td>
+                        <td>Every panel the registry publishes, by id, as the registry records it. Rejects when the registry can't be read.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>registry</PaperCode></td>
                         <td>Any panel</td>
                         <td>Every panel the registry offers, merged with the installed ones. An installed panel keeps its own name, version and manifest, and gains <PaperCode>latestVersion</PaperCode>. Installed panels the registry doesn't list come after. Rejects when either list can't be read.</td>
@@ -77,7 +83,7 @@ panelsApi.install(panelId: string, scope?: string): Promise<PanelItem>;`}
                     <tr>
                         <td><PaperCode>install</PaperCode></td>
                         <td>Paperboard only</td>
-                        <td>Installs or updates a panel from the registry. A panel's call is refused.</td>
+                        <td>Installs or updates a panel from the registry, reporting its download to <PaperCode>onProgress</PaperCode>. A panel's call is refused.</td>
                     </tr>
                 </tbody>
             </PaperTable>
@@ -120,7 +126,7 @@ panelsApi.install(panelId: string, scope?: string): Promise<PanelItem>;`}
 
             <PaperText preset="subheader" as="h2" id="registry">Registry</PaperText>
             <PaperTextList>
-                <li>The registry is <PaperCode>https://origami.ariapis.com</PaperCode>, or the URL in the <PaperCode>ORIGAMI_REGISTRY_URL</PaperCode> environment variable where the code runs. It is exported as <PaperCode>REGISTRY_URL</PaperCode>, and the library page as <PaperCode>PANEL_LIBRARY_URL</PaperCode>.</li>
+                <li>The registry is <PaperCode>https://origami.ariapis.com</PaperCode>, or the URL in the <PaperCode>ORIGAMI_REGISTRY_URL</PaperCode> environment variable where the code runs. It is exported as <PaperCode>REGISTRY_URL</PaperCode>.</li>
                 <li><PaperCode>registry</PaperCode> fetches <PaperCode>/panels/index.json</PaperCode> from the document or service that calls it, not the daemon: the code needs internet access.</li>
                 <li>The fetch gives up after 10 seconds and refuses an index over 1 MB. <PaperCode>fetchRegistryIndex()</PaperCode> and <PaperCode>fetchRegistryJson(url, timeoutMs?, maxBytes?)</PaperCode> do the same fetch. The merge with what is installed is Paperboard's own, in <PaperCode>@mileniumhq/paperapi/internal</PaperCode>, which panels don't import.</li>
             </PaperTextList>

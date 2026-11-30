@@ -69,6 +69,10 @@
                     "name": "PaperBadge",
                     "file": "paper-badge"
                 },
+                "paperbreadcrumbs": {
+                    "name": "PaperBreadcrumbs",
+                    "file": "paper-breadcrumbs"
+                },
                 "paperbutton": {
                     "name": "PaperButton",
                     "file": "paper-button"

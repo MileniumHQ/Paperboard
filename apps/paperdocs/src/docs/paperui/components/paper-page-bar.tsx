@@ -14,7 +14,7 @@ export default function PaperPageBarDoc() {
             <PaperText preset="header" as="h1">PaperPageBar</PaperText>
             <PaperText preset="body" as="p">
                 PaperPageBar is the bar over an opened page: Back, the page's icon, and its title with where the person is inside it.
-                PaperSlidePage draws it for you. Use it yourself over a page that opens some other way.
+                PaperSlidePage and PaperModal draw it for you. Use it yourself over a page that opens some other way.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -42,21 +42,33 @@ export function Example(props: { onBack: () => void }) {
                 <tbody>
                     <tr>
                         <td><PaperCode>title</PaperCode></td>
-                        <td><PaperCode>string</PaperCode></td>
+                        <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default (required)</td>
                         <td>The page's name.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onBack</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
-                        <td>No default (required)</td>
-                        <td>Called when Back is pressed.</td>
+                        <td>No default</td>
+                        <td>Called when Back is pressed. Without it there is no Back.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>crumbs</PaperCode></td>
                         <td><PaperCode>string[]</PaperCode></td>
                         <td>No default</td>
                         <td>Where the person is inside the page, outermost first. The last is kept whole and the others shorten.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>onSelectCrumb</PaperCode></td>
+                        <td><PaperCode>(index: number) =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>Makes the trail's earlier places buttons back to them. See PaperBreadcrumbs.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>titleId</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td>No default</td>
+                        <td>The id of the title's element, for <PaperCode>aria-labelledby</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>icon</PaperCode></td>
@@ -74,7 +86,7 @@ export function Example(props: { onBack: () => void }) {
                         <td><PaperCode>slim</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
-                        <td>A smaller title at the bar's own height, as an app's top-level page has.</td>
+                        <td>A shorter bar with a smaller title: a dialog's header, an app's top-level page.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>

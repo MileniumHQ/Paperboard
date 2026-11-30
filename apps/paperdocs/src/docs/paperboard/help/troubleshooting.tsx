@@ -173,9 +173,9 @@ export default function TroubleshootingDoc() {
                 <PaperCode>An operation on</PaperCode> the panel <PaperCode>is already running</PaperCode> means it is being installed or removed already. Wait for that to finish.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="library-unreachable">Couldn't reach the panel library</PaperText>
+            <PaperText preset="title" as="h3" id="library-unreachable">Couldn't load the Panel Library</PaperText>
             <PaperText preset="body" as="p">
-                This computer has no connection to the Panel Library. Check the internet connection, then select <b>Reload library</b>.
+                Paperboard couldn't reach the Panel Library. Check the internet connection, then select <b>Try again</b>.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="updates-waiting">1 update waiting</PaperText>
