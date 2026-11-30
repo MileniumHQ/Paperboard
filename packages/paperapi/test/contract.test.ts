@@ -89,6 +89,28 @@ describe("a panel's contract", () => {
         expect(service.events.noteRemoved).toBeUndefined();
     });
 
+    test("a call that changes something is heard by every client of its scope, and a read by none", async () => {
+        const groceries = serviceClient(notesContract, { book: "groceries" });
+        const other = serviceClient(notesContract, { book: "chores" });
+        const unscoped = serviceClient(notesContract);
+        const heard: string[] = [];
+        const offs = [groceries.onChanged(() => heard.push("groceries")), other.onChanged(() => heard.push("chores")), unscoped.onChanged(() => heard.push("any"))];
+        await getTransport().subscriptionsSettled();
+        const until = async (count: number) => {
+            while (heard.length < count) await new Promise((resolve) => setTimeout(resolve, 5));
+        };
+        await service.calls.listNotes();
+        await service.calls.addNote({ text: "milk" });
+        await until(2);
+        expect(heard.sort()).toEqual(["any", "groceries"]);
+        // one that failed may have changed something on its way
+        await expect(other.calls.brokenState()).rejects.toThrow();
+        await until(4);
+        expect(heard.sort()).toEqual(["any", "any", "chores", "groceries"]);
+        for (const off of offs) off();
+        await service.calls.clear();
+    });
+
     test("keyed state travels one key at a time: the page reads and follows the keys it shows", async () => {
         const chores = serviceClient(notesContract, { book: "chores" });
         const drafts = service.keyed.drafts;

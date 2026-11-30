@@ -28,6 +28,12 @@ export interface CallDefinition {
      * its handler is given none. Every other call needs the scope.
      */
     unscoped?: true;
+    /**
+     * A call that changes what other calls answer. Once it ran, or failed on
+     * the way, every page of the same scope hears it (its client's
+     * `onChanged`), and reads again what it shows.
+     */
+    changes?: true;
 }
 
 export interface ContractDefinition {
@@ -241,6 +247,13 @@ export interface ServiceClient<C extends PanelContract<any>, Reach extends "scop
     readonly state: StateOf<C> extends undefined ? undefined : ServiceState<StateOf<C>>;
     /** each keyed state field, read and followed one key at a time */
     readonly keyed: { readonly [F in keyof KeyedOf<C>]: KeyedState<KeyedOf<C>[F]> };
+    /**
+     * Hears that what the calls answer may be another: a call that changes
+     * it ran, here or in any other window, the service said so
+     * (ctx.changed), or the connection came back and something may have
+     * been missed. A client with a scope hears only its own.
+     */
+    onChanged(listener: () => void): () => void;
 }
 
 /** What a client is made with beside the contract: the scope's values, when it has any. */
@@ -258,7 +271,9 @@ export function serviceClient<C extends PanelContract<any>>(contract: C, scope?:
 }
 
 /** The same client for the panel's service on one computer (onComputer's `service`). */
-export function clientOn<C extends PanelContract<any>>(contract: C, scope: Record<string, unknown> | undefined, computer: string | undefined): ServiceClient<C, any> {
+export function clientOn<C extends PanelContract<any>>(contract: C, scope: Record<string, unknown> | undefined, on: string | undefined): ServiceClient<C, any> {
+    // the page's own computer by its id is the page's own
+    const computer = on === undefined || getTransport(on) === getTransport() ? undefined : on;
     const calls: Record<string, (input?: Record<string, unknown>) => Promise<unknown>> = {};
     const hasScope = Object.keys(contract.scope).length > 0;
     for (const [name, def] of Object.entries(contract.calls as Record<string, CallDefinition>)) {
@@ -285,49 +300,85 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
     }
     // the state is mirrored from the moment the client is made, so the page's readiness waits for its first read
     const initial = (contract as AnyContract).state?.initial as Record<string, unknown> | undefined;
-    const state = initial ? holdMirror(contract.panelId, initial, computer) : undefined;
-    const pushes = keyedPushes(contract.panelId, computer);
+    const hold = () => (initial ? holdMirror(contract.panelId, initial, computer) : undefined);
+    // (another computer's only once it is asked for: the page waits for none of it)
+    let held: ReturnType<typeof hold> | undefined = computer === undefined ? hold() : undefined;
+    const pushes = statePushes(contract.panelId, computer);
     const keyed = Object.fromEntries(Object.keys((contract as AnyContract).keyed).map((field) => [field, keyedState(contract.panelId, field, pushes, computer)]));
     return {
         panelId: contract.panelId,
         calls: calls as ServiceCalls<C>,
         events: events as ServiceClient<C>["events"],
-        state: state as ServiceClient<C>["state"],
+        get state() {
+            return (held ??= hold()) as ServiceClient<C>["state"];
+        },
         keyed: keyed as ServiceClient<C>["keyed"],
+        onChanged: (listener) => {
+            const offPushes = pushes(({ changed }) => {
+                if (changed?.some((about) => about === null || scope === undefined || sameScope(contract as AnyContract, about, scope))) listener();
+            });
+            const offBack = onReconnected(computer, listener);
+            return () => {
+                offPushes();
+                offBack();
+            };
+        },
     };
+}
+
+const sameScope = (contract: AnyContract, a: Record<string, unknown>, b: Record<string, unknown>) =>
+    Object.keys(contract.scope).every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]));
+
+/** Hears each time the connection came back, when pushes may have been missed. */
+function onReconnected(computer: string | undefined, listener: () => void): () => void {
+    const transport = getTransport(computer);
+    let lost = false;
+    const onStatus = ({ connected }: { connected: boolean }) => {
+        if (connected && lost) listener();
+        lost = !connected;
+    };
+    transport.onStatus(onStatus);
+    return () => transport.offStatus(onStatus);
 }
 
 /** What a push changed in the keyed state: by field, each key's new value, null for one removed. */
 export type KeyedPatch = Record<string, Record<string, unknown>>;
 
+/** One push to the page: what changed in the state, in each keyed field, key by key, and whose calls' answers did (a scope's, or null for all). */
+export interface StatePush {
+    state?: Record<string, unknown>;
+    keyed?: KeyedPatch;
+    changed?: (Record<string, unknown> | null)[];
+}
+
 // One subscription to the service's pushes for the whole client, held only
 // while something reads or follows a key: a client that outlives its window
 // keeps nothing open once its followers have stopped.
-function keyedPushes(panelId: string, computer: string | undefined): (onPatch: (patch: KeyedPatch) => void) => () => void {
-    const listeners = new Set<(patch: KeyedPatch) => void>();
+function statePushes(panelId: string, computer: string | undefined): (onPush: (push: StatePush) => void) => () => void {
+    const listeners = new Set<(push: StatePush) => void>();
     let off: (() => void) | null = null;
-    return (onPatch) => {
-        listeners.add(onPatch);
+    return (onPush) => {
+        listeners.add(onPush);
         off ??= blocksApi.onEvent(panelId, STATE_EVENT, (payload) => {
-            const patch = payload?.keyed as KeyedPatch | undefined;
-            if (!patch) return;
-            for (const listener of [...listeners]) listener(patch);
+            const push = payload as StatePush | undefined;
+            if (!push) return;
+            for (const listener of [...listeners]) listener(push);
         }, undefined, computer);
         return () => {
-            if (!listeners.delete(onPatch) || listeners.size > 0) return;
+            if (!listeners.delete(onPush) || listeners.size > 0) return;
             off?.();
             off = null;
         };
     };
 }
 
-function keyedState(panelId: string, field: string, pushes: ReturnType<typeof keyedPushes>, computer: string | undefined): KeyedState<unknown> {
+function keyedState(panelId: string, field: string, pushes: ReturnType<typeof statePushes>, computer: string | undefined): KeyedState<unknown> {
     const value = (wire: unknown) => (wire === null ? undefined : wire);
     // a read hears the pushes that land while it is out: a key one changed answers with the change
     const read = async <T>(key: string | undefined, settle: (fetched: T, pushed: Record<string, unknown>) => T): Promise<T> => {
         const pushed: Record<string, unknown> = {};
-        const off = pushes((patch) => {
-            const changes = Object.hasOwn(patch, field) ? patch[field] : undefined;
+        const off = pushes(({ keyed }) => {
+            const changes = keyed && Object.hasOwn(keyed, field) ? keyed[field] : undefined;
             if (changes) Object.assign(pushed, changes);
         });
         try {
@@ -346,24 +397,18 @@ function keyedState(panelId: string, field: string, pushes: ReturnType<typeof ke
                 return all;
             }),
         follow: (key) => (onValue) => {
-            const off = pushes((patch) => {
-                const changes = Object.hasOwn(patch, field) ? patch[field] : undefined;
+            const off = pushes(({ keyed }) => {
+                const changes = keyed && Object.hasOwn(keyed, field) ? keyed[field] : undefined;
                 if (changes && Object.hasOwn(changes, key)) onValue(value(changes[key]));
             });
             // what changed while the connection was lost was pushed to nobody
             let live = true;
-            let wasLost = false;
-            const transport = getTransport(computer);
-            const onStatus = ({ connected }: { connected: boolean }) => {
-                if (connected && wasLost) {
-                    self.read(key).then((now) => live && onValue(now), (err) => debugErr(`the state of ${key} after a reconnect`, err)); // quiet: the next reconnect reads again
-                }
-                wasLost = !connected;
-            };
-            transport.onStatus(onStatus);
+            const offBack = onReconnected(computer, () => {
+                self.read(key).then((now) => live && onValue(now), (err) => debugErr(`the state of ${key} after a reconnect`, err)); // quiet: the next reconnect reads again
+            });
             return () => {
                 live = false;
-                transport.offStatus(onStatus);
+                offBack();
                 off();
             };
         },

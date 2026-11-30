@@ -92,12 +92,10 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
 
     const watch = (computer: Computer): Watched => {
         const { id, isThis } = computer;
-        // the page's own computer is waited for, as any panel's is
-        const at = isThis ? undefined : id;
         const last = isThis ? undefined : readKept(contract.panelId, id);
         const usable = last !== undefined && shape.check(last, "", false) === null;
-        const client = clientOn(contract, undefined, at);
-        const transport = getTransport(at);
+        const client = clientOn(contract, undefined, id);
+        const transport = getTransport(id);
         let retry: ReturnType<typeof setTimeout> | undefined;
         let saving: ReturnType<typeof setTimeout> | undefined;
         let stopped = false;
