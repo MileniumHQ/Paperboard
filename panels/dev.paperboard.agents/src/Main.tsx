@@ -134,11 +134,16 @@ export default function Main() {
     });
     // where no agent can be met and none is known: this computer's own reason
     const stuck = createMemo(() => (agents.known() && home() === null && shown() === null ? computerAway(agents.computers()[0], PANEL_NAME) : null));
-    const other = createMemo(() => agents.agents().find((a) => a.computer !== shown() && agents.computer(a.computer)?.status === "connected"));
+    const other = createMemo(() => agents.agents().find((a) => a.computer !== (home() ?? shown()) && agents.computer(a.computer)?.status === "connected"));
     const leave = () => {
         const next = other();
         if (next) return { label: `Open ${next.name}`, onClick: () => show(next.computer) };
         return agents.homes().length > 0 ? { label: "New agent", onClick: meetAnother } : undefined;
+    };
+    // saved here, the meeting isn't called off anymore, and only another agent is a way out
+    const leaveMeeting = () => {
+        if (!mine()) return asked() ? { label: "Cancel", onClick: cancel } : undefined;
+        return other() ? leave() : undefined;
     };
     const switcher = (agent: Agent) => (
         <AgentSwitcher agents={agents} shown={agent.computer} onPick={show} onNew={meetAnother} />
@@ -156,7 +161,7 @@ export default function Main() {
                 <Failed agent={meetingAgent()!} />
             </Match>
             <Match when={meeting()}>
-                <PaperComputerAway why={why()} leave={asked() && !mine() ? { label: "Cancel", onClick: cancel } : undefined}>
+                <PaperComputerAway why={why()} leave={leaveMeeting()}>
                     <Onboarding
                         agent={meetingAgent()!}
                         agents={agents}
