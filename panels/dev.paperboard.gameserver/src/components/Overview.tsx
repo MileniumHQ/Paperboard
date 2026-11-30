@@ -19,7 +19,7 @@ import ServerOverview from "./ServerOverview";
 import { MotdEditor, MotdPreview } from "./Motd";
 import { PANEL_ID } from "../service/contract";
 import { parseProperties } from "../core/properties";
-import { readServerPropertiesStrict, whitelistDefault, writeServerProperties } from "../lib/properties";
+import { readServerPropertiesStrict, whitelistDefault } from "../lib/properties";
 import { DEFAULT_MOTD, minecraftMotd } from "../core/motd";
 import { countJsonEntries, joinRestriction, type JoinRestriction } from "../core/whitelist";
 import { setServerIconFromFile } from "../lib/serverIcon";
@@ -189,7 +189,7 @@ export default function Overview(props: {
                 source="server.properties"
                 load={async () => (await readServerPropertiesStrict(files)).motd ?? DEFAULT_MOTD}
                 save={async (motd) => {
-                    await writeServerProperties(files, { motd });
+                    await calls.writeServerProperties({ values: { motd } });
                     await loadServerConfig();
                 }}
             />

@@ -3,7 +3,7 @@ import { PaperTable } from "@mileniumhq/paperui";
 import { useServer } from "../lib/server";
 import { FieldItem } from "./PropertyFieldControl";
 import WorldsPage from "./WorldsPage";
-import { readServerPropertiesStrict, writeServerProperties } from "../lib/properties";
+import { readServerPropertiesStrict } from "../lib/properties";
 import { normalizeLevelType, worldCreateFields, WORLD_NAME_PATTERN, type WorldInfo } from "../lib/worlds";
 import { PANEL_ID } from "../service/contract";
 import { DIMENSION_SUFFIXES, WORLD_TRANSFER_DIR, worldNameFromFile } from "../core/worldArchive";
@@ -100,7 +100,7 @@ export default function Worlds() {
                     submit: async (name) => {
                         // generation settings land first; setActiveWorld then reads the
                         // merged file and writes level-name/level-seed on top
-                        await writeServerProperties(files, createValues());
+                        await calls.writeServerProperties({ values: createValues() });
                         // createOnly: the service refuses an existing name instead of
                         // degrading into a silent switch when the listing was stale
                         await calls.setActiveWorld({ levelName: name, seed: createValue("level-seed", "").trim() || undefined, createOnly: true });

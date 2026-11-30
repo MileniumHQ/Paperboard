@@ -334,6 +334,8 @@ const minecraftCalls = {
     resetWorldFiles: { output: nothing, changes: true },
     clearActiveIssue: { output: done },
     retryRecovery: { output: done, changes: true },
+    /** changes these keys of server.properties, keeping the rest */
+    writeServerProperties: { input: shape.object({ values: shape.record(shape.text()) }), output: done, changes: true },
     updatePanelConfig: { input: patch, output: done, changes: true },
 
     listWorldDirs: { output: texts },

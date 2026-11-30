@@ -1,4 +1,4 @@
-import type { Server } from "./server";
+import type { Server, Settings } from "./server";
 import { errorMessage } from "./api";
 import { sanitizeFileName, listDirectory } from "./filesystem";
 import {
@@ -10,8 +10,9 @@ import {
     assertShellSafeLevelName,
     type WorldInfo,
 } from "../core/worlds";
-import { parseProperties, extractLevelName, stringifyServerProperties } from "../core/properties";
+import { parseProperties, extractLevelName } from "../core/properties";
 import { PANEL_ID } from "./types";
+import { writeServerProperties } from "./serverProperties";
 import { makeTrashRemoveDeps } from "./trashDeps";
 import { trashRemovePathsWith } from "./trash";
 
@@ -29,8 +30,8 @@ const MAX_PENDING_WORLDS = 100;
 // one throws: listing it as "no created worlds" would hide them, and
 // writing over it would replace the whole panel config (software,
 // version, …) with just this list.
-async function readPendingWorlds(ctx: Server): Promise<string[]> {
-    const list = ctx.settings.pendingWorlds;
+function pendingWorldsOf(settings: Settings): string[] {
+    const list = settings.pendingWorlds;
     if (!Array.isArray(list)) return [];
     return list.filter(
         (name): name is string =>
@@ -38,8 +39,9 @@ async function readPendingWorlds(ctx: Server): Promise<string[]> {
     );
 }
 
-async function writePendingWorlds(ctx: Server, names: string[]): Promise<void> {
-    await ctx.updateSettings({ pendingWorlds: names.slice(0, MAX_PENDING_WORLDS) });
+// against the latest saved list: another window's change meanwhile is kept
+async function changePendingWorlds(ctx: Server, change: (names: string[]) => string[]): Promise<void> {
+    await ctx.updateSettings((current) => ({ ...current, pendingWorlds: change(pendingWorldsOf(current)).slice(0, MAX_PENDING_WORLDS) }));
 }
 
 export async function listWorldDirs(ctx: Server): Promise<string[]> {
@@ -59,9 +61,9 @@ export async function deleteActiveWorldDirs(
     assertServerOffline(ctx);
     // <level>, <level>_nether and <level>_the_end, trashed, never deleted
     await trashRemovePathsWith(makeTrashRemoveDeps(ctx), getWorldDirsToDelete(levelName));
-    const pending = await readPendingWorlds(ctx);
-    const next = pending.filter((n) => n.toLowerCase() !== levelName.toLowerCase());
-    if (next.length !== pending.length) await writePendingWorlds(ctx, next);
+    const kept = (names: string[]) => names.filter((n) => n.toLowerCase() !== levelName.toLowerCase());
+    const pending = pendingWorldsOf(ctx.settings);
+    if (kept(pending).length !== pending.length) await changePendingWorlds(ctx, kept);
 }
 
 // world mutations are offline-only: the server holds open handles on the
@@ -80,19 +82,17 @@ export function assertServerOffline(ctx: Server): void {
 // level.dat check per dimension — a world whose nether was never entered
 // honestly reports "not generated" instead of pretending.
 export async function listWorlds(ctx: Server): Promise<WorldInfo[]> {
-    const [generated, active, pending] = await Promise.all([
-        listWorldDirs(ctx),
-        resolveLevelName(ctx),
-        readPendingWorlds(ctx),
-    ]);
+    const [generated, active] = await Promise.all([listWorldDirs(ctx), resolveLevelName(ctx)]);
+    const pending = pendingWorldsOf(ctx.settings);
     // prune names that have since generated, keeping the pending list bounded
     const generatedKeys = new Set(generated.map((name) => name.toLowerCase()));
-    const pendingOnly = pending.filter((name) => !generatedKeys.has(name.toLowerCase()));
+    const notGenerated = (names: string[]) => names.filter((name) => !generatedKeys.has(name.toLowerCase()));
+    const pendingOnly = notGenerated(pending);
     // awaited: a failed write is a config Paperboard couldn't save, and the
     // listing must say so instead of looking fine until the next read
     if (pendingOnly.length !== pending.length) {
         try {
-            await writePendingWorlds(ctx, pendingOnly);
+            await changePendingWorlds(ctx, notGenerated);
         } catch (err) {
             const reason = errorMessage(err);
             throw new Error(`Couldn't save the list of created worlds: ${reason}`);
@@ -163,18 +163,10 @@ export async function setActiveWorld(
 
     // an unreadable file fails the switch: writing "fresh" over it would
     // drop every other setting the server had
-    const content = await ctx.files.read("server.properties", PANEL_ID);
-    const props = content ? parseProperties(content) : {};
-    props["level-name"] = plan.name;
+    await writeServerProperties(ctx, { "level-name": plan.name, ...(plan.kind === "create" ? { "level-seed": cleanSeed } : {}) });
     if (plan.kind === "create") {
-        props["level-seed"] = cleanSeed;
-    }
-    await ctx.files.write("server.properties", stringifyServerProperties(props), PANEL_ID);
-    if (plan.kind === "create") {
-        const pending = await readPendingWorlds(ctx);
-        if (!pending.some((n) => n.toLowerCase() === plan.name.toLowerCase())) {
-            await writePendingWorlds(ctx, [...pending, plan.name]);
-        }
+        await changePendingWorlds(ctx, (pending) =>
+            pending.some((n) => n.toLowerCase() === plan.name.toLowerCase()) ? pending : [...pending, plan.name]);
     }
     return { activated: plan.name, created: plan.kind === "create" };
 }

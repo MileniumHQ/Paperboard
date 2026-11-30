@@ -18,7 +18,7 @@ import { cachedName, listPlayerStats, resolvePlayerIdentities } from "./playerSt
 import type { PlayerStatSummaryData } from "../core/playerStats";
 import { profileForName, profileForUuid } from "./mojang";
 import { gamertagForXuid, xuidForGamertag } from "./xbox";
-import { parseProperties } from "../core/properties";
+import { readServerProperties } from "./serverProperties";
 import { assertPlayerName, JAVA_NAME_PATTERN } from "../core/players";
 import {
     bedrockPlayerName,
@@ -160,11 +160,6 @@ function entryUuid(entry: ListEntry): string | null {
     return typeof entry.uuid === "string" && UUID_RE.test(entry.uuid.toLowerCase())
         ? entry.uuid.toLowerCase()
         : null;
-}
-
-async function readServerProperties(ctx: Server): Promise<Record<string, string>> {
-    const content = await ctx.files.read("server.properties", PANEL_ID);
-    return content ? parseProperties(content) : {};
 }
 
 // a missing key is the server's default: online mode, operator level 4

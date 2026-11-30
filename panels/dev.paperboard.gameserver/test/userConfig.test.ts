@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { minecraftServer, type McServer } from "./helpers/minecraft";
-import { panelCalls, serverCalls } from "./helpers/serverCall";
+import { panelCalls, pickCall, serverCalls } from "./helpers/serverCall";
 import { tempDir, writeTree } from "./helpers/tmp";
 import { PANEL_ID } from "../src/servers";
 import { liveResourcePackDeps } from "../src/service/resourcepackDeps";
@@ -14,6 +14,9 @@ import { startServerInstance, stopServerInstance } from "../src/service/lifecycl
 import { readServerFile, writeServerFile } from "../src/service/serverFiles";
 import { recordPluginInstalls } from "../src/service/plugins";
 import { loadConfigAndProperties } from "../src/games/minecraft/config";
+import { minecraftCalls } from "../src/games/minecraft/calls";
+import { writeGameOptions } from "../src/games/minecraft/gameOptions";
+import { allowUnsignedChat } from "../src/service/crossplay";
 
 let daemon: TestDaemon;
 beforeAll(async () => {
@@ -50,6 +53,23 @@ describe("user config files", () => {
         expect(switched).toContain("level-name=survival");
         expect(switched).toContain("max-players=5");
         expect(switched).toMatch(/^[\x00-\x7f]*$/);
+    });
+
+    test("server.properties edits made at once, by two windows and the service, all land", async () => {
+        const mc = minecraftServer({ files: { "server.properties": ORIGINAL } });
+        const write = pickCall(minecraftCalls, "writeServerProperties");
+        await Promise.all([
+            write(mc.server, { values: { motd: "Hello" } }),
+            write(mc.server, { values: { "require-resource-pack": "true" } }),
+            writeGameOptions(mc.server, { "max-players": 12 }),
+            liveResourcePackDeps(mc.server).writeProperties({ "resource-pack": "https://x.example/p.zip" }),
+            allowUnsignedChat({ serverDir: () => mc.server.root() }),
+        ]);
+        const written = props(mc);
+        for (const line of ["motd=Hello", "require-resource-pack=true", "max-players=12", "enforce-secure-profile=false", "level-name=world"]) {
+            expect(written.split("\n")).toContain(line);
+        }
+        expect(written).toContain("resource-pack=https");
     });
 
     test("an unreadable server.properties fails the edit and is not written", async () => {
