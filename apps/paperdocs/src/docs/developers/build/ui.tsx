@@ -239,7 +239,7 @@ export default function UiGuideDoc() {
 
             <PaperText preset="subheader" as="h2" id="check-it">Check it</PaperText>
             <PaperTextList>
-                <li>Build, then right-click the panel in Paperboard's list and choose Restart Panel to load the new page.</li>
+                <li>Build, then right-click the panel in Paperboard and choose Restart Panel to load the new page.</li>
                 <li>Try the page in the light and the dark theme, and make the window narrow: below 520 pixels, <PaperCode>PaperPanel</PaperCode> takes the phone layout.</li>
             </PaperTextList>
 

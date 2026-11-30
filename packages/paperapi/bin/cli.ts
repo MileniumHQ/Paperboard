@@ -99,7 +99,7 @@ program
         try {
             removed = unlinkPanel(id);
         } catch (err) {
-            throw new CliError((err as Error).message, "Uninstall an installed panel from Paperboard instead.");
+            throw new CliError((err as Error).message, "Remove an installed panel in Paperboard instead.");
         }
         if (!removed) throw new CliError(`${id} has no development link in ${panelsDir()}`, "paperapi links lists the ones there are.");
         output.success(`Unlinked ${id}`);
