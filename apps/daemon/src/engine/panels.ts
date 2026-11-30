@@ -234,15 +234,23 @@ export class PanelInstaller {
             const owner = this.workloads.clientOwner(id);
             if (owner) byOwner.set(owner, [...(byOwner.get(owner) ?? []), id]);
         }
-        for (const [owner, ids] of byOwner) {
-            try {
-                await this.services.prepareForUpdate(owner, ids);
-            } catch (err) {
-                throw new Error(`${owner} could not stop its processes: ${errorMessage(err)}`, { cause: err });
+        const told: [owner: string, ids: string[]][] = [];
+        try {
+            for (const [owner, ids] of byOwner) {
+                try {
+                    await this.services.prepareForUpdate(owner, ids);
+                } catch (err) {
+                    throw new Error(`${owner} could not stop its processes: ${errorMessage(err)}`, { cause: err });
+                }
+                told.push([owner, ids]);
             }
-        }
-        for (const id of processes) {
-            await this.workloads.stop(id, "SIGTERM", UPDATE_STOP_GRACE_MS);
+            for (const id of processes) {
+                await this.workloads.stop(id, "SIGTERM", UPDATE_STOP_GRACE_MS);
+            }
+        } catch (err) {
+            // called off: the ones that stopped theirs for it start them again
+            for (const [owner, ids] of told) this.services.tellUpdateEnded(owner, { processes: ids, ok: false, error: errorMessage(err) });
+            throw err;
         }
     }
 

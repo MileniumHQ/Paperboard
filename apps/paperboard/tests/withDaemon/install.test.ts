@@ -165,12 +165,12 @@ describe("updates held by running processes", () => {
 
 	// a panel at 1.0.0 owning a workload the compiled server started (it
 	// stays running once that server stops) and 2.0.0 released
-	async function panelWithWorkload(panelId: string, log: string, run: Record<string, unknown>) {
+	async function panelWithWorkload(panelId: string, log: string, run: Record<string, unknown>, others: string[] = []) {
 		await release(origami, { id: panelId, version: "1.0.0", service: hooked(log, "1.0.0") });
 		const dir = dataDir();
 		const crane = await startCrane({ dataDir: dir });
 		const craneRpc = await crane.rpc();
-		await craneRpc.ok("process:run", { id: `${panelId}-server`, command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"], ...run });
+		for (const id of [`${panelId}-server`, ...others]) await craneRpc.ok("process:run", { id, command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"], ...run });
 		await craneRpc.close();
 		expect((await crane.stop()).code).toBe(0);
 		const daemon = await startDaemon({ dataDir: dir });
@@ -203,6 +203,25 @@ describe("updates held by running processes", () => {
 			expect((await host.ok("process:exists", { id: "test.held-server" })).running).toBe(false);
 			await waitFor("the new release to hear the update end", () => fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("2.0.0 after"));
 			expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["1.0.0 before test.held-server", "2.0.0 after test.held-server true"]);
+		} finally {
+			await killWorkloads(dir);
+		}
+	});
+
+	// Inventory: Updates — an update one panel refuses leaves nothing the others stopped for it down.
+	test("a panel that stopped its processes for an update another one refuses is told it was called off", async () => {
+		const log = path.join(dataDir(), "update.log");
+		const { dir, daemon, host, manifest } = await panelWithWorkload("test.stopped", log, { important: true }, ["test.refuses-server"]);
+		try {
+			await release(origami, { id: "test.refuses", version: "1.0.0", service: serviceSource({ options: 'beforeUpdate: async () => { throw new Error("busy"); },' }) });
+			await host.ok("panel:install", { panelId: "test.refuses" });
+			daemon.instance.engine.setClientOwner("test.refuses-server", "test.refuses");
+			await release(origami, { id: "test.refuses", version: "2.0.0" });
+			const refused = await host.fail("update:inUse", { panels: [{ id: "test.stopped", version: "2.0.0" }, { id: "test.refuses", version: "2.0.0" }] });
+			expect(refused.error).toContain("test.refuses could not stop its processes: busy");
+			await waitFor("the one that stopped to hear it was called off", () => fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("after"));
+			expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["1.0.0 before test.stopped-server", "1.0.0 after test.stopped-server false"]);
+			expect(JSON.parse(fs.readFileSync(manifest, "utf8")).version).toBe("1.0.0");
 		} finally {
 			await killWorkloads(dir);
 		}
