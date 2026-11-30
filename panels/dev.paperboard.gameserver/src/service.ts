@@ -323,7 +323,7 @@ function addServer(name: unknown, game: unknown): Promise<string> {
     return serial(async () => {
         if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
         if (saved.servers.length >= MAX_SERVERS)
-            throw new Error(`This computer can keep at most ${MAX_SERVERS} servers`);
+            throw new Error(`A computer can keep at most ${MAX_SERVERS} servers`);
         const definition = gameFor(game as string);
         const id = createServerId();
         const server: StoredServer = {
