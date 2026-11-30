@@ -247,7 +247,7 @@ describe("pairing is opt-in and penalised per peer", () => {
 				failures++;
 			}
 		}
-		expect((await begin("10.9.9.8")).error).toContain("Pairing has ended");
+		expect((await begin("10.9.9.8")).error).toContain("so pairing ended");
 		expect(auth.isPairingActive()).toBe(false);
 		expect((await begin("10.9.9.9")).error).toContain("No pairing code is open");
 		auth.dispose();

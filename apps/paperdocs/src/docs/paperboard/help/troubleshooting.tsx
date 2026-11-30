@@ -126,15 +126,15 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="title" as="h3" id="too-many-codes">Too many wrong pairing codes</PaperText>
             <PaperText preset="body" as="p">
-                After 10 wrong codes from one address, or 100 in total, the daemon stops accepting codes. Start pairing again on the daemon for a new code.
+                After 10 wrong codes from one address, or 100 in total, the daemon stops accepting codes. Show a new code there to pair.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="pairing-not-active">No pairing code is open on the computer you're adding</PaperText>
             <PaperText preset="body" as="p">
-                The code ran out, was cancelled, or was used by another computer. On that computer, choose Show Code in Settings &gt; Computers, press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
+                The code ended, was cancelled, or was used by another computer. On that computer, open <b>Settings</b>, then <b>Computers</b>, and select <b>Show Code</b>, press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="vault-full">Token vault is full (200 paired clients)</PaperText>
+            <PaperText preset="title" as="h3" id="vault-full">That computer is already paired with as many computers as it can hold (200)</PaperText>
             <PaperText preset="body" as="p">
                 The daemon already has 200 paired computers. Remove ones you no longer use on the daemon, then pair again.
             </PaperText>
