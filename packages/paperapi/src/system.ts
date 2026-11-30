@@ -83,8 +83,8 @@ export const systemApi = {
     /** primary LAN IPv4 address */
     getLocalIP: (): Promise<string> => RPC_ROUTES["system-get-ip"].call(undefined, {}),
 
-    /** full system info */
-    getInfo: (): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(undefined, {}),
+    /** full system info; another computer's for the shell, which names it */
+    getInfo: (computerId?: string): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(computerId, {}),
 
     /** GPUs of the computer, with memory where the OS reports it */
     getGpus: (): Promise<GpuReport> => RPC_ROUTES["system-gpus"].call(undefined, {}),

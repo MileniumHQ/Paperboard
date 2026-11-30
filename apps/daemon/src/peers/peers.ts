@@ -32,6 +32,7 @@ interface Goodbye extends PeerEndpoint {
 const GOODBYE_FOR_MS = 7 * 24 * 60 * 60_000;
 const GOODBYE_EVERY_MS = 60_000;
 const OVER_MAX = 200;
+const CODE_FOR_MS = 10 * 60_000;
 
 export interface PeersOptions {
     /** local/ */
@@ -47,6 +48,8 @@ export interface PeersOptions {
 export class Peers extends EventEmitter {
     private peers: StoredPeer[];
     private goodbyes: Goodbye[];
+    private shown: { code: string; timer: ReturnType<typeof setTimeout> } | null = null;
+    private letIn: string | null = null;
     // the certificates of peers that are over, so the app drops exactly those:
     // a list that lost some (a damaged file) never takes pairings with it
     private over: string[];
@@ -65,6 +68,8 @@ export class Peers extends EventEmitter {
         this.goodbyes = kept.goodbyes ?? [];
         this.over = kept.over ?? [];
         options.auth.on("revoked", this.onRevoked);
+        options.auth.on("paired", this.onPaired);
+        options.auth.on("pairingCancelled", this.codeOver);
     }
 
     /** the daemon runs: the network port it had opens again, and unsaid goodbyes are said */
@@ -78,6 +83,10 @@ export class Peers extends EventEmitter {
     stop(): void {
         this.stopped = true;
         this.options.auth.off("revoked", this.onRevoked);
+        this.options.auth.off("paired", this.onPaired);
+        this.options.auth.off("pairingCancelled", this.codeOver);
+        if (this.shown) clearTimeout(this.shown.timer);
+        this.shown = null;
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
         this.options.network.stop();
@@ -116,6 +125,43 @@ export class Peers extends EventEmitter {
     }
 
     // ── being added, from the other computer ──
+
+    /** Opens this computer to the network and shows a code for another one to enter, for a while. */
+    async showCode(): Promise<{ code: string; name: string; address: string; until: number }> {
+        const { port } = await this.options.network.open();
+        const code = this.options.auth.startPairing();
+        const until = this.now() + CODE_FOR_MS;
+        if (this.shown) clearTimeout(this.shown.timer);
+        const timer = setTimeout(() => this.hideCode(), CODE_FOR_MS);
+        unrefTimer(timer);
+        this.shown = { code, timer };
+        this.letIn = null;
+        return { code, name: computerHostname() || "Paperboard", address: `${getNetworkIp()}:${port}`, until };
+    }
+
+    /** whether the code still waits, and who entered it when it doesn't */
+    codeStatus(): { waiting: boolean; paired: string | null } {
+        return { waiting: this.shown !== null, paired: this.letIn };
+    }
+
+    hideCode(): void {
+        // another code shows by now (papercrane pair): that one isn't this one's to end
+        if (this.shown && this.options.auth.getPairingCode() === this.shown.code) this.options.auth.cancelPairing();
+        else this.codeOver();
+    }
+
+    private readonly onPaired = (entry: AuthorizedToken) => {
+        if (this.shown) this.letIn = entry.clientName ?? "a computer";
+        this.codeOver();
+    };
+
+    // its code was entered, hidden, or ended by wrong guesses: nobody else is waited for
+    private readonly codeOver = () => {
+        if (!this.shown) return;
+        clearTimeout(this.shown.timer);
+        this.shown = null;
+        this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
+    };
 
     /** A computer that just paired here says how to reach it back; issued is the token it paired for. */
     introduce(from: PeerIntroduction, issued: string, remoteAddress: string): void {
@@ -188,7 +234,7 @@ export class Peers extends EventEmitter {
     }
 
     private inUse(): boolean {
-        return this.peers.length > 0 || this.options.auth.hasPairedClients();
+        return this.shown !== null || this.peers.length > 0 || this.options.auth.hasPairedClients();
     }
 
     private put(peer: StoredPeer): void {

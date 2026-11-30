@@ -297,6 +297,9 @@ export const RPC = {
     // paired here; the rest only this computer's own app
     "peer:list": { params: nothing, host: true },
     "peer:invite": { params: nothing, host: true },
+    "peer:code-show": { params: nothing, host: true },
+    "peer:code-status": { params: nothing, host: true },
+    "peer:code-hide": { params: nothing, host: true },
     "peer:keep": { params: object({ peer: object({ id: id(), name: text(256), ...endpoint }), issued: text(128) }), host: true },
     "peer:abandon": { params: object({ other: opt(object(endpoint)) }), host: true },
     "peer:forget": { params: object({ computer: object(endpoint) }), host: true },
@@ -432,6 +435,9 @@ export interface RpcResults {
     "system:pairing-cancel": { cancelled: boolean };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": PeerIntroduction;
+    "peer:code-show": { code: string; name: string; address: string; until: number };
+    "peer:code-status": { waiting: boolean; paired: string | null };
+    "peer:code-hide": Success;
     "peer:keep": Success;
     "peer:abandon": Success;
     "peer:forget": Success;

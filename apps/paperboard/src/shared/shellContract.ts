@@ -53,6 +53,14 @@ export interface ComputerInfo {
     status: ComputerStatus;
 }
 
+/** A code this computer shows, for another to enter. */
+export interface PairingCode {
+    code: string;
+    name: string;
+    address: string;
+    until: number;
+}
+
 export interface ComputerListResult {
     computers: ComputerInfo[];
     activeId: string;
@@ -143,6 +151,9 @@ export const SHELL_CALLS = {
     "computer-reach": { browser: true },
     "computer-pair": { browser: true },
     "computer-network": { browser: true },
+    "computer-code-show": { browser: true },
+    "computer-code-status": { browser: true },
+    "computer-code-hide": { browser: true },
     "computer-update": { browser: true },
     "computer-remove": { browser: true },
     "computer-switch": { browser: true },
@@ -233,6 +244,10 @@ export interface ShellCallContract {
     };
     // whether other computers can already reach this one
     "computer-network": { args: void; answer: boolean };
+    // the code another computer enters to be added; until is when it ends
+    "computer-code-show": { args: void; answer: PairingCode };
+    "computer-code-status": { args: void; answer: { waiting: boolean; paired: string | null } };
+    "computer-code-hide": { args: void; answer: void };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
     "computer-remove": { args: { id: string }; answer: void };
     "computer-switch": { args: { id: string }; answer: boolean };

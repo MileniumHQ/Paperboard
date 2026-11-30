@@ -24,6 +24,12 @@ function paired(ctx: RpcContext, action: string) {
 export const peersRpc = rpcModule({
     "peer:list": (_, ctx, action) => ({ ...own(ctx, action).list(), open: ctx.networkOpen() }),
     "peer:invite": (_, ctx, action) => own(ctx, action).invite(),
+    "peer:code-show": (_, ctx, action) => own(ctx, action).showCode(),
+    "peer:code-status": (_, ctx, action) => own(ctx, action).codeStatus(),
+    "peer:code-hide": (_, ctx, action) => {
+        own(ctx, action).hideCode();
+        return { success: true };
+    },
     "peer:keep": ({ peer, issued }, ctx, action) => {
         own(ctx, action).keep(peer, issued);
         return { success: true };

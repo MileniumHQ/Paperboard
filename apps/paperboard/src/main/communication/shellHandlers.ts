@@ -105,6 +105,11 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             return { id, notice };
         },
         "computer-network": () => connectionPool.isOpenToNetwork(),
+        "computer-code-show": () => connectionPool.getClient("local").call("peer:code-show", {}),
+        "computer-code-status": () => connectionPool.getClient("local").call("peer:code-status", {}),
+        "computer-code-hide": async () => {
+            await connectionPool.getClient("local").call("peer:code-hide", {});
+        },
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
         "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
         "computer-switch": ({ id }) => connectionPool.setActive(id),

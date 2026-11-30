@@ -62,6 +62,35 @@ describe("pairing both ways", () => {
 		return { mine, theirs, far, pool, paired };
 	};
 
+	// Inventory: Security — showing a code opens this computer only while the code waits, or once it's entered.
+	test("a shown code opens the network until it's hidden; entered, it pairs both ways and stays open", async () => {
+		const shows = dataDir();
+		const showing = await startCrane({ dataDir: shows });
+		cranes.push(showing);
+		const host = await showing.rpc();
+		const network = path.join(shows, "local", "network.json");
+		await host.ok("peer:code-show");
+		expect(fs.existsSync(network)).toBe(true);
+		await host.ok("peer:code-hide");
+		await waitFor("the port to close", () => !fs.existsSync(network));
+		expect(await host.ok("peer:code-status")).toEqual({ waiting: false, paired: null });
+
+		const { code } = await host.ok("peer:code-show");
+		const { port } = JSON.parse(fs.readFileSync(network, "utf8"));
+		process.env.PAPERBOARD_DIR = dataDir();
+		const pool = openPool();
+		await pool.init();
+		expect((await pool.pairComputer("127.0.0.1", port, code)).peer).toBe(true);
+		const status = await host.ok("peer:code-status");
+		expect(status.waiting).toBe(false);
+		expect(status.paired).toBeTruthy();
+		expect((await host.ok("peer:list")).peers).toHaveLength(1);
+		// the dialog closes after the code was entered
+		await host.ok("peer:code-hide");
+		expect((await host.ok("peer:list")).open).toBe(true);
+		await host.close();
+	});
+
 	// Inventory: Security — the network reaches this computer only while a computer is paired; both hold the pairing, and either ends it for both.
 	test("opens the running daemon's own port, is trusted on both sides, and closes again with the last computer", async () => {
 		const { mine, theirs, far, pool, paired } = await pair();
