@@ -29,9 +29,9 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     const current = (index: number) => (props.onSelect && last(index) ? "page" : undefined);
     const title = children(() => props.title);
     // drawn anew for each form: one element can't be in both
-    const place = (index: number, content: () => JSX.Element) => (
-        <Show when={props.onSelect && !last(index) && (props.canSelect?.(index) ?? true)} fallback={content()}>
-            <button type="button" class={styles.link} onClick={() => props.onSelect?.(index)}>
+    const place = (index: () => number, content: () => JSX.Element) => (
+        <Show when={props.onSelect && !last(index()) && (props.canSelect?.(index()) ?? true)} fallback={content()}>
+            <button type="button" class={styles.link} onClick={() => props.onSelect?.(index())}>
                 {content()}
             </button>
         </Show>
@@ -39,7 +39,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     return (
         <span class={cx(styles.trail, props.class)}>
             {place(
-                -1,
+                () => -1,
                 () => <span id={props.titleId} class={styles.titleBox}>
                     <PaperText class={styles.title} aria-current={current(-1)} size={props.size === "large" ? 3 : 2} weight={700}>
                         {title()}
@@ -51,7 +51,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
                     <>
                         <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
                         {place(
-                            index(),
+                            index,
                             () => <PaperText
                                 class={styles.crumb}
                                 aria-current={current(index())}
