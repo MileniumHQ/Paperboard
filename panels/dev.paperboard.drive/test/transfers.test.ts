@@ -100,6 +100,7 @@ describe("copies and moves", () => {
         await done;
         expect(arrived).toEqual([["one.tar.gz", "two.tar.gz"]]);
         expect(names(b.root)).toEqual(["one.tar.gz", "two.tar.gz"]);
+        await expect(transfers.bringBackups("b", "", [{ ...backups[0]!, size: Number.MAX_SAFE_INTEGER }])).rejects.toThrow("There isn't room");
         broken = true;
         done = over();
         await transfers.bringBackups("b", "", backups);

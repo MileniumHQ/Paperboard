@@ -1,8 +1,9 @@
 // Files on their way into a place here, from any place of any computer: each
 // transfer is built whole in a hidden folder where it's going, then lands,
 // so a copy that fails or is stopped leaves nothing behind. A move on one
-// disk is a rename; any other is a copy, and its originals go once all of it
-// has landed, unless they changed meanwhile.
+// disk is a rename, of a link too where it still leads to the same thing; any
+// other is a copy, and its originals go once all of it has landed, unless
+// they changed meanwhile.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -203,6 +204,7 @@ export class Transfers {
         if (backups.length === 0) throw new Error("Nothing to copy.");
         const into = await this.options.drive(place);
         const total = backups.reduce((sum, { size }) => sum + size, 0);
+        await needRoom(into.root, total);
         const id = this.start(place, folder, "copy", backups.map(({ name }) => name), false, async (running) => {
             const arrival = await into.receive(folder);
             try {
@@ -362,8 +364,8 @@ export class Transfers {
     private async copy(running: Running, into: Drive, request: Bring, exists: (rel: string) => "both" | "replace"): Promise<string[]> {
         const { folder, effect, paths, from } = request;
         const { signal } = running.stop;
+        const real = await fs.promises.realpath(await whereIn(into, folder));
         if ("drive" in from) {
-            const real = await fs.promises.realpath(await whereIn(into, folder));
             for (const rel of paths) {
                 // through the places: one can be a folder of another
                 const self = await fs.promises.realpath(await from.drive.locate(rel));
@@ -375,7 +377,7 @@ export class Transfers {
             if (effect !== "move" || !("drive" in from)) return await this.copyWhole(running, arrival, into, request, exists, signal);
             const landed = new Map<string, string>();
             for (const rel of paths) {
-                const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel));
+                const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel), into, real);
                 if (entry === null) continue;
                 landed.set(rel, entry);
                 this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: entry });
@@ -487,12 +489,23 @@ async function makeLink(to: string, at: string, folder: boolean): Promise<boolea
     }
 }
 
+/** Whether a link still leads to the same thing, in that place, once it is in a folder (its real one) there. */
+async function leadsThere(link: string, into: Drive, folder: string): Promise<boolean> {
+    const leads = await fs.promises.realpath(link);
+    const there = await fs.promises.realpath(path.resolve(folder, await fs.promises.readlink(link))).catch((err: unknown) => {
+        // nothing is there, or nothing it may look at
+        if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes((err as NodeJS.ErrnoException)?.code ?? "")) return null;
+        throw err;
+    });
+    return there === leads && within(leads, await fs.promises.realpath(into.root));
+}
+
 /**
  * Moves one thing by its name alone, when it's on the disk it goes to; null
  * when it isn't, or when it's a link, which would lead elsewhere from there.
  */
-async function renamed(arrival: Arrival, from: string, name: string, exists: "both" | "replace"): Promise<string | null> {
-    if ((await fs.promises.lstat(from)).isSymbolicLink()) return null;
+async function renamed(arrival: Arrival, from: string, name: string, exists: "both" | "replace", into: Drive, folder: string): Promise<string | null> {
+    if ((await fs.promises.lstat(from)).isSymbolicLink() && !(await leadsThere(from, into, folder))) return null;
     try {
         return await arrival.land(from, name, exists);
     } catch (err) {

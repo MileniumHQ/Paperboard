@@ -38,6 +38,22 @@ describe("links", () => {
         });
     }
 
+    test("one moved on its disk stays a link where it still leads to the same thing, in the same place", async () => {
+        const { a, b, bring } = await setUpTransfers();
+        a.put("day/one.txt", "one");
+        a.put("Sub/x.txt", "x");
+        fs.symlinkSync(path.join(a.root, "day"), path.join(a.root, "days"), "dir");
+        await bring({ place: "a", folder: "Sub", paths: ["days"], effect: "move" });
+        expect(fs.lstatSync(path.join(a.root, "Sub/days")).isSymbolicLink()).toBe(true);
+        expect(names(path.join(a.root, "Sub/days"))).toEqual(["one.txt"]);
+        expect(names(a.root)).toEqual(["Sub", "day"]);
+        // in another place it would lead out of it: there it's what it leads to
+        await bring({ paths: ["Sub/days"], effect: "move" });
+        expect(fs.lstatSync(path.join(b.root, "days")).isDirectory()).toBe(true);
+        expect(names(path.join(b.root, "days"))).toEqual(["one.txt"]);
+        expect(names(path.join(a.root, "day"))).toEqual(["one.txt"]);
+    });
+
     test("where none can be made, the rest is copied, and a move keeps the originals", async () => {
         const { a, b, bring, remote, linksLeft, shown } = await setUpTransfers();
         a.put("Trip/one.txt", "one");

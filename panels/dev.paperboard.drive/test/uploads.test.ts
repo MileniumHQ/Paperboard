@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { CHUNK_BYTES } from "../src/lib/contract";
-import { Drive, numberedName, PART_PREFIX, UPLOAD_IDLE_MS } from "../src/lib/drive";
+import { formatBytes } from "@mileniumhq/paperui/headless";
+import { Drive, numberedName, PART_PREFIX, sizeText, UPLOAD_IDLE_MS } from "../src/lib/drive";
 import { openDrive } from "./helpers/drive";
 
 async function send(drive: Drive, folder: string, name: string, data: Buffer) {
@@ -98,6 +99,8 @@ describe("uploads", () => {
         await expect(drive.uploadBegin("", "b.bin", -1)).rejects.toThrow("not a file's size");
         await expect(drive.uploadBegin("", "b.bin", 1.5)).rejects.toThrow("not a file's size");
         await expect(drive.uploadBegin("", "b.bin", Number.MAX_SAFE_INTEGER)).rejects.toThrow("There isn't room");
+        // a size reads as it does on the page
+        for (const bytes of [0, 1, 12, 1023, 1024, 1536, 10_300, 1024 ** 2 - 1, 5.5 * 1024 ** 2, 1024 ** 3, 92.4 * 1024 ** 3, 3 * 1024 ** 4, Number.MAX_SAFE_INTEGER]) expect(sizeText(bytes)).toBe(formatBytes(bytes));
     });
 
     test("a big file goes to disk piece by piece, and comes back the same way", async () => {
