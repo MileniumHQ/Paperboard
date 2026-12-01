@@ -156,9 +156,22 @@ function remoteDrive(computer: string, place: string): RemoteDrive {
 
 const isThisComputer = async (id: string) => (await computersApi.list()).some((computer) => computer.isThis && computer.id === id);
 
+/** Paperboard copies from one target's backups one at a time: what is asked meanwhile waits here. */
+const copying = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(panelId: string, target: string | null, copy: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify([panelId, target]);
+    const next = (copying.get(key) ?? Promise.resolve()).then(copy, copy);
+    copying.set(key, next);
+    const done = () => {
+        if (copying.get(key) === next) copying.delete(key);
+    };
+    next.then(done, done);
+    return next;
+}
+
 /** Makes a backup one archive in a folder of this computer; what it is called there. */
-async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
-    const { panelId, target, backupId, locationId, name } = backup;
+const copyBackup = (backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void) => oneAtATime(backup.panelId, backup.target, () => copyOne(backup, into, onBytes));
+async function copyOne({ panelId, target, backupId, locationId, name }: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
     const of = target === null ? {} : { target };
     const off = onBytes
         ? backupApi.onProgress(panelId, ({ target: moved, progress }) => {
@@ -170,18 +183,6 @@ async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: numb
     } finally {
         off?.();
     }
-}
-
-/** Paperboard copies from one target's backups one at a time: what is asked meanwhile waits here. */
-const copying = new Map<string, Promise<unknown>>();
-function oneAtATime<T>(target: string, copy: () => Promise<T>): Promise<T> {
-    const next = (copying.get(target) ?? Promise.resolve()).then(copy, copy);
-    copying.set(target, next);
-    const done = () => {
-        if (copying.get(target) === next) copying.delete(target);
-    };
-    next.then(done, done);
-    return next;
 }
 
 /** Copies files of a backup of a protected folder into a folder of this computer; what each is called there. */
@@ -256,7 +257,7 @@ const calls: CallHandlers<typeof driveContract> = {
     unprotect: ({ id }) => protection!.unprotect(id),
     backUp: ({ id }) => protection!.backUp(id),
     bringVersion: ({ place, folder, version, paths, exists }) => transfers!.bringVersion(place, folder, version, paths, exists),
-    oldFile: ({ version, path: file }) => oneAtATime(version.target, async () => {
+    oldFile: ({ version, path: file }) => oneAtATime(PANEL_ID, version.target, async () => {
         const { dir, drop } = await packInto();
         try {
             const [name] = await copyVersion(version, [file], dir);
@@ -352,13 +353,13 @@ export default definePanelService({
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
-            onArrived: ({ id, place }, paths) => {
-                ctx.emit("arrived", { id, place, paths });
+            onArrived: ({ id, place }, paths, linksLeft) => {
+                ctx.emit("arrived", { id, place, paths, linksLeft });
                 note(place, paths);
             },
             changed,
             packInto,
-            copyVersion: (version, ...copy) => oneAtATime(version.target, () => copyVersion(version, ...copy)),
+            copyVersion: (version, ...copy) => oneAtATime(PANEL_ID, version.target, () => copyVersion(version, ...copy)),
             // quiet: its next backup says it isn't there
             onMoved: (from, to) => void protection!.moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
             onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),

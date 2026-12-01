@@ -88,5 +88,5 @@ export function locationAsSeen(location: Pick<BackupLocation, "id">, from: strin
 
 /** A backup that `from` was asked of, as `by` is asked for it. */
 export function backupRef({ record, location, name }: KeptBackup, from: string, by: string): BackupRef {
-    return { panelId: record.panelId, target: record.target, backupId: record.id, locationId: locationAsSeen(location, from, by), name: name.slice(0, -BACKUP_ENDING.length) };
+    return { panelId: record.panelId, target: record.target, backupId: record.id, locationId: locationAsSeen(location, from, by), name: name.slice(0, -BACKUP_ENDING.length), size: record.size };
 }
