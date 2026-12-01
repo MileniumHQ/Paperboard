@@ -80,7 +80,7 @@
     margin-right: auto;
 }
 
-/* the uploads under way, under the files */
+/* what is on its way here, under the files */
 .uploads {
     flex: none;
     padding: var(--paper-uigap-threefourths) var(--paper-uigap);
@@ -90,6 +90,10 @@
 
 .uploadsIcon {
     color: var(--paper-primary);
+}
+
+.failed .uploadsIcon {
+    color: var(--paper-danger);
 }
 
 @container (max-width: 560px) {

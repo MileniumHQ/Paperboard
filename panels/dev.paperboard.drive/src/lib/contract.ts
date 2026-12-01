@@ -35,6 +35,36 @@ const entry = shape.object({
 });
 export type DriveEntry = Infer<typeof entry>;
 
+/** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
+const part = shape.object({
+    name: shape.text(),
+    kind: shape.oneOf("file", "folder", "link"),
+    size: shape.number(),
+    modified: shape.number(),
+    /** where a link leads */
+    to: shape.optional(shape.text()),
+});
+export type DrivePart = Infer<typeof part>;
+
+/** Files on their way into a place, or the copy that failed. */
+const transfer = shape.object({
+    id: shape.text(),
+    /** the place they go to, and the folder in it */
+    place: shape.text(),
+    folder: shape.text(),
+    effect: shape.oneOf("copy", "move"),
+    /** the first one's name, and how many there are */
+    name: shape.text(),
+    count: shape.number(),
+    /** bytes copied, of how many; total is 0 while that isn't known */
+    done: shape.number(),
+    total: shape.number(),
+    cancelable: shape.boolean(),
+    /** why it stopped: it stays until it's dismissed */
+    error: shape.optional(shape.text()),
+});
+export type DriveTransfer = Infer<typeof transfer>;
+
 const place = shape.object({
     id: shape.text(),
     /** Drive's own folder, a disk plugged in, or a folder linked from this computer */
@@ -49,6 +79,8 @@ const place = shape.object({
     /** bytes free and in all on its disk, once read */
     free: shape.optional(shape.number()),
     total: shape.optional(shape.number()),
+    /** what stands for that disk: places on one disk have the same, so files move between them without being copied */
+    volume: shape.optional(shape.text()),
 });
 export type Place = Infer<typeof place>;
 
@@ -63,6 +95,19 @@ const hostFolder = shape.object({
 });
 export type HostFolder = Infer<typeof hostFolder>;
 
+/** A backup of a panel's, at one of the locations as this computer knows it. */
+const backupRef = shape.object({
+    panelId: shape.text(),
+    target: shape.nullable(shape.text()),
+    backupId: shape.text(),
+    locationId: shape.text(),
+    /** what the file is called, without its ending */
+    name: shape.text(),
+    /** how many bytes there are to fetch */
+    size: shape.number(),
+});
+export type BackupRef = Infer<typeof backupRef>;
+
 /** Every call about files names the place they're in. */
 const inPlace = <F extends Fields>(fields: F) => shape.object({ place: shape.text(), ...fields });
 const at = inPlace({ path: shape.text() });
@@ -70,8 +115,8 @@ const byId = inPlace({ id: shape.text() });
 
 export const driveContract = defineContract(PANEL_ID, {
     state: {
-        shape: shape.object({ places: shape.list(place) }),
-        initial: { places: [] },
+        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer) }),
+        initial: { places: [], transfers: [] },
     },
     calls: {
         /** links a folder on this computer into Drive; the place it is now */
@@ -90,8 +135,35 @@ export const driveContract = defineContract(PANEL_ID, {
         createFolder: { input: inPlace({ folder: shape.text(), name: shape.text() }), output: entry },
         /** gives a file or folder a new name in the same folder; its entry under the new name */
         rename: { input: inPlace({ path: shape.text(), name: shape.text() }), output: entry },
-        /** moves files and folders into a folder; their entries there */
-        move: { input: inPlace({ paths: shape.list(shape.text()), folder: shape.text() }), output: shape.list(entry) },
+        /**
+         * Copies or moves files and folders into a folder of a place here,
+         * from any place of any computer. It goes on by itself, as one of the
+         * state's transfers. Names already taken there stop it before it
+         * starts, unless `exists` says what to do about them.
+         */
+        bring: {
+            input: inPlace({
+                folder: shape.text(),
+                from: shape.object({ computer: shape.text(), place: shape.text(), paths: shape.list(shape.text()) }),
+                effect: shape.oneOf("copy", "move"),
+                exists: shape.optional(shape.oneOf("both", "replace")),
+            }),
+            output: shape.object({ taken: shape.list(shape.text()), id: shape.nullable(shape.text()) }),
+            timeoutMs: 60_000,
+        },
+        /** copies backups of any panel into a folder of a place here, each as one archive, as one transfer */
+        bringBackups: {
+            input: inPlace({ folder: shape.text(), backups: shape.list(backupRef) }),
+            output: shape.object({ id: shape.text() }),
+        },
+        /** makes a backup one archive in the panel's storage, for a page to save within the hour; where it is there */
+        packBackup: { input: shape.object({ backup: backupRef }), output: shape.object({ path: shape.text() }), timeoutMs: null },
+        /** stops a transfer, or takes one that failed off the list */
+        stopTransfer: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
+        /** what a folder holds, as it is: for another computer's Drive to copy */
+        parts: { input: inPlace({ folder: shape.text() }), output: shape.list(part) },
+        /** one file or folder; what it leads to, for a link */
+        part: { input: at, output: part },
         /** deletes files and folders for good, folders with all they hold */
         delete: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.nothing() },
         /**
@@ -115,6 +187,8 @@ export const driveContract = defineContract(PANEL_ID, {
     events: {
         /** files changed in these folders of a place: a window showing one lists it again */
         changed: shape.object({ place: shape.text(), folders: shape.list(shape.text()) }),
+        /** a transfer ended well: where its files are now, and how many links in them couldn't be made there */
+        arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()), linksLeft: shape.number() }),
         /** a disk left without being ejected: pulled out, or let go by the system */
         unplugged: shape.object({ id: shape.text(), name: shape.text() }),
     },

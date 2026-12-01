@@ -1,99 +1,128 @@
-// Drive: a sidebar of the places it shows (its own folder, the disks plugged
-// in, the folders linked from this computer) beside the files of the one
-// that's open. The places are the service's state, mirrored here and kept
-// by id. Only the open place's Browser is shown; each place's view (its
-// folder, choice and uploads) is kept here until the place leaves Drive.
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+// Drive: a sidebar of the places it shows on every paired computer (each
+// computer's own drive, the disks plugged into any of them, the folders
+// linked on them) and of the panels that have backups, beside the files of
+// the one that's open. Only the open one's view is shown; each place's view
+// (its folder, choice and uploads) is kept here until the place leaves Drive.
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import {
+    createPaperFileViewDropTarget,
     formatBytes,
+    PaperButton,
+    PaperComputerAwayPage,
     PaperContextMenu,
     PaperContextMenuHeader,
     PaperContextMenuItem,
+    PaperError,
+    PaperFlex,
+    PaperIcon,
     PaperInterfaceGroup,
     PaperInterfaceItem,
     PaperMenu,
     PaperMenuAction,
     PaperMenuItem,
     PaperMenuLabel,
+    PaperModal,
     PaperPanel,
+    PaperText,
     showError,
     showToast,
     useContextMenuState,
 } from "@mileniumhq/paperui";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
+import { createBackups, backupsPanel, UNREAD_BACKUPS } from "./backups";
+import BackupsView from "./BackupsView";
 import Browser, { MissingPlace } from "./Browser";
+import { driveOn } from "./client";
+import { createDrops } from "./drops";
 import LinkFolder from "./LinkFolder";
-import { drive } from "./client";
 import { OWN_PLACE, type Place } from "./lib/contract";
+import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
+import { createViewMode } from "./ViewBar";
+import styles from "./Browser.module.css";
 
 const PLACE_KEY = "drive:place";
 
 const ICONS: Record<Place["kind"], string> = { own: "home_storage", disk: "hard_drive", folder: "folder" };
 
-function savedPlace(): string {
+function savedPlace(): string | null {
     try {
-        return localStorage.getItem(PLACE_KEY) ?? OWN_PLACE;
+        return localStorage.getItem(PLACE_KEY);
     } catch (err) {
-        // quiet: a page without storage opens on Drive's own folder, as a new one does
+        // quiet: a page without storage opens on this computer's drive, as a new one does
         console.warn("[drive] the open place couldn't be read:", err);
-        return OWN_PLACE;
+        return null;
     }
 }
 
-/** What the sidebar says under a place's name. */
-function placeNote(place: Place, uploading: number): string | undefined {
-    if (!place.available) return "Not here right now";
+/** What is happening in a place, when something is. */
+function busyNote(uploading: number, transfers: readonly PlacedTransfer[]): string | undefined {
+    if (transfers.some(({ error }) => error !== undefined)) return "Something didn't finish";
     if (uploading > 0) return uploading === 1 ? "Uploading 1 file" : `Uploading ${uploading} files`;
-    if (place.free === undefined) return undefined;
-    return `${formatBytes(place.free)} free`;
+    const count = transfers.reduce((n, transfer) => n + transfer.count, 0);
+    if (count === 0) return undefined;
+    const verb = transfers.every(({ effect }) => effect === "move") ? "Moving" : "Copying";
+    return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`;
 }
 
 export default function App() {
-    // ---------- the places, as the service keeps them ----------
-    const [places, setPlaces] = createStore<Place[]>([]);
-    const [known, setKnown] = createSignal(false);
-    const mirror = drive.state;
-    const off = mirror.subscribe((state) => {
-        batch(() => {
-            setPlaces(reconcile(state.places, { key: "id" }));
-            setKnown(true);
-        });
-    });
-    // the service says when a disk left without Eject, once, to every window
-    const offUnplugged = drive.events.unplugged((disk) => {
-        showToast({ title: `“${disk.name}” was unplugged`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
-    });
-    onCleanup(() => {
-        off();
-        offUnplugged();
-        mirror.dispose();
-    });
-    const disks = createMemo(() => places.filter((p) => p.kind === "disk"));
-    const folders = createMemo(() => places.filter((p) => p.kind === "folder"));
-    const placeById = (id: string) => places.find((p) => p.id === id);
+    const places = createPlaces();
+    const backups = createBackups(places);
+    const [mode, setMode] = createViewMode();
+
+    // a computer tells every window, once, of a disk that left it without Eject, and of links that weren't copied
+    createEffect(
+        on(
+            () => places.computers().map(({ id }) => id).join("\n"),
+            (ids) => {
+                for (const id of ids.split("\n")) {
+                    onCleanup(
+                        driveOn(id).events.unplugged((disk) => {
+                            const computer = places.several() ? places.computers().find((c) => c.id === id)?.name : undefined;
+                            showToast({ title: `“${disk.name}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
+                        }),
+                    );
+                    onCleanup(
+                        driveOn(id).events.arrived(({ linksLeft }) => {
+                            if (linksLeft === 0) return;
+                            showToast({
+                                title: linksLeft === 1 ? "A link wasn't copied" : `${linksLeft} links weren't copied`,
+                                message: "A link is only copied with what it leads to, and to a disk that can hold one.",
+                                icon: "link_off",
+                                variant: "warning",
+                            });
+                        }),
+                    );
+                }
+            },
+        ),
+    );
+
+    const owns = createMemo(() => places.all().filter((p) => p.kind === "own"));
+    const disks = createMemo(() => places.all().filter((p) => p.kind === "disk"));
+    const folders = createMemo(() => places.all().filter((p) => p.kind === "folder"));
+    const transfersTo = (key: string) => places.transfers().filter((transfer) => transfer.placeKey === key);
 
     // ---------- each place's view, kept while another is shown ----------
     const views = new Map<string, PlaceView>();
-    const viewOf = (id: string) => {
-        let view = views.get(id);
+    const viewOf = (key: string) => {
+        let view = views.get(key);
         if (!view) {
-            view = createPlaceView(id);
-            views.set(id, view);
+            view = createPlaceView(key);
+            views.set(key, view);
         }
         return view;
     };
     // a place that left Drive takes its view with it: its uploads stop
     createEffect(
         on(
-            () => places.map((p) => p.id),
-            (ids) => {
-                for (const [id, view] of views) {
-                    if (ids.includes(id)) continue;
+            () => places.all().map((p) => p.key),
+            (keys) => {
+                for (const [key, view] of views) {
+                    if (keys.includes(key)) continue;
                     view.dispose();
-                    views.delete(id);
+                    views.delete(key);
                 }
             },
         ),
@@ -101,87 +130,108 @@ export default function App() {
     // one that's gone (its disk was unplugged) takes no more files
     createEffect(
         on(
-            () => places.filter((p) => !p.available).map((p) => p.id),
-            (ids) => {
-                for (const id of ids) if (views.get(id)?.uploads.jobs().length) views.get(id)!.uploads.cancel();
+            () => places.all().filter((p) => !p.available).map((p) => p.key),
+            (keys) => {
+                for (const key of keys) if (views.get(key)?.uploads.jobs().length) views.get(key)!.uploads.cancel();
             },
         ),
     );
     onCleanup(() => {
         for (const view of views.values()) view.dispose();
     });
+    const drops = createDrops(places, backups, viewOf);
 
-    // ---------- the place that's open ----------
-    const [open, setOpen] = createSignal(savedPlace());
-    createEffect(
-        on(open, (id) => {
-            try {
-                localStorage.setItem(PLACE_KEY, id);
-            } catch (err) {
-                // quiet: the place still opens; only the next visit forgets it
-                console.warn("[drive] the open place couldn't be saved:", err);
-            }
-        }, { defer: true }),
-    );
-    // a place that's gone (a disk pulled out, a folder unlinked) leaves Drive's own folder open
-    createEffect(
-        on([known, () => places.map((p) => p.id)], ([ready, ids]) => {
-            if (ready && !ids.includes(open())) setOpen(OWN_PLACE);
-        }),
-    );
+    // ---------- what's open ----------
+    const home = () => placeKey(places.here() ?? "", OWN_PLACE);
+    const [chosen, setChosen] = createSignal(savedPlace() ?? home());
+    const choose = (key: string) => {
+        setChosen(key);
+        try {
+            localStorage.setItem(PLACE_KEY, key);
+        } catch (err) {
+            // quiet: the place still opens; only the next visit forgets it
+            console.warn("[drive] the open place couldn't be saved:", err);
+        }
+    };
+    // whether what's chosen is there: until it is known, or once it's gone (a disk
+    // pulled out, a panel's last backup removed), this computer's drive is open
+    const open = createMemo(() => {
+        const key = chosen();
+        const panelId = backupsPanel(key);
+        if (panelId === null) return places.find(key) ? key : home();
+        if (key === UNREAD_BACKUPS) return backups.failure() !== null && backups.panels().length === 0 ? key : home();
+        return backups.find(panelId) ? key : home();
+    });
 
     // ---------- what can be done to a place ----------
     const [linking, setLinking] = createSignal(false);
 
-    async function eject(place: Place) {
+    async function eject(place: PlacedPlace) {
         try {
-            await drive.calls.eject({ id: place.id });
+            await driveOn(place.computer).calls.eject({ id: place.id });
             showToast({ title: `“${place.name}” can be unplugged`, icon: "eject", variant: "success" });
         } catch (err) {
             showError(`Couldn't eject “${place.name}”`, err);
         }
     }
 
-    async function unlink(place: Place) {
+    async function unlink(place: PlacedPlace) {
         try {
-            await drive.calls.unlink({ id: place.id });
-            showToast({ title: `Unlinked “${place.name}”`, message: "Its files are still on this computer.", icon: "link_off" });
+            await driveOn(place.computer).calls.unlink({ id: place.id });
+            showToast({ title: `Unlinked “${place.name}”`, message: places.several() ? `Its files are still on ${place.computerName}.` : "Its files are still on this computer.", icon: "link_off" });
         } catch (err) {
             showError(`Couldn't unlink “${place.name}”`, err);
         }
     }
 
-    const linked = (place: Place) => {
+    const linked = (computer: string, place: Place) => {
         setLinking(false);
-        setOpen(place.id);
+        choose(placeKey(computer, place.id));
     };
 
-    // ---------- the sidebar's menu on a place ----------
+    // ---------- the sidebar ----------
+    // what's held over an entry opens it, at its top, and can be let go on it
+    const entryDrop = createPaperFileViewDropTarget({
+        onDrop: (d, key) => drops.drop(d, key),
+        rule: (drag, _top, asked, key) => drops.rule(drag, key, asked),
+        onHold: (_top, key) => {
+            viewOf(key).setFolder("");
+            choose(key);
+        },
+    });
     const menu = useContextMenuState();
     const [menuOn, setMenuOn] = createSignal<string | null>(null);
-    const menuPlace = () => (menuOn() ? placeById(menuOn()!) : undefined);
-    const placeMenu = (e: MouseEvent, place: Place) => {
-        if (place.kind === "own") return;
+    const menuPlace = () => (menuOn() ? places.find(menuOn()!) : undefined);
+    const placeMenu = (e: MouseEvent, place: PlacedPlace) => {
+        if (place.kind === "own" || place.away) return;
         e.preventDefault();
-        setMenuOn(place.id);
+        setMenuOn(place.key);
         menu.openAtMouse(e);
     };
 
-    const entry = (place: Place) => (
-        <PaperMenuItem value={place.id} icon={ICONS[place.kind]} description={placeNote(place, viewOf(place.id).uploads.jobs().length)} onContextMenu={(e) => placeMenu(e, place)}>
-            {place.name}
+    /** What the sidebar says under a place's name. */
+    const note = (place: PlacedPlace): string | undefined => {
+        const on = places.several() && place.kind !== "own" ? place.computerName : undefined;
+        const how = place.away ? "Not connected" : !place.available ? "Not here right now" : (busyNote(viewOf(place.key).uploads.jobs().length, transfersTo(place.key)) ?? (place.free === undefined ? undefined : `${formatBytes(place.free)} free`));
+        return [on, how].filter(Boolean).join(" · ") || undefined;
+    };
+    const entry = (place: PlacedPlace) => (
+        <PaperMenuItem
+            value={place.key}
+            icon={place.kind === "own" && places.several() ? place.computerIcon : ICONS[place.kind]}
+            description={note(place)}
+            onContextMenu={(e) => placeMenu(e, place)}
+            class={entryDrop.isOver("", place.key) ? styles.dropHere : undefined}
+            {...(place.away || !place.available ? {} : entryDrop.handlers("", place.key))}
+        >
+            {place.title}
         </PaperMenuItem>
     );
 
     return (
         <PaperPanel>
-            <PaperMenu
-                name="places"
-                aria-label="Places"
-                value={open()}
-                onValueChange={(value) => setOpen(String(value))}
-            >
-                <For each={places.filter((p) => p.kind === "own")}>{entry}</For>
+            <PaperMenu name="places" aria-label="Places" value={open()} onValueChange={(value) => choose(String(value))}>
+                <For each={owns()}>{entry}</For>
                 <Show when={disks().length > 0}>
                     <PaperMenuLabel>Drives</PaperMenuLabel>
                     <For each={disks()}>{entry}</For>
@@ -191,19 +241,58 @@ export default function App() {
                 <PaperMenuAction icon="add" onClick={() => setLinking(true)}>
                     Link a folder
                 </PaperMenuAction>
+                <Show when={backups.panels().length > 0 || backups.failure() !== null}>
+                    <PaperMenuLabel>Backups</PaperMenuLabel>
+                    <For
+                        each={backups.panels()}
+                        fallback={
+                            <PaperMenuItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
+                                Can't be read
+                            </PaperMenuItem>
+                        }
+                    >
+                        {(panel) => (
+                            <PaperMenuItem value={panel.key} icon={panel.icon ? <PaperIcon src={panel.icon} /> : "settings_backup_restore"}>
+                                {panel.name}
+                            </PaperMenuItem>
+                        )}
+                    </For>
+                </Show>
             </PaperMenu>
 
             <PaperInterfaceGroup value={open()}>
-                <For each={places}>
+                <For each={places.all()}>
                     {(place) => (
-                        <PaperInterfaceItem value={place.id} variant="full">
-                            {/* a folder that's gone takes its Browser with it: its preview and questions don't wait for it */}
-                            <Show when={place.available} fallback={<MissingPlace place={place} onUnlink={() => void unlink(place)} />}>
-                                <Browser place={place} view={viewOf(place.id)} onEject={() => void eject(place)} />
+                        <PaperInterfaceItem value={place.key} variant="full">
+                            <Show when={!place.away} fallback={<PaperComputerAwayPage why={place.away!} />}>
+                                {/* a folder that's gone takes its Browser with it: its preview and questions don't wait for it */}
+                                <Show when={place.available} fallback={<MissingPlace place={place} onUnlink={() => void unlink(place)} />}>
+                                    <Browser
+                                        place={place}
+                                        view={viewOf(place.key)}
+                                        transfers={transfersTo(place.key)}
+                                        drops={drops}
+                                        mode={mode()}
+                                        onMode={setMode}
+                                        onEject={() => void eject(place)}
+                                    />
+                                </Show>
                             </Show>
                         </PaperInterfaceItem>
                     )}
                 </For>
+                <For each={backups.panels()}>
+                    {(panel) => (
+                        <PaperInterfaceItem value={panel.key} variant="full">
+                            <BackupsView panel={panel} backups={backups} places={places} mode={mode()} onMode={setMode} />
+                        </PaperInterfaceItem>
+                    )}
+                </For>
+                <PaperInterfaceItem value={UNREAD_BACKUPS} variant="full">
+                    <PaperFlex fullWidth fullHeight align="center" justify="center">
+                        <PaperError fill title="Backups can't be read" error={backups.failure() ?? ""} action={{ label: "Try again", onClick: () => void backups.reload() }} />
+                    </PaperFlex>
+                </PaperInterfaceItem>
             </PaperInterfaceGroup>
 
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
@@ -226,7 +315,42 @@ export default function App() {
                 </Show>
             </PaperContextMenu>
 
-            <LinkFolder open={linking()} onClose={() => setLinking(false)} onLinked={linked} />
+            <Taken drops={drops} />
+            <LinkFolder open={linking()} places={places} onClose={() => setLinking(false)} onLinked={linked} />
         </PaperPanel>
+    );
+}
+
+/** Names already taken where something goes: both are kept, or the one that's there is replaced. */
+function Taken(props: { drops: ReturnType<typeof createDrops> }) {
+    // what it says stays while its window leaves
+    const said = createMemo<ReturnType<typeof props.drops.question>>((last) => props.drops.question() ?? last, null);
+    const names = () => said()?.names ?? [];
+    return (
+        <PaperModal
+            open={props.drops.question() !== null}
+            onClose={() => props.drops.answer(null)}
+            title={names().length === 1 ? `“${names()[0]}” is already there` : `${names().length} items are already there`}
+            size="small"
+            footer={
+                <>
+                    <PaperButton variant="text" onClick={() => props.drops.answer(null)}>
+                        Cancel
+                    </PaperButton>
+                    <PaperButton variant="danger" onClick={() => props.drops.answer("replace")}>
+                        Replace
+                    </PaperButton>
+                    <PaperButton variant="primary" autofocus onClick={() => props.drops.answer("both")}>
+                        Keep Both
+                    </PaperButton>
+                </>
+            }
+        >
+            <PaperText preset="body">
+                {names().length === 1
+                    ? "Keep both, and the one you're adding gets a number after its name, or replace the one that's there."
+                    : "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."}
+            </PaperText>
+        </PaperModal>
     );
 }
