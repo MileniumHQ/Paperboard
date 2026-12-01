@@ -86,7 +86,7 @@ describe("copies and moves", () => {
         let broken = false;
         const { b, transfers, over, arrived, shown } = await setUpTransfers(async ({ name }, into, onBytes) => {
             if (running++ > 0) throw new Error("A backup's files are being copied for this target");
-            await Bun.sleep(5);
+            await new Promise((resolve) => setImmediate(resolve));
             onBytes(10, 10);
             fs.writeFileSync(path.join(into, `${name}.tar.gz`), name);
             running--;
