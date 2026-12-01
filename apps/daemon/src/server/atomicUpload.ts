@@ -25,8 +25,9 @@ export class UploadTargetExistsError extends Error {
 }
 
 const PART = ".davpart-";
+const PART_NAME = new RegExp(`${PART.replace(".", "\\.")}[0-9a-f-]{36}$`);
 /** whether a name is of an upload still on its way */
-export const isUploadPart = (name: string): boolean => /\.davpart-[0-9a-f-]{36}$/.test(name);
+export const isUploadPart = (name: string): boolean => PART_NAME.test(name);
 
 /** With `exclusive`, it makes a new file or fails: what is at `target` by then is never replaced. */
 export async function receiveFileAtomic(

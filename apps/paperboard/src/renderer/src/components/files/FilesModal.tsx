@@ -221,10 +221,12 @@ function Files(props: { at: FilesAt }) {
             }
             for (const [i, { file, path }] of picked.files.entries()) {
                 setUploading({ name: file.name, left: picked.files.length - i });
-                // a name that was taken meanwhile is left to what took it
+                // a name that was taken meanwhile is left to what took it, and isn't tried again: a listing doesn't show all there is
                 let inWhere = placed(path);
+                const refused = new Set<string>();
                 while (!(await uploadPanelFile({ computerId: props.at.computerId, panelId, path: join(inPanel, inWhere) }, file, mine.signal))) {
-                    const beside = new Set([nameOf(inWhere).toLowerCase(), ...(await list(paperFileViewParent(join(where, inWhere)))).map(({ name }) => name.toLowerCase())]);
+                    refused.add(nameOf(inWhere).toLowerCase());
+                    const beside = new Set([...refused, ...(await list(paperFileViewParent(join(where, inWhere)))).map(({ name }) => name.toLowerCase())]);
                     const next = join(paperFileViewParent(inWhere), freeName(file.name, beside));
                     const at = landed.indexOf(join(where, inWhere));
                     if (at >= 0) landed[at] = join(where, next);
