@@ -159,7 +159,7 @@ export default function BackupsDoc() {
                 <tbody>
                     <tr>
                         <td><PaperCode>20261104-135602-4f09ac.pbbackup</PaperCode></td>
-                        <td>The archive: a gzip-compressed tar file, not encrypted, of the files that were new, under <PaperCode>files/</PaperCode>. One larger than 256 MiB goes on in <PaperCode>.2.pbbackup</PaperCode> and so on. A backup with nothing new has none.</td>
+                        <td>The archive: a gzip-compressed tar file, not encrypted, of the files that were new, under <PaperCode>files/</PaperCode>. One larger than 64 MiB goes on in <PaperCode>.2.pbbackup</PaperCode> and so on. A backup with nothing new has none.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>20261104-135602-4f09ac.pblist</PaperCode></td>

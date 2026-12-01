@@ -19,7 +19,8 @@ import { BackupListingError, backupPathsProblem, newestFirst, parseBackupRecord,
 
 /** an archive is cut into parts this large, so one that fails costs little, one file needs little, and every location takes it */
 export const PART_BYTES = 64 * 1024 * 1024;
-const RECORD_MAX_BYTES = 64 * 1024;
+// the paths and excludes a record may have, each a kilobyte of text JSON writes as up to six bytes a character, and what else it says
+export const RECORD_MAX_BYTES = 1024 * 1024;
 const READS_AT_ONCE = 8;
 /** what a backup that was cut off left behind is certainly nobody's by now */
 const STRAY_MS = 7 * 24 * 60 * 60_000;
@@ -211,6 +212,9 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
     const folder = folderOf(record.panelId, record.target);
     const put: string[] = [];
     let sent = 0;
+    const text = JSON.stringify(record);
+    // one that can't be read back would hide every backup beside it
+    if (Buffer.byteLength(text) > RECORD_MAX_BYTES) throw new Error("The panel names more for the backup than its record can hold");
     const send = async (name: string, from: { path: string; start: number; size: number }) => {
         put.push(name);
         await store.put(name, from, (done) => onProgress?.(sent + done));
@@ -224,7 +228,6 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
         const gone = copied.list.archives.find((archive) => !isWhole(archive, folder, files));
         if (gone) throw new Error(gone.id === record.id ? "The location didn't keep the whole backup" : "A backup this one was based on was removed meanwhile. Try again");
         await scratch(shelf.workDir, async (file) => {
-            const text = JSON.stringify(record);
             await fs.promises.writeFile(file, text);
             await send(`${folder}/${record.id}.json`, { path: file, start: 0, size: Buffer.byteLength(text) });
         });
@@ -236,26 +239,63 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
     }
 }
 
+/** the first id a backup made after `time` can have */
+const idAt = (time: number) => new Date(time).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+
+/**
+ * Which archives backups being saved now need, here or on another computer:
+ * such a backup has its list at the location, and no record yet. Null when
+ * one of those lists can't be read, and any archive may be needed.
+ */
+async function neededSoon(shelf: Shelf, files: readonly Named[], now: number): Promise<string[] | null> {
+    const names = new Set(files.map((file) => file.name));
+    const saving = files.filter((file) => file.kind === ".pblist" && file.id >= idAt(now - STRAY_MS) && !names.has(`${file.folder}/${file.id}.json`));
+    const needed: string[] = [];
+    for (const { name, id } of saving) {
+        try {
+            const list = await scratch(shelf.workDir, async (file) => {
+                await shelf.store.get(name, file, LIST_MAX_BYTES);
+                return readList(file, null);
+            });
+            needed.push(id, ...list.archives.map((archive) => archive.id));
+        } catch (err) {
+            // it failed meanwhile, and took its list with it
+            if (!(await shelf.store.list(name)).some((still) => still.name === name)) continue;
+            // quiet: what it may need is kept, and goes as a stray later
+            logger.warn(`[backups] ${name} is of a backup being saved and can't be read, so no archive beside it is removed:`, err);
+            return null;
+        }
+    }
+    return needed;
+}
+
 /** Removes a backup, and the archives no other one needs. */
 export async function removeBackup(shelf: Shelf, record: BackupRecord): Promise<void> {
     const { store } = shelf;
     const folder = folderOf(record.panelId, record.target);
-    const { records, files } = await readAll(shelf, `${folder}/`);
-    const needed = new Set(records.filter((other) => other.id !== record.id).flatMap((other) => [other.id, ...other.needs]));
-    const loose = [record.id, ...record.needs].filter((id) => !needed.has(id));
     // the record goes first: a half-removed backup is never listed
     await store.remove(`${folder}/${record.id}.json`);
     read.get(shelf.key)?.delete(`${folder}/${record.id}.json`);
     await store.remove(`${folder}/${record.id}.pblist`);
-    for (const file of files) if (file.kind.endsWith(".pbbackup") && loose.includes(file.id)) await store.remove(file.name);
+    for (const id of [record.id, ...record.needs]) {
+        // looked at again before each: another computer may be saving a backup that leans on it
+        const { records, files } = await readAll(shelf, `${folder}/`);
+        const soon = await neededSoon(shelf, files, Date.now());
+        if (soon === null) return;
+        if ([...soon, ...records.flatMap((other) => [other.id, ...other.needs])].includes(id)) continue;
+        for (const file of files) if (file.kind.endsWith(".pbbackup") && file.id === id) await store.remove(file.name);
+    }
 }
 
 /** Removes what backups that were cut off left behind, once it is old enough that none still runs. */
 export async function removeStrays(shelf: Shelf, panelId: string, target: string | null, now = Date.now()): Promise<void> {
     const { records, files } = await readAll(shelf, `${folderOf(panelId, target)}/`);
+    const before = idAt(now - STRAY_MS);
+    if (!files.some((file) => file.id < before)) return;
+    const soon = await neededSoon(shelf, files, now);
+    if (soon === null) return;
     // an archive beside a record that isn't listed is left to whoever looks into why
-    const needed = new Set([...files.filter((file) => file.kind === ".json").map((file) => file.id), ...records.flatMap((record) => record.needs)]);
-    const before = new Date(now - STRAY_MS).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    const needed = new Set([...files.filter((file) => file.kind === ".json").map((file) => file.id), ...records.flatMap((record) => record.needs), ...soon]);
     for (const file of files) if (!needed.has(file.id) && file.id < before) await shelf.store.remove(file.name);
 }
 

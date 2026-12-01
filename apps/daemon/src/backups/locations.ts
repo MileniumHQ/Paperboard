@@ -12,7 +12,6 @@ import { logger } from "../core/logger";
 import { isRecord, unrefTimer } from "../core/storage";
 import type { Peers } from "../peers/peers";
 import { RpcError, invalidParams } from "../rpc/errors";
-import { computerHostname } from "../server/hostname";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { isComputerLocationId } from "@mileniumhq/paperapi/protocol";
@@ -59,7 +58,7 @@ const newRev = () => crypto.randomBytes(8).toString("hex");
 /** what the locations need of the paired computers */
 export type LocationPeers = Pick<Peers, "locations" | "knowsLocation" | "putLocation" | "removeLocation" | "askComputer" | "computers" | "group" | "on">;
 
-type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; icon: ComputerIcon | undefined } | { id: string; kind: "computer"; label: string; icon: ComputerIcon } | StoredLocation;
+type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; icon: ComputerIcon | undefined } | { id: string; kind: "computer"; label: string; icon: ComputerIcon } | StoredLocation;
 
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
 export const notFound = (message: string) => new RpcError(ErrorCode.NOT_FOUND, message);
@@ -100,7 +99,7 @@ export class BackupLocations {
         this.peers = peers;
         let before = "";
         const settle = () => {
-            const now = JSON.stringify([peers.locations(), peers.group()]);
+            const now = JSON.stringify([peers.locations(), peers.computers().find((computer) => computer.isThis)?.name, peers.group()]);
             if (now !== before) this.changed(null);
             before = now;
             void this.catchUp();
@@ -184,6 +183,7 @@ export class BackupLocations {
             try {
                 const peers = this.shared();
                 let config = this.config();
+                // TODO(remove after v0.6): locations from before they were shared
                 if (config.added.length > 0) {
                     for (const location of config.added) if (!peers.knowsLocation(location.id)) peers.putLocation(location);
                     config = await this.mutate((current) => {
@@ -242,8 +242,8 @@ export class BackupLocations {
     /** every location there is to choose, this computer's own first */
     private all(): Location[] {
         const computers = this.shared().group().map(({ id, name, icon }) => ({ id, kind: "computer" as const, label: name, icon }));
-        const icon = this.shared().computers().find((computer) => computer.isThis)?.icon;
-        return [{ id: LOCAL_LOCATION_ID, kind: "local", icon }, ...computers.sort((a, b) => a.label.localeCompare(b.label)), ...this.shared().locations().sort((a, b) => a.label.localeCompare(b.label))];
+        const own = this.shared().computers().find((computer) => computer.isThis)!;
+        return [{ id: LOCAL_LOCATION_ID, kind: "local", label: own.name, icon: own.icon }, ...computers.sort((a, b) => a.label.localeCompare(b.label)), ...this.shared().locations().sort((a, b) => a.label.localeCompare(b.label))];
     }
 
     private find(id: string): Location {
@@ -300,7 +300,7 @@ export class BackupLocations {
         const { id, kind } = location;
         switch (kind) {
             case "local":
-                return { id, kind, label: computerHostname(), icon: location.icon, detail: path.join(this.root, "panels"), removable: false };
+                return { id, kind, label: location.label, icon: location.icon, detail: path.join(this.root, "panels"), removable: false };
             case "computer":
                 return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false };
             case "s3":

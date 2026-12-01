@@ -1,7 +1,7 @@
 // The kinds of backup location that can be added. Each provider names its
 // form and how to connect it; the add-location window lists them in order,
 // so a new kind is one more entry here.
-import type { JSX } from "solid-js";
+import { Match, Switch, type JSX } from "solid-js";
 import { PaperIcon } from "@mileniumhq/paperui";
 import styles from "./providers.module.css";
 import { backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
@@ -58,9 +58,15 @@ const CLOUD_LOGOS: Record<CloudKind, string> = { gdrive: googleDriveLogo, onedri
 /** A location's logo, sized to the icon slot it sits in. */
 export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: BackupLocation["icon"]; size?: "small" | "medium" }): JSX.Element {
     const size = () => styles[props.size ?? "medium"];
-    if (isCloudKind(props.kind)) return <img src={CLOUD_LOGOS[props.kind]} alt="" class={`${styles.logo} ${size()}`} />;
-    if (props.kind === "s3") return <span class={`${styles.logo} ${size()}`}><S3Logo /></span>;
-    return <PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? "computer"}</PaperIcon>;
+    const cloud = () => (isCloudKind(props.kind) ? props.kind : null);
+    return (
+        <Switch fallback={<PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? "computer"}</PaperIcon>}>
+            <Match when={cloud()}>{(kind) => <img src={CLOUD_LOGOS[kind()]} alt="" class={`${styles.logo} ${size()}`} />}</Match>
+            <Match when={props.kind === "s3"}>
+                <span class={`${styles.logo} ${size()}`}><S3Logo /></span>
+            </Match>
+        </Switch>
+    );
 }
 
 function cloudProvider(kind: CloudKind, account: string, intro: string): BackupProvider {

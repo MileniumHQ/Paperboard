@@ -79,10 +79,10 @@ function isListedPath(value: unknown): value is string {
     return value.split("/").every((name) => name !== "" && name !== "." && name !== "..");
 }
 
-/** reads a list file; throws when it is damaged or not what its record says */
-export async function readList(file: string, sha256: string): Promise<BackupList> {
+/** reads a list file; throws when it is damaged or not what its record says (null while it has none) */
+export async function readList(file: string, sha256: string | null): Promise<BackupList> {
     const bytes = await fs.promises.readFile(file);
-    if (crypto.createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("The backup's list of files does not match its record");
+    if (sha256 !== null && crypto.createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("The backup's list of files does not match its record");
     const damaged = (what: string) => new Error(`The backup's list of files is damaged: ${what}`);
     const raw = JSON.parse((await gunzip(bytes, { maxOutputLength: TEXT_MAX_BYTES })).toString("utf8")) as Record<string, unknown>;
     if (raw?.format !== 3 || !isTime(raw.scannedAt) || !Array.isArray(raw.archives) || !Array.isArray(raw.folders) || !Array.isArray(raw.files)) throw damaged("it isn't a list");

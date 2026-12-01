@@ -374,10 +374,12 @@ export class BackupService {
             const record = await this.find(shelf, which.panelId, which.target, which.backupId);
             return this.withStaging(async (staging) => {
                 const { filesDir, data } = await stageBackup(shelf, record, staging, report, options.paths);
+                const chosen = options.paths?.filter((chosenPath) => chosenPath !== "") ?? [];
+                for (const relative of chosen) if (!fs.existsSync(path.join(filesDir, ...relative.split("/")))) throw notFound(`The backup holds no ${relative}`);
                 if (options.as === "archive") {
                     report("packing");
                     const archive = path.join(staging, "whole");
-                    const { files } = await scan(filesDir, { paths: [""], exclude: [], skip: [], data: null, name: null });
+                    const { files } = await scan(filesDir, { paths: chosen.length ? chosen : [""], exclude: [], skip: [], data: null, name: null });
                     await pack(files.map((file) => ({ path: file.path, file: path.join(filesDir, file.path) })), archive, undefined, { member: "data.json", body: Buffer.from(JSON.stringify(data)) });
                     report("saving");
                     const name = freeName(into, `${options.name ?? record.id}.tar.gz`, ".tar.gz");
@@ -385,12 +387,10 @@ export class BackupService {
                     return { made: [name] };
                 }
                 report("restoring");
-                const chosen = options.paths?.filter((chosenPath) => chosenPath !== "");
-                const from = chosen?.length ? chosen : await fs.promises.readdir(filesDir);
+                const from = chosen.length ? chosen : await fs.promises.readdir(filesDir);
                 const made: string[] = [];
                 for (const relative of from) {
                     const staged = path.join(filesDir, ...relative.split("/"));
-                    if (!fs.existsSync(staged)) throw notFound(`The backup holds no ${relative}`);
                     const base = path.basename(staged);
                     const name = options.exists === "replace" ? base : freeName(into, base, fs.statSync(staged).isDirectory() ? "" : path.extname(base));
                     await putOver(staged, path.join(into, name));
@@ -475,10 +475,14 @@ export class BackupService {
     }
 
     remove({ panelId, target, backupId, locationId }: WhichBackup): Promise<void> {
-        const running = this.running.get(key(panelId, target));
-        if (running) throw conflict(`${DOING[running.kind]} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
+        const idle = () => {
+            const running = this.running.get(key(panelId, target));
+            if (running) throw conflict(`${DOING[running.kind]} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
+        };
+        idle();
         // one after another: each has to see what the last one left
         return this.removals.run(async () => {
+            idle();
             const shelf = await this.shelf(panelId, target, locationId);
             await removeBackup(shelf, await this.find(shelf, panelId, target, backupId));
             this.changed(panelId, target);

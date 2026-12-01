@@ -60,7 +60,7 @@ export function peersAlone(): LocationPeers {
 		putLocation: (location) => { locations.set(location.id, location); },
 		removeLocation: (id) => { locations.delete(id); },
 		askComputer: async () => { throw new Error("no other computer"); },
-		computers: () => [],
+		computers: () => [{ id: "c-own", name: "This computer", isThis: true }] as ReturnType<LocationPeers["computers"]>,
 		group: () => [],
 		on: () => undefined as never,
 	};

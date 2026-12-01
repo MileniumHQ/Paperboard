@@ -21,7 +21,6 @@ import { requirePanelId } from "./panelIdentity";
 import type { ComputerIcon } from "./system";
 import { requestShell } from "./shellRequest";
 import { whenChanged } from "./transport/whenChanged";
-import { currentFrameSession, frameSessionArrived, type FrameSession } from "./frameSession";
 
 export interface BackupRecord {
     /** 2 for a backup made before v0.5, which is one whole archive */
@@ -234,16 +233,7 @@ export class BackupLocationError extends Error {
     }
 }
 
-// The computer's own folder is named after the computer. The daemon knows
-// only the machine's hostname; the shell tells a panel page the name it
-// shows for the computer, which is the one people know it by.
-export function backupLocationLabel(location: Pick<BackupLocation, "kind" | "label">, computerName: string | null | undefined): string {
-    return location.kind === "local" && computerName ? computerName : location.label;
-}
-
-const named = (location: BackupLocation, session: FrameSession | null): BackupLocation => ({ ...location, label: backupLocationLabel(location, session?.computerName) });
-
-const status = async (r: BackupStatusAnswer): Promise<BackupStatus> => ({ location: r.location ? named(r.location, await frameSessionArrived()) : null, progress: r.progress });
+const status = (r: BackupStatusAnswer): BackupStatus => ({ location: r.location, progress: r.progress });
 
 /** which of the panel's backups a call means: a target, or the panel's own */
 export interface BackupTarget {
@@ -370,8 +360,7 @@ export const createBackupApi = (scope?: string) => ({
             parse: (result: any) => {
                 if (result?.status === "canceled") return { status: "canceled" };
                 if (result?.status === "chosen" && result.location && typeof result.location.id === "string") {
-                    // a reply comes only to a frame the shell has given a session
-                    return { status: "chosen", location: named(result.location, currentFrameSession()) };
+                    return { status: "chosen", location: result.location };
                 }
                 if (result?.status === "failed") return new BackupLocationError("failed", String(result.message ?? "Choosing a backup location failed"));
                 return new BackupLocationError("failed", "The shell sent a malformed backup location result");
