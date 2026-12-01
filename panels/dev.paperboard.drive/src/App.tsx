@@ -46,6 +46,7 @@ import ProtectWindow, { type ToProtect } from "./ProtectWindow";
 import VersionsWindow, { type VersionsOf } from "./VersionsWindow";
 import RecentsView from "./RecentsView";
 import { createTrash } from "./trash";
+import { VERBS } from "./Transfers";
 import TrashView from "./TrashView";
 import { createUndo } from "./undo";
 import { createViewMode } from "./ViewBar";
@@ -75,7 +76,7 @@ function busyNote(uploading: number, transfers: readonly PlacedTransfer[]): stri
     if (uploading > 0) return uploading === 1 ? "Uploading 1 file" : `Uploading ${uploading} files`;
     const count = transfers.reduce((n, transfer) => n + transfer.count, 0);
     if (count === 0) return undefined;
-    const verb = transfers.every(({ effect }) => effect === "move") ? "Moving" : transfers.every(({ effect }) => effect === "zip") ? "Packing" : "Copying";
+    const verb = transfers.every(({ effect }) => effect === transfers[0]!.effect) ? VERBS[transfers[0]!.effect] : "Copying";
     return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`;
 }
 

@@ -83,7 +83,7 @@ const transfer = shape.object({
     /** the place they go to, and the folder in it */
     place: shape.text(),
     folder: shape.text(),
-    effect: shape.oneOf("copy", "move", "zip"),
+    effect: shape.oneOf("copy", "move", "zip", "restore"),
     /** the first one's name, and how many there are */
     name: shape.text(),
     count: shape.number(),

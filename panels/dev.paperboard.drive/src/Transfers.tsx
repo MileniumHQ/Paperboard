@@ -36,6 +36,10 @@ function Row(props: { icon: string; failed?: boolean; title: string; note?: stri
     );
 }
 
+export const VERBS = { copy: "Copying", move: "Moving", zip: "Packing", restore: "Restoring" };
+const ICONS = { copy: "content_copy", move: "drive_file_move", zip: "folder_zip", restore: "history" };
+const FAILED = { copy: "copy", move: "move", zip: "download", restore: "restore" };
+
 export default function Transfers(props: { view: PlaceView; transfers: readonly PlacedTransfer[] }) {
     const uploads = createMemo(() => {
         const jobs = props.view.uploads.jobs();
@@ -48,9 +52,6 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             showError(`Couldn't stop ${items(transfer)}`, err);
         }
     }
-    const VERBS = { copy: "Copying", move: "Moving", zip: "Packing" };
-    const ICONS = { copy: "content_copy", move: "drive_file_move", zip: "folder_zip" };
-    const FAILED = { copy: "copy", move: "move", zip: "download" };
     return (
         <>
             <Show when={uploads().count > 0}>

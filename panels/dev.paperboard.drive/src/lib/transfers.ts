@@ -207,7 +207,7 @@ export class Transfers {
         const paths = outermost(asked);
         if (paths.length === 0) throw new Error("Nothing to restore.");
         const into = await this.options.drive(place);
-        const id = this.start(place, folder, "copy", paths.map(baseOf), false, async (running) => {
+        const id = this.start(place, folder, "restore", paths.map(baseOf), false, async (running) => {
             const arrival = await into.receive(folder);
             try {
                 const built = path.join(arrival.dir, "0");

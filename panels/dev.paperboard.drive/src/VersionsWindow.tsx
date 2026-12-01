@@ -20,6 +20,7 @@ import {
     PaperModal,
     PaperQuote,
     PaperText,
+    showToast,
     type PaperFileViewEntry,
     type PaperFileViewRef,
     type PaperFileViewSort,
@@ -109,6 +110,8 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
     const unread = () => read.value()?.unread.join(", ");
     const [chosenKey, setChosenKey] = createSignal<string | null>(null);
     const chosen = createMemo(() => kept().find(({ key }) => key === chosenKey()) ?? kept()[0] ?? null);
+    // a backup made meanwhile doesn't take the place of the one looked at
+    createEffect(on(() => kept()[0]?.key, (newest) => void (chosenKey() === null && newest !== undefined && setChosenKey(newest))));
 
     const [folder, setFolder] = createSignal(untrack(() => inBackup(props.of.folder)));
     const [selection, setSelection] = createSignal<string[]>(untrack(() => (props.of.path === undefined ? [] : [inBackup(props.of.path)])));
@@ -117,8 +120,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         on(
             () => chosen()?.key,
             () => {
-                look.entry() && look.close();
-                void view?.reload();
+                if (look.entry()) look.close();
             },
             { defer: true },
         ),
@@ -173,11 +175,12 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
     );
 
     // ---------- putting back ----------
-    const restoring = () => (selection().length > 0 ? selection() : (view?.entries() ?? []).filter((entry) => parentOf(entry.path) === folder()).map(({ path }) => path));
+    // what is chosen may not have been there in the backup looked at now
+    const restoring = () => (selection().length > 0 ? selection().filter((path) => view?.entry(path)) : (view?.entries() ?? []).filter((entry) => parentOf(entry.path) === folder()).map(({ path }) => path));
     const restore = (exists: "both" | "replace") => {
         const one = chosen();
         const paths = restoring();
-        if (!one || paths.length === 0) return;
+        if (!one || paths.length === 0) return void showToast({ title: "There's nothing to restore here" });
         void props.drops.restore(props.of.place, inPlace(folder()), one.version, paths, exists);
         props.onClose();
     };
@@ -218,20 +221,25 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                         </PaperButton>
                     </ViewBar>
                     <PaperFlex direction="column" flex minHeight={0}>
-                        <PaperFileView
-                            aria-label={chosen() ? `As of ${time(chosen()!.record)}` : "Earlier versions"}
-                            folder={folder()}
-                            list={list}
-                            mode={props.mode}
-                            selection={selection()}
-                            onSelectionChange={setSelection}
-                            onOpen={(entry) => (entry.kind === "folder" ? (setFolder(entry.path), setSelection([])) : preview(entry))}
-                            onQuickLook={(entry) => (look.entry() ? look.close() : entry.kind === "file" && preview(entry))}
-                            sort={sort()}
-                            onSortChange={setSort}
-                            empty={<PaperEmptyState icon="history" title="Nothing was here then" />}
-                            ref={(v) => (view = v)}
-                        />
+                        {/* each backup is its own view: what another had never stands in for it */}
+                        <Show when={chosen()?.key} keyed>
+                            {(_key) => (
+                                <PaperFileView
+                                    aria-label={chosen() ? `As of ${time(chosen()!.record)}` : "Earlier versions"}
+                                    folder={folder()}
+                                    list={list}
+                                    mode={props.mode}
+                                    selection={selection()}
+                                    onSelectionChange={setSelection}
+                                    onOpen={(entry) => (entry.kind === "folder" ? (setFolder(entry.path), setSelection([])) : preview(entry))}
+                                    onQuickLook={(entry) => (look.entry() ? look.close() : entry.kind === "file" && preview(entry))}
+                                    sort={sort()}
+                                    onSortChange={setSort}
+                                    empty={<PaperEmptyState icon="history" title="Nothing was here then" />}
+                                    ref={(v) => (view = v)}
+                                />
+                            )}
+                        </Show>
                     </PaperFlex>
                     <look.Modal />
                 </PaperFlex>
