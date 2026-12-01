@@ -572,6 +572,7 @@ describe("backup stores", () => {
 			await store.put("test.cloud/alpha/a.bin", { path: source, start: 2, size: 5 });
 			await store.put("test.cloud/_panel/b.bin", { path: source, start: 0, size: 10 });
 			await store.put("test.cloud/alpha/empty.bin", { path: source, start: 0, size: 0 });
+			if (kind === "dropbox") expect([...dropbox.files.get("alice")!.keys()].every((name) => name.startsWith("Paperboard Backups/test.cloud/"))).toBe(true);
 			const listed = async (prefix: string) => (await store.list(prefix)).sort((a, b) => (a.name < b.name ? -1 : 1));
 			expect({ kind, alpha: await listed("test.cloud/alpha/") }).toEqual({ kind, alpha: [{ name: "test.cloud/alpha/a.bin", size: 5 }, { name: "test.cloud/alpha/empty.bin", size: 0 }] });
 			expect((await listed("")).map((f) => f.name)).toEqual(["test.cloud/_panel/b.bin", "test.cloud/alpha/a.bin", "test.cloud/alpha/empty.bin"]);

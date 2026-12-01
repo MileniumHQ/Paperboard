@@ -9,6 +9,9 @@ import { isBackupPath, isBackupTarget, type BackupRecord } from "@mileniumhq/pap
 // the record and progress shapes are PaperAPI's: the daemon sends them as they are
 export type { BackupContents, BackupCopied, BackupProgress, BackupProgressChange, BackupRecord, BackupStep, RestoreEnded } from "@mileniumhq/paperapi/backups";
 
+/** the folder backups are kept in at a cloud drive */
+export const CLOUD_FOLDER_NAME = "Paperboard Backups";
+
 /** a backup's paths: at most this many, so its record stays small */
 export const MAX_BACKUP_PATHS = 64;
 

@@ -9,7 +9,7 @@ import * as fs from "fs";
 import { logger } from "../core/logger";
 import { accessToken } from "./cloudToken";
 import { assertSecureUrl, expectOk, httpRequest } from "./http";
-import { parseBackupRecord, targetFolder, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
+import { CLOUD_FOLDER_NAME, parseBackupRecord, targetFolder, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
 import { panelFilesDirName } from "../core/storage";
 
 export interface DriveEndpoints {
@@ -24,7 +24,6 @@ export const GOOGLE_ENDPOINTS: DriveEndpoints = {
     uploadBase: "https://www.googleapis.com/upload/drive/v3",
 };
 
-export const DRIVE_FOLDER_NAME = "Paperboard Backups";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const LIST_PAGES_MAX = 20;
 
@@ -117,7 +116,7 @@ export class DriveBackupStore implements BackupStore {
         const res = await this.api("/files?fields=id", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: FOLDER_MIME }),
+            body: JSON.stringify({ name: CLOUD_FOLDER_NAME, mimeType: FOLDER_MIME }),
         });
         const id = JSON.parse(expectOk(res, "Creating the Google Drive folder").body.toString("utf8")).id;
         if (typeof id !== "string") throw new Error("Google Drive did not return the new folder");
@@ -127,7 +126,7 @@ export class DriveBackupStore implements BackupStore {
     async check(): Promise<void> {
         const res = await this.api(`/files/${encodeURIComponent(this.settings.folderId)}?fields=id,trashed`);
         const body = JSON.parse(expectOk(res, "Reaching the Google Drive folder").body.toString("utf8"));
-        if (body.trashed) throw new Error(`The "${DRIVE_FOLDER_NAME}" folder is in the Google Drive trash`);
+        if (body.trashed) throw new Error(`The "${CLOUD_FOLDER_NAME}" folder is in the Google Drive trash`);
     }
 
     async available(): Promise<number | null> {

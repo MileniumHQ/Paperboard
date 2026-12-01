@@ -58,7 +58,7 @@ export default function BackupsDoc() {
                     </tr>
                     <tr>
                         <td>Dropbox</td>
-                        <td>Paperboard's own folder under <b>Apps</b> in your Dropbox. Paperboard can't see your other files.</td>
+                        <td>A <b>Paperboard Backups</b> folder in Paperboard's own folder under <b>Apps</b> in your Dropbox. Paperboard can't see your other files.</td>
                     </tr>
                     <tr>
                         <td>S3 bucket</td>

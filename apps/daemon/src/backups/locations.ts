@@ -310,7 +310,7 @@ export class BackupLocations {
             case "onedrive":
                 return { id, kind, label: location.label, detail: "OneDrive, Apps › Paperboard folder", removable: true };
             case "dropbox":
-                return { id, kind, label: location.label, detail: "Dropbox, Apps › Paperboard folder", removable: true };
+                return { id, kind, label: location.label, detail: "Dropbox, Paperboard Backups folder", removable: true };
         }
     }
 

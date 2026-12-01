@@ -26,7 +26,7 @@ Paperboard's use and transfer of information received from Google APIs to any ot
 
 ## Dropbox
 
-When you connect Dropbox, Paperboard asks only for a folder of its own there, under Apps, and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [dropbox.com/account/connected_apps](https://www.dropbox.com/account/connected_apps).
+When you connect Dropbox, Paperboard asks only for a folder of its own there, under Apps. It keeps backups in a "Paperboard Backups" folder in it and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [dropbox.com/account/connected_apps](https://www.dropbox.com/account/connected_apps).
 
 ## Reporting an issue
 

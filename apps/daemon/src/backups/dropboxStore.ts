@@ -1,8 +1,8 @@
-// Backup files in Paperboard's own folder in Dropbox (Apps/Paperboard), the
-// only one its sign-in sees. A file's name is its path there.
+// Backup files in a "Paperboard Backups" folder inside the app's own folder in
+// Dropbox (under Apps), which is all its sign-in sees. A file's name is its path there.
 import { assertSecureUrl, expectOk, type HttpRequestInit, type HttpResult } from "./http";
 import { accessToken, patiently } from "./cloudToken";
-import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { CLOUD_FOLDER_NAME, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
 
 export interface DropboxEndpoints {
     tokenUrl: string;
@@ -27,6 +27,8 @@ export interface DropboxCredentials {
 }
 
 const PAGES_MAX = 100;
+const ROOT = `/${CLOUD_FOLDER_NAME}`;
+const at = (name: string) => `${ROOT}/${name}`;
 const PIECE_BYTES = 64 * 1024 * 1024;
 
 /** an argument as a header holds it: ASCII */
@@ -85,12 +87,13 @@ export class DropboxBackupStore implements BackupStore {
     async list(prefix: string): Promise<StoredFile[]> {
         const folder = prefix.slice(0, Math.max(0, prefix.lastIndexOf("/")));
         const found: StoredFile[] = [];
-        let res = await this.call("/files/list_folder", { path: folder === "" ? "" : `/${folder}`, recursive: true, limit: 2000 });
+        let res = await this.call("/files/list_folder", { path: folder === "" ? ROOT : at(folder), recursive: true, limit: 2000 });
         for (let page = 1; ; page++) {
             if (isMissing(res)) return [];
             const body = JSON.parse(expectOk(res, "Listing Dropbox").body.toString("utf8"));
             for (const entry of Array.isArray(body.entries) ? body.entries : []) {
-                const name = String(entry.path_display ?? "").slice(1);
+                // cut by length: Dropbox may show a folder in another case than it was made in
+                const name = String(entry.path_display ?? "").slice(ROOT.length + 1);
                 if (entry[".tag"] === "file" && name.startsWith(prefix)) found.push({ name, size: Number(entry.size) || 0 });
             }
             if (body.has_more !== true) return found;
@@ -101,7 +104,7 @@ export class DropboxBackupStore implements BackupStore {
     }
 
     async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
-        const commit = { path: `/${name}`, mode: "overwrite", mute: true };
+        const commit = { path: at(name), mode: "overwrite", mute: true };
         const piece = (sent: number) => ({ path: from.path, start: from.start + sent, size: Math.min(this.pieceBytes, from.size - sent) });
         const send = async (path: string, arg: unknown, sent: number) => expectOk(
             await this.content(path, arg, { bodyFile: piece(sent), timeoutMs: 120_000, onProgress: onProgress && ((done) => onProgress(sent + done)) }),
@@ -120,13 +123,13 @@ export class DropboxBackupStore implements BackupStore {
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
-        const res = await this.content("/files/download", { path: `/${name}` }, { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress });
+        const res = await this.content("/files/download", { path: at(name) }, { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress });
         if (isMissing(res)) throw new Error(`${name} is not in Dropbox`);
         expectOk(res, "Downloading from Dropbox");
     }
 
     async remove(name: string): Promise<void> {
-        const res = await this.call("/files/delete_v2", { path: `/${name}` });
+        const res = await this.call("/files/delete_v2", { path: at(name) });
         if (!isMissing(res)) expectOk(res, "Deleting from Dropbox");
     }
 }
