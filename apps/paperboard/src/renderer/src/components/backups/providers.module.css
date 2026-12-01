@@ -15,11 +15,6 @@
     height: var(--paper-icon-size-medium);
 }
 
-.logo.large {
-    width: var(--paper-icon-size-large);
-    height: var(--paper-icon-size-large);
-}
-
 img.logo {
     object-fit: contain;
 }
@@ -40,8 +35,4 @@ img.logo {
 
 .symbol.medium {
     font-size: var(--paper-icon-size-medium);
-}
-
-.symbol.large {
-    font-size: var(--paper-icon-size-large);
 }

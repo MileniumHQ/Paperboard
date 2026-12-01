@@ -56,7 +56,7 @@ function S3Logo(): JSX.Element {
 const CLOUD_LOGOS: Record<CloudKind, string> = { gdrive: googleDriveLogo, onedrive: oneDriveLogo, dropbox: dropboxLogo };
 
 /** A location's logo, sized to the icon slot it sits in. */
-export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: BackupLocation["icon"]; size?: "small" | "medium" | "large" }): JSX.Element {
+export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: BackupLocation["icon"]; size?: "small" | "medium" }): JSX.Element {
     const size = () => styles[props.size ?? "medium"];
     if (isCloudKind(props.kind)) return <img src={CLOUD_LOGOS[props.kind]} alt="" class={`${styles.logo} ${size()}`} />;
     if (props.kind === "s3") return <span class={`${styles.logo} ${size()}`}><S3Logo /></span>;
