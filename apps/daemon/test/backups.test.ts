@@ -11,9 +11,11 @@ import { recoverRestores, swapIn } from "../src/backups/restore";
 import { LocalBackupStore } from "../src/backups/localStore";
 import { S3BackupStore, signS3Request } from "../src/backups/s3Store";
 import { DriveBackupStore } from "../src/backups/driveStore";
+import { DropboxBackupStore } from "../src/backups/dropboxStore";
+import { OneDriveBackupStore } from "../src/backups/oneDriveStore";
 import { backupPathsProblem, newBackupId, parseBackupRecord, type BackupRecord } from "../src/backups/types";
 import { tarGz } from "testkit/archive";
-import { fakeDrive, fakeS3 } from "testkit/cloud";
+import { fakeDrive, fakeDropbox, fakeOneDrive, fakeS3 } from "testkit/cloud";
 import { killWorkloads, startCrane } from "testkit/crane";
 import { dataDir, listTree, tempDir } from "testkit/fs";
 import { startDaemon, stopDaemon } from "testkit/inproc";
@@ -519,11 +521,14 @@ describe("backup archives and restores never reach past the panel's files", () =
 describe("backup stores", () => {
 	const s3 = fakeS3("bucket");
 	const drive = fakeDrive();
-	drive.accounts.set("refresh-alice", "alice");
-	drive.accounts.set("refresh-bob", "bob");
+	const oneDrive = fakeOneDrive();
+	const dropbox = fakeDropbox();
+	for (const { accounts } of [drive, oneDrive, dropbox]) {
+		accounts.set("refresh-alice", "alice");
+		accounts.set("refresh-bob", "bob");
+	}
 	afterAll(async () => {
-		await s3.close();
-		await drive.close();
+		for (const fake of [s3, drive, oneDrive, dropbox]) await fake.close();
 	});
 
 	test("SigV4 reproduces AWS's published example signature", () => {
@@ -547,13 +552,17 @@ describe("backup stores", () => {
 		);
 	});
 
-	test("local, S3 and Drive stores check, put part of a file, list by prefix, get it byte-identical and remove", async () => {
+	test("every kind of store checks, puts part of a file, lists by prefix, gets it byte-identical and removes", async () => {
 		const driveStore = new DriveBackupStore("d-alice", { clientId: "client", folderId: "" }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints);
 		const folderId = await driveStore.createFolder();
+		const kept: string[] = [];
 		const stores = {
 			local: new LocalBackupStore(path.join(tempDir(), "panels")),
 			s3: new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "pb", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "s3cret" }),
 			drive: new DriveBackupStore("d-alice", { clientId: "client", folderId }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints),
+			// uploads in pieces of 4 bytes
+			onedrive: new OneDriveBackupStore("d-one", { clientId: "client", driveId: "drive-alice" }, { refreshToken: "refresh-alice", onRefreshToken: (token) => kept.push(token) }, oneDrive.endpoints, 4),
+			dropbox: new DropboxBackupStore("d-box", { clientId: "client", accountId: "dbid:alice" }, { refreshToken: "refresh-alice" }, dropbox.endpoints, 4),
 		};
 		const source = path.join(tempDir(), "source");
 		fs.writeFileSync(source, "0123456789");
@@ -576,7 +585,37 @@ describe("backup stores", () => {
 			for (const name of ["test.cloud/alpha/a.bin", "test.cloud/alpha/a.bin", "test.cloud/_panel/b.bin", "test.cloud/alpha/empty.bin"]) await store.remove(name);
 			expect(await store.list("")).toEqual([]);
 		}
+		expect(kept).toEqual(["refresh-alice+"]);
+		expect([await stores.onedrive.available(), await stores.dropbox.available()]).toEqual([999, 999]);
+		// told to slow down, they wait and go on
+		for (const [fake, store] of [[oneDrive, stores.onedrive], [dropbox, stores.dropbox]] as const) {
+			fake.busy = 2;
+			expect(await store.list("")).toEqual([]);
+			expect(fake.busy).toBe(0);
+		}
 		expect(s3.requests.every((r) => r.authorization?.startsWith("AWS4-HMAC-SHA256 Credential=AKID/"))).toBe(true);
+	});
+
+	test("OneDrive and Dropbox locations keep what signs in to them in the vault, and only their own account signs in again", async () => {
+		const dir = dataDir();
+		const engine = new PaperCraneEngine(dir);
+		const { locations } = new BackupService(engine, { onedrive: oneDrive.endpoints, dropbox: dropbox.endpoints });
+		locations.usePeers(peersAlone());
+		for (const [kind, fake] of [["onedrive", oneDrive], ["dropbox", dropbox]] as const) {
+			const location = await locations.add({ kind, label: kind, clientId: "client", refreshToken: "refresh-alice" });
+			const vaulted = () => engine.getSecret(`${location.id}.refresh-token`, "shell-backups").value;
+			// Microsoft's is a new one each time it is used
+			expect(vaulted()).toBe(kind === "onedrive" ? "refresh-alice+" : "refresh-alice");
+			expect(fs.readFileSync(path.join(dir, "backups", "destinations.json"), "utf8")).not.toContain("refresh-alice");
+			fake.accounts.set("again", "alice");
+			expect((await locations.reconnect(location.id, { clientId: "client", refreshToken: "again" })).id).toBe(location.id);
+			expect(vaulted()).toBe(kind === "onedrive" ? "again+" : "again");
+			await expect(locations.reconnect(location.id, { clientId: "client", refreshToken: "refresh-bob" })).rejects.toThrow("another");
+			await expect(locations.reconnect(location.id, { clientId: "client", refreshToken: "nobody's" })).rejects.toThrow("refused the saved sign-in");
+			expect(vaulted()).toBe(kind === "onedrive" ? "again+" : "again");
+			await locations.remove(location.id);
+			expect(engine.getSecret(`${location.id}.refresh-token`, "shell-backups").found).toBe(false);
+		}
 	});
 
 	test("backups made before v0.5 list, restore and go at every location", async () => {
@@ -600,7 +639,7 @@ describe("backup stores", () => {
 			const listed = await listBackups(shelf, "test.cloud", "alpha");
 			expect({ kind, listed }).toEqual({ kind, listed: [{ ...record, root: null, added: record.size, needs: [], computer: null, name: null }] });
 			expect(await listBackups(shelf, "test.cloud", null)).toEqual([]);
-			const staged = await stageBackup(shelf, listed[0]!, tempDir(), () => {});
+			const staged = await stageBackup(shelf, listed[0]!, tempDir(), () => undefined);
 			expect(staged.data).toEqual({ kept: 1 });
 			expect(fs.readFileSync(path.join(staged.filesDir, "world.dat"), "utf8")).toBe("old world");
 			await removeBackup(shelf, listed[0]!);
@@ -623,7 +662,7 @@ describe("backup stores", () => {
 		const dir = dataDir();
 		await installPanelFiles(dir, { id: "test.cloud" });
 		const engine = new PaperCraneEngine(dir);
-		const { locations } = new BackupService(engine, drive.endpoints);
+		const { locations } = new BackupService(engine, { gdrive: drive.endpoints });
 		locations.usePeers(peersAlone());
 		const location = await locations.add({ kind: "gdrive", label: "Drive", clientId: "client", clientSecret: "secret", refreshToken: "refresh-alice" });
 		await locations.setForPanel("test.cloud", null, location.id);

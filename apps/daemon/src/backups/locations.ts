@@ -32,8 +32,11 @@ import {
     type StoredLocation,
 } from "./config";
 import type { Shelf } from "./catalog";
-import { DriveBackupStore, forgetDriveToken, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
+import { forgetAccessToken } from "./cloudToken";
+import { DriveBackupStore, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
+import { DROPBOX_ENDPOINTS, DropboxBackupStore, type DropboxEndpoints } from "./dropboxStore";
 import { LocalBackupStore } from "./localStore";
+import { MICROSOFT_ENDPOINTS, OneDriveBackupStore, type OneDriveEndpoints } from "./oneDriveStore";
 import { PeerBackupStore } from "./peerStore";
 import { normalizeS3Prefix, S3BackupStore } from "./s3Store";
 import type { BackupStore, BackupUsage } from "./types";
@@ -41,7 +44,16 @@ import type { BackupStore, BackupUsage } from "./types";
 const ASK_AGAIN_MS = 60_000;
 
 /** what signs in to each kind of location */
-const SECRETS = { s3: ["secret-key"], gdrive: ["client-secret", "refresh-token"] } as const satisfies Record<StoredLocation["kind"], readonly string[]>;
+const SECRETS = { s3: ["secret-key"], gdrive: ["client-secret", "refresh-token"], onedrive: ["refresh-token"], dropbox: ["refresh-token"] } as const satisfies Record<StoredLocation["kind"], readonly string[]>;
+
+/** where the cloud services answer; a test's are its own */
+export interface CloudEndpoints {
+    gdrive: DriveEndpoints;
+    onedrive: OneDriveEndpoints;
+    dropbox: DropboxEndpoints;
+}
+const CLOUD_ENDPOINTS: CloudEndpoints = { gdrive: GOOGLE_ENDPOINTS, onedrive: MICROSOFT_ENDPOINTS, dropbox: DROPBOX_ENDPOINTS };
+
 const newRev = () => crypto.randomBytes(8).toString("hex");
 
 /** what the locations need of the paired computers */
@@ -63,6 +75,7 @@ function field(input: any, name: string, max: number, optional = false): string 
 
 export class BackupLocations {
     private readonly configFile: string;
+    private readonly endpoints: CloudEndpoints;
     private readonly configWrites = new SerialQueue();
     private readonly catchUps = new SerialQueue();
     /** what each location's records are remembered by */
@@ -76,8 +89,9 @@ export class BackupLocations {
         /** <data dir>/backups */
         private readonly root: string,
         private readonly workDir: string,
-        private readonly driveEndpoints: DriveEndpoints = GOOGLE_ENDPOINTS,
+        endpoints: Partial<CloudEndpoints> = {},
     ) {
+        this.endpoints = { ...CLOUD_ENDPOINTS, ...endpoints };
         this.configFile = path.join(root, "destinations.json");
     }
 
@@ -204,7 +218,7 @@ export class BackupLocations {
                 const names = SECRETS[location.kind];
                 if (rev !== location.rev || !isRecord(secrets) || names.some((name) => typeof secrets[name] !== "string" || !secrets[name])) continue;
                 for (const name of names) this.engine.setSecret(`${location.id}.${name}`, secrets[name] as string, BACKUP_VAULT_OWNER);
-                forgetDriveToken(location.id);
+                forgetAccessToken(location.id);
                 await this.mutate((config) => { config.held[location.id] = location.rev; });
                 return true;
             } catch (err) {
@@ -260,18 +274,26 @@ export class BackupLocations {
         return this.open(location);
     }
 
-    private open(location: StoredLocation): BackupStore {
+    private open(location: StoredLocation, secrets: { read(name: string): string; keep(name: string, value: string): void } = this.vaultOf(location)): BackupStore {
+        const { read, keep } = secrets;
         switch (location.kind) {
             case "s3":
-                return new S3BackupStore(location.s3, { secretAccessKey: this.secret(location, "secret-key") });
+                return new S3BackupStore(location.s3, { secretAccessKey: read("secret-key") });
             case "gdrive":
-                return new DriveBackupStore(
-                    location.id,
-                    location.drive,
-                    { clientSecret: this.secret(location, "client-secret"), refreshToken: this.secret(location, "refresh-token") },
-                    this.driveEndpoints,
-                );
+                return new DriveBackupStore(location.id, location.drive, { clientSecret: read("client-secret"), refreshToken: read("refresh-token") }, this.endpoints.gdrive);
+            case "onedrive":
+                // a new refresh token is this computer's own: the one it replaces keeps working for the others
+                return new OneDriveBackupStore(location.id, location.oneDrive, { refreshToken: read("refresh-token"), onRefreshToken: (token) => keep("refresh-token", token) }, this.endpoints.onedrive);
+            case "dropbox":
+                return new DropboxBackupStore(location.id, location.dropbox, { refreshToken: read("refresh-token") }, this.endpoints.dropbox);
         }
+    }
+
+    private vaultOf(location: StoredLocation) {
+        return {
+            read: (name: string) => this.secret(location, name),
+            keep: (name: string, value: string) => this.engine.setSecret(`${location.id}.${name}`, value, BACKUP_VAULT_OWNER),
+        };
     }
 
     private summary(location: Location): BackupLocation {
@@ -285,6 +307,10 @@ export class BackupLocations {
                 return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true };
             case "gdrive":
                 return { id, kind, label: location.label, detail: "Google Drive, Paperboard Backups folder", removable: true };
+            case "onedrive":
+                return { id, kind, label: location.label, detail: "OneDrive, Apps › Paperboard folder", removable: true };
+            case "dropbox":
+                return { id, kind, label: location.label, detail: "Dropbox, Apps › Paperboard folder", removable: true };
         }
     }
 
@@ -326,8 +352,14 @@ export class BackupLocations {
         } else if (input?.kind === "gdrive") {
             location = { ...common, kind: "gdrive", drive: { clientId: field(input, "clientId", 512), folderId: "" } };
             secrets.push(["client-secret", field(input, "clientSecret", 1024)], ["refresh-token", field(input, "refreshToken", 2048)]);
+        } else if (input?.kind === "onedrive") {
+            location = { ...common, kind: "onedrive", oneDrive: { clientId: field(input, "clientId", 512), driveId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192)]);
+        } else if (input?.kind === "dropbox") {
+            location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512), accountId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192)]);
         } else {
-            throw invalidParams('kind must be "s3" or "gdrive"');
+            throw invalidParams('kind must be "s3", "gdrive", "onedrive" or "dropbox"');
         }
         const room = () => {
             if (this.shared().locations().length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
@@ -335,7 +367,10 @@ export class BackupLocations {
         room();
         this.saveSecrets(location.id, secrets);
         try {
-            if (location.kind === "gdrive") location.drive.folderId = await (this.open(location) as DriveBackupStore).createFolder();
+            const store = this.open(location);
+            if (location.kind === "gdrive") location.drive.folderId = await (store as DriveBackupStore).createFolder();
+            else if (location.kind === "onedrive") location.oneDrive.driveId = await (store as OneDriveBackupStore).driveId();
+            else if (location.kind === "dropbox") location.dropbox.accountId = await (store as DropboxBackupStore).accountId();
             await this.open(location).check();
             const made = parseLocation(location);
             if (!made) throw invalidParams("The location has a setting that is too long");
@@ -351,33 +386,40 @@ export class BackupLocations {
     }
 
     /**
-     * Signs an existing Google Drive location in again (its sign-in expired
-     * or was revoked). The location keeps its id and its folder, so the
-     * backups already there stay listed: the new sign-in is proven against
-     * that folder before it replaces the saved one, and a different Google
-     * account that cannot see the folder is refused with the old sign-in
-     * left in place.
+     * Signs an existing cloud location in again (its sign-in expired or was
+     * revoked). The location keeps its id and its folder, so the backups
+     * already there stay listed: the new sign-in is proven against that folder
+     * before it replaces the saved one, and a different account is refused
+     * with the old sign-in left in place.
      */
     async reconnect(locationId: string, input: unknown): Promise<BackupLocation> {
         const location = this.added(locationId);
-        if (location.kind !== "gdrive") throw invalidParams("Only a Google Drive location can be signed in again");
+        if (location.kind === "s3") throw invalidParams("A bucket has no sign-in. Remove it and add it again with its new key");
         const clientId = field(input, "clientId", 512);
-        const clientSecret = field(input, "clientSecret", 1024);
-        const refreshToken = field(input, "refreshToken", 2048);
+        const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192) };
+        if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024);
+        const signedIn = (was: StoredLocation): StoredLocation => {
+            switch (was.kind) {
+                case "s3": return was;
+                case "gdrive": return { ...was, drive: { ...was.drive, clientId } };
+                case "onedrive": return { ...was, oneDrive: { ...was.oneDrive, clientId } };
+                case "dropbox": return { ...was, dropbox: { ...was.dropbox, clientId } };
+            }
+        };
         // a stand-in id keeps the proof's access token out of the location's cache
-        const proofId = `${location.id}.reconnect`;
+        const proof = { ...signedIn(location), id: `${location.id}.reconnect` };
         try {
-            await new DriveBackupStore(proofId, { clientId, folderId: location.drive.folderId }, { clientSecret, refreshToken }, this.driveEndpoints).check();
+            await this.open(proof, { read: (name) => secrets[name]!, keep: (name, value) => { secrets[name] = value; } }).check();
         } finally {
-            forgetDriveToken(proofId);
+            forgetAccessToken(proof.id);
         }
         const rev = newRev();
-        const previous = SECRETS.gdrive.map((name) => [name, this.engine.getSecret(`${location.id}.${name}`, BACKUP_VAULT_OWNER)] as const);
-        this.saveSecrets(location.id, [["client-secret", clientSecret], ["refresh-token", refreshToken]]);
+        const previous = SECRETS[location.kind].map((name) => [name, this.engine.getSecret(`${location.id}.${name}`, BACKUP_VAULT_OWNER)] as const);
+        this.saveSecrets(location.id, Object.entries(secrets));
         const before = this.config().held[location.id];
         try {
             await this.mutate((config) => { config.held[location.id] = rev; });
-            this.shared().putLocation({ ...this.added(locationId), rev, kind: "gdrive", drive: { ...location.drive, clientId } });
+            this.shared().putLocation({ ...signedIn(this.added(locationId)), rev });
         } catch (err) {
             // the vault goes back to what it held: the old value, or nothing
             for (const [name, { found, value }] of previous) {
@@ -390,14 +432,14 @@ export class BackupLocations {
             });
             throw err;
         } finally {
-            forgetDriveToken(location.id);
+            forgetAccessToken(location.id);
         }
         return this.summary(this.added(locationId));
     }
 
     private forgetSecrets(locationId: string): void {
         for (const name of Object.values(SECRETS).flat()) this.engine.deleteSecret(`${locationId}.${name}`, BACKUP_VAULT_OWNER);
-        forgetDriveToken(locationId);
+        forgetAccessToken(locationId);
         this.keys.delete(locationId);
     }
 

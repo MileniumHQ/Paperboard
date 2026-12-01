@@ -314,7 +314,7 @@ export async function stageBackup(shelf: Shelf, record: BackupRecord, stagingDir
 
 /** what a backup from before v0.5 holds; its archive has to be downloaded to know */
 export async function readOldContents(shelf: Shelf, record: BackupRecord, stagingDir: string): Promise<BackupContentsList> {
-    const { filesDir, data } = await stageBackup(shelf, record, stagingDir, () => {});
+    const { filesDir, data } = await stageBackup(shelf, record, stagingDir, () => undefined);
     return { ...(await scan(filesDir, { paths: [""], exclude: [], skip: [], data: null, name: null })), data };
 }
 

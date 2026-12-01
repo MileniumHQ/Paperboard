@@ -97,7 +97,7 @@ export interface RestorePlace {
 export interface BackupLocation {
     id: string;
     /** "local" is the computer's own folder, "computer" another paired one's, by its id */
-    kind: "local" | "computer" | "s3" | "gdrive";
+    kind: "local" | "computer" | "s3" | "gdrive" | "onedrive" | "dropbox";
     label: string;
     /** what kind of computer it is, for one that is a computer */
     icon?: ComputerIcon;
@@ -383,7 +383,8 @@ export const backupApi = createBackupApi();
 
 export type NewBackupLocation =
     | { kind: "s3"; label: string; endpoint: string; region: string; bucket: string; prefix?: string; accessKeyId: string; secretAccessKey: string; pathStyle?: boolean }
-    | { kind: "gdrive"; label: string; clientId: string; clientSecret: string; refreshToken: string };
+    | { kind: "gdrive"; label: string; clientId: string; clientSecret: string; refreshToken: string }
+    | { kind: "onedrive" | "dropbox"; label: string; clientId: string; refreshToken: string };
 
 /** Paperboard's own settings: the locations a computer offers. These need
  * the host's credential; a panel's is refused. */

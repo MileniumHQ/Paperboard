@@ -7,6 +7,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import { logger } from "../core/logger";
+import { accessToken } from "./cloudToken";
 import { assertSecureUrl, expectOk, httpRequest } from "./http";
 import { parseBackupRecord, targetFolder, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
 import { panelFilesDirName } from "../core/storage";
@@ -35,14 +36,6 @@ export interface DriveSettings {
 export interface DriveCredentials {
     clientSecret: string;
     refreshToken: string;
-}
-
-// access tokens per destination; one entry per configured destination,
-// dropped when the destination is removed
-const tokenCache = new Map<string, { token: string; expiresAt: number }>();
-
-export function forgetDriveToken(locationId: string): void {
-    tokenCache.delete(locationId);
 }
 
 function quote(value: string): string {
@@ -80,31 +73,13 @@ export class DriveBackupStore implements BackupStore {
         for (const url of [endpoints.tokenUrl, endpoints.apiBase, endpoints.uploadBase]) assertSecureUrl(url, "A Google endpoint");
     }
 
-    private async accessToken(): Promise<string> {
-        const cached = tokenCache.get(this.locationId);
-        if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
-        const res = await httpRequest(this.endpoints.tokenUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-                client_id: this.settings.clientId,
-                client_secret: this.credentials.clientSecret,
-                refresh_token: this.credentials.refreshToken,
-                grant_type: "refresh_token",
-            }).toString(),
-            maxBytes: 64 * 1024,
-        });
-        if (res.status === 400 || res.status === 401) {
-            throw new Error("Google refused the saved sign-in. Reconnect this backup location in Settings › Backups");
-        }
-        const body = JSON.parse(expectOk(res, "Refreshing the Google sign-in").body.toString("utf8"));
-        if (typeof body.access_token !== "string") throw new Error("Google sent no access token");
-        tokenCache.set(this.locationId, { token: body.access_token, expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000 });
-        return body.access_token;
-    }
-
     private async api(path: string, init: Parameters<typeof httpRequest>[1] = {}, base = this.endpoints.apiBase) {
-        const token = await this.accessToken();
+        const token = await accessToken({
+            locationId: this.locationId,
+            service: "Google",
+            tokenUrl: this.endpoints.tokenUrl,
+            form: { client_id: this.settings.clientId, client_secret: this.credentials.clientSecret, refresh_token: this.credentials.refreshToken },
+        });
         return httpRequest(`${base}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
     }
 

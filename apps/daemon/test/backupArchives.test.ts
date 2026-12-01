@@ -48,7 +48,7 @@ async function backUp(shelf: Shelf, root: string, options: { contents?: ArchiveC
 }
 
 async function contentsOf(shelf: Shelf, record: BackupRecord, only: string[] | null = null): Promise<Record<string, string>> {
-	const { filesDir } = await stageBackup(shelf, record, tempDir(), () => {}, only);
+	const { filesDir } = await stageBackup(shelf, record, tempDir(), () => undefined, only);
 	return Object.fromEntries(listTree(filesDir).filter((name) => fs.statSync(path.join(filesDir, name)).isFile()).map((name) => [name, fs.readFileSync(path.join(filesDir, name), "utf8")]));
 }
 
@@ -74,7 +74,7 @@ describe("a backup copies what changed", () => {
 
 		expect(await contentsOf(shelf, first)).toEqual({ "big.dat": "B".repeat(5000), "same.txt": "same", "edit.txt": "before", "gone.txt": "gone", "deep/er/x": "x", empty: "" });
 		expect(await contentsOf(shelf, second)).toEqual({ "big.dat": "B".repeat(5000), "same.txt": "same", "edit.txt": "after!", "new.txt": "new", "deep/er/x": "x", empty: "" });
-		const { filesDir, data } = await stageBackup(shelf, second, tempDir(), () => {});
+		const { filesDir, data } = await stageBackup(shelf, second, tempDir(), () => undefined);
 		expect(data).toEqual({ kept: [1, 2] });
 		// an empty folder comes back, and a file as old as it was
 		expect(fs.statSync(path.join(filesDir, "hollow")).isDirectory()).toBe(true);
@@ -160,14 +160,14 @@ describe("a backup copies what changed", () => {
 		const parts = files().filter((name) => name.endsWith(".pbbackup"));
 		expect(parts.length).toBeGreaterThan(2);
 		const dir = path.join(store, "test.panel", "w1");
-		const { filesDir } = await stageBackup(shelf, record, tempDir(), () => {});
+		const { filesDir } = await stageBackup(shelf, record, tempDir(), () => undefined);
 		expect(fs.readFileSync(path.join(filesDir, "noise.bin")).equals(fs.readFileSync(path.join(root, "noise.bin")))).toBe(true);
 
 		const second = path.join(dir, `${record.id}.2.pbbackup`);
 		const bytes = fs.readFileSync(second);
 		bytes[100]! ^= 1;
 		fs.writeFileSync(second, bytes);
-		await expect(stageBackup(shelf, record, tempDir(), () => {})).rejects.toThrow("not the backup that was saved");
+		await expect(stageBackup(shelf, record, tempDir(), () => undefined)).rejects.toThrow("not the backup that was saved");
 	});
 
 	test("chosen files come back alone, and only from the archives that hold them", async () => {

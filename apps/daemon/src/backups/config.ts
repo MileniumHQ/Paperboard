@@ -13,6 +13,8 @@ import { ErrorCode } from "../core/protocol";
 import { RpcError } from "../rpc/errors";
 import type { S3Settings } from "./s3Store";
 import type { DriveSettings } from "./driveStore";
+import type { DropboxSettings } from "./dropboxStore";
+import type { OneDriveSettings } from "./oneDriveStore";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import { LOCAL_LOCATION_ID, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
 
@@ -30,7 +32,12 @@ interface Added {
 }
 
 /** a location that was added; computers are locations by being paired */
-export type StoredLocation = Added & ({ kind: "s3"; s3: S3Settings } | { kind: "gdrive"; drive: DriveSettings });
+export type StoredLocation = Added & (
+    | { kind: "s3"; s3: S3Settings }
+    | { kind: "gdrive"; drive: DriveSettings }
+    | { kind: "onedrive"; oneDrive: OneDriveSettings }
+    | { kind: "dropbox"; dropbox: DropboxSettings }
+);
 
 export interface BackupConfig {
     version: 1;
@@ -67,6 +74,16 @@ export function parseLocation(value: unknown): StoredLocation | null {
         const d = raw.drive;
         if (!d || !str(d.clientId, 512) || !str(d.folderId, 256) || !d.folderId) return null;
         return { ...added, kind: "gdrive", drive: { clientId: d.clientId, folderId: d.folderId } };
+    }
+    if (raw.kind === "onedrive") {
+        const o = raw.oneDrive;
+        if (!o || !str(o.clientId, 512) || !str(o.driveId, 256) || !o.driveId) return null;
+        return { ...added, kind: "onedrive", oneDrive: { clientId: o.clientId, driveId: o.driveId } };
+    }
+    if (raw.kind === "dropbox") {
+        const d = raw.dropbox;
+        if (!d || !str(d.clientId, 512) || !str(d.accountId, 256) || !d.accountId) return null;
+        return { ...added, kind: "dropbox", dropbox: { clientId: d.clientId, accountId: d.accountId } };
     }
     return null;
 }

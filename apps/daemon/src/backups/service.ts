@@ -26,9 +26,8 @@ import { folderEntries, type BackupContentsList } from "./list";
 import type { StoredAnswer } from "./peerStore";
 import { copyChanged, isBackupFileName, listAllBackups, listBackups, placeStaged, previousList, putBackup, readBackupList, readOldContents, removeBackup, removeStrays, stageBackup, type Copied, type Shelf } from "./catalog";
 import { writeList } from "./list";
-import { BackupLocations, conflict, notFound } from "./locations";
+import { BackupLocations, conflict, notFound, type CloudEndpoints } from "./locations";
 import { recoverRestores, swapIn, type UnrecoveredRestore } from "./restore";
-import { GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { BACKUP_ID_RE, MAX_BACKUP_PATHS, backupPathsProblem, newBackupId, type BackupProgress, type BackupProgressChange, type BackupRecord, type BackupStep } from "./types";
 import { isBackupPath } from "@mileniumhq/paperapi/backups";
@@ -115,12 +114,12 @@ export class BackupService {
 
     constructor(
         private readonly engine: PaperCraneEngine,
-        driveEndpoints: DriveEndpoints = GOOGLE_ENDPOINTS,
+        endpoints: Partial<CloudEndpoints> = {},
     ) {
         const root = path.join(engine.getAppDataDir(), "backups");
         // beside the data, so restored files move in with a rename
         this.workDir = path.join(root, ".work");
-        this.locations = new BackupLocations(engine, root, this.workDir, driveEndpoints);
+        this.locations = new BackupLocations(engine, root, this.workDir, endpoints);
     }
 
     /** the daemon's peers, which a service on its own (a test's) has none of */
