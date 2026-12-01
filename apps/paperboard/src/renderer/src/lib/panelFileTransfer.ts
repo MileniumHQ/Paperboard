@@ -164,6 +164,18 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     return { status: "exported", name: handle.name, bytes };
 }
 
+/** Why the host refused a download, as its page says it: the same JSON failureFrom reads, or plain text. */
+function refusalIn(page: string): string {
+    try {
+        const body = JSON.parse(page) as PanelFileTransferResult;
+        if (body?.status === "failed") return body.message;
+    } catch (err) {
+        // quiet: plain text is shown as it is
+        void err;
+    }
+    return page;
+}
+
 /** by then a download has started, or never will */
 const DOWNLOAD_STARTS_MS = 10 * 60_000;
 
@@ -176,7 +188,7 @@ function browserDownload(request: Record<string, unknown>): void {
     // a download opens nothing: what loads is why there is none
     frame.addEventListener("load", () => {
         const why = frame.contentDocument?.body?.textContent?.trim();
-        if (why) showError("The file couldn't be downloaded", why);
+        if (why) showError("The file couldn't be downloaded", refusalIn(why));
     });
     setTimeout(() => frame.remove(), DOWNLOAD_STARTS_MS);
     const form = document.createElement("form");

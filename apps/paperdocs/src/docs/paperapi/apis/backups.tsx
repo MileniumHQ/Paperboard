@@ -78,7 +78,7 @@ backupProgressText(progress: BackupProgress): string;`}
 interface BackupLocation {
     id: string;
     /** "local" is the computer's own folder, "computer" another paired one's */
-    kind: "local" | "computer" | "s3" | "gdrive" | "onedrive" | "dropbox";
+    kind: "local" | "computer" | "s3" | "gdrive" | "dropbox";
     /** a computer's is its name */
     label: string;
     /** what kind of computer it is, for one that is a computer */
