@@ -1,7 +1,7 @@
 // Panel backups. A backup is a copy of files from a panel's storage, plus a
 // little JSON the panel hands over, kept at the backup location the user
-// chose for the panel: this computer, an S3-compatible bucket, or Google
-// Drive. The panel's service decides what goes in (its beforeBackup hook)
+// chose for the panel: a computer, Google Drive, OneDrive, Dropbox or an
+// S3-compatible bucket. The panel's service decides what goes in (its beforeBackup hook)
 // and keeps running throughout:
 //
 // 1. a backup is started, from anywhere (the panel, Blocks, the service)
