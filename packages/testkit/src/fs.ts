@@ -4,6 +4,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { removeUnlocked } from "./removable";
 
 const created: string[] = [];
 
@@ -14,8 +15,8 @@ export function registerTestCleanup(cleanup: () => void | Promise<void>): void {
 	cleanups.push(cleanup);
 }
 
-registerTestCleanup(() => {
-	for (const dir of created.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+registerTestCleanup(async () => {
+	for (const dir of created.splice(0)) await removeUnlocked(dir);
 });
 
 // A fresh, empty temp directory. Its real path is returned, so paths the
