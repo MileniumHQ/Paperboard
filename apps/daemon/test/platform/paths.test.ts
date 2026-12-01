@@ -44,7 +44,7 @@ describe("panel file, config and workspace paths stay inside the panel", () => {
 		await panel.ok("file:createFolder", { targetPath: path.join("tree", "sub") });
 		expect((await panel.fail("file:createFolder", { targetPath: path.join("tree", "sub") })).error).toContain("there already");
 		const { entries } = await panel.ok("file:list", { targetPath: "tree" });
-		expect(entries.map(({ name, kind, size }) => [name, kind, size]).sort()).toEqual([["one.txt", "file", 3], ["sub", "folder", 0]]);
+		expect((entries as { name: string; kind: string; size: number }[]).map(({ name, kind, size }) => [name, kind, size]).sort()).toEqual([["one.txt", "file", 3], ["sub", "folder", 0]]);
 		await panel.ok("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "sub", "two.txt") });
 		await panel.ok("file:write", { targetPath: path.join("tree", "one.txt"), content: "new" });
 		expect((await panel.fail("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "sub", "two.txt") })).error).toContain("there already");
