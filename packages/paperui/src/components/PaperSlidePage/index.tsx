@@ -1,12 +1,12 @@
-import { type JSX, Show, children, createEffect, createSignal, on, onCleanup } from "solid-js";
-import { PaperPlaceScope } from "../../contexts/place";
+import { type JSX, Show, children, createEffect, createSignal, on, onCleanup, useContext } from "solid-js";
+import { PaperPlaceScope, PlacePagesContext } from "../../contexts/place";
 import { PaperSlidePageTitleContext, useSlidePageTitle } from "../../contexts/slidePage";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
 import { PaperPageBar } from "../PaperPageBar";
 import { createSwipeBack } from "../../utils/swipeBack";
 import { createNavigationBack } from "../../utils/navigationBack";
-import { createPlace } from "../../utils/places";
+import { backInside, createPlace } from "../../utils/places";
 import { resolveBackground } from "../../utils/theme";
 import type { PaperBackgroundSurface } from "../../types";
 import styles from "./index.module.css";
@@ -121,10 +121,14 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     createPlace({ open: () => props.open && isPlace(), title: () => props.title, onBack: () => props.onBack() });
     // an app shell's own page, outside the trail
     createNavigationBack(() => props.enabled && props.open && props.place !== false && !isPlace(), () => props.onBack());
+    // a folder opened in the page, say: it is left before the page is
+    const id = Symbol();
+    const pagesAround = useContext(PlacePagesContext);
+    const goBack = () => (backInside(id) ?? props.onBack)();
     let pageRef: HTMLDivElement | undefined;
     const swipe = createSwipeBack({
         width: () => pageRef?.clientWidth ?? window.innerWidth,
-        onBack: () => props.onBack(),
+        onBack: () => goBack(),
         el: () => pageRef,
         active: () => props.enabled && props.open,
     });
@@ -132,7 +136,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
         el: () => pageRef,
         open: () => props.open,
         titles: () => [props.title, ...(props.crumbs ?? [])],
-        back: () => props.onBack(),
+        back: () => goBack(),
         onPointerDown: swipe.onPointerDown,
     };
     createEffect(
@@ -151,7 +155,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     const innermost = () => inner().at(-1);
     const trail = () => [...(props.crumbs ?? []), ...inner().flatMap((page) => page.titles())];
     // the bar and the left edge go back from the innermost open page
-    const back = () => (innermost()?.back ?? props.onBack)();
+    const back = () => (innermost()?.back ?? goBack)();
     const dragBack = (e: PointerEvent) => (innermost()?.onPointerDown ?? swipe.onPointerDown)(e);
 
     // Switching layouts moves the page to where it already is: a closed page
@@ -208,7 +212,9 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     const transform = () => {
         if (!props.enabled) return undefined;
         if (!props.open) return "translateX(100%)";
-        return `translateX(${swipe.offset() ?? 0}px)`;
+        const offset = swipe.offset() ?? 0;
+        // the page stays where it is while what is left is inside it
+        return `translateX(${offset > 0 && !backInside(id) ? offset : 0}px)`;
     };
 
     return (
@@ -254,7 +260,9 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                 style={{ "background-color": props.enabled ? props.footColor : undefined }}
             >
                 <PaperSlidePageTitleContext.Provider value={barTitle}>
-                    <PaperPlaceScope open={!props.enabled || props.open}>{props.children}</PaperPlaceScope>
+                    <PlacePagesContext.Provider value={[...pagesAround, id]}>
+                        <PaperPlaceScope open={!props.enabled || props.open}>{props.children}</PaperPlaceScope>
+                    </PlacePagesContext.Provider>
                 </PaperSlidePageTitleContext.Provider>
                 <Show when={props.enabled}>
                     {/* above content that would otherwise take the touch (an iframe) */}

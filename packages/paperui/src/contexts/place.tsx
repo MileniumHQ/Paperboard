@@ -7,6 +7,9 @@ import { createContext, useContext, type ParentProps } from "solid-js";
 export type PlaceScope = "trail" | "dialog" | "closed";
 export const PlaceScopeContext = createContext((): PlaceScope => "trail");
 
+/** the slide pages a place is inside, outermost first */
+export const PlacePagesContext = createContext<readonly symbol[]>([]);
+
 /**
  * The places inside are where the person is only while `open`: around a page
  * that stays mounted once left, while it slides away. PaperSlidePage has its own.

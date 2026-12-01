@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { render } from "@solidjs/testing-library";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { createPlace, GO_TO_PLACE_EVENT, PAGE_CRUMBS_EVENT, PaperModal, PaperPlaceScope, type PageCrumbsDetail } from "../index";
+import { createPlace, GO_TO_PLACE_EVENT, PAGE_CRUMBS_EVENT, PaperModal, PaperPlaceScope, PaperSlidePage, type PageCrumbsDetail } from "../index";
 
 // only a framed document reports its places
 const parent = vi.spyOn(window, "parent", "get");
@@ -187,4 +187,18 @@ test("a page that is sliding away is no longer a place, nor is anything in it", 
     setOpen(false);
     expect(await trail()).toEqual([]);
     expect(systemBack()).toBe(true);
+});
+
+test("a slide page's own Back leaves what is open inside it before the page", async () => {
+    const [folder, setFolder] = createSignal(true);
+    const left: string[] = [];
+    const { getByLabelText } = render(() => (
+        <PaperSlidePage enabled open title="Drive" onBack={() => left.push("Drive")}>
+            <Place title="Photos" open={folder()} onBack={() => setFolder(false)} />
+        </PaperSlidePage>
+    ));
+    getByLabelText("Back").click();
+    expect([folder(), left]).toEqual([false, []]);
+    getByLabelText("Back").click();
+    expect(left).toEqual(["Drive"]);
 });

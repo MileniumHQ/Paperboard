@@ -90,7 +90,7 @@ export function Drilldown(props: { phone: boolean }) {
                         <td><PaperCode>onBack</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default (required)</td>
-                        <td>Called by the back button, the system Back action, and a rightward swipe. It does not close the page itself.</td>
+                        <td>Called by the back button, the system Back action, and a rightward swipe. It does not close the page itself. While a place inside the page can be left (<PaperCode>createPlace</PaperCode>: a folder opened in it), that is left first and the page stays where it is.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onClosed</PaperCode></td>

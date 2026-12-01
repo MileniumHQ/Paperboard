@@ -1,5 +1,5 @@
 import { createEffect, createMemo, on, onCleanup, useContext } from "solid-js";
-import { PlaceScopeContext } from "../contexts/place";
+import { PlacePagesContext, PlaceScopeContext } from "../contexts/place";
 import { backOverPages, canGoBack, createNavigationBack, onBackLayers } from "./navigationBack";
 
 // Where the person is: every place open in the document that isn't a dialog
@@ -42,6 +42,8 @@ export interface PlaceOptions {
 interface Place {
     /** places are made outermost first, whatever order they open in */
     made: number;
+    /** the slide pages it is inside */
+    pages: readonly symbol[];
     title: () => string;
     canBack: () => boolean;
     back: () => void;
@@ -52,6 +54,9 @@ let made = 0;
 const open: Place[] = [];
 
 const named = () => open.filter((place) => place.title().trim() !== "");
+
+/** leaves the innermost place inside a slide page that can be left, if one is open */
+export const backInside = (page: symbol): (() => void) | undefined => open.findLast((place) => place.pages.includes(page) && place.canBack())?.back;
 
 let reporting = false;
 function report() {
@@ -103,7 +108,7 @@ export function createPlace(options: PlaceOptions): void {
     const scope = useContext(PlaceScopeContext);
     const isOpen = createMemo(() => scope() === "trail" && options.open());
     const canBack = createMemo(() => options.onBack !== undefined && (options.canBack?.() ?? true));
-    const place: Place = { made: made++, title: () => options.title(), canBack, back: () => options.onBack?.(), beforeLeave: options.onBeforeLeave };
+    const place: Place = { made: made++, pages: useContext(PlacePagesContext), title: () => options.title(), canBack, back: () => options.onBack?.(), beforeLeave: options.onBeforeLeave };
     createEffect(
         on(isOpen, (now) => {
             if (!now) return;
