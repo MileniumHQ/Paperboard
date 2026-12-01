@@ -66,7 +66,7 @@ export class BackupConfigUnreadableError extends RpcError {
     constructor(file: string, reason: string) {
         super(
             ErrorCode.CONFLICT,
-            `The backup locations file ${path.basename(file)} could not be read (${reason}). Set it aside from Computer Info > Backups to start a fresh list; the damaged file is kept`,
+            `The backup locations file ${path.basename(file)} could not be read (${reason}). To start a fresh list, set it aside in Settings › Computers, under Backups. The damaged file is kept`,
         );
         this.name = "BackupConfigUnreadableError";
     }

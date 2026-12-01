@@ -16,6 +16,19 @@ export function grantedComputerId(): string {
     return "local";
 }
 
+let learnedComputerId: string | undefined;
+
+/** The id every paired computer knows the one this document is connected to by; undefined until it's said. */
+export function thisComputerId(): string | undefined {
+    const given = injectedCrane()?.thisComputer;
+    return typeof given === "string" && given ? given : learnedComputerId;
+}
+
+/** The daemon said which computer it is. */
+export function learnThisComputer(id: string): void {
+    learnedComputerId = id;
+}
+
 export function resolvePanelId(): string {
     if (typeof window !== "undefined") {
         const injected = injectedCrane()?.panelId;

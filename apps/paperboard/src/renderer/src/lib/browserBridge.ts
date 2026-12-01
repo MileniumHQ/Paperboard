@@ -26,9 +26,18 @@ async function post(kind: "invoke" | "send", channel: string, args: unknown): Pr
 export function createBrowserBridge(): ShellWire {
     const listeners = new Map<string, Set<Listener>>();
     let source: EventSource | null = null;
+    // a call waits for the pushes to be heard, so what changes after its
+    // answer isn't missed
+    let listening: Promise<void> | null = null;
 
     const attach = (channel: string) => {
-        source ??= new EventSource("/_shell/events");
+        if (!source) {
+            const opened = (source = new EventSource("/_shell/events"));
+            listening = new Promise((resolve) => {
+                opened.addEventListener("open", () => resolve(), { once: true });
+                opened.addEventListener("error", () => resolve(), { once: true });
+            });
+        }
         source.addEventListener(channel, (message) => {
             let payload: unknown;
             try {
@@ -44,6 +53,7 @@ export function createBrowserBridge(): ShellWire {
 
     return {
         async invoke(channel, args) {
+            await listening;
             const res = await post("invoke", channel, args);
             const body = (await res.json()) as { ok: boolean; result?: unknown; error?: string };
             if (!body.ok) throw new Error(body.error || `${channel} failed`);

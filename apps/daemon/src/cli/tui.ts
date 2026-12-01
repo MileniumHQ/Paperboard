@@ -21,11 +21,8 @@ export interface TuiOptions {
     onStop: () => void;
 }
 
-// Pairing trusts whichever computer answers first (trust on first use), so
-// the code can be intercepted on an untrusted network. Every later connection
-// is pinned to the certificate captured then, so it is encrypted end to end.
 const PAIRING_TRUST_NOTE =
-    "Pairing itself is unauthenticated: pair only on a network you trust. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.";
+    "Share the pairing code only with the computer you are pairing. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.";
 
 export class PaperCraneTui {
     private host: string;
@@ -63,7 +60,7 @@ export class PaperCraneTui {
         this.auth.on("revoked", (client: AuthorizedToken) => {
             this.render();
             if (client.clientName && client.clientName !== "host") {
-                console.log(`\n  [x] Revoked access for: ${client.clientName}\n`);
+                console.log(`\n  [x] Removed: ${client.clientName}\n`);
             }
         });
     }
@@ -121,13 +118,13 @@ export class PaperCraneTui {
                     const clients = this.visibleClients();
                     if (clients.length === 0) {
                         this.render();
-                        console.log("\n  No paired computers to revoke.");
+                        console.log("\n  No paired computers to remove.");
                     } else if (clients.length === 1) {
                         this.auth.revokeToken(clients[0].token);
                         this.render();
                     } else {
                         this.isPromptingRevoke = true;
-                        process.stdout.write(`\n  Type the number of the computer to revoke (1-${clients.length}): `);
+                        process.stdout.write(`\n  Type the number of the computer to remove (1-${clients.length}): `);
                     }
                 } else if (key.name === "s" || key.name === "q") {
                     this.stop();
@@ -169,7 +166,7 @@ export class PaperCraneTui {
                     console.log(`  ${idx + 1}. ${c.clientName || "Unknown Computer"} ${date ? `(paired ${date})` : ""}`);
                 });
             }
-            console.log("\n[p] Pair new computer    [r] Revoke computer    [s] Stop server");
+            console.log("\n[p] Pair new computer    [r] Remove computer    [s] Stop server");
         }
     }
 

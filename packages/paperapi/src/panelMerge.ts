@@ -32,6 +32,8 @@ export interface PanelItem {
     archiveBytes?: number;
     /** the registry's store listing for the newest release */
     store?: StoreListing;
+    /** installed, and not run on its computer */
+    disabled?: boolean;
     /** widgets the installed manifest declares, already validated by the daemon */
     widgets?: WidgetDeclaration[];
     /** the installed manifest's service entry; absent when the panel runs no service */

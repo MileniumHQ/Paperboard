@@ -69,6 +69,17 @@
     background: var(--paper-surface-sunken);
 }
 
+/* the app's bar over the panel has the path and the way back */
+.named .crumbs,
+.named .up,
+.named .title {
+    display: none;
+}
+
+.named .modes {
+    margin-right: auto;
+}
+
 /* the uploads under way, under the files */
 .uploads {
     flex: none;

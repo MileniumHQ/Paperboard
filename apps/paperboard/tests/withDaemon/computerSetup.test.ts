@@ -49,6 +49,7 @@ describe("setting a computer up over SSH", () => {
 		return { home, bin, data, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, PAPERBOARD_DIR: data } };
 	};
 
+	let running: ComputerSetupJob | null = null;
 	const run = async (server: TestServer, deps: Partial<ComputerSetupDeps> = {}, again?: ConnectionPool) => {
 		// this computer starts with nothing paired, unless it sets up again
 		if (!again) process.env.PAPERBOARD_DIR = dataDir();
@@ -56,14 +57,14 @@ describe("setting a computer up over SSH", () => {
 		if (!again) pools.push(pool);
 		const sshDir = path.join(tempDir("pb-ssh-local-"), ".ssh");
 		const states: ComputerSetupState[] = [];
-		const job = new ComputerSetupJob("job", "127.0.0.1", undefined, {
+		const job = new ComputerSetupJob("job", "127.0.0.1", {
 			openSsh: (o) => openSsh({ ...o, port: server.port, sshDir, localUser: USER, agent: null }),
 			defaultUsername: () => USER,
 			craneIndex: async () => {
 				throw new Error("this test publishes no releases");
 			},
 			probe: async (host, port) => (await pool.probe(host, port)).reachable,
-			pair: async (host, port, code, name, expect) => ({ id: (await pool.pairComputer(host, port, code, name, expect)).id }),
+			pair: async (host, port, code, expect, mayAdd) => ({ id: (await pool.pairComputer(host, port, code, expect, mayAdd)).id }),
 			tempDir: () => tempDir(),
 			changed: (state) => {
 				states.push(state);
@@ -72,6 +73,7 @@ describe("setting a computer up over SSH", () => {
 			},
 			...deps,
 		});
+		running = job;
 		await job.run();
 		return { pool, states, sshDir, result: job.current().result };
 	};
@@ -145,6 +147,22 @@ describe("setting a computer up over SSH", () => {
 		}
 	});
 
+	test("a setup left while it pairs adds no other computers, and doesn't wait for an answer", async () => {
+		const box = computer();
+		fs.symlinkSync(await craneBinary(), path.join(box.bin, "papercrane"));
+		cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+		const server = await startServer({ env: box.env });
+		let answer: boolean | undefined;
+		await run(server, {
+			pair: async (_host, _port, _code, _expect, mayAdd) => {
+				running!.cancel();
+				answer = await mayAdd(["Another"]);
+				throw new Error("nothing was added");
+			},
+		});
+		expect(answer).toBe(false);
+	});
+
 	// Inventory: Security — an address answering with a certificate other than the one named over SSH never gets the code.
 	test("a server answering with another certificate than the one named over SSH is refused before the code is sent", async () => {
 		const box = computer();
@@ -162,7 +180,7 @@ esac
 		const server = await startServer({ env: box.env });
 
 		const { pool, result } = await run(server);
-		expect(result).toEqual({ failed: expect.stringContaining("so the code wasn't sent") });
+		expect(result).toEqual({ failed: expect.stringContaining("answered with a certificate other than the one") });
 		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
 

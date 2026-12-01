@@ -1,0 +1,10 @@
+.logo svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.logo :global(#wordmark) {
+    fill: var(--paper-text);
+}

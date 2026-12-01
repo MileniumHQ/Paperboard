@@ -5,7 +5,7 @@ import type { WidgetDeclaration } from "../widgetManifest";
 import type { BackupLocation, BackupLocationUsage, BackupProgress, BackupRecord, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
-import type { GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
 import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
@@ -61,6 +61,8 @@ export interface PanelManifest {
     installSource?: "dev";
     // why its service last failed or exited unasked, until it is ready again
     serviceError?: string;
+    // this computer doesn't run it
+    disabled?: boolean;
 }
 
 /** a shell this computer has, as terminalApi.shells() lists it */
@@ -85,6 +87,7 @@ export interface RpcOsFacts {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
+    icon?: ComputerIcon;
 }
 
 // the .local name a computer says it answers to: a hint, kept only once its
@@ -104,7 +107,66 @@ export interface RpcPairingStatus {
     computers: Array<{ name?: string; pairedAt: string }>;
 }
 
+/** One fact every paired computer holds the same copy of: the newest wins. */
+export interface SharedLine {
+    /** what it is about ("computer/" and a certificate's fingerprint) */
+    key: string;
+    value: unknown;
+    /** the computer that changed it last */
+    by: string;
+    /** counts past every line its writer knew */
+    count: number;
+    /** a line taken out is over for this life; only adding it anew starts the next */
+    life: number;
+    gone?: true;
+}
+
+/** One value a panel shares, and the change that made it so. */
+export interface PanelLine {
+    /** its field and name */
+    key: string;
+    value: unknown;
+    by: string;
+    /** past every count its writer knew */
+    count: number;
+}
+
+/** What one panel shares, as one computer holds it. */
+export interface PanelList {
+    /** what this computer's changes are made as */
+    self: string;
+    lines: PanelLine[];
+    /** by writer, how far its changes were heard */
+    seen: Record<string, number>;
+}
+
+/** What a panel shares: each field's values by name. */
+export type SharedValues = Record<string, Record<string, unknown>>;
+
+/** A computer paired with this one: its certificate is who it is, its addresses only where. */
+export interface PeerRecord {
+    id: string;
+    name: string;
+    host: string;
+    address?: string;
+    port: number;
+    cert: string;
+    /** what this computer signs in there with */
+    token: string;
+    /** whether it knows this computer too: one that is off hears of it once it's back */
+    state: "pairing" | "paired" | "waiting";
+    /** why it's waited for */
+    error?: string;
+}
+
 const nothing = object({});
+const tcpPort = (): Shape<number> => ({
+    check: (value, at) => (Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535 ? null : `Invalid parameter: ${at} must be a port`),
+});
+const where = { host: text(256), address: opt(text(256)), port: tcpPort() };
+const sharedLines = () => list(object({ key: text(256), value: typed<unknown>(), by: text(128), count: numeric(), life: numeric(), gone: opt(typed<true>()) }));
+/** A panel's list as it travels. */
+export const panelList = () => object({ self: text(128), lines: list(object({ key: text(256), value: typed<unknown>(), by: text(128), count: numeric() })), seen: shape.record(shape.number()) });
 const supervisedId = () => text(128);
 const appId = opt(text(128));
 const panelFilter = opt(text(128));
@@ -175,7 +237,8 @@ export interface RpcDefinition {
 
 export const RPC = {
     // auth: the daemon answers these, and checks authority, before any other action
-    "auth:pair": { params: object({ code: shape.optional(shape.json()), clientName: shape.optional(shape.json()) }) },
+    "auth:pair-begin": { params: object({ request: shape.optional(shape.json()) }) },
+    "auth:pair": { params: object({ finish: shape.optional(shape.json()), clientName: shape.optional(shape.json()) }) },
     "auth:verify": { params: object({ token: shape.optional(shape.json()) }) },
     "auth:scope": { params: object({ panelId: panelId() }) },
     // relayTo names the computer that serves the panel; "local" is this one
@@ -258,6 +321,7 @@ export const RPC = {
         host: true,
     },
     "panel:uninstall": { params: object({ panelId: panelId(), deleteData: flag() }) },
+    "panel:setEnabled": { params: object({ panelId: panelId(), enabled: shape.boolean(), stop: flag() }), host: true },
     "panel:restartService": { params: object({ panelId: panelId() }) },
     "config:get": { params: object({ id: id(), path: opt(configPath()) }) },
     "config:set": { params: object({ id: id(), path: opt(configPath()), data: shape.optional(shape.json()) }) },
@@ -270,6 +334,30 @@ export const RPC = {
     "system:pairing-start": { params: nothing },
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
+
+    // the paired computers, as any panel sees them
+    "computers:list": { params: nothing },
+    "shared:list": { params: object({ panelId: panelId() }) },
+    "shared:set": { params: object({ panelId: panelId(), field: text(64), name: text(128), value: typed<unknown>() }) },
+
+    // the paired computers. group, join, sync and call-back answer a computer that
+    // paired here; the rest only this computer's own app
+    "peer:list": { params: nothing, host: true },
+    "peer:invite": { params: nothing, host: true },
+    "peer:code-show": { params: nothing, host: true },
+    "peer:code-status": { params: nothing, host: true },
+    "peer:code-hide": { params: nothing, host: true },
+    "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag() }), cert: text(8192), ...where }), host: true },
+    "peer:abandon": { params: nothing, host: true },
+    "peer:rename": { params: object({ cert: opt(text(8192)), name: text(256) }), host: true },
+    "peer:remove": { params: object({ cert: text(8192) }), host: true },
+    "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
+    "peer:group": { params: nothing, host: true },
+    "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
+    "peer:sync": { params: object({ lines: sharedLines() }), host: true },
+    "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true },
+    "peer:panel": { params: object({ panelId: panelId(), list: panelList() }), host: true },
+    "peer:call-back": { params: nothing, host: true },
     "system:update": {
         params: object({ downloadUrl: opt(anyText()), sha256: opt(anyText()), version: opt(anyText()), signature: opt(anyText()) }),
     },
@@ -344,10 +432,12 @@ type Ack = { success?: boolean };
 type Success = { success: boolean };
 
 export interface RpcResults {
+    "auth:pair-begin": { response: string; waitSeconds: number };
     "auth:pair": { success: boolean; token: string } & RpcSystemFacts;
     "auth:verify": { success: boolean; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
     "auth:scope": Ack;
-    "auth:panel-token": { token: string };
+    /** computerId: what every paired computer knows this one by */
+    "auth:panel-token": { token: string; computerId?: string };
     "auth:revoke-self": { revoked: boolean };
     "events:subscribe": { success?: boolean; count?: number };
 
@@ -380,11 +470,12 @@ export interface RpcResults {
     "package:download": { path: string; waiting?: PendingPackageUpdate };
     "package:pending": { updates: PendingPackageUpdate[] };
 
-    "panel:list": { panels: PanelManifest[]; invalid?: InvalidPanel[] };
+    "panel:list": { panels: PanelManifest[]; invalid?: InvalidPanel[]; missing?: InvalidPanel[] };
     "service:count": { running: number };
     "panel:install": { panel?: PanelManifest; held?: { processes: string[] } };
     "update:inUse": { panels: PanelManifest[]; failures: Record<string, string> };
     "panel:uninstall": { success: boolean; packagesWarning?: string };
+    "panel:setEnabled": { held?: string[] };
     "panel:restartService": { restarted: boolean };
     "config:get": { data: unknown };
     "config:set": Success;
@@ -396,6 +487,25 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
+    "shared:list": { values: SharedValues };
+    "shared:set": Success;
+    "computers:list": { computers: { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] };
+    "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
+    "peer:invite": { lines: SharedLine[]; cert: string; id: string };
+    "peer:code-show": { code: string; name: string; address: string; until: number };
+    "peer:code-status": { waiting: boolean; paired: string | null };
+    "peer:code-hide": Success;
+    "peer:keep": { id: string };
+    "peer:abandon": Success;
+    "peer:rename": Success;
+    "peer:remove": Success;
+    "peer:moved": Success;
+    "peer:group": { computers: { id: string; name: string }[] };
+    "peer:join": { lines: SharedLine[]; fresh?: boolean };
+    "peer:sync": { lines: SharedLine[] };
+    "peer:panels": { differ: string[] };
+    "peer:panel": { list: PanelList };
+    "peer:call-back": { reachable: boolean; error?: string };
     "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
 
     "secrets:set": Success;

@@ -20,7 +20,7 @@ import { PANEL_ID } from "./contract";
 import { fireBackupEnded, serverOperation } from "./blocks";
 import { stopServerInstance } from "./lifecycle";
 import { markResume, report, resumeIfMarked, settle, stoppedAndReleased } from "../games/serviceKit";
-import { ROUTINE_BACKUP_LABEL, isRoutineLabel, routineBackupsToPrune, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
+import { ROUTINE_BACKUP_LABEL, isRoutineLabel, readScheduleChoice, routineBackupsToPrune, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 
 export interface BackupsHost {
     /** the server an id names; throws when there is none */
@@ -180,6 +180,11 @@ export function restoreBackup(server: Server, backupId: string): Promise<BackupR
     return backupApi.restore(PANEL_ID, backupId, { target: server.id });
 }
 
+/** Deletes one of the server's backups. */
+export function deleteBackup(server: Server, backupId: string): Promise<void> {
+    return backupApi.delete(PANEL_ID, backupId, { target: server.id });
+}
+
 /** a routine backup that failed tries again this soon */
 const RETRY_MS = 15 * 60 * 1000;
 /** the timer wakes at least this often, so a changed clock is noticed */
@@ -235,12 +240,18 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
 
     async function runOne(server: Server): Promise<void> {
         const schedule = scheduleOf(server);
-        if (!schedule) return;
+        // removed, maybe while another server's backup ran
+        if (!schedule || server.removing) return;
         let result: BackupSchedule["last"];
         let retrySoon = false;
         try {
-            await serverOperation(server, () => makeBackup(server, ROUTINE_BACKUP_LABEL));
-            const message = await prune(server, schedule.keep);
+            // the pruning too: a server removed meanwhile keeps its backups
+            const message = await serverOperation(server, async () => {
+                await makeBackup(server, ROUTINE_BACKUP_LABEL);
+                // as it is set now: one changed while the backup ran deletes nothing by the old count
+                const kept = scheduleOf(server)?.keep;
+                return kept === undefined ? null : prune(server, kept);
+            });
             result = { at: new Date(now()).toISOString(), ok: message === null, message };
             if (message === null) settle(server, ROUTINE_FAILED);
             else report(server, ROUTINE_FAILED, new Error(message));
@@ -274,17 +285,21 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             timer = null;
         },
         /**
-         * Turns the server's routine backups on, changes them, or (with null)
+         * Turns the server's routine backups on, changes what is given of them, or (with null)
          * turns them off. The first is one interval away; changing only how
          * many are kept leaves the next one when it was.
          */
-        async set(server: Server, choice: BackupScheduleChoice | null): Promise<BackupSchedule | null> {
-            if (choice && !(await backupApi.status(PANEL_ID, { target: server.id })).location) throw new Error("Choose where this server's backups go first");
-            const saved = await host.saveSchedule(server, (current) => choice && {
-                everyHours: choice.everyHours,
-                keep: choice.keep,
-                nextRunAt: current && current.everyHours === choice.everyHours ? current.nextRunAt : new Date(now() + hours(choice.everyHours)).toISOString(),
-                last: current?.last ?? null,
+        async set(server: Server, given: Partial<BackupScheduleChoice> | null): Promise<BackupSchedule | null> {
+            if (given && !(await backupApi.status(PANEL_ID, { target: server.id })).location) throw new Error("Choose where this server's backups go first");
+            const saved = await host.saveSchedule(server, (current) => {
+                if (!given) return null;
+                if (!current && (given.everyHours === undefined || given.keep === undefined)) throw new Error("Routine backups were turned off in another window");
+                const choice = readScheduleChoice({ everyHours: given.everyHours ?? current?.everyHours, keep: given.keep ?? current?.keep });
+                return {
+                    ...choice,
+                    nextRunAt: current && current.everyHours === choice.everyHours ? current.nextRunAt : new Date(now() + hours(choice.everyHours)).toISOString(),
+                    last: current?.last ?? null,
+                };
             });
             arm();
             return saved;

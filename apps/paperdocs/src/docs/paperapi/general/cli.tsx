@@ -183,7 +183,7 @@ $ bunx paperapi unlink dev.example.weather
   paperapi links lists the ones there are.`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                An installed panel is refused with the hint <PaperCode>Uninstall an installed panel from Paperboard instead.</PaperCode>
+                An installed panel is refused with the hint <PaperCode>Remove an installed panel in Paperboard instead.</PaperCode>
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="links">links</PaperText>

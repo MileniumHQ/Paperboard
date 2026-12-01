@@ -1,9 +1,10 @@
 import { PaperButton } from "../../components/PaperButton";
 import { PaperIcon } from "../../components/PaperIcon";
-import { PaperEffect } from "../../components/PaperEffect";
-import { PaperPresence } from "../../components/PaperPresence";
+import { PaperEffect } from "../../motion/PaperEffect";
+import { PaperPresence } from "../../motion/PaperPresence";
 import type { PaperButtonVariant, PaperRole } from "../../types";
 import { PaperText } from "../../components/PaperText";
+import motion from "../../motion/wizard.module.css";
 import styles from "./index.module.css";
 import {
     type JSX,
@@ -20,6 +21,7 @@ import {
     type ParentProps,
 } from "solid-js";
 import { cx } from "../../utils/cx";
+import { createPlace } from "../../utils/places";
 
 export interface PaperWizardProps extends JSX.HTMLAttributes<HTMLFormElement> {
     initialData?: Record<string, any>;
@@ -34,6 +36,7 @@ export interface PaperWizardProps extends JSX.HTMLAttributes<HTMLFormElement> {
 }
 
 export interface PaperWizardStepProps extends JSX.HTMLAttributes<HTMLDivElement> {
+    /** the step's name in the breadcrumbs; Back there goes to the step before */
     name?: string;
     index: number;
     canProceed?: boolean;
@@ -57,6 +60,8 @@ export interface WizardContextType {
     setOptionsShown: (show: boolean) => void;
     setCanProceed: (canProceed: boolean) => void;
     setBackHidden: (hidden: boolean) => void;
+    /** the current step has a Back */
+    canBack: () => boolean;
     /** what the current step does when Next is pressed */
     setNextHandler: (handler: () => boolean | void) => void;
     /** takes the handler back out, unless another step has set its own since */
@@ -133,6 +138,7 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
     };
 
     const isFirstStep = () => currentStep() === 0;
+    const hasBack = () => !local.hideBack && !backHiddenCurrent() && !isFirstStep();
     const isLastStep = () => currentStep() >= totalSteps() - 1;
 
     const nextStep = () => {
@@ -197,6 +203,7 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
         setOptionsShown,
         setCanProceed: setCanProceedCurrent,
         setBackHidden: setBackHiddenCurrent,
+        canBack: () => hasBack() && optionsShown(),
         setNextHandler: (handler) => {
             nextHandler = handler;
         },
@@ -236,7 +243,7 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
                     }}
                 >
                     <div>
-                        <Show when={!local.hideBack && !backHiddenCurrent() && !isFirstStep()}>
+                        <Show when={hasBack()}>
                             <PaperEffect colorless disabled={!optionsShown()}>
                                 {/* the way back is quieter than the way on: one primary button per step */}
                                 <PaperButton
@@ -327,6 +334,13 @@ export function PaperWizardStep(props: ParentProps<PaperWizardStepProps>) {
 
     const isActive = createMemo(() => wizard?.currentStep() === local.index);
 
+    createPlace({
+        open: () => isActive() && Boolean(local.name),
+        title: () => local.name ?? "",
+        onBack: () => wizard?.prevStep(),
+        canBack: () => wizard?.canBack() ?? false,
+    });
+
     // once each time the step becomes the current one; what the callback
     // reads is its own business, so nothing it reads fires it again
     createEffect(
@@ -372,7 +386,7 @@ export function PaperWizardStep(props: ParentProps<PaperWizardStepProps>) {
     // the step leaving stays over the one arriving until it has faded, so a
     // step change crossfades instead of passing through an empty frame
     return (
-        <PaperPresence when={isActive()} appear enterClass={styles.stepEnter} exitClass={styles.stepExit}>
+        <PaperPresence when={isActive()} appear enterClass={motion.stepEnter} exitClass={motion.stepExit}>
             <div
                 {...rest}
                 ref={(el) => {

@@ -165,4 +165,57 @@ describe("PaperFileBrowser save safety", () => {
         expect(editor().value).toBe("motd=typed while saving");
         expect(screen.getAllByLabelText("Unsaved changes").length).toBeGreaterThan(0);
     });
+
+    test("a read again after the files changed lands only while it is the newest word on the file", async () => {
+        const owner = files({ "server.properties": "motd=hi", "ops.json": "[]" });
+        const held: Deferred<PaperFileContent>[] = [];
+        let hold = false;
+        const read = (path: string) => {
+            if (!hold) return owner.read(path);
+            held.push(deferred<PaperFileContent>());
+            return held.at(-1)!.promise;
+        };
+        let changed!: () => void;
+        render(() => <PaperFileBrowser rootLabel="Server" list={owner.list} read={read} write={owner.write} changed={(reload) => ((changed = reload), () => {})} />);
+        await openFile("server.properties");
+
+        hold = true;
+        changed();
+        changed();
+        held[1].resolve({ kind: "text", text: "motd=newest", version: "v1" });
+        await waitFor(() => expect(editor().value).toBe("motd=newest"));
+        held[0].resolve({ kind: "text", text: "motd=older", version: "v1" });
+        await held[0].promise;
+        expect(editor().value).toBe("motd=newest");
+
+        // read before a save, answered after it
+        changed();
+        typeInto("motd=saved");
+        fireEvent.click(toolbarSave());
+        await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+        held[2].resolve({ kind: "text", text: "motd=newest", version: "v1" });
+        await held[2].promise;
+        await Promise.resolve();
+        expect(editor().value).toBe("motd=saved");
+    });
+
+    test("a file that becomes one the editor can't show keeps its unsaved edits", async () => {
+        const owner = files({ "server.properties": "motd=hi" });
+        let unavailable = false;
+        const read = (path: string): Promise<PaperFileContent> =>
+            unavailable ? Promise.resolve({ kind: "unavailable", reason: "Too large to edit" }) : owner.read(path);
+        let changed!: () => void;
+        render(() => <PaperFileBrowser rootLabel="Server" list={owner.list} read={read} write={owner.write} changed={(reload) => ((changed = reload), () => {})} />);
+        await openFile("server.properties");
+        typeInto("motd=mine");
+
+        unavailable = true;
+        changed();
+        expect((await screen.findByRole("alert")).textContent).toContain("was changed elsewhere");
+        expect(editor().value).toBe("motd=mine");
+
+        fireEvent.click(screen.getByRole("button", { name: /Reload/ }));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Discard" }));
+        await waitFor(() => expect(screen.getByText("Too large to edit")).toBeTruthy());
+    });
 });

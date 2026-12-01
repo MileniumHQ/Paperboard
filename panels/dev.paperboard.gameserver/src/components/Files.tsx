@@ -7,7 +7,7 @@ import { useServer } from "../lib/server";
 // browser's question for every way out of the tab.
 export default function Files(props: { reveal: PaperFileReveal | null; guardLeaving: (confirmLeave: () => Promise<boolean>) => void }) {
     // the service owns every path check and size cap; these only carry the request
-    const { calls } = useServer();
+    const { calls, onChanged } = useServer();
     return (
         <>
             <PaperPageHeader icon="folder" title="Files">
@@ -21,6 +21,7 @@ export default function Files(props: { reveal: PaperFileReveal | null; guardLeav
                     list={(path) => calls.listServerFiles({ path })}
                     read={(path) => calls.readServerFile({ path })}
                     write={(path, text, version) => calls.writeServerFile({ path, text, version })}
+                    changed={onChanged}
                     reveal={props.reveal}
                     ref={(browser) => props.guardLeaving(browser.confirmLeave)}
                 />

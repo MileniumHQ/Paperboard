@@ -32,6 +32,19 @@ describe("uploads", () => {
         expect(drive.uploading()).toBe(0);
     });
 
+    test("an upload canceled while its last piece is written never lands", async () => {
+        const { drive, parts } = await openDrive();
+        const { id } = await drive.uploadBegin("", "late.bin", CHUNK_BYTES);
+        const put = Promise.allSettled([drive.uploadPut(id, 0, randomBytes(CHUNK_BYTES))]);
+        const finish = drive.uploadFinish(id);
+        const cancel = drive.uploadCancel(id);
+        await expect(finish).rejects.toThrow("isn't under way");
+        await put;
+        await cancel;
+        expect(await drive.list("")).toEqual([]);
+        expect(parts()).toEqual([]);
+    });
+
     test("an empty file uploads", async () => {
         const { drive, root } = await openDrive();
         const { id } = await drive.uploadBegin("", "empty.txt", 0);

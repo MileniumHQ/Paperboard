@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
+import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
 import { closeTransport, getTransport, initPaperApi, invoke, on } from "../src/ipc";
 import { processApi } from "../src/process";
@@ -282,6 +283,18 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         expect(plainRequests()).toEqual([]);
     });
 
+    test("a call that waits as long as it takes is refused once its tunnel closes", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.answer = (action) => (action === "file:read" ? new Promise(() => {}) : {});
+        const call = t.call("file:read", { targetPath: "x" }, null).then(
+            () => null,
+            (err: Error) => err,
+        );
+        await server.next("file:read", isAction("file:read"));
+        server.closeTunnel();
+        expect((await call)?.message).toBe("The tunnel to remote-1 closed");
+    });
+
     test("a tunnel that closes and can't reopen is reported, then reopens and replays attaches on its own", async () => {
         const t = transport({ computerId: "remote-1" });
         await t.call("term:write", { id: "ping", data: "" });
@@ -297,8 +310,8 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
                 });
             });
         const lines: string[] = [];
-        const consoleError = console.error;
-        console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+        const consoleWarn = console.warn;
+        console.warn = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
         try {
             const refused = heard("naming the refusal", (s) => !s.connected && s.error === "Remote tunnel failed: refused by test");
             server.refuseTunnels = true;
@@ -311,7 +324,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
             server.refuseTunnels = false;
             await back;
         } finally {
-            console.error = consoleError;
+            console.warn = consoleWarn;
         }
         const attach = await server.next("the replayed attach", (f) => f.msg?.action === "process:attach" && f.tunnel !== firstTunnel);
         expect(attach.tunnel).not.toBeNull();
@@ -383,6 +396,23 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
         await server.next("the third connection's announcement", isAction("events:subscribe", 2));
         await server.next("the third connection's state", (f) => f.conn === 2 && f.msg?.action === "auth:verify");
         expect(server.frames.filter(isAction("term:attach", 2))).toEqual([]);
+    });
+
+    test("a service client hears that the connection came back, not that it first connected", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        const client = serviceClient(defineContract("dev.test.reconnect", { calls: {} }));
+        let told = 0;
+        const back = deferred();
+        const off = client.onChanged(() => {
+            told++;
+            back.resolve(null);
+        });
+        await getTransport().subscriptionsSettled();
+        expect(told).toBe(0);
+        await server.dropConnections();
+        await back.promise;
+        expect(told).toBe(1);
+        off();
     });
 
     test("close() drops every listener, so events from the dying socket reach no one", async () => {

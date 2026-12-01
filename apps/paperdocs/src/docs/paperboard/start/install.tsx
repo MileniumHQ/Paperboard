@@ -214,9 +214,9 @@ export default function InstallDoc() {
             </PaperText>
             <PaperTextList>
                 <li>A new app version downloads in the background. When it is ready, <b>Restart to update</b> appears at the top of the window.</li>
-                <li>Panel, package and computer updates run in the background. While they run, the top bar shows how many are left; select it to see each one.</li>
+                <li>Panel, package and computer updates run in the background. While they run, the top right of the window shows how many are left; select it to see each one.</li>
                 <li>To check right away, open <b>Settings</b> and select <b>Update everything now</b>.</li>
-                <li>An update of something a panel is running, such as a game server, waits instead of stopping it. The top bar shows <b>1 update is waiting</b>. Select it, then <b>Stop and update</b>: the panel stops what it runs, the update installs, and the panel starts it again.</li>
+                <li>An update of something a panel is running, such as a game server, waits instead of stopping it. The top right of the window shows <b>1 update is waiting</b>. Select it, then <b>Stop and update</b>: the panel stops what it runs, the update installs, and the panel starts it again.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Paperboard installed on Linux from its deb or rpm updates the same way: the new package downloads in the background, and <b>Restart to update</b> installs it with your package manager.

@@ -40,8 +40,8 @@ const computerId = grantedComputerId();`}
                 <tbody>
                     <tr>
                         <td>Panel page, widget page</td>
-                        <td><PaperCode>window.__PAPERBOARD_CRANE</PaperCode>, injected by the host into the <PaperCode>head</PaperCode> of every HTML file it serves for the panel: <PaperCode>{"{ port, token, scoped, computerId, panelId }"}</PaperCode>.</td>
-                        <td>A token scoped to the panel. A page served from a paired computer gets a token that only relays through the local daemon.</td>
+                        <td><PaperCode>window.__PAPERBOARD_CRANE</PaperCode>, injected by the host into the <PaperCode>head</PaperCode> of every HTML file it serves for the panel: <PaperCode>{"{ port, token, scoped, computerId, panelId, thisComputer }"}</PaperCode>.</td>
+                        <td>A token scoped to the panel, for the computer the app runs on, which relays to the paired ones. <PaperCode>thisComputer</PaperCode> is that computer's id among them.</td>
                     </tr>
                     <tr>
                         <td>Service started by the daemon</td>
@@ -80,6 +80,11 @@ const computerId = grantedComputerId();`}
                         <td>The computer this page was served for: <PaperCode>"local"</PaperCode> or a paired computer's id. A service gets <PaperCode>"local"</PaperCode>. On a page without the injection it throws <PaperCode>Paperboard computer identity was not injected; initialize an explicit transport</PaperCode>.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>thisComputerId</PaperCode></td>
+                        <td><PaperCode>() =&gt; string | undefined</PaperCode></td>
+                        <td>The id every paired computer knows the one this document is connected to by. <PaperCode>undefined</PaperCode> until it is known: a service learns it from <PaperCode>computersApi.list()</PaperCode>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>isPanelId</PaperCode></td>
                         <td><PaperCode>(value: unknown) =&gt; value is string</PaperCode></td>
                         <td>True for a valid, unreserved panel id. See <PaperLink href="/docs/paperapi/manifest/">the manifest</PaperLink> for the rule.</td>
@@ -115,7 +120,7 @@ const computerId = grantedComputerId();`}
 
             <PaperText preset="subheader" as="h2" id="transport">Transport</PaperText>
             <PaperTextList>
-                <li>One WebSocket per computer, to <PaperCode>ws://127.0.0.1:&lt;port&gt;</PaperCode>. A paired computer is reached through the local daemon.</li>
+                <li>One WebSocket per computer, to <PaperCode>ws://127.0.0.1:&lt;port&gt;</PaperCode>. A paired computer is reached through the local daemon (<PaperLink href="/docs/paperapi/computers/">Computers</PaperLink>).</li>
                 <li>Opening the socket times out after 10 seconds with <PaperCode>PaperCrane connection timed out</PaperCode>.</li>
                 <li>A call times out after 30 seconds unless its API says otherwise, with <PaperCode>{"PaperCrane '<method>' timed out"}</PaperCode>. Downloads, installs, uninstalls, backups and restores have no timeout.</li>
                 <li>At most 1000 calls wait for an answer at once. The next one throws <PaperCode>PaperCrane transport has 1000 outstanding calls (cap 1000); refusing to queue '&lt;method&gt;'</PaperCode>.</li>
@@ -144,6 +149,7 @@ const computerId = grantedComputerId();`}
                     <tr><td><PaperCode>INVALID_PARAMS</PaperCode></td><td>An argument breaks a rule: a bad name, a value over a limit, a bad path. The message names the field and ends with the method, such as <PaperCode>Parameter "id" exceeds 128 characters (in term:create)</PaperCode>.</td></tr>
                     <tr><td><PaperCode>FORBIDDEN</PaperCode></td><td>The credential may not do this, such as calling a host-only method.</td></tr>
                     <tr><td><PaperCode>CONFLICT</PaperCode></td><td>The state does not allow it now: a port is taken, no backup location is chosen, a block is already registered by another connection.</td></tr>
+                    <tr><td><PaperCode>DISABLED</PaperCode></td><td>The panel whose service was called is disabled on that computer.</td></tr>
                     <tr><td><PaperCode>INTERNAL</PaperCode></td><td>Anything else the daemon reports, including refused file paths.</td></tr>
                 </tbody>
             </PaperTable>
@@ -182,7 +188,7 @@ try {
                 It also says how the page looks (<PaperCode>look</PaperCode>, a <PaperCode>FrameLook</PaperCode>): the theme chosen in Paperboard's settings, and whether animations and blur are off. PaperAPI writes them as <PaperCode>data-paperui-theme</PaperCode> (removed when the theme follows the system), <PaperCode>data-paperui-motion</PaperCode> and <PaperCode>data-paperui-blur</PaperCode> on the page's root, and again whenever the shell posts <PaperCode>paperboard:look</PaperCode> (<PaperCode>FRAME_LOOK_MESSAGE</PaperCode>) with the frame's generation. Every host does this, so a panel in a browser tab matches the shell as it does in the desktop window.
             </PaperText>
             <PaperText preset="body" as="p">
-                A panel page that has not answered after 25 seconds is shown as failed with <PaperCode>The panel did not finish connecting to its service.</PaperCode> A page that never imports PaperAPI never answers. The internal block ids are exported as <PaperCode>STATE_VALUE</PaperCode> (<PaperCode>panel-state</PaperCode>), <PaperCode>STATE_EVENT</PaperCode> (<PaperCode>panel-state-changed</PaperCode>) and <PaperCode>WIDGET_CHOICES_COMMAND</PaperCode> (<PaperCode>widget-choices</PaperCode>).
+                A panel page that has not answered after 25 seconds is shown as failed with <PaperCode>The panel did not finish connecting to its service.</PaperCode> A page that never imports PaperAPI never answers. A page that can't be served, such as one whose file is missing or whose computer can't be reached, is shown as failed at once, with the reason. The internal block ids are exported as <PaperCode>STATE_VALUE</PaperCode> (<PaperCode>panel-state</PaperCode>), <PaperCode>STATE_EVENT</PaperCode> (<PaperCode>panel-state-changed</PaperCode>) and <PaperCode>WIDGET_CHOICES_COMMAND</PaperCode> (<PaperCode>widget-choices</PaperCode>).
             </PaperText>
 
             <PaperText preset="body" as="p">

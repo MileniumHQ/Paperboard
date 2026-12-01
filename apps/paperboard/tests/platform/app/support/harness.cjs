@@ -106,6 +106,8 @@ const commands = {
     },
     main: ({ code }) => new AsyncFunction("require", "electron", "app", code)(require, electron, app),
     quit: () => {
+        // a person is asked first; a signal isn't
+        process.emit("SIGTERM");
         app.quit();
         return true;
     },

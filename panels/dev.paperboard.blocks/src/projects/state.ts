@@ -1,52 +1,104 @@
-// The project list as every window sees it: the service's state, kept live
-// through the panel bridge, and the changes a person makes to it. Every
-// change goes through the service, which writes the list and announces it.
-import { createRead } from "@mileniumhq/paperui";
-import { service, serviceState } from "../bridge";
-import type { ProjectSummary, SavedFlows } from "../panel";
+// The projects of every paired computer, as one list, and the changes a
+// person makes to one. Each is changed on the computer it is on, whose service
+// writes it and announces it.
+import { createComputed, createMemo, createSignal, onCleanup } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+import type { ComputerIcon, PanelComputer } from "@mileniumhq/paperapi";
+import { computerAway } from "@mileniumhq/paperui";
+import { createStateSignal } from "@mileniumhq/paperui/headless";
+import { blocksEverywhere, blocksOn } from "../bridge";
+import { PANEL_NAME, type PanelState, type ProjectSummary, type SavedFlows } from "../panel";
+
+export type BlocksComputer = PanelComputer<PanelState>;
+
+/** Which project, on which computer. */
+export interface ProjectRef {
+    id: string;
+    computer: string;
+}
+
+/** A project and the computer it runs on. */
+export interface PlacedProject extends ProjectSummary, ProjectRef {
+    /** what it is known by here: its computer and its id */
+    key: string;
+    computerName: string;
+    computerIcon: ComputerIcon;
+    /** its computer can't be asked: what is shown of it is what was last seen */
+    away: boolean;
+}
+
+export const keyOf = ({ id, computer }: ProjectRef): string => `${computer}/${id}`;
 
 export type ProjectsState = ReturnType<typeof createProjects>;
 
 export function createProjects() {
-    // what the service holds before it first answers
-    const initial = structuredClone(serviceState.current());
-    // reconciled by id, so a project keeps its object across announcements and
-    // its card stays mounted: a remounted switch would skip its slide. An
-    // announcement is only what it carries (a log line is a patch of the log
-    // alone), and joins a read still out, being newer than it
-    const read = createRead(() => serviceState.refresh().then((full) => structuredClone(full)), {
-        follow: (land) => serviceState.subscribe((_state, patch) => land((prev) => prev && { ...prev, ...structuredClone(patch) })),
+    const all = blocksEverywhere();
+    onCleanup(all.dispose);
+    const [computers, setComputers] = createStateSignal<readonly BlocksComputer[]>(all.computers());
+    all.subscribe((next) => setComputers(next));
+    // the list of computers is in, and this one answered or said why it can't
+    const [listed, setListed] = createSignal(false);
+    const heard = () => setListed(true);
+    all.ready().then(heard, heard); // quiet: the computer's own entry says why
+    const placed = (project: ProjectSummary, computer: BlocksComputer): PlacedProject => ({
+        // the store's own: it changes its rows in place, and this is everyone's
+        ...structuredClone(project),
+        key: keyOf({ id: project.id, computer: computer.id }),
+        computer: computer.id,
+        computerName: computer.name,
+        computerIcon: computer.icon,
+        away: computerAway(computer, PANEL_NAME) !== null,
     });
-    const state = () => read.value() ?? initial;
+    // reconciled by key, so a project keeps its object across announcements and
+    // its card stays mounted: a remounted switch would skip its slide
+    const [state, setState] = createStore<{ projects: PlacedProject[] }>({ projects: [] });
+    createComputed(() => {
+        const next = computers().flatMap((computer) => (computer.state?.projects ?? []).map((project) => placed(project, computer)));
+        // the most recently edited first, wherever it is
+        setState("projects", reconcile(next.sort((a, b) => b.editedAt - a.editedAt), { key: "key" }));
+    });
+    const computer = (id: string) => computers().find((c) => c.id === id);
+    /** what a call just answered with, before the list shows it */
+    const at = (id: string, summary: ProjectSummary): PlacedProject => {
+        const on = computer(id);
+        if (!on) throw new Error("Its computer isn't one of yours anymore");
+        return placed(summary, on);
+    };
 
     return {
-        state,
-        /** the service answered and has read its projects */
-        ready: () => Boolean(read.value()?.loaded),
-        /** why the last read of the list failed, until one goes through */
-        loadError: read.error,
-        /** a read of the list is out: Try again waits on it */
-        loading: read.loading,
-        load: read.reload,
+        computers,
+        computer,
+        several: createMemo(() => computers().length > 1),
+        /** every computer's projects are read, or it's known why not; or some projects are known */
+        loaded: createMemo(() => {
+            if (state.projects.some((p) => !p.draft)) return true;
+            return listed() && computers().every((c) => c.error !== undefined || c.state?.loaded || (c.status !== "connected" && c.status !== "connecting"));
+        }),
         /** the projects Home shows: a draft is only seen in its editor */
-        kept: () => state().projects.filter((p) => !p.draft),
-        find: (id: string): ProjectSummary | undefined => state().projects.find((p) => p.id === id),
+        kept: () => state.projects.filter((p) => !p.draft),
+        find: (key: string): PlacedProject | undefined => state.projects.find((p) => p.key === key),
         /** `flows`: what it starts with, as a template gives it */
-        create: (name?: string, flows?: SavedFlows) => service.createProject({ name, flows }),
-        rename: (project: string, name: string) => service.updateProject({ project, name }),
-        /** resolves once the list shows the switch where the service put it: a switch moves when its save is answered */
-        setEnabled: async (project: string, enabled: boolean) => {
-            const saved = await service.updateProject({ project, enabled });
-            read.set((prev) => prev && { ...prev, projects: prev.projects.map((p) => (p.id === saved.id ? structuredClone(saved) : p)) });
-            return saved;
-        },
-        duplicate: (project: string) => service.duplicateProject({ project }),
-        remove: (project: string) => service.deleteProject({ project }),
-        /** asks the service to read its projects again, after they couldn't be read */
-        readAgain: () => service.readProjects(),
+        create: async (on: string, name?: string, flows?: SavedFlows) => at(on, await blocksOn(on).calls.createProject({ name, flows })),
+        rename: ({ id, computer }: ProjectRef, name: string) => blocksOn(computer).calls.updateProject({ project: id, name }),
+        setEnabled: ({ id, computer }: ProjectRef, enabled: boolean) => blocksOn(computer).calls.updateProject({ project: id, enabled }),
+        /** a copy beside it, on the same computer */
+        duplicate: async ({ id, computer: on }: ProjectRef) => at(on, await blocksOn(on).calls.duplicateProject({ project: id })),
+        remove: ({ id, computer }: ProjectRef) => blocksOn(computer).calls.deleteProject({ project: id }),
+        /** asks a service to read its projects again, after they couldn't be read */
+        readAgain: (computer: string) => blocksOn(computer).calls.readProjects(),
         /** a new project left without a block is not kept; the service checks it still is a draft */
-        discardDraft: (project: string) => service.deleteProject({ project, onlyDraft: true }),
+        discardDraft: ({ id, computer }: ProjectRef) => blocksOn(computer).calls.deleteProject({ project: id, onlyDraft: true }),
     };
+}
+
+/** The computer a new project runs on: the chosen one, `preferred` or else this one, or the first that answers. */
+export function createRunsOn(projects: ProjectsState, preferred: () => string | undefined = () => undefined) {
+    const [chosen, choose] = createStateSignal<string | null>(null);
+    const runsOn = createMemo(() => {
+        const able = projects.computers().filter((computer) => computer.status === "connected" && computer.state?.loaded && !computer.state.projectsError);
+        return (able.find(({ id }) => id === chosen()) ?? able.find(({ id }) => id === preferred()) ?? able.find(({ isThis }) => isThis) ?? able[0])?.id;
+    });
+    return { runsOn, choose };
 }
 
 /** A project's switch, shown beside it: on, its flows start on their events. */

@@ -297,11 +297,20 @@ export class Drive {
             if (names.has(name) || this.taken(into, name)) throw new Error(`There's already something called “${name}” there.`);
             names.add(name);
         }
-        const targets = items.map((item) => {
-            const target = path.join(into, baseOf(item.rel));
-            fs.renameSync(item.full, target);
-            return { rel: joinPath(folder as string, baseOf(item.rel)), target };
-        });
+        const targets: { rel: string; full: string; target: string }[] = [];
+        try {
+            for (const item of items) {
+                const name = baseOf(item.rel);
+                // a disk that ignores case takes two names that differ only by it as one
+                if (this.taken(into, name)) throw new Error(`There's already something called “${name}” there.`);
+                const target = path.join(into, name);
+                fs.renameSync(item.full, target);
+                targets.push({ rel: joinPath(folder as string, name), full: item.full, target });
+            }
+        } catch (err) {
+            for (const moved of targets.reverse()) fs.renameSync(moved.target, moved.full);
+            throw err;
+        }
         return Promise.all(targets.map((t) => this.entry(t.rel, t.target)));
     }
 
@@ -359,7 +368,10 @@ export class Drive {
             if (offset !== upload.written) throw new Error(`Expected the piece at ${upload.written}, got one at ${String(offset)}.`);
             if (data.length === 0 || data.length > CHUNK_BYTES) throw new Error(`A piece is 1 to ${CHUNK_BYTES} bytes.`);
             if (upload.written + data.length > upload.size) throw new Error("That's more than the file's size.");
-            await upload.handle.write(data, 0, data.length, upload.written);
+            // a write can stop short, as on a disk about to be full
+            for (let at = 0; at < data.length; ) {
+                at += (await upload.handle.write(data, at, data.length - at, upload.written + at)).bytesWritten;
+            }
             upload.written += data.length;
             clearTimeout(upload.idle);
             upload.idle = this.idleTimer(id as string);
@@ -376,6 +388,8 @@ export class Drive {
     async uploadFinish(id: unknown): Promise<DriveEntry> {
         const upload = this.upload(id);
         await upload.busy;
+        // canceled, or finished by another call, meanwhile
+        if (this.upload(id) !== upload) throw new Error("That upload isn't under way.");
         if (upload.written !== upload.size) throw new Error(`“${upload.name}” has ${upload.written} of its ${upload.size} bytes.`);
         this.uploads.delete(id as string);
         clearTimeout(upload.idle);

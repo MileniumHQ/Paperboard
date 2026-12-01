@@ -10,7 +10,7 @@ export const notesContract = defineContract(NOTES, {
     // every call says which notebook it is about; the page's client is made for one
     scope: { book: shape.text() },
     calls: {
-        addNote: { input: shape.object({ text: shape.text(), pinned: shape.optional(shape.boolean()) }), output: note },
+        addNote: { input: shape.object({ text: shape.text(), pinned: shape.optional(shape.boolean()) }), output: note, changes: true },
         listNotes: { output: shape.list(note) },
         clear: { output: shape.nothing() },
         // how many times a handler ran, whatever it was given
@@ -18,7 +18,7 @@ export const notesContract = defineContract(NOTES, {
         // a handler whose answer breaks its contract
         brokenAnswer: { output: note },
         // a handler that changes the state into what the contract doesn't allow
-        brokenState: { output: shape.nothing() },
+        brokenState: { output: shape.nothing(), changes: true },
         // a handler that answers only once released: the page waits for it as long as the contract says
         held: { output: shape.nothing(), timeoutMs: 200 },
         release: { output: shape.nothing() },

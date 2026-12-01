@@ -1,0 +1,789 @@
+// The computers this one is paired with. Who they are is in the shared list,
+// which all of them hold (sharedList.ts): whoever is in it is let in, and a
+// computer added to one is added to all. This brings the copies up to date,
+// computer to computer: at once when something changes, and every minute for
+// whatever was off. What is only this computer's to know (where each one
+// answered from here) is in local/peers.json. The list also says which panels
+// Paperboard has, which every computer makes its own match (panelKeeper.ts).
+// What panels share travels the same way, in lists of its own (panelSync.ts).
+import { EventEmitter } from "events";
+import * as path from "path";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
+import { panelList, readValue, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
+import { ErrorCode } from "../core/protocol";
+import { getNetworkIp } from "../core/util";
+import { logger } from "../core/logger";
+import type { AuthorizedToken, PaperCraneAuth } from "../security/auth";
+import { certFingerprint } from "../security/pinnedTls";
+import { secretsMatch } from "../security/secretCompare";
+import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
+import { computerHostname, mdnsHostName } from "../server/hostname";
+import { Refusal } from "../rpc/errors";
+import { ODD_ICON } from "../system/identity";
+import { remoteHosts, type RemoteEntry } from "../system/remotes";
+import { askPeer, PeerRefusal } from "./askPeer";
+import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
+import type { NetworkPort } from "./networkPort";
+import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
+import type { PanelSync } from "./panelSync";
+import { peerTokens, type PeerTokens } from "./peerToken";
+import { SharedList } from "./sharedList";
+
+interface Where {
+    host: string;
+    address?: string;
+    port: number;
+}
+
+interface Kept {
+    /** where each computer answered from here */
+    reach: Record<string, Where>;
+    /** the certificates of computers that are over, so the app drops exactly those: a list that lost some (a damaged file) never takes pairings with it */
+    over: string[];
+    /** computers removed here that haven't heard it yet */
+    untold: string[];
+}
+
+/** whether a computer knows this one, as its last answer had it; absent until it was asked */
+type Standing = { state: "paired" } | { state: "waiting"; error: string };
+
+const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
+const isKept = (read: unknown) =>
+    isRecord(read) && isPrints(read.over) && isPrints(read.untold)
+    && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)));
+
+const OVER_MAX = 200;
+const CODE_FOR_MS = 10 * 60_000;
+const ROUND_EVERY_MS = 60_000;
+const TELL_AFTER_MS = 150;
+// how long a computer that joined has to give back what its code let in
+const SPENT_AFTER_MS = 30_000;
+
+export interface PeersOptions {
+    /** local/ */
+    dir: string;
+    auth: PaperCraneAuth;
+    network: NetworkPort;
+    /** what panels share */
+    panels: PanelSync;
+    /** the panels installed here, which pairing makes every computer's */
+    installed: () => string[];
+    /** what kind of computer this is, for its icon */
+    icon: ComputerIcon;
+    /** how often every computer is asked what it knows (tests shorten it) */
+    roundEveryMs?: number;
+}
+
+/** Emits "change" when the peers changed, and "shared" with a panel's id when what it shares did. */
+export class Peers extends EventEmitter {
+    private readonly list: SharedList;
+    private readonly file: string;
+    private kept: Kept;
+    private shown: { code: string; timer: ReturnType<typeof setTimeout>; /** what the code let in */ entered?: string } | null = null;
+    private letIn: string | null = null;
+    // tokens codes let in, until each is given back or taken back here
+    private readonly ending = new Map<string, ReturnType<typeof setTimeout>>();
+    private standing = new Map<string, Standing>();
+    private readonly tokens = new Map<string, PeerTokens>();
+    // computers being asked, and those to ask again once that's done
+    private asking = new Map<string, boolean>();
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private running = false;
+    private telling: ReturnType<typeof setTimeout> | null = null;
+
+    constructor(private readonly options: PeersOptions) {
+        super();
+        this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
+        this.file = path.join(options.dir, "peers.json");
+        const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
+        this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
+        options.auth.on("revoked", this.onRevoked);
+        options.auth.on("paired", this.onPaired);
+        options.auth.on("pairingCancelled", this.codeOver);
+    }
+
+    /** the daemon runs: the network port it had opens again, and the others are asked what's new */
+    async start(): Promise<void> {
+        this.running = true;
+        // the removal of this computer was saved, and it ended before it left
+        if (this.isRemoved() && this.others().length > 0) this.leave();
+        else this.letInListed();
+        try {
+            if (this.options.network.isKept()) {
+                if (this.inUse()) await this.options.network.open();
+                else await this.options.network.close();
+            }
+        } finally {
+            this.round();
+        }
+    }
+
+    stop(): void {
+        this.running = false;
+        this.options.auth.off("revoked", this.onRevoked);
+        this.options.auth.off("paired", this.onPaired);
+        this.options.auth.off("pairingCancelled", this.codeOver);
+        if (this.shown) clearTimeout(this.shown.timer);
+        this.shown = null;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        if (this.telling) clearTimeout(this.telling);
+        this.telling = null;
+        for (const [token, timer] of this.ending) {
+            clearTimeout(timer);
+            this.revoke(token);
+        }
+        this.ending.clear();
+        this.options.network.stop();
+    }
+
+    /** every other computer, and the certificate fingerprints of those that are over */
+    peers(): { peers: PeerRecord[]; over: string[] } {
+        return {
+            peers: this.others().map((line) => {
+                const print = printIn(line);
+                const { name, cert } = factsIn(line);
+                const standing = this.standing.get(print);
+                return {
+                    id: computerId(print),
+                    name,
+                    ...this.where(line),
+                    cert,
+                    token: this.tokensFor(cert).theirs,
+                    state: standing?.state ?? "pairing",
+                    ...(standing?.state === "waiting" ? { error: standing.error } : {}),
+                };
+            }),
+            over: this.kept.over,
+        };
+    }
+
+    /** every computer as a panel sees it, this one first */
+    computers(): { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] {
+        const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        return [{ id: this.ownId(), name: this.ownName(), icon: this.options.icon, isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+    }
+
+    /** what every paired computer knows this one by */
+    ownId(): string {
+        return computerId(this.ownPrint());
+    }
+
+    /** how a listed computer is dialed, by its id */
+    remote(id: string): RemoteEntry | undefined {
+        const line = this.others().find((other) => computerId(printIn(other)) === id);
+        if (!line) return undefined;
+        const { name, cert } = factsIn(line);
+        return { id, name, ...this.where(line), cert, token: this.tokensFor(cert).theirs };
+    }
+
+    // ── adding one, from here ──
+
+    /** Opens this computer to the network, and says what it and its other computers are. Nothing is trusted until keep(). */
+    async invite(): Promise<{ lines: SharedLine[]; cert: string; id: string }> {
+        const { cert } = await this.options.network.open();
+        this.announce({ back: true });
+        this.bringPanels();
+        return { lines: this.list.all(), cert, id: this.ownId() };
+    }
+
+    /** The computer whose code was entered took this one in, and answered with its list. */
+    async keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): Promise<string> {
+        // something else may have closed it since invite(), and it stays open from here on
+        await this.options.network.open();
+        const print = printOf(cert);
+        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is");
+        // it was removed from these computers' list, or this one from its: the old ones are over
+        if (answer.fresh) this.leave();
+        this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
+        this.joined(print);
+        this.take(answer.lines);
+        if (!this.isPresent(computerKey(print))) throw new Refusal("The other computer left again before it was added. Try again");
+        if (this.bringPanels()) this.settle();
+        this.learn(print, [where.host, where.address]);
+        return computerId(print);
+    }
+
+    /** Pairing stopped: the network closes again when nothing else uses it. */
+    async abandon(): Promise<void> {
+        await this.closeUnused();
+    }
+
+    // ── being added, from the other computer ──
+
+    /** Opens this computer to the network and shows a code for another one to enter, for a while. */
+    async showCode(): Promise<{ code: string; name: string; address: string; until: number }> {
+        const { port } = await this.options.network.open();
+        this.announce({ back: true });
+        this.bringPanels();
+        const code = this.options.auth.startPairing();
+        if (this.shown) clearTimeout(this.shown.timer);
+        this.shown = { code, timer: this.codeEndsIn(CODE_FOR_MS) };
+        this.letIn = null;
+        return { code, name: this.ownName(), address: `${getNetworkIp()}:${port}`, until: Date.now() + CODE_FOR_MS };
+    }
+
+    /** whether the code still waits, and who entered it when it doesn't */
+    codeStatus(): { waiting: boolean; paired: string | null } {
+        return { waiting: this.shown !== null, paired: this.letIn };
+    }
+
+    hideCode(): void {
+        // another code shows by now (papercrane pair): that one isn't this one's to end
+        if (this.shown && this.options.auth.getPairingCode() === this.shown.code) this.options.auth.cancelPairing();
+        else this.codeOver();
+    }
+
+    private codeEndsIn(ms: number): ReturnType<typeof setTimeout> {
+        const timer = setTimeout(() => this.hideCode(), ms);
+        unrefTimer(timer);
+        return timer;
+    }
+
+    // its code was entered: whoever did is shown what joining adds, and joins or takes it back
+    private readonly onPaired = (entry: AuthorizedToken) => {
+        if (!this.shown) return;
+        clearTimeout(this.shown.timer);
+        this.shown = { ...this.shown, entered: entry.token };
+        // not joined nor taken back by then: it is over, hidden or not, which ends the code too
+        this.revokeIn(entry.token, CODE_FOR_MS);
+    };
+
+    /** The others a computer that entered the code is added to. */
+    group(): { id: string; name: string; icon: ComputerIcon }[] {
+        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name, icon: factsIn(line).icon ?? ODD_ICON }));
+    }
+
+    // its code was used, hidden, or ended by wrong guesses: nobody else is waited for
+    private readonly codeOver = () => {
+        if (!this.shown) return;
+        clearTimeout(this.shown.timer);
+        this.shown = null;
+        this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
+    };
+
+    /**
+     * A computer that entered the code joins, with the others it has: from
+     * here on they are all one list. One that was removed from it before and
+     * hadn't heard brings only itself.
+     */
+    join(from: string, handed: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean } {
+        const theirs = handed.filter((line) => this.list.allows(line));
+        const own = this.ownPrint();
+        const print = printOf(from);
+        if (print === own) throw new Refusal("A computer can't be paired with itself");
+        const key = computerKey(print);
+        const theirSelf = theirs.find((line) => line.key === key && !line.gone);
+        if (!theirSelf) throw new Refusal("The computer pairing didn't say who it is");
+        this.announce({ back: true });
+
+        // removed from there, and not heard until now: this computer's others are over
+        const self = this.list.get(computerKey(own));
+        if (!self || self.gone) throw new Refusal("This computer can't be reached over the network");
+        const removedThere = theirs.find((line) => line.key === self.key && line.gone);
+        if (removedThere && removedThere.life >= self.life) {
+            this.leave();
+            this.announce({ back: true, past: removedThere.life });
+        }
+        this.bringPanels();
+        const known = this.list.get(key);
+        const together = known !== undefined && !known.gone;
+        const fresh = known?.gone === true && known.life >= theirSelf.life;
+        const brought = fresh ? [theirSelf] : theirs;
+        this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
+        // two lists become one: a computer or panel either still has, the other's old removal doesn't take
+        if (!together) {
+            for (const line of brought) {
+                if (!joins(line) || line.gone) continue;
+                if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
+            }
+            for (const line of theirs) {
+                const mine = this.list.get(line.key);
+                if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+            }
+        }
+        this.save({ untold: this.kept.untold.filter((p) => p !== print) });
+        this.learn(print, [seenAs(remoteAddress)]);
+        this.joined(print);
+        this.settle();
+        if (this.shown) {
+            this.letIn = factsIn(theirSelf).name;
+            this.codeOver();
+        }
+        return { lines: this.list.all(), ...(fresh ? { fresh } : {}) };
+    }
+
+    /** What the code let in has joined: it gives its token back, and is let in by the list from here on. */
+    spent(token: string): void {
+        if (this.lineOf(token)) return;
+        this.revokeIn(token, SPENT_AFTER_MS);
+    }
+
+    private revokeIn(token: string, ms: number): void {
+        const timer = setTimeout(() => {
+            this.ending.delete(token);
+            this.revoke(token);
+        }, ms);
+        unrefTimer(timer);
+        clearTimeout(this.ending.get(token));
+        this.ending.set(token, timer);
+    }
+
+    private revoke(token: string): void {
+        try { this.options.auth.revokeToken(token); }
+        catch (err) { logger.error("[peers] a pairing's own token wasn't taken back:", err); }
+    }
+
+    // what the others knew was before this one joined: each is asked anew
+    private joined(print: string): void {
+        this.standing.clear();
+        this.standing.set(print, { state: "paired" });
+    }
+
+    // ── keeping up ──
+
+    /** Another computer says what it knows, and hears what this one does. */
+    sync(token: string, lines: SharedLine[], remoteAddress: string): { lines: SharedLine[] } {
+        const line = this.lineOf(token);
+        if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
+        const print = printIn(line);
+        this.stand(print, { state: "paired" });
+        this.learn(print, [seenAs(remoteAddress)]);
+        // answered before it can end what carries the answer
+        const answer = { lines: this.list.all() };
+        setImmediate(() => {
+            try { this.take(lines); }
+            catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
+        });
+        return answer;
+    }
+
+    /** What a removed computer hears instead of "unknown": its own line, gone. */
+    removedLine(token: unknown): SharedLine | null {
+        if (typeof token !== "string") return null;
+        return this.list.all().find((line) => line.gone && isComputerLine(line) && secretsMatch(this.tokensFor(factsIn(line).cert).ours, token)) ?? null;
+    }
+
+    /** Whether the computer holding this token answers when called back, or why it doesn't. */
+    async callBack(token: string): Promise<{ reachable: boolean; error?: string }> {
+        const line = this.lineOf(token);
+        if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.NOT_FOUND);
+        try {
+            await this.call(line, "auth:verify");
+            return { reachable: true };
+        } catch (err) {
+            return { reachable: false, error: errorMessage(err) };
+        }
+    }
+
+    // ── the panels Paperboard has ──
+
+    /** Every panel the list knows: true while Paperboard has it, false once it was removed. */
+    panels(): Map<string, boolean> {
+        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), !line.gone]));
+    }
+
+    /** A panel was added here: every computer gets it. One on its own brings its panels when it is paired. */
+    addPanel(panelId: string): void {
+        const line = this.list.get(panelKey(panelId));
+        // one the list knows as removed would go from here again, alone or not
+        if (line ? !line.gone : this.others().length === 0) return;
+        this.list.start(panelKey(panelId), true, this.ownPrint());
+        this.settle();
+    }
+
+    /** A panel was removed here: it goes from every computer. */
+    removePanel(panelId: string): void {
+        if (this.list.end(panelKey(panelId), this.ownPrint())) this.settle();
+    }
+
+    // Computers that pair have each other's panels. Whether that is news here.
+    private bringPanels(): boolean {
+        const news = this.options.installed().filter((panelId) => !this.isPresent(panelKey(panelId)));
+        for (const panelId of news) this.list.start(panelKey(panelId), true, this.ownPrint());
+        return news.length > 0;
+    }
+
+    // ── what panels share ──
+
+    /** What a panel shares, by field and name. */
+    shared(panelId: string): SharedValues {
+        return this.options.panels.values(panelId);
+    }
+
+    /** Changes one shared value, for every computer; null takes it out. */
+    setShared(panelId: string, field: string, name: string, value: unknown): void {
+        if (this.options.panels.set(panelId, field, name, value)) this.sharedChanged(panelId);
+    }
+
+    /** Takes out all a panel shares, for every computer. */
+    clearShared(panelId: string): void {
+        if (this.options.panels.clear(panelId)) this.sharedChanged(panelId);
+    }
+
+    /** Another computer says what it holds of each panel, and hears which differ here. */
+    differing(token: string, fingerprints: Record<string, string>): { differ: string[] } {
+        this.requireListed(token);
+        return { differ: this.options.panels.differing(fingerprints) };
+    }
+
+    /** Another computer's list of a panel, for the one both hold from here on. */
+    exchange(token: string, panelId: string, list: PanelList): { list: PanelList } {
+        this.requireListed(token);
+        this.takePanel(panelId, list);
+        return { list: this.options.panels.list(panelId) };
+    }
+
+    private requireListed(token: string): void {
+        if (!this.lineOf(token)) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
+    }
+
+    private takePanel(panelId: string, list: PanelList): void {
+        if (this.options.panels.take(panelId, list)) this.sharedChanged(panelId);
+    }
+
+    private sharedChanged(panelId: string): void {
+        this.emit("shared", panelId);
+        this.tellSoon();
+    }
+
+    // only the panels that differ are handed over
+    private async syncPanels(line: SharedLine): Promise<void> {
+        const { answer } = await this.call(line, "peer:panels", { fingerprints: this.options.panels.fingerprints() });
+        const differ = (answer as { differ?: unknown } | null)?.differ;
+        for (const panelId of Array.isArray(differ) ? differ.filter(isPanelId) : []) {
+            if (!this.running || !this.isPresent(line.key)) return;
+            try {
+                const { answer } = await this.call(line, "peer:panel", { panelId, list: this.options.panels.list(panelId) });
+                if (!this.running || !this.isPresent(line.key)) return;
+                this.takePanel(panelId, readValue(panelList(), (answer as { list?: unknown } | null)?.list, "the answer"));
+            } catch (err) {
+                // one panel's trouble isn't the next one's
+                logger.warn(`[peers] what ${panelId} shares wasn't brought up to date with ${factsIn(line).name}:`, errorMessage(err)); // quiet: the next round tries again
+            }
+        }
+    }
+
+    // a few changes at once travel together
+    private tellSoon(): void {
+        if (!this.running || this.telling) return;
+        this.telling = setTimeout(() => {
+            this.telling = null;
+            for (const line of this.others()) this.ask(printIn(line));
+        }, TELL_AFTER_MS);
+        unrefTimer(this.telling);
+    }
+
+    // ── changing the list ──
+
+    /** Names a computer, for all of them; no certificate: this one. */
+    rename(cert: string | undefined, name: string): void {
+        if (!cert && this.list.all().length === 0) return;
+        const line = this.list.get(computerKey(cert ? printOf(cert) : this.ownPrint()));
+        if (!line || line.gone) {
+            // this computer's own name, before it has a list to say it in
+            if (!cert) return;
+            throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+        }
+        if (this.list.set(line.key, { ...factsIn(line), name }, this.ownPrint())) this.settle();
+    }
+
+    /** Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included. */
+    remove(cert: string): void {
+        this.takeOut(printOf(cert), true);
+    }
+
+    /** A computer asked to be forgotten. */
+    leaves(token: string): void {
+        const line = this.lineOf(token);
+        if (line) this.takeOut(printIn(line), false);
+    }
+
+    /** A computer answers somewhere new. */
+    moved(cert: string, where: Where): void {
+        const print = printOf(cert);
+        if (!this.isPresent(computerKey(print))) return;
+        this.save({ reach: { ...this.kept.reach, [print]: where } });
+        this.learn(print, [where.host, where.address]);
+    }
+
+    private takeOut(print: string, tell: boolean): void {
+        if (!this.list.end(computerKey(print), this.ownPrint())) return;
+        if (tell) this.save({ untold: [...this.kept.untold, print].slice(-OVER_MAX) });
+        this.settle();
+    }
+
+    // a token was revoked here (the terminal screen, say): its computer is out
+    private readonly onRevoked = (entry: AuthorizedToken) => {
+        if (entry.panelId) return;
+        clearTimeout(this.ending.get(entry.token));
+        this.ending.delete(entry.token);
+        // it was entered, and taken back
+        if (this.shown?.entered === entry.token) this.codeOver();
+        const line = this.lineOf(entry.token);
+        if (line) this.takeOut(printIn(line), true);
+        else this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
+    };
+
+    private take(lines: readonly SharedLine[]): void {
+        const was = this.others();
+        if (!this.list.take(lines)) return;
+        // this computer was removed: the others are over for it, those that were just heard of too
+        if (this.isRemoved() && (was.length > 0 || this.others().length > 0)) this.leave();
+        else this.settle();
+    }
+
+    private isRemoved(): boolean {
+        return this.list.get(computerKey(this.ownPrint()))?.gone === true;
+    }
+
+    // Only this computer's own line stays, so that it comes back as more than
+    // was removed.
+    private leave(): void {
+        const left = this.others();
+        const key = computerKey(this.ownPrint());
+        this.list.end(key, this.ownPrint());
+        this.list.keepOnly([key]);
+        this.settle(left);
+    }
+
+    // The list changed: exactly its computers are let in, the app hears, and
+    // the others are told.
+    private settle(left: readonly SharedLine[] = []): void {
+        const gone = [...this.list.all().filter((line) => line.gone && isComputerLine(line) && printIn(line) !== this.ownPrint()), ...left];
+        const present = this.others().map((line) => certFingerprint(factsIn(line).cert));
+        const over = gone.map((line) => certFingerprint(factsIn(line).cert)).filter((print) => !present.includes(print));
+        this.save({
+            over: [...new Set([...this.kept.over.filter((print) => !present.includes(print)), ...over])].slice(-OVER_MAX),
+            untold: this.kept.untold.filter((print) => !this.isPresent(computerKey(print))),
+        });
+        for (const line of gone) if (!this.isPresent(line.key)) this.standing.delete(printIn(line));
+        this.letInListed(gone);
+        this.emit("change");
+        this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
+        this.round();
+    }
+
+    private letInListed(gone: readonly SharedLine[] = this.list.all().filter((line) => line.gone && isComputerLine(line))): void {
+        for (const line of gone) if (!this.isPresent(line.key)) this.options.auth.revokeToken(this.tokensFor(factsIn(line).cert).ours);
+        for (const line of this.others()) {
+            const { name, cert } = factsIn(line);
+            const { ours } = this.tokensFor(cert);
+            if (this.options.auth.matchToken(ours)) continue;
+            try { this.options.auth.grant(ours, name); }
+            catch (err) { logger.error(`[peers] ${name} isn't let in:`, err); }
+        }
+    }
+
+    // ── the rounds ──
+
+    /** Asks every computer what it knows, now and then every minute. */
+    private round(): void {
+        if (!this.running) return;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.round(), this.options.roundEveryMs ?? ROUND_EVERY_MS);
+        unrefTimer(this.timer);
+        try { this.announce(); }
+        catch (err) { logger.error("[peers] where this computer is wasn't kept:", err); }
+        for (const line of this.others()) this.ask(printIn(line));
+        for (const print of this.kept.untold) this.ask(print);
+    }
+
+    private ask(print: string): void {
+        if (this.asking.has(print)) {
+            this.asking.set(print, true);
+            return;
+        }
+        this.asking.set(print, false);
+        this.askOnce(print)
+            .catch((err) => logger.error("[peers] what another computer knows wasn't kept:", err))
+            .finally(() => {
+                const again = this.asking.get(print);
+                this.asking.delete(print);
+                if (again && this.running) this.ask(print);
+            });
+    }
+
+    private async askOnce(print: string): Promise<void> {
+        const line = this.list.get(computerKey(print));
+        if (!line || !this.running) return;
+        if (line.gone) return this.tell(print, line);
+        let lines: SharedLine[];
+        try {
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
+            if (!this.running || !this.isPresent(line.key)) return;
+            lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
+            this.reached(print, line, host, port);
+            this.stand(print, { state: "paired" });
+        } catch (err) {
+            if (!this.running || !this.isPresent(line.key)) return;
+            const unknown = err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED;
+            this.stand(print, { state: "waiting", error: unknown ? "It hasn't heard of this computer yet" : errorMessage(err) });
+            return;
+        }
+        this.take(lines);
+        if (!this.isPresent(line.key)) return;
+        try { await this.syncPanels(line); }
+        catch (err) {
+            // quiet: it was reached a moment ago, and the next round asks again
+            logger.warn(`[peers] what panels share wasn't compared with ${factsIn(line).name}:`, errorMessage(err));
+        }
+    }
+
+    // a removed computer is told its own line, until it has heard it
+    private async tell(print: string, line: SharedLine): Promise<void> {
+        try {
+            await this.call(line, "peer:sync", { lines: [line] });
+        } catch (err) {
+            // it doesn't know this computer: it has heard already
+            if (!(err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED)) {
+                logger.debug(`[peers] ${factsIn(line).name} hasn't been told it is removed:`, errorMessage(err));
+                return;
+            }
+        }
+        this.save({ untold: this.kept.untold.filter((p) => p !== print) });
+    }
+
+    private stand(print: string, standing: Standing): void {
+        const before = this.standing.get(print);
+        this.standing.set(print, standing);
+        if (before?.state !== standing.state) this.emit("change");
+    }
+
+    // what answered is where it is dialed first from now on
+    private reached(print: string, line: SharedLine, host: string, port: number): void {
+        const { host: first, address, port: at } = this.where(line);
+        if (port !== at || (host !== first && host !== address)) {
+            const name = /\.local$/i.test(first) && port === at ? first : undefined;
+            this.save({ reach: { ...this.kept.reach, [print]: name ? { host: name, address: host, port } : { host, port } } });
+        }
+        this.learn(print, [host]);
+    }
+
+    /** a computer was seen at these addresses, which the others could reach it at too */
+    private learn(print: string, hosts: (string | undefined | null)[]): void {
+        const line = this.list.get(computerKey(print));
+        if (!line || line.gone) return;
+        const facts = factsIn(line);
+        if (this.list.set(line.key, { ...facts, hosts: withHosts(facts.hosts, hosts) }, this.ownPrint())) this.settle();
+    }
+
+    // ── this computer's own line ──
+
+    /** Says where this computer is. Only pairing puts it on the list, or back on it. */
+    private announce({ back = false, past = 0 }: { back?: boolean; past?: number } = {}): void {
+        const at = this.options.network.current();
+        if (!at) return;
+        const print = printOf(at.cert);
+        const line = this.list.get(computerKey(print));
+        if ((!line || line.gone) && !back) return;
+        const before = line ? factsIn(line) : undefined;
+        const facts = {
+            ...before,
+            name: before?.name ?? (computerHostname() || "Paperboard"),
+            cert: at.cert,
+            port: at.port,
+            icon: this.options.icon,
+            hosts: withHosts(before?.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
+        };
+        if (!line || line.gone) this.list.start(computerKey(print), facts, print, past);
+        else if (this.list.set(line.key, facts, print)) this.emit("change");
+    }
+
+    private ownName(): string {
+        const line = this.list.get(computerKey(this.ownPrint()));
+        return line ? factsIn(line).name : computerHostname() || "Paperboard";
+    }
+
+    // ── reading it ──
+
+    private others(): SharedLine[] {
+        const lines = this.list.all().filter((line) => isComputerLine(line) && !line.gone);
+        if (lines.length === 0) return lines;
+        const own = this.ownPrint();
+        return lines.filter((line) => printIn(line) !== own);
+    }
+
+    private isPresent(key: string): boolean {
+        const line = this.list.get(key);
+        return line !== undefined && !line.gone;
+    }
+
+    private lineOf(token: string): SharedLine | undefined {
+        return this.others().find((line) => this.tokensFor(factsIn(line).cert).ours === token);
+    }
+
+    private where(line: SharedLine): Where {
+        const { hosts, port } = factsIn(line);
+        const kept = this.kept.reach[printIn(line)];
+        if (kept) return kept;
+        const name = hosts.find((host) => /\.local$/i.test(host));
+        const address = hosts.find((host) => host !== name);
+        return { host: name ?? address ?? "", ...(name && address ? { address } : {}), port };
+    }
+
+    // where it answered last, then everywhere else it was ever reached
+    private async call(line: SharedLine, action: string, params?: Record<string, unknown>) {
+        const { hosts, port, cert } = factsIn(line);
+        const where = this.where(line);
+        const peer = { cert, token: this.tokensFor(cert).theirs };
+        const first = where.host ? remoteHosts(where) : [];
+        const rest = port === where.port ? hosts.filter((host) => !first.includes(host)) : hosts;
+        if (first.length === 0) throw new Error("No address is known for it");
+        try {
+            return await askPeer({ ...peer, hosts: first, port: where.port }, action, params);
+        } catch (err) {
+            if (err instanceof PeerRefusal || rest.length === 0) throw err;
+            return await askPeer({ ...peer, hosts: rest, port }, action, params);
+        }
+    }
+
+    private identity() {
+        return (this.ownIdentity ??= loadOrCreateTlsIdentity(this.options.dir));
+    }
+    private ownIdentity: ReturnType<typeof loadOrCreateTlsIdentity> | undefined;
+
+    private ownPrint(): string {
+        return (this.print ??= printOf(this.identity().cert));
+    }
+    private print: string | undefined;
+
+    private tokensFor(cert: string): PeerTokens {
+        let tokens = this.tokens.get(cert);
+        if (!tokens) this.tokens.set(cert, (tokens = peerTokens(this.identity(), cert)));
+        return tokens;
+    }
+
+    // ── the network, and the file ──
+
+    // the last computer is gone: this one listens to itself again
+    private async closeUnused(): Promise<void> {
+        if (!this.inUse()) await this.options.network.close(() => this.inUse());
+    }
+
+    private inUse(): boolean {
+        return this.shown !== null || this.others().length > 0 || this.options.auth.hasPairedClients();
+    }
+
+    private save(change: Partial<Kept>): void {
+        const next = { ...this.kept, ...change };
+        if (JSON.stringify(next) === JSON.stringify(this.kept)) return;
+        writeJsonAtomicSync(this.file, next, { mode: 0o600 });
+        this.kept = next;
+    }
+}
+
+const lineMakesSense = (line: SharedLine): boolean => (isPanelLine(line) ? panelMakesSense(line) : makesSense(line));
+
+/** what two computers' lists say together once they pair, whatever one of them removed before */
+const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line);
+
+/** the address a call came from, when another computer could use it too */
+function seenAs(remoteAddress: string): string | undefined {
+    const seen = remoteAddress.replace(/^::ffff:/i, "");
+    // a zone (fe80::1%eth0) is this computer's own, and means nothing on another
+    return isAddress(seen) && !seen.includes("%") ? seen : undefined;
+}

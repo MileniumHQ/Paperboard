@@ -53,7 +53,7 @@ export default function ManifestDoc() {
                         <td><PaperCode>name</PaperCode></td>
                         <td><PaperCode>string</PaperCode>, up to 128</td>
                         <td>Packer: yes</td>
-                        <td>The name in the sidebar, the tab and the Panel Library. Without it, the daemon uses <PaperCode>title</PaperCode>, then the id.</td>
+                        <td>The name under its icon, in its bar and the Panel Library. Without it, the daemon uses <PaperCode>title</PaperCode>, then the id.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>version</PaperCode></td>

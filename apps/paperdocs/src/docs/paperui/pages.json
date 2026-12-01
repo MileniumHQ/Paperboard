@@ -69,6 +69,10 @@
                     "name": "PaperBadge",
                     "file": "paper-badge"
                 },
+                "paperbreadcrumbs": {
+                    "name": "PaperBreadcrumbs",
+                    "file": "paper-breadcrumbs"
+                },
                 "paperbutton": {
                     "name": "PaperButton",
                     "file": "paper-button"
@@ -100,6 +104,14 @@
                 "papercolorchip": {
                     "name": "PaperColorChip",
                     "file": "paper-color-chip"
+                },
+                "papercomputeraway": {
+                    "name": "PaperComputerAway",
+                    "file": "paper-computer-away"
+                },
+                "papercomputerselect": {
+                    "name": "PaperComputerSelect",
+                    "file": "paper-computer-select"
                 },
                 "paperconsole": {
                     "name": "PaperConsole",
@@ -157,6 +169,10 @@
                     "name": "PaperKeyValueList",
                     "file": "paper-key-value-list"
                 },
+                "paperlayeredicon": {
+                    "name": "PaperLayeredIcon",
+                    "file": "paper-layered-icon"
+                },
                 "paperlink": {
                     "name": "PaperLink",
                     "file": "paper-link"
@@ -196,6 +212,10 @@
                 "paperpageheader": {
                     "name": "PaperPageHeader",
                     "file": "paper-page-header"
+                },
+                "paperpagebar": {
+                    "name": "PaperPageBar",
+                    "file": "paper-page-bar"
                 },
                 "paperpagination": {
                     "name": "PaperPagination",
@@ -256,6 +276,10 @@
                 "paperspacer": {
                     "name": "PaperSpacer",
                     "file": "paper-spacer"
+                },
+                "paperstagger": {
+                    "name": "PaperStagger",
+                    "file": "paper-stagger"
                 },
                 "paperstattile": {
                     "name": "PaperStatTile",

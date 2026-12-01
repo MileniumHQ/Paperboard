@@ -8,7 +8,7 @@ import RequestEnd from "./RequestEnd";
 export default function ToolServerRequest(props: { agent: Agent; entry: ToolServerEntry; name: string }) {
     const e = () => props.entry;
     const { busy, run } = createAction();
-    const title = () => (e().change ? `${props.name} wants to change what ${e().server} runs` : `${props.name} wants to run ${e().server} on your computer`);
+    const title = () => (e().change ? `${props.name} wants to change what ${e().server} runs` : `${props.name} wants to run ${e().server} on ${props.agent.yours()}`);
 
     const answer = (allow: boolean) => void run("Couldn't send your answer", () => props.agent.calls.answerToolServer({ id: e().id, allow }));
 
@@ -37,7 +37,7 @@ export default function ToolServerRequest(props: { agent: Agent; entry: ToolServ
                         )}
                     </For>
                 </PaperFlex>
-                <PaperText preset="hint">It runs with your access to this computer whenever {props.name} needs its tools.</PaperText>
+                <PaperText preset="hint">It runs with your access to {props.agent.where()} whenever {props.name} needs its tools.</PaperText>
 
                 <Switch>
                     <Match when={e().status === "waiting"}>

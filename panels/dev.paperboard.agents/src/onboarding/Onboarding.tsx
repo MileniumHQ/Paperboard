@@ -1,4 +1,4 @@
-import { For, Index, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import {
     PaperButton,
     PaperError,
@@ -12,7 +12,9 @@ import {
     PaperWizard,
     PaperText,
     PaperWizardStep,
+    showError,
     useWizard,
+    computerAway,
 } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { AGENT_FACE_PX, Face } from "../face/Face";
@@ -23,15 +25,16 @@ import { scriptFor } from "./script";
 import { SEARCH_MODELS_FROM, brainCli, createModels, loadedModels } from "../lib/brains";
 import BrainLogo from "../lib/BrainLogo";
 import { SetupProgress } from "../computer/Computer";
-import { BRAINS, DEFAULT_MODEL, HARNESSES, LIMITS, ONBOARDING_STEP, characterOf, type AgentColor, type Harness } from "../contract";
+import { BRAINS, DEFAULT_MODEL, HARNESSES, LIMITS, NO_ONBOARDING, ONBOARDING_STEP, characterOf, type AgentColor, type Harness } from "../contract";
 import ColorPicker from "../lib/ColorPicker";
 import type { Agent } from "../lib/agent";
+import { PANEL_NAME, type Agents, type AgentsComputer } from "../lib/agents";
 import { BrainButtons, BrainStatus, brainLine, createBrainActions } from "../settings/Brain";
 import Providers from "../settings/Providers";
 import { glideWhenRecentered } from "./glide";
 import styles from "./Onboarding.module.css";
 
-// The first meeting: name, brain, and (if the user wants it now) the agent's
+// The first meeting: name, which computer it runs on (with several), brain, and (if the user wants it now) the agent's
 // computer. The speech is scripted; everything else is the service's: the
 // brain's install and sign-in, saving the settings, and the computer's setup.
 // Choosing a brain and pressing Next is all it takes: the next step installs
@@ -39,11 +42,23 @@ import styles from "./Onboarding.module.css";
 
 const STEP = ONBOARDING_STEP;
 
+interface MeetingProps {
+    /** the service of the computer it runs on: another once another is chosen */
+    agent: Agent;
+    agents: Agents;
+    /** it runs on another computer */
+    onHome: (computer: string) => void;
+    /** back to the agents there are, where this is another one */
+    onCancel?: () => void;
+    onSaving: (saving: boolean) => void;
+    onDone: () => void;
+}
+
 /**
  * onSaving: the settings are about to be saved, so this window keeps the
- * onboarding open to show the computer's setup; onDone: it's finished.
+ * onboarding open to show the computer's setup (false: they weren't); onDone: it's finished.
  */
-export default function Onboarding(props: { agent: Agent; onSaving: () => void; onDone: () => void }) {
+export default function Onboarding(props: MeetingProps) {
     // finishing fades the whole meeting out, and only then hands over to the chat
     const [leaving, setLeaving] = createSignal(false);
     let page: HTMLDivElement | undefined;
@@ -69,13 +84,13 @@ async function played(el: Element | undefined) {
     if (el) await Promise.allSettled(el.getAnimations().map((a) => a.finished));
 }
 
-function Flow(props: { agent: Agent; onSaving: () => void; onDone: () => void }) {
+function Flow(props: MeetingProps) {
     const face = createFace({ expression: "happy" });
     onCleanup(face.dispose);
     const speaker = createSpeaker(face);
 
     // a meeting left part way is picked up where it was, with its answers
-    const kept = props.agent.state.onboarding;
+    const kept = untrack(() => ({ ...props.agent.state.onboarding }));
     const [name, setName] = createSignal(kept.name);
     const [color, setColor] = createSignal<AgentColor>(kept.color);
     const [harness, setHarness] = createSignal<Harness | undefined>(kept.harness ?? undefined);
@@ -88,12 +103,16 @@ function Flow(props: { agent: Agent; onSaving: () => void; onDone: () => void })
     const save = async (): Promise<boolean> => {
         setSaving(true);
         setSaveError(null);
-        props.onSaving();
+        props.onSaving(true);
+        let saved = false;
         try {
             await props.agent.calls.setup({ settings: { name: name().trim(), color: color(), harness: harness()!, model: model() === DEFAULT_MODEL ? null : (model() ?? null), compaction: "summarize" } });
+            saved = true;
             if (computer() === "setup") await props.agent.calls.installComputer();
             return true;
         } catch (e) {
+            // not saved, the meeting can still be called off
+            if (!saved) props.onSaving(false);
             setSaveError(errorMessage(e));
             return false;
         } finally {
@@ -102,6 +121,9 @@ function Flow(props: { agent: Agent; onSaving: () => void; onDone: () => void })
     };
 
     const finishLabel = () => (computer() === "later" ? "Let's chat" : "Start chatting");
+
+    // the wizard's parts keep one agent: what they ask of it goes to the computer it runs on now
+    const agent: Agent = new Proxy({} as Agent, { get: (_, field) => props.agent[field as keyof Agent] });
 
     return (
         <PaperWizard
@@ -116,7 +138,10 @@ function Flow(props: { agent: Agent; onSaving: () => void; onDone: () => void })
             }}
         >
             <Scenes
-                agent={props.agent}
+                agent={agent}
+                agents={props.agents}
+                onHome={props.onHome}
+                onCancel={props.onCancel}
                 face={face}
                 speaker={speaker}
                 name={name}
@@ -144,6 +169,9 @@ type Setter<T> = (v: T) => void;
 
 function Scenes(props: {
     agent: Agent;
+    agents: Agents;
+    onHome: (computer: string) => void;
+    onCancel?: () => void;
     face: FaceController;
     speaker: Speaker;
     name: Getter<string>;
@@ -165,9 +193,30 @@ function Scenes(props: {
 }) {
     const wizard = useWizard()!;
     // before any scene plays, so the kept step's is the first
-    wizard.setCurrentStep(Math.min(props.keptStep, STEP.computer));
+    // (where it runs isn't asked anymore with one computer left)
+    wizard.setCurrentStep(props.keptStep === STEP.place && !props.agents.several() ? STEP.brain : Math.min(props.keptStep, STEP.computer));
     const name = () => props.name().trim();
     const machine = () => props.agent.state.computer;
+    // where it runs: asked with several computers, of those that can have an agent
+    const [place, setPlace] = createSignal(props.agent.computer);
+    const canRun = (id: string) => props.agents.homes().some((c) => c.id === id);
+    const whyNot = (c: AgentsComputer) => {
+        const away = computerAway(c, PANEL_NAME);
+        if (away) return away.title;
+        return c.state?.settings ? `${c.state.settings.name} runs here.` : undefined;
+    };
+    // it said its name is picked before it asked where to run, and the rest after
+    let askedPlace = false;
+    const moveIn = () => {
+        const from = props.agent;
+        const old = from.computer;
+        if (place() === old) return;
+        const { calls } = from;
+        // the answers go along: the ones kept there would start another meeting
+        calls.keepOnboarding(NO_ONBOARDING).catch((e) => showError("Couldn't clear your answers on the other computer", e));
+        props.onHome(place());
+    };
+
     // a refused save says why on the last step, in place; Finish (for "Not yet") and the setup's Try again each try it again
 
     // what the scene shows besides the speech, once the speech is done
@@ -228,8 +277,10 @@ function Scenes(props: {
         switch (wizard.currentStep()) {
             case STEP.name:
                 return name().length > 0;
+            case STEP.place:
+                return canRun(place());
             case STEP.brain:
-                return Boolean(props.harness());
+                return Boolean(props.harness()) && props.agent.hydration() === "ready";
             case STEP.signIn:
                 return brainReady();
             case STEP.model:
@@ -247,7 +298,12 @@ function Scenes(props: {
     const scenes: Record<number, () => Promise<boolean>> = {
         [STEP.name]: () =>
             props.speaker.say(["[happy]Hi there! I'm your personal agent. I don't have a name yet though, that's your call."]),
-        [STEP.brain]: () => props.speaker.say(scriptFor(name()).named(name())),
+        [STEP.place]: () => {
+            askedPlace = true;
+            const script = scriptFor(name());
+            return props.speaker.say([script.named(name())[0]!, script.place]);
+        },
+        [STEP.brain]: () => props.speaker.say(scriptFor(name()).named(name()).slice(askedPlace ? 1 : 0)),
         [STEP.signIn]: () => props.speaker.say(scriptFor(name()).signIn),
         [STEP.model]: async () => {
             setSpeakerShown(false);
@@ -323,6 +379,13 @@ function Scenes(props: {
 
     return (
         <div class={styles.flow}>
+            <Show when={props.onCancel}>
+                {(cancel) => (
+                    <PaperButton icon variant="text" class={styles.cancel} aria-label="Cancel" title="Cancel" onClick={() => cancel()()}>
+                        close
+                    </PaperButton>
+                )}
+            </Show>
             <div ref={above} class={styles.above} />
             <Show when={speakerShown()}>
                 <div ref={speakerEl} class={styles.speaker} classList={{ [styles.leaving!]: leaving() }}>
@@ -344,7 +407,17 @@ function Scenes(props: {
                 </div>
             </Show>
 
-            <PaperWizardStep class={styles.step} index={STEP.name} canProceed={ready()}>
+            <PaperWizardStep
+                class={styles.step}
+                name="Name"
+                index={STEP.name}
+                canProceed={ready()}
+                onNext={() => {
+                    if (props.agents.several()) return;
+                    wizard.setCurrentStep(STEP.brain);
+                    return false;
+                }}
+            >
                 <Reveal when={revealed()} centered>
                     <PaperInput
                         ref={(el) => queueMicrotask(() => el.focus())}
@@ -361,7 +434,24 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.brain} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Where it runs" index={STEP.place} canProceed={ready()} onNext={moveIn}>
+                <Reveal when={revealed()}>
+                    <PaperSelector name="place" value={place()} onValueChange={(v) => setPlace(String(v))}>
+                        <For each={props.agents.computers().map((c) => c.id)}>
+                            {(id) => {
+                                const c = createMemo<AgentsComputer>((last) => props.agents.computer(id) ?? last!);
+                                return (
+                                    <PaperSelectorItem value={id} icon={c().icon} disabled={!canRun(id)} description={whyNot(c())}>
+                                        {c().name}
+                                    </PaperSelectorItem>
+                                );
+                            }}
+                        </For>
+                    </PaperSelector>
+                </Reveal>
+            </PaperWizardStep>
+
+            <PaperWizardStep class={styles.step} name="Brain" index={STEP.brain} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSelector name="harness" value={props.harness()} onValueChange={(v) => props.setHarness(v as Harness)}>
                         <For each={HARNESSES}>
@@ -375,10 +465,14 @@ function Scenes(props: {
                     <PaperText preset="hint">
                         You can change this later.
                     </PaperText>
+                    {/* say why Next waits */}
+                    <Show when={props.agent.hydration() === "failed"}>
+                        <PaperError title="Couldn't reach the Agent service" error={props.agent.error()} action={{ label: "Try again", onClick: () => void props.agent.hydrate() }} />
+                    </Show>
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.signIn} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Sign in" index={STEP.signIn} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <Show when={props.harness()}>
                         {(h) => (
@@ -387,7 +481,7 @@ function Scenes(props: {
                                 {/* one card: the header's inset is the card's, so the line, the sign-in and the buttons all start where its title does */}
                                 <PaperCard padding="sixfourths" gap="full">
                                     <Show when={brainReady() || brain()?.phase === "installed" || (brain()?.phase === "none" && brain()?.found)}>
-                                        <PaperText preset="hint">{brainLine(h(), brain()!)}</PaperText>
+                                        <PaperText preset="hint">{brainLine(h(), brain()!, props.agent.where())}</PaperText>
                                     </Show>
                                     {/* only while there's something to show: an empty one would still take a gap */}
                                     <Show when={brain()?.phase !== "ready" && brain()?.phase !== "installed"}>
@@ -403,7 +497,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.model} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Model" index={STEP.model} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSectionHeader title="Choose a model" role="heading" aria-level={2} />
                     <Show when={(loadedModels(models)?.length ?? 0) >= SEARCH_MODELS_FROM}>
@@ -432,7 +526,7 @@ function Scenes(props: {
                 </Reveal>
             </PaperWizardStep>
 
-            <PaperWizardStep class={styles.step} index={STEP.computer} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Computer" index={STEP.computer} canProceed={ready()}>
                 <Reveal when={revealed()}>
                     <PaperSelector name="computer" value={props.computer()} onValueChange={(v) => props.setComputer(v as "setup" | "later")}>
                         <Show when={machine().phase !== "unsupported"}>
@@ -446,14 +540,14 @@ function Scenes(props: {
                     </PaperSelector>
                     <Show when={machine().phase === "unsupported"}>
                         <PaperText preset="hint">
-                            This computer can't run mine yet: {machine().error}
+                            {props.agent.isThis() ? "This computer" : props.agent.where()} can't run mine yet: {machine().error}
                         </PaperText>
                     </Show>
                 </Reveal>
             </PaperWizardStep>
 
             {/* always there, so the computer's step is never taken for the last one before it's answered */}
-            <PaperWizardStep class={styles.step} index={STEP.last} canProceed={ready()}>
+            <PaperWizardStep class={styles.step} name="Finish" index={STEP.last} canProceed={ready()}>
                 {/* "Not yet": Finish saves, and a refused save says why here, clear of Finish, which tries it again */}
                 <Show when={props.computer() === "later" && props.saveError()}>
                     {(err) => <PaperError alert title="Couldn't save the settings" error={err()} />}

@@ -10,7 +10,7 @@ const APPLY_FAILED = "Couldn't apply Run on startup";
 
 // App-wide settings: load, mirror reduced motion and blur onto the document, persist
 // before notifying main. Settings that didn't load are said as a toast when
-// they fail, and stand in App Settings, with Try again, until a load works; a
+// they fail, and stand in Settings, with Try again, until a load works; a
 // save or an apply that fails is a toast.
 export function useAppSettings(systemMotion: () => boolean = () => false) {
     const [appSettings, setAppSettings] =
@@ -21,9 +21,17 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
     const [graphics, setGraphics] = createSignal<Graphics>({ gpu: true });
     const look = () => effectiveLook(appSettings(), graphics());
 
-    onCleanup(shellApi.onGraphicsChanged(setGraphics));
+    // a push is newer than the first read
+    let pushed = false;
+    onCleanup(shellApi.onGraphicsChanged((now) => {
+        pushed = true;
+        setGraphics(now);
+    }));
     // said once, on its own: a settings failure later must not hide it
-    shellApi.getGraphics().then(setGraphics, (err) => {
+    shellApi.getGraphics().then((read) => {
+        if (!pushed) setGraphics(read);
+    }, (err) => {
+        if (pushed) return;
         logToMain("error", "Couldn't tell whether Paperboard is drawn on a GPU:", err);
         showError("Graphics card not checked", `Animations and blur stay on unless you turn them off, even if this computer has no graphics card: ${errorMessage(err)}`);
     });
@@ -72,7 +80,7 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
             logToMain("error", "Failed to load app settings; showing the defaults:", err);
             unread = true;
             setLoadError(errorMessage(err));
-            // said as it happens, wherever the person is; App Settings holds it, with Try again, until a load works
+            // said as it happens, wherever the person is; Settings holds it, with Try again, until a load works
             showError("Couldn't load your settings", `Paperboard is showing the defaults, and changes aren't saved: ${errorMessage(err)}`, {
                 retry: () => void loadAppSettings(),
             });
@@ -91,7 +99,7 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
         if (unread) {
             showError(
                 "Couldn't save the change",
-                "Your settings didn't load, and saving now would replace them with the defaults. Fix or remove app-settings.json, then load them again from App Settings.",
+                "Your settings didn't load, and saving now would replace them with the defaults. Fix or remove app-settings.json, then load them again from Settings.",
             );
             return Promise.resolve();
         }

@@ -16,7 +16,6 @@ import { versionSupports, type CapabilityName } from "../lib/versionProfile";
 import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
-import { writeServerProperties } from "../lib/properties";
 import { resourcePackKind, type PackSettings } from "../lib/addons/resourcepack";
 import { isResourcePackId, promptToProperty } from "../core/resourcepack";
 import AddonBrowser from "./addons/AddonBrowser";
@@ -37,6 +36,7 @@ const promptProblem = (prompt: string): string => {
 };
 const idProblem = (id: string): string =>
     isResourcePackId(id) ? "" : "The pack id must be a UUID, like 123e4567-e89b-12d3-a456-426614174000.";
+const savedId = (id: string): string => id.trim().toLowerCase();
 const draftError = (next: PackSettings): string => idProblem(next.id) || promptProblem(next.prompt);
 
 // Resource Pack: one pack at a time in the shared add-on browser, plus every
@@ -52,9 +52,11 @@ export default function ResourcePack(props: { active: boolean }) {
     const [hashing, setHashing] = createSignal(false);
 
     let saveTimer: ReturnType<typeof setTimeout> | null = null;
+    // what was typed and isn't saved yet
+    let unsaved: Partial<Pick<PackSettings, "prompt" | "id">> = {};
 
     // what server.properties holds replaces the draft whenever it is read
-    // again, unless typing it is still waiting to be saved
+    // again, except the fields whose typing isn't saved yet
     // (a copy of each field, so a change to any of them is heard)
     createEffect(
         on(
@@ -62,7 +64,15 @@ export default function ResourcePack(props: { active: boolean }) {
                 const stored = browser.listing()?.meta.settings;
                 return stored && { ...stored };
             },
-            (stored) => stored && !saveTimer && setSettings(stored),
+            // a field that says the same stays as it was typed: a trailing space isn't taken from someone still typing
+            (stored) =>
+                stored &&
+                setSettings((shown) => ({
+                    ...stored,
+                    ...(shown && shown.prompt.trim() === stored.prompt.trim() ? { prompt: shown.prompt } : {}),
+                    ...(shown && savedId(shown.id) === savedId(stored.id) ? { id: shown.id } : {}),
+                    ...unsaved,
+                })),
         ),
     );
 
@@ -80,21 +90,26 @@ export default function ResourcePack(props: { active: boolean }) {
         }
     };
 
-    // every write of server.properties takes its turn, so one never undoes another
     const saveFailed = (err: unknown) => showError("Couldn't save the resource pack settings", errorMessage(err));
     const saves = createSaves({ failed: saveFailed });
 
-    // the prompt and the pack id, once typing pauses
+    // the fields that were typed in, once typing pauses: the others may have changed in another window
     const persist = () => {
-        const next = settings();
-        if (!next || draftError(next)) return;
+        const typed = unsaved;
+        const { prompt, id } = typed;
         saves
             .run(() =>
-                writeServerProperties(server.files, {
-                    ...(supports("resourcePackPrompt") ? { "resource-pack-prompt": promptToProperty(next.prompt) } : {}),
-                    ...(supports("resourcePackId") ? { "resource-pack-id": next.id.trim().toLowerCase() } : {}),
+                server.calls.writeServerProperties({
+                    values: {
+                        ...(prompt === undefined ? {} : { "resource-pack-prompt": promptToProperty(prompt) }),
+                        ...(id === undefined ? {} : { "resource-pack-id": savedId(id) }),
+                    },
                 }),
             )
+            .then(() => {
+                // typing meanwhile is still to be saved
+                if (unsaved === typed) unsaved = {};
+            })
             .catch(saveFailed);
     };
 
@@ -109,6 +124,7 @@ export default function ResourcePack(props: { active: boolean }) {
     const change = (patch: Partial<Pick<PackSettings, "prompt" | "id">>) => {
         const next = { ...settings()!, ...patch };
         setSettings(next);
+        unsaved = { ...unsaved, ...patch };
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = null;
         // the field says why a draft isn't saved
@@ -142,7 +158,7 @@ export default function ResourcePack(props: { active: boolean }) {
                             const required = saves.setting(
                                 "require-resource-pack",
                                 () => values().require,
-                                (on) => writeServerProperties(server.files, { "require-resource-pack": String(on) }),
+                                (on) => server.calls.writeServerProperties({ values: { "require-resource-pack": String(on) } }),
                             );
                             return (
                                 <PaperSettingList autoHeight>

@@ -5,7 +5,7 @@ import { attachShared, dropAttachmentLedger, releaseAttachment, type Resource } 
 import { fileDownloadParams, panelInstallParams, processRunParams } from "./transport/params";
 import type { EventPayload, RpcAction, RpcEvent, RpcParams, RpcResult } from "./protocol";
 import type { SystemInfo } from "./system";
-import { grantedComputerId, resolvePanelId } from "./identity";
+import { grantedComputerId, resolvePanelId, thisComputerId } from "./identity";
 
 export interface IpcRendererLike {
     invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>;
@@ -56,8 +56,15 @@ export function configureHostConnection(provider: NonNullable<CraneTransport["cr
     };
 }
 
-export function getTransport(scope?: string): CraneTransport {
+// the computer this document is connected to is "local" to its transports,
+// by whichever name it's asked for
+const transportId = (scope: string | undefined): string => {
     const id = scope || initializedComputerId || grantedComputerId();
+    return id === thisComputerId() ? "local" : id;
+};
+
+export function getTransport(scope?: string): CraneTransport {
+    const id = transportId(scope);
     let transport = transports.get(id);
     if (!transport) {
         transport = new CraneTransport({ computerId: id });
@@ -71,7 +78,7 @@ export function getTransport(scope?: string): CraneTransport {
 // teardown path for the transport registry: closing without removing
 // leaks one transport per scope forever
 export function closeTransport(scope?: string): void {
-    const id = scope || initializedComputerId || grantedComputerId();
+    const id = transportId(scope);
     const transport = transports.get(id);
     if (transport) {
         transport.close();
@@ -91,11 +98,11 @@ export interface InitOptions {
 
 // re-init reuses the existing transport
 export function initPaperApi(opts: InitOptions = {}): Promise<void> {
-    const scope = opts.computerId || grantedComputerId();
+    const scope = transportId(opts.computerId || grantedComputerId());
     initializedComputerId = scope;
     if (transports.get(scope)?.isDisposed()) transports.delete(scope);
     if (!transports.has(scope)) {
-        const transport = new CraneTransport(opts);
+        const transport = new CraneTransport({ ...opts, computerId: scope });
         transport.credentialProvider = hostCredentialProvider;
         transports.set(scope, transport);
     } else if (
@@ -223,7 +230,7 @@ export const RPC_ROUTES = {
     "panels-list": route("panel:list", (r) => r.panels),
     "panels-list-installed": route("panel:list", (r) => {
         if (!r.invalid) throw new Error("The computer answered the panel list with something that is not one");
-        return { panels: r.panels, invalid: r.invalid };
+        return { panels: r.panels, invalid: r.invalid, missing: r.missing ?? [] };
     }),
     // invoke("panel-install", panelId): the registry's release, as the library showed it
     "panel-install": route("panel:install", (r) => {
@@ -244,6 +251,7 @@ export const RPC_ROUTES = {
         args: ([panelId, deleteData]) => ({ panelId, deleteData: deleteData === true }),
         timeoutMs: null,
     }),
+    "panel-set-enabled": route("panel:setEnabled", (r): { held?: string[] } => (r.held ? { held: r.held } : {}), { timeoutMs: null }),
     // invoke("panel-restart-service", panelId); false when the panel has no
     // service to restart. Stop grace (<=6s) + readiness deadline (20s)
     "panel-restart-service": route("panel:restartService", (r) => r.restarted, { args: ([panelId]) => ({ panelId }), timeoutMs: 60_000 }),
@@ -351,9 +359,9 @@ const isSendChannel = (channel: string): channel is SendChannel => Object.hasOwn
 // A refused keystroke or resize reaches the terminal that sent it, which can
 // say the session is gone and retry; a refused process write reaches its
 // caller, which decides what it means (a console line is not a protocol frame).
-export function send<C extends string>(channel: C, params?: SendParams<C>): Promise<void> {
+export function send<C extends string>(channel: C, params?: SendParams<C>, scope?: string): Promise<void> {
     if (!isSendChannel(channel)) throw new Error(`[paperapi] IPC channel not allowed: ${channel}`);
-    const t = getTransport();
+    const t = getTransport(scope);
     const sent = given(params);
     const id = typeof sent.id === "string" ? sent.id : "";
     // a destroyed or killed resource is gone: its ledger dies with it, so a
@@ -383,6 +391,7 @@ export type StreamSubscription = (() => void) & { readonly attached: Promise<boo
 export function on(
     channel: string,
     listener: (event: any, ...args: any[]) => void,
+    scope?: string,
 ): StreamSubscription {
     // Stream channels look like "<kind>:<resource-id>"
     const colonIndex = channel.indexOf(":");
@@ -393,7 +402,7 @@ export function on(
         throw new Error(`[paperapi] IPC channel not allowed: ${channel}`);
     }
 
-    const t = getTransport();
+    const t = getTransport(scope);
     const unsubscribe = WS_EVENTS[kind].listen(t, suffix, (...cbArgs) => {
         try {
             listener({}, ...cbArgs);

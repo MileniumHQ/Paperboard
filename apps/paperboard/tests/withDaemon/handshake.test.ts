@@ -94,10 +94,20 @@ describe("the master token goes only to a daemon that proves itself", () => {
 		await withDataDir(dir, async () => {
 			const { default: connectionPool } = await import("../../src/main/communication/papercrane/ConnectionPool");
 			const { servePanelAsset } = await import("../../src/main/panelServe");
+			const { refusedPanelDocument } = await import("../../src/shared/panelDocument");
 			const local = connectionPool.getClient("local");
 			expect(local.getLocalCredentials()).toBeNull();
 			await local.connect();
 			const html = await (await servePanelAsset("local", "test.page", "/index.html", () => null)).text();
+			// a page that can't be served says why itself, with no credential and no markup of the reason's own
+			const missing = await servePanelAsset("local", "test.gone", "/", () => null);
+			expect(missing.status).toBe(404);
+			const told = await missing.text();
+			expect(told).toContain(`message:"Panel file not found: test.gone/index.html"`);
+			expect(told).not.toContain("__PAPERBOARD_CRANE");
+			expect(refusedPanelDocument("</script><b>", "n")).not.toContain("</script><b>");
+			// another file's refusal stays plain
+			expect(await (await servePanelAsset("local", "test.gone", "/icon.png", () => null)).text()).toBe("Panel file not found: test.gone/icon.png");
 			const payload = JSON.parse(/window\.__PAPERBOARD_CRANE=(\{.*?\});<\/script>/.exec(html)![1]!);
 			expect(payload.token).not.toBe(local.getToken());
 			expect(payload.panelId).toBe("test.page");

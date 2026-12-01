@@ -444,7 +444,7 @@ onClosed(value: string | number): void;`}
 
             <PaperText preset="subheader" as="h3" id="static">A list that only shows things</PaperText>
             <PaperText preset="body" as="p">
-                The top bar's update list is a list that can't be selected, with a loader on each row and a button on the row that needs one.
+                Paperboard's update list is a list that can't be selected, with a loader on each row and a button on the row that needs one.
             </PaperText>
             <PaperCard data-docs-demo surface="front">
                 <PaperList selectable={false} fullWidth borderless scrollable={false}>

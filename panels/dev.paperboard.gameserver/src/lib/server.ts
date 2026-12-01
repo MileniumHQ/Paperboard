@@ -4,9 +4,10 @@
 // server's page can reach the next.
 import { createStateSignal, showError } from "@mileniumhq/paperui/headless";
 import { createContext, onCleanup, useContext, type Accessor } from "solid-js";
-import { callsFor, filesFor, portsFor, serverStates, type ServerCalls, fileApi, portApi } from "./api";
+import { onComputer, type ComputerApis } from "@mileniumhq/paperapi";
+import { filesFor, panelOn, portsFor, serverOn, type FileApi, type PanelCalls, type PortApi, type ServerCalls } from "./api";
 import { errorMessage } from "./failure";
-import type { ServerSummary } from "../service";
+import type { PlacedServer } from "./servers";
 import type { GameServerState } from "../service/types";
 import type { PlayerPosition, PlayerStatData } from "../core/players";
 import { serverFields, type Fields } from "../core/state";
@@ -18,13 +19,24 @@ export { getStatusBadge } from "../core/statusBadge";
 
 /** The server's state, a field each, and the players' as sets and maps by name. */
 export interface ServerPage extends Omit<Fields, "playerStats" | "playerPositions"> {
+    /** its id on its computer */
     readonly id: string;
     /** what the servers list says of it; App's view of it ends before it is removed */
-    readonly summary: Accessor<ServerSummary>;
+    readonly summary: Accessor<PlacedServer>;
+    /** its computer, and the panel's APIs there */
+    readonly computer: ComputerApis;
     readonly calls: ServerCalls;
+    /** the calls about no one server, on its computer */
+    readonly panelCalls: PanelCalls;
+    /**
+     * Hears that what its calls answer may be another: changed in another
+     * window, by a block or a backup, or while the connection was lost.
+     * A createRead's `changed` takes it.
+     */
+    onChanged(listener: () => void): () => void;
     /** the server's files: every path is inside its folder */
-    readonly files: typeof fileApi;
-    readonly ports: typeof portApi;
+    readonly files: FileApi;
+    readonly ports: PortApi;
     /** true once its state has been read: nothing of the page shows before */
     readonly loaded: Accessor<boolean>;
     /** reads its state again; rejects with why it could not */
@@ -44,16 +56,19 @@ export interface ServerPage extends Omit<Fields, "playerStats" | "playerPosition
 }
 
 /**
- * The server `summary` names, for its page: its calls and files, and its
- * state as the service pushes it. Made inside the view that shows it, which
+ * The server `summary` names, for its page: its calls and files on its
+ * computer, and its state as the service there pushes it. Made inside the view that shows it, which
  * owns it. Every push is a fresh copy of the whole state; the state keeps
  * what did not change (createStateSignal), and each field is a memo of it,
  * so a push that says nothing new notifies no one, and one that changes a
  * field notifies only that field's readers.
  */
-export function createServerPage(summary: Accessor<ServerSummary>): ServerPage {
-    const id = summary().id;
-    const calls = callsFor(id);
+export function createServerPage(summary: Accessor<PlacedServer>): ServerPage {
+    const { id, computer: on } = summary();
+    const computer = onComputer(on);
+    const client = serverOn(on, id);
+    const { calls } = client;
+    const serverStates = client.keyed.server;
     const [state, setState] = createStateSignal<GameServerState | null>(null);
     const read = async () => {
         const next = await serverStates.read(id);
@@ -76,9 +91,12 @@ export function createServerPage(summary: Accessor<ServerSummary>): ServerPage {
         ...fields,
         id,
         summary,
+        computer,
         calls,
-        files: filesFor(summary),
-        ports: portsFor(summary),
+        panelCalls: panelOn(on).calls,
+        onChanged: client.onChanged,
+        files: filesFor(computer.files, summary),
+        ports: portsFor(computer.ports, summary),
         loaded: () => state() !== null,
         refresh: read,
         patch: (change) => setState((prev) => (prev ? { ...prev, ...change } : prev)),

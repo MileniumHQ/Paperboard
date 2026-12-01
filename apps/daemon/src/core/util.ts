@@ -26,6 +26,9 @@ function isPrivateIpv4(addr: string): boolean {
     );
 }
 
+// a network of containers or virtual machines, which other computers aren't on
+const VIRTUAL_NETWORK = /^(docker|podman|br-|veth|virbr|vmnet|vboxnet|vEthernet)/i;
+
 // pick a reachable IPv4 from a network-interface table, preferring the
 // private LAN range a peer on the same network would actually use.
 export function selectNetworkIp(
@@ -38,7 +41,7 @@ export function selectNetworkIp(
         for (const item of list) {
             if (!isUsableIpv4(item)) continue;
             const addr = item.address as string;
-            if (isPrivateIpv4(addr)) return addr;
+            if (isPrivateIpv4(addr) && !VIRTUAL_NETWORK.test(name)) return addr;
             if (fallback === "127.0.0.1") fallback = addr;
         }
     }

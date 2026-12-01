@@ -38,7 +38,7 @@ import SignInSteps from "./SignInSteps";
 import { stateOf, stateText, whereText, type ServerState } from "./status";
 
 export default function Tools(props: { agent: Agent }) {
-    const tools = createTools();
+    const tools = createTools(props.agent);
     // the page before this one stays up until the first read is in
     holdPage(tools.first);
     const name = () => props.agent.name();

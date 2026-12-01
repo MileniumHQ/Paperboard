@@ -6,10 +6,11 @@ import * as https from "node:https";
 import * as net from "node:net";
 import * as path from "node:path";
 import * as tls from "node:tls";
-import { WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import { PaperCraneAuth } from "daemon/security/auth";
 import { PaperCraneEngine } from "daemon/engine/index";
-import { pinnedTlsOptions } from "daemon/security/pinnedTls";
+import { ShownCode } from "daemon/security/pairingCode";
+import { certFingerprint, pinnedTlsOptions } from "daemon/security/pinnedTls";
 import { createTlsIdentity } from "daemon/security/tlsIdentity";
 import { setupWebSocketServer } from "daemon/server/ws";
 import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
@@ -261,12 +262,13 @@ describe("paired computers", () => {
 			if (frame.action === "auth:pair") {
 				reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", hostname: "far", os: "linux", arch: "x64" } });
 			}
+			bothWays(frame, reply);
 		});
 		const pool = new ConnectionPool();
 		try {
 			const paired = await pool.pairComputer("127.0.0.1", far.port, "123456");
 			expect(paired.cert).toBe(far.cert);
-			expect(far.frames.map((f) => JSON.parse(f).params?.code)).toContain("123456");
+			expect(far.frames.join()).not.toContain("123456");
 
 			const clientsBefore = remote.instance.auth.getAuthorizedClients().length;
 			const code = remote.instance.auth.startPairing();
@@ -277,6 +279,45 @@ describe("paired computers", () => {
 		} finally {
 			pool.dispose();
 			await far.close();
+		}
+	});
+
+	// Inventory: Security — someone between two computers can't pair with either of them.
+	test("a computer passing every message on to the real one pairs nothing, and gets no token or code", async () => {
+		const passed: string[] = [];
+		const identity = createTlsIdentity();
+		const server = https.createServer({ key: identity.key, cert: identity.cert });
+		const wss = new WebSocketServer({ server });
+		wss.on("connection", (near) => {
+			const far = new WebSocket(`wss://127.0.0.1:${remote.port}`, { rejectUnauthorized: false });
+			const held: string[] = [];
+			far.on("open", () => { for (const data of held.splice(0)) far.send(data); });
+			far.on("message", (data) => { passed.push(data.toString()); near.send(data.toString()); });
+			near.on("message", (data) => {
+				passed.push(data.toString());
+				if (far.readyState === WebSocket.OPEN) far.send(data.toString());
+				else held.push(data.toString());
+			});
+			near.on("close", () => far.terminate());
+			far.on("error", () => near.terminate());
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const pairer = new PaperCraneClient();
+		const clientsBefore = remote.instance.auth.getAuthorizedClients().length;
+		const code = remote.instance.auth.startPairing();
+		try {
+			await pairer.connectForPairing("127.0.0.1", (server.address() as net.AddressInfo).port);
+			await expect(pairer.pair(code, "relayed")).rejects.toThrow("That code didn't match");
+			expect(passed.join()).toContain("auth:pair-begin");
+			expect(passed.join()).not.toContain(code);
+			expect(remote.instance.auth.getAuthorizedClients()).toHaveLength(clientsBefore);
+		} finally {
+			pairer.disconnect();
+			remote.instance.auth.cancelPairing();
+			for (const ws of wss.clients) ws.terminate();
+			wss.close();
+			server.closeAllConnections();
+			await new Promise<void>((resolve) => server.close(() => resolve()));
 		}
 	});
 
@@ -328,6 +369,7 @@ describe("a paired computer found again", () => {
 		const facts = { hostname: "far", os: "linux", arch: "x64", mdnsName };
 		if (frame.action === "auth:pair") reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", ...facts } });
 		if (frame.action === "auth:verify") reply({ type: "response", id: frame.id, result: { success: true, ...facts } });
+		bothWays(frame, reply);
 	};
 
 	// Inventory: Security — a name is kept for a paired computer only when its pinned certificate answers there.
@@ -436,11 +478,17 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 // A daemon whose RPC answers are scripted. It serves /health like a daemon
 // does, and can take another's identity (the same computer at a new address)
 // and listen at any address and port.
+// says it can reach back
+const bothWays = (frame: any, reply: (frame: unknown) => void) => {
+	if (frame.action === "peer:call-back") reply({ type: "response", id: frame.id, result: { reachable: true } });
+};
+
 async function scriptedRemote(
 	script: (frame: any, reply: (frame: unknown) => void) => void,
 	at: { identity?: { key: string; cert: string }; bind?: string; port?: number } = {},
 ) {
 	const identity = at.identity ?? createTlsIdentity();
+	const shown = ShownCode.create("123456", certFingerprint(identity.cert));
 	const frames: string[] = [];
 	const server = https.createServer({ key: identity.key, cert: identity.cert }, (req, res) => {
 		res.writeHead(req.url === "/health" ? 200 : 404);
@@ -450,7 +498,21 @@ async function scriptedRemote(
 	wss.on("connection", (ws) => {
 		ws.on("message", (data) => {
 			frames.push(data.toString());
-			script(JSON.parse(data.toString()), (frame) => ws.send(JSON.stringify(frame)));
+			const frame = JSON.parse(data.toString());
+			const reply = (answer: unknown) => ws.send(JSON.stringify(answer));
+			// it shows the code 123456
+			if (frame.action === "auth:pair-begin") {
+				void shown.then((code) => reply({ type: "response", id: frame.id, result: { response: code.answer(frame.params.request).response, waitSeconds: 5 } }));
+			}
+			// and takes whoever entered it in
+			if (frame.action === "peer:join") {
+				const print = certFingerprint(identity.cert).replace(/:/g, "").toLowerCase();
+				const value = { name: "far", cert: identity.cert, port: (server.address() as net.AddressInfo).port, hosts: [] };
+				reply({ type: "response", id: frame.id, result: { lines: [{ key: `computer/${print}`, value, by: print, count: 1, life: 1 }] } });
+			}
+			if (frame.action === "peer:group") reply({ type: "response", id: frame.id, result: { computers: [] } });
+			if (frame.action === "auth:revoke-self") reply({ type: "response", id: frame.id, result: { revoked: true } });
+			script(frame, reply);
 		});
 	});
 	await new Promise<void>((resolve) => server.listen(at.port ?? 0, at.bind ?? "127.0.0.1", resolve));
@@ -499,8 +561,8 @@ describe("tunnels and scoped credentials", () => {
 		const dir = dataDir();
 		remote = await startDaemon({ dataDir: dir, host: "0.0.0.0" });
 		remoteCert = identityOf(dir).cert;
-		const code = remote.instance.auth.startPairing();
-		remoteToken = remote.instance.auth.pair(code, "the local computer", "127.0.0.1").token!;
+		remoteToken = "pc_local_computer";
+		remote.instance.auth.grant(remoteToken, "the local computer");
 		await remote.instance.engine.setConfig("test.a", { mine: true });
 		await remote.instance.engine.setConfig("test.b", { theirs: true });
 	});

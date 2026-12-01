@@ -1,4 +1,5 @@
 .page {
+    position: relative;
     height: 100%;
     color: var(--paper-text);
     font-family: var(--paper-font-family);
@@ -18,6 +19,15 @@
 .flow > * {
     width: min(100%, var(--paper-size-panel-medium));
     box-sizing: border-box;
+}
+
+/* in the page's corner, out of the column */
+.flow > .cancel {
+    position: absolute;
+    top: var(--paper-uigap);
+    right: var(--paper-uigap);
+    z-index: 1;
+    width: auto;
 }
 
 /* steps flow under the speaker instead of stacking on top of it */

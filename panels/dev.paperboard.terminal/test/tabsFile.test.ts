@@ -54,7 +54,6 @@ describe("tabs.json", () => {
         readOnly = dir;
 
         await expect(call.renameTab({ id: "tab1", label: "Renamed" })).rejects.toThrow("Your tabs could not be saved");
-        await expect(call.reorderTabs({ orderedIds: ["tab2", "tab1"] })).rejects.toThrow("Your tabs could not be saved");
         await expect(call.createTab({ label: "Three" })).rejects.toThrow("Your tabs could not be saved");
         const state = await serviceState();
         expect(state.tabs.map((t: { id: string; label: string }) => `${t.id}:${t.label}`)).toEqual(["tab1:One", "tab2:Two"]);

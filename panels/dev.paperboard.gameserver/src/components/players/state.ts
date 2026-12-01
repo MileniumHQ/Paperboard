@@ -17,10 +17,10 @@ export type PlayerFlagField = "op" | "whitelisted";
 
 export function createPlayers() {
     const server = useServer();
-    const { calls, onlinePlayerNames } = server;
+    const { calls, onlinePlayerNames, onChanged } = server;
     // rows are matched by key across reads, so a player's row and head stay
     // while the rest of the roster updates
-    const roster = createRead(() => calls.listRoster(), { key: "key", message: errorMessage });
+    const roster = createRead(() => calls.listRoster(), { changed: onChanged, key: "key", message: errorMessage });
     const all = () => roster.value()?.players ?? [];
     createPolling(() => roster.reload(), ROSTER_POLL_MS);
     // someone joining or leaving shows at once, not on the next poll

@@ -22,7 +22,7 @@ import {
     showError,
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
-import { botCreator } from "../client";
+import { useBot } from "../client";
 import {
     GLOBAL_SCOPE,
     COMMAND_DESCRIPTION_MAX_LENGTH,
@@ -53,6 +53,7 @@ function newOptionId(): string {
 }
 
 export default function Commands(props: { bot: () => BotSummary }) {
+    const service = useBot();
     const bot = () => props.bot().id;
     // the service announces the bot's commands with every change, wherever it
     // was made (this tab, a Blocks flow, another window): the list is the
@@ -184,7 +185,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         if (formProblem()) return;
         setBusy(true);
         try {
-            const result = await botCreator.calls.createCommand({
+            const result = await service.calls.createCommand({
                 bot: bot(),
                 name: name(),
                 description: description(),
@@ -208,7 +209,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         if (!target) return;
         setBusy(true);
         try {
-            const result = await botCreator.calls.deleteCommand({ bot: bot(), id: target.id });
+            const result = await service.calls.deleteCommand({ bot: bot(), id: target.id });
             // a bot that is on says what its sync refused above; one that is
             // off clears the command now, and says here if it couldn't
             const kept = props.bot().connected ? null : result.syncError;

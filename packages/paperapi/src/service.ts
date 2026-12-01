@@ -24,6 +24,7 @@ import {
     type AnyContract,
     type PanelContract,
     type StateOf,
+    type StatePush,
 } from "./contract";
 import { shape, type Infer, type Shape } from "./shape";
 
@@ -56,6 +57,13 @@ export interface ServiceContext<TState, TEvents extends EventShapes | undefined 
         : (event: string, payload?: unknown) => void;
     /** the contract's keyed state, by field */
     keyed: { readonly [F in keyof TKeyed]: KeyedEntries<TKeyed[F]> };
+    /**
+     * Tells every page that what its calls answer may be another: the pages
+     * of `scope`, or all of them without it. A call marked `changes` in the
+     * contract says it by itself; this is for what changed another way (a
+     * block, the panel's own work, a file on disk).
+     */
+    changed(scope?: Record<string, unknown>): void;
 }
 
 /** What runs each call of a contract: its checked input and the scope's values in, its output back. */
@@ -225,7 +233,7 @@ export function definePanelService<
             id: STATE_EVENT,
             name: "Panel State Changed",
             internal: true,
-            values: { state: { type: "any", name: "State", optional: true }, keyed: { type: "any", name: "Keyed State", optional: true } },
+            values: { state: { type: "any", name: "State", optional: true }, keyed: { type: "any", name: "Keyed State", optional: true }, changed: { type: "any", name: "Changed", optional: true } },
         }],
     });
     const syncState = stateSync(panelId, blocks, internals);
@@ -254,6 +262,7 @@ export function definePanelService<
         setState,
         emit: pageEvents(panelId, blocks, contract),
         keyed: keyed?.entries ?? {},
+        changed: (scope) => syncState({ changed: [scope ?? null] }),
     };
 
     const registrations: Promise<void>[] = [
@@ -316,19 +325,24 @@ function pageEvents(panelId: string, blocks: Blocks, contract: AnyContract | und
     };
 }
 
-/** One push to the page: what changed in the state, and in each keyed field, key by key. */
-interface StatePush {
-    state?: Record<string, unknown>;
-    keyed?: KeyedPatch;
-}
-
 function mergePush(older: StatePush, newer: StatePush): StatePush {
     const keyed: KeyedPatch = { ...older.keyed };
     for (const [field, changes] of Object.entries(newer.keyed ?? {})) keyed[field] = { ...keyed[field], ...changes };
     return {
         ...(older.state || newer.state ? { state: { ...older.state, ...newer.state } } : {}),
         ...(older.keyed || newer.keyed ? { keyed } : {}),
+        ...(older.changed || newer.changed ? { changed: mergeChanged(older.changed ?? [], newer.changed ?? []) } : {}),
     };
+}
+
+function mergeChanged(older: NonNullable<StatePush["changed"]>, newer: NonNullable<StatePush["changed"]>): NonNullable<StatePush["changed"]> {
+    const all = [...older, ...newer];
+    if (all.includes(null)) return [null];
+    const seen = new Set<string>();
+    return all.filter((about) => {
+        const key = JSON.stringify(about);
+        return !seen.has(key) && seen.add(key);
+    });
 }
 
 // The contract's keyed state: each field's keys in the service, each change
@@ -461,7 +475,13 @@ function registerContractCalls(contract: AnyContract, blocks: Blocks, options: A
                 const scoped = def.unscoped ? [] : scopeKeys;
                 const scope = Object.fromEntries(scoped.map((key) => [key, given[key]]));
                 const own = def.input ? Object.fromEntries(Object.entries(given).filter(([key]) => !scoped.includes(key))) : undefined;
-                const output = await handler(own, ctx, scope);
+                let output: unknown;
+                try {
+                    output = await handler(own, ctx, scope);
+                } finally {
+                    // one that failed may have changed something on its way
+                    if (def.changes) ctx.changed(scopeKeys.length > 0 && !def.unscoped ? scope : undefined);
+                }
                 const wrong = callOutputProblem(name, def, output);
                 if (wrong) throw new Error(wrong);
                 // nothing given back reads as null, so the page always hears an answer

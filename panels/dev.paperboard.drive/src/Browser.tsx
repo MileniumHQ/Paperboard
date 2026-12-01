@@ -3,10 +3,12 @@
 // preview over the page, Space looks at it quickly, and arrows move to the
 // next one while it's open. A Browser shows one place's view (placeView.ts),
 // which keeps its folder, choice and uploads while another place is shown.
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, mapArray, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import {
     ancestorPaths,
     createPaperFileViewDropTarget,
+    createHostBars,
+    createPlace,
     PaperButton,
     PaperContextMenu,
     PaperContextMenuHeader,
@@ -98,6 +100,14 @@ export default function Browser(props: BrowserProps) {
         go(parentOf(folder()), [folder()]);
     };
 
+    // each folder on the way to this one is a place, left for the folder it is in
+    createMemo(
+        mapArray(
+            () => ancestorPaths(folder()),
+            (path) => createPlace({ open: () => true, title: () => baseOf(path), onBack: () => go(parentOf(path), [path]) }),
+        ),
+    );
+
     const chosen = () => selection().map((p) => view?.entry(p)).filter((e): e is PaperFileViewEntry => !!e);
 
     // ---------- other windows and flows change files too ----------
@@ -107,6 +117,8 @@ export default function Browser(props: BrowserProps) {
             for (const f of change.folders) void view?.reload(f);
         });
         onCleanup(off);
+        // and while the connection was lost, those changes were said to nobody
+        onCleanup(drive.onChanged(() => void view?.reload()));
     });
 
     // ---------- the preview ----------
@@ -264,6 +276,8 @@ export default function Browser(props: BrowserProps) {
             showError(d.paths.length === 1 ? `Couldn't move “${baseOf(d.paths[0])}”` : `Couldn't move ${d.paths.length} items`, err);
         }
     }
+    // the app's bar has the path, so it shows here only to take what is dragged
+    const hostBars = createHostBars();
     const crumbDrop = createPaperFileViewDropTarget((d) => void drop(d));
 
     // ---------- keys the panel keeps: the view takes the ones that move through files ----------
@@ -290,7 +304,7 @@ export default function Browser(props: BrowserProps) {
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app} onKeyDown={onKeyDown}>
-            <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: folder() === "" }}>
+            <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: folder() === "", [styles.named]: hostBars() && !crumbDrop.dragging() }}>
                 <PaperButton icon variant="text" size="small" class={styles.up} aria-label="Enclosing folder" title="Enclosing folder" disabled={folder() === ""} onClick={goUp}>
                     chevron_left
                 </PaperButton>

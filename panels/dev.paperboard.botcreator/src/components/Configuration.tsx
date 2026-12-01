@@ -7,12 +7,13 @@ import {
     PaperSettingItem,
 } from "@mileniumhq/paperui";
 import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
-import type { BotSummary, DeleteBotResult } from "../bots";
+import type { DeleteBotResult } from "../bots";
+import type { BotRef, PlacedBot } from "../state";
 
 interface ConfigurationProps {
-    bot: () => BotSummary;
-    onReplaceToken: (id: string, token: string) => Promise<unknown>;
-    onDelete: (id: string, anyway: boolean) => Promise<DeleteBotResult>;
+    bot: () => PlacedBot;
+    onReplaceToken: (bot: BotRef, token: string) => Promise<unknown>;
+    onDelete: (bot: BotRef, anyway: boolean) => Promise<DeleteBotResult>;
 }
 
 export default function Configuration(props: ConfigurationProps) {

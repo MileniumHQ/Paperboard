@@ -1,0 +1,339 @@
+// The list every paired computer holds: which line stands, and how two lists
+// become one when their computers pair.
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import { computerKey, printOf } from "../src/peers/computerLine";
+import { selectNetworkIp } from "../src/core/util";
+import { NetworkPort } from "../src/peers/networkPort";
+import { Peers } from "../src/peers/peers";
+import { PanelSync } from "../src/peers/panelSync";
+import { SharedList } from "../src/peers/sharedList";
+import { proveCode } from "../src/security/pairingCode";
+import { PaperCraneAuth } from "../src/security/auth";
+import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
+import { tempDir } from "testkit/fs";
+
+const list = () => new SharedList(path.join(tempDir(), "shared.json"), () => true);
+const line = (over: Partial<SharedLine>): SharedLine => ({ key: "note/a", value: 1, by: "x", count: 1, life: 1, ...over });
+
+describe("the shared list", () => {
+	// Inventory: Data loss — two computers that know the same lines agree, in whatever order they heard them.
+	test("computers that heard the same lines in any order hold the same", () => {
+		const lines = [line({ value: "old" }), line({ value: "newer", count: 3 }), line({ value: "same count, other writer", count: 3, by: "y" }), line({ key: "later/b", value: { a: ["kept as it came"] }, count: 9 })];
+		const one = list();
+		const two = list();
+		for (const l of lines) one.take([l]);
+		for (const l of [...lines].reverse()) two.take([l]);
+		expect(one.get("note/a")).toEqual(two.get("note/a")!);
+		expect(one.get("note/a")!.value).toBe("same count, other writer");
+		expect(one.get("later/b")!.value).toEqual({ a: ["kept as it came"] });
+	});
+
+	// Inventory: Security — a line taken out stays out, however new what a computer that missed it says.
+	test("a line taken out stays out until it's started again", () => {
+		const mine = list();
+		mine.take([line({})]);
+		expect(mine.end("note/a", "me")).toBe(true);
+		expect(mine.take([line({ value: "missed it", count: 5000 })])).toBe(false);
+		expect(mine.set("note/a", "again", "me")).toBe(false);
+		mine.start("note/a", "back", "me");
+		expect(mine.get("note/a")).toMatchObject({ value: "back", life: 2 });
+		expect(mine.take([line({ gone: true, count: 9000 })])).toBe(false);
+	});
+
+	test("a line handed over twice stands as the newer of the two", () => {
+		const mine = list();
+		mine.take([line({ life: 5, gone: true }), line({ life: 2, count: 9 })]);
+		expect(mine.get("note/a")).toMatchObject({ life: 5, gone: true });
+	});
+
+	test("a change counts past everything heard, and the list is read back as it was", () => {
+		const file = path.join(tempDir(), "shared.json");
+		const mine = new SharedList(file, () => true);
+		mine.take([line({ count: 41 })]);
+		expect(mine.set("note/a", 2, "me")).toBe(true);
+		expect(mine.get("note/a")).toMatchObject({ value: 2, count: 42 });
+		expect(mine.set("note/a", 2, "me")).toBe(false);
+		expect(new SharedList(file, () => true).all()).toEqual(mine.all());
+	});
+
+	// Inventory: Data loss — a list that isn't one is set aside whole, and the daemon starts.
+	test("a file that isn't a list is kept aside, and the list starts anew", () => {
+		for (const text of ["null", "[]", '{"lines":{}}']) {
+			const dir = tempDir();
+			const file = path.join(dir, "shared.json");
+			fs.writeFileSync(file, text);
+			const mine = new SharedList(file, () => true);
+			expect(mine.all()).toEqual([]);
+			mine.take([line({})]);
+			const [aside] = fs.readdirSync(dir).filter((name) => name.startsWith("shared.json.corrupt-"));
+			expect(fs.readFileSync(path.join(dir, aside!), "utf8")).toBe(text);
+		}
+	});
+
+	test("nonsense, and counts past counting, are left out", () => {
+		const mine = list();
+		expect(mine.take([line({ count: Number.MAX_SAFE_INTEGER }), line({ life: 0 }), line({ value: "x".repeat(20_000) }), null as unknown as SharedLine])).toBe(false);
+		expect(mine.all()).toEqual([]);
+	});
+});
+
+describe("pairing two lists", () => {
+	const all: Peers[] = [];
+	afterEach(() => {
+		for (const peers of all.splice(0)) peers.stop();
+	});
+
+	/** a computer whose network is open, and which asks nobody on its own */
+	function computer(port: number, dir = tempDir()) {
+		const { cert } = loadOrCreateTlsIdentity(dir);
+		const auth = new PaperCraneAuth(false, dir);
+		const network = { current: () => ({ port, cert }), open: async () => ({ port, cert }), close: async () => undefined, isKept: () => true, stop: () => undefined };
+		const peers = new Peers({ dir, auth, network: network as unknown as NetworkPort, panels: new PanelSync(path.join(dir, "sync")), installed: () => [], icon: "dns" });
+		all.push(peers);
+		const others = () => peers.peers().peers.map((p) => p.cert).sort();
+		const letsIn = () => auth.getAuthorizedClients().length;
+		return { dir, cert, auth, peers, others, letsIn, key: computerKey(printOf(cert)) };
+	}
+	type Computer = ReturnType<typeof computer>;
+
+	async function pair(from: Computer, to: Computer): Promise<void> {
+		const { lines, cert } = await from.peers.invite();
+		const answer = to.peers.join(cert, lines, "127.0.0.1");
+		await from.peers.keep(answer, to.cert, { host: "127.0.0.1", port: 1 });
+	}
+	/** one hands its lines to the other, and hears what that one knows */
+	async function sync(from: Computer, to: Computer): Promise<void> {
+		const token = from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
+		const { lines } = await from.peers.invite();
+		const removed = to.peers.removedLine(token);
+		const answer = removed ? { lines: [removed] } : to.peers.sync(token, lines, "127.0.0.1");
+		await new Promise((resolve) => setImmediate(resolve));
+		(from.peers as unknown as { take(lines: SharedLine[]): void }).take(answer.lines);
+	}
+	const certs = (...of: Computer[]) => of.map((c) => c.cert).sort();
+
+	// Inventory: Security — each computer is let in by exactly the others, with what both work out.
+	test("two groups become one, each letting in the others", async () => {
+		const [a, b, c, d] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(c, d);
+		await pair(a, c);
+		expect(a.others()).toEqual(certs(b, c, d));
+		expect(c.others()).toEqual(certs(a, b, d));
+		await sync(b, a);
+		await sync(d, c);
+		expect(b.others()).toEqual(certs(a, c, d));
+		expect(d.others()).toEqual(certs(a, b, c));
+		// they never spoke, and each lets the other in
+		await sync(b, d);
+		expect([a, b, c, d].map((x) => x.letsIn())).toEqual([3, 3, 3, 3]);
+	});
+
+	test("a removed computer hears it from any other, and is let in by none", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, b);
+		a.peers.remove(c.cert);
+		expect(a.others()).toEqual(certs(b));
+		// b hasn't heard yet; then it has
+		expect(b.others()).toEqual(certs(a, c));
+		await sync(b, a);
+		expect(b.letsIn()).toBe(1);
+		await sync(c, b);
+		expect(c.others()).toEqual([]);
+		expect(c.letsIn()).toBe(0);
+		expect(c.peers.peers().over).toHaveLength(2);
+	});
+
+	test("a computer removed while it was pairing with another isn't paired half way", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, c);
+		const { lines, cert } = await a.peers.invite();
+		// asked what joining adds, and meanwhile c removes it
+		c.peers.remove(a.cert);
+		(a.peers as unknown as { take(lines: SharedLine[]): void }).take([c.peers.removedLine(a.peers.peers().peers[0]!.token)!]);
+		expect(a.others()).toEqual([]);
+		const answer = b.peers.join(cert, lines, "127.0.0.1");
+		await expect(a.peers.keep(answer, b.cert, { host: "127.0.0.1", port: 1 })).rejects.toThrow("Try again");
+		expect(a.others()).toEqual([]);
+		await pair(a, b);
+		expect(a.others()).toContain(b.cert);
+		expect(b.others()).toContain(a.cert);
+	});
+
+	test("a joining computer's line with a life that is no count changes nothing here", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		const { lines, cert } = await a.peers.invite();
+		await b.peers.invite();
+		b.peers.join(cert, [...lines, { key: b.key, value: {}, by: "x", count: 1, life: 1e20, gone: true }], "127.0.0.1");
+		const again = new SharedList(path.join(b.dir, "shared.json"), () => true);
+		expect(again.get(b.key)).toMatchObject({ life: 1 });
+	});
+
+	test("paired again, it isn't removed by a computer that only knows the removal", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, b);
+		a.peers.remove(c.cert);
+		await sync(b, a);
+		await sync(c, b);
+		await pair(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+		await sync(c, b);
+		expect(c.others()).toEqual(certs(a, b));
+		await sync(a, b);
+		expect(b.others()).toEqual(certs(a, c));
+	});
+
+	// Inventory: Security — pairing a computer again doesn't bring back others it still remembers.
+	test("a computer that hadn't heard it was removed brings only itself when it pairs again", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, b);
+		a.peers.remove(b.cert);
+		a.peers.remove(c.cert);
+		await pair(b, a);
+		expect(a.others()).toEqual(certs(b));
+		expect(b.others()).toEqual(certs(a));
+		expect(b.letsIn()).toBe(1);
+	});
+
+	test("the one that did the removing joins the other's list alone, when it's the one that was behind", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		a.peers.remove(b.cert);
+		// the removed one shows the code: what it remembers is over
+		await pair(a, b);
+		expect(a.others()).toEqual(certs(b, c));
+		expect(b.others()).toEqual(certs(a, c));
+	});
+
+	// Inventory: Data loss — a panel added again on a computer alone isn't removed by what it removed before.
+	test("a panel removed and added again counts as added, with no other computer left too", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		a.peers.addPanel("test.notes");
+		a.peers.remove(b.cert);
+		a.peers.removePanel("test.notes");
+		expect(a.peers.panels().get("test.notes")).toBe(false);
+		a.peers.addPanel("test.notes");
+		expect(a.peers.panels().get("test.notes")).toBe(true);
+	});
+
+	test("a panel's line that makes no sense isn't taken in by pairing", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		const { lines, cert } = await a.peers.invite();
+		await b.peers.invite();
+		b.peers.addPanel("test.notes");
+		const panel = (key: string, value: unknown): SharedLine => ({ key, value, by: "x", count: 1, life: 1 });
+		b.peers.join(cert, [...lines, panel("panel/../x", true), panel("panel/test.odd", "odd")], "127.0.0.1");
+		expect([...b.peers.panels().keys()].filter((id) => id !== "test.notes")).toEqual([]);
+		expect(() => b.peers.join(a.cert, [], "127.0.0.1")).toThrow("didn't say who it is");
+	});
+
+	// Inventory: Security — a code that was entered leaves nothing behind when nobody joins.
+	test("what a code let in is over when nobody joined in time", async () => {
+		jest.useFakeTimers();
+		try {
+			const a = computer(1);
+			const { code } = await a.peers.showCode();
+			const { request, finish } = await proveCode(code);
+			const begun = await a.auth.beginPairing(request, "");
+			if ("error" in begun) throw new Error(begun.error);
+			expect(a.auth.pair(begun, finish(begun.response, ""))).toHaveProperty("token");
+			expect(a.letsIn()).toBe(1);
+			// the dialog that showed it closes meanwhile
+			a.peers.hideCode();
+			jest.advanceTimersByTime(10 * 60_000);
+			expect(a.letsIn()).toBe(0);
+			expect(a.peers.codeStatus()).toEqual({ waiting: false, paired: null });
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	// Inventory: Security — a removal that was saved is finished, however the computer ended.
+	test("a computer that ended before it left leaves when it starts", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		b.peers.stop();
+		const file = path.join(b.dir, "shared.json");
+		const { lines } = JSON.parse(fs.readFileSync(file, "utf8")) as { lines: SharedLine[] };
+		fs.writeFileSync(file, JSON.stringify({ lines: lines.map((l) => (l.key === b.key ? { ...l, gone: true, count: l.count + 100 } : l)) }));
+		const again = computer(2, b.dir);
+		expect(again.others()).toEqual(certs(a));
+		await again.peers.start();
+		expect(again.others()).toEqual([]);
+		expect(again.letsIn()).toBe(0);
+		expect(again.peers.peers().over).toHaveLength(1);
+	});
+
+	test("what each computer answered from is kept aside when it isn't that, and the pairings stay", async () => {
+		for (const text of ["null", '{"reach":{"x":null}}', '{"over":{}}']) {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.stop();
+			fs.writeFileSync(path.join(a.dir, "peers.json"), text);
+			const again = computer(1, a.dir);
+			expect(again.others()).toEqual(certs(b));
+			expect(fs.readdirSync(a.dir).some((name) => name.startsWith("peers.json.corrupt-") && fs.readFileSync(path.join(a.dir, name), "utf8") === text)).toBe(true);
+		}
+	});
+
+	test("a line naming another computer's certificate as its own is left out", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		const { lines } = await c.peers.invite();
+		const forged = { ...lines[0]!, key: a.key, count: 5000 };
+		(b.peers as unknown as { take(lines: SharedLine[]): void }).take([forged]);
+		expect(b.others()).toEqual(certs(a));
+	});
+});
+
+// Inventory: Security — the port is open exactly while it's used, in whatever order it was asked to open and close.
+test("a close asked for while the port opens doesn't close it under what uses it", async () => {
+	const dir = tempDir();
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	let used = false;
+	const opening = port.open().then(() => { used = true; });
+	await Promise.all([opening, port.close(() => used)]);
+	expect(port.current()).not.toBeNull();
+	expect(port.isKept()).toBe(true);
+	used = false;
+	await port.close(() => used);
+	expect(port.current()).toBeNull();
+	expect(port.isKept()).toBe(false);
+	port.stop();
+});
+
+test("a kept port that isn't one is set aside, and the network port opens", async () => {
+	const dir = tempDir();
+	fs.writeFileSync(path.join(dir, "network.json"), "null");
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	await port.open();
+	expect(port.current()).not.toBeNull();
+	expect(port.isKept()).toBe(true);
+	expect(fs.readdirSync(dir).some((name) => name.startsWith("network.json.corrupt-"))).toBe(true);
+	port.stop();
+});
+
+// Inventory: Core contract — the address a person types on the other computer is one it can reach.
+test("the address shown is the network's, not a container's or virtual machine's listed before it", () => {
+	const at = (address: string) => [{ address, family: "IPv4", internal: false }];
+	for (const name of ["docker0", "podman0", "br-5f2a91", "veth12", "virbr0", "vmnet8", "vboxnet0", "vEthernet (WSL)"]) {
+		expect(selectNetworkIp({ [name]: at("172.17.0.1"), wlan0: at("192.168.1.20") })).toBe("192.168.1.20");
+	}
+	// a person's own bridge is a network
+	expect(selectNetworkIp({ br0: at("192.168.1.20"), eth1: at("10.0.0.5") })).toBe("192.168.1.20");
+});

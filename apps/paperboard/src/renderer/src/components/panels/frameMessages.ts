@@ -4,17 +4,20 @@
 // generation, and every answer carries it. PanelView's frame keeps the
 // document's lifecycle (loading it, its timeout, its overlays); this keeps
 // the protocols: ready and failed, the swipe back, unsaved work and the
-// question whether to leave it, haptics, the pages it names, the backup location window, a
+// question whether to leave it, haptics, the places open in it, the backup location window, a
 // sign-in redirect to catch, and save and open dialogs.
-import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+import { errorMessage, FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
 import { setPanelUnsaved, type LeaveAnswer } from "../../lib/unsavedPanels";
+import { computerNamed } from "../../lib/sharedComputer";
 import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
 
 /** the backup location window a document asked for, answered with `answer` */
 export interface ChooserRequest {
+    /** whose locations */
+    computer: { id: string; name: string };
     answer: (result: BackupLocationChoice) => void;
 }
 
@@ -29,8 +32,8 @@ export interface FrameDocumentOptions {
     onFailed: (message: string) => void;
     onSwipeBack: (data: unknown) => void;
     onHaptic: (kind: unknown) => void;
-    /** the panel's own open pages, outermost first, as it names them */
-    onCrumbs: (titles: string[]) => void;
+    /** where the person is in the panel, outermost first */
+    onPlaces: (places: PanelPlaces) => void;
     /** the color the panel reports along its bottom edge, for the strip under the frame */
     onFootColor?: (color: string) => void;
     /** whether a backup location window is already open for this frame */
@@ -57,6 +60,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             post(target, { type: LEAVE_REQUEST_MESSAGE, requestId });
         });
 
+    let closed = false;
     const listener = (event: MessageEvent) => {
         const target = options.window();
         if (!target || event.source !== target || event.data?.generation !== generation) return;
@@ -83,9 +87,11 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             case HAPTIC_MESSAGE:
                 options.onHaptic(data.kind);
                 return;
-            case PAGE_CRUMBS_MESSAGE:
-                if (Array.isArray(data.titles)) options.onCrumbs(data.titles.filter((title: unknown): title is string => typeof title === "string"));
+            case PAGE_CRUMBS_MESSAGE: {
+                const places = panelPlaces(data);
+                if (places) options.onPlaces(places);
                 return;
+            }
             case FRAME_BACKGROUND_MESSAGE:
                 if (isFrameBackgroundColor(data.color)) options.onFootColor?.(data.color);
                 return;
@@ -94,7 +100,18 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 if (!request) return;
                 const answer = (result: BackupLocationChoice) => post(target, { type: BACKUP_LOCATION_RESULT, requestId: request.requestId, result });
                 if (request.refused) answer({ status: "failed", message: request.refused });
-                else options.onChooseLocation({ answer });
+                else {
+                    computerNamed(data.computerId, options.computerId).then(
+                        (computer) => {
+                            if (closed) return;
+                            // another request of the document opened it meanwhile
+                            const refused = parseBackupLocationRequest(data, panelId, options.choosing())?.refused;
+                            if (refused) answer({ status: "failed", message: refused });
+                            else options.onChooseLocation({ computer, answer });
+                        },
+                        (err) => answer({ status: "failed", message: errorMessage(err) }),
+                    );
+                }
                 return;
             }
             case LOOPBACK_REDIRECT_REQUEST:
@@ -123,6 +140,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
         // the document is gone: its sign-in redirect stops being caught, and
         // its unsaved work is gone with it, so nothing is left to ask
         close() {
+            closed = true;
             window.removeEventListener("message", listener);
             loopback.closeAll();
             setPanelUnsaved(options.panelKey, null);

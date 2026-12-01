@@ -4,6 +4,7 @@
 // in it; PaperPreviewModal draws a file with its close button above it.
 
 import { createNavigationBack } from "../../utils/navigationBack";
+import motion from "../../motion/modal.module.css";
 import styles from "./index.module.css";
 import {
     createEffect,
@@ -16,13 +17,17 @@ import {
     type JSX,
 } from "solid-js";
 import { ThemedPortal } from "../shared/ThemedPortal";
-import { PaperPresence } from "../PaperPresence";
+import { PaperPresence } from "../../motion/PaperPresence";
 import { focusBeforeMenu } from "../shared/menuFocus";
 import { cx } from "../../utils/cx";
+import { PlaceScopeContext } from "../../contexts/place";
+import { getVarCss } from "../../utils/theme";
 
 export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
     open?: boolean;
     onClose?: () => void;
+    /** where the system's Back goes in place of closing it */
+    onBack?: () => void;
     closeOnBackdropClick?: boolean;
     closeOnEsc?: boolean;
     /** "bottom" rises from the screen's bottom edge, like a phone's sheet */
@@ -45,7 +50,7 @@ export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
 // Escape on a modal opened over another closes just that one. A modal
 // under another steps back out of sight, and the one over it brings no
 // scrim of its own, so the page is dimmed once however many are stacked.
-const [openModals, setOpenModals] = createSignal<object[]>([]);
+const [openModals, setOpenModals] = createSignal<{ place: number }[]>([]);
 
 // how long a closed dialog waits for a frame before it leaves without one
 const LEAVE_WITHOUT_FRAME_MS = 100;
@@ -113,6 +118,7 @@ export function ModalLayer(props: ModalLayerProps) {
     const [local, rest] = splitProps(props, [
         "open",
         "onClose",
+        "onBack",
         "closeOnBackdropClick",
         "closeOnEsc",
         "placement",
@@ -126,7 +132,8 @@ export function ModalLayer(props: ModalLayerProps) {
     ]);
 
     createNavigationBack(() => !!local.open && !local.concealed, () => {
-        if (local.closeOnEsc ?? true) local.onClose?.();
+        if (local.onBack) local.onBack();
+        else if (local.closeOnEsc ?? true) local.onClose?.();
     });
 
     // A closing dialog lets go of the page (aria-modal follows open), and
@@ -139,9 +146,11 @@ export function ModalLayer(props: ModalLayerProps) {
     // from something else (the item a dialog is about) is read again each
     // time that changes, and the dialog must not close and open for it
     const isOpen = createMemo(() => !!local.open);
-    // this modal's place in the stack while open, and whether it opened over another
-    const [layer, setLayer] = createSignal<object | null>(null);
-    const [over, setOver] = createSignal(false);
+    // this modal while open, in the stack
+    const [layer, setLayer] = createSignal<{ place: number } | null>(null);
+    // how many are under it: it is drawn above them, wherever it is in the
+    // page, and keeps its place while it leaves
+    const [place, setPlace] = createSignal(0);
     const covered = () => {
         const own = layer();
         const stack = openModals();
@@ -173,8 +182,9 @@ export function ModalLayer(props: ModalLayerProps) {
         if (!open) return;
 
         const previousActiveElement = opener();
-        const layer = {};
-        setOver(untrack(openModals).length > 0);
+        const top = untrack(openModals).at(-1);
+        const layer = { place: top ? top.place + 1 : 0 };
+        setPlace(layer.place);
         setOpenModals((stack) => [...stack, layer]);
         setLayer(layer);
 
@@ -190,6 +200,16 @@ export function ModalLayer(props: ModalLayerProps) {
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (local.concealed || openModals().at(-1) !== layer) return;
+            // a menu opened from the dialog has these keys while it has focus
+            const inMenu = document.activeElement?.closest("[data-context-level]");
+            if (inMenu && e.key === "Escape") return;
+            if (inMenu && e.key === "Tab") {
+                // the menu closes and the browser moves on from where it was opened: back in, if that led out
+                requestAnimationFrame(() => {
+                    if (dialog && openModals().at(-1) === layer && !dialog.contains(document.activeElement) && !document.activeElement?.closest("[data-paper-toasts]")) dialog.focus({ preventScroll: true });
+                });
+                return;
+            }
             if ((local.closeOnEsc ?? true) && e.key === "Escape") {
                 local.onClose?.();
                 return;
@@ -242,19 +262,20 @@ export function ModalLayer(props: ModalLayerProps) {
             <PaperPresence
                 when={shown()}
                 appear
-                enterClass={styles.backdropTransitionIn}
-                exitClass={styles.backdropTransitionOut}
+                enterClass={motion.enter}
+                exitClass={motion.exit}
                 onExited={() => local.onExited?.()}
             >
                 <div
                     class={cx(styles.backdrop, local.backdropClass)}
                     classList={{
-                        [styles.bottom]: local.placement === "bottom",
+                        [cx(styles.bottom, motion.bottom)]: local.placement === "bottom",
                         [styles.concealed]: !!local.concealed,
                         [styles.closing]: !local.open,
-                        [styles.over]: over(),
+                        [styles.over]: place() > 0,
                         [styles.covered]: covered(),
                     }}
+                    style={{ "z-index": place() ? `calc(${getVarCss("z-menu")} + ${place()})` : undefined }}
                     aria-hidden={local.concealed ? "true" : undefined}
                     onClick={handleBackdropClick}
                 >
@@ -267,9 +288,11 @@ export function ModalLayer(props: ModalLayerProps) {
                         role="dialog"
                         aria-modal={local.open ? "true" : undefined}
                         {...rest}
-                        class={cx(styles.dialog, local.class)}
+                        class={cx(styles.dialog, motion.dialog, local.class)}
                     >
-                        <Held open={isOpen()}>{local.content}</Held>
+                        <PlaceScopeContext.Provider value={() => "dialog"}>
+                            <Held open={isOpen()}>{local.content}</Held>
+                        </PlaceScopeContext.Provider>
                     </div>
                 </div>
             </PaperPresence>

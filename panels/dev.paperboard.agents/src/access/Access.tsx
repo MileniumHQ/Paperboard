@@ -3,7 +3,7 @@
 // or for this time, which they can take back. The agent asks in the chat;
 // this page follows every change as it happens.
 
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperListLabel, PaperLoader, createRead, showError } from "@mileniumhq/paperui";
 import type { AccessGrant, AccessView, UserShellView } from "../contract";
 import type { Agent } from "../lib/agent";
@@ -27,6 +27,7 @@ export default function Access(props: { agent: Agent }) {
         key: "key",
         follow: (land) => props.agent.events.access((next) => land(shape(next))),
     });
+    onCleanup(props.agent.onBack(() => void access.reload()));
     const view = access.value;
     const grants = () => view()?.grants ?? [];
     const shells = () => view()?.shells ?? [];
@@ -70,8 +71,8 @@ export default function Access(props: { agent: Agent }) {
                             <PaperFlex padding="double">
                                 <PaperEmptyState
                                     icon="shield_person"
-                                    title="Nothing on your computer"
-                                    description={`${name()} works on its own computer. When you want something fixed or changed on yours, it asks first, and what you always allow shows here.`}
+                                    title={`Nothing on ${props.agent.yours()}`}
+                                    description={`${name()} works on its own computer. When you want something fixed or changed on ${props.agent.isThis() ? "yours" : props.agent.where()}, it asks first, and what you always allow shows here.`}
                                 />
                             </PaperFlex>
                         }

@@ -1,0 +1,10 @@
+/* The bar comes in with the panel it is over, behind the shell's controls, which stay put. */
+.bar {
+    transition: opacity var(--paper-mid-transition) var(--paper-ease-standard), translate var(--paper-mid-transition) var(--paper-ease-emphasized);
+}
+
+.bar.veiled {
+    opacity: 0;
+    translate: 0 -100%;
+    pointer-events: none;
+}

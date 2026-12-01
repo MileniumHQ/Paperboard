@@ -1,4 +1,4 @@
-// The first thing a computer with no bots sees: how to make a Discord
+// The first thing someone with no bots sees: how to make a Discord
 // application and get its token, one step at a time, ending in the token
 // itself. It shows once; finishing it (a bot is added) or skipping it is
 // saved, and every later "New bot" is only the token.
@@ -6,12 +6,13 @@
 // The screenshots are from discord.py's documentation (MIT); see
 // assets/portal/CREDITS.md.
 import type { JSX } from "solid-js";
-import { PaperButton, PaperCenteredInterface, PaperFlex, PaperIcon, PaperText, PaperWizard, PaperWizardStep } from "@mileniumhq/paperui";
+import { PaperButton, PaperCenteredInterface, PaperComputerSelect, PaperFlex, PaperIcon, PaperText, PaperWizard, PaperWizardStep } from "@mileniumhq/paperui";
 import createApplication from "../assets/portal/1-create-application.webp";
 import botTab from "../assets/portal/2-bot-tab.webp";
 import resetToken from "../assets/portal/3-reset-token.webp";
 import intents from "../assets/portal/4-privileged-intents.webp";
-import { createAddBot, PORTAL_URL, TokenField } from "./BotDialogs";
+import { addOn, createAddBot, PORTAL_URL, TokenField } from "./BotDialogs";
+import { createRunsOn, type BotRef, type BotsState } from "../state";
 import styles from "./SetupGuide.module.css";
 
 function Step(props: { title: string; shot: string; alt: string; children: JSX.Element; action?: JSX.Element }) {
@@ -30,13 +31,14 @@ function Step(props: { title: string; shot: string; alt: string; children: JSX.E
 }
 
 export default function SetupGuide(props: {
-    onAdd: (token: string) => Promise<{ id: string }>;
-    onAdded: (bot: { id: string }) => void;
+    bots: BotsState;
+    onAdded: (bot: BotRef) => void;
     /** leave the guide: it is saved as seen */
     onSkip: () => void;
 }) {
+    const { runsOn, choose } = createRunsOn(props.bots);
     const { token, setToken, busy, error, appId, submit } = createAddBot(
-        (value) => props.onAdd(value),
+        (value) => addOn(props.bots, value, runsOn()),
         (bot) => props.onAdded(bot),
     );
     return (
@@ -47,7 +49,7 @@ export default function SetupGuide(props: {
             </PaperFlex>
             <PaperFlex flex minHeight={0} fullWidth>
                 <PaperWizard finishLabel={busy() ? "Connecting…" : "Add bot"} finishVariant="success" onComplete={() => void submit()}>
-                    <PaperWizardStep index={0}>
+                    <PaperWizardStep name="Make an application" index={0}>
                         <Step
                             title="Make an application"
                             shot={createApplication}
@@ -64,22 +66,22 @@ export default function SetupGuide(props: {
                             Each bot is its own Discord application. In the Developer Portal, choose New Application, name it and press Create.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={1}>
+                    <PaperWizardStep name="Open the Bot tab" index={1}>
                         <Step title="Open the Bot tab" shot={botTab} alt="The Developer Portal's sidebar with Bot below OAuth2">
                             Choose Bot in the sidebar of your application's settings.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={2}>
+                    <PaperWizardStep name="Reset the token" index={2}>
                         <Step title="Reset the token" shot={resetToken} alt="The Bot tab's token section with the Reset Token button">
                             Press Reset Token, confirm, and copy the token. Discord shows it only once.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={3}>
+                    <PaperWizardStep name="Turn on the intents" index={3}>
                         <Step title="Turn on the intents" shot={intents} alt="The Privileged Gateway Intents switches for server members and message content">
                             Under Privileged Gateway Intents, switch on Server Members and Message Content, so message and member flows get their events.
                         </Step>
                     </PaperWizardStep>
-                    <PaperWizardStep index={4} canProceed={Boolean(appId()) && !busy()}>
+                    <PaperWizardStep name="Paste the token" index={4} canProceed={Boolean(appId() && runsOn()) && !busy()}>
                         <PaperCenteredInterface size="large">
                             <PaperFlex direction="column" gap="full" fullWidth>
                                 <PaperFlex direction="column" gap="half" fullWidth>
@@ -87,6 +89,7 @@ export default function SetupGuide(props: {
                                     <PaperText preset="body">It's kept in Paperboard's vault, not in the bot's files.</PaperText>
                                 </PaperFlex>
                                 <TokenField value={token()} onInput={setToken} appId={appId()} error={error()} />
+                                <PaperComputerSelect fullWidth label="Runs on" computers={props.bots.computers()} value={runsOn()} disabled={busy()} onValueChange={choose} />
                             </PaperFlex>
                         </PaperCenteredInterface>
                     </PaperWizardStep>

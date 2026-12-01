@@ -4,7 +4,7 @@ import { portSettingsApi, type PortPolicy, type PortProtocol } from "@mileniumhq
 
 const PROTOCOL_NAMES: Record<PortProtocol, string> = { tcp: "TCP", udp: "UDP", "tcp+udp": "TCP and UDP" };
 
-// The Ports section of a computer's Computer Info: the network ports its
+// The Ports section of a computer's page in Settings: the network ports its
 // panels hold, and what happens when one a panel asks for is taken.
 const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props) => {
     const ports = createRead(

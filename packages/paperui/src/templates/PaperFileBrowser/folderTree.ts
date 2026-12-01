@@ -1,7 +1,7 @@
 // The folder tree: listings loaded on demand and cached, which folders are
 // open, and the rows the tree shows for them.
 import { createMemo, createSignal } from "solid-js";
-import { createStore } from "solid-js/store";
+import { createStore, reconcile } from "solid-js/store";
 import type { PaperFileEntry, PaperFileListing } from "./types";
 import { errorMessage } from "../../utils/errorMessage";
 
@@ -46,7 +46,8 @@ export function createFolderTree(list: (path: string) => Promise<PaperFileListin
             try {
                 const listing = await list(path);
                 if (generation !== listGeneration) return;
-                setFolders(path, { status: "ready", entries: listing.entries, note: listing.note });
+                // an entry listed again keeps its row
+                setFolders(path, reconcile<FolderState, FolderState>({ status: "ready", entries: listing.entries, note: listing.note }, { key: "path" }));
             } catch (err) {
                 if (generation !== listGeneration) return;
                 setFolders(path, { status: "error", message: errorMessage(err) });

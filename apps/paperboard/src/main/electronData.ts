@@ -61,12 +61,17 @@ export function moveElectronData(from: string, to: string): ElectronDataMove {
         fs.renameSync(from, to);
     } catch (err) {
         if (errorCode(err) !== "EXDEV") throw err;
-        // another filesystem: copy, then drop the original only once the
-        // copy is whole; a partial copy is removed so the next launch retries
+        // another filesystem: copied beside it, and the original dropped only
+        // once the whole copy is in place; a partial one is removed, so the
+        // next launch retries. A second launch copies into its own.
+        const copy = `${to}.moving-${process.pid}`;
         try {
-            fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
+            fs.cpSync(from, copy, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
+            fs.renameSync(copy, to);
         } catch (copyErr) {
-            fs.rmSync(to, { recursive: true, force: true });
+            fs.rmSync(copy, { recursive: true, force: true });
+            // the other launch was first
+            if (fs.existsSync(to)) return "current";
             throw copyErr;
         }
         fs.rmSync(from, { recursive: true });
@@ -76,8 +81,9 @@ export function moveElectronData(from: string, to: string): ElectronDataMove {
 
 /**
  * Points Electron at electronDataDir(), moving an older install's data
- * there first. Returns the error when the move failed; Electron then keeps
- * whichever folder holds the data for this run and the caller reports it.
+ * there first. Returns the error when the move failed, or the folder couldn't
+ * be made (a full disk, a folder this account can't write); Electron then
+ * keeps whichever folder holds the data for this run and the caller reports it.
  */
 export function relocateElectronData(app: App): Error | null {
     // an explicit --user-data-dir is the caller's choice
@@ -101,7 +107,11 @@ export function relocateElectronData(app: App): Error | null {
         move = "moved";
     }
     if (move === "in-use") return null;
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    } catch (err) {
+        return new Error(`Paperboard couldn't make its data folder ${dir}: ${errorMessage(err)}. Check that the disk has room and that you can write there, then start Paperboard again.`);
+    }
     app.setPath("userData", dir);
     app.setPath("sessionData", dir);
     app.setPath("crashDumps", path.join(dir, "Crashpad"));

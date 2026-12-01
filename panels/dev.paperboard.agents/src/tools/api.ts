@@ -3,10 +3,10 @@
 // passes the user's changes on. Secret values go to the service's vault
 // call and are never kept here.
 
-import { errorMessage, serviceClient } from "@mileniumhq/paperapi";
+import { errorMessage } from "@mileniumhq/paperapi";
 import { createSignal, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { agentsContract } from "../contract";
+import type { Agent } from "../lib/agent";
 import type { ServerSpec, ToolsView } from "../toolsContract";
 
 export type ToolsLoad = "loading" | "ready" | "failed";
@@ -14,7 +14,7 @@ export type ToolsLoad = "loading" | "ready" | "failed";
 // One client is shared by everything on screen that reads the tools (the
 // Tools page and each sign-in card in the chat): one read, one event
 // subscription. The last one to go away closes it.
-function openTools() {
+function openTools(agent: Agent) {
     // the view is a store reconciled by server name, so a new answer changes
     // what differs and every server row stays the row it was
     const [state, setState] = createStore<{ view: ToolsView | null }>({ view: null });
@@ -23,7 +23,7 @@ function openTools() {
     const view = () => state.view;
     const setView = (next: ToolsView) => setState("view", reconcile(next, { key: "name" }));
 
-    const { calls, events } = serviceClient(agentsContract);
+    const { calls, events } = agent;
     // every call answers with the whole view
     const viewOf = async (answer: Promise<ToolsView>) => {
         const next = await answer;
@@ -32,7 +32,7 @@ function openTools() {
     };
 
     // status changes (a server starting, failing, stopping) arrive as events
-    const off = events.tools(setView);
+    const offs = [events.tools(setView), agent.onBack(() => void refresh())];
 
     const refresh = async () => {
         setLoad("loading");
@@ -49,7 +49,7 @@ function openTools() {
     const first = refresh();
 
     return {
-        close: off,
+        close: () => offs.forEach((off) => off()),
         first,
         view,
         load,
@@ -68,21 +68,21 @@ function openTools() {
     };
 }
 
-let shared: ReturnType<typeof openTools> | null = null;
-let users = 0;
+let shared: { agent: Agent; client: ReturnType<typeof openTools>; users: number } | null = null;
 
-export function createTools() {
-    if (!shared) shared = openTools();
+export function createTools(agent: Agent) {
+    // another agent's has its own users left to close it
+    if (shared?.agent !== agent) shared = { agent, client: openTools(agent), users: 0 };
     // a read that failed for the one before is tried again for this one
-    else if (shared.load() === "failed") void shared.refresh();
-    const client = shared;
-    users++;
+    else if (shared.client.load() === "failed") void shared.client.refresh();
+    const mine = shared;
+    mine.users++;
     onCleanup(() => {
-        if (--users > 0) return;
-        client.close();
-        shared = null;
+        if (--mine.users > 0) return;
+        mine.client.close();
+        if (shared === mine) shared = null;
     });
-    return client;
+    return mine.client;
 }
 
 export type Tools = ReturnType<typeof createTools>;

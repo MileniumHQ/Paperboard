@@ -238,14 +238,14 @@ describe("the service's schedules", () => {
     test("an edited schedule starts again from the edit, and one that can't run says why on its block", async () => {
         const s = await serviceAt("2026-06-10T03:50:00");
         const id = await s.make("Nightly", flows(everyDay("04:00", say("ran"))));
-        await s.call.saveFlows({ project: id, flows: flows(everyDay("05:00", say("ran"))), preview: null });
+        await s.call.saveFlows({ project: id, flows: flows(everyDay("05:00", say("ran"))), preview: null, by: "a window" });
         expect(nextOf(s, id).map(at)).toEqual(["2026-06-10 05:00 EDT"]);
-        await s.call.saveFlows({ project: id, flows: flows(everyDay("5 o'clock", say("ran"))), preview: null });
+        await s.call.saveFlows({ project: id, flows: flows(everyDay("5 o'clock", say("ran"))), preview: null, by: "a window" });
         expect(s.state().nextRuns[id]).toBeUndefined();
         expect(s.state().log.at(-1)).toMatchObject({ level: "error", blockId: "hat0", message: "This schedule doesn't run: \"5 o'clock\" isn't a time of day; write it as 04:00 or 23:30." });
         // the same mistake isn't said again by an edit elsewhere
         const lines = s.state().log.length;
-        await s.call.saveFlows({ project: id, flows: flows(everyDay("5 o'clock", say("ran")), say("x")), preview: null });
+        await s.call.saveFlows({ project: id, flows: flows(everyDay("5 o'clock", say("ran")), say("x")), preview: null, by: "a window" });
         expect(s.state().log.length).toBe(lines);
     });
 

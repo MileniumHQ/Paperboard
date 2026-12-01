@@ -5,7 +5,17 @@
     width: 30px;
 }
 
-/* The "Paperboard" wordmark: PaperUI Marketing's lettering, the same as the
+/* The "Paperboard" logo has branding/logo's own sizes: a 36 mark and a gap of
+   10 before the lettering at 20. */
+.paperui-root .topbar-brand:has(.paper-wordmark) {
+    gap: 10px;
+}
+
+.topbar-brand:has(.paper-wordmark) .logo {
+    width: 36px;
+}
+
+/* The wordmark: PaperUI Marketing's lettering, the same as the
    marketing headings (white glyphs, soft shadow, grain), but its inner-edge
    hue is pinned to the landing blue instead of following each page's accent.
    Shared by the landing chrome and the docs topbar so the brand reads the
@@ -24,7 +34,7 @@
     display: none;
     font-size: 20px;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     line-height: normal;
     color: var(--paper-text);
     font-family: var(--paper-font-family-rounded);

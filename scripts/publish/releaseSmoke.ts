@@ -12,7 +12,7 @@
 // For the app: unpack the installer the way the OS does (Archive Utility's
 // ditto on macOS, the setup's own payload on Windows, the AppImage's
 // filesystem on Linux), check the bundle's signature (macOS), launch it on
-// a throwaway data dir and wait for the shell to list this computer.
+// a throwaway data dir and wait for its launcher.
 // Anything off throws, with what the program printed.
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -164,8 +164,8 @@ async function smokeApp(target: Target, executable: string, shipped: string): Pr
         return devtools !== "";
     });
 
-    // the sidebar lists this computer once the shell is up
-    await untilShell(Number(devtools), `document.body?.textContent.includes("This Computer") === true`, app.output);
+    // the launcher shows once the shell is up and its server has answered
+    await untilShell(Number(devtools), `document.querySelector('button[aria-label="Panel Library"]') !== null`, app.output);
 
     // the daemon the app started answers as this release
     const handshake = readHandshake(dataDir);

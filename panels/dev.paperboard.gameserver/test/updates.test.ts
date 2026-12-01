@@ -91,7 +91,7 @@ describe("Stop and update", () => {
 
         const back = await state.waitFor(ID, (s) => s.serverStatus === "online" && runs().length === 2, "the server online again on the new Java");
         const lines = back.serverEntries.map((e) => e.content);
-        expect(lines).toContain("[Server] Stopping for an update...");
+        expect(lines).toContain("[Server] Stopping...");
         expect(lines).toContain("[Server] Updated. Starting again.");
     });
 });

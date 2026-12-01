@@ -266,7 +266,7 @@ export default function Setup(props: SetupProps) {
             finishVariant="success"
             onComplete={handleFinishSetup}
         >
-            <PaperWizardStep index={0}>
+            <PaperWizardStep name="Server Software" index={0}>
                 <PaperCenteredInterface size="large" height="100%">
                     <PaperFlex direction="column" gap="half">
                         <PaperText preset="title">Server Software</PaperText>
@@ -305,7 +305,7 @@ export default function Setup(props: SetupProps) {
                 </PaperCenteredInterface>
             </PaperWizardStep>
 
-            <PaperWizardStep index={1} canProceed={Boolean(serverVersion())}>
+            <PaperWizardStep name="Choose Version" index={1} canProceed={Boolean(serverVersion())}>
                 <VersionStep
                     software={serverSoftware()}
                     selectedVersion={serverVersion()}
@@ -313,7 +313,7 @@ export default function Setup(props: SetupProps) {
                 />
             </PaperWizardStep>
 
-            <PaperWizardStep index={2}>
+            <PaperWizardStep name="Install" index={2}>
                 <InstallStep software={serverSoftware()} version={serverVersion()} />
             </PaperWizardStep>
         </PaperWizard>

@@ -25,13 +25,14 @@ type Choice = { mode: string | null; map: string };
  * maps, once the download has said which maps there are.
  */
 export default function SourceSetup(props: { spec: SourceGameSpec; onComplete(): void }) {
-    const { calls } = useServer();
+    const { calls, onChanged } = useServer();
     const pictures = createMapPictures(props.spec);
     // the maps are only there once the download is, so they are read when its step is left
     const [downloaded, setDownloaded] = createSignal(false);
     // a failure stands where the modes would be
     const listed = createRead((): Promise<string[]> => calls.sourceMaps(), {
         source: downloaded,
+        changed: onChanged,
         message: errorMessage,
     });
     const installed = listed.value;
@@ -77,7 +78,7 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
             onComplete={props.onComplete}
             steps={
                 <>
-                    <PaperWizardStep index={1} hideBack canProceed={mode() !== ""} onStepActive={() => setDownloaded(true)}>
+                    <PaperWizardStep name="Game Mode" index={1} hideBack canProceed={mode() !== ""} onStepActive={() => setDownloaded(true)}>
                         <PaperCenteredInterface size="large" height="100%">
                             <PaperFlex direction="column" gap="half" fullWidth fullHeight>
                                 <PaperText preset="title">Game Mode</PaperText>
@@ -126,7 +127,7 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                         </PaperCenteredInterface>
                     </PaperWizardStep>
 
-                    <PaperWizardStep index={2} canProceed={map() !== "" && !saving.busy()}>
+                    <PaperWizardStep name="Starting Map" index={2} canProceed={map() !== "" && !saving.busy()}>
                         <PaperCenteredInterface size="large" height="100%">
                             <PaperFlex direction="column" gap="half" fullWidth fullHeight>
                                 <PaperText preset="title">Starting Map</PaperText>

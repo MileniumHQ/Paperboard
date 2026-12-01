@@ -19,14 +19,9 @@ import connectionPool from "./communication/papercrane/ConnectionPool";
 import { startBackgroundUpdates, stopBackgroundUpdates } from "./updater";
 import { disposeAppUpdater } from "./appUpdater";
 import { agreeToQuit, holdQuit, quitWithoutAsking } from "./quitGate";
-import { initAppSettingsSync } from "./appSettings";
+import { initAppSettingsSync, titleBarOverlay } from "./appSettings";
 import { logger } from "daemon/core/logger";
-import {
-    TITLEBAR_HEIGHT,
-    TITLEBAR_OVERLAY_COLORS,
-    TITLEBAR_SYMBOL_COLORS,
-    WINDOW_BACKGROUND_COLORS,
-} from "daemon/core/themeConstants";
+import { WINDOW_BACKGROUND_COLORS } from "daemon/core/themeConstants";
 import { installPanelPermissions, panelPermissionStore } from "./panelPermissionHost";
 import { SHELL_ORIGIN } from "./shellAssets";
 import { handleAppProtocols, registerAppSchemes } from "./protocols";
@@ -42,6 +37,7 @@ import { installTextEditContextMenu } from "./contextMenu";
 import { relocateElectronData } from "./electronData";
 import { relaunchOnX11IfNeeded } from "./displayBackend";
 import { setSupervisorBinary } from "daemon/workloads/supervisorBinary";
+import type { Question } from "../shared/question";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
 const log = logger;
@@ -53,6 +49,20 @@ setSupervisorBinary(() =>
             process.platform === "win32" ? "paperboard-supervisor.exe" : "paperboard-supervisor"),
     ),
 );
+
+function quitQuestion(): Question {
+    const server = connectionPool.getClient("local").getEmbeddedServer();
+    return {
+        title: "Are you sure?",
+        body: !server
+            ? "Panels keep running, because this computer's server daemon runs on its own."
+            : server.isOpenToNetwork()
+              ? "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable."
+              : "Quitting Paperboard will quit all panels and their services.",
+        confirm: "Quit",
+        danger: true,
+    };
+}
 
 let mainWindowRef: BrowserWindow | null = null;
 // communicator teardown, captured when the shell boots; fired in before-quit
@@ -134,19 +144,6 @@ process.on("unhandledRejection", (reason) => {
 
 registerAppSchemes();
 
-function getTitleBarOverlayOptions() {
-    const isDark = nativeTheme.shouldUseDarkColors;
-    return {
-        color: isDark
-            ? TITLEBAR_OVERLAY_COLORS.dark
-            : TITLEBAR_OVERLAY_COLORS.light,
-        symbolColor: isDark
-            ? TITLEBAR_SYMBOL_COLORS.dark
-            : TITLEBAR_SYMBOL_COLORS.light,
-        height: TITLEBAR_HEIGHT,
-    };
-}
-
 function commonWebPreferences() {
     return {
         preload: path.join(__dirname, "../preload/index.js"),
@@ -171,7 +168,7 @@ function createWindow(): void {
         show: false,
         autoHideMenuBar: true,
         titleBarStyle: isDarwin ? "hiddenInset" : "hidden",
-        titleBarOverlay: isDarwin ? false : getTitleBarOverlayOptions(),
+        titleBarOverlay: isDarwin ? false : titleBarOverlay(),
         backgroundColor: isDark
             ? WINDOW_BACKGROUND_COLORS.dark
             : WINDOW_BACKGROUND_COLORS.light,
@@ -252,6 +249,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+    if (connectionPool.loadError) throw connectionPool.loadError;
     if (electronDataError) {
         log.error("[Main]", electronDataError.message);
         dialog.showErrorBox("Paperboard's app data", electronDataError.message);
@@ -340,7 +338,7 @@ app.whenReady().then(async () => {
     powerMonitor.on("unlock-screen", () => connectionPool.wake());
 
     // every computer stays listed either way; the failure is this
-    // computer's OS details, which the rail and updates go without
+    // computer's OS details, which Settings and updates go without
     await connectionPool.init().then(
         () => log.info("[Main] ConnectionPool ready"),
         (err) => log.error("[Main]", errorMessage(err)),
@@ -363,7 +361,7 @@ app.whenReady().then(async () => {
         else await serveBrowserShell();
     } else {
         createWindow();
-        // updates run in the background; the top bar lists them
+        // updates run in the background; the updates button lists them
         startBackgroundUpdates(process.argv);
     }
 
@@ -387,13 +385,14 @@ app.on("window-all-closed", () => {
     // running (browser mode is windowless anyway); without one, macOS apps
     // outlive their windows and every other platform quits.
     if (browserMode || hasDesktopTray() || process.platform === "darwin") return;
-    app.quit();
+    // nothing is left to ask in, or to go back to
+    quitWithoutAsking();
 });
 
 // kill local processes and disconnect clients on quit
 app.on("before-quit", (event) => {
-    // a quit the person asked for waits while pages with unsaved work ask
-    if (holdQuit(event)) return;
+    // a quit the person asked for asks them, and pages with unsaved work, first
+    if (holdQuit(event, quitQuestion, mainWindowRef)) return;
     stopScreenshotTool?.();
     disposeAppUpdater();
     stopBackgroundUpdates();

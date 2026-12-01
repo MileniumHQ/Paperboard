@@ -19,7 +19,7 @@ import ServerOverview from "./ServerOverview";
 import { MotdEditor, MotdPreview } from "./Motd";
 import { PANEL_ID } from "../service/contract";
 import { parseProperties } from "../core/properties";
-import { readServerPropertiesStrict, whitelistDefault, writeServerProperties } from "../lib/properties";
+import { readServerPropertiesStrict, whitelistDefault } from "../lib/properties";
 import { DEFAULT_MOTD, minecraftMotd } from "../core/motd";
 import { countJsonEntries, joinRestriction, type JoinRestriction } from "../core/whitelist";
 import { setServerIconFromFile } from "../lib/serverIcon";
@@ -33,7 +33,7 @@ export default function Overview(props: {
     /** whether this version has a Players tab */
     hasPlayersTab: boolean;
 }) {
-    const { calls, files, ramAllocation, serverStatus, serverMotd, serverSoftware, serverVersion, loadServerConfig } = useServer();
+    const { calls, files, ramAllocation, serverStatus, serverMotd, serverSoftware, serverVersion, loadServerConfig, onChanged } = useServer();
     const [motdOpen, setMotdOpen] = createSignal(false);
     const uptime = createUptime();
 
@@ -51,7 +51,7 @@ export default function Overview(props: {
             const on = parsed["white-list"] ?? whitelistDefault(serverVersion());
             return { world: parsed["level-name"] || "world", restriction: joinRestriction(on === "true", countJsonEntries(list), countJsonEntries(ops)) };
         },
-        { source: () => props.active && [serverStatus(), serverVersion()], message: errorMessage },
+        { source: () => props.active && [serverStatus(), serverVersion()], changed: onChanged, message: errorMessage },
     );
     // unreadable files make no claim either way, and say so
     const restriction = (): JoinRestriction => (whitelist.error() === null ? (whitelist.value()?.restriction ?? null) : null);
@@ -60,7 +60,7 @@ export default function Overview(props: {
 
     // the server list icon: the avatar's edit button opens the file picker,
     // and a right click offers to change or remove it
-    const iconRead = createRead(() => calls.readServerIcon(), { message: errorMessage });
+    const iconRead = createRead(() => calls.readServerIcon(), { changed: onChanged, message: errorMessage });
     const icon = () => iconRead.value() ?? null;
     let iconPicker!: HTMLInputElement;
 
@@ -189,7 +189,7 @@ export default function Overview(props: {
                 source="server.properties"
                 load={async () => (await readServerPropertiesStrict(files)).motd ?? DEFAULT_MOTD}
                 save={async (motd) => {
-                    await writeServerProperties(files, { motd });
+                    await calls.writeServerProperties({ values: { motd } });
                     await loadServerConfig();
                 }}
             />

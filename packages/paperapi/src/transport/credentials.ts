@@ -79,16 +79,12 @@ export async function resolveCredentials(sources: CredentialSources): Promise<Re
     if (refused) throw new Error(refused);
 
     if (!sources.isNode) {
-        // Browser: credentials are injected by the host at serve time
-        // (scoped to this document's computer). No fetch fallback.
+        // Browser: credentials are injected by the host at serve time, for
+        // its own daemon, which tunnels to the other computers. No fetch
+        // fallback.
         const injected = injectedCrane();
         if (!injected || !(injected.port || injected.url) || typeof injected.token !== "string" || !injected.token) {
             throw new Error("Paperboard host unavailable (no injected crane credentials)");
-        }
-        if (injected.computerId !== sources.computerId) {
-            throw new Error(
-                `Paperboard host served credentials for "${String(injected.computerId)}" but this panel is scoped to "${sources.computerId}"`,
-            );
         }
         return { endpoint: craneEndpoint(injected), token: injected.token };
     }

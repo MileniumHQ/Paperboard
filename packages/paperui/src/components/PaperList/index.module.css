@@ -50,6 +50,18 @@
     background: var(--paper-surface);
 }
 
+/* the end rows are rounded too: on a fractional pixel the list's clip alone
+   lets their square corners paint over its border */
+.PaperList.standalone > .PaperListItem:first-child {
+    border-top-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+    border-top-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+}
+
+.PaperList.standalone > .PaperListItem:last-child {
+    border-bottom-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+    border-bottom-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+}
+
 /* A scrollable list owns the overflow on its own axis and scrolls; it must
    not crush its rows. Items clip their own overflow, which zeroes their auto
    min-size, so without flex-shrink: 0 an overfull list shrinks every row to a
@@ -90,6 +102,11 @@
     transition:
         background var(--paper-short-transition),
         color var(--paper-short-transition);
+}
+
+.PaperListItem.disabled {
+    opacity: var(--paper-opacity-disabled);
+    cursor: not-allowed;
 }
 
 .PaperListItem::before {

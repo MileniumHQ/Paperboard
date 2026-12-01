@@ -1,4 +1,4 @@
-import { For, Show, createComputed, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createComputed, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX, type Signal } from "solid-js";
 import { PAPER_PANEL_COMPACT_WIDTH, PaperButton, PaperContextMenu, PaperError, PaperContextMenuItem, PaperEmptyState, PaperFlex, PaperIcon, copyText, haptic, PaperMarkdown, useContextMenuState, PaperPresence, PaperProgress, PaperText, getVarCss, showError, type MarkdownImage, type MarkdownLink } from "@mileniumhq/paperui";
 import { createStore, reconcile } from "solid-js/store";
 import { AGENT_FACE_PX, Face } from "../face/Face";
@@ -51,8 +51,12 @@ const stampText = (at: number) => {
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { dateStyle: "medium" })}, ${time}`;
 };
 
+/** what was typed to each computer's agent and not sent: a message that goes through after another agent is shown leaves it too */
+const unsent = new Map<string, Signal<string>>();
+const draftTo = (computer: string) => unsent.get(computer) ?? unsent.set(computer, createSignal("")).get(computer)!;
+
 /** One conversation, like texting a friend. */
-export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; onMenu: () => void }) {
+export default function Chat(props: { agent: Agent; face: FaceController; pages: Launcher; switcher?: JSX.Element; onMenu: () => void }) {
     const name = () => props.agent.name();
 
     // thinking while the agent is on it, working or writing
@@ -76,7 +80,8 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
     };
 
     const [replyTo, setReplyTo] = createSignal<Said | null>(null);
-    const [draft, setDraft] = createSignal("");
+    // kept while another agent is shown
+    const [draft, setDraft] = draftTo(props.agent.computer);
     const tray = createTray(props.agent);
     const [historyOpen, setHistoryOpen] = createSignal(false);
     const [startingNew, setStartingNew] = createSignal(false);
@@ -288,14 +293,15 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
             {/* who this is, in the middle, and tapping their name opens their computer and settings; the conversation's buttons on the right,
                 folded into one menu when the chat is narrow */}
             <div class={styles.header} ref={header}>
+                <div class={styles.start}>{props.switcher}</div>
                 <Face class={styles.face} face={props.face} size={AGENT_FACE_PX} frame="sphere" hologram color={props.agent.state.settings?.color} skin={skinFor(props.agent.state.settings?.name)} />
                 <div class={styles.who}>
                     <PaperButton variant="text" size="small" class={styles.name} aria-label={`${name()}: computer and settings`} title="Computer and settings" onClick={() => props.onMenu()}>
                         <span class={styles.nameText}>{name()}</span>
                         <PaperIcon>chevron_right</PaperIcon>
                     </PaperButton>
-                    <Show when={status()}>
-                        <PaperText preset="hint">{status()}</PaperText>
+                    <Show when={[props.agent.on(), status()].filter(Boolean).join(" · ")}>
+                        {(line) => <PaperText preset="hint">{line()}</PaperText>}
                     </Show>
                 </div>
                 <div class={styles.side}>
@@ -368,7 +374,7 @@ export default function Chat(props: { agent: Agent; face: FaceController; pages:
                                     <ToolServerRequest agent={props.agent} entry={row.entry as ToolServerEntry} name={name()} />
                                 </Show>
                                 <Show when={row.side === "tool-sign-in"}>
-                                    <ToolSignIn entry={row.entry as ToolSignInEntry} name={name()} />
+                                    <ToolSignIn agent={props.agent} entry={row.entry as ToolSignInEntry} name={name()} />
                                 </Show>
                                 <Show when={row.side === "app"}>
                                     <PageCard entry={row.entry as PageEntry} pages={props.pages} />

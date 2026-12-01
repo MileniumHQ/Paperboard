@@ -98,6 +98,15 @@ export default function App() {
             },
         ),
     );
+    // one that's gone (its disk was unplugged) takes no more files
+    createEffect(
+        on(
+            () => places.filter((p) => !p.available).map((p) => p.id),
+            (ids) => {
+                for (const id of ids) if (views.get(id)?.uploads.jobs().length) views.get(id)!.uploads.cancel();
+            },
+        ),
+    );
     onCleanup(() => {
         for (const view of views.values()) view.dispose();
     });

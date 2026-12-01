@@ -4,6 +4,9 @@ import { defineContract, shape, type BlockSchema, type Infer } from "@mileniumhq
 import type { SavedWorkspace } from "./lib/interpreter";
 import { readFlows } from "./lib/flows";
 
+/** the panel's name, where one is said */
+export const PANEL_NAME = "Blocks";
+
 /** Passed explicitly to every API call: ambient scope resolves to the last panel imported. */
 export const PANEL_ID = "dev.paperboard.blocks";
 
@@ -95,10 +98,14 @@ const inProject = shape.object({ project: shape.text() });
 /** What the page and the service say to each other; only this panel's page may. */
 export const blocksContract = defineContract(PANEL_ID, {
     state: { shape: panelState, initial: { log: [], running: {}, projects: [], projectsError: null, blocksError: null, loaded: false, nextRuns: {} } },
+    events: {
+        /** a project's flows are others now: saved by a window (`by`), or a backup's (null) */
+        saved: shape.object({ project: shape.text(), by: shape.nullable(shape.text()) }),
+    },
     calls: {
         loadFlows: { input: inProject, output: savedFlows },
         saveFlows: {
-            input: shape.object({ project: shape.text(), flows: savedFlows, preview: shape.nullable(canvasPreview) }),
+            input: shape.object({ project: shape.text(), flows: savedFlows, preview: shape.nullable(canvasPreview), by: shape.text() }),
             output: projectSummary,
         },
         /** starts the project's "When Run is clicked" flows; how many started */

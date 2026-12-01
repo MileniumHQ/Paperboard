@@ -1,0 +1,165 @@
+.launcher {
+    --launcher-foot: calc(var(--paper-uigap) * 4 + var(--paper-safe-area-bottom));
+    position: absolute;
+    inset: 0;
+    background: var(--paper-surface-app);
+}
+
+.launcher[hidden] {
+    display: none;
+}
+
+/* the window's title bar, with nothing drawn */
+.drag {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--paperboard-titlebar-height);
+}
+
+.wide .drag {
+    -webkit-app-region: drag;
+}
+
+/* scrolled under the title bar, a tile is still pressed, not dragged */
+.wide .place,
+.wide .tile {
+    -webkit-app-region: no-drag;
+}
+
+.scroll {
+    position: absolute;
+    /* a long grid ends above the version, not under it */
+    inset: 0 0 var(--launcher-foot);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) 0;
+    box-sizing: border-box;
+}
+
+.logo {
+    flex-shrink: 0;
+    width: min(100%, calc(var(--paper-uigap) * 20));
+}
+
+/* centred in the window, not in what the logo leaves */
+.content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap-quadruple);
+    width: 100%;
+    margin: auto;
+    padding: var(--paper-uigap-triple) 0;
+}
+
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--paper-uigap-double) var(--paper-uigap);
+    max-width: var(--paper-size-panel-large);
+}
+
+.place {
+    position: relative;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap-threefourths);
+    width: calc(var(--paper-uigap) * 10);
+    padding: var(--paper-uigap-half);
+    border: 0;
+    border-radius: var(--paper-border-radius);
+    background: none;
+    color: var(--paper-text);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+.tile:disabled {
+    cursor: default;
+}
+
+/* a panel that doesn't open: its computer is off, or it's disabled there */
+.resting [data-paper-layered-icon] {
+    filter: grayscale(1);
+    opacity: var(--paper-opacity-disabled);
+}
+
+.resting .name {
+    color: var(--paper-text-subtle);
+}
+
+.name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    /* the mark beside a name doesn't wrap it */
+    margin-inline: calc(var(--paper-uigap-threefourths) * -1);
+}
+
+.stateIcon {
+    flex-shrink: 0;
+    font-size: 1em;
+}
+
+/* on the icon's corner */
+.problems {
+    position: absolute;
+    top: 0;
+    right: calc(50% - var(--paper-layered-icon-size, calc(var(--paper-uigap) * 7)) / 2 - var(--paper-uigap-half));
+}
+
+.errors {
+    width: 100%;
+    max-width: var(--paper-size-panel-small);
+}
+
+.errors:empty {
+    display: none;
+}
+
+.version,
+.settings {
+    position: absolute;
+    bottom: calc(var(--paper-uigap-half) + var(--paper-safe-area-bottom));
+    display: flex;
+    align-items: center;
+    height: var(--paper-control-size-small);
+}
+
+.version {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.settings {
+    right: var(--paper-uigap-half);
+}
+
+@media (max-width: 600px) {
+    .launcher {
+        --paper-layered-icon-size: calc(var(--paper-uigap) * 5.5);
+    }
+
+    .scroll {
+        padding-inline: var(--paper-uigap);
+    }
+
+    .grid {
+        gap: var(--paper-uigap-sixfourths) 0;
+    }
+
+    .tile {
+        width: calc(var(--paper-uigap) * 8.5);
+    }
+}

@@ -160,6 +160,20 @@ describe("the Terminal's blocks", () => {
         }
     });
 
+    test("a moved tab takes its place in the shared order, and a closed one leaves it", async () => {
+        await panelFiles({ "tabs.json": TABS });
+        await startService();
+        const shared = async () => {
+            const { values } = await getTransport().call("shared:list", { panelId: PANEL_ID });
+            return ((values.tabOrder?.order ?? []) as string[]).map((key) => key.slice(key.indexOf("/") + 1));
+        };
+        await run("move-tab", { tab: "tab2", position: 1 });
+        expect(await shared()).toEqual(["tab2", "tab1"]);
+        expect(await read("tabs")).toEqual(["tab2", "tab1"]);
+        await run("close-tab", { tab: "tab2" });
+        await until("the closed tab to leave the order", shared, (order) => order.join() === "tab1");
+    });
+
     test("a saved command is a Saved Command with its fields, and its run's end fires with the outcome", async () => {
         await panelFiles({ "tabs.json": TABS });
         await startService();

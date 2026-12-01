@@ -204,28 +204,28 @@ function targetOf(options: BackupTarget | undefined): { target?: string } {
     return { target: options.target };
 }
 
-export const backupApi = {
+export const createBackupApi = (scope?: string) => ({
     /** where the panel's backups go, and the target's running backup */
-    status: async (appId: string, options?: BackupTarget, scope?: string): Promise<BackupStatus> =>
+    status: async (appId: string, options?: BackupTarget): Promise<BackupStatus> =>
         status(await RPC_ROUTES["backup-status"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options) })),
 
     /** the target's backups, newest first */
-    list: (appId: string, options?: BackupTarget, scope?: string): Promise<BackupRecord[]> =>
+    list: (appId: string, options?: BackupTarget): Promise<BackupRecord[]> =>
         RPC_ROUTES["backup-list"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options) }),
 
     /** backs the target up now, as the panel's beforeBackup names it */
-    create: (appId: string, options: BackupTarget & { label?: string } = {}, scope?: string): Promise<BackupRecord> =>
+    create: (appId: string, options: BackupTarget & { label?: string } = {}): Promise<BackupRecord> =>
         RPC_ROUTES["backup-create"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), label: options.label }),
 
     /** puts the target's files back as the backup has them */
-    restore: (appId: string, backupId: string, options?: BackupTarget, scope?: string): Promise<BackupRecord> =>
+    restore: (appId: string, backupId: string, options?: BackupTarget): Promise<BackupRecord> =>
         RPC_ROUTES["backup-restore"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId }),
 
-    delete: (appId: string, backupId: string, options?: BackupTarget, scope?: string): Promise<void> =>
+    delete: (appId: string, backupId: string, options?: BackupTarget): Promise<void> =>
         RPC_ROUTES["backup-delete"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId }),
 
     /** every backup or restore running now for the panel, any target */
-    progress: (appId: string, scope?: string): Promise<BackupProgress[]> =>
+    progress: (appId: string): Promise<BackupProgress[]> =>
         RPC_ROUTES["backup-progress"].call(scope, { panelId: requirePanelId(appId) }),
 
     /**
@@ -234,9 +234,9 @@ export const backupApi = {
      * can't be heard (the connection failed or dropped), and null once it
      * can again: show it, then read progress() again.
      */
-    onProgress: (appId: string, listener: (change: BackupProgressChange) => void, options: { onLost?: BackupProgressLost; scope?: string } = {}): (() => void) => {
+    onProgress: (appId: string, listener: (change: BackupProgressChange) => void, options: { onLost?: BackupProgressLost } = {}): (() => void) => {
         const panelId = requirePanelId(appId);
-        const transport = getTransport(options.scope);
+        const transport = getTransport(scope);
         const off = transport.subscribeEvent(BACKUP_PROGRESS_EVENT, (change) => {
             if (change.panelId === panelId) listener({ panelId, target: change.target, progress: change.progress });
         });
@@ -262,7 +262,7 @@ export const backupApi = {
     chooseLocation: (appId: string): Promise<ChooseBackupLocationResult> =>
         requestShell<ChooseBackupLocationResult>({
             type: "paperboard:backup-location",
-            fields: { panelId: requirePanelId(appId) },
+            fields: { panelId: requirePanelId(appId), computerId: scope },
             unavailable: () => new BackupLocationError("unavailable", "Choosing a backup location needs a panel shown in Paperboard"),
             widget: () => new BackupLocationError("unavailable", "A widget cannot choose a backup location; open its panel instead"),
             busy: () => new BackupLocationError("busy", "The backup location window is already open"),
@@ -276,7 +276,9 @@ export const backupApi = {
                 return new BackupLocationError("failed", "The shell sent a malformed backup location result");
             },
         }),
-};
+});
+
+export const backupApi = createBackupApi();
 
 export type NewBackupLocation =
     | { kind: "s3"; label: string; endpoint: string; region: string; bucket: string; prefix?: string; accessKeyId: string; secretAccessKey: string; pathStyle?: boolean }

@@ -6,8 +6,7 @@ import type { BlockCommandDefinition, BlockEventDefinition, BlockSet, BlockTypeD
 import { backupApi, type BackupRecord, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
-import { restartServerInstance, sendServerCommand, startServerInstance, stopServerInstance } from "./lifecycle";
-import { waitUntil } from "../games/serviceKit";
+import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
 import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
@@ -107,9 +106,7 @@ const DAILY_RESTART_CHOICES = [
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
 export async function stopFromBlocks(ctx: Server): Promise<void> {
     if (ctx.state.serverStatus === "restarting") throw new Error("The server is restarting; stop it once it is online");
-    await stopServerInstance(ctx);
-    // the game's own stop wait, then the force-kill and its confirmation
-    await waitUntil(() => ctx.state.serverStatus === "offline", (ctx.game.stopTimeoutMs ?? 15_000) + 15_000, "the server to stop");
+    await stopToOffline(ctx, "the server");
 }
 
 /** Restarts a server that is online, as Restart the Server does. */
@@ -517,9 +514,9 @@ export async function serverOperation<T>(server: Server, work: () => T | Promise
 
 /**
  * The set as it runs for one server: a command is one of its operations,
- * and a value is refused once it is being removed too.
+ * after which `ran` is told (its pages read again), and a value is refused once it is being removed too.
  */
-export function bindBlocks(server: Server, set: BlockSet): BlockSet {
+export function bindBlocks(server: Server, ran: () => void, set: BlockSet): BlockSet {
     // choices worked out on demand are refused once the server is being removed too
     const inputs = <T extends { inputs?: BlockCommandDefinition["inputs"] }>(def: T): T => {
         if (!def.inputs) return def;
@@ -537,7 +534,13 @@ export function bindBlocks(server: Server, set: BlockSet): BlockSet {
         events: set.events?.map(inputs),
         commands: set.commands?.map(inputs).map((command) => ({
             ...command,
-            run: (inputs, ctx) => serverOperation(server, () => command.run(inputs, ctx)),
+            run: async (inputs, ctx) => {
+                try {
+                    return await serverOperation(server, () => command.run(inputs, ctx));
+                } finally {
+                    ran();
+                }
+            },
         })),
         values: set.values?.map(inputs).map((value) => ({
             ...value,

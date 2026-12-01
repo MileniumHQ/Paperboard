@@ -6,7 +6,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { PAPERBOARD_USER_AGENT } from "../core/userAgent";
 import { LimitError } from "../core/storage";
-import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 
 export interface DownloadProgressPayload {
     stage:
@@ -59,6 +59,10 @@ export async function streamToFileWithProgress(
         const res = await fetch(url, {
             signal: controller.signal,
             headers: { "User-Agent": PAPERBOARD_USER_AGENT },
+        }).catch((err) => {
+            if (controller.signal.aborted) throw controller.signal.reason;
+            // fetch's own words ("fetch failed") name no server and no way on
+            throw new Error(`Couldn't reach ${new URL(url).host}. Check this computer's internet connection and try again.`, { cause: err });
         });
         if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
         const totalBytes = Number(res.headers.get("content-length")) || 0;
@@ -89,6 +93,9 @@ export async function streamToFileWithProgress(
     } catch (err) {
         controller.abort();
         await fs.promises.rm(tempFilePath, { force: true });
+        if (errorCode(err) === "ENOSPC") throw new Error("This computer's disk is full. Free some space and try again.", { cause: err });
+        // a body cut off midway: Bun's fetch gives the code, Electron's says "terminated"
+        if (errorCode(err) === "ECONNRESET" || (err instanceof TypeError && err.message === "terminated")) throw new Error("The download was cut off. Check this computer's internet connection and try again.", { cause: err });
         throw err;
     } finally {
         clearTimeout(idle); clearTimeout(lifetime);

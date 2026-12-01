@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { EventEmitter } from "events";
 import { readStateFileSync, writeFileAtomicSync } from "../core/storage";
 import { getLocalDir } from "../core/paths";
+import { ShownCode } from "./pairingCode";
 import { secretsMatch } from "./secretCompare";
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { sanitizeId, unrefTimer } from "../core/storage";
@@ -31,6 +32,16 @@ export interface AuthorizedToken {
     issuedBy?: string;
 }
 
+/** A pairing half done: the code was answered, and not yet proven. */
+export interface PairingProof {
+    response: string;
+    /** how long the caller waits if the code turns out wrong */
+    waitSeconds: number;
+    code: string;
+    proven: (finish: string) => boolean;
+}
+
+const NOT_PAIRING = "No pairing code is open on the computer you're adding. The code ended or was already used, so show a new one there.";
 const BASE_LOCKOUT_MS = 5_000;
 const ESCALATED_LOCKOUT_MS = 30_000;
 const LOCKOUT_ESCALATION_THRESHOLD = 3;
@@ -76,7 +87,8 @@ export class PaperCraneAuth extends EventEmitter {
     private tokensFile: string;
     private pairingCode: string | null = null;
     private pairingActive: boolean = false;
-    // Only counted wrong guesses create entries. Thus the map has fewer
+    private shown: { code: string; certificate: string; made: Promise<ShownCode> } | null = null;
+    // Only counted guesses create entries. Thus the map has no more
     // than MAX_PAIRING_FAILURES entries before the global cap clears it;
     // never evict a peer and hand it a fresh guessing budget mid-session.
     private pairingAttempts = new Map<string, { failures: number; lockedUntil: number }>();
@@ -137,8 +149,8 @@ export class PaperCraneAuth extends EventEmitter {
     // identity index lookup: hash the presented token, one Map probe, then
     // exactly ONE constant-time secretsMatch against the found entry, so the
     // per-request work does not scale with vault size
-    public matchToken(token?: string): AuthorizedToken | null {
-        if (!token) return null;
+    public matchToken(token?: unknown): AuthorizedToken | null {
+        if (typeof token !== "string" || !token) return null;
         const entry = this.tokenIndex.get(this.tokenHash(token));
         if (entry && secretsMatch(entry.token, token)) {
             return entry;
@@ -227,6 +239,23 @@ export class PaperCraneAuth extends EventEmitter {
         this.authorizedTokens.set(token, entry);
         this.saveTokens();
         return token;
+    }
+
+    /** a computer that lets itself in with a token made for it (pairing both ways) */
+    public grant(token: string, clientName: string): void {
+        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`);
+        const at = new Date().toISOString();
+        this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at });
+        this.saveTokens();
+    }
+
+    private pairedClients(): AuthorizedToken[] {
+        return [...this.authorizedTokens.values()].filter((entry) => !entry.panelId && entry.clientName !== "host");
+    }
+
+    /** some computer is let in here */
+    public hasPairedClients(): boolean {
+        return this.pairedClients().length > 0;
     }
 
     public startPairing(): string {
@@ -334,6 +363,7 @@ export class PaperCraneAuth extends EventEmitter {
     private resetPairingAttempts(): void {
         this.pairingAttempts.clear();
         this.sessionFailures = 0;
+        this.shown = null;
     }
 
     public isLocked(peerAddress = "unknown"): { locked: boolean; remainingSeconds: number } {
@@ -346,79 +376,58 @@ export class PaperCraneAuth extends EventEmitter {
         return { locked: false, remainingSeconds: 0 };
     }
 
-    public pair(
-        code: string,
-        clientName?: string,
-        peerAddress = "unknown",
-    ): {
-        success: boolean;
-        token?: string;
-        error?: string;
-        remainingSeconds?: number;
-    } {
-        if (this.noAuth) {
-            return { success: true, token: "pc_local" };
-        }
-
-        if (!this.pairingActive || !this.pairingCode) {
-            return {
-                success: false,
-                error: "Pairing is not currently active on this computer.",
-            };
-        }
-
+    /**
+     * The first half of pairing: answers a computer's proof that it knows the
+     * code. It counts as a wrong guess until the second half (pair) proves it
+     * right, because the other side already knows from the answer whether its
+     * guess was.
+     */
+    public async beginPairing(request: unknown, certificate: string, peerAddress = "unknown"): Promise<PairingProof | { error: string }> {
+        if (!this.pairingActive || !this.pairingCode) return { error: NOT_PAIRING };
         const addressKey = pairingAddressKey(peerAddress);
-        const attempt = this.pairingAttempts.get(addressKey);
-        if (attempt && attempt.failures >= MAX_PAIRING_FAILURES_PER_ADDRESS) {
-            return {
-                success: false,
-                error: "Too many wrong pairing codes from this address. Start pairing again on the server to retry.",
-            };
+        const attempt = this.pairingAttempts.get(addressKey) ?? { failures: 0, lockedUntil: 0 };
+        if (attempt.failures >= MAX_PAIRING_FAILURES_PER_ADDRESS) {
+            return { error: "Too many wrong pairing codes from this address. Start pairing again on the computer you're adding to retry." };
         }
-        const lockStatus = this.isLocked(peerAddress);
-        if (lockStatus.locked) {
-            return {
-                success: false,
-                error: `Pairing is locked after a wrong code. Try again in ${lockStatus.remainingSeconds} seconds.`,
-                remainingSeconds: lockStatus.remainingSeconds,
-            };
+        const { locked, remainingSeconds } = this.isLocked(peerAddress);
+        if (locked) return { error: `Pairing is locked after a wrong code. Try again in ${remainingSeconds} seconds.` };
+        if (this.sessionFailures >= MAX_PAIRING_FAILURES) {
+            this.cancelPairing("too-many-failures");
+            return { error: "Too many wrong pairing codes. Pairing has ended; start pairing again on the computer you're adding for a new code." };
         }
+        attempt.failures++;
+        this.sessionFailures++;
+        // short penalty first, long on clear brute-forcing
+        const lockoutMs = attempt.failures >= LOCKOUT_ESCALATION_THRESHOLD ? ESCALATED_LOCKOUT_MS : BASE_LOCKOUT_MS;
+        attempt.lockedUntil = this.now() + lockoutMs;
+        this.pairingAttempts.set(addressKey, attempt);
 
-        // the pairing code is the credential that mints a host token, so it
-        // travels through the same constant-time compare as every other
-        // secret in the daemon (one invariant, one implementation)
-        const cleanInput = String(code ?? "").replace(/\s+/g, "").trim();
-        if (!secretsMatch(cleanInput, this.pairingCode)) {
-            const failed = attempt ?? { failures: 0, lockedUntil: 0 };
-            failed.failures++;
-            this.pairingAttempts.set(addressKey, failed);
-            this.sessionFailures++;
-            if (this.sessionFailures >= MAX_PAIRING_FAILURES) {
-                this.cancelPairing("too-many-failures");
-                return {
-                    success: false,
-                    error: "Too many wrong pairing codes. Pairing has ended; start pairing again on the server for a new code.",
-                };
-            }
-            // short penalty first, long on clear brute-forcing
-            const lockoutMs =
-                failed.failures >= LOCKOUT_ESCALATION_THRESHOLD
-                    ? ESCALATED_LOCKOUT_MS
-                    : BASE_LOCKOUT_MS;
-            failed.lockedUntil = this.now() + lockoutMs;
-            return {
-                success: false,
-                error: `That code didn't match. Try again in ${Math.round(lockoutMs / 1000)} seconds.`,
-                remainingSeconds: Math.round(lockoutMs / 1000),
-            };
+        const code = this.pairingCode;
+        const shown = await this.shownCode(code, certificate);
+        try {
+            const { response, proven } = shown.answer(String(request));
+            return { response, waitSeconds: Math.round(lockoutMs / 1000), code, proven };
+        } catch (err) {
+            logger.debug("[auth] a pairing request was no proof:", err);
+            return { error: "The computer pairing sent something Paperboard can't read." };
         }
+    }
 
-        const pairedCount = [...this.authorizedTokens.values()].filter((entry) => !entry.panelId && entry.clientName !== "host").length;
-        if (pairedCount >= MAX_TOKENS) {
-            return {
-                success: false,
-                error: `Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`,
-            };
+    // one record per code and certificate, made on the first attempt
+    private shownCode(code: string, certificate: string): Promise<ShownCode> {
+        if (this.shown?.code !== code || this.shown.certificate !== certificate) {
+            this.shown = { code, certificate, made: ShownCode.create(code, certificate) };
+        }
+        return this.shown.made;
+    }
+
+    /** The second half: the proof holds, and the computer is let in. */
+    public pair(proof: PairingProof, finish: unknown, clientName?: string): { token: string } | { error: string } {
+        // another code, or none, shows by now
+        if (!this.pairingActive || this.pairingCode !== proof.code) return { error: NOT_PAIRING };
+        if (!proof.proven(String(finish))) return { error: "That code didn't match." };
+        if (this.pairedClients().length >= MAX_TOKENS) {
+            return { error: `Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.` };
         }
 
         const token = "pc_" + crypto.randomBytes(24).toString("hex");
@@ -437,7 +446,7 @@ export class PaperCraneAuth extends EventEmitter {
         this.resetPairingAttempts();
         this.emit("paired", entry);
 
-        return { success: true, token };
+        return { token };
     }
 
     public verifyToken(token?: string): boolean {

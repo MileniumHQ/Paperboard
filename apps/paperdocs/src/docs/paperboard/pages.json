@@ -13,7 +13,7 @@
                     "index": 1
                 },
                 "panels": {
-                    "name": "Install and manage panels",
+                    "name": "Add and manage panels",
                     "index": 2
                 },
                 "blocks": {
@@ -45,6 +45,10 @@
                 "daemon-cli": {
                     "name": "Server daemon reference",
                     "index": 3
+                },
+                "pairing": {
+                    "name": "Pairing",
+                    "index": 4
                 }
             }
         },

@@ -28,7 +28,7 @@ HEX_EXEMPT=(
     "__tests__/theme.test.tsx"
 )
 # (b) global selectors: the files above, and
-#   components/PaperEffect/index.module.css
+#   motion/PaperEffect/index.module.css
 #       documented global contract: top-level :global([data-paperui-motion="reduced"])
 #       selectors key on the PaperUI-owned accessibility data attribute;
 #       they target a runtime state flag, not a styling-scope escape
@@ -38,7 +38,7 @@ HEX_EXEMPT=(
 #       PaperEffect class contract; the scoped subject (.PaperButton) stays local
 GLOBAL_EXEMPT=(
     "${HEX_EXEMPT[@]}"
-    "components/PaperEffect/index.module.css"
+    "motion/PaperEffect/index.module.css"
     "components/PaperButton/index.module.css"
 )
 

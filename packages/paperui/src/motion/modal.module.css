@@ -1,0 +1,93 @@
+/* A dialog's way in and out: the scrim fades, and the box scales in on it or rises as a sheet. */
+.enter {
+    animation: backdropFadeIn var(--paper-short-transition) ease-out both;
+}
+
+.enter .dialog {
+    animation: modalScaleIn var(--paper-short-transition) var(--paper-ease-emphasized) both;
+}
+
+.exit {
+    animation: backdropFadeOut var(--paper-short-transition) ease-in both;
+}
+
+.exit .dialog {
+    animation: modalScaleOut var(--paper-short-transition) ease-in both;
+}
+
+/* a sheet rises from the bottom edge and sinks back into it */
+.bottom.enter .dialog {
+    animation: sheetIn var(--paper-mid-transition) var(--paper-ease-emphasized) both;
+}
+
+.bottom.exit .dialog {
+    animation: sheetOut var(--paper-short-transition) ease-in both;
+}
+
+@keyframes sheetIn {
+    from {
+        transform: translate3d(0, 100%, 0);
+    }
+    to {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes sheetOut {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+    to {
+        transform: translate3d(0, 100%, 0);
+    }
+}
+
+/* the scrim and its blur fade themselves rather than the backdrop's opacity:
+   Chromium drops a backdrop-filter while its element's opacity animates, so the
+   blur snapped in once the fade had ended. The modal box fades on its own. */
+@keyframes backdropFadeIn {
+    from {
+        background-color: transparent;
+        backdrop-filter: blur(0);
+    }
+}
+
+@keyframes backdropFadeOut {
+    to {
+        background-color: transparent;
+        backdrop-filter: blur(0);
+    }
+}
+
+@keyframes modalScaleIn {
+    from {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap-half), 0) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes modalScaleOut {
+    from {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap-half), 0) scale(0.96);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .enter,
+    .exit,
+    .enter .dialog,
+    .exit .dialog {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

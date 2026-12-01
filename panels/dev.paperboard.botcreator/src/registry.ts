@@ -11,6 +11,8 @@ export interface BotEntry {
     stored: StoredBot;
     session: BotSession;
     hasToken: boolean;
+    /** its delete has begun, or is done: nothing logs it in again */
+    deleting: boolean;
     /** why the bot's blocks are not in Blocks, when they aren't */
     blocksError: string | null;
     /** the bot's Blocks project, once defined; null while it isn't */

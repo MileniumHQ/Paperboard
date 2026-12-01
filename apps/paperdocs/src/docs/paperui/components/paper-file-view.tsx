@@ -273,7 +273,7 @@ export async function thumbnail(entry: PaperFileViewEntry, options: PaperFileVie
 
             <PaperText preset="subheader" as="h2" id="drop-targets">Drop targets outside the view</PaperText>
             <PaperText preset="body" as="p">
-                <PaperCode>createPaperFileViewDropTarget(onDrop)</PaperCode> makes the host's own places take drops the way the view's folders do, such as the parts of a path above the view. It returns <PaperCode>over()</PaperCode>, the folder a drag is over now, and <PaperCode>handlers(folder)</PaperCode>, the drag handlers to spread on an element.
+                <PaperCode>createPaperFileViewDropTarget(onDrop)</PaperCode> makes the host's own places take drops the way the view's folders do, such as the parts of a path above the view. It returns <PaperCode>over()</PaperCode>, the folder a drag is over now, <PaperCode>dragging()</PaperCode>, whether a view's entries are being dragged, and <PaperCode>handlers(folder)</PaperCode>, the drag handlers to spread on an element.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { For } from "solid-js";

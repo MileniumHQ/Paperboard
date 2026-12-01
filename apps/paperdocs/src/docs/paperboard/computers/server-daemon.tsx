@@ -117,12 +117,12 @@ install -m 755 papercrane-linux-x64 ~/.local/bin/papercrane
 {`Paperboard Server
 Listening on https://192.168.1.50:45464
 
-Pairing itself is unauthenticated: pair only on a network you trust. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.
+Share the pairing code only with the computer you are pairing. Once paired, the connection is encrypted and locked to this server, so you can use it from anywhere.
 
 Paired Computers (0):
   (None)
 
-[p] Pair new computer    [r] Revoke computer    [s] Stop server`}
+[p] Pair new computer    [r] Remove computer    [s] Stop server`}
             </PaperCode>
             <PaperText preset="body" as="p">
                 The second line is the address other computers use: this computer's network address and port <PaperCode>45464</PaperCode>.

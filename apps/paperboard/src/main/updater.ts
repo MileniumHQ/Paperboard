@@ -49,7 +49,7 @@ export function shouldSkipUpdate(argv: string[]): boolean {
         state = readUpdateState();
     } catch (err) {
         // an unreadable state file is not "no cooldown": don't run the
-        // updater on bookkeeping we cannot trust, and say so in the top bar
+        // updater on bookkeeping we cannot trust, and say so on the updates button
         logger.warn("[Updater] update state unreadable; skipping this run:", err);
         updateQueue.setChecking(false, `Paperboard didn't look for updates: ${errorMessage(err)}`);
         return true;
@@ -98,15 +98,8 @@ async function fetchIndex(
 ): Promise<Record<string, any>> {
     try {
         return await fetchRegistryJson(url, FETCH_TIMEOUT_MS);
-    } catch (err: any) {
-        const aborted =
-            err?.name === "TimeoutError" || err?.name === "AbortError";
-        logger.warn(
-            `[Updater] registry index fetch failed (${url}):`,
-            aborted
-                ? `aborted after ${FETCH_TIMEOUT_MS}ms timeout`
-                : err?.message ?? err,
-        );
+    } catch (err) {
+        logger.warn(`[Updater] registry index fetch failed (${url}):`, err);
         throw err;
     }
 }

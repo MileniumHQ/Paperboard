@@ -1,5 +1,5 @@
-/* Shell-owned frames: the panel library and each open panel fill their
- * area, with a loading surface laid over them until they're painted. */
+/* Open panels fill the area, each with a loading surface laid over it until
+ * it's painted. */
 .area {
     position: relative;
 }
@@ -11,13 +11,6 @@
     width: 100%;
     height: 100%;
     border: none;
-    /* a panel fades in once painted, and out behind a loader or a backup */
-    transition: opacity var(--paper-short-transition) var(--paper-ease-standard);
-}
-
-/* the library stays mounted while another layer shows */
-.frame.away {
-    display: none;
 }
 
 /* Loaded is not painted: a frame stays transparent until it reports ready.
@@ -28,11 +21,6 @@
     pointer-events: none;
 }
 
-/* beside the panel list; the phone's page has nothing beside it */
-.panelFrame {
-    border-left: var(--paper-border-width) solid var(--paper-border);
-}
-
 /* every opened panel stays mounted; only the current one shows. It sits on
    the panels' own background, so a frame not yet painted (or held by a
    backup) shows the colour the panel will paint, not the shell's */
@@ -40,6 +28,8 @@
     position: absolute;
     inset: 0;
     background: var(--paper-surface-app);
+    /* it only holds focus for its page */
+    outline: none;
 }
 
 .panelLayer.away {
@@ -50,9 +40,33 @@
 .overlay {
     position: absolute;
     inset: 0;
-    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: var(--paper-uigap-double);
+    box-sizing: border-box;
     text-align: center;
+}
+
+/* only the icon is laid out, so it alone holds the middle: what stands under
+   it can change without moving it */
+.stage {
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.stageIcon {
+    display: flex;
+    font-size: 0;
+}
+
+.stageFoot {
+    position: absolute;
+    top: calc(100% + var(--paper-uigap-double));
+    display: flex;
+    justify-content: center;
+    width: min(var(--paper-size-panel-small), calc(100vw - var(--paper-uigap-quadruple)));
 }
 
 .overlayProgress {
@@ -60,25 +74,6 @@
     max-width: 100%;
 }
 
-/* a failure fills the overlay's width, and keeps to the height of what it says */
 .overlayError {
     width: 100%;
-}
-
-/* the panel's icon centered on its name, and the line no taller than the
-   name, so the overlay's gap is all the room between it and the bar */
-.overlayHeading {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    max-width: 100%;
-    line-height: var(--paper-leading-none);
-}
-
-/* a long panel name ends in an ellipsis instead of leaving the overlay */
-.overlayName {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }

@@ -41,11 +41,11 @@ export default function DevLoopDoc() {
                     </tr>
                     <tr>
                         <td>A page</td>
-                        <td>In Paperboard, right-click the panel in the list and choose Restart Panel. It restarts the service and reloads the page.</td>
+                        <td>In Paperboard, right-click the panel and choose Restart Panel. It restarts the service and reloads the page.</td>
                     </tr>
                     <tr>
                         <td>The widget page</td>
-                        <td>Restart Panel. A widget that failed to load shows its reason on Home with a Reload widget button.</td>
+                        <td>Restart Panel.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>manifest.json</PaperCode></td>

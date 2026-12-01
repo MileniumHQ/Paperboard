@@ -24,8 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, serverOperation, sharedBlocks, sharedTypes } from "./service/blocks";
-import { backUp, backupHooks, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
-import { readScheduleChoice } from "./backupSchedule";
+import { backUp, backupHooks, deleteBackup, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
 import { errorMessage, problemsApi } from "@mileniumhq/paperapi";
@@ -33,7 +32,7 @@ import type { GameServerState } from "./service/types";
 import { SERVERS_CALLS, gameServerContract, type CallName, type ServerSummary } from "./service/contract";
 import { pictureCall } from "./service/pictures";
 import { steamAvatar } from "./service/steamAvatars";
-import { handleProcessData, handleProcessExit, stopServerInstance, cancelReadiness, restartServerInstance, startServerInstance, releaseServer } from "./service/lifecycle";
+import { handleProcessData, handleProcessExit, stopServerInstance, stopToOffline, cancelReadiness, restartServerInstance, startServerInstance, releaseServer } from "./service/lifecycle";
 import { cancelAutomation, readAutomation, scheduleDailyRestart, scheduleUpdateChecks } from "./service/automation";
 import { historyWriter, readHistory } from "./service/history";
 
@@ -42,7 +41,7 @@ import { settingsBlocks } from "./service/settingsBlocks";
 import { assertGameCall, gameFor, games } from "./games";
 import { loadServerOptions } from "./service/options";
 import { joinPort } from "./core/portNames";
-import { report, resumeFolder, takeResume, waitUntil } from "./games/serviceKit";
+import { report, resumeFolder, takeResume } from "./games/serviceKit";
 export * from "./service/types";
 
 export type { ServerSummary };
@@ -175,6 +174,8 @@ function createServer(stored: StoredServer): Server {
     const server: Server = new Server(stored, {
         history,
         changed(server, before) {
+            // a start or a stop changes files of the server's own
+            if (before.serverStatus !== server.state.serverStatus) rootContext.changed({ server: server.id });
             announceChanges(server.blocks, before, server.state, server.name);
             publish(server);
             history.changed(server.state);
@@ -221,7 +222,7 @@ async function initialize(server: Server): Promise<Server> {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
         const blocks = server.blocks;
-        await blocks.register(bindBlocks(server, mergeBlocks(sharedBlocks(server), settingsBlocks(server), await game.blocks?.())));
+        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), settingsBlocks(server), await game.blocks?.())));
         let wasRunning = false;
         let onlineSince: number | null = null;
         let portMoves: GameServerState["portMoves"] = [];
@@ -321,7 +322,7 @@ function addServer(name: unknown, game: unknown): Promise<string> {
     return serial(async () => {
         if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
         if (saved.servers.length >= MAX_SERVERS)
-            throw new Error(`This computer can keep at most ${MAX_SERVERS} servers`);
+            throw new Error(`A computer can keep at most ${MAX_SERVERS} servers`);
         const definition = gameFor(game as string);
         const id = createServerId();
         const server: StoredServer = {
@@ -368,8 +369,7 @@ function removeServer(id: unknown): Promise<void> {
         server.removing = true;
         try {
             await server.game.beforeRemove();
-            await stopServerInstance(server);
-            await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 40_000, "the server to stop; its files and entry were kept");
+            await stopToOffline(server, "the server (its files and entry were kept)");
             // Keep its directory and backups; removal never deletes user data.
             // Its routine backups end with its entry, which holds their schedule.
             for (const name of server.game.portNames) await server.ports.release(name);
@@ -415,6 +415,8 @@ const backupsHost: BackupsHost = {
                 return next ? { ...rest, backupSchedule: next } : rest;
             }),
         }));
+        // a routine backup's result and next time too, which no call brought about
+        rootContext.changed({ server: server.id });
         return next;
     },
     async replaceSettings(server, settings) {
@@ -428,6 +430,8 @@ const backupsHost: BackupsHost = {
         // the server is stopped for a restore: what its last run left is settled again
         await loadSettings(server, false);
         publish();
+        // its files are others now, whoever asked for the restore
+        rootContext.changed({ server: server.id });
     },
 };
 const backups = backupHooks(backupsHost);
@@ -490,8 +494,9 @@ const serversCalls: Pick<Handlers, ServersCallName> = {
     retryInitialize: async (_input, _ctx, { server }) => (await retryInitialize(server), true),
     backUp: ({ label }, _ctx, { server }) => onBackups(server, (s) => backUp(s, label)),
     restoreBackup: ({ backupId }, _ctx, { server }) => onBackups(server, (s) => restoreBackup(s, backupId)),
+    deleteBackup: ({ backupId }, _ctx, { server }) => onBackups(server, async (s) => (await deleteBackup(s, backupId), true)),
     readBackupSchedule: (_input, _ctx, { server }) => requireServer(server).stored.backupSchedule ?? null,
-    writeBackupSchedule: ({ schedule }, _ctx, { server }) => onBackups(server, (s) => routine.set(s, schedule && readScheduleChoice(schedule))),
+    writeBackupSchedule: ({ schedule }, _ctx, { server }) => onBackups(server, (s) => routine.set(s, schedule)),
     servedPicture: (input) => pictureCall(input),
     steamAvatar: ({ steamId, size }) => steamAvatar(steamId, size),
 };
@@ -504,7 +509,7 @@ const serverCalls: Omit<Handlers, ServersCallName> = {
     readGameOptions: game("readGameOptions"), writeGameOptions: game("writeGameOptions"),
     // Minecraft's
     killConflictingProcess: game("killConflictingProcess"), resetWorldFiles: game("resetWorldFiles"), clearActiveIssue: game("clearActiveIssue"),
-    retryRecovery: game("retryRecovery"), updatePanelConfig: game("updatePanelConfig"), listWorldDirs: game("listWorldDirs"), listWorlds: game("listWorlds"),
+    retryRecovery: game("retryRecovery"), writeServerProperties: game("writeServerProperties"), updatePanelConfig: game("updatePanelConfig"), listWorldDirs: game("listWorldDirs"), listWorlds: game("listWorlds"),
     setActiveWorld: game("setActiveWorld"), deleteWorld: game("deleteWorld"), exportWorld: game("exportWorld"), importWorld: game("importWorld"),
     discardWorldTransfer: game("discardWorldTransfer"), installServerVersion: game("installServerVersion"), listSoftwareVersions: game("listSoftwareVersions"),
     readLoaderSettings: game("readLoaderSettings"), writeLoaderSetting: game("writeLoaderSetting"), readCrossplay: game("readCrossplay"),
@@ -610,13 +615,25 @@ export const gameServerService = definePanelService({
     // stops each server in its way the way Stop does, saving the world,
     // and starts it again once the update ends
     async beforeUpdate(_ctx, { processes }) {
-        for (const server of serversRunning(processes)) {
+        const running = serversRunning(processes);
+        for (const server of running) {
             if (server.state.serverStatus === "restarting")
-                throw new Error(`${server.name} is restarting; update once it's back online`);
-            server.console.say("info", "[Server] Stopping for an update...");
-            await stopServerInstance(server);
-            await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 90_000, `${server.name} to stop`);
+                throw new Error(`${server.name} is restarting; try again once it's back online`);
         }
+        // side by side: a game can take two minutes to save its world, and the update waits for all of them
+        const stops = await Promise.allSettled(running.map((server) => {
+            server.console.say("info", "[Server] Stopping...");
+            return stopToOffline(server);
+        }));
+        const refused = stops.find((stop) => stop.status === "rejected");
+        if (!refused) return;
+        // one that won't stop refuses the update, and no one says it ended: those stopped for it start again
+        for (const [i, server] of running.entries()) {
+            if (stops[i]!.status === "rejected") continue;
+            startServerInstance(server, [{ type: "warn", content: `[Server] The update was called off: ${errorMessage(refused.reason)}. Starting again.` }])
+                .catch((failed) => console.error(`[gameserver] ${server.name} could not start again after the update was called off:`, failed)); // quiet: startServerInstance puts its own failure in the console
+        }
+        throw refused.reason;
     },
     async afterUpdate(_ctx, { processes, ok, error }) {
         for (const server of serversRunning(processes)) {

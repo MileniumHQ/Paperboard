@@ -40,7 +40,7 @@ export default function AppUpdateModal(props: { state: AppUpdateState; open: boo
                 <Show when={!packageManaged() || packageDownload()}><PaperButton variant="text" onClick={openDownload}>Download manually</PaperButton></Show>
                 <PaperButton onClick={() => {
                     props.onClose();
-                    // what it finds shows here again, and the top bar lists the rest
+                    // what it finds shows here again, and the updates button lists the rest
                     checkForUpdates().catch((err) => showError("Couldn't check for updates", err));
                 }}>{packageManaged() ? "Retry check" : "Retry update"}</PaperButton>
             </Show>

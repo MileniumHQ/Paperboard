@@ -1,7 +1,7 @@
 import styles from "./index.module.css";
-import { children, splitProps, createUniqueId, Show, type JSX, type ParentProps } from "solid-js";
+import { children, createEffect, on, onCleanup, splitProps, createUniqueId, Show, type JSX, type ParentProps } from "solid-js";
 import { ModalLayer } from "./layer";
-import { PaperText } from "../PaperText";
+import { PaperPageBar } from "../PaperPageBar";
 import { PaperIcon } from "../PaperIcon";
 import { PaperButton } from "../PaperButton";
 import { cx } from "../../utils/cx";
@@ -10,6 +10,14 @@ export interface PaperModalProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>
     open?: boolean;
     onClose?: () => void;
     title?: JSX.Element | string;
+    /** where the person is inside the dialog, after its title, outermost first */
+    crumbs?: readonly string[];
+    /** makes the trail's earlier places buttons back to them (see PaperBreadcrumbs) */
+    onSelectCrumb?: (index: number) => void;
+    /** before the title: a Material icon name, or an element */
+    icon?: JSX.Element;
+    /** a Back button before the title, and where the system's Back goes; Escape still closes */
+    onBack?: () => void;
     size?: "small" | "medium" | "large" | "full";
     fullscreen?: boolean;
     closeOnBackdropClick?: boolean;
@@ -33,6 +41,10 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         "open",
         "onClose",
         "title",
+        "crumbs",
+        "onSelectCrumb",
+        "icon",
+        "onBack",
         "size",
         "fullscreen",
         "closeOnBackdropClick",
@@ -42,10 +54,22 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         "footer",
         "placement",
         "concealed",
+        "ref",
         "class",
         "classList",
         "children",
     ]);
+    let dialog: HTMLDivElement | undefined;
+    // going to another place in the dialog can take away or turn off what had
+    // focus: the dialog takes it then, so it never falls to the page under it
+    createEffect(on(() => local.crumbs?.join("\u0000"), () => {
+        if (!local.open) return;
+        const frame = requestAnimationFrame(() => {
+            const active = document.activeElement;
+            if (!active || active === document.body || active.closest("[inert]")) dialog?.focus({ preventScroll: true });
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+    }, { defer: true }));
     // resolved once, and kept across openings: the dialog's name is read from it too
     const title = children(() => local.title);
 
@@ -68,74 +92,74 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
         <ModalLayer
             open={local.open}
             onClose={local.onClose}
+            onBack={local.onBack}
             closeOnBackdropClick={local.closeOnBackdropClick}
             closeOnEsc={local.closeOnEsc}
             placement={local.placement}
             concealed={local.concealed}
             aria-labelledby={title() && !local.noHeader ? titleId : undefined}
             {...rest}
+            ref={(el: HTMLDivElement) => {
+                dialog = el;
+                if (typeof local.ref === "function") local.ref(el);
+            }}
             class={cx(styles.modalBox, sizeClass(), local.class)}
             classList={local.classList}
             content={() => {
                 const footer = children(() => local.footer);
                 return (
-                                <>
-                                <Show
-                                    when={
-                                        !local.noHeader &&
-                                        (title() || local.onClose)
-                                    }
-                                >
-                                    <div class={styles.header}>
-                                        <Show when={title()}>
-                                            <span id={titleId}><PaperText size={4} weight={700}>
-                                                {title()}
-                                            </PaperText></span>
-                                        </Show>
+                    <>
+                    <Show
+                        when={
+                            !local.noHeader &&
+                            (title() || local.onClose || local.onBack)
+                        }
+                    >
+                        <PaperPageBar
+                            dense
+                            class={styles.header}
+                            title={title()}
+                            titleId={titleId}
+                            crumbs={local.crumbs}
+                            onSelectCrumb={local.onSelectCrumb}
+                            icon={local.icon}
+                            onBack={local.onBack}
+                        >
+                            <Show when={local.onClose}>
+                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
+                                    <PaperIcon aria-hidden="true" zeroHeight>close</PaperIcon>
+                                </PaperButton>
+                            </Show>
+                        </PaperPageBar>
+                    </Show>
 
-                                        <Show when={local.onClose}>
-                                            <PaperButton size="tiny"
-                                                icon
-                                                type="button"
-                                                variant="text"
-                                                onClick={() => local.onClose?.()}
-                                                aria-label="Close modal"
-                                                class={styles.closeBtn}>
-                                                <PaperIcon aria-hidden="true" zeroHeight>
-                                                    close
-                                                </PaperIcon>
-                                            </PaperButton>
-                                        </Show>
-                                    </div>
-                                </Show>
+                    <Show when={local.noHeader && local.onClose}>
+                        <PaperButton size="tiny"
+                            icon
+                            type="button"
+                            variant="text"
+                            onClick={() => local.onClose?.()}
+                            aria-label="Close modal"
+                            class={styles.floatingCloseBtn}>
+                            <PaperIcon aria-hidden="true" zeroHeight>
+                                close
+                            </PaperIcon>
+                        </PaperButton>
+                    </Show>
 
-                                <Show when={local.noHeader && local.onClose}>
-                                    <PaperButton size="tiny"
-                                        icon
-                                        type="button"
-                                        variant="text"
-                                        onClick={() => local.onClose?.()}
-                                        aria-label="Close modal"
-                                        class={styles.floatingCloseBtn}>
-                                        <PaperIcon aria-hidden="true" zeroHeight>
-                                            close
-                                        </PaperIcon>
-                                    </PaperButton>
-                                </Show>
+                    <div
+                        class={cx(
+                            styles.body,
+                            local.noPadding ? styles.noPadding : "",
+                        )}
+                    >
+                        {local.children}
+                    </div>
 
-                                <div
-                                    class={cx(
-                                        styles.body,
-                                        local.noPadding ? styles.noPadding : "",
-                                    )}
-                                >
-                                    {local.children}
-                                </div>
-
-                                <Show when={footer()}>
-                                    <div class={styles.footer}>{footer()}</div>
-                                </Show>
-                                </>
+                    <Show when={footer()}>
+                        <div class={styles.footer}>{footer()}</div>
+                    </Show>
+                    </>
                 );
             }}
         />

@@ -7,11 +7,12 @@ export interface HostSupport {
     reason?: string;
 }
 
-/** Why a game's server cannot run on this computer, as setup and Versions say it. */
+/** Why a game's server cannot run on the server's computer, as setup and Versions say it. */
 export function UnsupportedHost(props: { game: string; host: HostSupport | null }) {
+    const { summary } = useServer();
     return (
         <Show when={props.host && !props.host.supported}>
-            <PaperQuote variant="warning" icon="warning" title={`This computer can't run ${props.game} yet`}>
+            <PaperQuote variant="warning" icon="warning" title={`${summary().computerName} can't run ${props.game} yet`}>
                 {props.host?.reason}
             </PaperQuote>
         </Show>

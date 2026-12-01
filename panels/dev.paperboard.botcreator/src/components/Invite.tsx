@@ -15,10 +15,11 @@ import {
     createRead,
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
-import { botCreator } from "../client";
+import { useBot } from "../client";
 import { PERMISSION_DEFINITIONS, DEFAULT_SELECTED_PERMISSIONS } from "../permissions";
 
 export default function Invite(props: { bot: () => BotSummary }) {
+    const service = useBot();
     // the phone layout of the panel this page is in
     const panel = usePaperPanel();
     const compact = () => Boolean(panel?.compact?.());
@@ -27,12 +28,13 @@ export default function Invite(props: { bot: () => BotSummary }) {
     );
 
     // read again for each change of the permissions; only the newest lands
-    const invite = createRead((permissions) => botCreator.calls.getInviteUrl({ bot: props.bot().id, permissions }), {
+    const invite = createRead((permissions) => service.calls.getInviteUrl({ bot: props.bot().id, permissions }), {
         source: selectedPermissions,
+        changed: service.onChanged,
     });
     // a link for the old permissions must not be copied as the new one
     const inviteUrl = () => (invite.error() ? "" : invite.value() ?? "");
-    const userInstall = createRead(() => botCreator.calls.getUserInstallUrl({ bot: props.bot().id }));
+    const userInstall = createRead(() => service.calls.getUserInstallUrl({ bot: props.bot().id }), { changed: service.onChanged });
     const userInstallUrl = () => userInstall.value() ?? "";
 
     const isSelected = (permId: string) =>

@@ -54,7 +54,7 @@ export default function SudoRequest(props: { agent: Agent; entry: SudoEntry; nam
                     {e().command}
                 </PaperCode>
                 <PaperText preset="hint" breakWord>
-                    In {e().folder}
+                    In {e().folder}{props.agent.on() ? ` on ${props.agent.on()}` : ""}
                 </PaperText>
 
                 <Switch>
@@ -80,7 +80,7 @@ export default function SudoRequest(props: { agent: Agent; entry: SudoEntry; nam
                                     disabled={busy()}
                                 />
                                 <PaperText preset="hint">
-                                    Only this command runs, once. Your password goes to your system's sudo for it and isn't kept. {props.name} never sees it.
+                                    Only this command runs, once. Your password goes to the system's sudo for it and isn't kept. {props.name} never sees it.
                                 </PaperText>
                                 <PaperFlex direction="row" justify="flex-end" gap="half">
                                     <PaperButton

@@ -14,7 +14,7 @@ export default function PaperboardOverviewDoc() {
             <PaperText preset="body" as="p">
                 Paperboard is a desktop app that runs self-hosted programs, called panels, on computers you own.
                 A panel is an app inside Paperboard, such as a game server manager or a terminal.
-                One Paperboard window manages this computer and any other computer you connect to it.
+                One Paperboard window manages this computer and every other computer you pair it with.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="the-parts">The parts</PaperText>
@@ -28,19 +28,15 @@ export default function PaperboardOverviewDoc() {
                 <tbody>
                     <tr>
                         <td>Paperboard</td>
-                        <td>The desktop app for Windows, macOS and Linux. It shows your computers, their panels and your Home page.</td>
+                        <td>The desktop app for Windows, macOS and Linux. It shows every panel once, whichever of your computers it runs on.</td>
                     </tr>
                     <tr>
                         <td>Panel</td>
-                        <td>An app that runs inside Paperboard. It is installed on one computer and runs there, whether or not the Paperboard window is open on another one.</td>
+                        <td>An app that runs inside Paperboard. Every one of your computers has it, and what it runs on a computer keeps running whether or not a Paperboard window is open.</td>
                     </tr>
                     <tr>
                         <td>Panel Library</td>
-                        <td>The list of panels you can install. Every panel in it is reviewed by the Paperboard team.</td>
-                    </tr>
-                    <tr>
-                        <td>Home</td>
-                        <td>A page of widgets from your panels, from every computer, in one place.</td>
+                        <td>The list of panels you can add. Every panel in it is reviewed by the Paperboard team.</td>
                     </tr>
                     <tr>
                         <td>Paperboard server daemon</td>
@@ -51,28 +47,22 @@ export default function PaperboardOverviewDoc() {
 
             <PaperText preset="subheader" as="h2" id="the-window">The Paperboard window</PaperText>
             <PaperText preset="body" as="p">
-                The narrow bar on the left is the rail. From top to bottom it holds:
+                Paperboard opens on your panels. Select one to open it, and the arrow in its bar to go back. Besides them there are:
             </PaperText>
             <PaperTextList>
-                <li><b>Home</b>, your widgets.</li>
-                <li>One button for each computer. The first is <b>This Computer</b>.</li>
-                <li><b>Add Computer</b>, the plus button, which connects another computer.</li>
-                <li><b>Settings</b>, for the app itself.</li>
+                <li>The <b>+</b> after your panels, which opens the Panel Library.</li>
+                <li><b>Settings</b>, bottom right, for the app and your computers.</li>
             </PaperTextList>
-            <PaperText preset="body" as="p">
-                Pick a computer and its sidebar opens. The top entry is the computer itself and opens its Computer Info page.
-                Below it are <b>Panel Library</b> and the panels installed on that computer.
-            </PaperText>
 
             <PaperText preset="subheader" as="h2" id="one-computer-or-many">One computer or many</PaperText>
             <PaperText preset="body" as="p">
                 With only the desktop app, Paperboard runs panels on the computer it is installed on.
-                That built-in daemon listens on this computer only, so no other computer can connect to it.
+                Its daemon listens on that computer only, until you pair another one.
             </PaperText>
             <PaperText preset="body" as="p">
-                To manage another computer, run the Paperboard server daemon on it and pair it once with the desktop app.
-                After that the computer shows up in the rail, and its panels keep running when your desktop app is closed.
-                See <PaperLink href="/docs/paperboard/server-daemon/">Install the server daemon</PaperLink>.
+                To add another computer, install the desktop app or the Paperboard server daemon on it and pair the two once.
+                After that each computer shows what both of them run, and neither is in charge.
+                See <PaperLink href="/docs/paperboard/pairing/">Pairing</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="first-party-panels">Panels from the Paperboard team</PaperText>

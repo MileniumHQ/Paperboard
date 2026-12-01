@@ -1,11 +1,12 @@
-import { type JSX, For, Show, children, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type JSX, Show, children, createEffect, createSignal, on, onCleanup, useContext } from "solid-js";
+import { PaperPlaceScope, PlacePagesContext } from "../../contexts/place";
 import { PaperSlidePageTitleContext, useSlidePageTitle } from "../../contexts/slidePage";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
-import { PaperText } from "../PaperText";
+import { PaperPageBar } from "../PaperPageBar";
 import { createSwipeBack } from "../../utils/swipeBack";
 import { createNavigationBack } from "../../utils/navigationBack";
-import { createPageCrumb } from "../../utils/pageCrumbs";
+import { backInside, createPlace } from "../../utils/places";
 import { resolveBackground } from "../../utils/theme";
 import type { PaperBackgroundSurface } from "../../types";
 import styles from "./index.module.css";
@@ -41,9 +42,18 @@ export interface PaperSlidePageProps {
      * Where the person is inside the page, after its title, outermost
      * first: the bar reads "Title › Crumb › Crumb", the last crumb kept
      * whole and the earlier ones shortened. An app shell passes the open
-     * pages a panel frame reports (pageCrumbs).
+     * places a panel frame reports (PAGE_CRUMBS_EVENT).
      */
     crumbs?: string[];
+    /** makes the crumbs buttons back to them (see PaperBreadcrumbs); the page's own title is -1 */
+    onSelectCrumb?: (index: number) => void;
+    /** which of them; default every one but the last */
+    canSelectCrumb?: (index: number) => boolean;
+    /**
+     * false: what opens the page adds it to the trail itself (createPlace).
+     * Default, an open page is a place in either layout.
+     */
+    place?: boolean;
     /** a Material icon name, or an element (an app's own icon) */
     icon?: JSX.Element;
     onBack: () => void;
@@ -73,6 +83,11 @@ export interface PaperSlidePageProps {
      * reports (FRAME_BACKGROUND_EVENT). Default the page's background.
      */
     footColor?: string;
+    /**
+     * "slide" (default): comes in from the right. "instant": is there at
+     * once, for content that makes its own entrance. Closing always slides.
+     */
+    arrival?: "slide" | "instant";
     children: JSX.Element;
 }
 
@@ -99,15 +114,21 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     // layout; disabled, the page isn't there, so whatever page holds it
     const outerTitle = useSlidePageTitle();
     const barTitle = () => (props.enabled ? props.title : outerTitle());
-    createNavigationBack(() => props.enabled && props.open, () => props.onBack());
-    // a page inside a panel names itself to the shell's bar; a fixed one too,
+    // a page inside a panel is a place in either layout; a fixed one too,
     // which in a frame covers the panel, not the screen
     const framed = typeof window !== "undefined" && window.parent !== window;
-    createPageCrumb(() => props.enabled && props.open && (props.position !== "fixed" || framed), () => props.title);
+    const isPlace = () => props.place !== false && (props.position !== "fixed" || framed);
+    createPlace({ open: () => props.open && isPlace(), title: () => props.title, onBack: () => props.onBack() });
+    // an app shell's own page, outside the trail
+    createNavigationBack(() => props.enabled && props.open && props.place !== false && !isPlace(), () => props.onBack());
+    // a folder opened in the page, say: it is left before the page is
+    const id = Symbol();
+    const pagesAround = useContext(PlacePagesContext);
+    const goBack = () => (backInside(id) ?? props.onBack)();
     let pageRef: HTMLDivElement | undefined;
     const swipe = createSwipeBack({
         width: () => pageRef?.clientWidth ?? window.innerWidth,
-        onBack: () => props.onBack(),
+        onBack: () => goBack(),
         el: () => pageRef,
         active: () => props.enabled && props.open,
     });
@@ -115,7 +136,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
         el: () => pageRef,
         open: () => props.open,
         titles: () => [props.title, ...(props.crumbs ?? [])],
-        back: () => props.onBack(),
+        back: () => goBack(),
         onPointerDown: swipe.onPointerDown,
     };
     createEffect(
@@ -134,7 +155,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     const innermost = () => inner().at(-1);
     const trail = () => [...(props.crumbs ?? []), ...inner().flatMap((page) => page.titles())];
     // the bar and the left edge go back from the innermost open page
-    const back = () => (innermost()?.back ?? props.onBack)();
+    const back = () => (innermost()?.back ?? goBack)();
     const dragBack = (e: PointerEvent) => (innermost()?.onPointerDown ?? swipe.onPointerDown)(e);
 
     // Switching layouts moves the page to where it already is: a closed page
@@ -145,6 +166,19 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
             () => props.enabled,
             () => {
                 if (!pageRef) return;
+                pageRef.style.transition = "none";
+                void pageRef.offsetWidth;
+                pageRef.style.transition = "";
+            },
+            { defer: true },
+        ),
+    );
+
+    createEffect(
+        on(
+            () => props.open,
+            (open) => {
+                if (!open || props.arrival !== "instant" || !pageRef) return;
                 pageRef.style.transition = "none";
                 void pageRef.offsetWidth;
                 pageRef.style.transition = "";
@@ -178,7 +212,9 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
     const transform = () => {
         if (!props.enabled) return undefined;
         if (!props.open) return "translateX(100%)";
-        return `translateX(${swipe.offset() ?? 0}px)`;
+        const offset = swipe.offset() ?? 0;
+        // the page stays where it is while what is left is inside it
+        return `translateX(${offset > 0 && !backInside(id) ? offset : 0}px)`;
     };
 
     return (
@@ -198,36 +234,18 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
         >
             <Show when={props.enabled}>
                 {/* a finger on the bar drags the page it goes back from (dragBack), not the page under it */}
-                <header class={styles.bar} onPointerDown={dragBack} data-paper-no-swipe-back={innermost() ? "" : undefined}>
-                    <PaperButton icon variant="text" aria-label="Back" onClick={back}>
-                        <PaperIcon>arrow_back</PaperIcon>
-                    </PaperButton>
-                    <Show when={icon()}>
-                        <span class={styles.icon} aria-hidden="true">
-                            {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
-                        </span>
-                    </Show>
-                    <span class={styles.trail}>
-                        <PaperText class={styles.title} size={props.position === "fixed" ? 2 : 3} weight={700}>
-                            {props.title}
-                        </PaperText>
-                        <For each={trail()}>
-                            {(crumb, index) => (
-                                <>
-                                    <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
-                                    <PaperText
-                                        class={styles.crumb}
-                                        classList={{ [styles.current]: index() === trail().length - 1 }}
-                                        size={2}
-                                        weight={index() === trail().length - 1 ? 700 : 600}
-                                        color={index() === trail().length - 1 ? undefined : "text-subtle"}
-                                    >
-                                        {crumb}
-                                    </PaperText>
-                                </>
-                            )}
-                        </For>
-                    </span>
+                <PaperPageBar
+                    class={styles.bar}
+                    title={props.title}
+                    crumbs={trail()}
+                    onSelectCrumb={props.onSelectCrumb}
+                    canSelectCrumb={(index) => index < (props.crumbs?.length ?? 0) && (props.canSelectCrumb?.(index) ?? true)}
+                    icon={icon()}
+                    slim={props.position === "fixed"}
+                    onBack={back}
+                    onPointerDown={dragBack}
+                    noSwipeBack={innermost() !== undefined}
+                >
                     <Show when={props.onMore}>
                         {(onMore) => (
                             <PaperButton icon variant="text" aria-label={props.moreLabel ?? "More"} onClick={(e: MouseEvent) => onMore()(e)}>
@@ -235,14 +253,16 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                             </PaperButton>
                         )}
                     </Show>
-                </header>
+                </PaperPageBar>
             </Show>
             <div
                 class={props.enabled ? styles.content : styles.passthrough}
                 style={{ "background-color": props.enabled ? props.footColor : undefined }}
             >
                 <PaperSlidePageTitleContext.Provider value={barTitle}>
-                    {props.children}
+                    <PlacePagesContext.Provider value={[...pagesAround, id]}>
+                        <PaperPlaceScope open={!props.enabled || props.open}>{props.children}</PaperPlaceScope>
+                    </PlacePagesContext.Provider>
                 </PaperSlidePageTitleContext.Provider>
                 <Show when={props.enabled}>
                     {/* above content that would otherwise take the touch (an iframe) */}

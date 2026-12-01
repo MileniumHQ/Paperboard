@@ -1,0 +1,56 @@
+// What the shared list says of a computer: "computer/" and its certificate's
+// fingerprint, its name, and where it was reached.
+import * as crypto from "crypto";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import { certFingerprint } from "../security/pinnedTls";
+import { isLoopbackHost } from "../system/discovery";
+
+export interface ComputerFacts {
+    name: string;
+    cert: string;
+    port: number;
+    /** where it was reached, newest first, at most HOSTS_MAX */
+    hosts: string[];
+    /** what kind it is, once it said */
+    icon?: ComputerIcon;
+}
+
+const PREFIX = "computer/";
+const HOSTS_MAX = 8;
+
+/** a certificate's fingerprint, as names and ids say it */
+export const printOf = (cert: string): string => certFingerprint(cert).replace(/[^a-fA-F0-9]/g, "").toLowerCase();
+/** the id every computer knows this one by */
+export const computerId = (print: string): string => `c-${print.slice(0, 16)}`;
+export const computerKey = (print: string): string => PREFIX + print;
+export const isComputerLine = (line: SharedLine): boolean => line.key.startsWith(PREFIX);
+export const printIn = (line: SharedLine): string => line.key.slice(PREFIX.length);
+export const factsIn = (line: SharedLine): ComputerFacts => line.value as ComputerFacts;
+
+/** Whether a line of the list can stand: a computer's has to carry the certificate it is named after. */
+export function makesSense(line: SharedLine): boolean {
+    if (!isComputerLine(line)) return true;
+    const { name, cert, port, hosts, icon } = (line.value ?? {}) as Partial<ComputerFacts>;
+    if (typeof name !== "string" || !name || name.length > 256) return false;
+    if (typeof cert !== "string" || cert.length > 8192) return false;
+    if (!Number.isInteger(port) || port! < 1 || port! > 65535) return false;
+    if (!Array.isArray(hosts) || hosts.length > HOSTS_MAX || hosts.some((host) => typeof host !== "string" || !host || host.length > 256)) return false;
+    // an icon is drawn by its name, so nothing else is let through
+    if (icon !== undefined && (typeof icon !== "string" || !/^[a-z_]{1,64}$/.test(icon))) return false;
+    try {
+        const key = new crypto.X509Certificate(cert).publicKey;
+        return printOf(cert) === printIn(line) && key.asymmetricKeyDetails?.namedCurve === "prime256v1";
+    } catch {
+        return false; // quiet: the list says which line it leaves out
+    }
+}
+
+/** An address another computer could use too. */
+export const isAddress = (host: string | undefined | null): host is string => !!host && !isLoopbackHost(host);
+
+/** The hosts with new sightings first; past HOSTS_MAX the oldest go. */
+export function withHosts(hosts: readonly string[], seen: readonly (string | undefined | null)[]): string[] {
+    const fresh = seen.filter(isAddress).filter((host) => !hosts.includes(host));
+    return [...new Set([...fresh, ...hosts])].slice(0, HOSTS_MAX);
+}

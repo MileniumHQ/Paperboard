@@ -49,7 +49,7 @@ export function fileDownloadParams<P extends DownloadFields>(a: P): {
  * so a release that changed in between refuses instead of installing
  * something the user did not pick.
  */
-export async function panelInstallParams(panelId: string): Promise<RpcParams<"panel:install">> {
+export async function panelInstallParams(panelId: string, downloadId?: string): Promise<RpcParams<"panel:install">> {
     try {
         const registryData = await fetchRegistryIndex();
         const record = registryData?.[panelId];
@@ -58,6 +58,7 @@ export async function panelInstallParams(panelId: string): Promise<RpcParams<"pa
             panelId,
             sha256: typeof record.sha256 === "string" ? record.sha256 : undefined,
             version: typeof record.version === "string" ? record.version : undefined,
+            downloadId,
         };
     } catch (err) {
         debugErr("panel-install registry lookup", err);

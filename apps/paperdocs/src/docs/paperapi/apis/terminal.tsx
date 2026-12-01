@@ -13,7 +13,8 @@ export default function TerminalApiDoc() {
             <PaperText preset="header" as="h1">terminalApi</PaperText>
             <PaperText preset="body" as="p">
                 terminalApi opens an interactive shell on the computer the panel runs on, in a pseudo-terminal the daemon keeps running.
-                It works on a panel page, in a widget and in a service, and pairs with a terminal view such as xterm.js on the page.
+                It works on a panel page, in a widget and in a service, and pairs with a terminal view such as xterm.js on the page.{" "}
+                <PaperCode>onComputer(id).terminals</PaperCode> is the same on another <PaperLink href="/docs/paperapi/computers/">computer</PaperLink>.
                 For a program the panel drives itself, use <PaperLink href="/docs/paperapi/process/">processApi</PaperLink> instead.
             </PaperText>
 

@@ -3,12 +3,13 @@
 // other action passes the gate here first.
 import * as os from "os";
 import type { WebSocket } from "ws";
-import type { PaperCraneAuth } from "../security/auth";
+import type { PairingProof, PaperCraneAuth } from "../security/auth";
 import { getDetailedOsInfo } from "../system/osInfo";
 import { mdnsHostName } from "./hostname";
 import { ErrorCode } from "../core/protocol";
 import { readParams } from "@mileniumhq/paperapi/protocol";
 import { requireHost } from "../security/principal";
+import type { Peers } from "../peers/peers";
 import type { SocketIdentity } from "./wsIdentity";
 
 export interface AuthContext {
@@ -17,8 +18,11 @@ export interface AuthContext {
     identity: SocketIdentity;
     /** the peer's address as the socket reports it */
     remoteAddress: unknown;
+    /** the fingerprint of the certificate this socket was served with, "" on a plain one */
+    certificate: () => string;
     reply: (result: any, error?: string, code?: string) => void;
     revokeSockets: (sockets?: Set<WebSocket>) => void;
+    peers?: Peers;
 }
 
 async function computerFacts() {
@@ -34,27 +38,46 @@ async function computerFacts() {
         machine: osInfo.machine,
         board: osInfo.board,
         operator: osInfo.operator,
+        icon: osInfo.icon,
         arch: process.arch,
         ...(mdnsName ? { mdnsName } : {}),
     };
 }
+
+// a socket halfway through pairing
+const proofs = new WeakMap<WebSocket, PairingProof>();
 
 /** Answers the auth actions and refuses calls the socket may not make; true when the request was answered. */
 export async function handleAuth(action: unknown, params: any, ctx: AuthContext): Promise<boolean> {
     const { auth, identity, reply } = ctx;
 
     // auth handshake
-    if (action === "auth:pair") {
+    if (action === "auth:pair" || action === "auth:pair-begin") {
         if (identity.authenticated) {
             reply(null, "Pairing requires a new unauthenticated connection", ErrorCode.FORBIDDEN);
             return true;
         }
-        const result = auth.pair(params?.code, params?.clientName, String(ctx.remoteAddress ?? "unknown"));
-        if (result.success && result.token) {
+        if (action === "auth:pair-begin") {
+            const begun = await auth.beginPairing(params?.request, ctx.certificate(), String(ctx.remoteAddress ?? "unknown"));
+            if ("error" in begun) reply(null, begun.error);
+            else {
+                proofs.set(ctx.ws, begun);
+                reply({ response: begun.response, waitSeconds: begun.waitSeconds });
+            }
+            return true;
+        }
+        const proof = proofs.get(ctx.ws);
+        if (!proof) {
+            // TODO(remove after v0.6): an app from before the code stayed secret sends the code itself
+            reply(null, params?.code === undefined ? "Pairing begins with auth:pair-begin" : "That computer's Paperboard is newer. Update Paperboard on yours, then pair again.");
+            return true;
+        }
+        proofs.delete(ctx.ws);
+        const result = auth.pair(proof, params?.finish, typeof params?.clientName === "string" ? params.clientName : undefined);
+        if ("error" in result) reply(null, result.error);
+        else {
             identity.grant(result.token, null);
             reply({ success: true, token: result.token, ...(await computerFacts()) });
-        } else {
-            reply(null, result.error || "Pairing failed");
         }
         return true;
     }
@@ -85,7 +108,10 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
     if (!identity.authenticated) {
         const entry = params?.token ? auth.resolveToken(params.token) : null;
         if (!params?.token || (entry === null && !auth.noAuth)) {
-            reply(null, "Unauthorized. Authentication required.", ErrorCode.AUTH_REQUIRED);
+            // a computer that was removed hears that it was, and nothing else
+            const removed = action === "peer:sync" ? ctx.peers?.removedLine(params?.token) : null;
+            if (removed) reply({ lines: [removed] });
+            else reply(null, "Unauthorized. Authentication required.", ErrorCode.AUTH_REQUIRED);
             return true;
         }
         identity.grant(params.token, entry?.panelId ?? null, entry?.relayTo ?? null);
@@ -116,6 +142,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
             token: relayTo
                 ? auth.issueRelayToken(panelId, relayTo, identity.token ?? undefined)
                 : auth.issuePanelToken(panelId, identity.token ?? undefined),
+            ...(ctx.peers ? { computerId: ctx.peers.ownId() } : {}),
         });
         return true;
     }
@@ -136,6 +163,8 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
         // revocation broadcast cannot close it before its own reply is sent.
         identity.unindexToken();
         try {
+            // a peer leaving is forgotten here as it is there
+            ctx.peers?.leaves(identity.token);
             auth.revokeToken(identity.token);
         } catch (err) {
             identity.reindexToken();

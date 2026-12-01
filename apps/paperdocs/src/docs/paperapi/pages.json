@@ -54,6 +54,9 @@
                 "backups": {
                     "name": "Backups API"
                 },
+                "computers": {
+                    "name": "Computers"
+                },
                 "config": {
                     "name": "Config API"
                 },

@@ -138,7 +138,7 @@ export default function SteamSetup(props: {
     };
     return (
         <PaperWizard showProgress={false} finishLabel="Finish Setup" finishVariant="success" onComplete={() => void finish()}>
-            <PaperWizardStep index={0}>
+            <PaperWizardStep name="Install" index={0}>
                 <InstallStep name={props.name} />
             </PaperWizardStep>
             {props.steps}

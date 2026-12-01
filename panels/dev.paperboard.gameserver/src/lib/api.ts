@@ -1,48 +1,41 @@
-export * from "@mileniumhq/paperapi";
+// The panel's service on every paired computer. Nothing here means one
+// computer by default: a call is made on the computer it names (panelOn), or
+// on the open server's own (useServer).
 import type { Accessor } from "solid-js";
-import {
-    serviceClient,
-    type ServiceCalls,
-    fileApi as rawFiles,
-    portApi as rawPorts,
-} from "@mileniumhq/paperapi";
-import {
-    serverPortLabel,
-    serverPortName,
-    JAVA_PORT_NAME,
-    BEDROCK_PORT_NAME,
-    NETHERNET_PORT_NAME,
-} from "../core/portNames";
+import { everywhere, onComputer, type ComputerApis, type ServiceCalls } from "@mileniumhq/paperapi";
+import { serverPortLabel, serverPortName, JAVA_PORT_NAME, BEDROCK_PORT_NAME, NETHERNET_PORT_NAME } from "../core/portNames";
 import { scopedFiles } from "../scopedFiles";
 import { gameServerContract } from "../service/contract";
 import type { ServerSummary } from "../service";
 
-/** The service as no one server reaches it: the saved servers, and the calls about none of them. */
-const panel = serviceClient(gameServerContract);
-/** The saved servers, as this window mirrors them. */
-export const serversState = panel.state;
-/** Making a server and the pictures a page shows: the calls about no one server. */
-export const panelCalls = panel.calls;
-/** Each server's own state, by its id: its key of the contract's keyed state, which only its changes push. */
-export const serverStates = panel.keyed.server;
+/** The service on every paired computer, with its saved servers as this window mirrors them. */
+export const panelEverywhere = () => everywhere(gameServerContract);
+/** The service on one computer, as no one server reaches it: making a server, and the pictures a page shows. */
+export const panelOn = (computer: string) => onComputer(computer).service(gameServerContract);
+/** The service on one computer, for one of its servers. */
+export const serverOn = (computer: string, server: string) => onComputer(computer).service(gameServerContract, { server });
+
 /** The calls about one server. */
 export type ServerCalls = ServiceCalls<typeof gameServerContract>;
-export const callsFor = (server: string): ServerCalls => serviceClient(gameServerContract, { server }).calls;
+/** The calls about no one server. */
+export type PanelCalls = ReturnType<typeof panelOn>["calls"];
+export type FileApi = ComputerApis["files"];
+export type PortApi = ComputerApis["ports"];
 
 /** The server's files: every path is inside its folder. */
-export const filesFor = (summary: Accessor<ServerSummary>): typeof rawFiles => scopedFiles(rawFiles, () => summary().directory);
+export const filesFor = (files: FileApi, summary: Accessor<ServerSummary>): FileApi => scopedFiles(files, () => summary().directory);
 
-/** The ports the panel claims, named for the server so two servers never share one. */
-export function portsFor(summary: Accessor<ServerSummary>): typeof rawPorts {
+/** The ports the panel claims on the server's computer, named for the server so two servers never share one. */
+export function portsFor(ports: PortApi, summary: Accessor<ServerSummary>): PortApi {
     const portName = (name: string) => serverPortName(summary().id, summary().directory === "", name);
     return {
-        claim: (panel, request, scope) =>
-            rawPorts.claim(panel, { ...request, name: portName(request.name), label: serverPortLabel(summary().name, request.label) }, scope),
-        prepare: (panel, name, scope) => rawPorts.prepare(panel, portName(name), scope),
-        release: (panel, name, scope) => rawPorts.release(panel, portName(name), scope),
-        list: async (panel, scope) => {
+        claim: (panel, request) =>
+            ports.claim(panel, { ...request, name: portName(request.name), label: serverPortLabel(summary().name, request.label) }),
+        prepare: (panel, name) => ports.prepare(panel, portName(name)),
+        release: (panel, name) => ports.release(panel, portName(name)),
+        list: async (panel) => {
             const names = [portName(JAVA_PORT_NAME), portName(BEDROCK_PORT_NAME), portName(NETHERNET_PORT_NAME)];
-            return (await rawPorts.list(panel, scope)).filter((claim) => names.includes(claim.name));
+            return (await ports.list(panel)).filter((claim) => names.includes(claim.name));
         },
     };
 }

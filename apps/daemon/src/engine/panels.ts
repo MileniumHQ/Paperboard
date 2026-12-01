@@ -14,7 +14,7 @@ import type { CredentialStore } from "../security/credentials";
 import { RpcError } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
 import { requireReleaseOrder } from "../packages/releasePolicy";
-import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { fetchRegistryRecord } from "../packages/registryRecord";
 import { releaseMessage, requireReleaseSignature } from "@mileniumhq/release";
 import { recoverParked, swapParked } from "../packages/parkedSwap";
@@ -58,6 +58,7 @@ export class PanelInstaller {
     private filesDir: string;
     private configsDir: string;
     private readonly dataDeletedListeners = new Set<(panelId: string) => void | Promise<void>>();
+    private readonly changedListeners = new Set<() => void>();
 
     constructor(
         dirs: PanelDirs,
@@ -136,6 +137,7 @@ export class PanelInstaller {
                     isLinked: isDevLink,
                     ...(isDevLink ? { installSource: "dev" as const } : {}),
                     ...(serviceError ? { serviceError } : {}),
+                    ...(this.services.disabled.has(entry) ? { disabled: true } : {}),
                 } as PanelManifest);
             } catch (err) {
                 const error = errorMessage(err);
@@ -156,7 +158,9 @@ export class PanelInstaller {
         onProgress?: ProgressCallback,
     ): Promise<PanelManifest> {
         const cleanId = requirePanelId(panelId);
-        return this.locked(cleanId, () => this.installPanelRelease(cleanId, expected, onProgress));
+        const manifest = await this.locked(cleanId, () => this.installPanelRelease(cleanId, expected, onProgress));
+        this.changed();
+        return manifest;
     }
 
     /**
@@ -207,6 +211,8 @@ export class PanelInstaller {
         for (const panel of panels) {
             const target = `panel:${panel.id}`;
             try {
+                // an update never brings back a panel that was removed meanwhile
+                if (this.panelPlace(panel.id) === null) throw new Error("It was removed from this computer");
                 installed.push(await this.installPanel(panel.id, panel.expected, (payload) => onProgress?.(target, payload)));
             } catch (err) {
                 failures[target] = errorMessage(err);
@@ -228,15 +234,23 @@ export class PanelInstaller {
             const owner = this.workloads.clientOwner(id);
             if (owner) byOwner.set(owner, [...(byOwner.get(owner) ?? []), id]);
         }
-        for (const [owner, ids] of byOwner) {
-            try {
-                await this.services.prepareForUpdate(owner, ids);
-            } catch (err) {
-                throw new Error(`${owner} could not stop its processes for the update: ${errorMessage(err)}`, { cause: err });
+        const told: [owner: string, ids: string[]][] = [];
+        try {
+            for (const [owner, ids] of byOwner) {
+                try {
+                    await this.services.prepareForUpdate(owner, ids);
+                } catch (err) {
+                    throw new Error(`${owner} could not stop its processes: ${errorMessage(err)}`, { cause: err });
+                }
+                told.push([owner, ids]);
             }
-        }
-        for (const id of processes) {
-            await this.workloads.stop(id, "SIGTERM", UPDATE_STOP_GRACE_MS);
+            for (const id of processes) {
+                await this.workloads.stop(id, "SIGTERM", UPDATE_STOP_GRACE_MS);
+            }
+        } catch (err) {
+            // called off: the ones that stopped theirs for it start them again
+            for (const [owner, ids] of told) this.services.tellUpdateEnded(owner, { processes: ids, ok: false, error: errorMessage(err) });
+            throw err;
         }
     }
 
@@ -383,7 +397,75 @@ export class PanelInstaller {
         });
     }
 
+    // ─── Which panels this computer has and runs ─────────────────────────
+
+    /** How the panel is here: installed, or linked from a working tree; null when it isn't. */
+    public panelPlace(panelId: string): "installed" | "linked" | null {
+        const stat = fs.lstatSync(path.join(this.panelsDir, requirePanelId(panelId)), { throwIfNoEntry: false });
+        if (!stat) return null;
+        return stat.isSymbolicLink() ? "linked" : "installed";
+    }
+
+    /** The panels installed here from the registry. */
+    public installedPanels(): string[] {
+        return fs.readdirSync(this.panelsDir).filter((id) => {
+            if (!isPanelId(id) || this.panelPlace(id) !== "installed") return false;
+            const manifest = this.findManifestFile(path.join(this.panelsDir, id));
+            if (!manifest) return false;
+            try {
+                // an unfinished install's folder isn't called what its panel is
+                return JSON.parse(fs.readFileSync(manifest, "utf-8"))?.id === id;
+            } catch (err) {
+                logger.warn(`[engine] ${id} isn't given to other computers: its manifest is unreadable:`, err); // quiet: the panel list says so
+                return false;
+            }
+        });
+    }
+
+    public isPanelDisabled(panelId: string): boolean {
+        return this.services.disabled.has(requirePanelId(panelId));
+    }
+
+    /**
+     * Runs the panel on this computer, or doesn't: its service and what it
+     * runs stop, and its code and data stay. Disabling one that runs
+     * something is held unless `stop`, and answers with it.
+     */
+    public async setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> {
+        const cleanId = requirePanelId(panelId);
+        return this.locked(cleanId, async (): Promise<{ held?: string[] }> => {
+            if (this.panelPlace(cleanId) === null) throw new Error(`Panel ${cleanId} is not installed`);
+            if (enabled) {
+                this.services.disabled.set(cleanId, false);
+                await this.services.startAndWait(cleanId);
+                return {};
+            }
+            const processes = this.workloads.panelWorkloads(cleanId);
+            if (processes.length > 0 && !stop) return { held: processes };
+            await this.stopWorkloadsForUpdate(processes);
+            this.services.disabled.set(cleanId, true);
+            await this.services.stopService(cleanId);
+            // what its service started while it was told to stop
+            await this.workloads.stopPanelWorkloads(cleanId);
+            return {};
+        }).finally(() => this.changed());
+    }
+
+    /** Hears that the panels here, or how they are, may have changed; returns the unsubscribe. */
+    public onChanged(listener: () => void): () => void {
+        this.changedListeners.add(listener);
+        return () => this.changedListeners.delete(listener);
+    }
+
+    public changed(): void {
+        for (const listener of [...this.changedListeners]) listener();
+    }
+
     // ─── Panel data, for backups ─────────────────────────────────────────
+
+    public isPanelInstalled(panelId: string): boolean {
+        return this.findManifestFile(path.join(this.panelsDir, requirePanelId(panelId))) !== null;
+    }
 
     /** the installed panel's manifest version, null when it declares none */
     public installedPanelVersion(panelId: string): string | null {
@@ -448,6 +530,7 @@ export class PanelInstaller {
                 }
             }
             return result;
-        });
+            // one that failed on its data is gone all the same
+        }).finally(() => this.changed());
     }
 }

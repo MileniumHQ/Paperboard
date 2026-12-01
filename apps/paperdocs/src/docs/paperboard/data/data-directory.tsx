@@ -31,12 +31,12 @@ export default function DataDirectoryDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                The folder name starts with a dot, so file managers on Linux and macOS hide it. In Paperboard, the folder button at the top of the window opens it:
+                The folder name starts with a dot, so file managers on Linux and macOS hide it. In Paperboard, the folder button at the top right of the window opens it:
             </PaperText>
             <PaperTextList>
                 <li>With a panel open, it opens that panel's files folder.</li>
-                <li>On the Computer Info page or the Panel Library, it opens the whole data directory.</li>
-                <li>For another computer, it opens the same folder on that computer over the network.</li>
+                <li>With no panel open, it opens the whole data directory of this computer.</li>
+                <li>For a panel opened from another computer, it opens the panel's folder on that computer over the network.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="use-another-folder">Use another folder</PaperText>
@@ -61,6 +61,7 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>panels/</PaperCode></td><td>The installed panels, one folder each.</td></tr>
                     <tr><td><PaperCode>configs/&lt;panel id&gt;.json</PaperCode></td><td>Each panel's settings.</td></tr>
                     <tr><td><PaperCode>files/&lt;panel id&gt;/</PaperCode></td><td>Each panel's files, such as a game server's worlds.</td></tr>
+                    <tr><td><PaperCode>sync/&lt;panel id&gt;.json</PaperCode></td><td>What each panel shares with your other computers, such as Terminal's saved commands. Paired computers keep the same copy.</td></tr>
                     <tr><td><PaperCode>packages/</PaperCode></td><td>Programs that panels use, such as a Java runtime.</td></tr>
                     <tr><td><PaperCode>backups/</PaperCode></td><td>Panel backups kept on this computer, and the backup locations. See <PaperLink href="/docs/paperboard/backups/">Backups</PaperLink>.</td></tr>
                     <tr><td><PaperCode>logs/</PaperCode></td><td>Log files. <PaperCode>paperboard.log</PaperCode> is the main one.</td></tr>
@@ -89,7 +90,10 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>process-owners.json</PaperCode></td><td>Which panel owns which running program.</td></tr>
                     <tr><td><PaperCode>machine-id.json</PaperCode></td><td>A random id the daemon announces on the local network.</td></tr>
                     <tr><td><PaperCode>paired_computers.json</PaperCode></td><td>The desktop app's list of computers it is paired with, with their tokens and certificates.</td></tr>
-                    <tr><td><PaperCode>app-settings.json</PaperCode></td><td>The desktop app's settings: appearance, animations, blur, start page, run on startup.</td></tr>
+                    <tr><td><PaperCode>shared.json</PaperCode></td><td>The list of your paired computers, which all of them share. Kept by the daemon.</td></tr>
+                    <tr><td><PaperCode>peers.json</PaperCode></td><td>Where this computer reaches the others, and the removed ones still to be told. Kept by the daemon.</td></tr>
+                    <tr><td><PaperCode>network.json</PaperCode></td><td>The port other computers reach this one at, while the desktop app has a computer added.</td></tr>
+                    <tr><td><PaperCode>app-settings.json</PaperCode></td><td>The desktop app's settings: appearance, animations, blur, run on startup.</td></tr>
                     <tr><td><PaperCode>panel-permissions.json</PaperCode></td><td>Your microphone, camera and screen answers for each panel.</td></tr>
                     <tr><td><PaperCode>last_update.json</PaperCode></td><td>When the last update check ran.</td></tr>
                     <tr><td><PaperCode>electron/</PaperCode></td><td>The desktop app's browser profile: caches, cookies and downloaded app updates.</td></tr>

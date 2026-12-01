@@ -1,6 +1,6 @@
 // Every connection to another computer's daemon goes through here. The
-// daemon's self-signed certificate is captured once, while pairing (trust on
-// first use), and from then on it is the only certificate accepted for that
+// daemon's self-signed certificate is captured once, while pairing (the
+// pairing code proves it), and from then on it is the only certificate accepted for that
 // computer: it is the sole trust anchor, and the exact fingerprint must match.
 // Used by the Electron main process (Node) and the daemon's tunnels (Bun).
 import * as crypto from "crypto";

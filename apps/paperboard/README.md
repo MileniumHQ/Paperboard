@@ -34,7 +34,7 @@ Paperboard serves the app at `http://localhost:<port>` and prints a sign-in link
 
 - The installed app serves on port 45470 for `--web` and Open in Browser, so bookmarks keep working.
 - Panels are served from `/_panel/<computer>/<panel>/` on the same origin, as on Paperboard web.
-- Browsers stay signed in for 30 days (`local/browser-sessions.json` keeps hashes only). Sign Out is in App Settings.
+- Browsers stay signed in for 30 days (`local/browser-sessions.json` keeps hashes only). Sign Out is in Settings.
 - It only listens on `127.0.0.1`. The desktop-only parts don't exist here: no auto-update pass (updates apply on the next windowed launch) and no title-bar integration.
 
 ### Compiling

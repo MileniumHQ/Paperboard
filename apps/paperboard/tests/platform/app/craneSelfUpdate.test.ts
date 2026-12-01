@@ -7,6 +7,7 @@ import { releaseMessage } from "@mileniumhq/release";
 import { APP_PACKAGE, BUILD_TIMEOUT_MS, buildCrane, buildPanel, compileCrane, installBuiltPanel, type BuiltCrane } from "./support/build";
 import { CraneSocket, startCrane, WAIT_MS, type RunningCrane } from "./support/crane";
 import { tempDataDir, tempDir } from "./support/temp";
+import { pairWith } from "testkit/pairing";
 
 const NEXT_VERSION = "99.0.0";
 const PANEL = "dev.paperboard.terminal";
@@ -102,7 +103,7 @@ describe("daemon self-update", () => {
         // a paired computer's credential and the panel service's own one
         const { code } = await host.call("system:pairing-start");
         const pairing = await CraneSocket.open(daemon.handshake.port);
-        const { token: paired } = await pairing.call("auth:pair", { code, clientName: "laptop" });
+        const { token: paired } = await pairWith((action, params) => pairing.call(action, params), code, "laptop");
         pairing.close();
         await host.call("panel:restartService", { panelId: PANEL });
         const store = JSON.parse(fs.readFileSync(path.join(dataDir, "local", "authorized_tokens.json"), "utf8"));

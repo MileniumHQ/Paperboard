@@ -3,7 +3,7 @@ import { fileDownloadParams } from "./transport/params";
 import { followProgress } from "./progress";
 import { newClientId } from "./channels";
 import { requirePanelId } from "./panelIdentity";
-import { importFile, importFiles, importFolder, exportFile } from "./fileTransfer";
+import { importFile, importFiles, importFolder, exportFile, type ExportFileOptions, type ImportFileOptions } from "./fileTransfer";
 
 export { FileTransferError, type FileTransferErrorCode, type FileTypeFilter, type ImportFileOptions, type ImportFileResult, type ImportFilesResult, type ImportFolderResult, type ImportedFile, type ExportFileOptions, type ExportFileResult } from "./fileTransfer";
 
@@ -34,17 +34,17 @@ export interface FileDownloadOptions {
     onProgress?: (progress: FileDownloadProgress) => void;
 }
 
-// panel file storage and downloads
-export const fileApi = {
+// panel file storage and downloads, on one computer (the page's own when none is named)
+export const createFileApi = (scope?: string) => ({
     download: async (opts: FileDownloadOptions): Promise<string> => {
         const appId = owner(opts.appId);
 
         const downloadId = newClientId("file");
 
-        const off = opts.onProgress ? followProgress(`file-progress:${downloadId}`, opts.onProgress) : undefined;
+        const off = opts.onProgress ? followProgress(`file-progress:${downloadId}`, opts.onProgress, scope) : undefined;
 
         try {
-            return await RPC_ROUTES["file-download"].call(undefined, fileDownloadParams({ ...opts, appId, downloadId }));
+            return await RPC_ROUTES["file-download"].call(scope, fileDownloadParams({ ...opts, appId, downloadId }));
         } catch (err) {
             off?.();
             throw err;
@@ -52,34 +52,36 @@ export const fileApi = {
     },
 
     getPath: (targetPath: string, appId: string): Promise<string> =>
-        RPC_ROUTES["file-get-path"].call(undefined, { targetPath, appId: owner(appId) }),
+        RPC_ROUTES["file-get-path"].call(scope, { targetPath, appId: owner(appId) }),
 
     exists: (targetPath: string, appId: string): Promise<boolean> =>
-        RPC_ROUTES["file-exists"].call(undefined, { targetPath, appId: owner(appId) }),
+        RPC_ROUTES["file-exists"].call(scope, { targetPath, appId: owner(appId) }),
 
     write: (targetPath: string, content: string, appId: string): Promise<string> =>
-        RPC_ROUTES["file-write"].call(undefined, { targetPath, content, appId: owner(appId) }),
+        RPC_ROUTES["file-write"].call(scope, { targetPath, content, appId: owner(appId) }),
 
     read: (targetPath: string, appId: string): Promise<string | null> =>
-        RPC_ROUTES["file-read"].call(undefined, { targetPath, appId: owner(appId) }),
+        RPC_ROUTES["file-read"].call(scope, { targetPath, appId: owner(appId) }),
 
     delete: (targetPath: string, appId: string): Promise<boolean> =>
-        RPC_ROUTES["file-delete"].call(undefined, { targetPath, appId: owner(appId) }),
+        RPC_ROUTES["file-delete"].call(scope, { targetPath, appId: owner(appId) }),
 
     clear: (appId: string): Promise<boolean> =>
-        RPC_ROUTES["file-clear"].call(undefined, { appId: owner(appId) }),
+        RPC_ROUTES["file-clear"].call(scope, { appId: owner(appId) }),
 
     /** asks the user where to save a copy of sourcePath from the panel's storage */
-    exportFile,
+    exportFile: (sourcePath: string, appId: string, options?: ExportFileOptions) => exportFile(sourcePath, appId, options, scope),
 
     /** asks the user for a file and copies it into targetPath in the panel's storage */
-    importFile,
+    importFile: (targetPath: string, appId: string, options?: ImportFileOptions) => importFile(targetPath, appId, options, scope),
 
     /** asks the user for one or more files and copies each into the folder targetDir in the panel's storage */
-    importFiles,
+    importFiles: (targetDir: string, appId: string, options?: ImportFileOptions) => importFiles(targetDir, appId, options, scope),
 
     /** asks the user for a folder and copies it, with everything in it, into targetDir in the panel's storage */
-    importFolder,
-};
+    importFolder: (targetDir: string, appId: string) => importFolder(targetDir, appId, scope),
+});
+
+export const fileApi = createFileApi();
 
 export const files = fileApi;

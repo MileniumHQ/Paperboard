@@ -1,20 +1,16 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type Component } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show, type Component } from "solid-js";
 import { PaperButton, PaperList, PaperListItem, PaperListLabel, PaperLoader, PaperPopover, formatBytes, showError } from "@mileniumhq/paperui";
 import {
     batchPercent,
-    groupHolds,
     holdGroupReason,
     holdGroupTitle,
     listOf,
-    pendingUpdates,
     type UpdateHoldGroup,
     type UpdateItem,
     type UpdateQueueState,
 } from "../../../../shared/updateQueue";
 import { updateWhere } from "../../hooks/useUpdateQueue";
-
-// how long the finished check (or cross) stays before the button goes
-const FINISH_MS = 1800;
+import { createUpdateBatch } from "./updateBatch";
 
 /** what the list says under an item's name */
 export function itemDetail(item: UpdateItem): string {
@@ -71,7 +67,7 @@ function HoldRow(props: { group: UpdateHoldGroup; onRelease: (keys: string[]) =>
 }
 
 /**
- * The top bar's update button: a small loader counting the updates left.
+ * The update button: a small loader counting the updates left.
  * It opens a popover listing them; a finished batch shows its check, then
  * the button goes, unless updates are held back by what is using them.
  */
@@ -81,13 +77,7 @@ const UpdatesButton: Component<{
 }> = (props) => {
     let button: HTMLButtonElement | undefined;
     const [open, setOpen] = createSignal(false);
-    // the batch just finished: its check (or cross) shows for a moment
-    const [finished, setFinished] = createSignal<"success" | "error" | null>(null);
-    let finishTimer: ReturnType<typeof setTimeout> | undefined;
-    onCleanup(() => clearTimeout(finishTimer));
-
-    const pending = () => pendingUpdates(props.state).length;
-    const groups = createMemo(() => groupHolds(props.state.holds));
+    const { pending, groups, finished, visible } = createUpdateBatch(() => props.state);
     // a held item is said by its group, with its button
     const items = createMemo(() => props.state.items.filter((item) => item.status !== "held"));
     // every update of the queue is a new copy of it: rows follow their key,
@@ -95,23 +85,9 @@ const UpdatesButton: Component<{
     // its update is listed instead of being made again on every tick
     const itemByKey = createMemo(() => new Map(items().map((item) => [item.key, item])));
     const groupByKey = createMemo(() => new Map(groups().map((group) => [group.keys.join("\u0000"), group])));
-    const visible = () => pending() > 0 || finished() !== null || groups().length > 0;
-
-    createEffect(on(pending, (now, before) => {
-        if (now > 0) {
-            clearTimeout(finishTimer);
-            setFinished(null);
-            return;
-        }
-        if (!before) return;
-        const failed = props.state.items.some((item) => item.status === "failed");
-        setFinished(failed ? "error" : "success");
-        clearTimeout(finishTimer);
-        finishTimer = setTimeout(() => {
-            setFinished(null);
-            // with nothing held, an open list has nothing left to say
-            if (groups().length === 0) setOpen(false);
-        }, FINISH_MS);
+    // a list that went with its button doesn't come back open with the next one
+    createEffect(on(visible, (shows) => {
+        if (!shows) setOpen(false);
     }));
 
     // a batch that ends with updates held back says so without being asked

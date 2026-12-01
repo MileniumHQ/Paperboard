@@ -75,7 +75,7 @@ export class DriveBackupStore implements BackupStore {
             maxBytes: 64 * 1024,
         });
         if (res.status === 400 || res.status === 401) {
-            throw new Error("Google refused the saved sign-in. Reconnect this backup location from Computer Info > Backups");
+            throw new Error("Google refused the saved sign-in. Reconnect this backup location in Settings › Computers, under Backups");
         }
         const body = JSON.parse(expectOk(res, "Refreshing the Google sign-in").body.toString("utf8"));
         if (typeof body.access_token !== "string") throw new Error("Google sent no access token");

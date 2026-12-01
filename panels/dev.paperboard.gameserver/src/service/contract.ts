@@ -270,22 +270,25 @@ const serversCalls = {
     /** makes a server, as New server does */
     addServer: { input: shape.object({ name: shape.text(), game: shape.text() }), output: shape.object({ id: shape.text() }), unscoped: true },
     renameServer: { input: shape.object({ name: shape.text() }), output: done },
-    /** stops the server and forgets it; its folder and backups are kept */
-    removeServer: { output: shape.object({ removed: shape.text() }) },
+    /** stops the server, which can take it minutes to save, and forgets it; its folder and backups are kept */
+    removeServer: { output: shape.object({ removed: shape.text() }), timeoutMs: null },
     /** the server's saved settings */
     readServerConfig: { output: options },
     /** sets up a server whose setup failed again */
-    retryInitialize: { output: done },
+    retryInitialize: { output: done, changes: true },
     /** backs the server up now, as Back Up Now does; the copy and its upload outlast 30 s */
-    backUp: { input: shape.object({ label: shape.optional(shape.text()) }), output: backupRecord, timeoutMs: null },
+    backUp: { input: shape.object({ label: shape.optional(shape.text()) }), output: backupRecord, timeoutMs: null, changes: true },
     /** puts one of the server's backups back, its files and its settings; a running server stops for it and starts again */
-    restoreBackup: { input: shape.object({ backupId: shape.text() }), output: backupRecord, timeoutMs: null },
+    restoreBackup: { input: shape.object({ backupId: shape.text() }), output: backupRecord, timeoutMs: null, changes: true },
+    /** deletes one of the server's backups; where it is kept may take a while */
+    deleteBackup: { input: shape.object({ backupId: shape.text() }), output: done, timeoutMs: null, changes: true },
     /** the server's routine backups; null when it has none */
     readBackupSchedule: { output: shape.nullable(backupSchedule) },
-    /** turns the server's routine backups on, changes them, or (with null) turns them off; gives what was saved */
+    /** turns the server's routine backups on, changes what is given of them, or (with null) turns them off; gives what was saved */
     writeBackupSchedule: {
-        input: shape.object({ schedule: shape.nullable(shape.object({ everyHours: shape.oneOf(...ROUTINE_BACKUP_HOURS), keep: shape.number() })) }),
+        input: shape.object({ schedule: shape.nullable(shape.object({ everyHours: shape.optional(shape.oneOf(...ROUTINE_BACKUP_HOURS)), keep: shape.optional(shape.number()) })) }),
         output: shape.nullable(backupSchedule),
+        changes: true,
     },
     /** a picture from elsewhere as a data: address: a page never loads an address it was handed (service/pictures.ts) */
     servedPicture: { input: shape.object({ from: shape.oneOf("modrinth", "steam-workshop", "web"), url: shape.text() }), output: text, unscoped: true },
@@ -296,7 +299,7 @@ const serversCalls = {
 /** Every game's calls, and Minecraft's own. */
 const minecraftCalls = {
     readAutomation: { output: automationView },
-    writeAutomation: { input: patch, output: automationView },
+    writeAutomation: { input: patch, output: automationView, changes: true },
     runCommand: { input: shape.object({ command: shape.text() }), output: text },
     /** resolves once the game confirms the world is written */
     saveWorld: { output: done, timeoutMs: null },
@@ -323,16 +326,19 @@ const minecraftCalls = {
     writeServerFile: {
         input: shape.object({ path: shape.text(), text: shape.text(), version: shape.optional(shape.text()) }),
         output: shape.object({ version: shape.text(), message: shape.text() }),
+        changes: true,
     },
     listLogFiles: { output: shape.list(shape.object({ name: shape.text(), size: shape.number(), mtimeMs: shape.number() })) },
     readLogFile: { input: shape.object({ name: shape.text() }), output: shape.object({ name: shape.text(), content: shape.text(), truncated: shape.boolean() }) },
     readGameOptions: { output: options },
-    writeGameOptions: { input: patch, output: options },
-    killConflictingProcess: { input: shape.object({ port: shape.text() }), output: nothing },
-    resetWorldFiles: { output: nothing },
+    writeGameOptions: { input: patch, output: options, changes: true },
+    killConflictingProcess: { input: shape.object({ port: shape.text() }), output: nothing, changes: true },
+    resetWorldFiles: { output: nothing, changes: true },
     clearActiveIssue: { output: done },
-    retryRecovery: { output: done },
-    updatePanelConfig: { input: patch, output: done },
+    retryRecovery: { output: done, changes: true },
+    /** changes these keys of server.properties, keeping the rest */
+    writeServerProperties: { input: shape.object({ values: shape.record(shape.text()) }), output: done, changes: true },
+    updatePanelConfig: { input: patch, output: done, changes: true },
 
     listWorldDirs: { output: texts },
     listWorlds: {
@@ -341,11 +347,12 @@ const minecraftCalls = {
     setActiveWorld: {
         input: shape.object({ levelName: shape.text(), seed: shape.optional(shape.text()), createOnly: shape.boolean() }),
         output: shape.object({ activated: shape.text(), created: shape.boolean() }),
+        changes: true,
     },
-    deleteWorld: { input: shape.object({ levelName: shape.text() }), output: done },
+    deleteWorld: { input: shape.object({ levelName: shape.text() }), output: done, changes: true },
     /** zipping a big world takes a while */
     exportWorld: { input: shape.object({ levelName: shape.text() }), output: shape.object({ file: shape.text(), bytes: shape.number() }), timeoutMs: null },
-    importWorld: { input: shape.object({ file: shape.text(), levelName: shape.text() }), output: shape.object({ name: shape.text(), folders: texts }), timeoutMs: null },
+    importWorld: { input: shape.object({ file: shape.text(), levelName: shape.text() }), output: shape.object({ name: shape.text(), folders: texts }), timeoutMs: null, changes: true },
     discardWorldTransfer: { input: shape.object({ file: shape.text() }), output: done },
 
     /** a jar download plus a Forge or NeoForge installer outlasts 30 s; the install's progress arrives through state */
@@ -353,6 +360,7 @@ const minecraftCalls = {
         input: shape.object({ software: shape.text(), version: shape.text() }),
         output: shape.object({ software, version: shape.text(), build: shape.nullable(shape.text()), warning: shape.optional(shape.text()) }),
         timeoutMs: null,
+        changes: true,
     },
     listSoftwareVersions: {
         input: shape.object({ software: shape.text() }),
@@ -361,14 +369,14 @@ const minecraftCalls = {
     readLoaderSettings: {
         output: shape.object({ software, emptyMessage: shape.nullable(shape.text()), groups: shape.list(loaderGroup), missing: texts }),
     },
-    writeLoaderSetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten },
+    writeLoaderSetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
     readCrossplay: { output: crossplayView },
-    writeCrossplaySetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten },
-    prepareCrossplay: { output: crossplayView },
+    writeCrossplaySetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
+    prepareCrossplay: { output: crossplayView, changes: true },
 
     readServerIcon: { output: shape.nullable(text) },
-    setServerIcon: { input: shape.object({ png: shape.text() }), output: text },
-    removeServerIcon: { output: done },
+    setServerIcon: { input: shape.object({ png: shape.text() }), output: text, changes: true },
+    removeServerIcon: { output: done, changes: true },
     locateAddonConfig: {
         input: shape.object({ filename: shape.text() }),
         output: shape.object({
@@ -410,7 +418,7 @@ const minecraftCalls = {
             warning: shape.optional(shape.text()),
         }),
     },
-    recordPluginInstalls: { input: shape.object({ set: shape.record(installedRecord), remove: texts }), output: done },
+    recordPluginInstalls: { input: shape.object({ set: shape.record(installedRecord), remove: texts }), output: done, changes: true },
     previewPluginInstall: {
         input: shape.object({ projectId: shape.text(), title: shape.text(), versionId: shape.text(), includeOptionalKeys: texts }),
         output: shape.object({
@@ -446,9 +454,10 @@ const minecraftCalls = {
             includeOptionalKeys: shape.optional(texts),
         }),
         output: shape.list(shape.object({ filename: shape.text(), versionNumber: shape.text(), title: shape.text(), kind: shape.oneOf("required", "optional", "main") })),
+        changes: true,
     },
-    deletePlugin: { input: shape.object({ filename: shape.text() }), output: done },
-    uninstallAllPlugins: { output: shape.number() },
+    deletePlugin: { input: shape.object({ filename: shape.text() }), output: done, changes: true },
+    uninstallAllPlugins: { output: shape.number(), changes: true },
 
     listDatapacks: {
         output: shape.object({
@@ -471,8 +480,9 @@ const minecraftCalls = {
     installDatapack: {
         input: shape.object({ projectId: shape.text(), versionId: shape.optional(shape.text()) }),
         output: shape.object({ name: shape.text(), world: shape.text(), version: shape.text() }),
+        changes: true,
     },
-    removeDatapack: { input: shape.object({ name: shape.text() }), output: done },
+    removeDatapack: { input: shape.object({ name: shape.text() }), output: done, changes: true },
 
     readResourcePack: { output: shape.object({ url: shape.text(), sha1: shape.text(), selection: shape.nullable(resourcePackSelection) }) },
     listResourcePackVersions: { input: shape.object({ projectId: shape.text() }), output: modrinthVersions },
@@ -480,30 +490,31 @@ const minecraftCalls = {
     selectResourcePack: {
         input: shape.object({ projectId: shape.optional(shape.text()), versionId: shape.optional(shape.text()), url: shape.optional(shape.text()) }),
         output: resourcePackSelection,
+        changes: true,
     },
-    removeResourcePack: { output: done },
+    removeResourcePack: { output: done, changes: true },
 
     // installing a pack and removing one run for minutes; their progress arrives through the server's state (modpackProgress)
     readModpack: { output: shape.object({ modpack: shape.read(parseModpackRecord) }) },
     listModpackVersions: { input: shape.object({ projectId: shape.text() }), output: modrinthVersions },
-    installModpack: { input: shape.object({ projectId: shape.text(), versionId: shape.text() }), output: modpackInstallOutcome, timeoutMs: null },
-    removeModpack: { output: shape.object({ removed: shape.number(), forgotten: shape.optional(shape.oneOf(true)) }), timeoutMs: null },
+    installModpack: { input: shape.object({ projectId: shape.text(), versionId: shape.text() }), output: modpackInstallOutcome, timeoutMs: null, changes: true },
+    removeModpack: { output: shape.object({ removed: shape.number(), forgotten: shape.optional(shape.oneOf(true)) }), timeoutMs: null, changes: true },
 
-    uploadPlugins: { input: stage, output: uploadOutcome },
-    uploadDatapacks: { input: stage, output: uploadOutcome },
-    uploadModpack: { input: stage, output: modpackInstallOutcome, timeoutMs: null },
+    uploadPlugins: { input: stage, output: uploadOutcome, changes: true },
+    uploadDatapacks: { input: stage, output: uploadOutcome, changes: true },
+    uploadModpack: { input: stage, output: modpackInstallOutcome, timeoutMs: null, changes: true },
     discardAddonUpload: { input: stage, output: done },
 
-    kickPlayer: { input: shape.object({ player: shape.text(), reason: shape.optional(shape.text()) }), output: done },
-    banPlayer: { input: shape.object({ player: shape.text(), reason: shape.optional(shape.text()) }), output: done },
+    kickPlayer: { input: shape.object({ player: shape.text(), reason: shape.optional(shape.text()) }), output: done, changes: true },
+    banPlayer: { input: shape.object({ player: shape.text(), reason: shape.optional(shape.text()) }), output: done, changes: true },
     // uuid names a player on the panel's own roster
-    opPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done },
-    deopPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done },
-    whitelistPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done },
-    unwhitelistPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done },
-    pardonPlayer: { input: shape.object({ player: shape.text() }), output: done },
+    opPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done, changes: true },
+    deopPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done, changes: true },
+    whitelistPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done, changes: true },
+    unwhitelistPlayer: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done, changes: true },
+    pardonPlayer: { input: shape.object({ player: shape.text() }), output: done, changes: true },
     killPlayer: { input: shape.object({ player: shape.text() }), output: done },
-    deletePlayerData: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done },
+    deletePlayerData: { input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()) }), output: done, changes: true },
     getPlayerSkin: {
         input: shape.object({ player: shape.text(), uuid: shape.optional(shape.text()), size: shape.optional(shape.number()) }),
         output: shape.nullable(text),
@@ -538,7 +549,7 @@ const minecraftCalls = {
     },
     /** asks the running server for every rule its version has; the answers arrive through state */
     queryGamerules: { output: done },
-    setGamerule: { input: shape.object({ name: shape.text(), value: shape.text() }), output: done },
+    setGamerule: { input: shape.object({ name: shape.text(), value: shape.text() }), output: done, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 /** The Updates tab of a game downloaded from Steam. */
@@ -549,7 +560,7 @@ const steamCalls = {
     /** asks Steam, which can take a while */
     steamLatest: { output: shape.object({ installed: shape.nullable(text), latest: shape.text(), updateAvailable: shape.boolean() }), timeoutMs: null },
     /** SteamCMD downloads for minutes; progress arrives through state */
-    steamInstall: { output: done, timeoutMs: null },
+    steamInstall: { output: done, timeoutMs: null, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 /** What Source games answer (Counter-Strike 2, Team Fortress 2, Garry's Mod), each as its game has them. */
@@ -585,18 +596,18 @@ const sourceCalls = {
             admins: shape.nullable(texts),
         }),
     },
-    sourceKick: { input: shape.object({ userId: shape.number() }), output: done },
-    sourceBan: { input: steamId, output: done },
-    sourceUnban: { input: steamId, output: done },
-    sourceChangeMap: { input: shape.object({ map: shape.text() }), output: shape.object({ now: shape.boolean() }) },
+    sourceKick: { input: shape.object({ userId: shape.number() }), output: done, changes: true },
+    sourceBan: { input: steamId, output: done, changes: true },
+    sourceUnban: { input: steamId, output: done, changes: true },
+    sourceChangeMap: { input: shape.object({ map: shape.text() }), output: shape.object({ now: shape.boolean() }), changes: true },
     sourceMaps: { output: texts },
     sourceMapPictures: { output: shape.object({ source: shape.object({ name: shape.text(), url: shape.text() }), titles: shape.record(shape.text()) }) },
     sourceMapPicture: { input: shape.object({ map: shape.text() }), output: shape.nullable(text) },
     sourceMapCycle: { output: sourceMapCycle },
-    /** null hands the rotation back to the game's map cycle file */
-    sourceMapCycleSet: { input: shape.object({ maps: shape.nullable(texts) }), output: sourceMapCycle },
+    /** null hands the rotation back to the game's map cycle file; `from` is the saved rotation the change was made to, null for none */
+    sourceMapCycleSet: { input: shape.object({ maps: shape.nullable(texts), from: shape.optional(shape.nullable(texts)) }), output: sourceMapCycle, changes: true },
     /** setup's last choice: a mode makes its installed maps the rotation, the chosen map first; no mode leaves the rotation to the game */
-    sourcePlay: { input: shape.object({ mode: shape.nullable(shape.text()), map: shape.text() }), output: sourceMapCycle },
+    sourcePlay: { input: shape.object({ mode: shape.nullable(shape.text()), map: shape.text() }), output: sourceMapCycle, changes: true },
     sourceWorkshopMaps: { output: sourceWorkshopMaps },
     sourceWorkshopFind: {
         input: shape.object({ query: shape.text() }),
@@ -616,15 +627,15 @@ const sourceCalls = {
             meta: workshopMeta,
         }),
     },
-    sourceWorkshopAdd: { input: shape.object({ id: shape.text() }), output: sourceWorkshopMaps },
-    sourceWorkshopRemove: { input: shape.object({ id: shape.text() }), output: sourceWorkshopMaps },
+    sourceWorkshopAdd: { input: shape.object({ id: shape.text() }), output: sourceWorkshopMaps, changes: true },
+    sourceWorkshopRemove: { input: shape.object({ id: shape.text() }), output: sourceWorkshopMaps, changes: true },
     sourceSourcemod: { output: sourceModView },
     /** turning SourceMod on downloads it first */
-    sourceSourcemodSet: { input: shape.object({ on: shape.boolean() }), output: sourceModView, timeoutMs: null },
-    sourcePlugin: { input: shape.object({ file: shape.text(), on: shape.boolean() }), output: sourceModView },
-    sourcePluginRemove: { input: shape.object({ file: shape.text() }), output: sourceModView },
-    sourcePluginUpload: { input: stage, output: shape.object({ added: texts, view: sourceModView }), timeoutMs: null },
-    sourceAdmin: { input: shape.object({ steamId: shape.text(), admin: shape.boolean() }), output: sourceModView },
+    sourceSourcemodSet: { input: shape.object({ on: shape.boolean() }), output: sourceModView, timeoutMs: null, changes: true },
+    sourcePlugin: { input: shape.object({ file: shape.text(), on: shape.boolean() }), output: sourceModView, changes: true },
+    sourcePluginRemove: { input: shape.object({ file: shape.text() }), output: sourceModView, changes: true },
+    sourcePluginUpload: { input: stage, output: shape.object({ added: texts, view: sourceModView }), timeoutMs: null, changes: true },
+    sourceAdmin: { input: shape.object({ steamId: shape.text(), admin: shape.boolean() }), output: sourceModView, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 const terrariaCalls = {
@@ -636,7 +647,7 @@ const terrariaCalls = {
             hosts: shape.object({ vanilla: hostSupport, tmodloader: hostSupport }),
         }),
     },
-    terrariaInstall: { input: shape.object({ software: shape.oneOf("vanilla", "tmodloader"), version: shape.text() }), output: done, timeoutMs: null },
+    terrariaInstall: { input: shape.object({ software: shape.oneOf("vanilla", "tmodloader"), version: shape.text() }), output: done, timeoutMs: null, changes: true },
     terrariaWorlds: {
         output: shape.list(
             shape.object({
@@ -651,10 +662,10 @@ const terrariaCalls = {
         ),
     },
     /** plays a world, or makes a new one with the settings Terraria generates it from */
-    terrariaWorld: { input: shape.object({ name: shape.text(), create: shape.boolean(), generation: shape.optional(options) }), output: done },
-    terrariaWorldDelete: { input: shape.object({ name: shape.text() }), output: done },
+    terrariaWorld: { input: shape.object({ name: shape.text(), create: shape.boolean(), generation: shape.optional(options) }), output: done, changes: true },
+    terrariaWorldDelete: { input: shape.object({ name: shape.text() }), output: done, changes: true },
     terrariaWorldInspect: { input: shape.object({ file: shape.text() }), output: shape.object({ header: terrariaWorldHeader, suggestedName: shape.text() }) },
-    terrariaWorldImport: { input: shape.object({ file: shape.text(), name: shape.text() }), output: done },
+    terrariaWorldImport: { input: shape.object({ file: shape.text(), name: shape.text() }), output: done, changes: true },
     terrariaWorldDiscard: { input: shape.object({ file: shape.text() }), output: done },
     terrariaMods: {
         output: shape.object({
@@ -683,20 +694,20 @@ const terrariaCalls = {
     terrariaModSearch: { input: shape.object({ query: shape.text(), sort: shape.oneOf("relevance", "subscriptions", "updated") }), output: workshopPage },
     terrariaModItems: { input: shape.object({ ids: texts }), output: workshopPage },
     // SteamCMD's first run updates itself, then downloads: minutes, not seconds
-    terrariaModInstall: { input: shape.object({ id: shape.text(), dependencies: texts }), output: modChange(texts), timeoutMs: null },
-    terrariaModUpdates: { output: modChange(shape.object({ updated: texts, current: shape.number() })), timeoutMs: null },
-    terrariaModRemove: { input: shape.object({ file: shape.text() }), output: shape.object({ restart: shape.boolean() }) },
-    terrariaModUpload: { input: stage, output: modChange(uploadOutcome), timeoutMs: null },
+    terrariaModInstall: { input: shape.object({ id: shape.text(), dependencies: texts }), output: modChange(texts), timeoutMs: null, changes: true },
+    terrariaModUpdates: { output: modChange(shape.object({ updated: texts, current: shape.number() })), timeoutMs: null, changes: true },
+    terrariaModRemove: { input: shape.object({ file: shape.text() }), output: shape.object({ restart: shape.boolean() }), changes: true },
+    terrariaModUpload: { input: stage, output: modChange(uploadOutcome), timeoutMs: null, changes: true },
     terrariaPlayers: {
         output: shape.object({
             seen: shape.list(shape.object({ name: shape.text(), lastSeen: shape.number(), address: shape.optional(shape.text()) })),
             bans: shape.list(shape.object({ name: shape.text(), address: shape.text() })),
         }),
     },
-    terrariaKick: { input: shape.object({ name: shape.text() }), output: done },
-    terrariaBan: { input: shape.object({ name: shape.text() }), output: done },
-    terrariaUnban: { input: shape.object({ name: shape.text() }), output: done },
-    terrariaMotd: { input: shape.object({ motd: shape.text() }), output: shape.object({ appliesOnRestart: shape.boolean() }) },
+    terrariaKick: { input: shape.object({ name: shape.text() }), output: done, changes: true },
+    terrariaBan: { input: shape.object({ name: shape.text() }), output: done, changes: true },
+    terrariaUnban: { input: shape.object({ name: shape.text() }), output: done, changes: true },
+    terrariaMotd: { input: shape.object({ motd: shape.text() }), output: shape.object({ appliesOnRestart: shape.boolean() }), changes: true },
 } satisfies Record<string, CallDefinition>;
 
 const palworldUser = shape.object({ userId: shape.text() });
@@ -730,9 +741,9 @@ const palworldCalls = {
             ),
         }),
     },
-    palworldKick: { input: palworldUser, output: done },
-    palworldBan: { input: palworldUser, output: done },
-    palworldUnban: { input: palworldUser, output: done },
+    palworldKick: { input: palworldUser, output: done, changes: true },
+    palworldBan: { input: palworldUser, output: done, changes: true },
+    palworldUnban: { input: palworldUser, output: done, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 const rustCalls = {
@@ -753,8 +764,8 @@ const rustCalls = {
     },
     rustMap: { output: rustMapView },
     rustMapPicture: { output: shape.nullable(text) },
-    rustMapDraw: { output: text },
-    rustWipe: { input: shape.object({ blueprints: shape.boolean() }), output: shape.object({ ...rustMapView.fields, trashed: shape.boolean() }) },
+    rustMapDraw: { output: text, changes: true },
+    rustWipe: { input: shape.object({ blueprints: shape.boolean() }), output: shape.object({ ...rustMapView.fields, trashed: shape.boolean() }), changes: true },
     rustPlayers: {
         output: shape.object({
             seen: shape.list(shape.object({ steamId: shape.text(), name: shape.text(), lastSeen: shape.number() })),
@@ -762,9 +773,9 @@ const rustCalls = {
             online: shape.list(shape.object({ steamId: shape.text(), name: shape.text(), ping: shape.number(), connected: shape.number(), health: shape.number() })),
         }),
     },
-    rustKick: { input: steamId, output: done },
-    rustBan: { input: steamId, output: done },
-    rustUnban: { input: steamId, output: done },
+    rustKick: { input: steamId, output: done, changes: true },
+    rustBan: { input: steamId, output: done, changes: true },
+    rustUnban: { input: steamId, output: done, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 const valheimPlayer = { name: shape.text(), id: shape.text() };
@@ -784,6 +795,7 @@ const valheimCalls = {
     valheimList: {
         input: shape.object({ list: shape.oneOf("admin", "banned", "permitted"), id: shape.nullable(text), name: shape.nullable(text), on: shape.boolean() }),
         output: done,
+        changes: true,
     },
 } satisfies Record<string, CallDefinition>;
 
@@ -794,17 +806,17 @@ const factorioCalls = {
         output: shape.object({ host: hostSupport, installed: shape.nullable(text), latest: text, updateAvailable: shape.boolean(), size: shape.number() }),
     },
     // the download is about 60 MB, then unpacking: minutes on a slow line
-    factorioInstall: { output: done, timeoutMs: null },
+    factorioInstall: { output: done, timeoutMs: null, changes: true },
     /** the world a start plays, whether it is a Space Age one, and, while it runs, Nauvis's evolution */
     factorioStatus: { output: shape.object({ world: shape.nullable(text), spaceAge: shape.boolean(), evolution: shape.nullable(shape.number()) }) },
     factorioWorlds: {
         output: shape.list(shape.object({ name: text, active: shape.boolean(), generated: shape.boolean(), modified: shape.number(), bytes: shape.number() })),
     },
     /** plays a world, or makes a new one now with the generation options given */
-    factorioWorld: { input: shape.object({ name: text, create: shape.boolean(), generation: shape.optional(options) }), output: done, timeoutMs: null },
-    factorioWorldDelete: { input: factorioName, output: done },
+    factorioWorld: { input: shape.object({ name: text, create: shape.boolean(), generation: shape.optional(options) }), output: done, timeoutMs: null, changes: true },
+    factorioWorldDelete: { input: factorioName, output: done, changes: true },
     factorioWorldInspect: { input: shape.object({ file: text }), output: shape.object({ suggestedName: text }) },
-    factorioWorldImport: { input: shape.object({ file: text, name: text }), output: done },
+    factorioWorldImport: { input: shape.object({ file: text, name: text }), output: done, changes: true },
     factorioWorldDiscard: { input: shape.object({ file: text }), output: done },
     factorioPlayers: {
         output: shape.object({
@@ -816,11 +828,11 @@ const factorioCalls = {
             whitelistOn: shape.boolean(),
         }),
     },
-    factorioKick: { input: factorioName, output: done },
-    factorioBan: { input: factorioName, output: done },
-    factorioUnban: { input: factorioName, output: done },
+    factorioKick: { input: factorioName, output: done, changes: true },
+    factorioBan: { input: factorioName, output: done, changes: true },
+    factorioUnban: { input: factorioName, output: done, changes: true },
     /** puts a player on the admin list or the whitelist, or takes them off */
-    factorioList: { input: shape.object({ list: shape.oneOf("admins", "whitelist"), name: text, on: shape.boolean() }), output: done },
+    factorioList: { input: shape.object({ list: shape.oneOf("admins", "whitelist"), name: text, on: shape.boolean() }), output: done, changes: true },
 } satisfies Record<string, CallDefinition>;
 
 // ─── The state the pages mirror ─────────────────────────────────────────────

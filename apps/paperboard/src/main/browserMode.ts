@@ -11,6 +11,7 @@ import { readPanelFileForBrowser, statPanelFileForBrowser, writePanelFileFromBro
 import { poolEndpoint } from "./panelFileEndpoint";
 import { startBrowserHost, type BrowserHost } from "./browserHost";
 import { BrowserSessions } from "./browserSessions";
+import { quitWithoutAsking } from "./quitGate";
 import { getLocalDir } from "daemon/core/paths";
 import { portRefusal } from "daemon/system/ports";
 import { createShellInvokeHandlers } from "./communication/shellHandlers";
@@ -90,12 +91,12 @@ function ensureBrowserHost(onServing: () => void): Promise<BrowserHost> {
 }
 
 // A windowless launch that couldn't serve has nothing to show: it exits
-// visibly, through quit, so before-quit can stop children and sockets.
+// visibly, through a quit nobody is asked about, so before-quit can stop children and sockets.
 function failWindowlessLaunch(err: any): void {
     if (!browserMode || browserHost) return;
     console.error(`Paperboard could not open in the browser: ${err?.message || err}`);
     process.exitCode = 1;
-    app.quit();
+    quitWithoutAsking();
 }
 
 // "Open in Browser" and `--web`: the default browser opens Paperboard,

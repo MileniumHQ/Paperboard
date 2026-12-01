@@ -1,6 +1,6 @@
 // The daemon's TLS identity: one ECDSA P-256 key and a self-signed
 // certificate, created on first start and kept for the life of the install.
-// Clients pin this exact certificate when they pair (trust on first use), so
+// Clients pin this exact certificate when they pair (the pairing code proves it), so
 // replacing it means every paired computer has to pair again. That is why an
 // unreadable identity file is a startup failure, never a reason to mint a
 // new one over it.

@@ -55,7 +55,7 @@ export default function PackagingGuideDoc() {
 
             <PaperText preset="subheader" as="h2" id="icon">Give it an icon</PaperText>
             <PaperText preset="body" as="p">
-                Paperboard shows the icon in the panel list, and the Blocks panel shows it on every block of the panel.
+                Paperboard shows the icon on the panel, and the Blocks panel shows it on every block of the panel.
                 A panel without one gets a stand-in in the list and a broken image on its blocks.
                 Save a square PNG as <PaperCode>branding/icon.png</PaperCode> and name it in the manifest:
             </PaperText>
@@ -111,9 +111,9 @@ sha256 aafa8802d83c160b9cd81a93693ea79f3ae1d4a29410b559e3902cc7b5158ca1`}
 tar -xzf dev.example.weather-0.2.0.tar.gz -C ~/.paperboard/panels/dev.example.weather`}
             </PaperCode>
             <PaperTextList>
-                <li>Paperboard lists the panel at once. Start its service by right-clicking the panel in the list and choosing Restart Panel, or with <PaperCode>bunx paperapi restart dev.example.weather</PaperCode> from a panel folder on that computer. It also starts the next time that computer's Paperboard starts.</li>
+                <li>Paperboard lists the panel at once. Start its service by right-clicking the panel and choosing Restart Panel, or with <PaperCode>bunx paperapi restart dev.example.weather</PaperCode> from a panel folder on that computer. It also starts the next time that computer's Paperboard starts.</li>
                 <li>On a computer whose Paperboard keeps its data elsewhere, such as a server daemon started with <PaperCode>--data-dir</PaperCode>, use that folder in place of <PaperCode>~/.paperboard</PaperCode>.</li>
-                <li>To update it, uninstall the panel in Paperboard with its data kept, unpack the new archive the same way, and start it. Its config, files and secrets live outside the panel folder and stay. Never replace the files of a panel whose service is running.</li>
+                <li>To update it, remove the panel in Paperboard with its data kept, unpack the new archive the same way, and start it. Its config, files and secrets live outside the panel folder and stay. Never replace the files of a panel whose service is running.</li>
                 <li>On the computer you develop on, <PaperCode>bunx paperapi link</PaperCode> refuses while an installed copy exists. <PaperCode>bunx paperapi link --force</PaperCode> replaces the installed copy's code with the link, and keeps its data.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

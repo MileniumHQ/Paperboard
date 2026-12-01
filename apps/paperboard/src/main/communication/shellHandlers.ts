@@ -9,6 +9,7 @@ import * as path from "path";
 import connectionPool, { LOCAL_COMPUTER_NAME } from "./papercrane/ConnectionPool";
 import discovery from "./discovery";
 import { computerSetups, sshAnswers } from "../computerSetup";
+import { answerPairing, startPairing } from "./pairingAsk";
 import { getPaperboardDir, getFilesDir, getLogsDir, ensureDir } from "daemon/core/paths";
 import { buildDetails, localScrubber, readLogTail, type DetailsInput } from "../issueDetails";
 import { sanitizeId } from "daemon/core/storage";
@@ -34,16 +35,15 @@ export interface ShellHandlerDeps {
     sendIssue: (text: string, details: string) => Promise<void>;
 }
 
-// Report an Issue's diagnostics: the computer the shell shows, its panels,
-// and the end of this computer's log, scrubbed (issueDetails.ts)
+// Report an Issue's diagnostics: this computer, its panels, the end of
+// its log, scrubbed (issueDetails.ts)
 async function collectIssueDetails(): Promise<string> {
     const computers = connectionPool.listComputers();
-    const activeId = connectionPool.getActiveId();
-    const active = computers.find((computer) => computer.id === activeId) ?? computers.find((computer) => computer.id === "local");
+    const own = computers.find((computer) => computer.id === "local");
     const paired = computers.filter((computer) => computer.id !== "local");
     let panels: DetailsInput["panels"];
     try {
-        panels = (await connectionPool.getClient(active?.id ?? "local").listPanels()).map((panel) => ({ id: panel.id, version: panel.version }));
+        panels = (await connectionPool.getClient("local").listPanels()).map((panel) => ({ id: panel.id, version: panel.version }));
     } catch (err) {
         // quiet: an unreadable panel list is itself a finding, and the details say so
         panels = { error: err instanceof Error ? err.message : String(err) };
@@ -51,10 +51,9 @@ async function collectIssueDetails(): Promise<string> {
     return buildDetails(
         {
             computer: {
-                kind: active && active.id !== "local" ? "paired" : "this",
-                os: active?.os,
-                osVersion: active?.osVersion,
-                connected: active?.status.connected ?? false,
+                os: own?.os,
+                osVersion: own?.osVersion,
+                connected: own?.status.connected ?? false,
             },
             pairedCount: paired.length,
             panels,
@@ -84,32 +83,45 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
     const gathered = new Map<string, string>();
     return {
         // throws until the local daemon is verified: why it isn't, once known
-        "crane-credentials": () => {
+        "crane-credentials": async () => {
             const local = connectionPool.getClient("local");
+            // a daemon that didn't start may start now: this try's error, not the last one's
+            if (!local.getLocalCredentials()) await local.connect();
             const creds = local.getLocalCredentials();
             if (!creds) throw new Error(local.getStatus().error ?? "Paperboard Server isn't ready yet. Try again in a moment.");
             return { ...creds, computerId: "local" };
         },
 
-        "computers-list": () => ({
-            computers: connectionPool.listComputers(),
-            activeId: connectionPool.getActiveId(),
-        }),
+        "computers-list": () => {
+            connectionPool.connectAll();
+            return { computers: connectionPool.listComputers() };
+        },
 
         "computer-probe": ({ host, port }) => connectionPool.probe(host, port),
         "computer-reach": ({ id }) => connectionPool.reach(id),
-        // the shell goes to the computer it paired; its token and pinned
+        // which computer it paired; its token and pinned
         // certificate stay in main, which dials it
-        "computer-pair": async ({ host, port, code, name }) => ({ id: (await connectionPool.pairComputer(host, port, code, name)).id }),
+        "computer-pair": ({ host, port, code }) =>
+            startPairing(async (mayAdd) => {
+                const { id, notice } = await connectionPool.pairComputer(host, port, code, undefined, mayAdd);
+                return { id, notice };
+            }),
+        "computer-pair-answer": ({ ask, yes }) => answerPairing(ask, yes),
+        "computer-network": () => connectionPool.isOpenToNetwork(),
+        "computer-pairing-states": () => connectionPool.pairingStates(),
+        "computer-code-show": () => connectionPool.showCode(),
+        "computer-code-status": () => connectionPool.getClient("local").call("peer:code-status", {}),
+        "computer-code-hide": async () => {
+            await connectionPool.getClient("local").call("peer:code-hide", {});
+        },
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
-        "computer-remove": ({ id, evenIfUntold }) => connectionPool.unpairComputer(id, evenIfUntold === true),
-        "computer-switch": ({ id }) => connectionPool.setActive(id),
-        "computer-reorder": ({ ids }) => connectionPool.reorderComputers(ids),
+        "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
 
         "discovery-list": () => discovery.look(),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
-        "computer-setup-start": ({ host, name }) => computerSetups.start(host, name),
+        "computer-setup-start": ({ host }) => computerSetups.start(host),
         "computer-setup-sign-in": ({ jobId, username, password }) => computerSetups.signIn(jobId, username, password),
+        "computer-setup-answer": ({ jobId }) => computerSetups.addOthers(jobId),
         "computer-setup-cancel": ({ jobId }) => computerSetups.cancel(jobId),
 
         // local dir or panel files dir; remotes mount an ephemeral session

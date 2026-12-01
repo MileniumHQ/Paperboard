@@ -1,4 +1,7 @@
 import { RPC_ROUTES } from "./ipc";
+import type { ComputerIcon } from "./computerIcon";
+
+export { computerIcon, type ComputerIcon } from "./computerIcon";
 
 /** One named layer of a computer's identity. */
 export interface IdentityPart {
@@ -13,6 +16,7 @@ export interface SystemInfo {
     service: string;
     version: string;
     hostname: string;
+    icon?: ComputerIcon;
     os: string;
     osVersion?: string;
     distroId?: string;
@@ -79,22 +83,24 @@ export interface UsageReport {
     uptimeSeconds?: number;
 }
 
-export const systemApi = {
+export const createSystemApi = (scope?: string) => ({
     /** primary LAN IPv4 address */
-    getLocalIP: (): Promise<string> => RPC_ROUTES["system-get-ip"].call(undefined, {}),
+    getLocalIP: (): Promise<string> => RPC_ROUTES["system-get-ip"].call(scope, {}),
 
-    /** full system info */
-    getInfo: (): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(undefined, {}),
+    /** full system info; another computer's for the shell, which names it */
+    getInfo: (computerId: string | undefined = scope): Promise<SystemInfo> => RPC_ROUTES["system-info"].call(computerId, {}),
 
     /** GPUs of the computer, with memory where the OS reports it */
-    getGpus: (): Promise<GpuReport> => RPC_ROUTES["system-gpus"].call(undefined, {}),
+    getGpus: (): Promise<GpuReport> => RPC_ROUTES["system-gpus"].call(scope, {}),
 
     /**
      * CPU and memory use of a computer, split by panel, with its disk,
      * network and uptime. Host only: a panel's
      * scoped token is refused.
      */
-    getUsage: (computerId?: string): Promise<UsageReport> => RPC_ROUTES["system-usage"].call(computerId, {}),
-};
+    getUsage: (computerId: string | undefined = scope): Promise<UsageReport> => RPC_ROUTES["system-usage"].call(computerId, {}),
+});
+
+export const systemApi = createSystemApi();
 
 export const system = systemApi;

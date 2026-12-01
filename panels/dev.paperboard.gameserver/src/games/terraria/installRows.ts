@@ -12,7 +12,7 @@ import { softwareName, tmodloaderReleaseFor, type TerrariaSoftware } from "./cat
  * unpacking follows it. run() resolves true once installed.
  */
 export function createTerrariaInstall() {
-    const { calls, installProgress, patch } = useServer();
+    const { calls, installProgress, patch, computer } = useServer();
     const flow = createInstallFlow();
     const { error, installed, running } = flow;
     const [runtimePercent, setRuntimePercent] = createSignal(0);
@@ -31,7 +31,7 @@ export function createTerrariaInstall() {
             setRuntimeBytes(undefined);
             if (software === "tmodloader") {
                 // the same package ensure Minecraft's Java uses: download, then unpack
-                await ensureJavaRuntime(tmodloaderReleaseFor(version).runtime, {
+                await ensureJavaRuntime(computer.packages, tmodloaderReleaseFor(version).runtime, {
                     onDownload: (percent, bytes) => {
                         setRuntimePercent(percent * 0.9);
                         setRuntimeBytes(bytes);

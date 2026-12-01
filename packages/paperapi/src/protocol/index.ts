@@ -11,3 +11,4 @@ export * from "./events";
 // Paperboard). One constant per repo until the monorepo makes it one
 // package — never a second hardcoded literal at a call site.
 export const PROTOCOL_VERSION = 2;
+export { computerIcon, type ComputerIcon } from "../computerIcon";

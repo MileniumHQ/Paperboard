@@ -22,13 +22,17 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-areas:
-        ". face end"
-        ". who end";
+        "start face end"
+        "start who end";
     align-items: center;
     column-gap: var(--paper-uigap);
     padding: var(--paper-uigap) var(--paper-uigap-double);
     background: var(--paper-surface-app);
     border-bottom: var(--paper-border-width) solid var(--paper-border);
+}
+
+.start {
+    grid-area: start;
 }
 
 .side {

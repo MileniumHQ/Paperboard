@@ -81,12 +81,13 @@ export function writeJsonAtomic(
     return writeFileAtomic(filePath, JSON.stringify(value, null, 2));
 }
 
-// Reads a daemon-owned state document. Missing = `empty`. Unparseable
-// state is never treated as empty and then overwritten: the bytes are
-// quarantined beside the file (<file>.corrupt-<ms>) for recovery, logged
-// loudly, and the caller starts from `empty`. A file that exists but cannot
-// be read (permissions, I/O) throws: unreadable is not empty either.
-export function readStateFileSync<T>(filePath: string, empty: T, label: string): T {
+// Reads a daemon-owned state document. Missing = `empty`. State that doesn't
+// parse, or that `fits` says isn't this document, is never treated as empty
+// and then overwritten: the bytes are quarantined beside the file
+// (<file>.corrupt-<ms>) for recovery, logged loudly, and the caller starts
+// from `empty`. A file that exists but cannot be read (permissions, I/O)
+// throws: unreadable is not empty either.
+export function readStateFileSync<T>(filePath: string, empty: T, label: string, fits: (read: unknown) => boolean = () => true): T {
     let text: string;
     try {
         text = fs.readFileSync(filePath, "utf8");
@@ -95,7 +96,9 @@ export function readStateFileSync<T>(filePath: string, empty: T, label: string):
         throw err;
     }
     try {
-        return JSON.parse(text) as T;
+        const read: unknown = JSON.parse(text);
+        if (!fits(read)) throw new Error("it doesn't hold what it should");
+        return read as T;
     } catch (parseErr) {
         const quarantine = `${filePath}.corrupt-${Date.now()}`;
         try {
@@ -107,6 +110,11 @@ export function readStateFileSync<T>(filePath: string, empty: T, label: string):
         logger.error(`[storage] ${label} was unreadable; its bytes are kept in ${quarantine}:`, parseErr);
         return empty;
     }
+}
+
+/** A JSON object, for readStateFileSync's `fits`. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // ─── Ids ─────────────────────────────────────────────────────────────────────

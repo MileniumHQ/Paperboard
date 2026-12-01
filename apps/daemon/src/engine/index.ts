@@ -26,8 +26,6 @@ export type { ProcessStreams, TerminalStreams } from "./workloads";
 export type { StagedPackage, PackageUpdateWait, PackageInstallOutcome } from "./packages";
 export type { ExpectedPanelRelease, UninstallResult } from "./panels";
 
-export const REGISTRY_URL = resolveRegistryUrl();
-
 // the algorithms a file:download checksum may name
 export const DOWNLOAD_CHECKSUM_ALGORITHMS = ["sha1", "sha256", "sha512"];
 
@@ -56,7 +54,7 @@ export class PaperCraneEngine {
     constructor(
         baseDir?: string,
         services?: PanelServicesManager,
-        registryUrl = REGISTRY_URL,
+        registryUrl = resolveRegistryUrl(),
         releaseKey = daemonReleaseKey(),
     ) {
         this.services = services ?? (baseDir ? new PanelServicesManager(baseDir) : panelServices);
@@ -102,7 +100,7 @@ export class PaperCraneEngine {
     // Removes interrupted download/install artifacts (*.tmp-*, *.staging-*,
     // and writeFileAtomic's *.<12 hex>.tmp)
     // and recovers swaps a crash interrupted (parkedSwap.ts), in packages
-    // and panel releases.
+    // and panel releases, and clears interrupted saves in local/ and sync/.
     //
     // Explicit, NOT in the constructor: sweeping deletes live temp files,
     // so it must only run after this instance owns its port. A second
@@ -123,6 +121,18 @@ export class PaperCraneEngine {
                 if (errorCode(err) !== "ENOENT") {
                     logger.warn(`[engine] interrupted downloads in ${dir} could not be cleared and stay on disk:`, err);
                 }
+            }
+        }
+        // state a killed daemon was saving; this one's own saves are under way already
+        const startedAt = Date.now() - process.uptime() * 1000;
+        for (const dir of [this.localDir, path.join(this.appDataDir, "sync")]) {
+            try {
+                for (const entry of fs.readdirSync(dir)) {
+                    const file = path.join(dir, entry);
+                    if (isWriteFileAtomicTemp(entry) && (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? startedAt) < startedAt) fs.rmSync(file, { force: true });
+                }
+            } catch (err) {
+                if (errorCode(err) !== "ENOENT") logger.warn(`[engine] interrupted saves in ${dir} could not be cleared and stay on disk:`, err);
             }
         }
         this.panels.recoverAtStartup();
@@ -434,6 +444,23 @@ export class PaperCraneEngine {
     public updateInUse(...args: Parameters<PanelInstaller["updateInUse"]>): ReturnType<PanelInstaller["updateInUse"]> { return this.panels.updateInUse(...args); }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }
     public uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> { return this.panels.uninstallPanel(panelId, options); }
+    public panelPlace(panelId: string): "installed" | "linked" | null { return this.panels.panelPlace(panelId); }
+    public installedPanels(): string[] { return this.panels.installedPanels(); }
+    public isPanelDisabled(panelId: string): boolean { return this.panels.isPanelDisabled(panelId); }
+    public setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> { return this.panels.setPanelEnabled(panelId, enabled, stop); }
+    public panelsChanged(): void { this.panels.changed(); }
+    /** Hears that the installed panels, or how their services are, may have changed; returns the unsubscribe. */
+    public onPanelsChanged(listener: () => void): () => void {
+        const offPanels = this.panels.onChanged(listener);
+        const offServices = this.services.onLifecycle((change) => {
+            if (change.type === "service" && (change.state === "ready" || change.state === "failed" || change.state === "exited")) listener();
+        });
+        return () => {
+            offPanels();
+            offServices();
+        };
+    }
+    public isPanelInstalled(panelId: string): boolean { return this.panels.isPanelInstalled(panelId); }
     public installedPanelVersion(panelId: string): string | null { return this.panels.installedPanelVersion(panelId); }
     public withPanelOperation<T>(panelId: string, fn: () => Promise<T>): Promise<T> { return this.panels.withPanelOperation(panelId, fn); }
     public onPanelDataDeleted(listener: (panelId: string) => void | Promise<void>): () => void { return this.panels.onPanelDataDeleted(listener); }

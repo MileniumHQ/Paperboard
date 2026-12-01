@@ -12,6 +12,8 @@ export const ErrorCode = {
     INVALID_PARAMS: "INVALID_PARAMS",
     FORBIDDEN: "FORBIDDEN",
     CONFLICT: "CONFLICT",
+    /** the panel is disabled on this computer */
+    DISABLED: "DISABLED",
     INTERNAL: "INTERNAL",
 } as const;
 
