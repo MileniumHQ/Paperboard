@@ -1,6 +1,7 @@
 // A backup's archive: a gzipped tar of the files no earlier backup holds,
 // each under files/ and its path, cut into parts (put one after another they
-// are the .tar.gz again). What an archive holds, and which archives a backup
+// are the .tar.gz again). It is gzipped in sections, each beginning with a
+// file, so one file comes back without the rest of the archive. What an archive holds, and which archives a backup
 // needs, is in the backup's list (list.ts). Links are never archived.
 //
 // A backup from before v0.5 is one archive with all its files and a
@@ -37,6 +38,9 @@ const TAR_BLOCK = 512;
 const FILES = "files";
 const DATA = "data.json";
 const READ_BYTES = 1024 * 1024;
+/** a section ends with the file that takes it past this */
+export const SECTION_BYTES = 4 * 1024 * 1024;
+const NEXT_SECTION = Symbol();
 
 export const under = (root: string, relative: string) => path.join(root, ...relative.split("/"));
 
@@ -114,6 +118,12 @@ export interface Packing {
     file: string;
 }
 
+/** what was packed: each file, with the section it is in, and where each section starts in the archive */
+export interface Packed {
+    files: Map<string, ScannedFile & { sha256: string; section: number }>;
+    sections: number[];
+}
+
 /**
  * Packs the files into outFile and gives each as it was packed, with its
  * sha256. A file that went meanwhile is left out, and one that got shorter
@@ -126,11 +136,13 @@ export async function pack(
     outFile: string,
     onProgress?: (done: number) => void,
     head?: { member: string; body: Buffer },
-): Promise<Map<string, ScannedFile & { sha256: string }>> {
-    const packed = new Map<string, ScannedFile & { sha256: string }>();
+): Promise<Packed> {
+    const packed: Packed["files"] = new Map();
     let done = 0;
+    let section = 0;
     let closed: Promise<unknown> = Promise.resolve();
-    async function* members(): AsyncGenerator<Buffer> {
+    async function* members(): AsyncGenerator<Buffer | typeof NEXT_SECTION> {
+        let sectionFrom = 0;
         if (head) {
             yield header(head.member, head.body.length, new Date(), 0o644);
             yield head.body;
@@ -143,6 +155,11 @@ export async function pack(
             } catch (err) {
                 if (errorCode(err) === "ENOENT") continue;
                 throw err;
+            }
+            if (done - sectionFrom >= SECTION_BYTES) {
+                section++;
+                sectionFrom = done;
+                yield NEXT_SECTION;
             }
             // Windows can't rename a file that is open: whoever waits for the pack waits for this
             let release!: () => void;
@@ -163,7 +180,7 @@ export async function pack(
                     yield read;
                 }
                 yield padding(stat.size);
-                packed.set(relative, { path: relative, size: stat.size, mtime: stat.mtimeMs, ctime: stat.ctimeMs, mode: stat.mode & 0o777, sha256: hash.digest("hex") });
+                packed.set(relative, { path: relative, size: stat.size, mtime: stat.mtimeMs, ctime: stat.ctimeMs, mode: stat.mode & 0o777, sha256: hash.digest("hex"), section });
             } finally {
                 await handle.close().finally(release);
             }
@@ -171,12 +188,40 @@ export async function pack(
         // the two empty blocks that end a tar
         yield Buffer.alloc(TAR_BLOCK * 2);
     }
+    const sections: number[] = [];
+    async function* gzipped(): AsyncGenerator<Buffer> {
+        const source = members();
+        let written = 0;
+        let more = true;
+        try {
+            while (more) {
+                sections.push(written);
+                const gzip = zlib.createGzip();
+                const fed = pipeline(async function* () {
+                    for (let next = await source.next(); ; next = await source.next()) {
+                        if (next.done) more = false;
+                        if (next.done || next.value === NEXT_SECTION) return;
+                        yield next.value;
+                    }
+                }, gzip);
+                // quiet: reading it fails with the same
+                fed.catch(() => undefined);
+                for await (const chunk of gzip as AsyncIterable<Buffer>) {
+                    written += chunk.length;
+                    yield chunk;
+                }
+                await fed;
+            }
+        } finally {
+            await source.return(undefined);
+        }
+    }
     try {
-        await pipeline(Readable.from(members()), zlib.createGzip(), fs.createWriteStream(outFile, { flags: "wx", mode: 0o600 }));
+        await pipeline(gzipped, fs.createWriteStream(outFile, { flags: "wx", mode: 0o600 }));
     } finally {
         await closed;
     }
-    return packed;
+    return { files: packed, sections };
 }
 
 /** a part of an archive, as its backup's list names it */
@@ -201,12 +246,12 @@ export async function cut(file: string, partBytes: number): Promise<Array<FileSl
 // ─── Reading one ───────────────────────────────────────────────────────
 
 /**
- * Writes the wanted files of an archive, given its parts in order, under
- * filesDir. Each has to be what its list says it is; what else the archive
+ * Writes the wanted files of an archive, given its bytes in order or those
+ * of whole sections of it, under filesDir. Each has to be what its list says it is; what else the archive
  * holds is passed over. A name that is already there (two that differ only
  * in case, on a disk that can't tell them apart) fails.
  */
-export async function unpack(parts: readonly string[], wanted: readonly ListedFile[], filesDir: string): Promise<void> {
+export async function unpack(bytesOf: readonly FileSlice[], wanted: readonly ListedFile[], filesDir: string): Promise<void> {
     const left = new Map(wanted.map((file) => [`${FILES}/${file.path}`, file]));
     const open = new Set<tar.ReadEntry>();
     const writes: Promise<void>[] = [];
@@ -233,7 +278,7 @@ export async function unpack(parts: readonly string[], wanted: readonly ListedFi
         },
     });
     async function* bytes(): AsyncGenerator<Buffer> {
-        for (const part of parts) yield* fs.createReadStream(part);
+        for (const { path: file, start, size } of bytesOf) if (size > 0) yield* fs.createReadStream(file, { start, end: start + size - 1 });
     }
     try {
         await pipeline(Readable.from(bytes()), zlib.createGunzip(), async (source: AsyncIterable<Buffer>) => {
