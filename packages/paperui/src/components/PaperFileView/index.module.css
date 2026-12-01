@@ -209,7 +209,7 @@
     border-radius: 50%;
     background: var(--paper-surface-raised);
     color: var(--paper-success);
-    font-size: max(calc(var(--glyph-size) * 0.26), 11px);
+    font-size: max(calc(var(--glyph-size) * 0.26), var(--paper-text-size-1));
     line-height: 1;
     box-shadow: var(--paper-element-shadow);
 }
