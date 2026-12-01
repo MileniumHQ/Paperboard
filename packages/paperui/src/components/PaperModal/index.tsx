@@ -108,58 +108,58 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
             content={() => {
                 const footer = children(() => local.footer);
                 return (
-                                <>
-                                <Show
-                                    when={
-                                        !local.noHeader &&
-                                        (title() || local.onClose || local.onBack)
-                                    }
-                                >
-                                    <PaperPageBar
-                                        dense
-                                        class={styles.header}
-                                        title={title()}
-                                        titleId={titleId}
-                                        crumbs={local.crumbs}
-                                        onSelectCrumb={local.onSelectCrumb}
-                                        icon={local.icon}
-                                        onBack={local.onBack}
-                                    >
-                                        <Show when={local.onClose}>
-                                            <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
-                                                <PaperIcon aria-hidden="true" zeroHeight>close</PaperIcon>
-                                            </PaperButton>
-                                        </Show>
-                                    </PaperPageBar>
-                                </Show>
+                    <>
+                    <Show
+                        when={
+                            !local.noHeader &&
+                            (title() || local.onClose || local.onBack)
+                        }
+                    >
+                        <PaperPageBar
+                            dense
+                            class={styles.header}
+                            title={title()}
+                            titleId={titleId}
+                            crumbs={local.crumbs}
+                            onSelectCrumb={local.onSelectCrumb}
+                            icon={local.icon}
+                            onBack={local.onBack}
+                        >
+                            <Show when={local.onClose}>
+                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
+                                    <PaperIcon aria-hidden="true" zeroHeight>close</PaperIcon>
+                                </PaperButton>
+                            </Show>
+                        </PaperPageBar>
+                    </Show>
 
-                                <Show when={local.noHeader && local.onClose}>
-                                    <PaperButton size="tiny"
-                                        icon
-                                        type="button"
-                                        variant="text"
-                                        onClick={() => local.onClose?.()}
-                                        aria-label="Close modal"
-                                        class={styles.floatingCloseBtn}>
-                                        <PaperIcon aria-hidden="true" zeroHeight>
-                                            close
-                                        </PaperIcon>
-                                    </PaperButton>
-                                </Show>
+                    <Show when={local.noHeader && local.onClose}>
+                        <PaperButton size="tiny"
+                            icon
+                            type="button"
+                            variant="text"
+                            onClick={() => local.onClose?.()}
+                            aria-label="Close modal"
+                            class={styles.floatingCloseBtn}>
+                            <PaperIcon aria-hidden="true" zeroHeight>
+                                close
+                            </PaperIcon>
+                        </PaperButton>
+                    </Show>
 
-                                <div
-                                    class={cx(
-                                        styles.body,
-                                        local.noPadding ? styles.noPadding : "",
-                                    )}
-                                >
-                                    {local.children}
-                                </div>
+                    <div
+                        class={cx(
+                            styles.body,
+                            local.noPadding ? styles.noPadding : "",
+                        )}
+                    >
+                        {local.children}
+                    </div>
 
-                                <Show when={footer()}>
-                                    <div class={styles.footer}>{footer()}</div>
-                                </Show>
-                                </>
+                    <Show when={footer()}>
+                        <div class={styles.footer}>{footer()}</div>
+                    </Show>
+                    </>
                 );
             }}
         />

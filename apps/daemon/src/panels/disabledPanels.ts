@@ -2,7 +2,7 @@
 // code and data stay, and nothing of theirs starts. Only this computer's to
 // say, so it is never shared.
 import * as path from "path";
-import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
+import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 
 export class DisabledPanels {
@@ -28,7 +28,7 @@ export class DisabledPanels {
 
     private read(): Set<string> {
         if (this.ids) return this.ids;
-        const { panels } = readStateFileSync<{ panels?: unknown }>(this.file, {}, "disabled panels");
+        const { panels } = readStateFileSync<{ panels?: unknown }>(this.file, {}, "disabled panels", isRecord);
         return (this.ids = new Set(Array.isArray(panels) ? panels.filter(isPanelId) : []));
     }
 }
