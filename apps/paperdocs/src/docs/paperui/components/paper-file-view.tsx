@@ -189,21 +189,24 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td><PaperCode>onDrop</PaperCode></td>
                         <td><PaperCode>(drop: PaperFileViewDrop) =&gt; void</PaperCode></td>
                         <td>None</td>
-                        <td>Turns on dragging. <PaperCode>{`{ kind: "entries", paths, folder }`}</PaperCode> is entries dragged onto a folder; <PaperCode>{`{ kind: "files", files, folder }`}</PaperCode> is files from the computer dropped on a folder, or on the view's space for the folder shown.</td>
+                        <td>Turns on dragging. <PaperCode>{`{ kind: "entries", from, paths, folder, effect }`}</PaperCode> is entries dragged onto a folder, from the view whose <PaperCode>source</PaperCode> is <PaperCode>from</PaperCode>, to move or copy; <PaperCode>{`{ kind: "files", files, folder }`}</PaperCode> is files from the computer dropped on a folder, or on the view's space for the folder shown.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>dropRule</PaperCode></td>
                         <td><PaperCode>PaperFileViewDropRule</PaperCode></td>
-                        <td>What a drop of entries does, given the drag, the folder and what the keys held ask for: <PaperCode>"move"</PaperCode>, <PaperCode>"copy"</PaperCode>, or <PaperCode>null</PaperCode> to refuse it. By default entries move, unless the keys ask for a copy (Alt, or Ctrl off a Mac).</td>
+                        <td>Moves them</td>
+                        <td>What a drop of entries does, given the drag, the folder and what the keys held ask for: <PaperCode>"move"</PaperCode>, <PaperCode>"copy"</PaperCode>, or <PaperCode>null</PaperCode> to refuse it. By default they move, unless the keys ask for a copy (Alt, or Ctrl off a Mac).</td>
                     </tr>
                     <tr>
                         <td><PaperCode>draggable</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
-                        <td>Whether entries can be dragged out of the view. By default they can when the view takes drops.</td>
+                        <td>With <PaperCode>onDrop</PaperCode></td>
+                        <td>Whether entries can be dragged out of the view.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>source</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
+                        <td><PaperCode>""</PaperCode></td>
                         <td>Names these files among the views on the page, so a drop says where its entries come from.</td>
                     </tr>
                     <tr>
