@@ -222,7 +222,7 @@ describe("Rust", () => {
     test("a backup or restore holds the server from its stop to its end: nothing starts in between, and it starts again at the end", async () => {
         const server = await rustServer();
         // from before v0.5: it hands over the settings alone
-        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
+        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, root: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
         const hooks = backupHooks({
             server: () => server.server,
             servers: () => [server.server],
@@ -275,7 +275,7 @@ describe("Rust", () => {
     test("a restore that begins while a start prepares waits for it, and the start doesn't launch into the swap", async () => {
         const server = await rustServer();
         // from before v0.5: it hands over the settings alone
-        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
+        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, root: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
         const hooks = backupHooks({
             server: () => server.server,
             servers: () => [server.server],

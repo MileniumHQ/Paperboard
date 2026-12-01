@@ -112,6 +112,41 @@ describe("a panel's service runs its own backups", () => {
 		await host.close();
 	});
 
+	test("a folder outside the storage is backed up, its files are copied back where they were, and it is never restored over", async () => {
+		const dir = dataDir();
+		const root = tempDir();
+		const photos = path.join(root, "photos");
+		fs.mkdirSync(path.join(photos, "2026"), { recursive: true });
+		fs.writeFileSync(path.join(photos, "2026", "a.jpg"), "a1");
+		fs.writeFileSync(path.join(photos, "b.jpg"), "b1");
+		const log = path.join(root, "hooks.log");
+		await installPanelFiles(dir, { id: "test.folders", version: "1.0.0", service: hookedService(log, `{ root: target === "all" ? ${JSON.stringify(dir)} : target === "gone" ? ${JSON.stringify(path.join(root, "gone"))} : ${JSON.stringify(photos)}, paths: [""], name: "photos" }`) });
+		const daemon = await startDaemon({ dataDir: dir });
+		const host = await daemon.rpc();
+		await readyService(host, "test.folders");
+		await host.ok("backup:panel-location-set", { panelId: "test.folders", locationId: "local" });
+		const of = { panelId: "test.folders", target: "t" };
+		const first: BackupRecord = await host.ok("backup:create", of);
+		expect(first).toMatchObject({ root: photos, paths: [""], name: "photos", needs: [] });
+		fs.writeFileSync(path.join(photos, "b.jpg"), "b2 is longer");
+		const second: BackupRecord = await host.ok("backup:create", of);
+		expect(second.needs).toEqual([first.id]);
+
+		expect((await host.fail("backup:restore", { ...of, backupId: first.id })).code).toBe("CONFLICT");
+		expect(fs.readFileSync(path.join(photos, "b.jpg"), "utf8")).toBe("b2 is longer");
+		// one file back over what is there, what the backup doesn't have kept
+		fs.writeFileSync(path.join(photos, "2026", "mine.jpg"), "mine");
+		expect((await host.ok("backup:copy", { ...of, backupId: first.id, into: photos, paths: ["b.jpg"], as: "files", exists: "replace" })).made).toEqual(["b.jpg"]);
+		expect(fs.readFileSync(path.join(photos, "b.jpg"), "utf8")).toBe("b1");
+		fs.rmSync(path.join(photos, "2026", "a.jpg"));
+		await host.ok("backup:copy", { ...of, backupId: second.id, into: photos, as: "files", exists: "replace" });
+		expect([fs.readFileSync(path.join(photos, "2026", "a.jpg"), "utf8"), fs.readFileSync(path.join(photos, "b.jpg"), "utf8"), fs.readFileSync(path.join(photos, "2026", "mine.jpg"), "utf8")]).toEqual(["a1", "b2 is longer", "mine"]);
+
+		// the folder the backups themselves are in, and one that isn't there
+		expect((await host.fail("backup:create", { ...of, target: "all" })).error).toContain("its own backups");
+		expect((await host.fail("backup:create", { ...of, target: "gone" })).error).toContain("no folder");
+	});
+
 	test("backups of two targets of one panel take turns instead of refusing each other", async () => {
 		const dir = dataDir();
 		const log = path.join(tempDir(), "hooks.log");
@@ -563,7 +598,7 @@ describe("backup stores", () => {
 			}
 			const shelf = shelfOf(store);
 			const listed = await listBackups(shelf, "test.cloud", "alpha");
-			expect({ kind, listed }).toEqual({ kind, listed: [{ ...record, added: record.size, needs: [], computer: null, name: null }] });
+			expect({ kind, listed }).toEqual({ kind, listed: [{ ...record, root: null, added: record.size, needs: [], computer: null, name: null }] });
 			expect(await listBackups(shelf, "test.cloud", null)).toEqual([]);
 			const staged = await stageBackup(shelf, listed[0]!, tempDir(), () => {});
 			expect(staged.data).toEqual({ kept: 1 });

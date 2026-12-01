@@ -41,7 +41,9 @@ export interface BackupRecord {
     /** the panel version that made the backup */
     panelVersion: string | null;
     label: string | null;
-    /** the files and folders of the panel's storage it holds; "" is all of it */
+    /** the folder on its computer that paths are in; null for the panel's own storage */
+    root: string | null;
+    /** the files and folders of that folder it holds; "" is all of it */
     paths: string[];
     /** paths under those that were left out, and that a restore leaves as they are */
     exclude: string[];
@@ -72,6 +74,10 @@ export interface BackupContents {
     data?: unknown;
     /** what it is a backup of, for people (a game server's name) */
     name?: string;
+    /** a folder of the computer, as a whole path, that `paths` are in instead
+     * of the panel's storage. Its backups are never restored over it: their
+     * files are copied where they are wanted (backupApi.copy). */
+    root?: string;
 }
 
 /** How the copy of a backup ended, as afterBackup hears it: carry on either way. */

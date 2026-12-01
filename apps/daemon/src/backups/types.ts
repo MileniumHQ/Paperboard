@@ -147,13 +147,16 @@ export function parseBackupRecord(raw: unknown): BackupRecord | null {
     };
     if (r.format === 2) {
         if (r.size > BACKUP_FILE_MAX_BYTES) return null;
-        return { format: 2, ...record, added: r.size, needs: [], computer: null, name: null };
+        return { format: 2, ...record, root: null, added: r.size, needs: [], computer: null, name: null };
     }
     if (!isCount(r.added) || !Array.isArray(r.needs) || r.needs.length > MAX_NEEDED || r.needs.some((id) => typeof id !== "string" || !BACKUP_ID_RE.test(id))) return null;
     if (r.name !== null && (typeof r.name !== "string" || r.name.length > BACKUP_LABEL_MAX)) return null;
+    // a whole path of the computer that made it, which may be of another kind
+    const root = r.root ?? null;
+    if (root !== null && (typeof root !== "string" || root === "" || root.length > 4096)) return null;
     const computer = parseComputer(r.computer);
     if (!computer) return null;
-    return { format: 3, ...record, added: r.added, needs: [...(r.needs as string[])], computer, name: r.name as string | null };
+    return { format: 3, ...record, root, added: r.added, needs: [...(r.needs as string[])], computer, name: r.name as string | null };
 }
 
 /** A location holds records this Paperboard could not read. The listing is

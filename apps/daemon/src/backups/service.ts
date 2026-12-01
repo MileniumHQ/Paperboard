@@ -59,10 +59,10 @@ export function isNewerVersion(made: string | null, installed: string | null): b
 }
 
 /** what beforeBackup answered, checked: the panel names its own files, but only its own */
-export function backupContents(answer: unknown): ArchiveContents {
+export function backupContents(answer: unknown): ArchiveContents & { root: string | null } {
     const refuse = (why: string) => new Error(`The panel's beforeBackup answered something that is not a backup's contents: ${why}`);
     if (!answer || typeof answer !== "object") throw refuse("it is not an object");
-    const { paths, exclude = [], skip = [], data = null, name = null } = answer as Record<string, unknown>;
+    const { paths, exclude = [], skip = [], data = null, name = null, root = null } = answer as Record<string, unknown>;
     const problem = backupPathsProblem(paths, exclude);
     if (problem) throw refuse(problem);
     const named = paths as string[];
@@ -71,8 +71,9 @@ export function backupContents(answer: unknown): ArchiveContents {
         throw refuse("skip must list file names");
     }
     if (name !== null && (typeof name !== "string" || name.length > BACKUP_LABEL_MAX)) throw refuse(`name must be at most ${BACKUP_LABEL_MAX} characters`);
+    if (root !== null && (typeof root !== "string" || !path.isAbsolute(root) || root.length > 4096)) throw refuse("root must be a folder's whole path");
     if (named.length === 0 && data === null) throw refuse("it names no files and hands over no data");
-    return { paths: named, exclude: left, skip: skip as string[], data, name };
+    return { paths: named, exclude: left, skip: skip as string[], data, name, root: root === null ? null : path.normalize(root) };
 }
 
 const DOING: Record<BackupProgress["kind"], string> = { create: "A backup is being made", restore: "A backup is being restored", copy: "A backup's files are being copied" };
@@ -231,13 +232,13 @@ export class BackupService {
                     const panelVersion = this.engine.installedPanelVersion(panelId);
                     const answer = await this.engine.askBackupHook(panelId, "before-backup", { target });
                     // from here the panel is ready for a copy: it hears how the copy went, whatever happens
-                    let contents: ArchiveContents | null = null;
+                    let contents: ReturnType<typeof backupContents> | null = null;
                     let copied: Copied | null = null;
                     let failure: unknown = null;
                     try {
                         contents = backupContents(answer);
                         report("packing");
-                        copied = await copyChanged(this.engine.resolveAppFilesDir(panelId), id, contents, previous, archive, (done, total) => report("packing", done, total));
+                        copied = await copyChanged(this.folderOf(panelId, contents.root), id, contents, previous, archive, (done, total) => report("packing", done, total));
                     } catch (err) {
                         failure = err;
                     }
@@ -265,6 +266,7 @@ export class BackupService {
                     sha256: list.sha256,
                     panelVersion: made.panelVersion,
                     label: label?.trim() || null,
+                    root: contents.root,
                     paths: contents.paths,
                     exclude: contents.exclude,
                     added: copied.added,
@@ -282,6 +284,15 @@ export class BackupService {
                 await fs.promises.rm(listFile, { force: true });
             }
         });
+    }
+
+    /** the folder a backup's paths are in */
+    private folderOf(panelId: string, root: string | null): string {
+        if (root === null) return this.engine.resolveAppFilesDir(panelId);
+        if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There is no folder at ${root}`);
+        const own = path.relative(fs.realpathSync(root), fs.realpathSync(path.dirname(this.workDir)));
+        if (own === "" || (!own.startsWith("..") && !path.isAbsolute(own))) throw new Error(`Paperboard keeps its own backups in ${root}, so it can't be backed up whole`);
+        return root;
     }
 
     /** this computer's backups of the target at its location; other computers' may share it */
@@ -403,6 +414,7 @@ export class BackupService {
         const shelf = await this.shelf(panelId, target, from?.locationId ?? null);
         return this.job(panelId, target, "restore", "downloading", async (report) => {
             const record = await this.find(shelf, panelId, from ? from.target : target, backupId);
+            if (record.root !== null) throw conflict("This backup is of a folder outside the panel's storage, so its files are copied where they are wanted instead");
             const installed = this.engine.installedPanelVersion(panelId);
             if (isNewerVersion(record.panelVersion, installed)) {
                 throw conflict(`This backup was made by version ${record.panelVersion} of the panel; ${installed} is installed. Update the panel first`);

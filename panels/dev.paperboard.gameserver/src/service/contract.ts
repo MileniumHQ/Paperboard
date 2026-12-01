@@ -258,6 +258,7 @@ const backupRecord = shape.object({
     sha256: shape.text(),
     panelVersion: shape.nullable(shape.text()),
     label: shape.nullable(shape.text()),
+    root: shape.nullable(shape.text()),
     paths: texts,
     exclude: texts,
     added: shape.number(),
