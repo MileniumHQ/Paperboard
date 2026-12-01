@@ -285,6 +285,9 @@ export async function unpack(bytesOf: readonly FileSlice[], wanted: readonly Lis
             for await (const chunk of source) {
                 if (!parser.write(chunk)) await new Promise<void>((resolve) => parser.once("drain", () => resolve()));
             }
+            // the two empty blocks that end a tar: sections before the last come without
+            // them, and the parser holds back its last bytes until a block follows
+            parser.write(Buffer.alloc(TAR_BLOCK * 2));
             parser.end();
         });
     } catch (err) {

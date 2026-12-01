@@ -6,7 +6,7 @@ import { listTree, tempDir } from "testkit/fs";
 import { fakeS3 } from "testkit/cloud";
 import { TEST_TIMEOUT_MS } from "testkit/wait";
 import { cut, pack, scan, unpack, type ArchiveContents } from "../src/backups/archive";
-import { copyChanged, listBackups, previousList, putBackup, removeBackup, removeStrays, stageBackup, type Shelf } from "../src/backups/catalog";
+import { RECORD_MAX_BYTES, copyChanged, listBackups, previousList, putBackup, removeBackup, removeStrays, stageBackup, type Shelf } from "../src/backups/catalog";
 import { readList, writeList, type BackupList } from "../src/backups/list";
 import { LocalBackupStore } from "../src/backups/localStore";
 import { S3BackupStore } from "../src/backups/s3Store";
@@ -196,6 +196,26 @@ describe("a backup copies what changed", () => {
 		expect(zlib.gunzipSync(fs.readFileSync(whole)).length % 512).toBe(0);
 	});
 
+	test("a section unpacks alone however its last bytes arrive", async () => {
+		const root = tempDir();
+		// a section each, and noise at their ends, so the last bytes of one come apart
+		const held = ["1.bin", "2.bin"].map((name) => {
+			write(root, name, Buffer.concat([Buffer.alloc(5 * 1024 * 1024, name), Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 7919 + (i >> 3) * 104729) % 251))]));
+			return { path: name, file: path.join(root, name) };
+		});
+		const archive = path.join(tempDir(), "archive");
+		const packed = await pack(held, archive);
+		expect(packed.sections).toHaveLength(2);
+		const end = packed.sections[1]!;
+		for (const piece of [1, 2, 3, 5, 7, 11]) {
+			const slices: FileSlice[] = [{ path: archive, start: 0, size: end - 400 }];
+			for (let start = end - 400; start < end; start += piece) slices.push({ path: archive, start, size: Math.min(piece, end - start) });
+			const out = tempDir();
+			await unpack(slices, [{ ...packed.files.get("1.bin")!, archive: "a" }], out);
+			expect(fs.readFileSync(path.join(out, "1.bin")).equals(fs.readFileSync(path.join(root, "1.bin")))).toBe(true);
+		}
+	});
+
 	test("chosen files come back alone, and only from the archives that hold them", async () => {
 		const { shelf, root: store } = local();
 		const root = tempDir();
@@ -243,6 +263,56 @@ describe("a backup that fails leaves nothing that looks like one", () => {
 		write(root, "b.txt", "b");
 		await expect(backUp(shelf, root, { meanwhile: () => removeBackup(shelf, first) })).rejects.toThrow("removed meanwhile");
 		expect(await shelf.store.list("")).toEqual([]);
+	});
+
+	test("a removal keeps the archives of a backup that is being saved, here or on another computer", async () => {
+		const { shelf, files } = local();
+		const root = tempDir();
+		write(root, "a.txt", "a");
+		const first = await backUp(shelf, root);
+		write(root, "b.txt", "b");
+		// its list is there, its archives were found whole, and its record comes next
+		let removed = false;
+		const put = async (name: string, ...rest: unknown[]) => {
+			if (name.endsWith(".json") && !removed) {
+				removed = true;
+				await removeBackup({ ...shelf, key: {} }, first);
+			}
+			return (shelf.store.put as (...args: unknown[]) => Promise<void>)(name, ...rest);
+		};
+		const racing: Shelf = { ...shelf, store: new Proxy(shelf.store, { get: (target, key) => (key === "put" ? put : Reflect.get(target, key).bind(target)) }) };
+		const second = await backUp(racing, root);
+		expect(second.needs).toEqual([first.id]);
+		expect((await listBackups(shelf, "test.panel", "w1")).map((r) => r.id)).toEqual([second.id]);
+		expect(await contentsOf(shelf, second)).toEqual({ "a.txt": "a", "b.txt": "b" });
+		// and it goes with the last that needs it
+		await removeBackup(shelf, second);
+		expect(files()).toEqual([]);
+	});
+
+	test("while a list of a backup being saved can't be read, no archive beside it goes", async () => {
+		const { shelf, root: store, files } = local();
+		const root = tempDir();
+		write(root, "a.txt", "a");
+		const first = await backUp(shelf, root);
+		const saving = newBackupId(new Date((clock += 1000)));
+		fs.writeFileSync(path.join(store, "test.panel", "w1", `${saving}.pblist`), "x");
+		await removeBackup(shelf, first);
+		expect(files()).toEqual([`${first.id}.pbbackup`, `${saving}.pblist`].sort());
+		await removeStrays(shelf, "test.panel", "w1", Date.now() + 8 * 24 * 60 * 60_000);
+		expect(files()).toEqual([]);
+	});
+
+	test("a record too large to read back is refused before anything is sent", async () => {
+		const { shelf } = local();
+		const root = tempDir();
+		write(root, "a.txt", "a");
+		await expect(backUp(shelf, root, { contents: { ...ALL, name: "x".repeat(RECORD_MAX_BYTES) } })).rejects.toThrow("its record can hold");
+		expect(await shelf.store.list("")).toEqual([]);
+		// the most paths there can be
+		const exclude = Array.from({ length: 64 }, (_, i) => `${i}/${"ü".repeat(1000)}`);
+		await backUp(shelf, root, { contents: { ...ALL, exclude } });
+		expect(await listBackups({ ...shelf, key: {} }, "test.panel", "w1")).toHaveLength(1);
 	});
 
 	test("what a cut off backup left is removed once it is a week old, and nothing a record names", async () => {
