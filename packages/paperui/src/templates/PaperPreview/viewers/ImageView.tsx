@@ -5,8 +5,9 @@ import { PaperButton } from "../../../components/PaperButton";
 import { PaperIcon } from "../../../components/PaperIcon";
 import { PaperLoader } from "../../../components/PaperLoader";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
-import { isUntypedSvg, pictureAddress } from "./picture";
+import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
+import { errorMessage } from "../../../utils/errorMessage";
 
 const MAX_ZOOM = 16;
 // a wheel notch, a pinch step and a button press each multiply the zoom by about this much
@@ -52,22 +53,21 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         ),
     );
 
-    // an SVG is read first; until then there is nothing to draw
-    const [svg, setSvg] = createSignal<string>();
-    const address = () => (isUntypedSvg(props.src, props.name) ? svg() : props.src);
+    // one that has to be read has nothing to draw until then
+    const [read, setRead] = createSignal<string>();
+    const address = () => (needsReading(props.src, props.name) ? read() : props.src);
     createEffect(
         on([() => props.src, () => props.name], ([src, name]) => {
-            setSvg(undefined);
-            if (!isUntypedSvg(src, name)) return;
+            setRead(undefined);
+            if (!needsReading(src, name)) return;
             const controller = new AbortController();
             onCleanup(() => controller.abort());
-            pictureAddress(src, name, controller.signal).then(
-                (drawn) => {
-                    if (!controller.signal.aborted) setSvg(drawn);
+            readPicture(src, name, controller.signal).then(
+                (picture) => {
+                    if (!controller.signal.aborted) setRead(picture.src);
                 },
-                // quiet: the picture says it couldn't be shown, as it does when the browser can't draw it
-                () => {
-                    if (!controller.signal.aborted) fail();
+                (err: unknown) => {
+                    if (!controller.signal.aborted) fail(`couldn't be read: ${errorMessage(err)}`);
                 },
             );
         }),
@@ -193,8 +193,8 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         e.preventDefault();
     };
 
-    const fail = () => {
-        const message = `${props.name} couldn't be shown: the picture is damaged or in a format this browser can't open`;
+    const fail = (why: string) => {
+        const message = `${props.name} ${why}`;
         setFailed(message);
         props.onError(message);
     };
@@ -232,7 +232,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                         measure();
                         setLoaded(true);
                     }}
-                    onError={fail}
+                    onError={() => fail("couldn't be shown: the picture is damaged or in a format this browser can't open")}
                 />
                 <Show when={!loaded()}>
                     <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={`Loading ${props.name}`} />
