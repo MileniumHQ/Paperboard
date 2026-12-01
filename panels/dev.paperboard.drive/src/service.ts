@@ -62,11 +62,20 @@ async function packInto(): Promise<{ dir: string; drop(): Promise<void> }> {
     const dir = path.join(data, PACKED_FOLDER, newClientId("packed"));
     await fs.promises.mkdir(dir, { recursive: true });
     const drop = () => fs.promises.rm(dir, { recursive: true, force: true });
-    const gone = setTimeout(() => {
-        // quiet: what can't be removed now goes when Drive next starts
-        drop().catch((err) => console.error("[drive] what was packed couldn't be removed:", err));
-    }, PACKED_MS);
-    gone.unref?.();
+    const look = async () => {
+        // one still being packed stays until it has been there that long
+        const names = await fs.promises.readdir(dir).catch(() => []); // quiet: it's gone already
+        const written = await Promise.all(names.map((name) => fs.promises.stat(path.join(dir, name)).then(({ mtimeMs }) => mtimeMs, () => 0))); // quiet: as above
+        const left = Math.max(0, ...written) + PACKED_MS - Date.now();
+        if (left <= 0) await drop();
+        else wait(left);
+    };
+    const wait = (ms: number) =>
+        setTimeout(() => {
+            // quiet: what can't be removed now goes when Drive next starts
+            look().catch((err) => console.error("[drive] what was packed couldn't be removed:", err));
+        }, ms).unref?.();
+    wait(PACKED_MS);
     return { dir, drop };
 }
 
@@ -124,11 +133,13 @@ async function protect(place: string, folder: string, everyHours: number, keep: 
 
 /** What has been in the trash for its 30 days goes. */
 async function sweepTrash() {
-    try {
-        for (const { trash } of await trashes()) await trash.sweep();
-        problemsApi.clear(PANEL_ID, "trash");
-    } catch (err) {
-        problemsApi.report(PANEL_ID, { key: "trash", title: "Drive can't clear what is old from the trash", message: errorMessage(err) });
+    for (const { place, trash } of await trashes()) {
+        try {
+            await trash.sweep();
+            problemsApi.clear(PANEL_ID, `trash:${place}`);
+        } catch (err) {
+            problemsApi.report(PANEL_ID, { key: `trash:${place}`, title: "Drive can't clear what is old from the trash", message: errorMessage(err) });
+        }
     }
 }
 
@@ -277,7 +288,17 @@ const calls: CallHandlers<typeof driveContract> = {
         }
     },
     trashed: async () => {
-        const lists = await Promise.all((await trashes()).map(async ({ place, trash }) => (await trash.list()).map((item) => ({ place, ...item }))));
+        const lists = await Promise.all(
+            (await trashes()).map(async ({ place, trash }) => {
+                try {
+                    return (await trash.list()).map((item) => ({ place, ...item }));
+                } catch (err) {
+                    // one that can't be read keeps none of the others from showing
+                    problemsApi.report(PANEL_ID, { key: `trash:${place}`, title: "Drive can't read a disk's trash", message: errorMessage(err) });
+                    return [];
+                }
+            }),
+        );
         return lists.flat().sort((a, b) => b.deleted - a.deleted);
     },
     putBack: async ({ place, ids }) => {
@@ -358,9 +379,12 @@ export default definePanelService({
         places = opened;
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
-            root: (id) => {
-                const place = opened.list().find((one) => one.id === id);
-                return place?.available ? place.location : null;
+            where: (id) => {
+                const list = opened.list();
+                const place = list.find((one) => one.id === id);
+                if (!place?.available) return null;
+                const disk = place.kind === "disk" ? place : list.find((one) => one.id === place.disk);
+                return { root: place.location, disk: disk?.name ?? null };
             },
             nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? "Folder",
             onChange: (list) => ctx.setState({ protected: list }),

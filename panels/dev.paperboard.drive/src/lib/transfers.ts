@@ -208,7 +208,8 @@ export class Transfers {
         if (paths.length === 0) throw new Error("Nothing to restore.");
         const into = await this.options.drive(place);
         const id = this.start(place, folder, "restore", paths.map(baseOf), false, async (running) => {
-            const arrival = await into.receive(folder);
+            // the folder may be gone since
+            const arrival = await into.receive(await into.makeFolders(folder));
             try {
                 const built = path.join(arrival.dir, "0");
                 await fs.promises.mkdir(built);

@@ -16,7 +16,7 @@ async function blocks() {
     const backedUp: string[] = [];
     const protection = new Protection({
         saved: path.join(t.outside, "protected.json"),
-        root: () => t.root,
+        where: () => ({ root: t.root, disk: null }),
         nameOf: () => "Drive",
         onChange: () => {},
         onProblem: () => {},

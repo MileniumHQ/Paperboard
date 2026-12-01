@@ -270,6 +270,11 @@ describe("copies and moves", () => {
         await transfers.bringVersion("a", "Docs", version, ["note.txt"], "both");
         await done;
         expect(names(path.join(a.root, "Docs"))).toEqual(["note 2.txt", "note.txt"]);
+        // into a folder that was deleted since
+        done = over();
+        await transfers.bringVersion("a", "Old/Deep", version, ["Old/Deep/note.txt"], "replace");
+        await done;
+        expect(names(path.join(a.root, "Old/Deep"))).toEqual(["note.txt"]);
     });
 
     test("a move on one disk is told, so what is known of a folder goes along", async () => {

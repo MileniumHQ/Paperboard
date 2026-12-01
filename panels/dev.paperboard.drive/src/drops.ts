@@ -133,7 +133,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
                 const { id } = await driveOn(to.computer).calls.bringVersion({ place: to.id, folder, version, paths: [...paths], exists });
                 begun.begin(id, (landed) => {
                     void viewOf(to.key).landed(landed);
-                    showToast({ title: `Restored ${what}`, message: exists === "replace" ? "What was there before is in the trash." : undefined, icon: "history", variant: "success" });
+                    showToast({ title: `Restored ${what}`, message: exists === "replace" ? "What was there before was kept." : undefined, icon: "history", variant: "success" });
                 });
             } catch (err) {
                 showError(`Couldn't restore ${what}`, err);

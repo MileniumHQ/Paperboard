@@ -374,6 +374,8 @@ export class Drive {
             throw err;
         }
         let replaced = 0;
+        // what came in with this arrival is never replaced by the rest of it
+        const landed = new Set<string>();
         return {
             dir,
             land: async (from, wanted, exists) => {
@@ -381,7 +383,7 @@ export class Drive {
                 // from here to the rename nothing awaits: the name that was free still is
                 let target = path.join(into, wanted);
                 let aside: string | null = null;
-                if (exists === "replace" && this.taken(into, wanted)) {
+                if (exists === "replace" && this.taken(into, wanted) && !landed.has(wanted.toLowerCase())) {
                     if (within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
                     aside = path.join(dir, REPLACED, String(++replaced), wanted);
                     fs.mkdirSync(path.dirname(aside), { recursive: true });
@@ -395,7 +397,8 @@ export class Drive {
                     if (aside) fs.renameSync(aside, target);
                     throw err;
                 }
-                if (aside) await this.discard(joinPath(folder as string, wanted), aside);
+                landed.add(path.basename(target).toLowerCase());
+                if (aside) this.discard(joinPath(folder as string, wanted), aside, into);
                 return this.entry(joinPath(folder as string, path.basename(target)), target);
             },
             end: async () => {
@@ -479,13 +482,14 @@ export class Drive {
         return gone.map(({ id }) => id);
     }
 
-    /** What was replaced goes to the trash, or for good where there can't be one. */
-    private async discard(rel: string, full: string): Promise<void> {
+    /** What was replaced goes to the trash, or stays beside what replaced it when it can't: nothing is lost to a replace. */
+    private discard(rel: string, full: string, into: string): void {
         try {
             this.trash.put(rel, full);
         } catch (err) {
-            if (!(err instanceof CannotTrash)) throw err;
-            await fs.promises.rm(full, { recursive: true, force: true });
+            // quiet: it's there to see, with a number after its name
+            console.warn(`[drive] what was replaced couldn't go to the trash, so it stays:`, err);
+            fs.renameSync(full, path.join(into, this.freeName(into, path.basename(full))));
         }
     }
 
@@ -528,7 +532,8 @@ export class Drive {
     }
 
     /** Makes a folder and the ones above it, where they aren't there. */
-    private async makeFolders(rel: string): Promise<string> {
+    /** Makes a folder and the ones it's in, when they aren't there. */
+    async makeFolders(rel: string): Promise<string> {
         let folder = "";
         for (const part of pathParts(rel)) {
             const parent = await this.folder(folder);
@@ -542,7 +547,20 @@ export class Drive {
     async delete(paths: unknown): Promise<void> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
         const items = await Promise.all(paths.map((p) => this.item(p)));
+        for (const item of items) await this.holdsNothingHidden(item.full);
         for (const item of items) await fs.promises.rm(item.full, { recursive: true, force: true });
+    }
+
+    /** A folder can hold another place's trash, or something on its way into it: neither shows, so neither is deleted with it. */
+    private async holdsNothingHidden(full: string): Promise<void> {
+        if (!(await fs.promises.lstat(full)).isDirectory()) return;
+        const real = await fs.promises.realpath(full);
+        for (const entry of await fs.promises.readdir(full, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            if (entry.name === TRASH_NAME) throw new Error(`“${path.basename(full)}” has a trash of its own. Empty it first.`);
+            if (building.has(path.join(real, entry.name))) throw new Error(`Something is still on its way into “${path.basename(full)}”.`);
+            await this.holdsNothingHidden(path.join(full, entry.name));
+        }
     }
 
     /** Writes text to a file, replacing what it held, and makes the folders above it. */

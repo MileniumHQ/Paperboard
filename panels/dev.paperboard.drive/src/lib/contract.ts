@@ -132,6 +132,8 @@ const protectedFolder = shape.object({
     place: shape.text(),
     /** "" for all of the place */
     path: shape.text(),
+    /** the disk the place is on, by its name: another one at the same address isn't it */
+    disk: shape.nullable(shape.text()),
     everyHours: shape.number(),
     /** how many scheduled backups are kept */
     keep: shape.number(),

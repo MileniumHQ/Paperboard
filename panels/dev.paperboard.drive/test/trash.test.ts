@@ -105,6 +105,39 @@ describe("the trash", () => {
         expect(await drive.putBack([id!])).toEqual(["a.txt"]);
     });
 
+    test("what is replaced stays beside what replaced it when it can't go there, and what came in together isn't replaced", async () => {
+        const { drive, root, put } = await openDrive();
+        put("a.txt", "old");
+        fs.writeFileSync(path.join(root, TRASH_NAME), "in the way");
+        const arrival = await drive.receive("");
+        for (const [from, text] of [["1", "first"], ["2", "second"]] as const) {
+            fs.writeFileSync(path.join(arrival.dir, from), text);
+            await arrival.land(path.join(arrival.dir, from), "a.txt", "replace");
+        }
+        await arrival.end();
+        expect([read(root, "a.txt"), read(root, "a 2.txt"), read(root, "a 3.txt")]).toEqual(["first", "old", "second"]);
+    });
+
+    test("a folder with a trash of its own isn't deleted", async () => {
+        const { drive, root, put } = await openDrive();
+        put(`Docs/In/${TRASH_NAME}/x/item/lost.txt`, "lost");
+        put("b.txt", "b");
+        await expect(drive.delete(["b.txt", "Docs"])).rejects.toThrow("a trash of its own");
+        expect(read(root, "b.txt")).toBe("b");
+        expect(read(root, `Docs/In/${TRASH_NAME}/x/item/lost.txt`)).toBe("lost");
+    });
+
+    test("a link in it is not followed either", async () => {
+        const { drive, root, outside } = await openDrive();
+        fs.writeFileSync(path.join(outside, "mine.txt"), "mine");
+        const id = "0123456789abcdef";
+        fs.mkdirSync(path.join(root, TRASH_NAME, id), { recursive: true });
+        fs.symlinkSync(outside, path.join(root, TRASH_NAME, id, "item"));
+        expect(await drive.trash.list()).toEqual([]);
+        await expect(drive.putBack([id])).rejects.toThrow("isn't in the trash");
+        expect(fs.readdirSync(outside)).toEqual(["mine.txt"]);
+    });
+
     test("a link in the trash's place is not followed", async () => {
         const { drive, root, outside, put } = await openDrive();
         put("a.txt", "a");

@@ -24,8 +24,8 @@ const SLEEP_MS = 60_000;
 export interface ProtectionOptions {
     /** where they are kept */
     saved: string;
-    /** the folder a place is on this computer; null while it isn't here */
-    root(place: string): string | null;
+    /** the folder a place is on this computer, and the name of the disk it's on; null while it isn't here */
+    where(place: string): { root: string; disk: string | null } | null;
     /** what a place is called */
     nameOf(place: string): string;
     onChange(list: Protected[]): void;
@@ -40,8 +40,8 @@ export interface ProtectionOptions {
 }
 
 const isProtected = (value: unknown): value is Protected => {
-    const { id, place, path: rel, everyHours, keep, next, last } = (value ?? {}) as Partial<Protected>;
-    return typeof id === "string" && typeof place === "string" && typeof rel === "string" && typeof everyHours === "number" && typeof keep === "number" && typeof next === "number"
+    const { id, place, path: rel, disk, everyHours, keep, next, last } = (value ?? {}) as Partial<Protected>;
+    return typeof id === "string" && typeof place === "string" && typeof rel === "string" && (disk === null || typeof disk === "string") && typeof everyHours === "number" && typeof keep === "number" && typeof next === "number"
         && (last === null || (typeof last === "object" && typeof last?.at === "number" && (last.error === null || typeof last.error === "string")));
 };
 
@@ -92,11 +92,13 @@ export class Protection {
     /** The folder itself, as a backup of it holds it. */
     contents(id: string): BackupContents {
         const one = this.find(id);
-        const root = this.options.root(one.place);
+        const root = this.rootOf(one);
         const where = `“${this.nameOf(one)}”`;
         if (root === null) throw new Error(`${where} isn't here right now.`);
         const folder = path.join(root, ...one.path.split("/").filter(Boolean));
         if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${where} isn't there anymore.`);
+        // a disk that isn't mounted can leave an empty folder: a backup of that would push the good ones out
+        if (fs.readdirSync(folder).every((name) => name === TRASH_NAME)) throw new Error(`${where} is empty, so it wasn't backed up.`);
         return { paths: [""], root: folder, skip: [TRASH_NAME], name: this.nameOf(one) };
     }
 
@@ -108,7 +110,7 @@ export class Protection {
     async protect(place: string, rel: string, everyHours: number, keep: number): Promise<Protected> {
         if (this.list.some((one) => one.place === place && one.path === rel)) throw new Error("That folder is backed up already.");
         check(everyHours, keep);
-        const one: Protected = { id: randomBytes(8).toString("hex"), place, path: rel, everyHours, keep, next: this.now(), last: null };
+        const one: Protected = { id: randomBytes(8).toString("hex"), place, path: rel, disk: this.options.where(place)?.disk ?? null, everyHours, keep, next: this.now(), last: null };
         await this.save([...this.list, one]);
         this.arm();
         return one;
@@ -135,7 +137,7 @@ export class Protection {
     async moved(from: { place: string; path: string }, to: { place: string; path: string }): Promise<void> {
         const follows = (one: Protected) => one.place === from.place && (one.path === from.path || one.path.startsWith(`${from.path}/`));
         if (!this.list.some(follows)) return;
-        await this.save(this.list.map((one) => (follows(one) ? { ...one, place: to.place, path: to.path + one.path.slice(from.path.length) } : one)));
+        await this.save(this.list.map((one) => (follows(one) ? { ...one, place: to.place, disk: this.options.where(to.place)?.disk ?? null, path: to.path + one.path.slice(from.path.length) } : one)));
     }
 
     /** Backs a folder up now, because someone asked. */
@@ -155,11 +157,11 @@ export class Protection {
     }
 
     private async run(): Promise<void> {
-        for (const { id } of this.list.filter((one) => one.next <= this.now())) {
+        for (const { id } of this.list.filter((one) => this.dueIn(one) <= 0)) {
             if (this.closed) return;
             const one = this.list.find((other) => other.id === id);
             // let go meanwhile, or on a disk that isn't here: it waits
-            if (!one || this.options.root(one.place) === null) continue;
+            if (!one || this.rootOf(one) === null) continue;
             const name = this.nameOf(one);
             let error: string | null = null;
             let soon = false;
@@ -192,12 +194,24 @@ export class Protection {
         }
     }
 
+    /** the place's folder, while the disk it's on is the one that was there */
+    private rootOf(one: Protected): string | null {
+        const where = this.options.where(one.place);
+        return where && where.disk === one.disk ? where.root : null;
+    }
+
+    /** One further off than its schedule was set by a clock that was wrong: it's due. */
+    private dueIn(one: Protected): number {
+        const wait = one.next - this.now();
+        return wait > one.everyHours * HOUR ? 0 : wait;
+    }
+
     private arm(): void {
         if (this.closed) return;
         if (this.timer) clearTimeout(this.timer);
         if (this.list.length === 0) return;
         // one whose disk isn't here is looked at again each time the timer wakes
-        const due = Math.min(...this.list.filter((one) => this.options.root(one.place) !== null).map((one) => one.next)) - this.now();
+        const due = Math.min(...this.list.filter((one) => this.rootOf(one) !== null).map((one) => this.dueIn(one)));
         this.timer = setTimeout(() => {
             this.runDue()
                 // quiet: each failure is a problem the panel shows; this one is of saving how it went
