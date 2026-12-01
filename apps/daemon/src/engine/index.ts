@@ -4,7 +4,7 @@
 import path from "path";
 import fs from "fs";
 import { hashFile, moveFileSafe, writeFileAtomic, LimitError } from "../core/storage";
-import { resolveSecureTargetPath, openResolvedFile } from "../core/pathContainment";
+import { resolveSecureTargetPath, openResolvedFile, isMissingPathError } from "../core/pathContainment";
 import { ProgressCallback, streamToFileWithProgress } from "../packages/download";
 import { getPaperboardDir } from "../core/paths";
 import { extractArchive } from "./archives";
@@ -23,6 +23,7 @@ import { errorCode } from "@mileniumhq/paperapi/errors";
 import type { ListedFileEntry } from "@mileniumhq/paperapi";
 import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
+import { isUploadPart } from "../server/atomicUpload";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
 export type { StagedPackage, PackageUpdateWait, PackageInstallOutcome } from "./packages";
@@ -217,18 +218,25 @@ export class PaperCraneEngine {
         folders = false,
     ): Promise<boolean> {
         const fullPath = this.resolveSecureTargetPath(targetPath, appId);
-        const stat = fs.lstatSync(fullPath, { throwIfNoEntry: false });
-        if (stat?.isFile()) await fs.promises.unlink(fullPath);
-        else if (stat?.isDirectory() && folders && fullPath !== this.resolveSecureTargetPath("", appId)) await fs.promises.rm(fullPath, { recursive: true });
+        let stat: fs.Stats;
+        try {
+            stat = fs.lstatSync(fullPath);
+        } catch (err) {
+            if (isMissingPathError(err)) return false;
+            throw err;
+        }
+        if (stat.isFile()) await fs.promises.unlink(fullPath);
+        else if (stat.isDirectory() && folders && fullPath !== this.resolveSecureTargetPath("", appId)) await fs.promises.rm(fullPath, { recursive: true });
         else return false;
         return true;
     }
 
-    /** What a folder of isolated storage holds; links aren't listed. */
+    /** What a folder of isolated storage holds, without links and files still being written. */
     public async listFiles(targetPath: string, appId?: string): Promise<ListedFileEntry[]> {
         this.resolveAppFilesDir(appId);
         const dir = this.resolveSecureTargetPath(targetPath, appId);
-        const listed = await Promise.all((await fs.promises.readdir(dir)).map(async (name): Promise<ListedFileEntry | null> => {
+        const names = (await fs.promises.readdir(dir)).filter((name) => !isUploadPart(name) && !isWriteFileAtomicTemp(name));
+        const listed = await Promise.all(names.map(async (name): Promise<ListedFileEntry | null> => {
             // quiet: one that went meanwhile isn't listed
             const stat = await fs.promises.lstat(path.join(dir, name)).catch(() => null);
             if (!stat || (!stat.isFile() && !stat.isDirectory())) return null;

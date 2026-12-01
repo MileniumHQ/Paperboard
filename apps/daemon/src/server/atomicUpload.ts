@@ -17,11 +17,24 @@ export class UploadTooLargeError extends Error {
     }
 }
 
+/** what an exclusive upload was to make is there already */
+export class UploadTargetExistsError extends Error {
+    constructor(target: string) {
+        super(`“${path.basename(target)}” is there already`);
+    }
+}
+
+const PART = ".davpart-";
+/** whether a name is of an upload still on its way */
+export const isUploadPart = (name: string): boolean => /\.davpart-[0-9a-f-]{36}$/.test(name);
+
+/** With `exclusive`, it makes a new file or fails: what is at `target` by then is never replaced. */
 export async function receiveFileAtomic(
     req: http.IncomingMessage,
     target: string,
     cap: number,
     validateTarget?: () => string,
+    exclusive = false,
 ): Promise<void> {
     const declared = Number(req.headers["content-length"]);
     if (Number.isFinite(declared) && declared > cap) {
@@ -36,7 +49,7 @@ export async function receiveFileAtomic(
     // Linux exposes descriptor-relative paths. Pin the parent through the
     // transfer so even a renamed directory permits cleanup of our own temp.
     const pinnedParent = dirFd !== undefined ? `/proc/self/fd/${dirFd}` : parent;
-    const tmpName = `${path.basename(target)}.davpart-${randomUUID()}`;
+    const tmpName = `${path.basename(target)}${PART}${randomUUID()}`;
     const tmp = path.join(pinnedParent, tmpName);
     let created: fs.BigIntStats | undefined;
     let parentIdentity: fs.BigIntStats | undefined;
@@ -76,7 +89,18 @@ export async function receiveFileAtomic(
         if (before.dev !== after.dev || before.ino !== after.ino || after.isSymbolicLink()) {
             throw new Error("Access denied: upload directory changed");
         }
-        fs.renameSync(tmp, path.join(pinnedParent, path.basename(target)));
+        const at = path.join(pinnedParent, path.basename(target));
+        if (!exclusive) fs.renameSync(tmp, at);
+        else {
+            try {
+                // a rename replaces what is there; a second name for the file can't
+                fs.linkSync(tmp, at);
+            } catch (err) {
+                if (errorCode(err) === "EEXIST") throw new UploadTargetExistsError(target);
+                throw err;
+            }
+            fs.unlinkSync(tmp);
+        }
     } catch (err) {
         req.resume();
         try { if (created && parentIdentity) removeStagedFile(pinnedParent, parent, parentIdentity, tmpName, created); }

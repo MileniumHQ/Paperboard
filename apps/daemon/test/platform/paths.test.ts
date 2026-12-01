@@ -51,6 +51,10 @@ describe("panel file, config and workspace paths stay inside the panel", () => {
 		expect((await panel.fail("file:move", { targetPath: "tree", to: path.join("tree", "sub", "tree") })).error).toContain("into itself");
 		await panel.ok("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "ONE.txt") });
 		expect((await panel.ok("file:delete", { targetPath: "tree" })).success).toBe(false);
+		expect((await panel.ok("file:delete", { targetPath: path.join("tree", "ONE.txt", "x") })).success).toBe(false);
+		// what is still being written isn't there yet
+		fs.writeFileSync(path.join(panelRoot(), "tree", "film.mp4.davpart-6f1c2a34-0000-4000-8000-000000000000"), "half");
+		expect((await panel.ok("file:list", { targetPath: "tree" })).entries.map((e: { name: string }) => e.name).sort()).toEqual(["ONE.txt", "sub"]);
 		expect((await panel.ok("file:delete", { targetPath: "tree", folders: true })).success).toBe(true);
 		expect((await panel.ok("file:delete", { targetPath: ".", folders: true })).success).toBe(false);
 		expect(fs.existsSync(path.join(panelRoot(), "tree"))).toBe(false);
@@ -90,6 +94,18 @@ describe("panel file, config and workspace paths stay inside the panel", () => {
 			expect((await panel.call("file:write", { targetPath: "escape/new.txt", content: "x" })).error).toContain("symbolic link");
 			expect((await panel.call("file:read", { targetPath: "link.txt" })).error).toContain("symbolic link");
 			expect((await panel.call("file:write", { targetPath: "link.txt", content: "pwned" })).error).toBeTruthy();
+			expect((await panel.call("file:move", { targetPath: "link.txt", to: "moved.txt" })).error).toContain("symbolic link");
+			expect((await panel.call("file:move", { targetPath: path.join("a", "b.txt"), to: path.join("escape", "b.txt") })).error).toContain("symbolic link");
+			const names = (await panel.ok("file:list", { targetPath: "" })).entries.map((e: { name: string }) => e.name);
+			expect(names).toContain("a");
+			expect(names).not.toContain("escape");
+			expect(names).not.toContain("link.txt");
+			// a folder goes with the links in it, and what they lead to stays
+			fs.mkdirSync(path.join(panelRoot(), "doomed", "deep"), { recursive: true });
+			fs.symlinkSync(outside, path.join(panelRoot(), "doomed", "deep", "escape"));
+			fs.symlinkSync(path.join(outside, "secret.txt"), path.join(panelRoot(), "doomed", "link.txt"));
+			expect((await panel.ok("file:delete", { targetPath: "doomed", folders: true })).success).toBe(true);
+			expect(fs.existsSync(path.join(panelRoot(), "doomed"))).toBe(false);
 			expect((await panel.call("config:set", { id: "test.paths", path: "escape/w.json", data: {} })).error).toBeTruthy();
 			expect(fs.readdirSync(outside)).toEqual(["secret.txt"]);
 			expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("outside bytes");
