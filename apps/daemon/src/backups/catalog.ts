@@ -223,9 +223,12 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
     try {
         for (const [i, part] of copied.parts.entries()) await send(partName(folder, record.id, i), part);
         await send(`${folder}/${record.id}.pblist`, { path: listFile, start: 0, size: (await fs.promises.stat(listFile)).size });
-        // an archive it leans on may have been removed while it was sent
-        const files = await store.list(`${folder}/`);
-        const gone = copied.list.archives.find((archive) => !isWhole(archive, folder, files));
+        // An archive it leans on may be removed while it is sent. A removal takes
+        // the record first and looks for lists after, and this puts its list first
+        // and looks for records after: one of the two always sees the other.
+        const { records, files } = await readAll(shelf, `${folder}/`);
+        const held = new Set([record.id, ...records.flatMap((other) => [other.id, ...other.needs])]);
+        const gone = copied.list.archives.find((archive) => !held.has(archive.id) || !isWhole(archive, folder, files));
         if (gone) throw new Error(gone.id === record.id ? "The location didn't keep the whole backup" : "A backup this one was based on was removed meanwhile. Try again");
         await scratch(shelf.workDir, async (file) => {
             await fs.promises.writeFile(file, text);

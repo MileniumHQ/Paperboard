@@ -290,6 +290,43 @@ describe("a backup that fails leaves nothing that looks like one", () => {
 		expect(files()).toEqual([]);
 	});
 
+	test("a backup whose base a removal has decided to take is refused, though the archive is still there", async () => {
+		const { shelf, files } = local();
+		const root = tempDir();
+		write(root, "a.txt", "a");
+		const first = await backUp(shelf, root);
+		write(root, "b.txt", "b");
+		// the removal waits with its archive's delete, having found no one who needs it
+		const decided = Promise.withResolvers<void>();
+		const saved = Promise.withResolvers<void>();
+		const remove = async (name: string) => {
+			if (name.endsWith(".pbbackup")) {
+				decided.resolve();
+				await saved.promise;
+			}
+			await shelf.store.remove(name);
+		};
+		const slow: Shelf = { ...shelf, key: {}, store: new Proxy(shelf.store, { get: (target, key) => (key === "remove" ? remove : Reflect.get(target, key).bind(target)) }) };
+		let removal: Promise<void> | undefined;
+		const meanwhile = async () => {
+			removal = removeBackup(slow, first);
+			await decided.promise;
+			expect(files()).toEqual([`${first.id}.pbbackup`]);
+		};
+		try {
+			await expect(backUp(shelf, root, { meanwhile })).rejects.toThrow("removed meanwhile");
+			expect(files()).toEqual([`${first.id}.pbbackup`]);
+		} finally {
+			saved.resolve();
+		}
+		await removal;
+		expect(files()).toEqual([]);
+		// the next one holds everything itself
+		const next = await backUp(shelf, root);
+		expect(next.needs).toEqual([]);
+		expect(await contentsOf(shelf, next)).toEqual({ "a.txt": "a", "b.txt": "b" });
+	});
+
 	test("while a list of a backup being saved can't be read, no archive beside it goes", async () => {
 		const { shelf, root: store, files } = local();
 		const root = tempDir();
