@@ -26,12 +26,13 @@ function retry(): void {
 function ask(url: string): void {
     if (asked.has(url)) return;
     asked.add(url);
+    // before anything can fail: a connection already lost is not heard coming back
+    hearBack ??= botCreator.onChanged(retry);
     botCreator.calls.getPicture({ url }).then(
         (data) => setShown(url, { data, problem: undefined }),
         (err) => {
             setShown(url, { problem: `The picture couldn't be shown: ${errorMessage(err)}` });
             failed.add(url);
-            hearBack ??= botCreator.onChanged(retry);
         },
     );
 }

@@ -112,12 +112,13 @@ export function createBots() {
     };
 }
 
-/** The computer a new bot runs on: the chosen one, this one, or the first that answers. */
+/** The computer a new bot runs on: this one or the first that answers, or the chosen one. One that goes away meanwhile isn't swapped for another, which would be handed the token. */
 export function createRunsOn(bots: BotsState) {
     const [chosen, choose] = createStateSignal<string | null>(null);
-    const runsOn = createMemo(() => {
-        const able = bots.computers().filter((computer) => computer.status === "connected" && !computer.state?.botsError);
-        return (able.find(({ id }) => id === chosen()) ?? able.find(({ isThis }) => isThis) ?? able[0])?.id;
+    const able = createMemo(() => bots.computers().filter((computer) => computer.status === "connected" && !computer.state?.botsError));
+    createComputed(() => {
+        if (chosen() === null) choose((able().find(({ isThis }) => isThis) ?? able()[0])?.id ?? null);
     });
+    const runsOn = createMemo(() => able().find(({ id }) => id === chosen())?.id);
     return { runsOn, choose };
 }

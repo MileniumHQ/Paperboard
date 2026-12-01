@@ -82,6 +82,9 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
         if (bot) act(bot);
     };
 
+    // a computer that hasn't answered yet may have some
+    const asking = () => props.bots.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
+
     const newBot = () => (
         <PaperEffect variant="success">
             <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setAdding(true)}>
@@ -102,8 +105,8 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                     <Show
                         when={props.bots.list().length > 0}
                         fallback={
-                            // a list that couldn't be read is not an empty one
-                            <Show when={props.bots.answered() && !computerNotes(unlisted()).some((note) => note.failed)}>
+                            // a list that couldn't be read, or wasn't yet, is not an empty one
+                            <Show when={props.bots.answered() && !asking() && !computerNotes(unlisted()).some((note) => note.failed)}>
                                 <PaperEmptyState icon="smart_toy" title="No bots yet" description="All a bot needs is a token from the Discord Developer Portal. Then decide what it does in Blocks." />
                             </Show>
                         }
