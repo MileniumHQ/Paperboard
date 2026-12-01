@@ -1,10 +1,11 @@
-// Picks a folder on the computer Paperboard runs on and links it into Drive.
+// Picks a folder on one of the computers and links it into Drive.
 // The folders come from the service, so this works from a phone or another
 // computer as well as on this one. It opens in the home folder, and says
 // why a folder can't be linked (it holds Drive's own files) before Link is pressed.
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import {
     PaperButton,
+    PaperComputerSelect,
     PaperEmptyState,
     PaperFlex,
     PaperIcon,
@@ -16,13 +17,15 @@ import {
     showError,
 } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
-import { drive } from "./client";
+import { driveOn } from "./client";
 import { COMPUTER, type HostFolder, type Place } from "./lib/contract";
+import type { Places } from "./places";
 
 export interface LinkFolderProps {
     open: boolean;
+    places: Places;
     onClose: () => void;
-    onLinked: (place: Place) => void;
+    onLinked: (computer: string, place: Place) => void;
 }
 
 export default function LinkFolder(props: LinkFolderProps) {
@@ -33,37 +36,39 @@ export default function LinkFolder(props: LinkFolderProps) {
         const folder = at();
         return folder !== null && !folder.cannotLink;
     };
+    const [computer, setComputer] = createSignal<string | null>(null);
     let token = 0;
 
     async function go(folder: string) {
         const mine = ++token;
+        const on = computer();
+        if (on === null) return;
         setError(null);
         try {
-            const listed = await drive.calls.browse({ folder });
+            const listed = await driveOn(on).calls.browse({ folder });
             if (mine === token) setAt(listed);
         } catch (err) {
             if (mine === token) setError(errorMessage(err));
         }
     }
 
-    // each time it opens, it starts at home
+    // each time it opens, or shows another computer, it starts at home
+    createEffect(on(() => props.open, (open) => open && setComputer(props.places.reachable()[0] ?? props.places.here())));
     createEffect(
-        on(
-            () => props.open,
-            (open) => {
-                if (!open) return;
-                setAt(null);
-                void go("");
-            },
-        ),
+        on([() => props.open, computer], ([open]) => {
+            if (!open) return;
+            setAt(null);
+            void go("");
+        }),
     );
 
     async function link() {
         const folder = at();
-        if (!folder || !linkable()) return;
+        const on = computer();
+        if (!folder || !linkable() || on === null) return;
         setBusy(true);
         try {
-            props.onLinked(await drive.calls.link({ folder: folder.path }));
+            props.onLinked(on, await driveOn(on).calls.link({ folder: folder.path }));
         } catch (err) {
             showError(`Couldn't link “${folder.name}”`, err);
         } finally {
@@ -88,6 +93,7 @@ export default function LinkFolder(props: LinkFolderProps) {
             }
         >
             <PaperFlex direction="column" gap="full">
+                <PaperComputerSelect computers={props.places.computers()} value={computer() ?? undefined} onValueChange={setComputer} fullWidth />
                 <PaperText preset="body" color="text-muted">
                     {at()?.cannotLink ?? "Its files show in Drive where they are. Nothing is copied or moved."}
                 </PaperText>

@@ -4,13 +4,15 @@
 // lives with the place, above its Browser, until the place leaves Drive.
 import { createSignal } from "solid-js";
 import { showError, showToast, type PaperFileViewRef, type PaperFileViewSort } from "@mileniumhq/paperui";
-import { drive } from "./client";
+import { driveOn } from "./client";
 import { parentOf } from "./lib/contract";
 import { createFiles } from "./lib/files";
 import { createUploads } from "./lib/uploads";
+import { placeOf } from "./places";
 
-export function createPlaceView(place: string) {
-    const files = createFiles(drive.calls, place);
+export function createPlaceView(key: string) {
+    const { computer, place } = placeOf(key);
+    const files = createFiles(driveOn(computer).calls, place);
     const [folder, setFolder] = createSignal("");
     const [selection, setSelection] = createSignal<string[]>([]);
     const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "name", dir: 1 });
@@ -26,7 +28,7 @@ export function createPlaceView(place: string) {
     });
 
     return {
-        place,
+        key,
         files,
         uploads,
         folder,

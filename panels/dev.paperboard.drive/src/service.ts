@@ -5,20 +5,29 @@
 // pulled out without Eject is said once, as an event, to every window. Each
 // change to files says which folders of which place it touched, so every
 // open window lists them again. Uploads a stop cut short leave their parts
-// behind, which a later list of their folder removes (Drive.list).
+// behind, which a later list of their folder removes (Drive.list). Copies and
+// moves between places, of this computer or another, run here too, and so go
+// on when the window that began them closes (transfers.ts).
+import fs from "node:fs";
 import path from "node:path";
-import { blocksApi, definePanelService, errorMessage, fileApi, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, OWN_PLACE, PANEL_ID, parentOf } from "./lib/contract";
+import { DRIVE_FOLDER, driveContract, OWN_PLACE, PANEL_ID, parentOf, type BackupRef } from "./lib/contract";
 import { Places } from "./lib/places";
+import { Transfers, type RemoteDrive } from "./lib/transfers";
 
 type Ctx = ContractContext<typeof driveContract>;
 
 /** Which folders are linked into Drive. */
 const PLACES_FILE = "places.json";
+/** Backups packed for a page to save: each is there this long. */
+const PACKED_FOLDER = "packed";
+const PACKED_MS = 60 * 60_000;
 
 let places: Places | null = null;
 let context: Ctx | null = null;
+let transfers: Transfers | null = null;
+let data = "";
 
 function ready(): Places {
     if (!places) throw new Error("Drive is still starting.");
@@ -30,6 +39,35 @@ const drive = (place: string) => ready().drive(place);
 function changed(place: string, folders: string[]) {
     context?.emit("changed", { place, folders: [...new Set(folders)] });
     places?.changed(place);
+}
+
+/** A place of another computer's Drive. */
+function remoteDrive(computer: string, place: string): RemoteDrive {
+    const { calls } = onComputer(computer).service(driveContract);
+    return {
+        part: (path) => calls.part({ place, path }),
+        parts: (folder) => calls.parts({ place, folder }),
+        read: (path, offset) => calls.read({ place, path, offset }),
+        delete: (paths) => calls.delete({ place, paths }),
+    };
+}
+
+const isThisComputer = async (id: string) => (await computersApi.list()).some((computer) => computer.isThis && computer.id === id);
+
+/** Makes a backup one archive in a folder of this computer; what it is called there. */
+async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
+    const { panelId, target, backupId, locationId, name } = backup;
+    const of = target === null ? {} : { target };
+    const off = onBytes
+        ? backupApi.onProgress(panelId, ({ target: moved, progress }) => {
+              if (moved === target && progress?.kind === "copy" && progress.step === "downloading" && progress.done !== null && progress.total !== null) onBytes(progress.done, progress.total);
+          })
+        : undefined;
+    try {
+        return await backupApi.copy(panelId, backupId, { into, as: "archive", name }, { ...of, locationId });
+    } finally {
+        off?.();
+    }
 }
 
 const calls: CallHandlers<typeof driveContract> = {
@@ -49,11 +87,30 @@ const calls: CallHandlers<typeof driveContract> = {
         changed(place, [parentOf(path)]);
         return entry;
     },
-    move: async ({ place, paths, folder }) => {
-        const moved = await (await drive(place)).move(paths, folder);
-        changed(place, [folder, ...paths.map(parentOf)]);
-        return moved;
+    bring: async ({ place, folder, from, effect, exists }) => {
+        const other = (await isThisComputer(from.computer)) ? { drive: await drive(from.place), place: from.place } : { remote: remoteDrive(from.computer, from.place) };
+        return transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
     },
+    bringBackups: ({ place, folder, backups }) => transfers!.bringBackups(place, folder, backups),
+    packBackup: async ({ backup }) => {
+        const folder = path.join(data, PACKED_FOLDER, newClientId("backup"));
+        await fs.promises.mkdir(folder, { recursive: true });
+        try {
+            const [name] = await copyBackup(backup, folder);
+            const gone = setTimeout(() => {
+                // quiet: what can't be removed now goes when Drive next starts
+                fs.promises.rm(folder, { recursive: true, force: true }).catch((err) => console.error("[drive] a packed backup couldn't be removed:", err));
+            }, PACKED_MS);
+            gone.unref?.();
+            return { path: path.relative(data, path.join(folder, name!)).split(path.sep).join("/") };
+        } catch (err) {
+            await fs.promises.rm(folder, { recursive: true, force: true });
+            throw err;
+        }
+    },
+    stopTransfer: ({ id }) => transfers!.stop(id),
+    parts: async ({ place, folder }) => (await drive(place)).parts(folder),
+    part: async ({ place, path: item }) => (await drive(place)).part(item),
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
@@ -79,7 +136,16 @@ export default definePanelService({
         context = ctx;
         // a problem the last run left (Drive reports only its looks) is said again only if it's still one
         problemsApi.clear(PANEL_ID);
-        const data = await fileApi.getPath("", PANEL_ID);
+        data = await fileApi.getPath("", PANEL_ID);
+        // what a stop left packed
+        await fs.promises.rm(path.join(data, PACKED_FOLDER), { recursive: true, force: true });
+        transfers = new Transfers({
+            drive,
+            onChange: (list) => ctx.setState({ transfers: list }),
+            onArrived: ({ id, place }, paths) => ctx.emit("arrived", { id, place, paths }),
+            changed,
+            copyBackup,
+        });
         const opened = new Places({
             root: path.join(data, DRIVE_FOLDER),
             saved: path.join(data, PLACES_FILE),

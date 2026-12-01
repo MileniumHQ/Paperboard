@@ -1,0 +1,98 @@
+// The places of every paired computer, as one list: each computer's own
+// drive, then the disks and linked folders of all of them, and what is on
+// its way to each. Each is asked of, and changed on, the computer it is on.
+import { createComputed, createMemo, onCleanup } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+import type { ComputerIcon, PanelComputer, StateOf } from "@mileniumhq/paperapi";
+import { computerAway, type PaperComputerAwayReason } from "@mileniumhq/paperui";
+import { createStateSignal } from "@mileniumhq/paperui/headless";
+import { driveEverywhere } from "./client";
+import { OWN_PLACE, type DriveTransfer, type driveContract, type Place } from "./lib/contract";
+
+/** the panel's name, where one is said */
+export const PANEL_NAME = "Drive";
+
+export type DriveComputer = PanelComputer<StateOf<typeof driveContract>>;
+
+/** A place, and the computer it is on. */
+export interface PlacedPlace extends Place {
+    /** what it is known by here: its computer and its id */
+    key: string;
+    computer: string;
+    computerName: string;
+    computerIcon: ComputerIcon;
+    /** what it's called here: each computer's own drive has the computer's name, when there are several */
+    title: string;
+    /** why its computer can't be asked; null while it can */
+    away: PaperComputerAwayReason | null;
+}
+
+/** A transfer, and the place it goes to. */
+export interface PlacedTransfer extends DriveTransfer {
+    computer: string;
+    /** the key of the place it goes to */
+    placeKey: string;
+}
+
+export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
+/** Which place a key names. */
+export function placeOf(key: string): { computer: string; place: string } {
+    const slash = key.indexOf("/");
+    return { computer: key.slice(0, slash), place: key.slice(slash + 1) };
+}
+
+export type Places = ReturnType<typeof createPlaces>;
+
+export function createPlaces() {
+    const all = driveEverywhere();
+    onCleanup(all.dispose);
+    const [computers, setComputers] = createStateSignal<readonly DriveComputer[]>(all.computers());
+    all.subscribe((next) => setComputers(next));
+    // the ones that show: one that doesn't have the panel, or doesn't run it, has nothing here
+    const shown = createMemo(() => computers().filter(({ status, isThis }) => isThis || (status !== "missing" && status !== "disabled")));
+    const several = createMemo(() => shown().length > 1);
+
+    // reconciled by key, so a place keeps its object, its row and its Browser
+    const [state, setState] = createStore<{ places: PlacedPlace[]; transfers: PlacedTransfer[] }>({ places: [], transfers: [] });
+    createComputed(() => {
+        const places = shown().flatMap((computer): PlacedPlace[] => {
+            const away = computerAway(computer, PANEL_NAME);
+            const known = computer.state?.places ?? [];
+            const own: Place[] = known.length > 0 ? [] : [{ id: OWN_PLACE, kind: "own", name: PANEL_NAME, location: "", available: true }];
+            return [...own, ...known]
+                // which disks a computer that's away has is anyone's guess
+                .filter(({ kind }) => !away || kind !== "disk")
+                .map((place) => ({
+                    ...place,
+                    key: placeKey(computer.id, place.id),
+                    computer: computer.id,
+                    computerName: computer.name,
+                    computerIcon: computer.icon,
+                    title: place.kind === "own" && several() ? computer.name : place.name,
+                    away,
+                }));
+        });
+        const transfers = shown().flatMap((computer) =>
+            computer.status === "connected" ? (computer.state?.transfers ?? []).map((transfer) => ({ ...transfer, computer: computer.id, placeKey: placeKey(computer.id, transfer.place) })) : [],
+        );
+        setState("places", reconcile(places, { key: "key", merge: true }));
+        setState("transfers", reconcile(transfers, { key: "id", merge: true }));
+    });
+
+    return {
+        computers,
+        several,
+        all: () => state.places,
+        transfers: () => state.transfers,
+        find: (key: string) => state.places.find((place) => place.key === key),
+        /** this computer answered, or it's known why not */
+        loaded: createMemo(() => {
+            const own = computers().find(({ isThis }) => isThis);
+            return own?.state !== undefined || own?.error !== undefined || own?.status === "off";
+        }),
+        /** this computer's id */
+        here: createMemo(() => computers().find(({ isThis }) => isThis)?.id ?? null),
+        /** a computer that can be asked now, this one first */
+        reachable: createMemo(() => computers().filter(({ status }) => status === "connected").map(({ id }) => id)),
+    };
+}

@@ -128,7 +128,7 @@ export class Places {
     list(): Place[] {
         const space = (id: string) => {
             const s = this.space.get(id);
-            return s ? { free: s.free, total: s.total } : {};
+            return s ? { free: s.free, total: s.total, volume: s.volume } : {};
         };
         const diskAt = (p: string) => this.disks.find((d) => within(p, d.mount));
         return [
@@ -425,8 +425,8 @@ export class Places {
             return;
         }
         try {
-            const st = await fs.promises.statfs(root);
-            this.space.set(id, { free: st.bavail * st.bsize, total: st.blocks * st.bsize });
+            const [st, { dev }] = await Promise.all([fs.promises.statfs(root), fs.promises.stat(root)]);
+            this.space.set(id, { free: st.bavail * st.bsize, total: st.blocks * st.bsize, volume: String(dev) });
         } catch (err) {
             // a folder gone since it was looked at, or one this isn't allowed into, has no space it can read
             if (!isUnreachable(err)) throw err;

@@ -11,12 +11,13 @@
 // in the drive. They wait as hidden parts in the folder they go to (on the
 // same disk, so landing is a rename); a list never shows them, and clears
 // the ones a stop left behind once nothing has written to them for a while.
+// What is copied or moved in is built the same way, in a hidden folder there.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
-import { baseOf, CHUNK_BYTES, joinPath, parentOf, type DriveEntry } from "./contract";
+import { baseOf, CHUNK_BYTES, joinPath, parentOf, type DriveEntry, type DrivePart } from "./contract";
 
 /** A name's most bytes, as most filesystems allow. */
 export const NAME_BYTES = 255;
@@ -29,6 +30,8 @@ export const TEXT_READ_BYTES = 4 * 1024 * 1024;
 /** What an upload's part in the folder it goes to is called before its id. */
 export const PART_PREFIX = ".paperboard-upload-";
 const PART_SUFFIX = ".part";
+/** what was replaced waits under this in the hidden folder, until what replaced it has landed */
+const REPLACED = "replaced";
 /** an upload's id, in random bytes: its part is named by them in hex */
 const PART_ID_BYTES = 12;
 
@@ -42,6 +45,19 @@ interface Upload {
     idle: ReturnType<typeof setTimeout>;
     /** one piece at a time: a piece that came early waits for the one before */
     busy: Promise<void>;
+}
+
+// the hidden folders being built now, by where they are: two places can show one folder, and neither sweeps the other's
+const building = new Set<string>();
+
+/** A hidden folder that what's coming into a folder is built in, until each lands under its name. */
+export interface Arrival {
+    /** where to build it: a thing called `name` is built at `<dir>/<name>` */
+    readonly dir: string;
+    /** gives what was built at `from` its name in the folder; the entry it is there */
+    land(from: string, name: string, exists: "both" | "replace"): Promise<DriveEntry>;
+    /** removes the folder, with what was replaced and what never landed */
+    end(): Promise<void>;
 }
 
 /** Why a name can't be used, or null when it can. */
@@ -94,6 +110,8 @@ export function numberedName(name: string, n: number): string {
 export interface Space {
     free: number;
     total: number;
+    /** what stands for the disk itself */
+    volume: string;
 }
 
 // only the shape uploadBegin makes: a file of someone's own that merely starts the same way is theirs, never swept
@@ -179,6 +197,15 @@ export class Drive {
         return fs.lstatSync(path.join(folderFull, name), { throwIfNoEntry: false }) !== undefined;
     }
 
+    /** A name, or the first free one after it ("photo 2.jpg"). */
+    private freeName(folderFull: string, wanted: string): string {
+        let n = 1;
+        while (this.taken(folderFull, numberedName(wanted, n))) n++;
+        const name = numberedName(wanted, n);
+        if (Buffer.byteLength(name, "utf8") > NAME_BYTES) throw new Error(`There's no free name for “${wanted}” here.`);
+        return name;
+    }
+
     // ---------------------------------------------------------------- reading
 
     async list(folder: unknown): Promise<DriveEntry[]> {
@@ -187,7 +214,7 @@ export class Drive {
         const entries = await Promise.all(
             names.map(async (name): Promise<DriveEntry | null> => {
                 if (isPart(name)) {
-                    await this.sweepPart(path.join(full, name));
+                    await this.sweepPart(full, name);
                     return null;
                 }
                 // a name no path can carry (one with a "\\" or a newline, made outside the drive) can't be opened or changed here
@@ -214,13 +241,21 @@ export class Drive {
     }
 
     /** An upload's part that no upload here owns and nothing has written to for a while was left by a stop: it goes. */
-    private async sweepPart(part: string): Promise<void> {
+    private async sweepPart(folder: string, name: string): Promise<void> {
+        const part = path.join(folder, name);
         if ([...this.uploads.values()].some((u) => u.part === part)) return;
+        if (building.has(path.join(await fs.promises.realpath(folder), name))) return;
         const st = await fs.promises.lstat(part).catch((err: unknown) => {
             if (isMissing(err)) return null;
             throw err;
         });
-        if (st?.isFile() && Date.now() - st.mtimeMs > UPLOAD_IDLE_MS) await fs.promises.rm(part, { force: true });
+        if (!st || Date.now() - st.mtimeMs <= UPLOAD_IDLE_MS) return;
+        // what a stop left replaced by nothing goes back under its name
+        const aside = path.join(part, REPLACED);
+        if (st.isDirectory() && fs.existsSync(aside)) {
+            for (const n of fs.readdirSync(aside)) for (const was of fs.readdirSync(path.join(aside, n))) fs.renameSync(path.join(aside, n, was), path.join(folder, this.freeName(folder, was)));
+        }
+        await fs.promises.rm(part, { recursive: true, force: true });
     }
 
     async stat(rel: unknown): Promise<DriveEntry> {
@@ -255,7 +290,91 @@ export class Drive {
         return data.toString("utf8");
     }
 
+    /** Where a file or folder in the drive is on this computer, checked. */
+    async locate(rel: unknown): Promise<string> {
+        return (await this.item(rel)).full;
+    }
+
+    private async partOf(full: string): Promise<DrivePart | null> {
+        const st = await fs.promises.lstat(full);
+        const name = path.basename(full);
+        if (st.isSymbolicLink()) return { name, kind: "link", size: 0, modified: st.mtimeMs, to: await fs.promises.readlink(full) };
+        if (st.isDirectory()) return { name, kind: "folder", size: 0, modified: st.mtimeMs };
+        // a socket or a device isn't something to copy
+        return st.isFile() ? { name, kind: "file", size: st.size, modified: st.mtimeMs } : null;
+    }
+
+    /** One thing in the drive as it is; a link is a link. */
+    async part(rel: unknown): Promise<DrivePart> {
+        const { full } = await this.item(rel);
+        const part = await this.partOf(full);
+        if (!part) throw new Error(`“${rel}” isn't a file or a folder.`);
+        return part;
+    }
+
+    /** What a folder holds, as it is. */
+    async parts(folder: unknown): Promise<DrivePart[]> {
+        const full = await this.folder(folder);
+        const names = (await fs.promises.readdir(full)).filter((name) => !isPart(name));
+        const parts = await Promise.all(names.map((name) => this.partOf(path.join(full, name))));
+        return parts.filter((part): part is DrivePart => part !== null);
+    }
+
     // ---------------------------------------------------------------- changing
+
+    /** Which of these names are taken in a folder. */
+    async takenIn(folder: unknown, names: readonly string[]): Promise<string[]> {
+        const full = await this.folder(folder);
+        return names.filter((name) => this.taken(full, name));
+    }
+
+    /** Readies a folder for what's coming into it. */
+    async receive(folder: unknown): Promise<Arrival> {
+        const into = await this.folder(folder);
+        const name = `${PART_PREFIX}${randomBytes(PART_ID_BYTES).toString("hex")}${PART_SUFFIX}`;
+        const dir = path.join(into, name);
+        const at = path.join(await fs.promises.realpath(into), name);
+        building.add(at);
+        try {
+            await fs.promises.mkdir(dir);
+        } catch (err) {
+            building.delete(at);
+            throw err;
+        }
+        let replaced = 0;
+        return {
+            dir,
+            land: async (from, wanted, exists) => {
+                checkName(wanted);
+                // from here to the rename nothing awaits: the name that was free still is
+                let target = path.join(into, wanted);
+                let aside: string | null = null;
+                if (exists === "replace" && this.taken(into, wanted)) {
+                    if (within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
+                    aside = path.join(dir, REPLACED, String(++replaced), wanted);
+                    fs.mkdirSync(path.dirname(aside), { recursive: true });
+                    fs.renameSync(target, aside);
+                } else {
+                    target = path.join(into, this.freeName(into, wanted));
+                }
+                try {
+                    fs.renameSync(from, target);
+                } catch (err) {
+                    if (aside) fs.renameSync(aside, target);
+                    throw err;
+                }
+                if (aside) await fs.promises.rm(aside, { recursive: true, force: true });
+                return this.entry(joinPath(folder as string, path.basename(target)), target);
+            },
+            end: async () => {
+                try {
+                    await fs.promises.rm(dir, { recursive: true, force: true });
+                } finally {
+                    building.delete(at);
+                }
+            },
+        };
+    }
 
     async createFolder(folder: unknown, name: unknown): Promise<DriveEntry> {
         const parent = await this.folder(folder);
@@ -397,10 +516,7 @@ export class Drive {
             await upload.handle.close();
             const into = await this.folder(upload.folder);
             // the name is picked and taken in one step, so two uploads of one name never land on each other
-            let n = 1;
-            while (this.taken(into, numberedName(upload.name, n))) n++;
-            const name = numberedName(upload.name, n);
-            if (Buffer.byteLength(name, "utf8") > NAME_BYTES) throw new Error(`There's no free name for “${upload.name}” here.`);
+            const name = this.freeName(into, upload.name);
             const target = path.join(into, name);
             fs.renameSync(upload.part, target);
             return await this.entry(joinPath(upload.folder, name), target);
