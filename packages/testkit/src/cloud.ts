@@ -85,6 +85,8 @@ export interface FakeDrive extends LoopbackServer {
 // the subset of Drive's query language the store sends
 function matches(file: DriveFile, q: string): boolean {
 	if (/trashed = false/.test(q) && file.trashed) return false;
+	const name = /name = '([^']+)'/.exec(q);
+	if (name && file.name !== name[1]) return false;
 	const parent = /'([^']+)' in parents/.exec(q);
 	if (parent && !file.parents.includes(parent[1]!)) return false;
 	for (const m of q.matchAll(/appProperties has \{ key='([^']+)' and value='([^']+)' \}/g)) {
@@ -129,12 +131,12 @@ export function fakeDrive(): FakeDrive {
 		if (url.pathname === "/api/files" && req.method === "GET") {
 			const q = url.searchParams.get("q") ?? "";
 			const found = [...files.values()].filter((f) => f.account === who && matches(f, q));
-			return Response.json({ files: found.map((f) => ({ id: f.id, description: f.description, size: String(f.content?.length ?? 0) })) });
+			return Response.json({ files: found.map((f) => ({ id: f.id, name: f.name, description: f.description, appProperties: f.appProperties, size: String(f.content?.length ?? 0) })) });
 		}
 		if (url.pathname === "/upload/files" && req.method === "POST") {
 			const meta = (await req.json()) as DriveFileMeta;
 			const session = `s${next++}`;
-			sessions.set(session, { id: `f${next++}`, account: who, name: meta.name, mimeType: meta.mimeType, parents: meta.parents, description: meta.description, appProperties: meta.appProperties, trashed: false });
+			sessions.set(session, { id: `f${next++}`, account: who, name: meta.name, mimeType: meta.mimeType, parents: meta.parents, description: meta.description, appProperties: meta.appProperties ?? {}, trashed: false });
 			return new Response("", { headers: { location: `${server.url}/upload/session/${session}` } });
 		}
 		const fileMatch = /^\/api\/files\/([^/]+)$/.exec(url.pathname);
@@ -146,7 +148,7 @@ export function fakeDrive(): FakeDrive {
 				return new Response(null, { status: 204 });
 			}
 			if (url.searchParams.get("alt") === "media") return new Response(new Uint8Array(file.content ?? Buffer.alloc(0)));
-			return Response.json({ id: file.id, trashed: file.trashed });
+			return Response.json({ id: file.id, name: file.name, description: file.description, appProperties: file.appProperties, trashed: file.trashed });
 		}
 		return new Response("unsupported", { status: 400 });
 	};

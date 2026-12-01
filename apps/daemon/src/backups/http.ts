@@ -6,8 +6,8 @@ import * as fs from "fs";
 import * as http from "http";
 import * as https from "https";
 import { pipeline } from "stream/promises";
-import { Transform, type Readable } from "stream";
-import { BACKUP_ARCHIVE_MAX_BYTES, backupTransferDeadlineMs } from "./types";
+import { Readable, Transform } from "stream";
+import { BACKUP_FILE_MAX_BYTES, backupTransferDeadlineMs, type FileSlice } from "./types";
 import { PAPERBOARD_USER_AGENT } from "../core/userAgent";
 
 export interface HttpResult {
@@ -20,8 +20,8 @@ export interface HttpRequestInit {
     method?: string;
     headers?: Record<string, string>;
     body?: Buffer | string;
-    /** stream this file as the body; Content-Length is set from size */
-    bodyFile?: { path: string; size: number };
+    /** stream this part of a file as the body; Content-Length is set from its size */
+    bodyFile?: FileSlice;
     /** on a 2xx, stream the body here instead of buffering it */
     toFile?: string;
     /** cap for a toFile body */
@@ -71,7 +71,7 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
     else if (init.body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(init.body));
     const controller = new AbortController();
     // the lifetime scales with what moves: the file sent, or at most the file received
-    const fileCap = Math.min(init.maxFileBytes ?? BACKUP_ARCHIVE_MAX_BYTES, BACKUP_ARCHIVE_MAX_BYTES);
+    const fileCap = Math.min(init.maxFileBytes ?? BACKUP_FILE_MAX_BYTES, BACKUP_FILE_MAX_BYTES);
     const bytes = init.bodyFile?.size ?? (init.toFile ? fileCap : 0);
     const timer = setTimeout(() => controller.abort(new Error("Backup transfer deadline exceeded")), backupTransferDeadlineMs(bytes));
     let response: http.IncomingMessage | undefined;
@@ -127,7 +127,7 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
             req.setTimeout(init.timeoutMs ?? 60_000, () => req!.destroy(new Error(`${url.host} stopped responding`)));
             req.on("error", reject);
             if (init.bodyFile) {
-                upload = fs.createReadStream(init.bodyFile.path);
+                upload = readSlice(init.bodyFile);
                 let sent = 0;
                 const counter = new Transform({
                     transform(chunk: Buffer, _enc, done) {
@@ -155,4 +155,9 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
 export function expectOk(result: HttpResult, what: string): HttpResult {
     if (result.status < 200 || result.status >= 300) throw new HttpStatusError(result.status, result.body.toString("utf8"), what);
     return result;
+}
+
+/** the bytes of a slice; one of nothing has none */
+export function readSlice({ path, start, size }: FileSlice): Readable {
+    return size === 0 ? Readable.from([]) : fs.createReadStream(path, { start, end: start + size - 1 });
 }

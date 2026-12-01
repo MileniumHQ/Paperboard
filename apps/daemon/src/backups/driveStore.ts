@@ -1,12 +1,15 @@
-// Google Drive backups: one file per archive in a "Paperboard Backups"
-// folder Paperboard created (the drive.file scope sees only files this app
-// made). The record travels in the file's description; two app properties
-// index it, a hash of the panel id (property values are short) and the
-// backup id. Access tokens come from the stored refresh token.
+// Backup files in a "Paperboard Backups" folder Paperboard created in Google
+// Drive (the drive.file scope sees only files this app made), each under its
+// whole name. Access tokens come from the stored refresh token.
+//
+// A backup from before v0.5 is one file, its archive, with the record in its
+// description: it is shown as the two files it would be at any other location.
 import * as crypto from "crypto";
+import * as fs from "fs";
 import { logger } from "../core/logger";
 import { assertSecureUrl, expectOk, httpRequest } from "./http";
-import { BACKUP_ARCHIVE_MAX_BYTES, BackupListingError, backupArchiveDownloadCap, MAX_LISTED_BACKUPS, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BackupUsage, type BytesProgress } from "./types";
+import { parseBackupRecord, targetFolder, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
+import { panelFilesDirName } from "../core/storage";
 
 export interface DriveEndpoints {
     tokenUrl: string;
@@ -42,12 +45,29 @@ export function forgetDriveToken(locationId: string): void {
     tokenCache.delete(locationId);
 }
 
-export function panelKey(panelId: string): string {
-    return crypto.createHash("sha256").update(panelId).digest("hex").slice(0, 40);
-}
-
 function quote(value: string): string {
     return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+}
+
+const OLD_NAME = /\/(\d{8}-\d{6}-[0-9a-f]{6})(\.json|\.pbbackup)$/;
+
+/** a backup from before v0.5, as the record and archive any other location would hold */
+function oldNames(file: { size?: unknown; description?: unknown; appProperties: Record<string, unknown> }, listedDir: string): StoredFile[] {
+    const text = String(file.description ?? "");
+    let base: string;
+    try {
+        const record = parseBackupRecord(JSON.parse(text));
+        if (!record) throw new Error("it is not a backup's record");
+        base = `${panelFilesDirName(record.panelId)}/${targetFolder(record.target)}/${record.id}`;
+    } catch (err) {
+        // quiet: it is listed under the name its properties say, and reading it there fails the listing
+        logger.warn("[backups] a Google Drive backup has no readable record:", err);
+        const { pbPanel, pbTarget, pbBackup } = file.appProperties;
+        const ours = crypto.createHash("sha256").update(listedDir).digest("hex").slice(0, 40) === pbPanel;
+        if (!ours) return [];
+        base = `${listedDir}/${String(pbTarget)}/${String(pbBackup)}`;
+    }
+    return [{ name: `${base}.json`, size: Buffer.byteLength(text) }, { name: `${base}.pbbackup`, size: Number(file.size) || 0 }];
 }
 
 export class DriveBackupStore implements BackupStore {
@@ -107,13 +127,14 @@ export class DriveBackupStore implements BackupStore {
         return `${quote(this.settings.folderId)} in parents and trashed = false`;
     }
 
-    private async fileId(record: BackupRecord): Promise<string> {
-        const found = await this.files(
-            `${this.inFolder()} and appProperties has { key='pbBackup' and value=${quote(record.id)} } and appProperties has { key='pbPanel' and value=${quote(panelKey(record.panelId))} }`,
-            "id",
-        );
-        if (!found[0]?.id) throw new Error(`Backup ${record.id} is not in Google Drive`);
-        return found[0].id;
+    /** what files named this have for an id: one, unless an upload was cut off after Google kept it */
+    private async idsOf(name: string): Promise<string[]> {
+        const old = OLD_NAME.exec(name);
+        const named = this.files(`${this.inFolder()} and name = ${quote(name)}`, "id, name");
+        const both = old
+            ? [named, this.files(`${this.inFolder()} and name = ${quote(`${old[1]}.pbbackup`)} and appProperties has { key='pbFormat' and value='2' }`, "id, name")]
+            : [named];
+        return (await Promise.all(both)).flat().map((file) => String(file.id));
     }
 
     /** creates the folder a new Drive location writes into; resolves with its id */
@@ -134,49 +155,23 @@ export class DriveBackupStore implements BackupStore {
         if (body.trashed) throw new Error(`The "${DRIVE_FOLDER_NAME}" folder is in the Google Drive trash`);
     }
 
-    async usage(): Promise<BackupUsage> {
+    async available(): Promise<number | null> {
         const about = JSON.parse(expectOk(await this.api("/about?fields=storageQuota"), "Reading Google Drive storage").body.toString("utf8"));
         const limit = Number(about.storageQuota?.limit);
         const usage = Number(about.storageQuota?.usage ?? 0);
-        // the folder is Paperboard's own: everything in it is a backup or its record
-        const files = await this.files(this.inFolder(), "size");
-        return {
-            used: files.reduce((sum, f) => sum + (Number(f.size) || 0), 0),
-            available: Number.isFinite(limit) ? Math.max(0, limit - usage) : null,
-        };
+        return Number.isFinite(limit) ? Math.max(0, limit - usage) : null;
     }
 
-    async list(panelId: string, target: string | null): Promise<BackupRecord[]> {
-        const files = await this.files(
-            `${this.inFolder()} and appProperties has { key='pbFormat' and value='2' } and appProperties has { key='pbPanel' and value=${quote(panelKey(panelId))} } and appProperties has { key='pbTarget' and value=${quote(targetFolder(target))} }`,
-            "id, description",
-        );
-        const records: BackupRecord[] = [];
-        const unreadable: string[] = [];
-        for (const file of files.slice(0, MAX_LISTED_BACKUPS * 2)) {
-            let parsed: BackupRecord | null;
-            try {
-                parsed = parseBackupRecord(JSON.parse(String(file.description ?? "")));
-            } catch (err) {
-                logger.warn(`[backups] Google Drive file ${file.id} has no readable record:`, err);
-                parsed = null;
-            }
-            if (!parsed) unreadable.push(String(file.id));
-            else if (parsed.panelId === panelId && parsed.target === target) records.push(parsed);
+    async list(prefix: string): Promise<StoredFile[]> {
+        const found = new Map<string, StoredFile>();
+        for (const file of await this.files(this.inFolder(), "id, name, size, description, appProperties")) {
+            const names = file.appProperties?.pbFormat === "2" ? oldNames(file, prefix.split("/")[0]!) : [{ name: String(file.name), size: Number(file.size) || 0 }];
+            for (const stored of names) if (stored.name.startsWith(prefix)) found.set(stored.name, stored);
         }
-        if (unreadable.length) throw new BackupListingError(unreadable);
-        return newestFirst(records);
+        return [...found.values()];
     }
 
-    async put(record: BackupRecord, archivePath: string, onProgress?: BytesProgress): Promise<void> {
-        if (record.size > BACKUP_ARCHIVE_MAX_BYTES) throw new Error("Google Drive backups accept at most 5 GiB in one archive");
-        const metadata = {
-            name: `${record.id}.pbbackup`,
-            parents: [this.settings.folderId],
-            mimeType: "application/gzip",
-            description: JSON.stringify(record),
-            appProperties: { pbFormat: "2", pbPanel: panelKey(record.panelId), pbTarget: targetFolder(record.target), pbBackup: record.id },
-        };
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
         const session = expectOk(
             await this.api(
                 "/files?uploadType=resumable",
@@ -184,10 +179,10 @@ export class DriveBackupStore implements BackupStore {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json; charset=UTF-8",
-                        "X-Upload-Content-Type": "application/gzip",
-                        "X-Upload-Content-Length": String(record.size),
+                        "X-Upload-Content-Type": "application/octet-stream",
+                        "X-Upload-Content-Length": String(from.size),
                     },
-                    body: JSON.stringify(metadata),
+                    body: JSON.stringify({ name, parents: [this.settings.folderId], mimeType: "application/octet-stream" }),
                 },
                 this.endpoints.uploadBase,
             ),
@@ -199,26 +194,37 @@ export class DriveBackupStore implements BackupStore {
         expectOk(
             await httpRequest(location, {
                 method: "PUT",
-                headers: { "Content-Type": "application/gzip" },
-                bodyFile: { path: archivePath, size: record.size },
+                headers: { "Content-Type": "application/octet-stream" },
+                bodyFile: from,
                 timeoutMs: 120_000,
                 onProgress,
             }),
-            "Uploading the backup to Google Drive",
+            "Uploading to Google Drive",
         );
     }
 
-    async get(record: BackupRecord, destPath: string, onProgress?: BytesProgress): Promise<void> {
-        const maxFileBytes = backupArchiveDownloadCap(record.size);
-        const id = await this.fileId(record);
+    async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
+        const [id] = await this.idsOf(name);
+        if (!id) throw new Error(`${name} is not in Google Drive`);
+        // a backup from before v0.5 keeps its record in its archive's description
+        if (OLD_NAME.exec(name)?.[2] === ".json") {
+            const res = expectOk(await this.api(`/files/${encodeURIComponent(id)}?fields=id,name,description,appProperties`), "Reading a backup record");
+            const file = JSON.parse(res.body.toString("utf8"));
+            if (file.appProperties?.pbFormat === "2") {
+                await fs.promises.writeFile(destPath, String(file.description ?? ""), { flag: "wx", mode: 0o600 });
+                return;
+            }
+        }
         expectOk(
-            await this.api(`/files/${encodeURIComponent(id)}?alt=media`, { toFile: destPath, maxFileBytes, timeoutMs: 120_000, onProgress }),
-            "Downloading the backup from Google Drive",
+            await this.api(`/files/${encodeURIComponent(id)}?alt=media`, { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress }),
+            "Downloading from Google Drive",
         );
     }
 
-    async remove(record: BackupRecord): Promise<void> {
-        const id = await this.fileId(record);
-        expectOk(await this.api(`/files/${encodeURIComponent(id)}`, { method: "DELETE" }), "Deleting the backup from Google Drive");
+    async remove(name: string): Promise<void> {
+        for (const id of await this.idsOf(name)) {
+            const res = await this.api(`/files/${encodeURIComponent(id)}`, { method: "DELETE" });
+            if (res.status !== 404) expectOk(res, "Deleting from Google Drive");
+        }
     }
 }

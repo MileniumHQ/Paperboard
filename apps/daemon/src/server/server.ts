@@ -250,6 +250,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         onChange: networkChanged,
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
+    backupServiceFor(engine).usePeers(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,

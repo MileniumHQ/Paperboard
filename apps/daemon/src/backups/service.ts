@@ -4,12 +4,13 @@
 // A backup goes as far as the panel's service takes it, holding the
 // panel's operation lock (installs and uninstalls wait):
 // 1. beforeBackup stops what would write over the copy and names the files
-// 2. the files are packed as they are; nothing is stopped by the daemon
+// 2. the files that changed since the last backup are packed as they are;
+//    nothing is stopped by the daemon
 // 3. afterBackup lets the panel carry on
 // 4. the archive is uploaded, after the lock is released
 //
-// A restore downloads the archive, checks the size and sha256 its record
-// names and the panel version that made it, then, holding the lock:
+// A restore downloads the archives the backup needs, checks every file
+// against its list and the panel version that made it, then, holding the lock:
 // beforeRestore stops what uses the files, they are swapped for the
 // backup's (restore.ts), and afterRestore hands the panel its data back.
 // When afterRestore fails, the files go back and it hears the failure.
@@ -17,26 +18,26 @@ import * as fs from "fs";
 import * as path from "path";
 import type { PaperCraneEngine } from "../engine/index";
 import { invalidParams } from "../rpc/errors";
-import { hashFile } from "../core/storage";
 import { logger } from "../core/logger";
-import { createBackupArchive, extractBackupArchive, type ArchiveContents } from "./archive";
+import { computerHostname } from "../server/hostname";
+import type { ArchiveContents } from "./archive";
+import { copyChanged, listBackups, previousList, putBackup, removeBackup, removeStrays, stageBackup, type Copied, type Shelf } from "./catalog";
+import { writeList } from "./list";
 import { BackupLocations, conflict, notFound } from "./locations";
 import { recoverRestores, swapIn, type UnrecoveredRestore } from "./restore";
 import { GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
-import { BACKUP_ID_RE, MAX_BACKUP_PATHS, backupPathsProblem, newBackupId, type BackupProgress, type BackupProgressChange, type BackupRecord, type BackupStep, type BackupStore } from "./types";
+import { BACKUP_ID_RE, MAX_BACKUP_PATHS, backupPathsProblem, newBackupId, type BackupProgress, type BackupProgressChange, type BackupRecord, type BackupStep } from "./types";
 import { isBackupPath } from "@mileniumhq/paperapi/backups";
-import { BACKUP_LABEL_MAX } from "@mileniumhq/paperapi/protocol";
+import { BACKUP_LABEL_MAX, LOCAL_LOCATION_ID } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { problemsFor } from "../rpc/problems";
+import type { Peers } from "../peers/peers";
 import type { BackupLocation } from "@mileniumhq/paperapi/backups";
 
 /** byte counts reach listeners at most this often; a new step at once */
 export const PROGRESS_INTERVAL_MS = 250;
-
-/** a record is kept beside its archive, and in Google Drive as its description */
-const RECORD_MAX_BYTES = 8 * 1024;
 
 function versionParts(v: string): [number, number, number] | null {
     const m = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(v);
@@ -58,7 +59,7 @@ export function isNewerVersion(made: string | null, installed: string | null): b
 export function backupContents(answer: unknown): ArchiveContents {
     const refuse = (why: string) => new Error(`The panel's beforeBackup answered something that is not a backup's contents: ${why}`);
     if (!answer || typeof answer !== "object") throw refuse("it is not an object");
-    const { paths, exclude = [], skip = [], data = null } = answer as Record<string, unknown>;
+    const { paths, exclude = [], skip = [], data = null, name = null } = answer as Record<string, unknown>;
     const problem = backupPathsProblem(paths, exclude);
     if (problem) throw refuse(problem);
     const named = paths as string[];
@@ -66,8 +67,9 @@ export function backupContents(answer: unknown): ArchiveContents {
     if (!Array.isArray(skip) || skip.length > MAX_BACKUP_PATHS || skip.some((n) => typeof n !== "string" || !isBackupPath(n) || n === "" || n.includes("/"))) {
         throw refuse("skip must list file names");
     }
+    if (name !== null && (typeof name !== "string" || name.length > BACKUP_LABEL_MAX)) throw refuse(`name must be at most ${BACKUP_LABEL_MAX} characters`);
     if (named.length === 0 && data === null) throw refuse("it names no files and hands over no data");
-    return { paths: named, exclude: left, skip: skip as string[], data };
+    return { paths: named, exclude: left, skip: skip as string[], data, name };
 }
 
 type Report = (step: BackupStep, done?: number | null, total?: number | null) => void;
@@ -80,15 +82,26 @@ export class BackupService {
     private readonly progressListeners = new Set<(change: BackupProgressChange) => void>();
     /** one panel's copies and swaps run one after another, whatever their target */
     private readonly panelTurns = new Map<string, SerialQueue>();
+    private readonly removals = new SerialQueue();
+    /** this computer's id and name, as every paired computer knows it */
+    private identify = (): { id: string; name: string } => ({ id: LOCAL_LOCATION_ID, name: computerHostname() });
 
     constructor(
         private readonly engine: PaperCraneEngine,
         driveEndpoints: DriveEndpoints = GOOGLE_ENDPOINTS,
     ) {
         const root = path.join(engine.getAppDataDir(), "backups");
-        this.locations = new BackupLocations(engine, root, driveEndpoints);
         // beside the data, so restored files move in with a rename
         this.workDir = path.join(root, ".work");
+        this.locations = new BackupLocations(engine, root, this.workDir, driveEndpoints);
+    }
+
+    /** the daemon's peers, which a service on its own (a test's) has none of */
+    usePeers(peers: Peers): void {
+        this.identify = () => {
+            const own = peers.computers().find((computer) => computer.isThis)!;
+            return { id: own.id, name: own.name };
+        };
     }
 
     /** startup only, before panel services start: rolls back each restore a crash
@@ -166,67 +179,79 @@ export class BackupService {
         }
         const hooks = this.engine.backupHooks(panelId);
         if (!hooks?.has("before-backup")) throw conflict(hooks ? "This panel's service has no beforeBackup, so it can't be backed up" : "The panel's service is not running, so it can't be backed up");
-        const store = this.locations.storeFor(panelId);
+        const shelf = this.locations.shelfFor(panelId);
+        const computer = this.identify();
         return this.job(panelId, target, "create", "preparing", async (report) => {
             const id = newBackupId();
             const archive = path.join(this.workDir, `${id}.pbbackup`);
+            const listFile = path.join(this.workDir, `${id}.pblist`);
             try {
+                await removeStrays(shelf, panelId, target);
+                // read before the panel waits: the location may be slow
+                const previous = await previousList(shelf, panelId, target, computer.id);
                 const made = await this.turn(panelId, async () => {
                     const panelVersion = this.engine.installedPanelVersion(panelId);
                     const answer = await this.engine.askBackupHook(panelId, "before-backup", { target });
                     // from here the panel is ready for a copy: it hears how the copy went, whatever happens
                     let contents: ArchiveContents | null = null;
-                    let packed: { size: number; sha256: string } | null = null;
+                    let copied: Copied | null = null;
                     let failure: unknown = null;
                     try {
                         contents = backupContents(answer);
                         report("packing");
-                        packed = await createBackupArchive(this.engine.resolveAppFilesDir(panelId), contents, archive, (done, total) => report("packing", done, total));
+                        copied = await copyChanged(this.engine.resolveAppFilesDir(panelId), id, contents, previous, archive, (done, total) => report("packing", done, total));
                     } catch (err) {
                         failure = err;
                     }
                     report("resuming");
                     if (this.engine.backupHooks(panelId)?.has("after-backup")) {
-                        const copied = failure === null ? { target, ok: true } : { target, ok: false, error: errorMessage(failure) };
+                        const ended = failure === null ? { target, ok: true } : { target, ok: false, error: errorMessage(failure) };
                         try {
-                            await this.engine.askBackupHook(panelId, "after-backup", { copied });
+                            await this.engine.askBackupHook(panelId, "after-backup", { copied: ended });
                         } catch (err) {
                             throw new Error(`${failure === null ? "The files were copied" : `The copy failed (${errorMessage(failure)})`}, but the panel could not carry on: ${errorMessage(err)}`, { cause: err });
                         }
                     }
                     if (failure !== null) throw failure;
-                    return { ...packed!, panelVersion, contents: contents! };
+                    return { copied: copied!, panelVersion, contents: contents! };
                 });
+                const { copied, contents } = made;
+                const list = await writeList(copied.list, listFile);
                 const record: BackupRecord = {
-                    format: 2,
+                    format: 3,
                     id,
                     panelId,
                     target,
                     createdAt: new Date().toISOString(),
-                    size: made.size,
-                    sha256: made.sha256,
+                    size: copied.bytes,
+                    sha256: list.sha256,
                     panelVersion: made.panelVersion,
                     label: label?.trim() || null,
-                    paths: made.contents.paths,
-                    exclude: made.contents.exclude,
+                    paths: contents.paths,
+                    exclude: contents.exclude,
+                    added: copied.added,
+                    needs: copied.list.archives.map((kept) => kept.id).filter((kept) => kept !== id),
+                    computer,
+                    name: contents.name,
                 };
-                if (Buffer.byteLength(JSON.stringify(record)) > RECORD_MAX_BYTES) throw new Error("The backup names too many paths to keep its record; name fewer, larger folders");
-                report("saving", 0, made.size);
-                await store.put(record, archive, (done) => report("saving", done, made.size));
+                const total = list.size + copied.parts.reduce((sum, part) => sum + part.size, 0);
+                report("saving", 0, total);
+                await putBackup(shelf, record, copied, listFile, (done) => report("saving", Math.min(done, total), total));
                 return record;
             } finally {
                 await fs.promises.rm(archive, { force: true });
+                await fs.promises.rm(listFile, { force: true });
             }
         });
     }
 
     list(panelId: string, target: string | null): Promise<BackupRecord[]> {
-        return this.locations.storeFor(panelId).list(panelId, target);
+        return listBackups(this.locations.shelfFor(panelId), panelId, target);
     }
 
-    private async find(store: BackupStore, panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
+    private async find(shelf: Shelf, panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
         if (typeof backupId !== "string" || !BACKUP_ID_RE.test(backupId)) throw invalidParams("backupId is not a backup id");
-        const record = (await store.list(panelId, target)).find((r) => r.id === backupId);
+        const record = (await listBackups(shelf, panelId, target)).find((r) => r.id === backupId);
         if (!record) throw notFound(`Backup ${backupId} is not at this panel's backup location`);
         return record;
     }
@@ -234,24 +259,16 @@ export class BackupService {
     async restore(panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
         const hooks = this.engine.backupHooks(panelId);
         if (!hooks?.has("after-restore")) throw conflict(hooks ? "This panel's service has no afterRestore, so it can't restore its backups" : "The panel's service is not running, so it can't restore its backups");
-        const store = this.locations.storeFor(panelId);
+        const shelf = this.locations.shelfFor(panelId);
         return this.job(panelId, target, "restore", "downloading", async (report) => {
-            const record = await this.find(store, panelId, target, backupId);
+            const record = await this.find(shelf, panelId, target, backupId);
             const installed = this.engine.installedPanelVersion(panelId);
             if (isNewerVersion(record.panelVersion, installed)) {
                 throw conflict(`This backup was made by version ${record.panelVersion} of the panel; ${installed} is installed. Update the panel first`);
             }
-            const archive = path.join(this.workDir, `${record.id}-download.pbbackup`);
             const staging = await fs.promises.mkdtemp(path.join(this.workDir, "unpack-"));
             try {
-                report("downloading", 0, record.size);
-                await store.get(record, archive, (done) => report("downloading", Math.min(done, record.size), record.size));
-                report("checking");
-                if (fs.statSync(archive).size !== record.size || (await hashFile(archive, "sha256")) !== record.sha256) {
-                    throw new Error("The downloaded backup does not match its record; it was not restored");
-                }
-                report("unpacking");
-                const { filesDir, data } = await extractBackupArchive(archive, staging);
+                const { filesDir, data } = await stageBackup(shelf, record, staging, report);
                 await this.turn(panelId, async () => {
                     report("preparing");
                     if (this.engine.backupHooks(panelId)?.has("before-restore")) {
@@ -302,15 +319,17 @@ export class BackupService {
                 });
                 return record;
             } finally {
-                await fs.promises.rm(archive, { force: true });
                 await fs.promises.rm(staging, { recursive: true, force: true });
             }
         });
     }
 
-    async remove(panelId: string, target: string | null, backupId: string): Promise<void> {
-        const store = this.locations.storeFor(panelId);
-        await store.remove(await this.find(store, panelId, target, backupId));
+    remove(panelId: string, target: string | null, backupId: string): Promise<void> {
+        const shelf = this.locations.shelfFor(panelId);
+        const running = this.running.get(key(panelId, target));
+        if (running) throw conflict(`A backup ${running.kind === "create" ? "is being made" : "is being restored"} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
+        // one after another: each has to see what the last one left
+        return this.removals.run(async () => removeBackup(shelf, await this.find(shelf, panelId, target, backupId)));
     }
 }
 

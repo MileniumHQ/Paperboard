@@ -4,7 +4,9 @@ import * as path from "node:path";
 import * as tarLib from "tar";
 import { PaperCraneEngine } from "../src/engine/index";
 import { BackupService, backupContents } from "../src/backups/service";
-import { createBackupArchive, extractBackupArchive } from "../src/backups/archive";
+import { extractOldArchive } from "../src/backups/archive";
+import { listBackups, readBackupList, removeBackup, stageBackup } from "../src/backups/catalog";
+import { oldBackup, seedDrive, shelfOf } from "./helpers/backups";
 import { recoverRestores, swapIn } from "../src/backups/restore";
 import { LocalBackupStore } from "../src/backups/localStore";
 import { S3BackupStore, signS3Request } from "../src/backups/s3Store";
@@ -74,10 +76,13 @@ describe("a panel's service runs its own backups", () => {
 		expect((await panel.fail("backup:create", { panelId: "test.saver", target: "w1" })).code).toBe("CONFLICT");
 		await host.ok("backup:panel-location-set", { panelId: "test.saver", locationId: "local" });
 		const record: BackupRecord = await panel.ok("backup:create", { panelId: "test.saver", target: "w1", label: "before change" });
-		expect(record).toMatchObject({ format: 2, panelId: "test.saver", target: "w1", panelVersion: "1.2.3", label: "before change", paths: ["world"], exclude: ["world/cache"] });
+		expect(record).toMatchObject({ format: 3, panelId: "test.saver", target: "w1", panelVersion: "1.2.3", label: "before change", paths: ["world"], exclude: ["world/cache"], needs: [] });
 		expect(lines(log)).toEqual(["start", "before-backup w1", 'after-backup {"target":"w1","ok":true}']);
 		const archive = path.join(dir, "backups", "panels", "test.saver", "w1", `${record.id}.pbbackup`);
-		expect(await members(archive)).toEqual(["data.json", "files/world", "files/world/deep", "files/world/level.dat"]);
+		expect(await members(archive)).toEqual(["files/world/level.dat"]);
+		const list = await readBackupList(shelfOf(new LocalBackupStore(path.join(dir, "backups", "panels"))), record);
+		expect(list.folders).toEqual(["world", "world/deep"]);
+		expect(list.data).toEqual({ difficulty: "hard" });
 		// the panel as a whole and other targets have their own history
 		expect((await panel.ok("backup:list", { panelId: "test.saver", target: "w1" })).backups.map((b: BackupRecord) => b.id)).toEqual([record.id]);
 		expect((await panel.ok("backup:list", { panelId: "test.saver" })).backups).toEqual([]);
@@ -291,23 +296,9 @@ describe("backup archives and restores never reach past the panel's files", () =
 		];
 		for (const members of cases) {
 			const staging = tempDir();
-			await expect(extractBackupArchive(archiveOf(members), staging)).rejects.toThrow();
+			await expect(extractOldArchive(archiveOf(members), staging)).rejects.toThrow();
 			if (members[0] === data) expect(listTree(staging)).toEqual([]);
 		}
-	});
-
-	test("an archive round-trips its files and data, and skips links and named files", async () => {
-		const storage = tempDir();
-		fs.mkdirSync(path.join(storage, "a", "b"), { recursive: true });
-		fs.writeFileSync(path.join(storage, "a", "b", "f.txt"), "f");
-		fs.writeFileSync(path.join(storage, "a", "session.lock"), "lock");
-		fs.symlinkSync(path.join(storage, "a", "b", "f.txt"), path.join(storage, "a", "link"));
-		const file = path.join(tempDir(), "x.pbbackup");
-		await createBackupArchive(storage, { paths: ["a"], exclude: [], skip: ["session.lock"], data: { kept: [1, 2] } }, file);
-		const staging = tempDir();
-		const { filesDir, data } = await extractBackupArchive(file, staging);
-		expect(data).toEqual({ kept: [1, 2] });
-		expect(listTree(filesDir)).toEqual(["a", "a/b", "a/b/f.txt"]);
 	});
 
 	test("a restore a crash interrupted is rolled back at the next start, keeping what the backup left out", async () => {
@@ -490,17 +481,6 @@ describe("backup archives and restores never reach past the panel's files", () =
 	});
 });
 
-async function archiveRecord(panelId: string, target: string | null = null): Promise<{ record: BackupRecord; file: string }> {
-	const storage = tempDir();
-	fs.writeFileSync(path.join(storage, "data.bin"), Buffer.from(Array.from({ length: 4096 }, (_, i) => i % 251)));
-	const file = path.join(tempDir(), "archive.pbbackup");
-	const made = await createBackupArchive(storage, { paths: [""], exclude: [], skip: [], data: null }, file);
-	return {
-		file,
-		record: { format: 2, id: newBackupId(), panelId, target, createdAt: new Date().toISOString(), size: made.size, sha256: made.sha256, panelVersion: "1.0.0", label: null, paths: [""], exclude: [] },
-	};
-}
-
 describe("backup stores", () => {
 	const s3 = fakeS3("bucket");
 	const drive = fakeDrive();
@@ -509,19 +489,6 @@ describe("backup stores", () => {
 	afterAll(async () => {
 		await s3.close();
 		await drive.close();
-	});
-
-	test("an S3 backup whose record can't be saved takes its uploaded archive with it", async () => {
-		const store = new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "orphan", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "s3cret" });
-		const { record, file } = await archiveRecord("test.orphan");
-		s3.refusePut = (key) => key.endsWith(".json");
-		try {
-			await expect(store.put(record, file)).rejects.toThrow("Saving the backup record");
-		} finally {
-			s3.refusePut = null;
-		}
-		expect([...s3.objects.keys()].filter((key) => key.startsWith("orphan/"))).toEqual([]);
-		expect((await store.usage()).used).toBe(0);
 	});
 
 	test("SigV4 reproduces AWS's published example signature", () => {
@@ -545,7 +512,7 @@ describe("backup stores", () => {
 		);
 	});
 
-	test("local, S3 and Drive stores check, put, list by target, count usage, get byte-identical and remove", async () => {
+	test("local, S3 and Drive stores check, put part of a file, list by prefix, get it byte-identical and remove", async () => {
 		const driveStore = new DriveBackupStore("d-alice", { clientId: "client", folderId: "" }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints);
 		const folderId = await driveStore.createFolder();
 		const stores = {
@@ -553,33 +520,67 @@ describe("backup stores", () => {
 			s3: new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "pb", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "s3cret" }),
 			drive: new DriveBackupStore("d-alice", { clientId: "client", folderId }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints),
 		};
+		const source = path.join(tempDir(), "source");
+		fs.writeFileSync(source, "0123456789");
 		for (const [kind, store] of Object.entries(stores)) {
-			const { record, file } = await archiveRecord("test.cloud", "alpha");
-			const other = await archiveRecord("test.cloud", null);
 			await store.check();
-			await store.put(record, file);
-			await store.put(other.record, other.file);
-			expect({ kind, alpha: (await store.list("test.cloud", "alpha")).map((r) => r.id), panel: (await store.list("test.cloud", null)).map((r) => r.id) })
-				.toEqual({ kind, alpha: [record.id], panel: [other.record.id] });
-			expect((await store.usage()).used).toBe(record.size + other.record.size);
-			const back = path.join(tempDir(), "back.pbbackup");
-			await store.get(record, back);
-			expect(fs.readFileSync(back).equals(fs.readFileSync(file))).toBe(true);
-			await store.remove(record);
-			await store.remove(other.record);
-			expect(await store.list("test.cloud", "alpha")).toEqual([]);
+			expect({ kind, empty: await store.list("") }).toEqual({ kind, empty: [] });
+			await store.put("test.cloud/alpha/a.bin", { path: source, start: 2, size: 5 });
+			await store.put("test.cloud/_panel/b.bin", { path: source, start: 0, size: 10 });
+			await store.put("test.cloud/alpha/empty.bin", { path: source, start: 0, size: 0 });
+			const listed = async (prefix: string) => (await store.list(prefix)).sort((a, b) => (a.name < b.name ? -1 : 1));
+			expect({ kind, alpha: await listed("test.cloud/alpha/") }).toEqual({ kind, alpha: [{ name: "test.cloud/alpha/a.bin", size: 5 }, { name: "test.cloud/alpha/empty.bin", size: 0 }] });
+			expect((await listed("")).map((f) => f.name)).toEqual(["test.cloud/_panel/b.bin", "test.cloud/alpha/a.bin", "test.cloud/alpha/empty.bin"]);
+			const back = path.join(tempDir(), "back");
+			await store.get("test.cloud/alpha/a.bin", back, 5);
+			expect(fs.readFileSync(back, "utf8")).toBe("23456");
+			// never past what the caller expects, and never over a file that is there
+			await expect(store.get("test.cloud/_panel/b.bin", path.join(tempDir(), "large"), 9)).rejects.toThrow("larger than 9 bytes");
+			await expect(store.get("test.cloud/alpha/a.bin", back, 5)).rejects.toThrow();
+			await expect(store.get("test.cloud/alpha/none.bin", path.join(tempDir(), "none"), 5)).rejects.toThrow();
+			for (const name of ["test.cloud/alpha/a.bin", "test.cloud/alpha/a.bin", "test.cloud/_panel/b.bin", "test.cloud/alpha/empty.bin"]) await store.remove(name);
+			expect(await store.list("")).toEqual([]);
 		}
 		expect(s3.requests.every((r) => r.authorization?.startsWith("AWS4-HMAC-SHA256 Credential=AKID/"))).toBe(true);
 	});
 
-	test("backups in the old format are not listed and stay where they are", async () => {
+	test("backups made before v0.5 list, restore and go at every location", async () => {
+		const folder = new DriveBackupStore("d-old", { clientId: "client", folderId: "" }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints);
+		const folderId = await folder.createFolder();
+		const stores = {
+			local: new LocalBackupStore(path.join(tempDir(), "panels")),
+			s3: new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "old", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "s3cret" }),
+			drive: new DriveBackupStore("d-old", { clientId: "client", folderId }, { clientSecret: "secret", refreshToken: "refresh-alice" }, drive.endpoints),
+		};
+		for (const [kind, store] of Object.entries(stores)) {
+			const { record, file } = oldBackup("test.cloud", "alpha");
+			if (kind === "drive") seedDrive(drive, folderId, "alice", record, file);
+			else {
+				const text = path.join(tempDir(), "record");
+				fs.writeFileSync(text, JSON.stringify(record));
+				await store.put(`test.cloud/alpha/${record.id}.pbbackup`, { path: file, start: 0, size: record.size });
+				await store.put(`test.cloud/alpha/${record.id}.json`, { path: text, start: 0, size: fs.statSync(text).size });
+			}
+			const shelf = shelfOf(store);
+			const listed = await listBackups(shelf, "test.cloud", "alpha");
+			expect({ kind, listed }).toEqual({ kind, listed: [{ ...record, added: record.size, needs: [], computer: null, name: null }] });
+			expect(await listBackups(shelf, "test.cloud", null)).toEqual([]);
+			const staged = await stageBackup(shelf, listed[0]!, tempDir(), () => {});
+			expect(staged.data).toEqual({ kept: 1 });
+			expect(fs.readFileSync(path.join(staged.filesDir, "world.dat"), "utf8")).toBe("old world");
+			await removeBackup(shelf, listed[0]!);
+			expect({ kind, left: await store.list("") }).toEqual({ kind, left: [] });
+		}
+	});
+
+	test("backups from before targets are not listed and stay where they are", async () => {
 		const root = path.join(tempDir(), "panels");
 		const id = newBackupId();
 		const old = path.join(root, "test.old");
 		fs.mkdirSync(old, { recursive: true });
 		fs.writeFileSync(path.join(old, `${id}.json`), JSON.stringify({ format: 1, id, panelId: "test.old", createdAt: new Date().toISOString(), size: 1, sha256: "a".repeat(64), panelVersion: null, label: null }));
 		fs.writeFileSync(path.join(old, `${id}.pbbackup`), "x");
-		expect(await new LocalBackupStore(root).list("test.old", null)).toEqual([]);
+		expect(await listBackups(shelfOf(new LocalBackupStore(root)), "test.old", null)).toEqual([]);
 		expect(fs.readdirSync(old).sort()).toEqual([`${id}.json`, `${id}.pbbackup`]);
 	});
 
@@ -590,15 +591,15 @@ describe("backup stores", () => {
 		const locations = new BackupService(engine, drive.endpoints).locations;
 		const location = await locations.add({ kind: "gdrive", label: "Drive", clientId: "client", clientSecret: "secret", refreshToken: "refresh-alice" });
 		await locations.setForPanel("test.cloud", location.id);
-		const { record, file } = await archiveRecord("test.cloud");
-		await locations.storeFor("test.cloud").put(record, file);
+		const { record, file } = oldBackup("test.cloud", null);
+		seedDrive(drive, [...drive.files.values()].at(-1)!.id, "alice", record, file);
 		const vaulted = () => engine.getSecret(`${location.id}.refresh-token`, "shell-backups").value;
 
 		drive.accounts.set("refresh-alice-2", "alice");
 		const again = await locations.reconnect(location.id, { clientId: "client", clientSecret: "secret", refreshToken: "refresh-alice-2" });
 		expect(again.id).toBe(location.id);
 		expect(vaulted()).toBe("refresh-alice-2");
-		expect((await locations.storeFor("test.cloud").list("test.cloud", null)).map((r) => r.id)).toEqual([record.id]);
+		expect((await listBackups(locations.shelfFor("test.cloud"), "test.cloud", null)).map((r) => r.id)).toEqual([record.id]);
 
 		await expect(locations.reconnect(location.id, { clientId: "client", clientSecret: "secret", refreshToken: "refresh-bob" })).rejects.toThrow();
 		expect(vaulted()).toBe("refresh-alice-2");
@@ -618,19 +619,20 @@ describe("unreadable backup metadata", () => {
 			fs.mkdirSync(path.join(root, "test.bad", "_panel"), { recursive: true });
 			fs.writeFileSync(path.join(root, "test.bad", "_panel", `${id}.json`), "{not a record");
 			fs.writeFileSync(path.join(root, "test.bad", "_panel", `${id}.pbbackup`), "x");
-			await expect(new LocalBackupStore(root).list("test.bad", null)).rejects.toThrow("could not be read");
+			await expect(listBackups(shelfOf(new LocalBackupStore(root)), "test.bad", null)).rejects.toThrow("could not be read");
 
 			s3.objects.set(`test.bad/_panel/${id}.pbbackup`, Buffer.from("x"));
 			s3.objects.set(`test.bad/_panel/${id}.json`, Buffer.from("{not a record"));
 			const s3Store = new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "k" });
-			await expect(s3Store.list("test.bad", null)).rejects.toThrow("could not be read");
+			await expect(listBackups(shelfOf(s3Store), "test.bad", null)).rejects.toThrow("could not be read");
 
 			const store = new DriveBackupStore("d-bad", { clientId: "c", folderId: "" }, { clientSecret: "s", refreshToken: "refresh" }, drive.endpoints);
 			const folderId = await store.createFolder();
-			const { panelKey } = await import("../src/backups/driveStore");
-			drive.files.set("broken", { id: "broken", account: "alice", name: "x.pbbackup", mimeType: "application/gzip", parents: [folderId], description: "{not a record", appProperties: { pbFormat: "2", pbPanel: panelKey("test.bad"), pbTarget: "_panel" }, trashed: false });
+			const { record, file } = oldBackup("test.bad", null);
+			seedDrive(drive, folderId, "alice", record, file);
+			[...drive.files.values()].at(-1)!.description = "{not a record";
 			const listed = new DriveBackupStore("d-bad", { clientId: "c", folderId }, { clientSecret: "s", refreshToken: "refresh" }, drive.endpoints);
-			await expect(listed.list("test.bad", null)).rejects.toThrow("could not be read");
+			await expect(listBackups(shelfOf(listed), "test.bad", null)).rejects.toThrow("could not be read");
 		} finally {
 			await s3.close();
 			await drive.close();

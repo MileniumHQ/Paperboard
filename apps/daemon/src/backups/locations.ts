@@ -23,6 +23,7 @@ import {
 import { DriveBackupStore, forgetDriveToken, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { LocalBackupStore } from "./localStore";
 import { normalizeS3Prefix, S3BackupStore } from "./s3Store";
+import type { Shelf } from "./catalog";
 import type { BackupStore, BackupUsage } from "./types";
 
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
@@ -40,11 +41,14 @@ function field(input: any, name: string, max: number, optional = false): string 
 export class BackupLocations {
     private readonly configFile: string;
     private readonly configWrites = new SerialQueue();
+    /** what each location's records are remembered by */
+    private readonly keys = new Map<string, object>();
 
     constructor(
         private readonly engine: PaperCraneEngine,
         /** <data dir>/backups */
         private readonly root: string,
+        private readonly workDir: string,
         private readonly driveEndpoints: DriveEndpoints = GOOGLE_ENDPOINTS,
     ) {
         this.configFile = path.join(root, "destinations.json");
@@ -126,8 +130,10 @@ export class BackupLocations {
         return this.config().locations.map((l) => this.summary(l));
     }
 
-    usage(locationId: string): Promise<BackupUsage> {
-        return this.store(this.find(locationId)).usage();
+    async usage(locationId: string): Promise<BackupUsage> {
+        const store = this.store(this.find(locationId));
+        const [files, available] = await Promise.all([store.list(""), store.available()]);
+        return { used: files.reduce((sum, file) => sum + file.size, 0), available };
     }
 
     async add(input: NewBackupLocation): Promise<BackupLocation> {
@@ -236,6 +242,7 @@ export class BackupLocations {
             }
         });
         this.forgetSecrets(locationId);
+        this.keys.delete(locationId);
     }
 
     /** where the panel's backups go; null clears the choice */
@@ -254,11 +261,17 @@ export class BackupLocations {
         return chosen ? this.summary(this.find(chosen, config)) : null;
     }
 
-    /** the store the panel's backups go to */
-    storeFor(panelId: string): BackupStore {
+    /** where the panel's backups go, as the catalog works with it */
+    shelfFor(panelId: string): Shelf {
         const config = this.config();
         const chosen = config.panels[panelId];
         if (!chosen) throw conflict("No backup location chosen for this panel");
-        return this.store(this.find(chosen, config));
+        return this.shelf(this.find(chosen, config));
+    }
+
+    private shelf(location: StoredLocation): Shelf {
+        let key = this.keys.get(location.id);
+        if (!key) this.keys.set(location.id, (key = {}));
+        return { store: this.store(location), key, workDir: this.workDir };
     }
 }

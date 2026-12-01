@@ -22,7 +22,8 @@ import { requestShell } from "./shellRequest";
 import { currentFrameSession, frameSessionArrived, type FrameSession } from "./frameSession";
 
 export interface BackupRecord {
-    format: 2;
+    /** 2 for a backup made before v0.5, which is one whole archive */
+    format: 2 | 3;
     /** sorts by creation time */
     id: string;
     panelId: string;
@@ -31,9 +32,9 @@ export interface BackupRecord {
     target: string | null;
     /** ISO timestamp */
     createdAt: string;
-    /** archive bytes */
+    /** bytes of all its files; of its archive for a backup made before v0.5 */
     size: number;
-    /** archive sha256, hex */
+    /** sha256 of its list of files, hex; of its archive for a backup made before v0.5 */
     sha256: string;
     /** the panel version that made the backup */
     panelVersion: string | null;
@@ -42,6 +43,14 @@ export interface BackupRecord {
     paths: string[];
     /** paths under those that were left out, and that a restore leaves as they are */
     exclude: string[];
+    /** bytes of the files it copied; the rest are in the archives of earlier backups */
+    added: number;
+    /** the earlier backups whose archives hold the rest of its files */
+    needs: string[];
+    /** the computer it was made on; null for a backup made before v0.5 */
+    computer: { id: string; name: string } | null;
+    /** what it is a backup of, as beforeBackup named it */
+    name: string | null;
 }
 
 /** What a backup holds, as the panel's beforeBackup names it. */
@@ -59,6 +68,8 @@ export interface BackupContents {
     /** JSON the panel gets back in afterRestore, such as the settings the
      * files go with */
     data?: unknown;
+    /** what it is a backup of, for people (a game server's name) */
+    name?: string;
 }
 
 /** How the copy of a backup ended, as afterBackup hears it: carry on either way. */
