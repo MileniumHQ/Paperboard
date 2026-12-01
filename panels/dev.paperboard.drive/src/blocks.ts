@@ -185,7 +185,7 @@ export function driveBlocks(
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
                     if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
                     const [back] = await drive.putBack([trashed.id]);
-                    changed([back, ...ancestorsOf(back)].map(parentOf), true);
+                    changed(ancestorsOf(back).map(parentOf), true);
                     return back;
                 },
             },

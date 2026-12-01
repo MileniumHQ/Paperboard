@@ -52,7 +52,8 @@ function ready(): Places {
 const drive = (place: string) => ready().drive(place);
 
 function changed(place: string, folders: string[]) {
-    context?.emit("changed", { place, folders: [...new Set(folders)] });
+    // and the folder each is in, where it says how many items it holds
+    context?.emit("changed", { place, folders: [...new Set(folders.flatMap((folder) => [folder, parentOf(folder)]))] });
     places?.changed(place);
 }
 
@@ -272,7 +273,7 @@ const calls: CallHandlers<typeof driveContract> = {
     },
     putBack: async ({ place, ids }) => {
         const paths = await (await drive(place)).putBack(ids);
-        changed(place, paths.flatMap((item) => ["", ...ancestorsOf(parentOf(item))]));
+        changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
         trashChanged();
         return { paths };
     },
