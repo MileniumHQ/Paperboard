@@ -8,8 +8,9 @@ import { loadWaveform } from "../../components/PaperAudio/waveform";
 import { renderModelThumbnail } from "../../components/PaperModel";
 import { renderPdfThumbnail } from "../../components/PaperPdf";
 import { getVar } from "../../utils/theme";
-import { previewKind, previewModelFormat, type PaperPreviewKind } from "./kinds";
+import { previewExtension, previewKind, previewModelFormat, type PaperPreviewKind } from "./kinds";
 import { loadPreviewFont } from "./viewers/FontView";
+import { pictureAddress } from "./viewers/picture";
 import { readTextStart } from "./viewers/read";
 import { parseDelimited, sniffDelimiter } from "./viewers/TableView";
 
@@ -187,7 +188,7 @@ function palette() {
 async function draw(kind: PaperPreviewKind, file: PaperPreviewThumbnailFile, size: number, signal: AbortSignal): Promise<Blob> {
     switch (kind) {
         case "image":
-            return drawImage(file.src, size, signal);
+            return drawImage(file, size, signal);
         case "video":
             return drawVideo(file.src, size, signal);
         case "audio":
@@ -249,7 +250,8 @@ function fit(width: number, height: number, size: number) {
     return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-async function drawImage(src: string, size: number, signal: AbortSignal): Promise<Blob> {
+async function drawImage(file: PaperPreviewThumbnailFile, size: number, signal: AbortSignal): Promise<Blob> {
+    const src = await pictureAddress(file.src, file.name, signal);
     const img = new Image();
     img.decoding = "async";
     const stop = () => img.removeAttribute("src");
@@ -264,13 +266,19 @@ async function drawImage(src: string, size: number, signal: AbortSignal): Promis
             throw new Error("isn't a picture this browser can open");
         }
         signal.throwIfAborted();
-        // a picture with no size of its own (an SVG without one) fills the square
-        const { width, height } = fit(img.naturalWidth || size, img.naturalHeight || size, size);
+        // a picture with no size of its own fills the square
+        const natural = { width: img.naturalWidth || size, height: img.naturalHeight || size };
+        // an SVG is drawn at any size, so it fills the square whatever size it says
+        const vector = previewExtension(file.name) === "svg" || src.startsWith("data:image/svg+xml");
+        const enlarge = vector ? Math.max(1, size / Math.max(natural.width, natural.height)) : 1;
+        const { width, height } = fit(natural.width * enlarge, natural.height * enlarge, size);
         const { context, png } = surface(width, height);
         context.imageSmoothingQuality = "high";
-        // a resize the browser does itself is sharper than one drawImage scales
+        // A resize the browser does itself is sharper than one drawImage
+        // scales. An SVG needs none, and one that says no size of its own
+        // comes out of it blank.
         // quiet: a browser without resize options still draws it, scaled by drawImage below
-        const bitmap = await createImageBitmap(img, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" }).catch(() => null);
+        const bitmap = vector ? null : await createImageBitmap(img, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" }).catch(() => null);
         if (bitmap) {
             context.drawImage(bitmap, 0, 0);
             bitmap.close();

@@ -5,6 +5,7 @@ import { PaperButton } from "../../../components/PaperButton";
 import { PaperIcon } from "../../../components/PaperIcon";
 import { PaperLoader } from "../../../components/PaperLoader";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
+import { isUntypedSvg, pictureAddress } from "./picture";
 import { cx } from "../../../utils/cx";
 
 const MAX_ZOOM = 16;
@@ -49,6 +50,27 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
             },
             { defer: true },
         ),
+    );
+
+    // an SVG is read first; until then there is nothing to draw
+    const [svg, setSvg] = createSignal<string>();
+    const address = () => (isUntypedSvg(props.src, props.name) ? svg() : props.src);
+    createEffect(
+        on([() => props.src, () => props.name], ([src, name]) => {
+            setSvg(undefined);
+            if (!isUntypedSvg(src, name)) return;
+            const controller = new AbortController();
+            onCleanup(() => controller.abort());
+            pictureAddress(src, name, controller.signal).then(
+                (drawn) => {
+                    if (!controller.signal.aborted) setSvg(drawn);
+                },
+                // quiet: the picture says it couldn't be shown, as it does when the browser can't draw it
+                () => {
+                    if (!controller.signal.aborted) fail();
+                },
+            );
+        }),
     );
 
     const measure = () => {
@@ -197,7 +219,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                     ref={img}
                     class={styles.image}
                     classList={{ [styles.pixelated]: view().scale * fitted().natural >= 4, [styles.hidden]: !loaded() }}
-                    src={props.src}
+                    src={address()}
                     alt={props.name}
                     draggable={false}
                     decoding="async"
