@@ -133,6 +133,14 @@ export class Protection {
         this.options.onProblem(id, "", null);
     }
 
+    /** A place left Drive: nothing in it is backed up anymore, and the backups stay. */
+    async unprotectPlace(place: string): Promise<void> {
+        const gone = this.list.filter((one) => one.place === place);
+        if (gone.length === 0) return;
+        await this.save(this.list.filter((one) => one.place !== place));
+        for (const { id } of gone) this.options.onProblem(id, "", null);
+    }
+
     /** Files were renamed or moved: what is protected there goes along. */
     async moved(from: { place: string; path: string }, to: { place: string; path: string }): Promise<void> {
         const follows = (one: Protected) => one.place === from.place && (one.path === from.path || one.path.startsWith(`${from.path}/`));

@@ -4,7 +4,7 @@ import type { BlockSet } from "@mileniumhq/paperapi";
 import { ancestorsOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
 import type { Drive } from "./lib/drive";
 import type { Protection } from "./lib/protection";
-import { search } from "./lib/search";
+import { FOUND_MAX, search } from "./lib/search";
 
 const CATEGORY = "Drive";
 
@@ -82,7 +82,9 @@ export function driveBlocks(
                 type: "list<item>",
                 read: async ({ words, folder }: { words: string; folder?: string }) => {
                     const found: string[] = [];
-                    await search(words, [{ place: OWN_PLACE, drive, folder: folder ?? "" }], (_place, entries) => found.push(...entries.map(({ path }) => path)), new AbortController().signal);
+                    const more = await search(words, [{ place: OWN_PLACE, drive, folder: folder ?? "" }], (_place, entries) => found.push(...entries.map(({ path }) => path)), new AbortController().signal);
+                    // part of the answer would pass for all of it
+                    if (more) throw new Error(`More than ${FOUND_MAX} files and folders have these words in their names. Search with more of them, or in one folder.`);
                     return found;
                 },
             },

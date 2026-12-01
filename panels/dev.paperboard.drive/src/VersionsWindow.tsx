@@ -2,7 +2,7 @@
 // them, marked where they differ from now. What's chosen can be looked at,
 // put back, or put beside what's there.
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
-import { createBlobUrlCache, onComputer, readInPieces, type BackupRecord } from "@mileniumhq/paperapi";
+import { createBlobUrlCache, errorMessage, onComputer, readInPieces, type BackupRecord } from "@mileniumhq/paperapi";
 import {
     ancestorPaths,
     createPaperCompact,
@@ -27,7 +27,7 @@ import {
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import type { Drops } from "./drops";
-import { baseOf, joinPath, PANEL_ID, parentOf, type DriveEntry, type Version } from "./lib/contract";
+import { baseOf, joinPath, outermost, PANEL_ID, parentOf, type DriveEntry, type Version } from "./lib/contract";
 import { mediaType } from "./lib/files";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
 import { createPreview, type Reads } from "./preview";
@@ -126,23 +126,31 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         ),
     );
 
+    /** why what there is now couldn't be compared with */
+    const [uncompared, setUncompared] = createSignal<string | null>(null);
     async function list(at: string): Promise<PaperFileViewEntry[]> {
         const one = chosen();
         if (!one) return [];
         const [{ entries }, now] = await Promise.all([
             onComputer(computer).backups.contents(PANEL_ID, one.record.id, at, { target, locationId: one.version.locationId }),
-            // quiet: a folder that's gone now has nothing in it to compare with
-            calls.list({ place: props.folder.place, folder: inPlace(at) }).catch(() => [] as DriveEntry[]),
+            calls.listIfThere({ place: props.folder.place, folder: inPlace(at) }).then(
+                (found) => ({ entries: found ?? [], why: null }),
+                // what can't be compared with now still shows as it was, and why it can't is said
+                (err: unknown) => ({ entries: null, why: errorMessage(err) }),
+            ),
         ]);
-        const there = new Map(now.map((entry) => [entry.name, entry]));
+        // a late answer, or one of a folder opened in place, isn't about what is looked at
+        if (at === folder() && one.key === chosen()?.key) setUncompared(now.why);
+        const there = now.entries && new Map(now.entries.map((entry) => [entry.name, entry]));
         return entries.map((entry): PaperFileViewEntry => {
-            const same = there.get(entry.name);
-            const badge =
-                same === undefined || same.kind !== entry.kind
-                    ? { icon: "delete", label: "Deleted since" }
-                    : entry.kind === "file" && (same.size !== entry.size || Math.abs(same.modified - (entry.modified ?? 0)) > SAME_MS)
-                      ? { icon: "edit", label: "Changed since" }
-                      : undefined;
+            const same = there?.get(entry.name);
+            const badge: PaperFileViewEntry["badge"] = !there
+                ? undefined
+                : same === undefined || same.kind !== entry.kind
+                  ? { icon: "delete", label: "Deleted since", tone: "danger" }
+                  : entry.kind === "file" && (same.size !== entry.size || Math.abs(same.modified - (entry.modified ?? 0)) > SAME_MS)
+                    ? { icon: "edit", label: "Changed since", tone: "warning" }
+                    : undefined;
             return { name: entry.name, path: joinPath(at, entry.name), kind: entry.kind, size: entry.size ?? 0, modified: entry.modified ?? undefined, badge };
         });
     }
@@ -176,7 +184,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
 
     // ---------- putting back ----------
     // what is chosen may not have been there in the backup looked at now
-    const restoring = () => (selection().length > 0 ? selection().filter((path) => view?.entry(path)) : (view?.entries() ?? []).filter((entry) => parentOf(entry.path) === folder()).map(({ path }) => path));
+    const restoring = () => (selection().length > 0 ? outermost(selection().filter((path) => view?.entry(path))) : (view?.entries() ?? []).filter((entry) => parentOf(entry.path) === folder()).map(({ path }) => path));
     const restore = (exists: "both" | "replace") => {
         const one = chosen();
         const paths = restoring();
@@ -221,6 +229,13 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                             {selection().length === 0 ? "Restore All" : "Restore"}
                         </PaperButton>
                     </ViewBar>
+                    <Show when={uncompared()}>
+                        {(why) => (
+                            <PaperFlex padding="half" fullWidth>
+                                <PaperError title="What changed since can't be shown" error={why()} />
+                            </PaperFlex>
+                        )}
+                    </Show>
                     <PaperFlex direction="column" flex minHeight={0}>
                         {/* each backup is its own view: what another had never stands in for it */}
                         <Show when={chosen()?.key} keyed>

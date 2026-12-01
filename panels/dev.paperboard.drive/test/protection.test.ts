@@ -117,6 +117,21 @@ describe("a protected folder", () => {
         expect(records.length).toBe(1);
     });
 
+    test("is let go with its place, and the rest goes on", async () => {
+        const { protection, problems, fail, pass, again } = await setUp();
+        const gone = await protection.protect("folder-1", "Photos", 1, 2);
+        const stays = await protection.protect("drive", "Photos", 1, 2);
+        fail("no room");
+        await protection.runDue();
+        expect([...problems.keys()].sort()).toEqual([gone.id, stays.id].sort());
+        await protection.unprotectPlace("folder-1");
+        expect([...problems.keys()]).toEqual([stays.id]);
+        expect((await again()).all().map(({ id }) => id)).toEqual([stays.id]);
+        pass(HOUR);
+        await protection.runDue();
+        expect([...problems.keys()]).toEqual([stays.id]);
+    });
+
     test("another disk at the same address, or an empty folder where a disk was, is not backed up over it", async () => {
         const { protection, records, problems, pass, swap, root } = await setUp();
         const { id } = await protection.protect("drive", "Photos", 1, 1);

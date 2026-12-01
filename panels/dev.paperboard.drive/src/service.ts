@@ -201,10 +201,14 @@ async function copyVersion({ target, backupId, locationId }: Version, paths: str
 
 const calls: CallHandlers<typeof driveContract> = {
     link: ({ folder }) => ready().link(folder),
-    unlink: ({ id }) => ready().unlink(id),
+    unlink: async ({ id }) => {
+        await ready().unlink(id);
+        await protection!.unprotectPlace(id);
+    },
     eject: ({ id }) => ready().eject(id),
     browse: ({ folder }) => ready().browse(folder),
     list: async ({ place, folder }) => (await drive(place)).list(folder),
+    listIfThere: async ({ place, folder }) => (await drive(place)).listIfThere(folder),
     stat: async ({ place, path }) => (await drive(place)).stat(path),
     createFolder: async ({ place, folder, name }) => {
         const entry = await (await drive(place)).createFolder(folder, name);

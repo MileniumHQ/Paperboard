@@ -174,7 +174,7 @@ export const driveContract = defineContract(PANEL_ID, {
     calls: {
         /** links a folder on this computer into Drive; the place it is now */
         link: { input: shape.object({ folder: shape.text() }), output: place },
-        /** stops showing a linked folder; its files stay where they are */
+        /** stops showing a linked folder, and backing up what is in it; its files, its trash and its backups stay where they are */
         unlink: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
         /** lets a disk go so it can be pulled out */
         eject: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
@@ -182,6 +182,8 @@ export const driveContract = defineContract(PANEL_ID, {
         browse: { input: shape.object({ folder: shape.text() }), output: hostFolder },
         /** what a folder holds; "" is the drive's top */
         list: { input: inPlace({ folder: shape.text() }), output: shape.list(entry) },
+        /** the same; null when there's no such folder */
+        listIfThere: { input: inPlace({ folder: shape.text() }), output: shape.nullable(shape.list(entry)) },
         /** one file or folder */
         stat: { input: at, output: entry },
         /**

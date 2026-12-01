@@ -95,6 +95,9 @@ export function pathParts(rel: unknown): string[] {
     return parts;
 }
 
+/** There's no such file or folder in the drive. */
+class NotThere extends Error {}
+
 const isMissing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === "ENOENT";
 /** A file or folder this can't reach: not allowed in, or a link that loops. */
 const isUnreachable = (err: unknown) => ["EACCES", "EPERM", "ELOOP"].includes((err as NodeJS.ErrnoException)?.code ?? "");
@@ -184,7 +187,8 @@ export class Drive {
         try {
             real = await fs.promises.realpath(full);
         } catch (err) {
-            if (isMissing(err)) throw new Error(`“${rel === "" ? "Drive" : rel}” isn't in the drive.`);
+            // a file where a folder was has nothing in it either
+            if (isMissing(err) || (err as NodeJS.ErrnoException)?.code === "ENOTDIR") throw new NotThere(`“${rel === "" ? "Drive" : rel}” isn't in the drive.`);
             throw err;
         }
         if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
@@ -194,7 +198,7 @@ export class Drive {
     /** A folder in the drive, checked. */
     private async folder(rel: unknown): Promise<string> {
         const full = await this.existing(rel);
-        if (!(await fs.promises.stat(full)).isDirectory()) throw new Error(`“${rel}” isn't a folder.`);
+        if (!(await fs.promises.stat(full)).isDirectory()) throw new NotThere(`“${rel}” isn't a folder.`);
         return full;
     }
 
@@ -267,6 +271,16 @@ export class Drive {
             }),
         );
         return entries.filter((e): e is DriveEntry => e !== null);
+    }
+
+    /** What a folder holds; null when there's no such folder. */
+    async listIfThere(folder: unknown): Promise<DriveEntry[] | null> {
+        try {
+            return await this.list(folder);
+        } catch (err) {
+            if (err instanceof NotThere) return null;
+            throw err;
+        }
     }
 
     /** The names in a folder that show, and which are folders, without looking at each; none when it can't be opened. A link isn't a folder here. */
@@ -379,11 +393,15 @@ export class Drive {
             dir,
             land: async (from, wanted, exists) => {
                 checkName(wanted);
-                // from here to the rename nothing awaits: the name that was free still is
                 let target = path.join(into, wanted);
                 let aside: string | null = null;
-                if (exists === "replace" && this.taken(into, wanted) && !landed.has(wanted.toLowerCase())) {
-                    if (within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
+                const replaces = () => exists === "replace" && !landed.has(wanted.toLowerCase()) && this.taken(into, wanted);
+                // what is replaced goes to the trash
+                if (replaces()) await this.holdsNothingHidden(target);
+                // from here to the rename nothing awaits: the name that was free still is
+                if (replaces()) {
+                    // only a folder can hold what comes in; a link, to something or nothing, is replaced itself
+                    if (fs.lstatSync(target).isDirectory() && within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
                     aside = path.join(dir, REPLACED, String(++replaced), wanted);
                     fs.mkdirSync(path.dirname(aside), { recursive: true });
                     fs.renameSync(target, aside);
@@ -471,6 +489,7 @@ export class Drive {
     async toTrash(paths: unknown): Promise<string[]> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
         const items = await Promise.all(outermost(paths).map((p) => this.item(p)));
+        for (const { full } of items) await this.holdsNothingHidden(full);
         const gone: { id: string; full: string }[] = [];
         try {
             for (const { rel, full } of items) gone.push({ id: this.trash.put(rel, full), full });
@@ -530,7 +549,6 @@ export class Drive {
         return made;
     }
 
-    /** Makes a folder and the ones above it, where they aren't there. */
     /** Makes a folder and the ones it's in, when they aren't there. */
     async makeFolders(rel: string): Promise<string> {
         let folder = "";
@@ -550,11 +568,20 @@ export class Drive {
         for (const item of items) await fs.promises.rm(item.full, { recursive: true, force: true });
     }
 
-    /** A folder can hold another place's trash, or something on its way into it: neither shows, so neither is deleted with it. */
+    /** A folder can hold another place's trash, or something on its way into it: neither shows, so neither goes with it, for good or to the trash. */
     private async holdsNothingHidden(full: string): Promise<void> {
         if (!(await fs.promises.lstat(full)).isDirectory()) return;
-        const real = await fs.promises.realpath(full);
-        for (const entry of await fs.promises.readdir(full, { withFileTypes: true })) {
+        let real: string;
+        let entries: fs.Dirent[];
+        try {
+            real = await fs.promises.realpath(full);
+            entries = await fs.promises.readdir(full, { withFileTypes: true });
+        } catch (err) {
+            // Drive can't put anything in a folder it can't open
+            if (isUnreachable(err)) return;
+            throw err;
+        }
+        for (const entry of entries) {
             if (!entry.isDirectory()) continue;
             if (entry.name === TRASH_NAME) throw new Error(`“${path.basename(full)}” has a trash of its own. Empty it first.`);
             if (building.has(path.join(real, entry.name))) throw new Error(`Something is still on its way into “${path.basename(full)}”.`);

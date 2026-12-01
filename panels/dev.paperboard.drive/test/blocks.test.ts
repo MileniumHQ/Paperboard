@@ -8,6 +8,7 @@ import { memoryBlocks, type BackupRecord } from "@mileniumhq/paperapi";
 import { driveBlocks } from "../src/blocks";
 import { PANEL_ID } from "../src/lib/contract";
 import { Protection } from "../src/lib/protection";
+import { FOUND_MAX } from "../src/lib/search";
 import { openDrive } from "./helpers/drive";
 
 async function blocks() {
@@ -107,6 +108,13 @@ describe("Drive's blocks", () => {
         await registry.run("unprotect-folder", { folder: "Pictures" });
         expect(await registry.read("backed-up-folders", {})).toEqual([]);
         await expect(registry.run("back-up-now", { folder: "Pictures" })).rejects.toThrow("isn't backed up");
+    });
+
+    test("a flow that looks for files is told when there are too many, never given some of them", async () => {
+        const { registry, root } = await blocks();
+        for (let i = 0; i <= FOUND_MAX; i++) fs.writeFileSync(path.join(root, `n${i}`), "");
+        await expect(registry.read("find-files", { words: "n" })).rejects.toThrow("More than");
+        expect(await registry.read("find-files", { words: "n1000" })).toEqual(["n1000"]);
     });
 
     test("a flow can't reach outside the drive, and says why", async () => {
