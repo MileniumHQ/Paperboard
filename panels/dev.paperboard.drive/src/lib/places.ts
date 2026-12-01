@@ -54,6 +54,8 @@ export interface PlacesOptions {
     disks?: { read(): Promise<Disk[]> };
     /** hears the places whenever they change */
     onChange: (places: Place[]) => void;
+    /** hears that a place's trash changed */
+    onTrash?: () => void;
     /** hears a disk that left without Eject: pulled out, or let go by the system */
     onUnplugged: (disk: { id: string; name: string }) => void;
     /**
@@ -95,7 +97,7 @@ export class Places {
     private changing: Promise<unknown> = Promise.resolve();
 
     constructor(private readonly options: PlacesOptions) {
-        this.own = new Drive(options.root);
+        this.own = new Drive(options.root, options.onTrash);
         this.reader = options.disks ?? new DiskReader();
     }
 
@@ -156,7 +158,7 @@ export class Places {
         }
         let opening = this.opened.get(id);
         if (!opening) {
-            const drive = new Drive(root);
+            const drive = new Drive(root, this.options.onTrash);
             const made = drive.open().then(() => drive);
             opening = made;
             this.opened.set(id, made);

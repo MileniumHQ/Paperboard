@@ -150,8 +150,8 @@ export class Drive {
     private realRoot = "";
     readonly trash: Trash;
 
-    constructor(readonly root: string) {
-        this.trash = new Trash(root);
+    constructor(readonly root: string, onTrash?: () => void) {
+        this.trash = new Trash(root, onTrash);
     }
 
     /** Opens the root, which must be a folder that's there. */

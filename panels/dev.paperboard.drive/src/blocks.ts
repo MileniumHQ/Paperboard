@@ -13,7 +13,7 @@ export function driveBlocks(
     drive: Drive,
     protection: Protection,
     protect: (place: string, folder: string, everyHours: number, keep: number) => Promise<unknown>,
-    changed: (folders: string[], trash?: boolean) => void,
+    changed: (folders: string[]) => void,
 ): BlockSet {
     const protectedAt = (folder: string) => {
         const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
@@ -169,7 +169,7 @@ export function driveBlocks(
                 inputs: { item: { type: "item", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
                     await drive.toTrash([item]);
-                    changed([parentOf(item)], true);
+                    changed([parentOf(item)]);
                 },
             },
             {
@@ -185,7 +185,7 @@ export function driveBlocks(
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
                     if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
                     const [back] = await drive.putBack([trashed.id]);
-                    changed(ancestorsOf(back).map(parentOf), true);
+                    changed(ancestorsOf(back).map(parentOf));
                     return back;
                 },
             },
@@ -198,7 +198,7 @@ export function driveBlocks(
                 text: "empty the trash",
                 run: async () => {
                     await drive.trash.remove((await drive.trash.list()).map(({ id }) => id));
-                    changed([], true);
+                    changed([]);
                 },
             },
             {

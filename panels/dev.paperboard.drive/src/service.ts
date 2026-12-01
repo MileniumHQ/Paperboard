@@ -96,7 +96,17 @@ async function touched(place: string, paths: readonly string[]) {
 const note = (place: string, paths: readonly string[]) =>
     void touched(place, paths).catch((err) => console.error("[drive] the recent files couldn't be kept:", err)); // quiet: only Recents misses them
 
+let telling = false;
+/** A place's trash changed: told once for all that changed together. */
 function trashChanged() {
+    if (telling) return;
+    telling = true;
+    setTimeout(() => {
+        telling = false;
+        tellTrash();
+    });
+}
+function tellTrash() {
     context?.emit("trashChanged", {});
     // the folders in it are added up afterwards, so no list waits for that
     void (async () => {
@@ -115,7 +125,7 @@ async function protect(place: string, folder: string, everyHours: number, keep: 
 /** What has been in the trash for its 30 days goes. */
 async function sweepTrash() {
     try {
-        for (const { trash } of await trashes()) if (await trash.sweep()) trashChanged();
+        for (const { trash } of await trashes()) await trash.sweep();
         problemsApi.clear(PANEL_ID, "trash");
     } catch (err) {
         problemsApi.report(PANEL_ID, { key: "trash", title: "Drive can't clear what is old from the trash", message: errorMessage(err) });
@@ -259,7 +269,6 @@ const calls: CallHandlers<typeof driveContract> = {
         try {
             const ids = await (await drive(place)).toTrash(paths);
             changed(place, paths.map(parentOf));
-            trashChanged();
             return { ids, cannot: null };
         } catch (err) {
             // quiet: the page asks whether to delete them for good instead
@@ -274,14 +283,12 @@ const calls: CallHandlers<typeof driveContract> = {
     putBack: async ({ place, ids }) => {
         const paths = await (await drive(place)).putBack(ids);
         changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
-        trashChanged();
         return { paths };
     },
     trashRemove: async ({ place, ids }) => {
         try {
             await (await drive(place)).trash.remove(ids);
         } finally {
-            trashChanged();
             places?.changed(place);
         }
     },
@@ -340,6 +347,7 @@ export default definePanelService({
             root: path.join(data, DRIVE_FOLDER),
             saved: path.join(data, PLACES_FILE),
             onChange: (list) => ctx.setState({ places: list }),
+            onTrash: trashChanged,
             onUnplugged: (disk) => ctx.emit("unplugged", disk),
             onProblem: (key, title, error) => {
                 if (error === null) problemsApi.clear(PANEL_ID, key);
@@ -371,10 +379,7 @@ export default definePanelService({
         await sweepTrash();
         setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();
         await blocksApi.panel(PANEL_ID).register(
-            driveBlocks(opened.own, protection, protect, (folders, trash) => {
-                changed(OWN_PLACE, folders);
-                if (trash) trashChanged();
-            }),
+            driveBlocks(opened.own, protection, protect, (folders) => changed(OWN_PLACE, folders)),
         );
         console.log(`[${PANEL_ID}] service ready.`);
     },

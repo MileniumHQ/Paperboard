@@ -39,7 +39,8 @@ export class Trash {
     /** what each folder in it holds in bytes: nothing in the trash changes */
     private sizes = new Map<string, number>();
 
-    constructor(place: string) {
+    /** `changed` hears that something went in or out */
+    constructor(place: string, private readonly changed: () => void = () => {}) {
         this.root = path.join(place, TRASH_NAME);
     }
 
@@ -65,6 +66,7 @@ export class Trash {
             if (codeOf(err) === "EXDEV") throw new CannotTrash(`“${baseOf(rel)}” can't go to the trash.`, { cause: err });
             throw err;
         }
+        this.changed();
         return id;
     }
 
@@ -77,6 +79,7 @@ export class Trash {
     undo(id: string, full: string): void {
         fs.renameSync(this.itemOf(id)!.full, full);
         fs.rmSync(path.join(this.root, id), { recursive: true, force: true });
+        this.changed();
     }
 
     /** What's in it, the newest first. */
@@ -128,24 +131,28 @@ export class Trash {
         this.sizes.delete(id);
         fs.rmSync(path.join(this.root, id), { recursive: true, force: true });
         this.tidy();
+        this.changed();
     }
 
     /** Deletes items for good. */
     async remove(ids: readonly string[]): Promise<void> {
         if (!this.isHere()) return;
-        for (const id of ids) {
-            if (!ID.test(id)) throw new Error("That isn't in the trash.");
-            await fs.promises.rm(path.join(this.root, id), { recursive: true, force: true });
-            this.sizes.delete(id);
+        try {
+            for (const id of ids) {
+                if (!ID.test(id)) throw new Error("That isn't in the trash.");
+                await fs.promises.rm(path.join(this.root, id), { recursive: true, force: true });
+                this.sizes.delete(id);
+            }
+            this.tidy();
+        } finally {
+            this.changed();
         }
-        this.tidy();
     }
 
-    /** Deletes what is past its 30 days; whether anything was. */
-    async sweep(now = Date.now()): Promise<boolean> {
+    /** Deletes what is past its 30 days. */
+    async sweep(now = Date.now()): Promise<void> {
         const old = (await this.list()).filter((item) => now - item.deleted > KEPT_MS).map(({ id }) => id);
         if (old.length > 0) await this.remove(old);
-        return old.length > 0;
     }
 
     /** Adds up the folders that weren't yet; whether any were. */
