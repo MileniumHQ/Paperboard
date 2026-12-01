@@ -114,6 +114,13 @@ export function Glyph(props: GlyphProps) {
                     {(badge) => <PaperIcon class={styles.folderBadge}>{badge()}</PaperIcon>}
                 </Show>
             </Show>
+            <Show when={props.entry.badge}>
+                {(badge) => (
+                    <span class={styles.badge} title={badge().label}>
+                        <PaperIcon>{badge().icon}</PaperIcon>
+                    </span>
+                )}
+            </Show>
         </span>
     );
 }

@@ -104,8 +104,8 @@
     color: var(--paper-on-color);
 }
 
-.tile.moving,
-.row.moving {
+.tile.faded,
+.row.faded {
     opacity: var(--paper-opacity-muted);
 }
 
@@ -199,6 +199,21 @@
     display: none;
 }
 
+/* a mark in the symbol's corner, such as a protected folder's shield */
+.badge {
+    position: absolute;
+    right: 0;
+    bottom: calc(var(--glyph-size) * 0.04);
+    display: flex;
+    padding: calc(var(--glyph-size) * 0.04);
+    border-radius: 50%;
+    background: var(--paper-surface-raised);
+    color: var(--paper-success);
+    font-size: max(calc(var(--glyph-size) * 0.26), 11px);
+    line-height: 1;
+    box-shadow: var(--paper-element-shadow);
+}
+
 /* a picture of the file: at its own shape in a frame, like a print */
 .picture {
     max-width: 100%;
@@ -231,6 +246,11 @@
     grid-template-columns: minmax(0, 1fr) var(--paper-size-field-wide) var(--paper-size-field-medium) var(--paper-size-field);
     min-width: 100%;
     padding-bottom: var(--paper-uigap);
+}
+
+/* where each entry is takes more room than its kind */
+.table.many {
+    grid-template-columns: minmax(0, 1fr) var(--paper-size-field) var(--paper-size-field-medium) var(--paper-size-field-wide);
 }
 
 .narrow .table {

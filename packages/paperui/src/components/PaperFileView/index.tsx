@@ -7,6 +7,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperLoader } from "../PaperLoader";
 import { cx } from "../../utils/cx";
 import { errorMessage } from "../../utils/errorMessage";
+import { showError } from "../../utils/toasts";
 import { escapeAttributeValue } from "../../utils/selector";
 import { Glyph, type NearScreen } from "./Glyph";
 import {
@@ -15,6 +16,7 @@ import {
     paperFileViewKind,
     paperFileViewParent,
     paperFileViewSize,
+    readPaperFileViewDrop,
     sortPaperFileViewEntries,
 } from "./files";
 import type { PaperFileViewDrag, PaperFileViewDrop, PaperFileViewDropEffect, PaperFileViewDropRule, PaperFileViewEntry, PaperFileViewProps, PaperFileViewSort, PaperFileViewSortKey } from "./types";
@@ -25,6 +27,7 @@ export {
     paperFileViewInside,
     paperFileViewKind,
     paperFileViewParent,
+    paperFileViewPicked,
     paperFileViewSize,
     sortPaperFileViewEntries,
     type PaperFileViewKind,
@@ -175,6 +178,7 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     // ---------- choosing ----------
     const chosen = createMemo(() => new Set(props.selection));
+    const faded = createMemo(() => new Set(props.faded ?? []));
     const [lead, setLead] = createSignal<string | null>(null);
     let anchor: string | null = null;
     // a selection the host sets leads from its last entry
@@ -425,8 +429,7 @@ export function PaperFileView(props: PaperFileViewProps) {
             e.stopPropagation();
             clearTimeout(springTimer);
             setDropAt(null);
-            const drop = readDrop(e, target, source(), props.dropRule);
-            if (drop) props.onDrop(drop);
+            readDrop(e, target, source(), props.dropRule, props.onDrop);
         },
     });
 
@@ -529,7 +532,7 @@ export function PaperFileView(props: PaperFileViewProps) {
     const itemClasses = (entry: PaperFileViewEntry) => ({
         [styles.selected]: chosen().has(entry.path),
         [styles.dropHere]: dropAt() === entry.path,
-        [styles.moving]: dragging()?.from === source() && !!dragging()?.paths.includes(entry.path),
+        [styles.faded]: faded().has(entry.path) || (dragging()?.from === source() && !!dragging()?.paths.includes(entry.path)),
     });
 
     const Fill = () => (
@@ -592,13 +595,17 @@ export function PaperFileView(props: PaperFileViewProps) {
         </button>
     );
 
+    // entries from many folders say which one, in place of their kind
+    const hasWhere = createMemo(() => order().some((entry) => entry.where !== undefined));
     const List = () => (
-        <div class={styles.table}>
+        <div class={styles.table} classList={{ [styles.many]: hasWhere() }}>
             <div class={styles.head} role="row">
                 <Head key="name" label="Name" />
-                <Head key="modified" label="Modified" wide />
+                <Head key="modified" label={props.dateLabel ?? "Modified"} wide />
                 <Head key="size" label="Size" wide />
-                <Head key="kind" label="Kind" wide />
+                <Show when={!hasWhere()} fallback={<span class={cx(styles.headCell, styles.wideOnly)}>Where</span>}>
+                    <Head key="kind" label="Kind" wide />
+                </Show>
             </div>
             <For each={order()}>
                 {(entry) => (
@@ -624,13 +631,16 @@ export function PaperFileView(props: PaperFileViewProps) {
                             <span class={styles.nameStack}>
                                 <Name entry={entry} class={styles.rowName} />
                                 <span class={styles.narrowOnly}>
+                                    {entry.where === undefined ? "" : `${entry.where} · `}
                                     {paperFileViewDate(entry.modified)} · {paperFileViewSize(entry)}
                                 </span>
                             </span>
                         </span>
                         <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewDate(entry.modified)}</span>
                         <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewSize(entry)}</span>
-                        <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewKind(entry).label}</span>
+                        <span class={cx(styles.cellMuted, styles.wideOnly)} title={entry.where}>
+                            {entry.where ?? paperFileViewKind(entry).label}
+                        </span>
                     </div>
                 )}
             </For>
@@ -711,17 +721,20 @@ function RenameField(props: { entry: PaperFileViewEntry; wrap?: boolean; onDone:
     return props.wrap ? <textarea ref={(el) => (field = el)} rows={1} {...shared} /> : <input ref={(el) => (field = el)} {...shared} />;
 }
 
-/** What a drop carried: entries from a file view, or files from the computer; null for anything else, or one that can't go there. */
-function readDrop(e: DragEvent, folder: string, source: string, rule: PaperFileViewDropRule | undefined): PaperFileViewDrop | null {
+/** Gives what a drop carried: entries from a file view, or files from the computer; nothing for anything else, or what can't go there. */
+function readDrop(e: DragEvent, folder: string, source: string, rule: PaperFileViewDropRule | undefined, onDrop: (drop: PaperFileViewDrop) => void): void {
     const raw = e.dataTransfer!.getData(MIME);
     if (raw) {
         const { from, paths } = JSON.parse(raw) as { from?: unknown; paths?: unknown };
         if (typeof from !== "string" || !Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new Error("A dropped file view entry list isn't a list of paths");
         const effect = dropEffect(e, { from, paths }, folder, source, rule);
-        return effect && { kind: "entries", from, paths, folder, effect };
+        if (effect) onDrop({ kind: "entries", from, paths, folder, effect });
+        return;
     }
-    const files = [...e.dataTransfer!.files];
-    return files.length ? { kind: "files", files, folder } : null;
+    readPaperFileViewDrop(e.dataTransfer!)?.then(
+        (found) => onDrop({ kind: "files", folder, ...found }),
+        (err: unknown) => showError("Couldn't read what was dropped", err),
+    );
 }
 
 export interface PaperFileViewDropTargetOptions {
@@ -778,8 +791,7 @@ export function createPaperFileViewDropTarget(options: PaperFileViewDropTargetOp
             if (!e.dataTransfer) return;
             e.preventDefault();
             leave();
-            const drop = readDrop(e, folder, source, ruleFor(source));
-            if (drop) options.onDrop(drop, source);
+            readDrop(e, folder, source, ruleFor(source), (drop) => options.onDrop(drop, source));
         },
     });
     return { isOver: (folder: string, source = "") => over() === keyOf(folder, source), dragging: () => dragging() !== null, handlers };
