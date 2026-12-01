@@ -192,9 +192,11 @@ const App: Component<AppProps> = (props) => {
     };
     // a failed forget rejects with why; the dialog stays open
     const forgetComputer = async (compId: string) => {
-        const name = computers().find((computer) => computer.id === compId)?.name ?? "That computer";
+        const computer = computers().find(({ id }) => id === compId);
+        if (!computer) throw new Error("Paperboard doesn't know this computer anymore.");
+        const { name } = computer;
         const { untold } = await computersApi.remove(compId);
-        if (untold !== null) showToast({ title: `${name} still lets this computer in`, message: `It was removed here, but couldn't be told: ${untold} Remove this computer in its settings too.`, variant: "warning", duration: 30_000 });
+        if (untold !== null) showToast({ title: `${name} still lets this computer in`, message: `It was removed here, but couldn't be told. Remove this computer in its settings too. ${untold}`, variant: "warning", duration: 30_000 });
         await refreshComputers();
     };
 
