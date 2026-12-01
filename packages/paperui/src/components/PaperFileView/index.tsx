@@ -260,7 +260,7 @@ export function PaperFileView(props: PaperFileViewProps) {
             const right = k === "ArrowRight";
             if (mode() === "icons") return step(right ? 1 : -1, e.shiftKey);
             if (!leadEntry) return step(1, false);
-            if (leadEntry.kind === "folder" && (right || expanded().has(leadEntry.path))) return toggleExpanded(leadEntry.path, right);
+            if (leadEntry.kind === "folder" && !props.flat && (right || expanded().has(leadEntry.path))) return toggleExpanded(leadEntry.path, right);
             const parent = paperFileViewParent(leadEntry.path);
             if (!right && parent !== shown() && byPath().get(parent)) select([parent]);
             return;
@@ -270,8 +270,8 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     // the lead stays in sight
     createEffect(
-        on(lead, (leadPath) => {
-            if (!leadPath) return;
+        on([lead, () => byPath().has(lead() ?? "")], ([leadPath, isListed]) => {
+            if (!leadPath || !isListed) return;
             queueMicrotask(() => viewRef?.querySelector(rowSelector(leadPath))?.scrollIntoView({ block: "nearest" }));
         }),
     );
@@ -611,7 +611,7 @@ export function PaperFileView(props: PaperFileViewProps) {
                 {(entry) => (
                     <div class={styles.row} classList={itemClasses(entry)} aria-level={depthOf(entry.path) + 1} {...itemProps(entry)}>
                         <span class={styles.nameCell} style={{ "--file-view-depth": depthOf(entry.path) }}>
-                            <Show when={entry.kind === "folder"} fallback={<span class={styles.disclosureSpace} />}>
+                            <Show when={entry.kind === "folder" && !props.flat} fallback={<span class={styles.disclosureSpace} />}>
                                 <button
                                     type="button"
                                     class={styles.disclosure}

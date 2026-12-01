@@ -115,6 +115,8 @@ export interface PaperFileViewProps {
      * none. A rejection is shown on the entry's symbol.
      */
     thumbnail?: (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions) => Promise<Blob | null>;
+    /** folders don't open in place in the list, for a view that isn't of one folder */
+    flat?: boolean;
     /** entries drawn faded, such as ones cut to be pasted elsewhere */
     faded?: readonly string[];
     /** what the list's date is called; "Modified" by default */

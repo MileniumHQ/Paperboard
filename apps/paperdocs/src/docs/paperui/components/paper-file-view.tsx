@@ -232,6 +232,12 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td>The order in both modes; folders always come first. The list's column heads change it through <PaperCode>onSortChange</PaperCode>, and are not pressable without it.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>flat</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Folders don't open in place in the list, for a view that isn't of one folder, such as what a search found.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>faded</PaperCode></td>
                         <td><PaperCode>readonly string[]</PaperCode></td>
                         <td>None</td>
