@@ -30,7 +30,7 @@ const PAGES_MAX = 100;
 const PIECE_BYTES = 64 * 1024 * 1024;
 
 /** an argument as a header holds it: ASCII */
-const asHeader = (arg: unknown) => JSON.stringify(arg).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const asHeader = (arg: unknown) => JSON.stringify(arg).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 /** Dropbox answers 409 with what went wrong, such as path/not_found */
 const isMissing = (res: HttpResult) => res.status === 409 && /"error_summary":\s*"(path|path_lookup)\/not_found/.test(res.body.toString("utf8"));
 
