@@ -6,6 +6,7 @@
 // by the host that runs the dialog (src/shared/fileTransfer.ts).
 import {
     isImportableName,
+    PanelFileTransferError,
     type ImportedPanelFile,
     type PanelFileTransferResult,
 } from "../../../shared/fileTransfer";
@@ -163,17 +164,21 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     return { status: "exported", name: handle.name, bytes };
 }
 
+/** by then a download has started, or never will */
+const DOWNLOAD_STARTS_MS = 10 * 60_000;
+
 /** Has the browser download a file. A form asks, since only the shell's own page can send one the host takes. */
 function browserDownload(request: Record<string, unknown>): void {
+    // a frame of its own: one that goes takes a download that hasn't started with it
     const frame = document.createElement("iframe");
-    frame.name = "panel-file-download";
+    frame.name = `panel-file-download-${crypto.randomUUID()}`;
     frame.hidden = true;
     // a download opens nothing: what loads is why there is none
     frame.addEventListener("load", () => {
         const why = frame.contentDocument?.body?.textContent?.trim();
         if (why) showError("The file couldn't be downloaded", why);
     });
-    document.querySelector(`iframe[name="${frame.name}"]`)?.remove();
+    setTimeout(() => frame.remove(), DOWNLOAD_STARTS_MS);
     const form = document.createElement("form");
     form.method = "post";
     form.action = "/_shell/panel-file/download";
@@ -212,9 +217,10 @@ export interface PanelFile {
     path: string;
 }
 
-async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransferResult>): Promise<void> {
+async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransferResult>): Promise<Exclude<PanelFileTransferResult, { status: "failed" }>> {
     const done = await result;
-    if (done.status === "failed") throw new Error(done.message);
+    if (done.status === "failed") throw new PanelFileTransferError(done.code, done.message);
+    return done;
 }
 
 export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Promise<Blob> {
@@ -223,8 +229,18 @@ export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Prom
     return res.blob();
 }
 
-export const downloadPanelFile = (file: PanelFile) => orThrow(browserSave({ ...file }));
-export const uploadPanelFile = (to: PanelFile, file: File, signal: AbortSignal) => orThrow(writeToHost({ ...to }, file, signal));
+/** false when the person chose no place for it */
+export const downloadPanelFile = async (file: PanelFile) => (await orThrow(browserSave({ ...file }))).status !== "canceled";
+/** Makes a new file; false when one has that name by then, and it is left as it is. */
+export async function uploadPanelFile(to: PanelFile, file: File, signal: AbortSignal): Promise<boolean> {
+    try {
+        await orThrow(writeToHost({ ...to, exclusive: true }, file, signal));
+        return true;
+    } catch (err) {
+        if (err instanceof PanelFileTransferError && err.code === "exists") return false;
+        throw err;
+    }
+}
 
 async function writeToHost(request: Record<string, unknown>, file: File, signal?: AbortSignal): Promise<PanelFileTransferResult> {
     const res = await fetch(`/_shell/panel-file/write?request=${encodeURIComponent(JSON.stringify(request))}`, {

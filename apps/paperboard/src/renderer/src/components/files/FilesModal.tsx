@@ -1,10 +1,9 @@
 // A computer's panel files, looked at in the browser: what "Open folder" opens
 // where there is no file manager to open. At the top is a folder for each
 // panel; a panel's own folder is where it starts when that panel is open.
-import { createEffect, createSignal, on, onCleanup, Show, untrack, type Component } from "solid-js";
+import { createSignal, onCleanup, Show, type Component } from "solid-js";
 import {
     createAction,
-    PaperBreadcrumbs,
     PaperButton,
     PaperContextMenu,
     PaperContextMenuHeader,
@@ -17,11 +16,13 @@ import {
     PaperFlex,
     PaperIcon,
     PaperModal,
+    PaperPageBar,
     PaperPreviewModal,
     paperPreviewThumbnail,
     PaperSeparator,
     PaperText,
     previewKind,
+    previewMediaType,
     showError,
     useContextMenuState,
     type PaperFileViewDrop,
@@ -36,6 +37,7 @@ import {
 import { onComputer } from "@mileniumhq/paperapi";
 import { createShownWhileClosing } from "../../lib/openings";
 import { downloadPanelFile, readPanelFile, uploadPanelFile } from "../../lib/panelFileTransfer";
+import { isImportableName } from "../../../../shared/fileTransfer";
 import styles from "./FilesModal.module.css";
 
 /** Where the window opens. */
@@ -91,13 +93,11 @@ function freeName(name: string, taken: ReadonlySet<string>): string {
 }
 
 function Files(props: { at: FilesAt }) {
-    // each opening is its own: read once
-    const at = untrack(() => props.at);
-    const files = onComputer(at.computerId).files;
+    const files = onComputer(props.at.computerId).files;
     let view: PaperFileViewRef | undefined;
     let picker!: HTMLInputElement;
 
-    const [folder, setFolder] = createSignal(at.panelId ?? "");
+    const [folder, setFolder] = createSignal(props.at.panelId ?? "");
     const [selection, setSelection] = createSignal<string[]>([]);
     const [mode, setMode] = createSignal<PaperFileViewMode>("icons");
     const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "name", dir: 1 });
@@ -108,7 +108,7 @@ function Files(props: { at: FilesAt }) {
     };
 
     async function list(where: string): Promise<PaperFileViewEntry[]> {
-        if (where === "") return at.panels.map(({ id, name }) => ({ name, path: id, kind: "folder" }));
+        if (where === "") return props.at.panels.map(({ id, name }) => ({ name, path: id, kind: "folder" }));
         const { panelId, path } = split(where);
         return (await files.list(path, panelId)).map((entry) => ({ name: entry.name, path: join(where, entry.name), kind: entry.kind, size: entry.kind === "file" ? entry.size : undefined, modified: entry.modified }));
     }
@@ -120,7 +120,7 @@ function Files(props: { at: FilesAt }) {
 
     const crumbs = () => {
         const parts = folder() === "" ? [] : folder().split("/");
-        return parts.map((part, i) => (i === 0 ? (at.panels.find(({ id }) => id === part)?.name ?? part) : part));
+        return parts.map((part, i) => (i === 0 ? (props.at.panels.find(({ id }) => id === part)?.name ?? part) : part));
     };
     const crumbPath = (index: number) => folder().split("/").slice(0, index + 1).join("/");
 
@@ -128,13 +128,16 @@ function Files(props: { at: FilesAt }) {
     async function rename(entry: PaperFileViewEntry, name: string) {
         const { panelId, path } = split(entry.path);
         const to = join(paperFileViewParent(entry.path), name);
+        let renamed = false;
         try {
+            if (!isImportableName(name)) throw new Error(`“${name}” can't be a file's name.`);
             await files.move(path, split(to).path, panelId);
+            renamed = true;
         } catch (err) {
             showError(`Couldn't rename “${entry.name}”`, err);
         }
         await reload(paperFileViewParent(entry.path));
-        setSelection([to]);
+        if (renamed) setSelection([to]);
     }
     async function newFolder() {
         const where = folder();
@@ -150,7 +153,9 @@ function Files(props: { at: FilesAt }) {
             showError("Couldn't make a folder", err);
         }
     }
-    async function move(paths: readonly string[], to: string) {
+    async function move(chosen: readonly string[], to: string) {
+        // what is in a folder that moves goes with it
+        const paths = chosen.filter((path) => !chosen.some((other) => other !== path && paperFileViewInside(path, other)));
         for (const path of paths) {
             try {
                 await files.move(split(path).path, split(join(to, nameOf(path))).path, split(path).panelId);
@@ -216,7 +221,15 @@ function Files(props: { at: FilesAt }) {
             }
             for (const [i, { file, path }] of picked.files.entries()) {
                 setUploading({ name: file.name, left: picked.files.length - i });
-                await uploadPanelFile({ computerId: at.computerId, panelId, path: join(inPanel, placed(path)) }, file, mine.signal);
+                // a name that was taken meanwhile is left to what took it
+                let inWhere = placed(path);
+                while (!(await uploadPanelFile({ computerId: props.at.computerId, panelId, path: join(inPanel, inWhere) }, file, mine.signal))) {
+                    const beside = new Set([nameOf(inWhere).toLowerCase(), ...(await list(paperFileViewParent(join(where, inWhere)))).map(({ name }) => name.toLowerCase())]);
+                    const next = join(paperFileViewParent(inWhere), freeName(file.name, beside));
+                    const at = landed.indexOf(join(where, inWhere));
+                    if (at >= 0) landed[at] = join(where, next);
+                    inWhere = next;
+                }
             }
         } catch (err) {
             if (!mine.signal.aborted) showError("Couldn't upload everything", err);
@@ -230,7 +243,8 @@ function Files(props: { at: FilesAt }) {
     async function download(entries: readonly PaperFileViewEntry[]) {
         for (const entry of entries) {
             try {
-                await downloadPanelFile({ computerId: at.computerId, ...split(entry.path) });
+                // they chose no place for one: the rest aren't asked about either
+                if (!(await downloadPanelFile({ computerId: props.at.computerId, ...split(entry.path) }))) return;
             } catch (err) {
                 showError(`Couldn't download “${entry.name}”`, err);
             }
@@ -240,24 +254,31 @@ function Files(props: { at: FilesAt }) {
     // ---------- looking at a file ----------
     const [look, setLook] = createSignal<{ entry: PaperFileViewEntry; src?: string; error?: string } | null>(null);
     let token = 0;
+    let reading: AbortController | null = null;
     let shownUrl: string | null = null;
     const letGo = () => {
         if (shownUrl) URL.revokeObjectURL(shownUrl);
         shownUrl = null;
     };
-    onCleanup(letGo);
+    onCleanup(() => {
+        token++;
+        reading?.abort();
+        letGo();
+    });
     // Markdown as it is written: drawn, it would load what it names
     const kindOf = (entry: PaperFileViewEntry) => (!canShow(entry) ? null : previewKind(entry.name) === "markdown" ? "text" : undefined);
     const canShow = (entry: PaperFileViewEntry) => (entry.size ?? 0) <= PREVIEW_MAX_BYTES && PREVIEWS.includes(previewKind(entry.name));
     async function preview(entry: PaperFileViewEntry) {
         const mine = ++token;
+        reading?.abort();
+        const read = (reading = new AbortController());
         setLook({ entry });
         if (!canShow(entry)) return;
         try {
-            const blob = await readPanelFile({ computerId: at.computerId, ...split(entry.path) });
+            const blob = await readPanelFile({ computerId: props.at.computerId, ...split(entry.path) }, read.signal);
             if (mine !== token) return;
             letGo();
-            shownUrl = URL.createObjectURL(blob);
+            shownUrl = URL.createObjectURL(blob.slice(0, blob.size, previewMediaType(entry.name)));
             setLook({ entry, src: shownUrl });
         } catch (err) {
             if (mine === token) setLook({ entry, error: `“${entry.name}” couldn't be read: ${err instanceof Error ? err.message : String(err)}` });
@@ -265,7 +286,7 @@ function Files(props: { at: FilesAt }) {
     }
     const thumbnail = async (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions): Promise<Blob | null> => {
         if (!entry.size || entry.size > THUMBNAIL_MAX_BYTES || previewKind(entry.name) !== "image") return null;
-        const src = URL.createObjectURL(await readPanelFile({ computerId: at.computerId, ...split(entry.path) }, options.signal));
+        const src = URL.createObjectURL(await readPanelFile({ computerId: props.at.computerId, ...split(entry.path) }, options.signal));
         try {
             return await paperPreviewThumbnail({ src, name: entry.name, kind: "image" }, { size: options.size, signal: options.signal });
         } finally {
@@ -274,15 +295,16 @@ function Files(props: { at: FilesAt }) {
     };
     const closeLook = () => {
         token++;
+        reading?.abort();
         setLook(null);
         view?.focus();
     };
-    createEffect(
-        on(selection, (paths) => {
-            const entry = paths.length === 1 ? view?.entry(paths[0]) : undefined;
-            if (look() && entry?.kind === "file" && entry.path !== look()!.entry.path) void preview(entry);
-        }),
-    );
+    // an arrow under the open preview: the view chooses the next file
+    const step = (delta: 1 | -1) => {
+        view?.step(delta);
+        const [entry] = chosen();
+        if (entry?.kind === "file" && entry.path !== look()?.entry.path) void preview(entry);
+    };
     const open = (entry: PaperFileViewEntry) => (entry.kind === "folder" ? go(entry.path) : void preview(entry));
 
     const menu = useContextMenuState();
@@ -291,17 +313,14 @@ function Files(props: { at: FilesAt }) {
 
     return (
         <>
-            <PaperFlex direction="row" align="center" gap="half" fullWidth class={styles.bar}>
-                <PaperFlex flex minWidth={0}>
-                    <PaperBreadcrumbs title={at.computerName} crumbs={crumbs()} onSelect={(index) => go(index < 0 ? "" : crumbPath(index))} />
-                </PaperFlex>
-                <PaperButton icon size="small" variant="text" title={mode() === "icons" ? "As list" : "As icons"} aria-label={mode() === "icons" ? "As list" : "As icons"} onClick={() => setMode(mode() === "icons" ? "list" : "icons")}>
+            <PaperPageBar dense title="Panels" crumbs={crumbs()} onSelectCrumb={(index) => go(index < 0 ? "" : crumbPath(index))}>
+                <PaperButton icon size="tiny" variant="text" title={mode() === "icons" ? "As list" : "As icons"} aria-label={mode() === "icons" ? "As list" : "As icons"} onClick={() => setMode(mode() === "icons" ? "list" : "icons")}>
                     {mode() === "icons" ? "view_list" : "grid_view"}
                 </PaperButton>
-                <PaperButton icon size="small" variant="text" title="New folder" aria-label="New folder" disabled={atTop()} onClick={() => void newFolder()}>
+                <PaperButton icon size="tiny" variant="text" title="New folder" aria-label="New folder" disabled={atTop()} onClick={() => void newFolder()}>
                     create_new_folder
                 </PaperButton>
-                <PaperButton size="small" disabled={atTop() || uploading() !== null} onClick={() => picker.click()}>
+                <PaperButton size="tiny" disabled={atTop() || uploading() !== null} onClick={() => picker.click()}>
                     <PaperIcon zeroHeight>upload</PaperIcon>
                     Upload
                 </PaperButton>
@@ -315,20 +334,18 @@ function Files(props: { at: FilesAt }) {
                         e.currentTarget.value = "";
                     }}
                 />
-            </PaperFlex>
+            </PaperPageBar>
             <PaperFlex direction="column" flex fullWidth minHeight={0}>
                 <PaperFileView
-                    aria-label={crumbs().at(-1) ?? at.computerName}
+                    aria-label={crumbs().at(-1) ?? "Panels"}
                     folder={folder()}
                     list={list}
                     mode={mode()}
+                    flat={atTop()}
                     selection={selection()}
                     onSelectionChange={setSelection}
                     onOpen={open}
-                    onQuickLook={(entry) => {
-                        if (look()) closeLook();
-                        else if (entry.kind === "file") void preview(entry);
-                    }}
+                    onQuickLook={(entry) => entry.kind === "file" && void preview(entry)}
                     onRename={atTop() ? undefined : rename}
                     onDelete={atTop() ? undefined : (entries) => setDeleting(entries)}
                     onDrop={drop}
@@ -369,7 +386,7 @@ function Files(props: { at: FilesAt }) {
                             <PaperContextMenuItem icon="create_new_folder" onClick={() => void newFolder()}>
                                 New folder
                             </PaperContextMenuItem>
-                            <PaperContextMenuItem icon="upload" onClick={() => picker.click()}>
+                            <PaperContextMenuItem icon="upload" disabled={uploading() !== null} onClick={() => picker.click()}>
                                 Upload files…
                             </PaperContextMenuItem>
                         </>
@@ -427,6 +444,7 @@ function Files(props: { at: FilesAt }) {
                 size={look()?.entry.size}
                 error={look()?.error}
                 onClose={closeLook}
+                onStep={step}
                 onExited={letGo}
                 actions={
                     <PaperButton size="small" onClick={() => look() && void download([look()!.entry])}>

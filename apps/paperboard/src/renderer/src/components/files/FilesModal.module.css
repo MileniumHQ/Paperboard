@@ -2,12 +2,6 @@
     height: min(var(--paper-size-panel-height-wide), 75dvh);
 }
 
-.bar {
-    flex: none;
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
-}
-
 .uploads {
     flex: none;
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
