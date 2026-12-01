@@ -177,7 +177,7 @@ const Locations: Component<{ computerId: string; computerName: string; computers
                     }}
                 </For>
                 <PaperText preset="hint" inset>
-                    A panel asks where to keep its backups the first time it makes one. Every computer you add is a location, and the others are the same on all of them.
+                    A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.
                 </PaperText>
             </PaperFlex>
 

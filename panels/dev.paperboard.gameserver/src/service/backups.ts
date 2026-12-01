@@ -276,7 +276,9 @@ export async function newFromBackup(host: BackupsHost, { id, name, backupId, tar
     if (!server.game.backupExclude?.length || server.settings.configured !== true || server.state.initFailure !== null) return;
     if (!server.game.installUpdate) throw new Error(`${server.definition.name} leaves its install out of backups, and can't install it again`);
     server.console.say("info", `[Paperboard] Restored from a backup. Downloading ${server.definition.name}, which backups leave out...`);
-    void serverOperation(server, () => server.game.installUpdate!()).catch((err) => report(server, `${server.definition.name} could not be downloaded; install it from Versions`, err));
+    void serverOperation(server, () => server.game.installUpdate!())
+        .then(() => server.console.say("info", `[Paperboard] ${server.definition.name} is downloaded. Start the server when you're ready.`))
+        .catch((err) => report(server, `${server.definition.name} could not be downloaded; install it from Versions`, err));
 }
 
 /** The servers this computer reaches backups of, and why any location of theirs couldn't be read. */

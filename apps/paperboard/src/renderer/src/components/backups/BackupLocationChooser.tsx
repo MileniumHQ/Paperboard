@@ -77,7 +77,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
             }
         >
             <PaperFlex direction="column" gap="half">
-                <PaperText preset="text">What it backs up is copied here from {props.computerName}. A backup kept on {props.computerName} itself is lost if it is.</PaperText>
+                <PaperText preset="text">What it backs up is copied here from {props.computerName}. A backup kept on {props.computerName} itself is lost with it.</PaperText>
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
