@@ -10,7 +10,7 @@ import { copyChanged, listBackups, previousList, putBackup, removeBackup, remove
 import { readList, writeList, type BackupList } from "../src/backups/list";
 import { LocalBackupStore } from "../src/backups/localStore";
 import { S3BackupStore } from "../src/backups/s3Store";
-import { newBackupId, type BackupRecord } from "../src/backups/types";
+import { newBackupId, type BackupRecord, type FileSlice } from "../src/backups/types";
 import { shelfOf } from "./helpers/backups";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
@@ -170,6 +170,32 @@ describe("a backup copies what changed", () => {
 		await expect(stageBackup(shelf, record, tempDir(), () => undefined)).rejects.toThrow("not the backup that was saved");
 	});
 
+	test("one file of a big archive needs only the parts it is in", async () => {
+		const { root: store, shelf, files } = local();
+		const root = tempDir();
+		// what doesn't shrink, so each file is a section and some parts
+		const bytes = () => Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString("hex").repeat(40);
+		const held = Object.fromEntries([1, 2, 3, 4].map((n) => [`${n}.bin`, bytes()]));
+		for (const [name, content] of Object.entries(held)) write(root, name, content);
+		write(root, "5.txt", "small");
+		const record = await backUp(shelf, root, { partBytes: 40_000 });
+		const parts = files().filter((name) => name.endsWith(".pbbackup"));
+		expect(parts.length).toBeGreaterThan(3);
+		const got: string[] = [];
+		const counting: Shelf = { ...shelf, store: new Proxy(shelf.store, { get: (target, key) => (key === "get" ? (name: string, ...rest: [string, number]) => (got.push(name), target.get(name, ...rest)) : Reflect.get(target, key).bind(target)) }) };
+		expect(await contentsOf(counting, record, ["3.bin"])).toEqual({ "3.bin": held["3.bin"]! });
+		const fetched = got.filter((name) => name.endsWith(".pbbackup")).length;
+		expect(fetched).toBeGreaterThan(0);
+		expect(fetched).toBeLessThan(parts.length);
+		// what is apart, the last one among it, and all of it
+		expect(await contentsOf(shelf, record, ["1.bin", "4.bin", "5.txt"])).toEqual({ "1.bin": held["1.bin"]!, "4.bin": held["4.bin"]!, "5.txt": "small" });
+		expect(await contentsOf(shelf, record)).toEqual({ ...held, "5.txt": "small" });
+		// put together the parts are still one .tar.gz
+		const whole = path.join(tempDir(), "whole");
+		fs.writeFileSync(whole, Buffer.concat([...parts.keys()].map((i) => fs.readFileSync(path.join(store, "test.panel", "w1", `${record.id}${i === 0 ? "" : `.${i + 1}`}.pbbackup`)))));
+		expect(zlib.gunzipSync(fs.readFileSync(whole)).length % 512).toBe(0);
+	});
+
 	test("chosen files come back alone, and only from the archives that hold them", async () => {
 		const { shelf, root: store } = local();
 		const root = tempDir();
@@ -249,18 +275,18 @@ describe("a backup that fails leaves nothing that looks like one", () => {
 			cutShort = true;
 		})).rejects.toThrow("got shorter");
 		const packed = await pack([{ path: "gone.txt", file: path.join(root, "gone.txt") }, { path: "b.txt", file: path.join(root, "b.txt") }], path.join(tempDir(), "archive"));
-		expect([...packed.keys()]).toEqual(["b.txt"]);
+		expect([...packed.files.keys()]).toEqual(["b.txt"]);
 	});
 });
 
 describe("a location's files are not trusted", () => {
-	async function made(): Promise<{ list: BackupList; parts: string[] }> {
+	async function made(): Promise<{ list: BackupList; parts: FileSlice[] }> {
 		const root = tempDir();
 		write(root, "a.txt", "aaaa");
 		write(root, `${"long/".repeat(40)}ünïcode.txt`, "long");
 		const archive = path.join(tempDir(), "archive");
 		const copied = await copyChanged(root, newBackupId(), ALL, null, archive);
-		return { list: copied.list, parts: [archive] };
+		return { list: copied.list, parts: [{ path: archive, start: 0, size: fs.statSync(archive).size }] };
 	}
 
 	test("a long or unusual name survives its archive", async () => {
@@ -276,9 +302,9 @@ describe("a location's files are not trusted", () => {
 		await expect(unpack(parts, [{ ...file!, sha256: "0".repeat(64) }], tempDir())).rejects.toThrow("damaged");
 		await expect(unpack(parts, [{ ...file!, path: "other.txt" }], tempDir())).rejects.toThrow("doesn't hold other.txt");
 		const short = path.join(tempDir(), "short");
-		fs.writeFileSync(short, fs.readFileSync(parts[0]!).subarray(0, 60));
-		await expect(unpack([short], [file!], tempDir())).rejects.toThrow();
-		expect((await cut(parts[0]!, 1000))[0]!.size).toBeLessThanOrEqual(1000);
+		fs.writeFileSync(short, fs.readFileSync(parts[0]!.path).subarray(0, 60));
+		await expect(unpack([{ path: short, start: 0, size: 60 }], [file!], tempDir())).rejects.toThrow();
+		expect((await cut(parts[0]!.path, 1000))[0]!.size).toBeLessThanOrEqual(1000);
 	});
 
 	test("a list that names a path outside, an archive it doesn't have, or isn't its record's is refused", async () => {
@@ -288,7 +314,7 @@ describe("a location's files are not trusted", () => {
 		expect((await readList(file, good.sha256)).files).toEqual(list.files);
 		await expect(readList(file, "0".repeat(64))).rejects.toThrow("does not match");
 		const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString());
-		for (const change of [{ files: [["../up", 1, 1, 1, 420, "a".repeat(64), 0]] }, { files: [["/abs", 1, 1, 1, 420, "a".repeat(64), 0]] }, { files: [["a", 1, 1, 1, 420, "a".repeat(64), 7]] }, { folders: ["a/../.."] }, { archives: [{ id: "x" }] }]) {
+		for (const change of [{ files: [["../up", 1, 1, 1, 420, "a".repeat(64), 0, 0]] }, { files: [["/abs", 1, 1, 1, 420, "a".repeat(64), 0, 0]] }, { files: [["a", 1, 1, 1, 420, "a".repeat(64), 7, 0]] }, { files: [["a", 1, 1, 1, 420, "a".repeat(64), 0, 9]] }, { archives: list.archives.map((archive) => ({ ...archive, sections: [0, 1e12] })) }, { folders: ["a/../.."] }, { archives: [{ id: "x" }] }]) {
 			const bad = path.join(tempDir(), "bad");
 			const bytes = zlib.gzipSync(JSON.stringify({ ...raw, ...change }));
 			fs.writeFileSync(bad, bytes);

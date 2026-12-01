@@ -17,8 +17,8 @@ import { cut, pack, scan, under, unpack, extractOldArchive, type ArchiveContents
 import { LIST_MAX_BYTES, makeFolders, readList, unchanged, type BackupContentsList, type BackupList, type ListedArchive } from "./list";
 import { BackupListingError, backupPathsProblem, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BytesProgress, type StoredFile } from "./types";
 
-/** an archive is cut into parts this large, so one that fails costs little and every location takes it */
-export const PART_BYTES = 256 * 1024 * 1024;
+/** an archive is cut into parts this large, so one that fails costs little, one file needs little, and every location takes it */
+export const PART_BYTES = 64 * 1024 * 1024;
 const RECORD_MAX_BYTES = 64 * 1024;
 const READS_AT_ONCE = 8;
 /** what a backup that was cut off left behind is certainly nobody's by now */
@@ -191,13 +191,13 @@ export async function copyChanged(
     // a file that grew since the scan: never past the end
     const packed = fresh.length
         ? await pack(fresh.map((file) => ({ path: file.path, file: under(root, file.path) })), archiveFile, (done) => onProgress?.(Math.min(done, total), total))
-        : new Map<string, never>();
-    const parts = packed.size ? await cut(archiveFile, partBytes) : [];
-    const own = [...packed.values()].map((file) => ({ ...file, archive: id }));
+        : { files: new Map<string, never>(), sections: [] };
+    const parts = packed.files.size ? await cut(archiveFile, partBytes) : [];
+    const own = [...packed.files.values()].map((file) => ({ ...file, archive: id }));
     const added = own.reduce((sum, file) => sum + file.size, 0);
     const leant = new Set(same.map((file) => file.archive));
     const archives = (previous?.list.archives ?? []).filter((archive) => leant.has(archive.id));
-    if (own.length) archives.push({ id, bytes: added, parts: parts.map(({ size, sha256 }) => ({ size, sha256 })) });
+    if (own.length) archives.push({ id, bytes: added, parts: parts.map(({ size, sha256 }) => ({ size, sha256 })), sections: packed.sections });
     const all = [...same, ...own].sort((a, b) => (a.path < b.path ? -1 : 1));
     return { list: { scannedAt, data: contents.data ?? null, archives, folders, files: all }, parts, bytes: all.reduce((sum, file) => sum + file.size, 0), added };
 }
@@ -266,6 +266,29 @@ async function fetchFile(shelf: Shelf, name: string, dest: string, size: number,
     if ((await fs.promises.stat(dest)).size !== size || (await hashFile(dest, "sha256")) !== sha256) throw new Error("What was downloaded is not the backup that was saved, so nothing was restored");
 }
 
+/** an archive's parts, and where each starts in it */
+function partsOf(archive: ListedArchive): Array<ArchivePart & { index: number; start: number }> {
+    let start = 0;
+    return archive.parts.map((part, index) => {
+        const from = start;
+        start += part.size;
+        return { ...part, index, start: from };
+    });
+}
+
+/** The stretches of an archive that these sections of it are: neighbours are one. */
+function runsOf(archive: ListedArchive, sections: readonly number[]): Array<{ first: number; last: number; start: number; end: number }> {
+    const size = archive.parts.reduce((sum, part) => sum + part.size, 0);
+    const runs: Array<{ first: number; last: number; start: number; end: number }> = [];
+    for (const section of [...new Set(sections)].sort((a, b) => a - b)) {
+        const end = archive.sections[section + 1] ?? size;
+        const before = runs.at(-1);
+        if (before && before.last === section - 1) Object.assign(before, { last: section, end });
+        else runs.push({ first: section, last: section, start: archive.sections[section]!, end });
+    }
+    return runs;
+}
+
 export type StageReport = (step: "downloading" | "unpacking", done?: number, total?: number) => void;
 
 /** whether a path is one of these, or under one of them */
@@ -295,19 +318,27 @@ export async function stageBackup(shelf: Shelf, record: BackupRecord, stagingDir
     await fs.promises.mkdir(filesDir);
     await makeFolders(list, filesDir, (at) => only === null || isAmong(at, only));
     const archives = list.archives.filter((archive) => wanted.some((file) => file.archive === archive.id));
-    const total = archives.reduce((sum, archive) => sum + archive.parts.reduce((bytes, part) => bytes + part.size, 0), 0);
+    const fetched = archives.map((archive) => {
+        const files = wanted.filter((file) => file.archive === archive.id);
+        const runs = runsOf(archive, files.map((file) => file.section));
+        return { archive, files, runs, parts: partsOf(archive).filter((part) => runs.some((run) => part.start < run.end && run.start < part.start + part.size)) };
+    });
+    const total = fetched.reduce((sum, { parts }) => sum + parts.reduce((bytes, part) => bytes + part.size, 0), 0);
     let received = 0;
     report("downloading", 0, total);
-    for (const archive of archives) {
-        const parts: string[] = [];
-        for (const [i, part] of archive.parts.entries()) {
-            const dest = path.join(stagingDir, `part-${i}`);
-            await fetchFile(shelf, partName(folder, archive.id, i), dest, part.size, part.sha256, (done) => report("downloading", received + Math.min(done, part.size), total));
+    for (const { archive, files, runs, parts } of fetched) {
+        const at = (index: number) => path.join(stagingDir, `part-${index}`);
+        for (const part of parts) {
+            await fetchFile(shelf, partName(folder, archive.id, part.index), at(part.index), part.size, part.sha256, (done) => report("downloading", received + Math.min(done, part.size), total));
             received += part.size;
-            parts.push(dest);
         }
-        await unpack(parts, wanted.filter((file) => file.archive === archive.id), filesDir);
-        for (const part of parts) await fs.promises.rm(part);
+        for (const run of runs) {
+            const slices = parts
+                .map((part) => ({ path: at(part.index), start: Math.max(run.start - part.start, 0), end: Math.min(run.end - part.start, part.size) }))
+                .flatMap(({ path: file, start, end }) => (end > start ? [{ path: file, start, size: end - start }] : []));
+            await unpack(slices, files.filter((file) => file.section >= run.first && file.section <= run.last), filesDir);
+        }
+        for (const part of parts) await fs.promises.rm(at(part.index));
     }
     return { filesDir, data: list.data };
 }
