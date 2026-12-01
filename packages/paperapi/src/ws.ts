@@ -307,12 +307,13 @@ export class CraneTransport {
      * Connects now if it isn't connected, for what no caller waits on (an
      * event subscription): a failure is recorded, told to the status
      * listeners with why, and tried again until it connects or is closed.
-     * debugErr is always visible, the debug trace is not.
      */
     public keepConnected(): void {
         if (this.closedByUser) return;
         this.ensureConnected().catch((err) => {
-            debugErr(`reconnect to ${this.computerId} failed`, err);
+            // a paired computer that is off is not an error: its status says so
+            if (this.computerId === "local") debugErr(`reconnect to ${this.computerId} failed`, err);
+            else console.warn("[transport] %s:", `reconnect to ${this.computerId} failed`, errorMessage(err));
             this.emitStatus(false, errorMessage(err));
             this.scheduleReconnect();
         });

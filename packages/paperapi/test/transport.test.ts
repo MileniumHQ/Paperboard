@@ -310,8 +310,8 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
                 });
             });
         const lines: string[] = [];
-        const consoleError = console.error;
-        console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+        const consoleWarn = console.warn;
+        console.warn = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
         try {
             const refused = heard("naming the refusal", (s) => !s.connected && s.error === "Remote tunnel failed: refused by test");
             server.refuseTunnels = true;
@@ -324,7 +324,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
             server.refuseTunnels = false;
             await back;
         } finally {
-            console.error = consoleError;
+            console.warn = consoleWarn;
         }
         const attach = await server.next("the replayed attach", (f) => f.msg?.action === "process:attach" && f.tunnel !== firstTunnel);
         expect(attach.tunnel).not.toBeNull();
