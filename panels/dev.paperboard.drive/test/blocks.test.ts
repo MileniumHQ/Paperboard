@@ -1,20 +1,31 @@
 // Drive's blocks, run the way the Blocks panel runs them: through PaperAPI's
 // registry in memory, which checks what they register, take and give back
 // as the daemon's does, over a real drive on disk.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { memoryBlocks } from "@mileniumhq/paperapi";
+import { memoryBlocks, type BackupRecord } from "@mileniumhq/paperapi";
 import { driveBlocks } from "../src/blocks";
 import { PANEL_ID } from "../src/lib/contract";
+import { Protection } from "../src/lib/protection";
 import { openDrive } from "./helpers/drive";
 
 async function blocks() {
     const t = await openDrive();
     const changes: string[][] = [];
+    const backedUp: string[] = [];
+    const protection = new Protection({
+        saved: path.join(t.outside, "protected.json"),
+        root: () => t.root,
+        nameOf: () => "Drive",
+        onChange: () => {},
+        onProblem: () => {},
+        backups: { create: async (target) => (backedUp.push(target), {} as BackupRecord), list: async () => [], delete: async () => {} },
+    });
+    onTestFinished(() => protection.close());
     const registry = memoryBlocks(PANEL_ID);
-    await registry.panel.register(driveBlocks(t.drive, (folders) => changes.push(folders)));
-    return { ...t, registry, changes };
+    await registry.panel.register(driveBlocks(t.drive, protection, (...args) => protection.protect(...args), (folders) => changes.push(folders)));
+    return { ...t, registry, changes, protection, backedUp };
 }
 
 describe("Drive's blocks", () => {
@@ -26,14 +37,20 @@ describe("Drive's blocks", () => {
                 .map((b) => b.entry)
                 .sort(),
         ).toEqual([
+            "command.back-up-now",
             "command.create-folder",
             "command.delete",
             "command.empty-trash",
             "command.move",
+            "command.protect-folder",
+            "command.put-back",
             "command.rename",
+            "command.unprotect-folder",
             "command.write-text-file",
             "type.item",
+            "value.backed-up-folders",
             "value.files-in-folder",
+            "value.find-files",
             "value.text-of-file",
         ]);
     });
@@ -67,6 +84,29 @@ describe("Drive's blocks", () => {
         await registry.run("empty-trash", {});
         expect(fs.readdirSync(root)).toEqual([]);
         expect(changes.slice(-3)).toEqual([["Archive", ""], [""], []]);
+    });
+
+    test("a flow puts back what it deleted, in folders that are gone too", async () => {
+        const { registry, put } = await blocks();
+        put("Photos/2024/beach.jpg", "1");
+        await registry.run("delete", { item: "Photos/2024/beach.jpg" });
+        await registry.run("delete", { item: "Photos" });
+        expect(await registry.run("put-back", { item: "Photos/2024/beach.jpg" })).toBe("Photos/2024/beach.jpg");
+        await expect(registry.run("put-back", { item: "Photos/2024/beach.jpg" })).rejects.toThrow("isn't in the trash");
+    });
+
+    test("a flow finds files, and backs a folder up, which keeps its backups when it's renamed", async () => {
+        const { registry, put, protection, backedUp } = await blocks();
+        put("Photos/beach.jpg", "1");
+        expect(await registry.read("find-files", { words: "beach" })).toEqual(["Photos/beach.jpg"]);
+        await registry.run("protect-folder", { folder: "Photos", hours: 24, keep: 3 });
+        await registry.run("rename", { item: "Photos", name: "Pictures" });
+        expect(await registry.read("backed-up-folders", {})).toEqual(["Pictures"]);
+        await registry.run("back-up-now", { folder: "Pictures" });
+        expect(backedUp).toEqual([protection.all()[0]!.id]);
+        await registry.run("unprotect-folder", { folder: "Pictures" });
+        expect(await registry.read("backed-up-folders", {})).toEqual([]);
+        await expect(registry.run("back-up-now", { folder: "Pictures" })).rejects.toThrow("isn't backed up");
     });
 
     test("a flow can't reach outside the drive, and says why", async () => {

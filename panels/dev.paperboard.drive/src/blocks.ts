@@ -1,13 +1,25 @@
 // Drive's blocks for the Blocks panel: a flow lists, reads, writes and
 // rearranges what is in the drive, through the same Drive the page uses.
 import type { BlockSet } from "@mileniumhq/paperapi";
-import { parentOf, type DriveEntry } from "./lib/contract";
+import { ancestorsOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
 import type { Drive } from "./lib/drive";
+import type { Protection } from "./lib/protection";
+import { search } from "./lib/search";
 
 const CATEGORY = "Drive";
 
 /** What the blocks change goes through `changed`, so open windows list those folders again. */
-export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: boolean) => void): BlockSet {
+export function driveBlocks(
+    drive: Drive,
+    protection: Protection,
+    protect: (place: string, folder: string, everyHours: number, keep: number) => Promise<unknown>,
+    changed: (folders: string[], trash?: boolean) => void,
+): BlockSet {
+    const protectedAt = (folder: string) => {
+        const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
+        if (!one) throw new Error(`“${folder === "" ? "Drive" : folder}” isn't backed up.`);
+        return one;
+    };
     const done = (entry: DriveEntry, ...also: string[]) => {
         changed([parentOf(entry.path), ...also]);
         return entry.path;
@@ -57,6 +69,34 @@ export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: b
                 },
             },
             {
+                id: "find-files",
+                name: "Find Files",
+                category: CATEGORY,
+                icon: "search",
+                description: "The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive",
+                text: "files named {words} in {folder}",
+                inputs: {
+                    words: { type: "text", name: "Words" },
+                    folder: { type: "text", name: "Folder", optional: true },
+                },
+                type: "list<item>",
+                read: async ({ words, folder }: { words: string; folder?: string }) => {
+                    const found: string[] = [];
+                    await search(words, [{ place: OWN_PLACE, drive, folder: folder ?? "" }], (_place, entries) => found.push(...entries.map(({ path }) => path)), new AbortController().signal);
+                    return found;
+                },
+            },
+            {
+                id: "backed-up-folders",
+                name: "Backed Up Folders",
+                category: CATEGORY,
+                icon: "shield",
+                description: "The folders of the drive that are backed up on a schedule",
+                text: "backed up folders",
+                type: "list<text>",
+                read: async () => protection.all().filter(({ place }) => place === OWN_PLACE).map(({ path }) => path),
+            },
+            {
                 id: "text-of-file",
                 name: "Text of File",
                 category: CATEGORY,
@@ -95,7 +135,11 @@ export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: b
                     name: { type: "text", name: "Name" },
                 },
                 output: "item",
-                run: async ({ item, name }: { item: string; name: string }) => done(await drive.rename(item, name)),
+                run: async ({ item, name }: { item: string; name: string }) => {
+                    const entry = await drive.rename(item, name);
+                    await protection.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: entry.path });
+                    return done(entry);
+                },
             },
             {
                 id: "move",
@@ -111,6 +155,7 @@ export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: b
                 output: "item",
                 run: async ({ item, folder }: { item: string; folder?: string }) => {
                     const [moved] = await drive.move([item], folder ?? "");
+                    await protection.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: moved.path });
                     return done(moved, parentOf(item));
                 },
             },
@@ -128,6 +173,23 @@ export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: b
                 },
             },
             {
+                id: "put-back",
+                name: "Put Back",
+                category: CATEGORY,
+                icon: "restore_from_trash",
+                description: "Puts a deleted file or folder back where it was; the newest, when the trash has several from there",
+                text: "put back {item}",
+                inputs: { item: { type: "text", name: "Item" } },
+                output: "item",
+                run: async ({ item }: { item: string }) => {
+                    const trashed = (await drive.trash.list()).find(({ path }) => path === item);
+                    if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
+                    const [back] = await drive.putBack([trashed.id]);
+                    changed([back, ...ancestorsOf(back)].map(parentOf), true);
+                    return back;
+                },
+            },
+            {
                 id: "empty-trash",
                 name: "Empty Trash",
                 category: CATEGORY,
@@ -138,6 +200,42 @@ export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: b
                     await drive.trash.remove((await drive.trash.list()).map(({ id }) => id));
                     changed([], true);
                 },
+            },
+            {
+                id: "protect-folder",
+                name: "Back Up a Folder",
+                category: CATEGORY,
+                icon: "shield",
+                description: "Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive",
+                text: "back up {folder} every {hours} hours, keeping {keep}",
+                inputs: {
+                    folder: { type: "text", name: "Folder", optional: true },
+                    hours: { type: "number", name: "Hours", default: 24 },
+                    keep: { type: "number", name: "Keep", default: 14 },
+                },
+                run: async ({ folder, hours, keep }: { folder?: string; hours: number; keep: number }) => {
+                    await protect(OWN_PLACE, folder ?? "", hours, keep);
+                },
+            },
+            {
+                id: "unprotect-folder",
+                name: "Stop Backing Up a Folder",
+                category: CATEGORY,
+                icon: "remove_moderator",
+                description: "Makes no more backups of a folder; the ones it has stay",
+                text: "stop backing up {folder}",
+                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                run: async ({ folder }: { folder?: string }) => protection.unprotect(protectedAt(folder ?? "").id),
+            },
+            {
+                id: "back-up-now",
+                name: "Back Up a Folder Now",
+                category: CATEGORY,
+                icon: "backup",
+                description: "Makes a backup now of a folder that is backed up on a schedule",
+                text: "back up {folder} now",
+                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                run: async ({ folder }: { folder?: string }) => protection.backUp(protectedAt(folder ?? "").id),
             },
             {
                 id: "write-text-file",

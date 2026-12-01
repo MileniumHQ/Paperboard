@@ -103,6 +103,14 @@ function trashChanged() {
     })().catch((err) => console.error("[drive] the trash couldn't be added up:", err)); // quiet: it shows without its sizes
 }
 
+async function protect(place: string, folder: string, everyHours: number, keep: number) {
+    // it's there, and a folder
+    const on = await drive(place);
+    if (folder !== "" && (await on.stat(folder)).kind !== "folder") throw new Error(`“${folder}” isn't a folder.`);
+    if (!(await backupApi.status(PANEL_ID)).location) throw new Error("Choose where backups go first.");
+    return protection!.protect(place, folder, everyHours, keep);
+}
+
 /** What has been in the trash for its 30 days goes. */
 async function sweepTrash() {
     try {
@@ -140,6 +148,18 @@ async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: numb
     } finally {
         off?.();
     }
+}
+
+/** Paperboard copies from one target's backups one at a time: what is asked meanwhile waits here. */
+const copying = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(target: string, copy: () => Promise<T>): Promise<T> {
+    const next = (copying.get(target) ?? Promise.resolve()).then(copy, copy);
+    copying.set(target, next);
+    const done = () => {
+        if (copying.get(target) === next) copying.delete(target);
+    };
+    next.then(done, done);
+    return next;
 }
 
 /** Copies files of a backup of a protected folder into a folder of this computer; what each is called there. */
@@ -209,20 +229,12 @@ const calls: CallHandlers<typeof driveContract> = {
         changed(place, [folder]);
         return { paths: made };
     },
-    protect: async ({ place, path: folder, everyHours, keep }) => {
-        // it's there, and a folder
-        if (folder !== "") {
-            const entry = await (await drive(place)).stat(folder);
-            if (entry.kind !== "folder") throw new Error(`“${entry.name}” isn't a folder.`);
-        } else await drive(place);
-        if (!(await backupApi.status(PANEL_ID)).location) throw new Error("Choose where backups go first.");
-        return protection!.protect(place, folder, everyHours, keep);
-    },
+    protect: ({ place, path: folder, everyHours, keep }) => protect(place, folder, everyHours, keep),
     protectChange: ({ id, ...change }) => protection!.change(id, change),
     unprotect: ({ id }) => protection!.unprotect(id),
     backUp: ({ id }) => protection!.backUp(id),
     bringVersion: ({ place, folder, version, paths, exists }) => transfers!.bringVersion(place, folder, version, paths, exists),
-    oldFile: async ({ version, path: file }) => {
+    oldFile: ({ version, path: file }) => oneAtATime(version.target, async () => {
         const { dir, drop } = await packInto();
         try {
             const [name] = await copyVersion(version, [file], dir);
@@ -231,7 +243,7 @@ const calls: CallHandlers<typeof driveContract> = {
             await drop();
             throw err;
         }
-    },
+    }),
     readPacked: async ({ path: file, offset }) => {
         const packed = path.join(data, PACKED_FOLDER);
         const full = path.join(data, ...pathParts(file));
@@ -317,7 +329,7 @@ export default definePanelService({
             },
             changed,
             packInto,
-            copyVersion,
+            copyVersion: (version, ...copy) => oneAtATime(version.target, () => copyVersion(version, ...copy)),
             // quiet: its next backup says it isn't there
             onMoved: (from, to) => void protection!.moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
             onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),
@@ -357,10 +369,12 @@ export default definePanelService({
         trashChanged();
         await sweepTrash();
         setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();
-        await blocksApi.panel(PANEL_ID).register(driveBlocks(opened.own, (folders, trash) => {
-            changed(OWN_PLACE, folders);
-            if (trash) trashChanged();
-        }));
+        await blocksApi.panel(PANEL_ID).register(
+            driveBlocks(opened.own, protection, protect, (folders, trash) => {
+                changed(OWN_PLACE, folders);
+                if (trash) trashChanged();
+            }),
+        );
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });

@@ -11,6 +11,7 @@ import {
     PaperEmptyState,
     PaperError,
     PaperFileView,
+    paperFileViewDate,
     PaperFlex,
     PaperList,
     PaperListItem,
@@ -28,7 +29,6 @@ import { baseOf, joinPath, PANEL_ID, parentOf, type DriveEntry, type Version } f
 import { mediaType } from "./lib/files";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
 import { createPreview, type Reads } from "./preview";
-import { createThumbnail } from "./thumbnail";
 import type { ViewMode } from "./ViewBar";
 import ViewBar from "./ViewBar";
 import styles from "./Browser.module.css";
@@ -68,10 +68,12 @@ export default function VersionsWindow(props: VersionsWindowProps) {
         return one ? `Earlier versions of “${one.folder === "" ? one.place.title : baseOf(one.folder)}”` : "";
     };
     return (
-        <PaperModal open={props.of !== null} onClose={props.onClose} title={title()} noPadding fullscreen>
-            <Show when={props.of && protecting()?.id} fallback={<Show when={props.of}><PaperEmptyState icon="history" title="There are no earlier versions" description="This folder isn't backed up anymore." /></Show>} keyed>
-                {(_id) => <Versions {...props} of={of()!} folder={protecting()!} />}
-            </Show>
+        <PaperModal open={props.of !== null} onClose={props.onClose} title={title()} size="full" noPadding>
+            <PaperFlex direction="column" fullWidth class={styles.window}>
+                <Show when={props.of && protecting()?.id} fallback={<Show when={props.of}><PaperEmptyState icon="history" title="There are no earlier versions" description="This folder isn't backed up anymore." /></Show>} keyed>
+                    {(_id) => <Versions {...props} of={of()!} folder={protecting()!} />}
+                </Show>
+            </PaperFlex>
         </PaperModal>
     );
 }
@@ -176,8 +178,15 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         props.onClose();
     };
     const what = () => (selection().length === 0 ? "All" : selection().length === 1 ? `“${baseOf(selection()[0])}”` : `${selection().length} Items`);
-    const time = (record: BackupRecord) => new Date(record.createdAt).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    const sizeNote = (one: Kept) => [one.record.label === null ? "Made by hand" : undefined, one.record.added === 0 ? "Nothing new" : `${formatBytes(one.record.added)} new`, one.where].filter(Boolean).join(" · ");
+    const time = (record: BackupRecord) => {
+        const at = Date.parse(record.createdAt);
+        const said = paperFileViewDate(at);
+        return said.includes(" at ") ? said : `${said} at ${new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+    };
+    // where each is says something once there's more than one place
+    const manyPlaces = createMemo(() => new Set(kept().map(({ where }) => where)).size > 1);
+    const note = (one: Kept) =>
+        [one.record.label === null ? "Made by hand" : undefined, manyPlaces() ? one.where : undefined, one.record.added === 0 ? "Nothing new" : `${formatBytes(one.record.added)} new`].filter(Boolean).join(" · ");
     const crumbs = () => ["", ...ancestorPaths(folder())].map((path) => ({ path, label: path === "" ? (props.folder.path === "" ? props.of.place.title : baseOf(props.folder.path)) : baseOf(path) }));
 
     return (
@@ -196,7 +205,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
             <PaperFlex direction="row" fullWidth fullHeight minHeight={0} class={styles.versions}>
                 <PaperFlex direction="column" flex minHeight={0} minWidth={0} class={styles.app}>
                     <ViewBar crumbs={crumbs()} inWindow onGo={(to) => (setFolder(to), setSelection([]))} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort}>
-                        <PaperButton size="small" onClick={() => restore("both")}>
+                        <PaperButton size="small" variant="text" onClick={() => restore("both")}>
                             Restore a Copy
                         </PaperButton>
                         <PaperButton size="small" variant="primary" onClick={() => restore("replace")}>
@@ -213,7 +222,6 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                             onSelectionChange={setSelection}
                             onOpen={(entry) => (entry.kind === "folder" ? (setFolder(entry.path), setSelection([])) : preview(entry))}
                             onQuickLook={(entry) => (look.entry() ? look.close() : entry.kind === "file" && preview(entry))}
-                            thumbnail={createThumbnail((entry) => (chosen() ? { entry: entry as DriveEntry, files: readsOf(chosen()!) } : null))}
                             sort={sort()}
                             onSortChange={setSort}
                             empty={<PaperEmptyState icon="history" title="Nothing was here then" />}
@@ -233,7 +241,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                     <PaperList name="versions" fullWidth borderless scrollable="y" aria-label="Backups" value={chosen()?.key} onValueChange={(key) => setChosenKey(String(key))}>
                         <For each={kept()}>
                             {(one) => (
-                                <PaperListItem value={one.key} icon="history" description={sizeNote(one)}>
+                                <PaperListItem value={one.key} icon="history" description={note(one)}>
                                     {time(one.record)}
                                 </PaperListItem>
                             )}
