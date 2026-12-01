@@ -139,8 +139,6 @@
 }
 
 .PaperList.horizontal .PaperListItem {
-    outline: none;
-    outline: var(--paper-border-width) solid var(--paper-border);
     padding-right: var(--paper-uigap-double);
 }
 
