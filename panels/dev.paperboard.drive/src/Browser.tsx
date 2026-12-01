@@ -348,7 +348,7 @@ export default function Browser(props: BrowserProps) {
                         </PaperButton>
                     }
                 >
-                    <PaperFlex direction="row" align="center" class={styles.search}>
+                    <PaperFlex direction="row" align="center" gap="half" class={styles.search}>
                         <PaperInput
                             ref={(el) => (searchInput = el)}
                             size="small"
