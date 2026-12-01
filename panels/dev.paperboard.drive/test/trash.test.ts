@@ -1,0 +1,115 @@
+// The trash: what's deleted waits whole, goes back where it was without
+// replacing anything, and leaves for good only when it's told to or is old.
+import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { CannotTrash, KEPT_MS, TRASH_NAME } from "../src/lib/trash";
+import { openDrive } from "./helpers/drive";
+
+const read = (root: string, rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
+
+describe("the trash", () => {
+    test("what's deleted leaves its folder, and goes back with all it held", async () => {
+        const { drive, root, put } = await openDrive();
+        put("Trip/day/one.txt", "one");
+        put("a.txt", "a");
+        const ids = await drive.toTrash(["Trip", "a.txt"]);
+        expect(await drive.list("")).toEqual([]);
+        expect(await drive.parts("")).toEqual([]);
+        const list = await drive.trash.list();
+        expect(list.map(({ path: was, kind }) => [was, kind]).sort()).toEqual([["Trip", "folder"], ["a.txt", "file"]]);
+        expect(await drive.trash.measure()).toBe(true);
+        expect((await drive.trash.list()).find(({ path: was }) => was === "Trip")!.size).toBe(3);
+        expect(await drive.putBack(ids)).toEqual(["Trip", "a.txt"]);
+        expect(read(root, "Trip/day/one.txt")).toBe("one");
+        // nothing of its own is left behind
+        expect(fs.readdirSync(root).sort()).toEqual(["Trip", "a.txt"]);
+        await expect(drive.putBack([ids[0]!])).rejects.toThrow("isn't in the trash");
+    });
+
+    test("what's chosen inside a chosen folder goes with it", async () => {
+        const { drive, put } = await openDrive();
+        put("Trip/one.txt", "one");
+        expect(await drive.toTrash(["Trip/one.txt", "Trip"])).toHaveLength(1);
+        expect((await drive.trash.list()).map((item) => item.path)).toEqual(["Trip"]);
+    });
+
+    test("something put back never replaces what has its name, and finds its folder made again", async () => {
+        const { drive, root, put } = await openDrive();
+        put("Docs/a.txt", "old");
+        const [id] = await drive.toTrash(["Docs/a.txt"]);
+        put("Docs/a.txt", "new");
+        expect(await drive.putBack([id!])).toEqual(["Docs/a 2.txt"]);
+        expect(read(root, "Docs/a.txt")).toBe("new");
+        expect(read(root, "Docs/a 2.txt")).toBe("old");
+        const [again] = await drive.toTrash(["Docs/a.txt"]);
+        fs.rmSync(path.join(root, "Docs"), { recursive: true });
+        expect(await drive.putBack([again!])).toEqual(["Docs/a.txt"]);
+        expect(read(root, "Docs/a.txt")).toBe("new");
+    });
+
+    test("all of what's deleted goes, or none of it", async () => {
+        const { drive, root, put } = await openDrive();
+        put("a.txt", "a");
+        put("b.txt", "b");
+        const move = fs.renameSync;
+        fs.renameSync = (from, to) => {
+            if (String(from).endsWith("b.txt")) throw Object.assign(new Error("another disk"), { code: "EXDEV" });
+            move(from, to);
+        };
+        try {
+            await expect(drive.toTrash(["a.txt", "b.txt"])).rejects.toBeInstanceOf(CannotTrash);
+        } finally {
+            fs.renameSync = move;
+        }
+        expect(read(root, "a.txt")).toBe("a");
+        expect(read(root, "b.txt")).toBe("b");
+        expect(await drive.trash.list()).toEqual([]);
+    });
+
+    test("what is replaced waits there too", async () => {
+        const { drive, root, put } = await openDrive();
+        put("a.txt", "old");
+        const arrival = await drive.receive("");
+        fs.writeFileSync(path.join(arrival.dir, "a.txt"), "new");
+        await arrival.land(path.join(arrival.dir, "a.txt"), "a.txt", "replace");
+        await arrival.end();
+        expect(read(root, "a.txt")).toBe("new");
+        const [was] = await drive.trash.list();
+        expect(was!.path).toBe("a.txt");
+        expect(fs.readFileSync(drive.trash.find(was!.id).full, "utf8")).toBe("old");
+    });
+
+    test("goes after 30 days, and no sooner", async () => {
+        const { drive, root, put } = await openDrive();
+        put("a.txt", "a");
+        await drive.toTrash(["a.txt"]);
+        expect(await drive.trash.sweep(Date.now() + KEPT_MS - 60_000)).toBe(false);
+        expect(await drive.trash.sweep(Date.now() + KEPT_MS + 60_000)).toBe(true);
+        expect(fs.readdirSync(root)).toEqual([]);
+    });
+
+    test("its folder can't be reached as a file of the drive, and a note that names a way out is refused", async () => {
+        const { drive, root, outside, put } = await openDrive();
+        put("a.txt", "a");
+        const [id] = await drive.toTrash(["a.txt"]);
+        await expect(drive.list(TRASH_NAME)).rejects.toThrow("isn't a path in the drive");
+        await expect(drive.createFolder("", TRASH_NAME)).rejects.toThrow("can't be a name");
+        await expect(drive.trash.remove(["../../outside"])).rejects.toThrow("isn't in the trash");
+        fs.writeFileSync(path.join(root, TRASH_NAME, id!, "info.json"), JSON.stringify({ path: "../outside/a.txt", deleted: Date.now() }));
+        await expect(drive.putBack([id!])).rejects.toThrow("isn't a path in the drive");
+        expect(fs.readdirSync(outside)).toEqual([]);
+        // without its note it is still there, and goes back to the top
+        fs.rmSync(path.join(root, TRASH_NAME, id!, "info.json"));
+        expect(await drive.putBack([id!])).toEqual(["a.txt"]);
+    });
+
+    test("a link in the trash's place is not followed", async () => {
+        const { drive, root, outside, put } = await openDrive();
+        put("a.txt", "a");
+        fs.symlinkSync(outside, path.join(root, TRASH_NAME));
+        await expect(drive.toTrash(["a.txt"])).rejects.toBeInstanceOf(CannotTrash);
+        expect(fs.readdirSync(outside)).toEqual([]);
+        expect(read(root, "a.txt")).toBe("a");
+    });
+});

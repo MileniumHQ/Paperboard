@@ -28,6 +28,7 @@ describe("Drive's blocks", () => {
         ).toEqual([
             "command.create-folder",
             "command.delete",
+            "command.empty-trash",
             "command.move",
             "command.rename",
             "command.write-text-file",
@@ -54,16 +55,18 @@ describe("Drive's blocks", () => {
     });
 
     test("a flow renames, moves and deletes", async () => {
-        const { registry, root, put, changes } = await blocks();
+        const { registry, drive, root, put, changes } = await blocks();
         put("draft.md", "draft");
         await registry.run("create-folder", { name: "Archive" });
         expect(await registry.run("rename", { item: "draft.md", name: "final.md" })).toBe("final.md");
         expect(await registry.run("move", { item: "final.md", folder: "Archive" })).toBe("Archive/final.md");
         expect(await registry.read("files-in-folder", { folder: "Archive" })).toEqual(["Archive/final.md"]);
         await registry.run("delete", { item: "Archive" });
+        expect(await drive.list("")).toEqual([]);
+        expect((await drive.trash.list()).map((item) => item.path)).toEqual(["Archive"]);
+        await registry.run("empty-trash", {});
         expect(fs.readdirSync(root)).toEqual([]);
-        expect(changes.at(-2)).toEqual(["Archive", ""]);
-        expect(changes.at(-1)).toEqual([""]);
+        expect(changes.slice(-3)).toEqual([["Archive", ""], [""], []]);
     });
 
     test("a flow can't reach outside the drive, and says why", async () => {

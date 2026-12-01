@@ -19,6 +19,10 @@ export const CHUNK_BYTES = 4 * 1024 * 1024;
 // Paths in a place are "/"-joined from its top, and "" is the top itself.
 export const joinPath = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 export const parentOf = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
+/** Paths without the ones inside another of them: what is done to a folder is done to all it holds. */
+export const outermost = (paths: readonly string[]) => paths.filter((path) => !paths.some((other) => path.startsWith(`${other}/`)));
+/** A path and every folder above it, but the top. */
+export const ancestorsOf = (path: string) => path.split("/").flatMap((part, i, parts) => (part === "" ? [] : [parts.slice(0, i + 1).join("/")]));
 export const baseOf = (rel: string) => rel.slice(rel.lastIndexOf("/") + 1);
 
 const entry = shape.object({
@@ -34,6 +38,21 @@ const entry = shape.object({
     count: shape.optional(shape.number()),
 });
 export type DriveEntry = Infer<typeof entry>;
+
+/** Something in the trash of one of a computer's places. */
+const trashed = shape.object({
+    place: shape.text(),
+    id: shape.text(),
+    name: shape.text(),
+    /** where it was in the place */
+    path: shape.text(),
+    kind: shape.oneOf("file", "folder"),
+    /** in bytes, a folder's all added up (0 until it is) */
+    size: shape.number(),
+    /** when it was deleted, in ms since the epoch */
+    deleted: shape.number(),
+});
+export type Trashed = Infer<typeof trashed>;
 
 /** One thing in a folder as it is, for copying it elsewhere: a link is a link. */
 const part = shape.object({
@@ -162,6 +181,18 @@ export const driveContract = defineContract(PANEL_ID, {
         parts: { input: inPlace({ folder: shape.text() }), output: shape.list(part) },
         /** one file, folder or link as it is */
         part: { input: at, output: part },
+        /**
+         * Puts files and folders in their place's trash, all of them or none;
+         * their ids there. `cannot` says why a place can't keep them, when it
+         * can't: they can still be deleted for good.
+         */
+        trash: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.object({ ids: shape.list(shape.text()), cannot: shape.nullable(shape.text()) }) },
+        /** what is in the trash of every place that's here, the newest first */
+        trashed: { output: shape.list(trashed) },
+        /** puts items of the trash back where they were; where each is now */
+        putBack: { input: inPlace({ ids: shape.list(shape.text()) }), output: shape.object({ paths: shape.list(shape.text()) }) },
+        /** deletes items of the trash for good */
+        trashRemove: { input: inPlace({ ids: shape.list(shape.text()) }), output: shape.nothing(), timeoutMs: null },
         /** deletes files and folders for good, folders with all they hold */
         delete: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.nothing() },
         /**
@@ -185,6 +216,8 @@ export const driveContract = defineContract(PANEL_ID, {
     events: {
         /** files changed in these folders of a place: a window showing one lists it again */
         changed: shape.object({ place: shape.text(), folders: shape.list(shape.text()) }),
+        /** something went in the trash, or left it */
+        trashChanged: shape.nothing(),
         /** a transfer ended well: where its files are now */
         arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()) }),
         /** a disk left without being ejected: pulled out, or let go by the system */

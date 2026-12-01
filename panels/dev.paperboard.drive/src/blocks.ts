@@ -7,7 +7,7 @@ import type { Drive } from "./lib/drive";
 const CATEGORY = "Drive";
 
 /** What the blocks change goes through `changed`, so open windows list those folders again. */
-export function driveBlocks(drive: Drive, changed: (folders: string[]) => void): BlockSet {
+export function driveBlocks(drive: Drive, changed: (folders: string[], trash?: boolean) => void): BlockSet {
     const done = (entry: DriveEntry, ...also: string[]) => {
         changed([parentOf(entry.path), ...also]);
         return entry.path;
@@ -119,12 +119,24 @@ export function driveBlocks(drive: Drive, changed: (folders: string[]) => void):
                 name: "Delete",
                 category: CATEGORY,
                 icon: "delete",
-                description: "Deletes a file, or a folder with everything in it, for good",
+                description: "Moves a file or a folder to the trash, where it stays for 30 days",
                 text: "delete {item}",
                 inputs: { item: { type: "item", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
-                    await drive.delete([item]);
-                    changed([parentOf(item)]);
+                    await drive.toTrash([item]);
+                    changed([parentOf(item)], true);
+                },
+            },
+            {
+                id: "empty-trash",
+                name: "Empty Trash",
+                category: CATEGORY,
+                icon: "delete_forever",
+                description: "Deletes everything in the drive's trash for good",
+                text: "empty the trash",
+                run: async () => {
+                    await drive.trash.remove((await drive.trash.list()).map(({ id }) => id));
+                    changed([], true);
                 },
             },
             {

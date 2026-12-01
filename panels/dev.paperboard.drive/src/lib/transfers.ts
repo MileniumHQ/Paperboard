@@ -10,7 +10,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
-import { baseOf, joinPath, parentOf, type BackupRef, type DrivePart, type DriveTransfer } from "./contract";
+import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer } from "./contract";
 import { within, type Arrival, type Drive } from "./drive";
 
 /** Byte counts reach the windows at most this often. */
@@ -163,7 +163,8 @@ export class Transfers {
 
     /** Starts copying or moving; or, with no word on what to do about them, says which names are taken. */
     async bring(request: Bring): Promise<{ taken: string[]; id: string | null }> {
-        const { place, folder, effect, paths, from } = request;
+        const { place, folder, effect, from } = request;
+        const paths = outermost(request.paths);
         if (paths.length === 0) throw new Error("Nothing to copy.");
         const into = await this.options.drive(place);
         const here = "drive" in from && from.place === place;
@@ -175,7 +176,7 @@ export class Transfers {
         const beside = (rel: string) => here && parentOf(rel) === folder;
         const taken = await into.takenIn(folder, paths.filter((rel) => !beside(rel)).map(baseOf));
         if (taken.length > 0 && !request.exists) return { taken, id: null };
-        const id = this.start(place, folder, effect, paths.map(baseOf), true, (running) => this.copy(running, into, request, (rel) => (beside(rel) ? "both" : (request.exists ?? "both"))));
+        const id = this.start(place, folder, effect, paths.map(baseOf), true, (running) => this.copy(running, into, { ...request, paths }, (rel) => (beside(rel) ? "both" : (request.exists ?? "both"))));
         return { taken: [], id };
     }
 

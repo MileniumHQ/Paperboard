@@ -12,12 +12,14 @@
 // same disk, so landing is a rename); a list never shows them, and clears
 // the ones a stop left behind once nothing has written to them for a while.
 // What is copied or moved in is built the same way, in a hidden folder there.
+// What is deleted waits in the place's trash (trash.ts), hidden as well.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
-import { baseOf, CHUNK_BYTES, joinPath, parentOf, type DriveEntry, type DrivePart } from "./contract";
+import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
+import { CannotTrash, Trash, TRASH_NAME } from "./trash";
 
 /** A name's most bytes, as most filesystems allow. */
 export const NAME_BYTES = 255;
@@ -67,6 +69,7 @@ export function nameProblem(name: unknown): string | null {
     if (name.includes("/") || name.includes("\\")) return "A name can't have “/” or “\\” in it.";
     if (name.includes("\0")) return "A name can't have a null character in it.";
     if (/[\x00-\x1f\x7f]/.test(name)) return "A name can't have control characters in it.";
+    if (name === TRASH_NAME) return `“${name}” can't be a name: it's what Drive calls its trash.`;
     if (Buffer.byteLength(name, "utf8") > NAME_BYTES) return `A name can be at most ${NAME_BYTES} bytes long.`;
     return null;
 }
@@ -118,12 +121,17 @@ export interface Space {
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PART_NAME = new RegExp(`^${escape(PART_PREFIX)}[0-9a-f]{${PART_ID_BYTES * 2}}${escape(PART_SUFFIX)}$`);
 const isPart = (name: string) => PART_NAME.test(name);
+/** Something of Drive's own, which no one put there. */
+const isHidden = (name: string) => isPart(name) || name === TRASH_NAME;
 
 export class Drive {
     private uploads = new Map<string, Upload>();
     private realRoot = "";
+    readonly trash: Trash;
 
-    constructor(readonly root: string) {}
+    constructor(readonly root: string) {
+        this.trash = new Trash(root);
+    }
 
     /** Opens the root, which must be a folder that's there. */
     async open(): Promise<void> {
@@ -181,7 +189,7 @@ export class Drive {
         if (st.isDirectory()) {
             // a folder this isn't allowed into (lost+found on a disk) shows, without how much it holds
             const count = await fs.promises.readdir(full).then(
-                (names) => names.length,
+                (names) => names.filter((name) => !isHidden(name)).length,
                 (err: unknown) => {
                     if (isUnreachable(err)) return undefined;
                     throw err;
@@ -315,7 +323,7 @@ export class Drive {
     /** What a folder holds, as it is. */
     async parts(folder: unknown): Promise<DrivePart[]> {
         const full = await this.folder(folder);
-        const names = (await fs.promises.readdir(full)).filter((name) => !isPart(name));
+        const names = (await fs.promises.readdir(full)).filter((name) => !isHidden(name));
         const parts = await Promise.all(names.map((name) => this.partOf(path.join(full, name))));
         return parts.filter((part): part is DrivePart => part !== null);
     }
@@ -363,7 +371,7 @@ export class Drive {
                     if (aside) fs.renameSync(aside, target);
                     throw err;
                 }
-                if (aside) await fs.promises.rm(aside, { recursive: true, force: true });
+                if (aside) await this.discard(joinPath(folder as string, wanted), aside);
                 return this.entry(joinPath(folder as string, path.basename(target)), target);
             },
             end: async () => {
@@ -433,6 +441,59 @@ export class Drive {
         return Promise.all(targets.map((t) => this.entry(t.rel, t.target)));
     }
 
+    /** Puts each in the trash; their ids there, in order. All of them go, or none. */
+    async toTrash(paths: unknown): Promise<string[]> {
+        if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
+        const items = await Promise.all(outermost(paths).map((p) => this.item(p)));
+        const gone: { id: string; full: string }[] = [];
+        try {
+            for (const { rel, full } of items) gone.push({ id: this.trash.put(rel, full), full });
+        } catch (err) {
+            for (const { id, full } of gone.reverse()) this.trash.undo(id, full);
+            throw err;
+        }
+        return gone.map(({ id }) => id);
+    }
+
+    /** What was replaced goes to the trash, or for good where there can't be one. */
+    private async discard(rel: string, full: string): Promise<void> {
+        try {
+            this.trash.put(rel, full);
+        } catch (err) {
+            if (!(err instanceof CannotTrash)) throw err;
+            await fs.promises.rm(full, { recursive: true, force: true });
+        }
+    }
+
+    /** Puts items of the trash back where they were, making the folders again and never replacing anything; where each is now. */
+    async putBack(ids: unknown): Promise<string[]> {
+        if (!Array.isArray(ids) || ids.length === 0) throw new Error("Nothing to put back.");
+        const back: string[] = [];
+        for (const id of ids as string[]) {
+            const item = this.trash.find(id);
+            const folder = await this.makeFolders(parentOf(pathParts(item.path).join("/")));
+            const into = await this.folder(folder);
+            const name = this.freeName(into, item.name);
+            // another call may have put it back meanwhile
+            this.trash.find(id);
+            fs.renameSync(item.full, path.join(into, name));
+            this.trash.forget(id);
+            back.push(joinPath(folder, name));
+        }
+        return back;
+    }
+
+    /** Makes a folder and the ones above it, where they aren't there. */
+    private async makeFolders(rel: string): Promise<string> {
+        let folder = "";
+        for (const part of pathParts(rel)) {
+            const parent = await this.folder(folder);
+            folder = joinPath(folder, part);
+            if (!this.taken(parent, part)) await fs.promises.mkdir(path.join(parent, part));
+        }
+        return folder;
+    }
+
     /** Deletes each for good; a folder goes with all it holds, a link goes as a link. */
     async delete(paths: unknown): Promise<void> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
@@ -445,13 +506,7 @@ export class Drive {
         if (typeof text !== "string") throw new Error("The text to write is text.");
         const parts = pathParts(rel);
         if (parts.length === 0) throw new Error("A file needs a name.");
-        let folder = "";
-        for (const part of parts.slice(0, -1)) {
-            const parent = await this.folder(folder);
-            folder = joinPath(folder, part);
-            if (!this.taken(parent, part)) await fs.promises.mkdir(path.join(parent, part));
-        }
-        const parent = await this.folder(folder);
+        const parent = await this.folder(await this.makeFolders(parts.slice(0, -1).join("/")));
         const full = path.join(parent, parts.at(-1)!);
         if (this.taken(parent, parts.at(-1)!)) {
             const real = await fs.promises.realpath(full);

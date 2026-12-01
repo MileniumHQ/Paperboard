@@ -12,8 +12,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, OWN_PLACE, PANEL_ID, parentOf, type BackupRef } from "./lib/contract";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef } from "./lib/contract";
 import { Places } from "./lib/places";
+import { CannotTrash, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 
 type Ctx = ContractContext<typeof driveContract>;
@@ -23,6 +24,8 @@ const PLACES_FILE = "places.json";
 /** Backups packed for a page to save: each is there this long. */
 const PACKED_FOLDER = "packed";
 const PACKED_MS = 60 * 60_000;
+/** How often the trash is looked through for what is old. */
+const SWEEP_MS = 60 * 60_000;
 
 let places: Places | null = null;
 let context: Ctx | null = null;
@@ -39,6 +42,37 @@ const drive = (place: string) => ready().drive(place);
 function changed(place: string, folders: string[]) {
     context?.emit("changed", { place, folders: [...new Set(folders)] });
     places?.changed(place);
+}
+
+/** The trash of every place that's here. */
+async function trashes(): Promise<{ place: string; trash: Trash }[]> {
+    const here = ready().list().filter(({ available }) => available);
+    const opened = await Promise.all(
+        here.map(async ({ id }) => {
+            // quiet: a place that has just left has no trash to show
+            const found = await drive(id).catch(() => null);
+            return found && { place: id, trash: found.trash };
+        }),
+    );
+    return opened.filter((found) => found !== null);
+}
+
+function trashChanged() {
+    context?.emit("trashChanged", undefined);
+    // the folders in it are added up afterwards, so no list waits for that
+    void (async () => {
+        for (const { trash } of await trashes()) if (await trash.measure()) context?.emit("trashChanged", undefined);
+    })().catch((err) => console.error("[drive] the trash couldn't be added up:", err)); // quiet: it shows without its sizes
+}
+
+/** What has been in the trash for its 30 days goes. */
+async function sweepTrash() {
+    try {
+        for (const { trash } of await trashes()) if (await trash.sweep()) trashChanged();
+        problemsApi.clear(PANEL_ID, "trash");
+    } catch (err) {
+        problemsApi.report(PANEL_ID, { key: "trash", title: "Drive can't clear what is old from the trash", message: errorMessage(err) });
+    }
 }
 
 /** A place of another computer's Drive. */
@@ -111,6 +145,36 @@ const calls: CallHandlers<typeof driveContract> = {
     stopTransfer: ({ id }) => transfers!.stop(id),
     parts: async ({ place, folder }) => (await drive(place)).parts(folder),
     part: async ({ place, path: item }) => (await drive(place)).part(item),
+    trash: async ({ place, paths }) => {
+        try {
+            const ids = await (await drive(place)).toTrash(paths);
+            changed(place, paths.map(parentOf));
+            trashChanged();
+            return { ids, cannot: null };
+        } catch (err) {
+            // quiet: the page asks whether to delete them for good instead
+            if (err instanceof CannotTrash) return { ids: [], cannot: err.message };
+            throw err;
+        }
+    },
+    trashed: async () => {
+        const lists = await Promise.all((await trashes()).map(async ({ place, trash }) => (await trash.list()).map((item) => ({ place, ...item }))));
+        return lists.flat().sort((a, b) => b.deleted - a.deleted);
+    },
+    putBack: async ({ place, ids }) => {
+        const paths = await (await drive(place)).putBack(ids);
+        changed(place, paths.flatMap((item) => ["", ...ancestorsOf(parentOf(item))]));
+        trashChanged();
+        return { paths };
+    },
+    trashRemove: async ({ place, ids }) => {
+        try {
+            await (await drive(place)).trash.remove(ids);
+        } finally {
+            trashChanged();
+            places?.changed(place);
+        }
+    },
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
@@ -158,7 +222,13 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
-        await blocksApi.panel(PANEL_ID).register(driveBlocks(opened.own, (folders) => changed(OWN_PLACE, folders)));
+        trashChanged();
+        await sweepTrash();
+        setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();
+        await blocksApi.panel(PANEL_ID).register(driveBlocks(opened.own, (folders, trash) => {
+            changed(OWN_PLACE, folders);
+            if (trash) trashChanged();
+        }));
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });
