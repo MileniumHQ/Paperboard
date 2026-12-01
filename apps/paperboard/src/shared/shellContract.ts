@@ -270,7 +270,8 @@ export interface ShellCallContract {
     "computer-code-status": { args: void; answer: { waiting: boolean; paired: string | null } };
     "computer-code-hide": { args: void; answer: void };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
-    "computer-remove": { args: { id: string }; answer: void };
+    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in
+    "computer-remove": { args: { id: string }; answer: { untold: string | null } };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };
     // whether an SSH server answers for host (an address or ~/.ssh/config alias)
     "computer-ssh-check": { args: { host: string }; answer: { ssh: boolean } };

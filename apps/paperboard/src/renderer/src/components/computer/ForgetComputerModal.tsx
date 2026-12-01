@@ -1,5 +1,6 @@
 import type { Component } from "solid-js";
 import { createAction, PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
+import { needsPairing } from "./ComputerState";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
 
 export interface ForgetComputerModalProps {
@@ -52,7 +53,7 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
             }
         >
             <PaperText preset="text">
-                Are you sure you want to remove <strong>{props.computer?.name ?? "this computer"}</strong>? It and all of your other computers stop reaching each other. Its panels keep their data.
+                Are you sure you want to remove <strong>{props.computer?.name ?? "this computer"}</strong>? {props.computer && needsPairing(props.computer) ? "It can't be used from here anymore." : "It and all of your other computers stop reaching each other."} Its panels keep their data.
             </PaperText>
         </PaperModal>
     );

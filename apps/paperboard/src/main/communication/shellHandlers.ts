@@ -115,7 +115,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             await connectionPool.getClient("local").call("peer:code-hide", {});
         },
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
-        "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
+        "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
 
         "discovery-list": () => discovery.look(),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),

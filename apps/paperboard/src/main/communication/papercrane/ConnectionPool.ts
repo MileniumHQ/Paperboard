@@ -689,16 +689,24 @@ export class ConnectionPool extends EventEmitter {
     /**
      * Removes a paired computer: gone from here at once, its access with it.
      * This computer's daemon tells the others, and it, as it reaches them.
+     * One paired before Unity is told here: resolves with why it couldn't be,
+     * for it still lets this computer in until it removes it. Else null.
      */
-    public async unpairComputer(id: string): Promise<void> {
+    public async unpairComputer(id: string): Promise<string | null> {
+        let untold: string | null = null;
         if (id === "local") throw new Error("This computer can't be forgotten.");
         const comp = this.computers.get(id);
         if (!comp) throw new Error("Paperboard doesn't know this computer anymore.");
         if (comp.peer && comp.cert) await this.getClient("local").call("peer:remove", { cert: comp.cert });
-        else if (this.getClient(id).getStatus().connected) {
+        else if (comp.token) {
             // paired before Unity, one way
-            await this.getClient(id).call("auth:revoke-self", {}, 5000)
-                .catch((err) => logger.warn(`[ConnectionPool] ${id}'s token wasn't given back:`, err)); // quiet: it is listed on that computer
+            try {
+                if (!this.getClient(id).getStatus().connected) throw new Error("It can't be reached right now.");
+                await this.getClient(id).call("auth:revoke-self", {}, 5000);
+            } catch (err) {
+                logger.warn(`[ConnectionPool] ${id}'s token wasn't given back:`, err);
+                untold = errorMessage(err);
+            }
         }
         this.dropComputer(id);
         try { this.saveConfig(); }
@@ -711,6 +719,7 @@ export class ConnectionPool extends EventEmitter {
         this.emit("change");
         // a look at the list from before it was removed doesn't bring it back
         this.lookAtPeers();
+        return untold;
     }
 
     // the machine woke or the network changed: recheck every computer now

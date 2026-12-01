@@ -127,6 +127,39 @@ describe("pairing both ways", () => {
 		await waitFor("it to connect on the new one", () => far1()[0]?.status.connected);
 	});
 
+	// Inventory: Security — one paired before Unity either forgets this computer too, or the person hears it doesn't.
+	test("removing a computer paired one way gives its token back, or says why it couldn't", async () => {
+		const mine = dataDir();
+		const theirs = dataDir();
+		const far = await crane(theirs);
+		const trusted = () => (read(theirs, "authorized_tokens.json") as Array<{ token: string }>).map((t) => t.token);
+		const pairedOneWay = async () => {
+			const entering = await Rpc.open(far.url);
+			const { token } = await pairWith((action, params) => entering.ok(action, params), await code(far), "before");
+			await entering.close();
+			fs.mkdirSync(path.dirname(local(mine, "x")), { recursive: true });
+			fs.writeFileSync(local(mine, "paired_computers.json"), JSON.stringify({
+				activeId: "local",
+				computers: [{ id: "remote-1", name: "Far", host: "127.0.0.1", port: far.port, token, cert: readTlsCert(path.join(theirs, "local")) }],
+			}));
+			process.env.PAPERBOARD_DIR = mine;
+			const pool = openPool();
+			await pool.init();
+			return { pool, token };
+		};
+		const near = await pairedOneWay();
+		near.pool.connectAll();
+		await waitFor("the one-way computer to connect", () => near.pool.listComputers().find((c) => c.id === "remote-1")?.status.connected);
+		expect(await near.pool.unpairComputer("remote-1")).toBeNull();
+		expect(trusted()).not.toContain(near.token);
+		near.pool.dispose();
+
+		const away = await pairedOneWay();
+		expect(await away.pool.unpairComputer("remote-1")).toContain("can't be reached");
+		expect(away.pool.listComputers().some((c) => c.id === "remote-1")).toBe(false);
+		expect(trusted()).toContain(away.token);
+	});
+
 	// Inventory: Security — the network reaches this computer only while a computer is paired; both hold the pairing, and either ends it for both.
 	test("opens the running daemon's own port, is trusted on both sides, and closes again with the last computer", async () => {
 		const { mine, theirs, pool, paired } = await pair();
