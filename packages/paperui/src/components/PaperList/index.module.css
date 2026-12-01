@@ -224,6 +224,14 @@
     }
 }
 
+/* inside the row, which its neighbours and the list's edge would cover */
+@media (hover: hover) {
+    .PaperListItem:has(> input:focus-visible) {
+        outline: var(--paper-thickest-border-width) solid var(--paper-primary);
+        outline-offset: calc(-1 * var(--paper-thickest-border-width));
+    }
+}
+
 .PaperListItem.selected {
     background: var(--paper-surface-raised);
 }
