@@ -1,6 +1,6 @@
 import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, PaperText, createAction, createRead } from "@mileniumhq/paperui";
-import { onComputer, backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { onComputer, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import { createOpenings } from "../../lib/openings";
@@ -101,7 +101,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                                                 <span>{usageText(usage, location.kind)}</span>
                                             </PaperFlex>
                                         }>
-                                            {backupLocationLabel(location, props.computerName)}
+                                            {location.label}
                                         </PaperSelectorItem>
                                     );
                                 }}
