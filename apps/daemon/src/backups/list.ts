@@ -16,6 +16,8 @@ export interface ListedFile extends ScannedFile {
     sha256: string;
     /** which of the list's archives holds it */
     archive: string;
+    /** which of the archive's sections it is in */
+    section: number;
 }
 
 /** an archive a backup needs: its own, or an earlier backup's */
@@ -25,6 +27,8 @@ export interface ListedArchive {
     /** the file bytes packed in it */
     bytes: number;
     parts: ArchivePart[];
+    /** where each of its sections starts */
+    sections: number[];
 }
 
 export interface BackupList {
@@ -43,14 +47,14 @@ const TEXT_MAX_BYTES = 256 * 1024 * 1024;
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 
-type Row = [path: string, size: number, mtime: number, ctime: number, mode: number, sha256: string, archive: number];
+type Row = [path: string, size: number, mtime: number, ctime: number, mode: number, sha256: string, archive: number, section: number];
 
 /** writes the list to a file; resolves with its size and sha256 */
 export async function writeList(list: BackupList, outFile: string): Promise<{ size: number; sha256: string }> {
     const data = JSON.stringify(list.data ?? null);
     if (Buffer.byteLength(data) > BACKUP_DATA_MAX_BYTES) throw new LimitError(`The panel handed over more than ${BACKUP_DATA_MAX_BYTES} bytes of data with the backup`);
     const at = new Map(list.archives.map((archive, i) => [archive.id, i]));
-    const rows: Row[] = list.files.map((f) => [f.path, f.size, f.mtime, f.ctime, f.mode, f.sha256, at.get(f.archive)!]);
+    const rows: Row[] = list.files.map((f) => [f.path, f.size, f.mtime, f.ctime, f.mode, f.sha256, at.get(f.archive)!, f.section]);
     const bytes = await gzip(JSON.stringify({ format: 3, scannedAt: list.scannedAt, data: list.data ?? null, archives: list.archives, folders: list.folders, files: rows }));
     if (bytes.length > LIST_MAX_BYTES) throw new LimitError("The backup's list of files is too large to keep");
     await fs.promises.writeFile(outFile, bytes, { flag: "wx", mode: 0o600 });
@@ -60,6 +64,12 @@ export async function writeList(list: BackupList, outFile: string): Promise<{ si
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isSha = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+/** whether an archive's sections start one after another, in it */
+function areSections({ sections, parts }: ListedArchive): boolean {
+    const size = parts.reduce((sum, part) => sum + part.size, 0);
+    return Array.isArray(sections) && sections[0] === 0 && sections.every((start, i) => isCount(start) && start < size && (i === 0 || start > sections[i - 1]!));
+}
 
 /** a path in a list that stays under wherever it is put */
 function isListedPath(value: unknown): value is string {
@@ -77,13 +87,13 @@ export async function readList(file: string, sha256: string): Promise<BackupList
     const raw = JSON.parse((await gunzip(bytes, { maxOutputLength: TEXT_MAX_BYTES })).toString("utf8")) as Record<string, unknown>;
     if (raw?.format !== 3 || !isTime(raw.scannedAt) || !Array.isArray(raw.archives) || !Array.isArray(raw.folders) || !Array.isArray(raw.files)) throw damaged("it isn't a list");
     const archives = raw.archives as ListedArchive[];
-    if (archives.length > MAX_NEEDED + 1 || archives.some((a) => !a || !BACKUP_ID_RE.test(a.id) || !isCount(a.bytes) || !Array.isArray(a.parts) || a.parts.some((p) => !p || !isCount(p.size) || !isSha(p.sha256)))) throw damaged("its archives");
+    if (archives.length > MAX_NEEDED + 1 || archives.some((a) => !a || !BACKUP_ID_RE.test(a.id) || !isCount(a.bytes) || !Array.isArray(a.parts) || a.parts.some((p) => !p || !isCount(p.size) || !isSha(p.sha256)) || !areSections(a))) throw damaged("its archives");
     if (raw.folders.some((folder) => !isListedPath(folder))) throw damaged("its folders");
     if (raw.files.length > MAX_FILES) throw damaged("it has too many files");
     const files = (raw.files as Row[]).map((row): ListedFile => {
-        const [path, size, mtime, ctime, mode, sha, archive] = Array.isArray(row) ? row : ([] as unknown as Row);
-        if (!isListedPath(path) || !isCount(size) || !isTime(mtime) || !isTime(ctime) || !isCount(mode) || !isSha(sha) || !archives[archive]) throw damaged("its files");
-        return { path, size, mtime, ctime, mode: mode & 0o777, sha256: sha, archive: archives[archive].id };
+        const [path, size, mtime, ctime, mode, sha, archive, section] = Array.isArray(row) ? row : ([] as unknown as Row);
+        if (!isListedPath(path) || !isCount(size) || !isTime(mtime) || !isTime(ctime) || !isCount(mode) || !isSha(sha) || archives[archive]?.sections[section] === undefined) throw damaged("its files");
+        return { path, size, mtime, ctime, mode: mode & 0o777, sha256: sha, archive: archives[archive].id, section };
     });
     return { scannedAt: raw.scannedAt, data: raw.data ?? null, archives, folders: raw.folders as string[], files };
 }
@@ -110,7 +120,7 @@ export async function unchanged(root: string, scanned: readonly ScannedFile[], p
         const was = before.get(file.path);
         if (!was || was.size !== file.size) continue;
         const untouched = was.mtime === file.mtime && was.ctime === file.ctime && Math.max(was.mtime, was.ctime) < previous.scannedAt - FRESH_MS;
-        if (untouched || (await sameContents(under(root, file.path), was.sha256))) same.push({ ...file, sha256: was.sha256, archive: was.archive });
+        if (untouched || (await sameContents(under(root, file.path), was.sha256))) same.push({ ...file, sha256: was.sha256, archive: was.archive, section: was.section });
     }
     const used = new Map<string, number>();
     for (const file of same) used.set(file.archive, (used.get(file.archive) ?? 0) + file.size);
