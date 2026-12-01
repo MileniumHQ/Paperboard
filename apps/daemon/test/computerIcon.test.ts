@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
 import { identify, type SystemProbe } from "../src/system/identity";
+import { ask } from "../src/system/osInfo";
 
 type Made = Partial<Omit<SystemProbe, "read" | "exists" | "list">> & { files?: Record<string, string>; dirs?: Record<string, string[]> };
 
@@ -51,3 +52,11 @@ const KINDS: [string, ComputerIcon, Made][] = [
 ];
 
 for (const [kind, icon, made] of KINDS) test(`${kind} is ${icon}`, () => expect(identify(probe(made)).icon).toBe(icon));
+
+// the daemon's start and every sign-in wait for what these commands say
+test("a command that neither answers nor ends is refused in time", async () => {
+	const stuck = ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"];
+	await expect(ask(process.execPath, stuck, 300)).rejects.toThrow("didn't answer within 0.3 seconds");
+	expect((await ask(process.execPath, ["-e", "console.log('fine')"])).trim()).toBe("fine");
+	await expect(ask(process.execPath, ["-e", "process.exit(3)"])).rejects.toMatchObject({ code: 3 });
+});
