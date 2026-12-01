@@ -253,8 +253,8 @@ describe("pairing both ways", () => {
 		await waitFor("its new name to get around", async () => (await rpc.ok("peer:list")).peers.some((peer: { name: string }) => peer.name === "Workshop"));
 
 		await pool.unpairComputer(added.id);
-		await waitFor("the third to leave them all", () => listed(mine).length === 2 && listed(second).length === 2 && listed(third).length === 0);
-		expect(tokens(third)).toEqual([]);
+		// it keeps its list first, and who it lets in right after
+		await waitFor("the third to leave them all", () => listed(mine).length === 2 && listed(second).length === 2 && listed(third).length === 0 && tokens(third).length === 0);
 		expect(tokens(second)).toHaveLength(1);
 		await rpc.close();
 	});
