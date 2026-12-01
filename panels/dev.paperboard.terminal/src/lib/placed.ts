@@ -39,6 +39,20 @@ export const LAST = "last";
 // a session's id starts with when it was made ("tab_1764512345678_x1y2"); the first tab's doesn't
 const madeAt = (key: string): number => Number(/_(\d+)_/.exec(placeOf(key).session)?.[1] ?? 0);
 
+/** `keys` with the shared order's `kept` ones put back, each after the one it follows there. */
+export function keepPlaces(keys: readonly string[], order: readonly string[], kept: (key: string) => boolean): string[] {
+    const next = [...keys];
+    let before: string | undefined;
+    for (const key of order) {
+        if (!next.includes(key)) {
+            if (!kept(key)) continue;
+            next.splice(before === undefined ? 0 : next.indexOf(before) + 1, 0, key);
+        }
+        before = key;
+    }
+    return next;
+}
+
 /** These keys in the shared order; those it doesn't name come after, as they were made. */
 export function inOrder(keys: readonly string[], order: readonly string[]): string[] {
     const at = new Map(order.map((key, i) => [key, i]));

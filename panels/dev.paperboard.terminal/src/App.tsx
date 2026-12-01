@@ -135,8 +135,8 @@ export default function App() {
         equals: (a, b) => a.join("\n") === b.join("\n"),
     });
     // the saved commands, the same on every computer; they run on the one in front,
-    // and this one's service lists them, or the front one's while it is away
-    const lister = () => (connected(own().id) ? own() : places.computer(currentComputer()) ?? own());
+    // and this one's service lists them, or the front one's while it is away, or another's that answers
+    const lister = () => [own(), places.computer(currentComputer()), ...places.computers()].find((one) => one?.status === "connected") ?? own();
     const [saved, setSaved] = createStore<Pick<TerminalState, "savedCommands" | "commandRuns" | "savedCommandsError">>({ savedCommands: [], commandRuns: {}, savedCommandsError: "" });
     createComputed(
         on([() => lister().state, () => places.computer(currentComputer())?.state], ([list, front]) => {
@@ -236,7 +236,7 @@ export default function App() {
         }),
     );
     // a computer not heard yet may have tabs: none is opened before it is, or is known to be away
-    const asking = createMemo(() => places.computers().some((computer) => computer.status === "connecting" && computer.error === undefined));
+    const asking = createMemo(() => !places.listed() || places.computers().some((computer) => computer.status === "connecting" && computer.error === undefined));
     let started = false;
     createEffect(
         on([settled, asking, opened], ([ready, waiting, here]) => {
@@ -580,20 +580,16 @@ export default function App() {
                                         >
                                             <Pane tab={tab} session={tab.id} />
                                         </PaperFlex>
-                                        <Show when={tab.split}>
-                                            {(shown) => {
-                                                // read once: a split keeps its session, and a read
-                                                // after the split closes would throw mid-update
-                                                const session = shown().session.id;
-                                                return (
-                                                    <Pane
-                                                        tab={tab}
-                                                        session={session}
-                                                        floor
-                                                        class={directionOf(tab) === "column" ? styles.splitDown : styles.splitRight}
-                                                    />
-                                                );
-                                            }}
+                                        {/* keyed: another session is another split, made while this window wasn't told */}
+                                        <Show when={tab.split?.session.id} keyed>
+                                            {(session) => (
+                                                <Pane
+                                                    tab={tab}
+                                                    session={session}
+                                                    floor
+                                                    class={directionOf(tab) === "column" ? styles.splitDown : styles.splitRight}
+                                                />
+                                            )}
                                         </Show>
                                     </PaperFlex>
                                 </div>

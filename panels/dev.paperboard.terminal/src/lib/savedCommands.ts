@@ -1,4 +1,4 @@
-import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
+import { errorCode, errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 // Saved commands: short shell commands the user keeps in the Terminal panel
 // and runs from Home's "Pinned command" widget. The list is shared: every
 // paired computer has the same one (the contract's shared commands). The
@@ -189,6 +189,8 @@ export class SavedCommands {
     private live = new Map<string, LiveRun>();
     private loadError = "";
     private loaded = false;
+    /** TODO(remove after v0.6): the list as the file has it, where a Paperboard Server from before anything was shared can't move it */
+    private unshared: SavedCommand[] | null = null;
     private readonly transactions = new SerialQueue();
     private readonly now: () => number;
     private readonly newId: () => string;
@@ -205,6 +207,7 @@ export class SavedCommands {
     /** the shared list in its order; unknown while it couldn't be read */
     private get commands(): SavedCommand[] {
         if (!this.loaded) return [];
+        if (this.unshared) return this.unshared;
         return Object.entries(this.deps.list.all())
             .sort(([a, one], [b, two]) => one.place - two.place || (a < b ? -1 : 1))
             .map(([id, { label, command }]) => ({ id, label, command }));
@@ -237,9 +240,15 @@ export class SavedCommands {
         let running: RunningRecord[];
         try {
             const doc = parseSavedCommandsDoc(await this.deps.load());
-            await this.deps.listReady();
+            this.unshared = await this.deps.listReady().then(
+                () => null,
+                (err) => {
+                    if (errorCode(err) !== "NOT_FOUND") throw err;
+                    return doc.commands!;
+                },
+            );
             // TODO(remove after v0.6): the list from before it was shared
-            if (doc.commands!.length > 0) {
+            if (!this.unshared && doc.commands!.length > 0) {
                 const shared = this.deps.list.all();
                 let place = nextPlace(shared);
                 for (const { id, label, command } of doc.commands!) if (!shared[id]) await this.deps.list.set(id, { label, command, place: place++ });
@@ -594,7 +603,8 @@ export class SavedCommands {
         const running: RunningRecord[] = [...this.live.values()]
             .filter((live) => live.accepted && !live.settled)
             .map((live) => ({ commandId: live.commandId, procId: live.procId, startedAt: live.startedAt }));
-        return { version: SAVED_COMMANDS_VERSION, lastRuns, running };
+        // the list stays in the file until it can be moved
+        return { version: SAVED_COMMANDS_VERSION, ...(this.unshared ? { commands: this.unshared } : {}), lastRuns, running };
     }
 
     private publish(): void {

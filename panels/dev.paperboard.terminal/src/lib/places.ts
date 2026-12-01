@@ -4,10 +4,10 @@ import { showError } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { createComputed, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import type { PanelComputer } from "@mileniumhq/paperapi";
+import { errorCode, type PanelComputer } from "@mileniumhq/paperapi";
 import { sharedTabs, tabsEverywhere } from "../client";
 import type { LiveSession, SessionErrors, TerminalState } from "./contract";
-import { inOrder, LAST, ORDER, placeOf, placeTabs, sessionKey, type PlacedTab } from "./placed";
+import { inOrder, keepPlaces, LAST, ORDER, placeOf, placeTabs, sessionKey, type PlacedTab } from "./placed";
 
 export type TabsComputer = PanelComputer<TerminalState>;
 
@@ -27,6 +27,8 @@ export interface Places {
     /** the tab last shown on any computer, once that's known; null before any was */
     last: Accessor<string | null | undefined>;
     ready(): Promise<void>;
+    /** which computers are paired was asked: until then only this one is listed */
+    listed: Accessor<boolean>;
 }
 
 /** What every computer's service keeps, for the component that owns it. A tab that changes keeps its row, and its live screen. */
@@ -58,9 +60,13 @@ export function createPlaces(): Places {
         () => setLast(shared.fields.lastTab.get(LAST) ?? null),
         (err) => {
             setLast(null);
-            showError("The tab order couldn't be read", err);
+            // TODO(remove after v0.6): a Paperboard Server from before anything was shared has no order
+            if (errorCode(err) !== "NOT_FOUND") showError("The tab order couldn't be read", err);
         },
     );
+    const [listed, setListed] = createSignal(false);
+    const asked = () => setListed(true);
+    all.ready().then(asked, asked); // quiet: the page says why this computer can't be asked
     const placedRecord = <T>(of: readonly { id: string; value: Record<string, T> | undefined }[]): Record<string, T> =>
         Object.fromEntries(of.flatMap(({ id, value }) => Object.entries(value ?? {}).map(([session, said]) => [sessionKey(id, session), said])));
     // copied: the store changes its rows in place, and the mirrored state is everyone's
@@ -84,11 +90,12 @@ export function createPlaces(): Places {
         live: () => state.live,
         sessionErrors: () => state.errors,
         arrange: (keys) => {
-            // a computer whose tabs aren't known keeps their places, after these
-            const unheard = new Set(computers().filter((one) => !one.state || one.state.tabsError).map((one) => one.id));
-            return shared.fields.tabOrder.set(ORDER, [...keys, ...orderNow().filter((key) => unheard.has(placeOf(key).computer))]);
+            // a computer whose tabs aren't known, or only as they were, keeps their places
+            const unheard = new Set(computers().filter((one) => one.status !== "connected" || !one.state || one.state.tabsError).map((one) => one.id));
+            return shared.fields.tabOrder.set(ORDER, keepPlaces(keys, orderNow(), (key) => unheard.has(placeOf(key).computer)));
         },
         last,
         ready: all.ready,
+        listed,
     };
 }

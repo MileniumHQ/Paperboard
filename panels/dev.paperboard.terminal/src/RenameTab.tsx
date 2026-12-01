@@ -8,7 +8,9 @@ import { placeOf } from "./lib/placed";
 export function createRenameTab() {
     const [tabId, setTabId] = createSignal<string | null>(null);
     const [value, setValue] = createSignal("");
-    const [saving, setSaving] = createSignal(false);
+    // the tab whose new name is being saved
+    const [savingTab, setSavingTab] = createSignal<string | null>(null);
+    const saving = () => savingTab() !== null && savingTab() === tabId();
 
     /** opens on the tab, starting from the name it shows */
     const open = (id: string, shown: string) => {
@@ -20,7 +22,7 @@ export function createRenameTab() {
     const save = async () => {
         const id = tabId();
         if (!id || !canSave()) return;
-        setSaving(true);
+        setSavingTab(id);
         try {
             // the new label arrives through the service's state
             const { computer, session } = placeOf(id);
@@ -30,7 +32,7 @@ export function createRenameTab() {
         } catch (err) {
             showError("Couldn't rename the tab", err);
         } finally {
-            setSaving(false);
+            setSavingTab((now) => (now === id ? null : now));
         }
     };
 

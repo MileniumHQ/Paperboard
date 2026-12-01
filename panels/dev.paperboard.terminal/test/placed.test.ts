@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { inOrder, placeOf, placeTabs, sessionKey } from "../src/lib/placed";
+import { inOrder, keepPlaces, placeOf, placeTabs, sessionKey } from "../src/lib/placed";
 
 describe("tabs of several computers", () => {
     test("a key says its computer and its session there", () => {
@@ -18,5 +18,11 @@ describe("tabs of several computers", () => {
         expect(inOrder([a1, a2, b1, b2], [b1, a1])).toEqual([b1, a1, b2, a2]);
         expect(inOrder([a1, a2, b1, b2], [a2, b1, "gone/tab1", a1, b2])).toEqual([a2, b1, a1, b2]);
         expect(inOrder([a1, b1, a2], [])).toEqual([a1, b1, a2]);
+    });
+
+    test("tabs moved by hand leave those of a computer away where they were, and forget closed ones", () => {
+        const away = (key: string) => key.startsWith("b/");
+        expect(keepPlaces(["a/2", "a/1"], ["a/1", "b/1", "a/2", "b/2"], away)).toEqual(["a/2", "b/2", "a/1", "b/1"]);
+        expect(keepPlaces(["a/2", "a/1"], ["b/1", "gone/1", "a/1", "a/2"], away)).toEqual(["b/1", "a/2", "a/1"]);
     });
 });
