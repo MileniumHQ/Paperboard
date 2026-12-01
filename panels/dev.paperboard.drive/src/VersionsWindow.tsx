@@ -105,6 +105,8 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         { changed: (reload) => onComputer(computer).backups.onChanged(PANEL_ID, reload), key: "key" },
     );
     const kept = () => read.value()?.kept ?? [];
+    /** the locations that couldn't be read, if any */
+    const unread = () => read.value()?.unread.join(", ");
     const [chosenKey, setChosenKey] = createSignal<string | null>(null);
     const chosen = createMemo(() => kept().find(({ key }) => key === chosenKey()) ?? kept()[0] ?? null);
 
@@ -197,7 +199,9 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                 <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double">
                     <Show when={!read.error()} fallback={<PaperError fill title="Couldn't read the backups" error={read.error()!} action={{ label: "Try again", onClick: () => void read.reload() }} />}>
                         <Show when={!read.loading()} fallback={<PaperLoader loaderStatus="indeterminate" label="Reading the backups" />}>
-                            <PaperEmptyState icon="history" title="No backups yet" description={read.value()?.unread.length ? `${read.value()!.unread.join(", ")} can't be read right now.` : "The first one is made in a moment."} />
+                            <Show when={unread()} fallback={<PaperEmptyState icon="history" title="No backups yet" description="The first one is made in a moment." />}>
+                                {(where) => <PaperEmptyState icon="cloud_off" title="The backups can't be shown" description={`${where()} can't be read right now.`} />}
+                            </Show>
                         </Show>
                     </Show>
                 </PaperFlex>
@@ -232,10 +236,10 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                     <look.Modal />
                 </PaperFlex>
                 <PaperFlex direction="column" minHeight={0} class={styles.timeline} classList={{ [styles.over]: compact() }}>
-                    <Show when={read.value()?.unread.length}>
+                    <Show when={unread()}>
                         <PaperFlex padding="half">
                             <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">
-                                <PaperText preset="body">{`${read.value()!.unread.join(", ")} can't be read right now.`}</PaperText>
+                                <PaperText preset="body">{`${unread()} can't be read right now.`}</PaperText>
                             </PaperQuote>
                         </PaperFlex>
                     </Show>

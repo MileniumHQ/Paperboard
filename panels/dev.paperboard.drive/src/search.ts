@@ -21,10 +21,10 @@ export function createSearch(places: Places, scope: () => SearchScope) {
     const [found, setFound] = createSignal<readonly Found[]>([]);
     const [searching, setSearching] = createSignal(false);
     const [more, setMore] = createSignal(false);
+    const gone = (some: readonly Found[]) => setFound((so) => so.filter((one) => !some.includes(one)));
     const [failed, setFailed] = createSignal<readonly string[]>([]);
 
-    async function run(id: string, text: string, within: SearchScope | null, isOver: () => boolean) {
-        const computers = within ? [within.place.computer] : places.reachable();
+    async function run(id: string, text: string, computers: readonly string[], within: SearchScope | null, isOver: () => boolean) {
         const answers = await Promise.allSettled(
             computers.map((computer) => driveOn(computer).calls.search({ id, query: text, within: within && { place: within.place.id, folder: within.folder } })),
         );
@@ -68,7 +68,7 @@ export function createSearch(places: Places, scope: () => SearchScope) {
                 }
                 const timer = setTimeout(() => {
                     begun = true;
-                    void run(id, text, within, () => over);
+                    void run(id, text, asked, within, () => over);
                 }, TYPED_MS);
                 onCleanup(() => {
                     over = true;
@@ -83,7 +83,7 @@ export function createSearch(places: Places, scope: () => SearchScope) {
         ),
     );
 
-    return { query, setQuery, everywhere, setEverywhere, found, searching, more, failed, active: () => query().trim() !== "" };
+    return { query, setQuery, everywhere, setEverywhere, found, gone, searching, more, failed, active: () => query().trim() !== "" };
 }
 
 export type Search = ReturnType<typeof createSearch>;

@@ -119,8 +119,8 @@ export default function Browser(props: BrowserProps) {
     const searchNote = () => {
         const count = search.found().length;
         if (search.searching()) return count === 0 ? "Searching" : `${count} found so far`;
-        if (search.more()) return `The first ${count} found`;
-        return count === 1 ? "1 found" : `${count} found`;
+        const off = search.everywhere() ? props.places.off() : [];
+        return [search.more() ? `The first ${count} found` : `${count} found`, off.length > 0 ? `${off.join(", ")} not connected` : ""].filter(Boolean).join(" · ");
     };
 
     // each folder on the way to this one is a place, left for the folder it is in
@@ -406,6 +406,7 @@ export default function Browser(props: BrowserProps) {
                     <FoundView
                         label={`Found for “${search.query().trim()}”`}
                         found={search.found()}
+                        onGone={search.gone}
                         of={search.query().trim()}
                         mode={props.mode}
                         sort={sort()}

@@ -48,6 +48,8 @@ export interface FoundViewProps {
     undo: Undo;
     /** goes to the folder a file is in, with the file chosen; or into a folder */
     onShow: (place: PlacedPlace, folder: string, path?: string) => void;
+    /** some were moved to the trash */
+    onGone?: (some: readonly Found[]) => void;
     empty: JSX.Element;
 }
 
@@ -105,6 +107,7 @@ export default function FoundView(props: FoundViewProps) {
             try {
                 const { cannot } = await trash(some[0].place, some.map(({ entry }) => entry.path), props.undo);
                 if (cannot !== null) throw new Error(`${cannot} Delete it in its folder instead.`);
+                props.onGone?.(some);
             } catch (err) {
                 showError(some.length === 1 ? `Couldn't delete “${some[0].entry.name}”` : `Couldn't delete ${some.length} items`, err);
             }

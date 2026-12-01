@@ -111,7 +111,9 @@ export function createPlaces() {
         }),
         /** this computer's id */
         here: createMemo(() => computers().find(({ isThis }) => isThis)?.id ?? null),
-        /** a computer that can be asked now, this one first */
+        /** the names of the ones that can't be asked now */
+        off: createMemo(() => shown().filter(({ status, isThis }) => !isThis && status !== "connected").map(({ name }) => name)),
+        /** the computers that can be asked now, this one first */
         reachable: createMemo(() => computers().filter(({ status }) => status === "connected").map(({ id }) => id)),
     };
 }
