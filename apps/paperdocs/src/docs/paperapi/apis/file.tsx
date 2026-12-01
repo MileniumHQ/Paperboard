@@ -45,16 +45,32 @@ fileApi.exists(targetPath: string, appId: string): Promise<boolean>;
 fileApi.write(targetPath: string, content: string, appId: string): Promise<string>;
 /** null when there is no such file */
 fileApi.read(targetPath: string, appId: string): Promise<string | null>;
-/** true when a file was deleted; false for a folder or a missing file */
-fileApi.delete(targetPath: string, appId: string): Promise<boolean>;
+/** true when it was deleted; false for a missing file, or a folder without folders: true */
+fileApi.delete(targetPath: string, appId: string, options?: { folders?: boolean }): Promise<boolean>;
+/** what a folder holds, in no order; "" is the storage folder itself */
+fileApi.list(targetPath: string, appId: string): Promise<ListedFileEntry[]>;
+/** makes the folder and the ones it is in; resolves with the absolute path */
+fileApi.createFolder(targetPath: string, appId: string): Promise<string>;
+/** moves or renames a file or folder; resolves with the absolute path */
+fileApi.move(targetPath: string, to: string, appId: string): Promise<string>;
 /** deletes the whole storage folder */
-fileApi.clear(appId: string): Promise<true>;`}
+fileApi.clear(appId: string): Promise<true>;
+
+interface ListedFileEntry {
+    name: string;
+    kind: "file" | "folder";
+    /** a file's bytes; 0 for a folder */
+    size: number;
+    /** ms since the epoch */
+    modified: number;
+}`}
             </PaperCode>
             <PaperTextList>
                 <li>The folder is <PaperCode>files/&lt;panelId&gt;/</PaperCode> in the Paperboard data folder. <PaperCode>appId</PaperCode> is the panel id, and only the caller's own.</li>
                 <li><PaperCode>read</PaperCode> and <PaperCode>write</PaperCode> handle UTF-8 text, at most 16 MiB a write. For larger or binary files, use <PaperCode>download</PaperCode>, or the path from <PaperCode>getPath</PaperCode> with Node's <PaperCode>fs</PaperCode> in the service.</li>
                 <li>A path that climbs out of the folder, or passes through a symbolic link, is refused.</li>
-                <li><PaperCode>delete</PaperCode> removes files only. <PaperCode>clear</PaperCode> removes the folder and everything in it.</li>
+                <li><PaperCode>list</PaperCode> leaves links out. <PaperCode>createFolder</PaperCode> and <PaperCode>move</PaperCode> refuse a name that's taken.</li>
+                <li><PaperCode>delete</PaperCode> removes a folder only with <PaperCode>folders: true</PaperCode>. <PaperCode>clear</PaperCode> removes the folder and everything in it.</li>
                 <li>A backup includes the folder when the service names it. See <PaperLink href="/docs/paperapi/backups/">backupApi</PaperLink>.</li>
                 <li>For a panel shown from another computer, the folder and every path are on that computer.</li>
             </PaperTextList>

@@ -20,7 +20,9 @@ import { PackageManager, sanitizeIdOrThrow, type PackageInstallOutcome, type Pac
 import { PanelInstaller, type ExpectedPanelRelease, type UninstallResult } from "./panels";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import type { ListedFileEntry } from "@mileniumhq/paperapi";
 import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
+import { Refusal } from "../rpc/errors";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
 export type { StagedPackage, PackageUpdateWait, PackageInstallOutcome } from "./packages";
@@ -207,17 +209,61 @@ export class PaperCraneEngine {
         return resolved;
     }
 
-    // Deletes a file inside isolated storage, files only
+    // Deletes a file inside isolated storage; a folder and all it holds only
+    // when asked to, and the storage itself never (that is file:clear)
     public async deleteFile(
         targetPath: string,
         appId?: string,
+        folders = false,
     ): Promise<boolean> {
         const fullPath = this.resolveSecureTargetPath(targetPath, appId);
-        if (!fs.existsSync(fullPath)) return false;
-        const stat = await fs.promises.stat(fullPath);
-        if (!stat.isFile()) return false;
-        await fs.promises.unlink(fullPath);
+        const stat = fs.lstatSync(fullPath, { throwIfNoEntry: false });
+        if (stat?.isFile()) await fs.promises.unlink(fullPath);
+        else if (stat?.isDirectory() && folders && fullPath !== this.resolveSecureTargetPath("", appId)) await fs.promises.rm(fullPath, { recursive: true });
+        else return false;
         return true;
+    }
+
+    /** What a folder of isolated storage holds; links aren't listed. */
+    public async listFiles(targetPath: string, appId?: string): Promise<ListedFileEntry[]> {
+        this.resolveAppFilesDir(appId);
+        const dir = this.resolveSecureTargetPath(targetPath, appId);
+        const listed = await Promise.all((await fs.promises.readdir(dir)).map(async (name): Promise<ListedFileEntry | null> => {
+            // quiet: one that went meanwhile isn't listed
+            const stat = await fs.promises.lstat(path.join(dir, name)).catch(() => null);
+            if (!stat || (!stat.isFile() && !stat.isDirectory())) return null;
+            return { name, kind: stat.isDirectory() ? "folder" : "file", size: stat.isDirectory() ? 0 : stat.size, modified: stat.mtimeMs };
+        }));
+        return listed.filter((entry) => entry !== null);
+    }
+
+    public createFolder(targetPath: string, appId?: string): string {
+        const fullPath = this.resolveSecureTargetPath(targetPath, appId);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        try {
+            fs.mkdirSync(fullPath);
+        } catch (err) {
+            if (errorCode(err) === "EEXIST") throw new Refusal(`“${path.basename(fullPath)}” is there already`);
+            throw err;
+        }
+        return fullPath;
+    }
+
+    /** Moves or renames inside isolated storage; never over something, and never the storage itself. */
+    public moveFile(targetPath: string, to: string, appId?: string): string {
+        const from = this.resolveSecureTargetPath(targetPath, appId);
+        const dest = this.resolveSecureTargetPath(to, appId);
+        const home = this.resolveSecureTargetPath("", appId);
+        if (from === home || dest === home) throw new Refusal("The panel's own folder can't be moved");
+        const moved = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false });
+        if (!moved) throw new Refusal(`“${path.basename(from)}” isn't there anymore`);
+        if (dest.startsWith(from + path.sep)) throw new Refusal("A folder can't go into itself");
+        const there = fs.lstatSync(dest, { bigint: true, throwIfNoEntry: false });
+        // a name that differs in case only may be the same entry, and then it's a rename
+        const same = there && moved.ino === there.ino && moved.dev === there.dev && dest.toLowerCase() === from.toLowerCase();
+        if (there && !same) throw new Refusal(`“${path.basename(dest)}” is there already`);
+        fs.renameSync(from, dest);
+        return dest;
     }
 
     public async fileExists(

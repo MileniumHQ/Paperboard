@@ -39,6 +39,25 @@ describe("panel file, config and workspace paths stay inside the panel", () => {
 		}
 	});
 
+	test("a folder is listed, made, moved and deleted, and nothing is ever replaced", async () => {
+		await panel.ok("file:write", { targetPath: path.join("tree", "one.txt"), content: "one" });
+		await panel.ok("file:createFolder", { targetPath: path.join("tree", "sub") });
+		expect((await panel.fail("file:createFolder", { targetPath: path.join("tree", "sub") })).error).toContain("there already");
+		const { entries } = await panel.ok("file:list", { targetPath: "tree" });
+		expect(entries.map(({ name, kind, size }) => [name, kind, size]).sort()).toEqual([["one.txt", "file", 3], ["sub", "folder", 0]]);
+		await panel.ok("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "sub", "two.txt") });
+		await panel.ok("file:write", { targetPath: path.join("tree", "one.txt"), content: "new" });
+		expect((await panel.fail("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "sub", "two.txt") })).error).toContain("there already");
+		expect((await panel.fail("file:move", { targetPath: "tree", to: path.join("tree", "sub", "tree") })).error).toContain("into itself");
+		await panel.ok("file:move", { targetPath: path.join("tree", "one.txt"), to: path.join("tree", "ONE.txt") });
+		expect((await panel.ok("file:delete", { targetPath: "tree" })).success).toBe(false);
+		expect((await panel.ok("file:delete", { targetPath: "tree", folders: true })).success).toBe(true);
+		expect((await panel.ok("file:delete", { targetPath: ".", folders: true })).success).toBe(false);
+		expect(fs.existsSync(path.join(panelRoot(), "tree"))).toBe(false);
+		expect((await panel.call("file:move", { targetPath: path.join("a", "b.txt"), to: path.join("..", "test.paths-evil", "b.txt") })).error).toBeTruthy();
+		expect((await panel.call("file:list", { targetPath: ".." })).error).toBeTruthy();
+	});
+
 	test("traversal and sibling-prefix escapes are refused and nothing outside changes", async () => {
 		const sibling = path.join(daemon.dataDir, "files", "test.paths-evil");
 		const before = listTree(daemon.dataDir);

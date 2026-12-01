@@ -11,6 +11,15 @@ export { FileTransferError, type FileTransferErrorCode, type FileTypeFilter, typ
 // identity is ambient, never a claim to a panel's files
 const owner = (appId: unknown): string => requirePanelId(appId);
 
+export interface ListedFileEntry {
+    name: string;
+    kind: "file" | "folder";
+    /** a file's bytes; 0 for a folder */
+    size: number;
+    /** ms since the epoch */
+    modified: number;
+}
+
 export interface FileDownloadProgress {
     downloadId: string;
     stage: "starting" | "downloading" | "verifying" | "completed" | "error";
@@ -63,8 +72,21 @@ export const createFileApi = (scope?: string) => ({
     read: (targetPath: string, appId: string): Promise<string | null> =>
         RPC_ROUTES["file-read"].call(scope, { targetPath, appId: owner(appId) }),
 
-    delete: (targetPath: string, appId: string): Promise<boolean> =>
-        RPC_ROUTES["file-delete"].call(scope, { targetPath, appId: owner(appId) }),
+    /** deletes a file, or with `folders` a folder and all it holds too; false when there is none */
+    delete: (targetPath: string, appId: string, options?: { folders?: boolean }): Promise<boolean> =>
+        RPC_ROUTES["file-delete"].call(scope, { targetPath, appId: owner(appId), ...options }),
+
+    /** what a folder holds, in no order; "" is the storage itself. Links aren't listed. */
+    list: (targetPath: string, appId: string): Promise<ListedFileEntry[]> =>
+        RPC_ROUTES["file-list"].call(scope, { targetPath, appId: owner(appId) }),
+
+    /** makes a folder and the ones it is in; one that's there already is refused */
+    createFolder: (targetPath: string, appId: string): Promise<string> =>
+        RPC_ROUTES["file-create-folder"].call(scope, { targetPath, appId: owner(appId) }),
+
+    /** moves or renames a file or folder; a name that's taken is refused */
+    move: (targetPath: string, to: string, appId: string): Promise<string> =>
+        RPC_ROUTES["file-move"].call(scope, { targetPath, to, appId: owner(appId) }),
 
     clear: (appId: string): Promise<boolean> =>
         RPC_ROUTES["file-clear"].call(scope, { appId: owner(appId) }),
