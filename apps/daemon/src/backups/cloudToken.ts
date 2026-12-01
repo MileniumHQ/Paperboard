@@ -31,9 +31,12 @@ export function accessToken(signIn: SignIn): Promise<string> {
     const waiting = asked.get(locationId);
     if (waiting) return waiting;
     const asking: Promise<string> = refresh(signIn)
-        .then(({ token, expiresAt }) => {
-            // one forgotten meanwhile, signed in again, isn't the location's anymore
-            if (asked.get(locationId) === asking) cached.set(locationId, { token, expiresAt });
+        .then(({ token, expiresAt, refreshToken }) => {
+            // one forgotten meanwhile, signed in again or removed, isn't the location's anymore
+            if (asked.get(locationId) === asking) {
+                cached.set(locationId, { token, expiresAt });
+                if (refreshToken) signIn.onRefreshToken?.(refreshToken);
+            }
             return token;
         })
         .finally(() => {
@@ -43,7 +46,7 @@ export function accessToken(signIn: SignIn): Promise<string> {
     return asking;
 }
 
-async function refresh({ service, tokenUrl, form, onRefreshToken }: SignIn): Promise<{ token: string; expiresAt: number }> {
+async function refresh({ service, tokenUrl, form }: SignIn): Promise<{ token: string; expiresAt: number; refreshToken: string | null }> {
     const res = await httpRequest(tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -53,8 +56,7 @@ async function refresh({ service, tokenUrl, form, onRefreshToken }: SignIn): Pro
     if (res.status === 400 || res.status === 401) throw new Error(`${service} refused the saved sign-in. Reconnect this backup location in Settings › Backups`);
     const body = JSON.parse(expectOk(res, `Refreshing the ${service} sign-in`).body.toString("utf8"));
     if (typeof body.access_token !== "string") throw new Error(`${service} sent no access token`);
-    if (onRefreshToken && typeof body.refresh_token === "string" && body.refresh_token) onRefreshToken(body.refresh_token);
-    return { token: body.access_token, expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000 };
+    return { token: body.access_token, expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000, refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : null };
 }
 
 const TRIES = 4;

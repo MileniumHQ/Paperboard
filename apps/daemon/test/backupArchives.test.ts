@@ -39,7 +39,7 @@ async function backUp(shelf: Shelf, root: string, options: { contents?: ArchiveC
 	const listFile = path.join(work, "list");
 	const list = await writeList(copied.list, listFile);
 	const record: BackupRecord = {
-		format: 3, id, panelId: "test.panel", target: "w1", createdAt: new Date(clock).toISOString(), size: copied.bytes, sha256: list.sha256, panelVersion: "1.0.0", label: null,
+		format: 3, id, panelId: "test.panel", target: "w1", createdAt: new Date(clock).toISOString(), size: copied.bytes, sha256: list.sha256, panelVersion: "1.0.0", label: null, root: null,
 		paths: contents.paths, exclude: contents.exclude, added: copied.added, needs: copied.list.archives.map((a) => a.id).filter((a) => a !== id), computer, name: contents.name,
 	};
 	await options.meanwhile?.();

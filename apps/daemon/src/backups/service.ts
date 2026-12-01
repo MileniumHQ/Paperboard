@@ -367,7 +367,7 @@ export class BackupService {
      */
     async copyOut(which: WhichBackup, options: CopyOut): Promise<{ made: string[] }> {
         const into = destination(options.into);
-        if (options.paths?.some((chosen) => chosen.split("/").some((part) => part === ".." || part === "."))) throw invalidParams("paths must name files in the backup");
+        if (options.paths?.some((chosen) => !isBackupPath(chosen))) throw invalidParams("paths must name files in the backup");
         if (options.name !== null && /[/\\:*?"<>|\u0000-\u001f]|^\.+$/.test(options.name)) throw invalidParams("name can't be a file's name");
         const shelf = await this.shelf(which.panelId, which.target, which.locationId);
         return this.job(which.panelId, which.target, "copy", "downloading", async (report) => {
