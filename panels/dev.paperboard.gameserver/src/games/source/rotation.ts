@@ -95,9 +95,11 @@ export function mapCalls(game: SourceGame): ServerCalls {
             const have = await workshopLibrary(game);
             const found = have.find((m) => m.id === id);
             if (!found) throw new Error(`${spec.name} has no Steam Workshop map ${id} added`);
-            const held = workshopHeldBy(game, ctx.settings, found);
-            if (held) throw new Error(`${found.title} was not removed. ${held}`);
-            await ctx.updateSettings((current) => ({ ...current, workshopMaps: readWorkshopMaps(current.workshopMaps).filter((m) => m.id !== id) }));
+            await ctx.updateSettings((current) => {
+                const held = workshopHeldBy(game, current, found);
+                if (held) throw new Error(`${found.title} was not removed. ${held}`);
+                return { ...current, workshopMaps: readWorkshopMaps(current.workshopMaps).filter((m) => m.id !== id) };
+            });
             return workshopLibrary(game);
         },
         [ids.mapCycle]: () => mapCycleView(game),

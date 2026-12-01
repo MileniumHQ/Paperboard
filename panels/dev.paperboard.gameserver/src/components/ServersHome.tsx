@@ -134,7 +134,7 @@ export default function ServersHome(props: {
                     when={list().length}
                     fallback={
                         // a list that couldn't be read, or that nothing answered for, is not an empty one
-                        <Show when={!asking() && !computerNotes(unlisted()).some((note) => note.failed || connected().length === 0)}>
+                        <Show when={!asking() && connected().length > 0 && !computerNotes(unlisted()).some((note) => note.failed)}>
                             <PaperEmptyState
                                 icon="dns"
                                 title="No servers yet"

@@ -240,14 +240,18 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
 
     async function runOne(server: Server): Promise<void> {
         const schedule = scheduleOf(server);
-        if (!schedule) return;
+        // removed, maybe while another server's backup ran
+        if (!schedule || server.removing) return;
         let result: BackupSchedule["last"];
         let retrySoon = false;
         try {
-            await serverOperation(server, () => makeBackup(server, ROUTINE_BACKUP_LABEL));
-            // as it is set now: one changed while the backup ran deletes nothing by the old count
-            const kept = scheduleOf(server)?.keep;
-            const message = kept === undefined ? null : await prune(server, kept);
+            // the pruning too: a server removed meanwhile keeps its backups
+            const message = await serverOperation(server, async () => {
+                await makeBackup(server, ROUTINE_BACKUP_LABEL);
+                // as it is set now: one changed while the backup ran deletes nothing by the old count
+                const kept = scheduleOf(server)?.keep;
+                return kept === undefined ? null : prune(server, kept);
+            });
             result = { at: new Date(now()).toISOString(), ok: message === null, message };
             if (message === null) settle(server, ROUTINE_FAILED);
             else report(server, ROUTINE_FAILED, new Error(message));
