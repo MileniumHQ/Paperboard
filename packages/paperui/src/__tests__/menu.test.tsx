@@ -40,3 +40,30 @@ describe("PaperMenu", () => {
         expect(onValueChange).not.toHaveBeenCalled();
     });
 });
+
+describe("PaperMenu's disabled entries", () => {
+    test("the arrow keys skip them, actions included, and none of them can be pressed", () => {
+        const onValueChange = vi.fn();
+        const onClick = vi.fn();
+        render(() => (
+            <PaperMenu name="menu" value="a" onValueChange={onValueChange}>
+                <PaperMenuItem value="a">Photos</PaperMenuItem>
+                <PaperMenuItem value="b" disabled>
+                    Docs
+                </PaperMenuItem>
+                <PaperMenuAction disabled onClick={onClick}>
+                    Link a folder
+                </PaperMenuAction>
+                <PaperMenuItem value="c">Music</PaperMenuItem>
+            </PaperMenu>
+        ));
+        const entry = (text: string) => screen.getByText(text).closest<HTMLElement>("label")!;
+        entry("Photos").focus();
+        fireEvent.keyDown(entry("Photos"), { key: "ArrowDown" });
+        expect(document.activeElement).toBe(entry("Music"));
+        fireEvent.click(screen.getByText("Docs"));
+        fireEvent.click(screen.getByRole("button", { name: /Link a folder/ }));
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(onClick).not.toHaveBeenCalled();
+    });
+});

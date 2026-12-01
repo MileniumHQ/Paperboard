@@ -456,13 +456,14 @@ export interface PaperMenuActionProps extends Omit<JSX.ButtonHTMLAttributes<HTML
  * menu's value, and never opens a page in a phone-width panel.
  */
 export function PaperMenuAction(props: ParentProps<PaperMenuActionProps>) {
-    const [local, rest] = splitProps(props, ["icon", "level", "class", "style", "children"]);
+    const [local, rest] = splitProps(props, ["icon", "level", "disabled", "class", "style", "children"]);
     const contextLevel = useMenuLevel();
     return (
         <button
             {...rest}
             type="button"
-            class={cx(styles.PaperMenuItem, styles.action, local.class)}
+            disabled={local.disabled}
+            class={cx(styles.PaperMenuItem, styles.action, local.disabled ? styles.disabled : "", local.class)}
             style={mergeStyle({ "--menu-indent-level": local.level ?? contextLevel }, local.style)}
         >
             <Show when={local.icon}>

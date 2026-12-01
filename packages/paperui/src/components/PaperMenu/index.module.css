@@ -57,6 +57,11 @@
     color: var(--paper-text-subtle);
 }
 
+.PaperMenuItem.disabled {
+    opacity: var(--paper-opacity-disabled);
+    cursor: not-allowed;
+}
+
 /* a link entry looks like any other entry */
 .link {
     text-decoration: none;
@@ -105,13 +110,13 @@
 }
 
 @media (hover: hover) {
-    .PaperMenuItem:hover {
+    .PaperMenuItem:where(:not(.disabled)):hover {
         color: var(--paper-primary-ink);
         background: color-mix(in srgb, var(--paper-primary) 5%, transparent);
     }
 }
 @media (hover: none) {
-    .PaperMenuItem:active:not([data-paper-press-out]) {
+    .PaperMenuItem:where(:not(.disabled)):active:not([data-paper-press-out]) {
         color: var(--paper-primary-ink);
         background: color-mix(in srgb, var(--paper-primary) 5%, transparent);
     }
@@ -121,12 +126,12 @@
     color: var(--paper-primary-ink);
 }
 @media (hover: hover) {
-    .PaperMenuItem:hover .menuIcon {
+    .PaperMenuItem:where(:not(.disabled)):hover .menuIcon {
         color: var(--paper-primary-ink);
     }
 }
 @media (hover: none) {
-    .PaperMenuItem:active:not([data-paper-press-out]) .menuIcon {
+    .PaperMenuItem:where(:not(.disabled)):active:not([data-paper-press-out]) .menuIcon {
         color: var(--paper-primary-ink);
     }
 }
