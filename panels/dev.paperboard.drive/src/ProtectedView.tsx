@@ -22,7 +22,7 @@ export default function ProtectedView(props: { places: Places; onOpen: (of: ToPr
     };
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app}>
-            <PaperList name="protected" fullWidth borderless scrollable="y" aria-label="Backed up folders" value="" onValueChange={(id) => open(String(id))}>
+            <PaperList name="protected" fullWidth borderless buttons scrollable="y" aria-label="Backed up folders" onValueChange={(id) => open(String(id))}>
                 <For each={props.places.protections()}>
                     {(one) => (
                         <PaperListItem value={one.id} icon={one.last?.error ? "gpp_maybe" : "shield"} description={[where(one), props.places.find(one.placeKey)?.available ? protectedNote(one) : "Not here right now"].filter(Boolean).join(" · ")}>

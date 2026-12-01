@@ -1,7 +1,7 @@
 // Small pictures of files, for the ones near the screen.
-import { paperPreviewThumbnail, previewKind, type PaperFileViewEntry, type PaperFileViewThumbnailOptions } from "@mileniumhq/paperui";
+import { paperPreviewThumbnail, previewKind, previewMediaType, type PaperFileViewEntry, type PaperFileViewThumbnailOptions } from "@mileniumhq/paperui";
 import type { DriveEntry } from "./lib/contract";
-import { mediaType, THUMBNAIL_MAX_BYTES } from "./lib/files";
+import { THUMBNAIL_MAX_BYTES } from "./lib/files";
 import type { Reads } from "./preview";
 
 // a thumbnail this small (in CSS pixels) is a list row's
@@ -18,7 +18,7 @@ export function createThumbnail(read: (entry: PaperFileViewEntry) => { entry: Dr
         const held = of.files.hold(of.entry, options.signal);
         try {
             const src = await held.url;
-            return await paperPreviewThumbnail({ src, name: shown.name, type: mediaType(shown.name), kind }, { size: options.size, signal: options.signal });
+            return await paperPreviewThumbnail({ src, name: shown.name, type: previewMediaType(shown.name), kind }, { size: options.size, signal: options.signal });
         } finally {
             held.release();
         }

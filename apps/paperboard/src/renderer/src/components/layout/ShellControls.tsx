@@ -15,13 +15,16 @@ export interface ShellControlsProps {
     getComputerId: () => string;
     /** the panel whose folder opens; none opens the computer's own */
     getPanelId: () => string | undefined;
-    /** the host can open a computer's folder beside the person (AppProps.opensFolders) */
+    /** the host can open a computer's folder beside the person (AppProps.opensFolders), or it shows in a window here */
     opensFolders: boolean;
+    /** shows the folder in a window of the shell; without it the host opens it */
+    onShowFiles?: () => void;
 }
 
 // The shell's own controls, in the window's top corner whatever it shows.
 const ShellControls: Component<ShellControlsProps> = (props) => {
     const handleFolder = () => {
+        if (props.onShowFiles) return props.onShowFiles();
         const computerId = props.getComputerId();
         // Local: the panel's files dir (or .paperboard/ without one).
         // Remote: same, over WebDAV (root without one).

@@ -31,6 +31,7 @@ import { useUpdateQueue } from "./hooks/useUpdateQueue";
 import ShellControls from "./components/layout/ShellControls";
 import { createShellFrame } from "./components/layout/shellFrame";
 import { createLibrary } from "./components/library/library";
+import FilesModal, { type FilesAt } from "./components/files/FilesModal";
 import LibraryModal from "./components/library/LibraryModal";
 import styles from "./App.module.css";
 import { useAppSettings } from "./hooks/useAppSettings";
@@ -174,6 +175,20 @@ const App: Component<AppProps> = (props) => {
         }
     }));
 
+    const openComputerId = () => (nav.open() ? nav.panel()?.computerId : undefined) ?? mainComputer()?.id ?? "local";
+    const openPanelId = () => (nav.open() ? nav.panel()?.panelId : undefined);
+    // in the browser there's no file manager to open a folder in: a window shows it
+    const [filesAt, setFilesAt] = createSignal<FilesAt | null>(null);
+    const showFiles = () => {
+        const computerId = openComputerId();
+        setFilesAt({
+            computerId,
+            computerName: computers().find((c) => c.id === computerId)?.name ?? "This Computer",
+            panelId: openPanelId(),
+            panels: (panelsByComputer()[computerId] ?? []).map(({ id, name }) => ({ id, name })),
+        });
+    };
+
     // the computer asked about when what was opened is on one that's off, and what it was
     const [offline, setOffline] = createSignal<{ computer: ComputerInfo; panelId: string } | null>(null);
     const openPanel = (compId: string, panelId: string) => {
@@ -299,9 +314,10 @@ const App: Component<AppProps> = (props) => {
                             onOpenUpdate={() => appUpdate.setOpen(true)}
                             updateQueue={updateQueue.state()}
                             onReleaseUpdate={updateQueue.release}
-                            getComputerId={() => (nav.open() ? nav.panel()?.computerId : undefined) ?? mainComputer()?.id ?? "local"}
-                            getPanelId={() => (nav.open() ? nav.panel()?.panelId : undefined)}
-                            opensFolders={!mobile() && (props.opensFolders ?? true)}
+                            getComputerId={openComputerId}
+                            getPanelId={openPanelId}
+                            opensFolders={isBrowserShell() || (!mobile() && (props.opensFolders ?? true))}
+                            onShowFiles={isBrowserShell() ? showFiles : undefined}
                         />
                     </div>
 
@@ -370,6 +386,7 @@ const App: Component<AppProps> = (props) => {
                 <Dynamic component={props.addComputer} open={isSetupOpen()} onClose={() => setIsSetupOpen(false)} />
             </Show>
 
+            <FilesModal at={filesAt()} onClose={() => setFilesAt(null)} />
             <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={openPanel} />
             <SettingsModal
                 open={settingsOpen()}
