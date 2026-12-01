@@ -20,6 +20,7 @@ import {
     PaperModal,
     PaperQuote,
     PaperText,
+    previewMediaType,
     showToast,
     type PaperFileViewEntry,
     type PaperFileViewRef,
@@ -28,7 +29,6 @@ import {
 import { driveOn } from "./client";
 import type { Drops } from "./drops";
 import { baseOf, joinPath, outermost, PANEL_ID, parentOf, type DriveEntry, type Version } from "./lib/contract";
-import { mediaType } from "./lib/files";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
 import { createPreview, type Reads } from "./preview";
 import type { ViewMode } from "./ViewBar";
@@ -128,6 +128,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
 
     /** why what there is now couldn't be compared with */
     const [uncompared, setUncompared] = createSignal<string | null>(null);
+    createEffect(on([folder, () => chosen()?.key], () => setUncompared(null), { defer: true }));
     async function list(at: string): Promise<PaperFileViewEntry[]> {
         const one = chosen();
         if (!one) return [];
@@ -165,7 +166,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
             signal?.addEventListener("abort", release, { once: true });
             const get = async () => {
                 const { path } = await calls.oldFile({ version: one.version, path: entry.path });
-                return readInPieces({ name: entry.name, type: mediaType(entry.name), piece: (offset) => calls.readPacked({ path, offset }) });
+                return readInPieces({ name: entry.name, type: previewMediaType(entry.name), piece: (offset) => calls.readPacked({ path, offset }) });
             };
             return { url: urls.get(key, get, entry.size), release };
         },

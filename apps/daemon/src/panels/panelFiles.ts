@@ -16,7 +16,7 @@ import type { PaperCraneEngine } from "../engine/index";
 import type { PaperCraneAuth } from "../security/auth";
 import { davMaxUploadBytes, replyText as reply, sendFileStream } from "../server/dav";
 import { isMainBearer } from "../server/davAuth";
-import { receiveFileAtomic, UploadTooLargeError } from "../server/atomicUpload";
+import { receiveFileAtomic, UploadTargetExistsError, UploadTooLargeError } from "../server/atomicUpload";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { logger } from "../core/logger";
 import { isMissingPathError, openResolvedFile } from "../core/pathContainment";
@@ -172,18 +172,25 @@ async function servePanelFile(
     }
 
     if (method === "PUT") {
+        const exclusive = req.headers["if-none-match"] === "*";
         try {
             fs.mkdirSync(path.dirname(target), { recursive: true });
+            if (exclusive && fs.existsSync(target)) throw new UploadTargetExistsError(target);
             if (fs.existsSync(target) && !fs.lstatSync(target).isFile()) {
                 req.resume();
                 reply(res, 409, "The target is not a file");
                 return;
             }
             const existed = fs.existsSync(target);
-            await receiveFileAtomic(req, target, davMaxUploadBytes(), validate);
+            await receiveFileAtomic(req, target, davMaxUploadBytes(), validate, exclusive);
             res.writeHead(existed ? 204 : 201);
             res.end();
         } catch (err) {
+            if (err instanceof UploadTargetExistsError) {
+                req.resume();
+                reply(res, 412, err.message);
+                return;
+            }
             if (err instanceof UploadTooLargeError) {
                 reply(res, 413, `The file is larger than this computer accepts (${err.cap} bytes)`);
                 return;

@@ -24,12 +24,14 @@ export interface PanelFileTransferRequest {
     onComputer: boolean;
     /** import only */
     selection: PanelImportSelection;
+    /** import only: a file already at path is never replaced */
+    exclusive: boolean;
     /** save only: the file name the dialog starts with */
     suggestedName?: string;
     filters: FileTypeFilter[];
 }
 
-export type PanelFileTransferFailure = "invalid-request" | "busy" | "not-found" | "too-large" | "unreachable" | "unsupported" | "failed";
+export type PanelFileTransferFailure = "invalid-request" | "busy" | "not-found" | "exists" | "too-large" | "unreachable" | "unsupported" | "failed";
 
 export type PanelFileTransferResult =
     | { status: "exported"; name: string; bytes: number }
@@ -101,6 +103,7 @@ export function parsePanelFileTransferRequest(args: unknown): PanelFileTransferR
     const suggestedName = field(args, "suggestedName");
     const selection = field(args, "selection") ?? "file";
     const onComputer = field(args, "onComputer") ?? false;
+    const exclusive = field(args, "exclusive") ?? false;
     // which computers exist is the connection pool's answer, not a pattern's
     if (typeof computerId !== "string" || !computerId || computerId.length > 128) invalid("Invalid computer id");
     if (!isPanelId(panelId)) invalid("Invalid panel id");
@@ -108,6 +111,7 @@ export function parsePanelFileTransferRequest(args: unknown): PanelFileTransferR
         invalid(`path must be a file path in the panel's storage, at most ${PANEL_FILE_PATH_MAX} characters`);
     }
     if (typeof onComputer !== "boolean") invalid("onComputer must be true or false");
+    if (typeof exclusive !== "boolean") invalid("exclusive must be true or false");
     if (onComputer && !isAbsoluteAnywhere(path as string)) invalid("A file anywhere on the computer is named by its absolute path");
     if (selection !== "file" && selection !== "files" && selection !== "folder") invalid("selection must be file, files or folder");
     if (
@@ -122,6 +126,7 @@ export function parsePanelFileTransferRequest(args: unknown): PanelFileTransferR
         path,
         onComputer,
         selection,
+        exclusive,
         ...(suggestedName !== undefined ? { suggestedName: suggestedName as string } : {}),
         filters: parseFilters(field(args, "filters")),
     };
