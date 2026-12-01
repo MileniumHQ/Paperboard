@@ -12,6 +12,7 @@ import {
 import type { FileTypeFilter } from "@mileniumhq/paperapi";
 import { isBrowserShell, logToMain, shellIpc } from "./shell";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { showError } from "@mileniumhq/paperui";
 import { computerNamed } from "./sharedComputer";
 
 export const FILE_TRANSFER_REQUEST = "paperboard:file-transfer";
@@ -116,9 +117,6 @@ type SavePicker = (options: { suggestedName?: string; types?: ReturnType<typeof 
 
 async function browserSave(request: Record<string, unknown>): Promise<PanelFileTransferResult> {
     const showSaveFilePicker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
-    if (!showSaveFilePicker) {
-        return failed("unsupported", "This browser cannot choose where to save a file. Use the Paperboard app or a Chromium-based browser.");
-    }
     // the file is checked before the picker opens, and read only once
     // there is a place for it: a read left waiting on the picker would
     // outlive the daemon's idle timeout
@@ -128,11 +126,19 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
         body: JSON.stringify(request),
     });
     if (!stat.ok) return failureFrom(stat);
+    const path = typeof request.path === "string" ? request.path : "";
+    const suggestedName = typeof request.suggestedName === "string" ? request.suggestedName : (path.split(/[\\/]/).pop() ?? "");
+    // the browser downloads it when it can't ask where to save, or can't
+    // anymore: it asks only soon after a click, and the file may have taken longer
+    if (!showSaveFilePicker || !navigator.userActivation.isActive) {
+        const { size } = (await stat.json()) as { size: number };
+        browserDownload({ ...request, suggestedName });
+        return { status: "exported", name: suggestedName, bytes: size };
+    }
     let handle: SaveHandle;
     try {
-        const path = typeof request.path === "string" ? request.path : "";
         handle = await showSaveFilePicker({
-            suggestedName: typeof request.suggestedName === "string" ? request.suggestedName : path.split("/").pop(),
+            suggestedName,
             types: pickerTypes(request.filters),
         });
     } catch (err) {
@@ -155,6 +161,31 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     });
     await res.body.pipeThrough(counter).pipeTo(await handle.createWritable());
     return { status: "exported", name: handle.name, bytes };
+}
+
+/** Has the browser download a file. A form asks, since only the shell's own page can send one the host takes. */
+function browserDownload(request: Record<string, unknown>): void {
+    const frame = document.createElement("iframe");
+    frame.name = "panel-file-download";
+    frame.hidden = true;
+    // a download opens nothing: what loads is why there is none
+    frame.addEventListener("load", () => {
+        const why = frame.contentDocument?.body?.textContent?.trim();
+        if (why) showError("The file couldn't be downloaded", why);
+    });
+    document.querySelector(`iframe[name="${frame.name}"]`)?.remove();
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/_shell/panel-file/download";
+    form.target = frame.name;
+    form.hidden = true;
+    const field = document.createElement("input");
+    field.name = "request";
+    field.value = JSON.stringify(request);
+    form.append(field);
+    document.body.append(frame, form);
+    form.submit();
+    form.remove();
 }
 
 // <input type=file> works in every browser and reports a cancel
