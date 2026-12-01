@@ -185,7 +185,7 @@ function Files(props: { at: FilesAt }) {
     }
 
     // ---------- in and out ----------
-    const [uploading, setUploading] = createSignal<{ name: string; left: number } | null>(null);
+    const [uploading, setUploading] = createSignal<{ name?: string; left: number } | null>(null);
     let stop: AbortController | null = null;
     onCleanup(() => stop?.abort());
     async function upload(picked: PaperFileViewFiles, where: string) {
@@ -193,6 +193,7 @@ function Files(props: { at: FilesAt }) {
         if (uploading()) return void showError("Files are still being uploaded", "Wait for them, or cancel them first.");
         if (picked.files.length === 0 && picked.folders.length === 0) return;
         const mine = (stop = new AbortController());
+        setUploading({ left: picked.files.length });
         const { panelId, path: inPanel } = split(where);
         const landed: string[] = [];
         try {
@@ -209,7 +210,10 @@ function Files(props: { at: FilesAt }) {
                 }
                 return [tops.get(top)!, ...rest].join("/");
             };
-            for (const one of picked.folders) await files.createFolder(join(inPanel, placed(one)), panelId);
+            for (const one of picked.folders) {
+                mine.signal.throwIfAborted();
+                await files.createFolder(join(inPanel, placed(one)), panelId);
+            }
             for (const [i, { file, path }] of picked.files.entries()) {
                 setUploading({ name: file.name, left: picked.files.length - i });
                 await uploadPanelFile({ computerId: at.computerId, panelId, path: join(inPanel, placed(path)) }, file, mine.signal);
@@ -347,7 +351,7 @@ function Files(props: { at: FilesAt }) {
                     <PaperFlex direction="row" align="center" gap="half" fullWidth class={styles.uploads}>
                         <PaperFlex flex minWidth={0}>
                             <PaperText preset="body" truncate role="status">
-                                {now().left === 1 ? `Uploading “${now().name}”` : `Uploading “${now().name}”, ${now().left - 1} more to go`}
+                                {now().name === undefined ? "Starting the upload" : now().left === 1 ? `Uploading “${now().name}”` : `Uploading “${now().name}”, ${now().left - 1} more to go`}
                             </PaperText>
                         </PaperFlex>
                         <PaperButton size="small" variant="text" onClick={() => stop?.abort()}>
