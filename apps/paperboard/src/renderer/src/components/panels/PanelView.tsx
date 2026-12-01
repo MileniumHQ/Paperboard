@@ -1,6 +1,6 @@
 import { PaperFlex, PaperPresence, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
 import { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, type PanelPlaces } from "@mileniumhq/paperapi";
-import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
+import { type Component, type JSX, createEffect, createMemo, createRenderEffect, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
 import LoadingOverlay from "./LoadingOverlay";
 import motion from "../../motion/opening.module.css";
@@ -175,7 +175,8 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     const shownOverlay = createMemo<Overlay>((last) => overlay() ?? last, { label: "" , errorTitle: "", retryLabel: "", retry: () => undefined });
     const [slow, setSlow] = createSignal(false);
     const opening = createMemo(() => overlay() !== null && !overlay()?.error && !props.restart && !slow());
-    createEffect(on(opening, (now) => {
+    // before the icon's flight is measured: a bar drawn by then would be seen leaving
+    createRenderEffect(on(opening, (now) => {
         props.onOpening(now);
         if (!now) return;
         const timer = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
