@@ -12,10 +12,10 @@ export default function BackupsDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Backups</PaperText>
             <PaperText preset="body" as="p">
-                Panels back up their own files and settings to a location you choose: the computer itself, Google Drive, or an S3 bucket.
+                Panels back up their own files and settings to a location you choose: any of your computers, Google Drive, or an S3 bucket.
                 A panel can make routine backups on a schedule it keeps itself, which it sets in the panel.
                 Nothing pauses a panel while it is backed up or restored: its service keeps running.
-                A backup is a plain compressed archive, and it is not encrypted.
+                Only what changed since the last backup is copied, and every backup is still whole on its own. Backups are not encrypted.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="what-a-backup-holds">What a backup holds</PaperText>
@@ -29,8 +29,7 @@ export default function BackupsDoc() {
             <PaperText preset="body" as="p">
                 It does not hold the panel's saved secrets, the panel's program, or shortcuts (symbolic links) inside its files.
                 A panel can leave out parts of its own files, such as caches.
-                A backup larger than 5 GiB is refused.
-                Backups made by versions of Paperboard before this format are not listed, and are left where they are.
+                Backups made before Beta 5 are listed and restored as before.
             </PaperText>
             <PaperText preset="body" as="p">
                 Panels offer backups on their own pages. Game Server has a <b>Backups</b> page. A panel without one has no backups.
@@ -38,8 +37,8 @@ export default function BackupsDoc() {
 
             <PaperText preset="subheader" as="h2" id="locations">Backup locations</PaperText>
             <PaperText preset="body" as="p">
-                Each computer has its own list of locations, in its info under <b>Backups</b>.
-                Open it in <b>Settings</b>, under <b>Computers</b>.
+                Every computer you add is a location, and the locations you add are shared by all of your computers.
+                They are in <b>Settings</b>, under <b>Backups</b>.
             </PaperText>
             <PaperTable>
                 <thead>
@@ -50,8 +49,8 @@ export default function BackupsDoc() {
                 </thead>
                 <tbody>
                     <tr>
-                        <td>The computer's own folder</td>
-                        <td><PaperCode>backups/panels/&lt;panel id&gt;/</PaperCode> in its data directory. Listed under the computer's name. Always there, and cannot be removed.</td>
+                        <td>A computer</td>
+                        <td><PaperCode>backups/panels/</PaperCode> in its data directory. This computer or any other you paired, listed under its name. There as long as the computer is paired.</td>
                     </tr>
                     <tr>
                         <td>Google Drive</td>
@@ -64,29 +63,29 @@ export default function BackupsDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                A backup on the computer's own folder is lost with that computer's drive. Use Google Drive or a bucket for a copy somewhere else.
+                A backup kept on the computer that made it is lost with that computer's drive. Choose another computer, Google Drive or a bucket for a copy somewhere else.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="add-a-location">Add a location</PaperText>
             <PaperTextList ordered>
-                <li>In the computer's info, under <b>Backups</b>, select <b>Add Location</b>.</li>
+                <li>In <b>Settings</b>, under <b>Backups</b>, select <b>Add Location</b>.</li>
                 <li>For Google Drive, choose it and select <b>Sign In With Google</b>. Finish signing in in your browser.</li>
                 <li>For a bucket, choose <b>S3 bucket</b> and fill in <b>Name</b>, <b>Server address</b>, <b>Region</b>, <b>Bucket name</b>, <b>Access key ID</b> and <b>Secret access key</b>. <b>Folder (optional)</b> keeps backups under a folder in the bucket. Turn on <b>Self-hosted server</b> for MinIO and other servers you run yourself. Select <b>Add Bucket</b>, and Paperboard tests the connection before saving it.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                The Google sign-in and the bucket's secret access key are kept in the computer's secret store, not in its settings.
+                The Google sign-in and the bucket's secret access key are kept in each of your computers' secret stores, which get them from each other over their own encrypted connection.
                 Each location shows how much space its backups take and how much is free.
-                A computer holds up to 16 added locations.
+                You can add up to 16 locations.
             </PaperText>
             <PaperText preset="body" as="p">
-                <b>Reconnect</b> on a Google Drive location signs in again. <b>Remove</b> takes a location off the list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.
+                <b>Reconnect</b> on a Google Drive location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="make-a-backup">Make a backup</PaperText>
             <PaperText preset="body" as="p">
                 In Game Server, open <b>Backups</b> and select <b>Back Up Now</b>.
                 The first time, Paperboard asks <b>Where should Game Server backups go?</b>. Pick a location and select <b>Use this location</b>.
-                Later backups of that panel go to the same place. Change it with <b>Change</b> next to <b>Kept in</b>.
+                The first choice is for every server on that computer. Give one a place of its own with <b>Change</b> next to <b>Kept in</b>. Backups already made stay where they are.
             </PaperText>
             <PaperText preset="body" as="p">
                 The panel keeps running while it copies. It gets ready first, holding the work that would change the copy, so the copy is complete, and carries on once the copy is made.
@@ -109,7 +108,7 @@ export default function BackupsDoc() {
 
             <PaperText preset="subheader" as="h2" id="restore">Restore a backup</PaperText>
             <PaperTextList ordered>
-                <li>In Game Server, open <b>Backups</b>. <b>Saved Backups</b> lists each backup with its date, its size, and whether it was routine or made by hand.</li>
+                <li>In Game Server, open <b>Backups</b>. <b>Saved Backups</b> lists each backup with its date, its size, how much of it was new, and whether it was routine or made by hand.</li>
                 <li>Select <b>Restore</b> on the backup.</li>
                 <li>Read the warning and select <b>Restore</b>.</li>
             </PaperTextList>
@@ -117,14 +116,30 @@ export default function BackupsDoc() {
                 The files the backup holds are replaced with the backup's, and the panel picks up from them. Anything saved since the backup was made is lost.
             </PaperText>
             <PaperText preset="body" as="p">
-                Before it changes anything, the daemon downloads the backup and checks it against the checksum recorded when it was made.
+                Before it changes anything, the daemon downloads the backup and checks every file against the checksum recorded when it was made.
                 It refuses a backup made by a newer version of the panel: update the panel first.
                 It swaps the panel's files in one step, so a restore that fails leaves the old data as it was.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="lost-computer">Restore a computer's servers on another</PaperText>
+            <PaperText preset="body" as="p">
+                When a computer is off or gone, its servers can be brought back on any other computer that reaches their backups.
+            </PaperText>
+            <PaperTextList ordered>
+                <li>In Game Server, select <b>Restore</b> on the unreachable server, or <b>New server</b>, then <b>From a Backup</b>.</li>
+                <li>Pick the computer it runs on now, the server, and the backup.</li>
+                <li>Select <b>Restore</b>. The game itself, if backups leave it out, is downloaded again.</li>
+            </PaperTextList>
+            <PaperTextList>
+                <li>Passwords, such as a join password, are not in backups. Set them again.</li>
+                <li>It is a new server: when the old computer comes back, both are there.</li>
+                <li>A backup kept only on the lost computer can't be reached without it.</li>
+                <li>Backups made before Beta 5 can only be restored to the server they were made from.</li>
+            </PaperTextList>
+
             <PaperText preset="subheader" as="h2" id="the-files">The backup files</PaperText>
             <PaperText preset="body" as="p">
-                Each backup is two files with the same name, made from the date and time in UTC and six random hexadecimal characters:
+                A location has a folder for each panel and, in it, one for each thing it backs up. Each backup's files share a name, made from the date and time in UTC and six random hexadecimal characters:
             </PaperText>
             <PaperTable>
                 <thead>
@@ -136,16 +151,20 @@ export default function BackupsDoc() {
                 <tbody>
                     <tr>
                         <td><PaperCode>20261104-135602-4f09ac.pbbackup</PaperCode></td>
-                        <td>The archive: a gzip-compressed tar file, not encrypted. The files the panel named, under <PaperCode>files/</PaperCode> (relative to the panel's files folder), and a <PaperCode>data.json</PaperCode> with what it handed over.</td>
+                        <td>The archive: a gzip-compressed tar file, not encrypted, of the files that were new, under <PaperCode>files/</PaperCode>. One larger than 256 MiB goes on in <PaperCode>.2.pbbackup</PaperCode> and so on. A backup with nothing new has none.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>20261104-135602-4f09ac.pblist</PaperCode></td>
+                        <td>The list: gzip-compressed JSON of every file in the backup, its checksum, and which backup's archive holds it, with the data the panel handed over.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>20261104-135602-4f09ac.json</PaperCode></td>
-                        <td>The record: the panel id and version, when it was made, its size, its SHA-256 checksum, and its label (<PaperCode>Routine backup</PaperCode> for routine ones). On Google Drive, the record is kept in the archive's description.</td>
+                        <td>The record: the panel id and version, the computer, when it was made, its size, and its label (<PaperCode>Routine backup</PaperCode> for routine ones).</td>
                     </tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                Any tar tool opens the archive. To list it, or to take files out into a new folder without touching Paperboard, run these from the folder that holds it:
+                A backup made before Beta 5 is one archive with everything. Any tar tool opens an archive; join one in parts first, with <PaperCode>cat</PaperCode>, in order. To list it, or to take files out into a new folder without touching Paperboard, run these from the folder that holds it:
             </PaperText>
             <PaperCode block language="sh">
 {`tar -tzf 20261104-135602-4f09ac.pbbackup
@@ -153,7 +172,7 @@ mkdir restored
 tar -xzf 20261104-135602-4f09ac.pbbackup -C restored`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                The first command lists every file in the backup. The other two unpack it into a new folder named <PaperCode>restored</PaperCode>.
+                The first command lists every file in the archive. The other two unpack it into a new folder named <PaperCode>restored</PaperCode>.
                 Anyone who can read a backup can read everything in it, so keep its location as private as the computer.
             </PaperText>
 

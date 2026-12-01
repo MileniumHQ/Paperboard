@@ -16,11 +16,11 @@ This website stores your light or dark theme choice in your browser and nothing 
 
 ## Backups
 
-Backups go only where you choose: the computer itself, an S3 bucket, or Google Drive. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in that computer's encrypted key store.
+Backups go only where you choose: any of your own computers, an S3 bucket, or Google Drive. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in your computers' own secret stores. Computers you pair give them to each other over an encrypted connection, so each can reach the location.
 
 ## Google Drive
 
-When you connect Google Drive, Paperboard asks only for access to the files it creates. It keeps backups in a "Paperboard Backups" folder and cannot see your other files. The sign-in it receives stays on the computer that makes the backups and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+When you connect Google Drive, Paperboard asks only for access to the files it creates. It keeps backups in a "Paperboard Backups" folder and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
 Paperboard's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

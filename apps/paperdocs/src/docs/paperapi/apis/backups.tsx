@@ -34,14 +34,27 @@ const record = await backupApi.create(PANEL_ID, { label: "Before the city import
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
 {`backupApi.status(appId: string, options?: { target?: string }): Promise<BackupStatus>;
-backupApi.chooseLocation(appId: string): Promise<ChooseBackupLocationResult>;
+backupApi.chooseLocation(appId: string, options?: { target?: string }): Promise<ChooseBackupLocationResult>;
 backupApi.create(appId: string, options?: { target?: string; label?: string }): Promise<BackupRecord>;
-/** newest first */
+/** this computer's, newest first */
 backupApi.list(appId: string, options?: { target?: string }): Promise<BackupRecord[]>;
-backupApi.restore(appId: string, backupId: string, options?: { target?: string }): Promise<BackupRecord>;
-backupApi.delete(appId: string, backupId: string, options?: { target?: string }): Promise<void>;
+/** from names a backup outside the target's own history, such as another computer's */
+backupApi.restore(appId: string, backupId: string, options?: {
+    target?: string;
+    from?: { target?: string; locationId: string };
+}): Promise<BackupRecord>;
+backupApi.delete(appId: string, backupId: string, options?: { target?: string; locationId?: string }): Promise<void>;
 
-/** every backup or restore running for the panel, of any target */
+/** every backup at every location, whichever computer made it; null is every panel's */
+backupApi.everywhere(appId: string | null): Promise<BackupsAtLocation[]>;
+/** one folder of what a backup holds; "" is the top */
+backupApi.contents(appId: string, backupId: string, folder: string, options?: { target?: string; locationId?: string }): Promise<BackupFolder>;
+/** copies a backup's files into a folder of the computer; resolves with their names there */
+backupApi.copy(appId: string, backupId: string, to: BackupCopy, options?: { target?: string; locationId?: string }): Promise<string[]>;
+/** backups were made or deleted, or go somewhere else; returns the unsubscribe */
+backupApi.onChanged(appId: string | null, listener: () => void): () => void;
+
+/** every backup, restore or copy running for the panel, of any target */
 backupApi.progress(appId: string): Promise<BackupProgress[]>;
 /** returns the unsubscribe; onLost hears why progress can't be heard, and null once it can again */
 backupApi.onProgress(
@@ -56,7 +69,7 @@ backupProgressText(progress: BackupProgress): string;`}
             </PaperCode>
             <PaperCode block language="tsx">
 {`interface BackupStatus {
-    /** null until the person chooses where the panel's backups go */
+    /** null until the person chooses where the target's backups go */
     location: BackupLocation | null;
     /** the backup or restore of this target running now; null when none is */
     progress: BackupProgress | null;
@@ -64,19 +77,23 @@ backupProgressText(progress: BackupProgress): string;`}
 
 interface BackupLocation {
     id: string;
-    kind: "local" | "s3" | "gdrive";
-    /** a local location shows the computer's name */
+    /** "local" is the computer's own folder, "computer" another paired one's */
+    kind: "local" | "computer" | "s3" | "gdrive";
+    /** a computer's is its name */
     label: string;
+    /** what kind of computer it is, for one that is a computer */
+    icon?: ComputerIcon;
     /** where it is, for people: a folder, a bucket, an account */
     detail: string;
-    /** false for the computer's own folder, which is built in */
+    /** false for computers, which are locations by being paired */
     removable: boolean;
 }
 
 type ChooseBackupLocationResult = { status: "chosen"; location: BackupLocation } | { status: "canceled" };
 
 interface BackupRecord {
-    format: 2;
+    /** 2 for a backup made before v0.5, which is one whole archive */
+    format: 2 | 3;
     /** sorts by creation time */
     id: string;
     panelId: string;
@@ -84,24 +101,62 @@ interface BackupRecord {
     target: string | null;
     /** ISO time */
     createdAt: string;
-    /** archive bytes */
+    /** bytes of all its files */
     size: number;
-    /** the archive's sha256, in hex */
+    /** its list of files' sha256, in hex */
     sha256: string;
     /** the panel version that made it */
     panelVersion: string | null;
     label: string | null;
-    /** the files and folders of the panel's files folder it holds; "" is all of it */
+    /** the folder of the computer that paths are in; null for the panel's files folder */
+    root: string | null;
+    /** the files and folders of that folder it holds; "" is all of it */
     paths: string[];
     /** paths under those that were left out, and that a restore leaves as they are */
     exclude: string[];
+    /** bytes of the files it copied; the rest are in earlier backups' archives */
+    added: number;
+    /** the earlier backups whose archives hold the rest */
+    needs: string[];
+    /** the computer that made it; null for a backup made before v0.5 */
+    computer: { id: string; name: string } | null;
+    /** what it is a backup of, as beforeBackup named it */
+    name: string | null;
+}
+
+interface BackupsAtLocation {
+    location: BackupLocation;
+    backups: BackupRecord[];
+    /** why it couldn't be read; null when it could */
+    error: string | null;
+}
+
+interface BackupFolder {
+    record: BackupRecord;
+    /** size and modified (ms) are null for a folder */
+    entries: { name: string; kind: "file" | "folder"; size: number | null; modified: number | null }[];
+    /** what beforeBackup handed over */
+    data: unknown;
+}
+
+interface BackupCopy {
+    /** a folder of the computer, as a whole path */
+    into: string;
+    /** the files and folders to copy; all of them when left out */
+    paths?: string[];
+    /** "archive" makes one .tar.gz; "files" when left out */
+    as?: "files" | "archive";
+    /** when a name is taken; "keep-both" when left out. A folder that is replaced keeps the files the backup doesn't have. */
+    exists?: "replace" | "keep-both";
+    /** what an archive is called, without its ending */
+    name?: string;
 }
 
 interface BackupProgress {
     panelId: string;
     /** as in BackupRecord */
     target: string | null;
-    kind: "create" | "restore";
+    kind: "create" | "restore" | "copy";
     step: "preparing" | "packing" | "resuming" | "saving" | "downloading" | "checking" | "unpacking" | "restoring";
     /** bytes done and expected in this step; null when it can't be measured */
     done: number | null;
@@ -118,7 +173,9 @@ interface BackupProgressChange {
 
             <PaperText preset="subheader" as="h2" id="locations">Locations</PaperText>
             <PaperTextList>
-                <li>A panel has one backup location, and none until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where the person picks the computer's own folder, an S3 bucket or a Google Drive, or adds one.</li>
+                <li>A panel has no backup location until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where they pick any of their computers, an S3 bucket or a Google Drive.</li>
+                <li>Pass a <PaperCode>target</PaperCode> to let each have a location of its own. The first choice is the panel's: a target with none of its own uses it.</li>
+                <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
                 <li>A panel can't pick, add or read locations itself: those calls belong to Paperboard and are refused to panels.</li>
                 <li>Making, listing, restoring and deleting backups fail until a location is chosen. Check <PaperCode>status().location</PaperCode> first, as the sample does.</li>
             </PaperTextList>
@@ -127,7 +184,7 @@ interface BackupProgressChange {
             <PaperText preset="body" as="p">
                 A target is the panel's own name for a part of its data with backups of its own, such as one game server among several.
                 Leave <PaperCode>target</PaperCode> out for a backup of the panel as a whole. A target is a letter or digit, then letters, digits, <PaperCode>.</PaperCode>, <PaperCode>_</PaperCode> and <PaperCode>-</PaperCode>, at most 64 characters.
-                Paperboard attaches no meaning to it: the panel's service hears it in every hook and decides which files it means. A target's backups are listed and restored apart from the panel's and from other targets', but all of them go to the panel's one location.
+                Paperboard attaches no meaning to it: the panel's service hears it in every hook and decides which files it means. A target's backups are listed and restored apart from the panel's and from other targets'.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="making-and-restoring">Making and restoring</PaperText>
@@ -139,11 +196,12 @@ interface BackupProgressChange {
                 <li><PaperCode>beforeBackup</PaperCode> asks the service to stop what would write over the copy, and to name the files to keep.</li>
                 <li>The files it names are copied as they are, without interrupting anything else.</li>
                 <li><PaperCode>afterBackup</PaperCode> tells the service the copy is done, and it carries on.</li>
-                <li>The copy is uploaded to the location.</li>
+                <li>What the copy added is uploaded to the location.</li>
             </PaperTextList>
             <PaperTextList>
-                <li>A backup is one archive of the paths the service names in its <PaperLink href="/docs/paperapi/file/">files folder</PaperLink>, and the JSON it hands over. Secrets are never included.</li>
-                <li>A restore downloads the archive, checks its size and sha256 against the record, calls <PaperCode>beforeRestore</PaperCode>, replaces the paths with the backup's, and calls <PaperCode>afterRestore</PaperCode> with the JSON back. When that throws, the original files are put back and <PaperCode>afterRestore</PaperCode> is called again, to say so. Once it returns, the daemon never touches the files again. A restore that then can't be marked finished keeps the backup's files, and the panel shows a problem naming its journal: unless that file is deleted, the next start puts back the files from before the restore.</li>
+                <li>A backup holds the paths the service names in its <PaperLink href="/docs/paperapi/file/">files folder</PaperLink>, and the JSON it hands over. Secrets are never included.</li>
+                <li>Only files that changed since the target's last backup are copied. Each backup is still whole: it lists every file and which backup's archive has it, and deleting one keeps the archives others need. After 50, or once much of them is unused, the files are copied afresh.</li>
+                <li>A restore downloads what it needs, checks every file against the list, calls <PaperCode>beforeRestore</PaperCode>, replaces the paths with the backup's, and calls <PaperCode>afterRestore</PaperCode> with the JSON back. When that throws, the original files are put back and <PaperCode>afterRestore</PaperCode> is called again, to say so. Once it returns, the daemon never touches the files again. A restore that then can't be marked finished keeps the backup's files, and the panel shows a problem naming its journal: unless that file is deleted, the next start puts back the files from before the restore.</li>
                 <li>Paperboard never touches a <PaperLink href="/docs/paperapi/config/">config</PaperLink> document. A panel that keeps its settings there hands them over as <PaperCode>data</PaperCode>, and writes them back in <PaperCode>afterRestore</PaperCode>.</li>
                 <li>A panel whose service is not running, or has no <PaperCode>beforeBackup</PaperCode>, can't be backed up; one without <PaperCode>afterRestore</PaperCode> can't restore its backups.</li>
                 <li>A backup made by a newer version of the panel than the one installed is refused, so old code never reads new data.</li>
@@ -151,7 +209,7 @@ interface BackupProgressChange {
                 <li><PaperCode>label</PaperCode> is at most 100 characters.</li>
                 <li>A backup started from inside one of the service's own calls or blocks just awaits <PaperCode>backupApi.create</PaperCode>: the service keeps running, so the call returns the record as any other.</li>
                 <li>The calls have no timeout. Show <PaperCode>onProgress</PaperCode> to say how far along a backup is, as the sample below does.</li>
-                <li>Backups made before this format are not recognised: they are not listed, and nothing migrates or deletes them.</li>
+                <li>Backups made before v0.5 list and restore as any other, but don't say which computer made them.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="hooks">Hooks</PaperText>
@@ -169,6 +227,10 @@ interface BackupProgressChange {
     skip?: string[];
     /** JSON the panel gets back in afterRestore */
     data?: unknown;
+    /** what it is a backup of, for people; at most 100 characters */
+    name?: string;
+    /** a folder of the computer, as a whole path, that paths are in instead of the files folder */
+    root?: string;
 }
 
 definePanelService({
@@ -207,7 +269,7 @@ definePanelService({
                     </tr>
                     <tr>
                         <td><PaperCode>beforeRestore</PaperCode></td>
-                        <td>Optional. Stop what uses the files, with <PaperCode>{"{ target, backup }"}</PaperCode>. Throwing refuses the restore: undo what you began first.</td>
+                        <td>Optional. Stop what uses the files, with <PaperCode>{"{ target, backup }"}</PaperCode>. When they go somewhere other than where they were backed up from, return <PaperCode>{"{ paths }"}</PaperCode>, the new path by the backup's own. Throwing refuses the restore: undo what you began first.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterRestore</PaperCode></td>
@@ -221,12 +283,27 @@ definePanelService({
                 <li>A restore of <PaperCode>""</PaperCode> swaps the storage's top-level entries one by one, so an excluded folder never moves.</li>
                 <li>A backup must hold something: <PaperCode>paths</PaperCode> or <PaperCode>data</PaperCode>.</li>
                 <li>Links inside a folder are left out.</li>
+                <li>A backup with a <PaperCode>root</PaperCode> is never restored over it: put its files back with <PaperCode>copy</PaperCode>.</li>
             </PaperTextList>
+
+            <PaperText preset="subheader" as="h2" id="another-computers">Another computer's backups</PaperText>
+            <PaperText preset="body" as="p">
+                When a computer is lost, its backups can be put back on another one that reaches their location. Find them with <PaperCode>everywhere</PaperCode>, read what they hand over with <PaperCode>contents</PaperCode>, and restore one <PaperCode>from</PaperCode> its location into a target of this computer.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`const [found] = (await backupApi.everywhere(PANEL_ID)).filter(({ backups }) => backups.length > 0);
+const record = found.backups[0];
+const from = { target: record.target ?? undefined, locationId: found.location.id };
+const { data } = await backupApi.contents(PANEL_ID, record.id, "", from);
+// beforeRestore hears the new target, and answers where its files go
+await backupApi.restore(PANEL_ID, record.id, { target: "new-station", from });`}
+            </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="progress">Progress</PaperText>
             <PaperText preset="body" as="p">
                 A backup goes through <PaperCode>preparing</PaperCode> (<PaperCode>beforeBackup</PaperCode>), <PaperCode>packing</PaperCode>, <PaperCode>resuming</PaperCode> (<PaperCode>afterBackup</PaperCode>) and <PaperCode>saving</PaperCode>.
                 A restore goes through <PaperCode>downloading</PaperCode>, <PaperCode>checking</PaperCode>, <PaperCode>unpacking</PaperCode>, <PaperCode>preparing</PaperCode>, <PaperCode>restoring</PaperCode> and <PaperCode>resuming</PaperCode> (<PaperCode>afterRestore</PaperCode>, which runs while it is shown).
+                A copy goes through the steps of a restore that it needs.
                 Packing, saving and downloading count bytes. The others have <PaperCode>done</PaperCode> and <PaperCode>total</PaperCode> set to <PaperCode>null</PaperCode>.
             </PaperText>
             <PaperCode block language="tsx">
@@ -286,9 +363,10 @@ async function runRoutineBackup(keep: number) {
                     <tr><td><PaperCode>A backup is being made for this target</PaperCode>, <PaperCode>... is being restored ...</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>One is already running for the same target (or, with no target, for the panel).</td></tr>
                     <tr><td><PaperCode>This panel's service has no afterRestore, so it can't restore its backups</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore for a service that couldn't pick up from the files.</td></tr>
                     <tr><td><PaperCode>This backup was made by version &lt;a&gt; of the panel; &lt;b&gt; is installed. Update the panel first</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore of a newer panel's backup.</td></tr>
-                    <tr><td><PaperCode>Backup &lt;id&gt; is not at this panel's backup location</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td>A wrong id, or a backup at another location.</td></tr>
+                    <tr><td><PaperCode>Backup &lt;id&gt; is not at its backup location</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td>A wrong id, or a backup at another location.</td></tr>
                     <tr><td><PaperCode>The panel's beforeBackup answered something that is not a backup's contents</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>The service named paths that are wrong: outside its folder, inside one another, or none and no data.</td></tr>
-                    <tr><td><PaperCode>The downloaded backup does not match its record; it was not restored</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>The archive was changed or damaged.</td></tr>
+                    <tr><td><PaperCode>The backup's copy of &lt;file&gt; is damaged</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>An archive was changed or damaged. Nothing was restored.</td></tr>
+                    <tr><td><PaperCode>This backup is of a folder outside the panel's storage, so its files are copied where they are wanted instead</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore of a backup with a <PaperCode>root</PaperCode>.</td></tr>
                     <tr><td><PaperCode>The panel could not pick up from the restored files, so they were put back</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td><PaperCode>afterRestore</PaperCode> threw on a restore that went through.</td></tr>
                     <tr><td><PaperCode>label must be at most 100 characters</PaperCode></td><td><PaperCode>INVALID_PARAMS</PaperCode></td><td>A long label.</td></tr>
                     <tr><td><PaperCode>A backup target is a short id: letters, digits, '.', '_' and '-'</PaperCode></td><td>No code</td><td>A target outside the rule. Thrown before anything is sent.</td></tr>

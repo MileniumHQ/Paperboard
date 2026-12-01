@@ -134,7 +134,7 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                         <td><PaperCode>beforeBackup</PaperCode></td>
                         <td><PaperCode>(ctx, options: {"{ target: string | null }"}) =&gt; BackupContents | Promise&lt;BackupContents&gt;</PaperCode></td>
                         <td>No default (a panel without it can't be backed up)</td>
-                        <td>Called before a backup copies the panel's data. Stop what would write over the copy, then return <PaperCode>{"{ paths, exclude?, skip?, data? }"}</PaperCode>: the files in the panel's files folder to keep, and JSON to hand back on a restore. The service keeps running. Throwing refuses the backup; undo what you began first. <PaperCode>target</PaperCode> is the part of the panel being backed up, and null for the whole. See <PaperLink href="/docs/paperapi/backups/#hooks">backupApi</PaperLink>.</td>
+                        <td>Called before a backup copies the panel's data. Stop what would write over the copy, then return <PaperCode>{"{ paths, exclude?, skip?, data?, name?, root? }"}</PaperCode>: the files in the panel's files folder to keep, and JSON to hand back on a restore. The service keeps running. Throwing refuses the backup; undo what you began first. <PaperCode>target</PaperCode> is the part of the panel being backed up, and null for the whole. See <PaperLink href="/docs/paperapi/backups/#hooks">backupApi</PaperLink>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterBackup</PaperCode></td>
@@ -144,9 +144,9 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                     </tr>
                     <tr>
                         <td><PaperCode>beforeRestore</PaperCode></td>
-                        <td><PaperCode>(ctx, options: {"{ target, backup }"}) =&gt; void | Promise&lt;void&gt;</PaperCode></td>
+                        <td><PaperCode>(ctx, options: {"{ target, backup }"}) =&gt; RestorePlace | void | Promise&lt;RestorePlace | void&gt;</PaperCode></td>
                         <td>No default</td>
-                        <td>Called before a restore replaces the files. Stop the programs that hold them open. Throwing refuses the restore with the thrown message.</td>
+                        <td>Called before a restore replaces the files. Stop the programs that hold them open. Return <PaperCode>{"{ paths }"}</PaperCode> when the files go somewhere other than where they were backed up from. Throwing refuses the restore with the thrown message.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterRestore</PaperCode></td>

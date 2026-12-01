@@ -195,14 +195,14 @@ export default function TroubleshootingDoc() {
                 The backup comes from a newer version of the panel than the one installed. Update the panel with <b>Update everything now</b> in <b>Settings</b>, then restore.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="backup-mismatch">The downloaded backup does not match its record; it was not restored</PaperText>
+            <PaperText preset="title" as="h3" id="backup-mismatch">The backup's copy of a file is damaged</PaperText>
             <PaperText preset="body" as="p">
-                The archive changed after it was made, or its download broke. Nothing was changed. Restore a different backup.
+                An archive changed after it was made, or its download broke. Nothing was changed. Restore a different backup.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="destinations-damaged">The backup locations file destinations.json could not be read</PaperText>
             <PaperText preset="body" as="p">
-                The computer's list of backup locations is damaged. In <b>Settings</b>, under <b>Computers</b>, open its info and under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
+                The computer's list of backup locations is damaged. In <b>Settings</b>, under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
                 The damaged file is kept beside the new one, and backups already at your locations are not deleted. Panels ask for a location again.
             </PaperText>
 
