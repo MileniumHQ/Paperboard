@@ -6,7 +6,7 @@
 //
 // `browser` marks what browser mode serves too. Everything else needs a
 // window: updates, native dialogs, permissions and quitting.
-import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
+import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { AppUpdateState } from "./appUpdate";
 import type { Graphics } from "./graphics";
 import type { LaunchOptions } from "./launchOptions";
@@ -135,15 +135,6 @@ export interface DiscoveredComputer {
     os?: string;
     /** its TLS certificate's SHA-256 fingerprint: who it is, whatever its address */
     fingerprint?: string;
-}
-
-/** A backup location as people see it: where it is, never its keys or sign-in. */
-export interface ShellBackupLocation {
-    id: string;
-    kind: "local" | "s3" | "gdrive";
-    label: string;
-    detail: string;
-    removable: boolean;
 }
 
 // a panel's save or open dialog: the shell names the computer and the
@@ -317,7 +308,7 @@ export interface ShellCallContract {
     "panel-loopback-redirect-cancel": { args: { requestId: string }; answer: void };
     "backup-gdrive-connect": {
         args: { computerId: string; label: string } | { computerId: string; locationId: string };
-        answer: ShellBackupLocation;
+        answer: BackupLocation;
     };
     "backup-gdrive-cancel": { args: void; answer: void };
     "panel-permission-answer": { args: { askId: string; answer: string | null }; answer: void };
