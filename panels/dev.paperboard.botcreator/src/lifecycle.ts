@@ -30,7 +30,10 @@ async function savedToken(entry: BotEntry): Promise<string> {
 
 /** Connects a saved bot with its vault token; the reason it can't is the bot's error. */
 export async function connect(entry: BotEntry): Promise<void> {
-    await entry.session.start(await savedToken(entry));
+    const token = await savedToken(entry);
+    // deleted while its token was read: a login now would be one nothing stops
+    if (entry.deleting) throw new Error(`${entry.stored.name} was deleted.`);
+    await entry.session.start(token);
 }
 
 /** Brings the session in line with the bot's switch: logged in when it's on, stopped (and its last error gone) when it's off. */
@@ -158,10 +161,12 @@ export async function replaceToken(entry: BotEntry): Promise<void> {
         throw new Error(`Discord refused the new token, so the saved one is kept: ${errorMessage(err)}`);
     }
     if (expected && user !== expected) throw new Error(other);
-    // deleted while Discord was asked: its token isn't kept, and it doesn't come back online
-    if (bots.get(entry.stored.id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
-    await secretsApi.set(tokenName(entry.stored.id), token, PANEL_ID);
-    entry.hasToken = true;
+    await changing.run(async () => {
+        // deleted while Discord was asked: its token isn't kept, and it doesn't come back online
+        if (bots.get(entry.stored.id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
+        await secretsApi.set(tokenName(entry.stored.id), token, PANEL_ID);
+        entry.hasToken = true;
+    });
     // the token is replaced: the login it starts can take minutes on a rate
     // limit, and how it goes is the bot's to say, on its card and its Overview
     follow(entry).catch(logFailure(`${entry.stored.name} didn't connect with its new token`));
@@ -173,25 +178,12 @@ export async function restart(entry: BotEntry): Promise<void> {
     await connect(entry);
 }
 
-/**
- * Clears a bot's commands on Discord, stops it and removes it, its token and
- * its Blocks project. When Discord refuses the clear (a reset token, a
- * deleted application) the bot stays and the refusal is given, unless
- * `anyway`: then the clear is skipped and its commands stay on Discord.
- */
-export async function deleteBot(entry: BotEntry, anyway = false): Promise<DeleteBotResult> {
-    requireReadable();
+/** Takes the bot, its token and its Blocks project away, and saves that. */
+async function removeBot(entry: BotEntry): Promise<void> {
     const id = entry.stored.id;
-    // with its saved token, online or off; a bot with no token has nothing
-    // left to reach Discord with
-    const token = anyway ? null : await readToken(id);
-    if (token) {
-        try {
-            await entry.session.clearCommands(token);
-        } catch (err) {
-            return { refused: errorMessage(err) };
-        }
-    }
+    // deleted from another window meanwhile
+    if (bots.get(id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
+    entry.deleting = true;
     // each step lands before the next, so a retry picks up where a
     // failed one stopped
     let step = "stop the bot";
@@ -214,9 +206,33 @@ export async function deleteBot(entry: BotEntry, anyway = false): Promise<Delete
             throw err;
         }
     } catch (err) {
+        entry.deleting = false;
         publish();
         throw new Error(`Couldn't ${step}: ${errorMessage(err)}`);
     }
+}
+
+/**
+ * Clears a bot's commands on Discord, stops it and removes it, its token and
+ * its Blocks project. When Discord refuses the clear (a reset token, a
+ * deleted application) the bot stays and the refusal is given, unless
+ * `anyway`: then the clear is skipped and its commands stay on Discord.
+ */
+export async function deleteBot(entry: BotEntry, anyway = false): Promise<DeleteBotResult> {
+    requireReadable();
+    const id = entry.stored.id;
+    // with its saved token, online or off; a bot with no token has nothing
+    // left to reach Discord with
+    const token = anyway ? null : await readToken(id);
+    if (token) {
+        try {
+            await entry.session.clearCommands(token);
+        } catch (err) {
+            return { refused: errorMessage(err) };
+        }
+    }
+    // in turn with a new token's save, which would leave one behind
+    await changing.run(() => removeBot(entry));
     // what went wrong with it goes with it (reportBotProblem keys them by its id)
     problemsApi.clear(PANEL_ID, { prefix: `${id}:` });
     publish();

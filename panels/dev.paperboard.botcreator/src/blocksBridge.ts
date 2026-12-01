@@ -120,7 +120,7 @@ export function createEntry(stored: StoredBot, hasToken: boolean): BotEntry {
     const session = new BotSession(stored.id, sessionHost(stored.id, () => entry!));
     session.applicationId = stored.applicationId;
     session.commands = stored.commands;
-    entry = { stored, session, hasToken, blocksError: null, blocks: null, blocksChanged: null, online: false };
+    entry = { stored, session, hasToken, deleting: false, blocksError: null, blocks: null, blocksChanged: null, online: false };
     return entry;
 }
 
