@@ -4,7 +4,7 @@ import { tabIds } from "./lib/tabIds";
 import {
     PaperComputerAway, PaperComputerAwayPage, computerAway,
     PaperPanel, PaperPresence, PaperButton, PaperIcon, PaperLoader, PaperFlex, PaperText, PaperError,
-    PaperSlidePage, PaperPlaceScope, createPlace, getVar,
+    PaperSlidePage, PaperPlaceScope, createHostBars, createPlace, getVar,
     PaperMenu,
     PaperMenuItem,
     PaperMenuLabel,
@@ -101,8 +101,9 @@ export default function App() {
             setShown(null);
             setPageOpen(false);
         });
-    // a phone leaves with the page's own back button
-    const leave = () => (compact() ? undefined : { label: "All servers", onClick: leaveServer });
+    // a phone leaves with the page's own back button, and the app's bar has one
+    const hostBars = createHostBars();
+    const leave = () => (compact() || hostBars() ? undefined : { label: "All servers", onClick: leaveServer });
     const closeServerPage = () => {
         setPageOpen(false);
         const closed = shown();
@@ -241,9 +242,9 @@ export default function App() {
             <Show
                 when={configured()}
                 fallback={
-                    // the wizard has no menu, so a wide layout keeps a way back to the servers
+                    // the wizard has no menu, so a wide layout with no bar over it keeps a way back to the servers
                     <PaperFlex direction="column" fullWidth fullHeight>
-                        <Show when={!compact()}>
+                        <Show when={!compact() && !hostBars()}>
                             <PaperFlex direction="row" align="center" gap="half" padding="half">
                                 <PaperButton icon variant="text" title="Back to Servers" aria-label="Back to Servers" onClick={leaveServer}>
                                     <PaperIcon>arrow_back</PaperIcon>
@@ -277,8 +278,8 @@ export default function App() {
                             else openTab(String(val));
                         }}
                     >
-                        {/* a phone leaves the server with the page's back button, under the server's name */}
-                        <Show when={!compact()}>
+                        {/* a phone leaves the server with the page's back button, under the server's name, and the app's bar has both */}
+                        <Show when={!compact() && !hostBars()}>
                             <PaperMenuItem value={HOME_ENTRY} icon="arrow_back">
                                 All servers
                             </PaperMenuItem>

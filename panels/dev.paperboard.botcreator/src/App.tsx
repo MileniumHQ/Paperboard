@@ -16,6 +16,7 @@ import {
     computerAway,
     sameData,
     showError,
+    createHostBars,
     createPaperCompact,
 } from "@mileniumhq/paperui";
 import BotsHome from "./components/BotsHome";
@@ -36,6 +37,7 @@ const HOME_ENTRY = "home";
 
 function BotView(props: { opened: string; bots: BotsState; compact: boolean; onHome: () => void }) {
     const [activeTab, setActiveTab] = createSignal("overview");
+    const hostBars = createHostBars();
     // the bot as the service last announced it; the view closes before it is gone
     const bot = createMemo<PlacedBot>((last) => props.bots.find(props.opened) ?? last!);
     const service = botOn(untrack(bot).computer);
@@ -43,7 +45,7 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
 
     return (
         <BotContext.Provider value={service}>
-        <PaperComputerAway why={away()} leave={props.compact ? undefined : { label: "All bots", onClick: () => props.onHome() }}>
+        <PaperComputerAway why={away()} leave={props.compact || hostBars() ? undefined : { label: "All bots", onClick: () => props.onHome() }}>
         <PaperPanel>
             <PaperMenu
                 name="botMenu"
@@ -53,8 +55,8 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
                     else setActiveTab(String(val));
                 }}
             >
-                {/* on a phone the page's own bar goes back, and says whose bot this is */}
-                <Show when={!props.compact}>
+                {/* on a phone the page's own bar goes back, and says whose bot this is, as the app's does */}
+                <Show when={!props.compact && !hostBars()}>
                     <PaperMenuItem value={HOME_ENTRY} icon="arrow_back">
                         All bots
                     </PaperMenuItem>

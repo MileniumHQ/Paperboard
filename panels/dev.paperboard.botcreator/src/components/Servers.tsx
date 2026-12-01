@@ -22,6 +22,7 @@ import {
     PaperCopyButton,
     PaperPage,
     PaperSlidePage,
+    createHostBars,
     usePaperPanel,
     createLatest,
     createRead,
@@ -84,6 +85,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
     // back to it; on a computer the page takes the list's place
     const panel = usePaperPanel();
     const compact = () => Boolean(panel?.compact?.());
+    const hostBars = createHostBars();
     // the server open now; null while the list is
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
     // the server the page shows: on a phone it keeps showing it while its
@@ -245,8 +247,8 @@ export default function Servers(props: { bot: () => BotSummary }) {
                 // a server's page is titled by the server, once: its card doesn't say the name again
                 title={serverName()}
             >
-                {/* on a phone the page's bar goes back to the list */}
-                <Show when={!compact()}>
+                {/* on a phone the page's bar goes back to the list, and so does the app's */}
+                <Show when={!compact() && !hostBars()}>
                     <PaperButton variant="text" onClick={closeServer}>
                         <PaperIcon>arrow_back</PaperIcon>
                         All servers

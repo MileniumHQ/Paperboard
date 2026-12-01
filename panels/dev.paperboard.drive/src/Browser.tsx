@@ -7,6 +7,7 @@ import { batch, createEffect, createMemo, createSignal, For, mapArray, on, onCle
 import {
     ancestorPaths,
     createPaperFileViewDropTarget,
+    createHostBars,
     createPlace,
     PaperButton,
     PaperContextMenu,
@@ -275,6 +276,8 @@ export default function Browser(props: BrowserProps) {
             showError(d.paths.length === 1 ? `Couldn't move “${baseOf(d.paths[0])}”` : `Couldn't move ${d.paths.length} items`, err);
         }
     }
+    // the app's bar has the path, so it shows here only to take what is dragged
+    const hostBars = createHostBars();
     const crumbDrop = createPaperFileViewDropTarget((d) => void drop(d));
 
     // ---------- keys the panel keeps: the view takes the ones that move through files ----------
@@ -301,7 +304,7 @@ export default function Browser(props: BrowserProps) {
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app} onKeyDown={onKeyDown}>
-            <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: folder() === "" }}>
+            <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: folder() === "", [styles.named]: hostBars() && !crumbDrop.dragging() }}>
                 <PaperButton icon variant="text" size="small" class={styles.up} aria-label="Enclosing folder" title="Enclosing folder" disabled={folder() === ""} onClick={goUp}>
                     chevron_left
                 </PaperButton>

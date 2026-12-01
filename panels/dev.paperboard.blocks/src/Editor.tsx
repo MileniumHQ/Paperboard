@@ -24,6 +24,7 @@ import {
     showError,
     showToast,
     computerAway,
+    createHostBars,
     createPlace,
 } from "@mileniumhq/paperui";
 import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
@@ -371,6 +372,8 @@ export default function Editor(props: {
         });
     };
     props.onLeaveAway(leaveAway);
+    // the app's bar goes back
+    const hostBars = createHostBars();
     createPlace({
         open: () => true,
         title: () => props.project().name,
@@ -401,9 +404,11 @@ export default function Editor(props: {
         <PaperFlex direction="column" fullWidth fullHeight>
             <div class={styles.topbar}>
                 <PaperFlex direction="row" align="center" gap="half" padding="half" background="surface" fullWidth>
-                    <PaperButton icon variant="text" title="All projects" aria-label="All projects" disabled={working()} onClick={() => void goHome()}>
-                        <PaperIcon>arrow_back</PaperIcon>
-                    </PaperButton>
+                    <Show when={!hostBars()}>
+                        <PaperButton icon variant="text" title="All projects" aria-label="All projects" disabled={working()} onClick={() => void goHome()}>
+                            <PaperIcon>arrow_back</PaperIcon>
+                        </PaperButton>
+                    </Show>
                     <PaperFlex direction="column" align="flex-start" gap="onefourth">
                         <ProjectNameField
                             name={props.project().name}
