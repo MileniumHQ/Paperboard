@@ -1,9 +1,9 @@
 // A file looked at over the page: Space or Enter opens it, Space closes it
 // again, and arrows walk the files beside it while it's open.
 import { createSignal, onCleanup, Show } from "solid-js";
-import { PaperButton, PaperIcon, PaperPreviewModal, previewKind } from "@mileniumhq/paperui";
+import { PaperButton, PaperIcon, PaperPreviewModal, previewKind, previewMediaType } from "@mileniumhq/paperui";
 import type { DriveEntry } from "./lib/contract";
-import { mediaType, PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
+import { PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
 
 /** What reads an entry's bytes. */
 export type Reads = Pick<DriveFiles, "hold">;
@@ -52,22 +52,6 @@ export function createPreview(options: PreviewOptions) {
         release();
         releaseLeaving();
     });
-    const onKeys = (e: KeyboardEvent) => {
-        if (!look() || e.defaultPrevented) return;
-        if (e.key === " " && !(e.target as HTMLElement).closest("input, textarea, video, audio")) {
-            e.preventDefault();
-            e.stopPropagation();
-            return close();
-        }
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        if ((e.target as HTMLElement).closest("input, textarea, video, audio, [role=slider]")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        options.step(e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
-    };
-    window.addEventListener("keydown", onKeys, true);
-    onCleanup(() => window.removeEventListener("keydown", onKeys, true));
-
     return {
         open: (entry: DriveEntry, files: Reads) => void open(entry, files),
         close,
@@ -78,11 +62,12 @@ export function createPreview(options: PreviewOptions) {
                 open={look() !== null}
                 name={look()?.entry.name ?? ""}
                 src={look()?.src}
-                type={look() ? mediaType(look()!.entry.name) : undefined}
+                type={look() ? previewMediaType(look()!.entry.name) : undefined}
                 kind={look()?.tooBig ? null : undefined}
                 size={look()?.entry.size}
                 error={look()?.error}
                 onClose={close}
+                onStep={options.step}
                 onExited={() => {
                     releaseLeaving();
                     releaseLeaving = () => {};

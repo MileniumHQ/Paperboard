@@ -122,6 +122,21 @@ const ICONS: Record<PaperPreviewKind, string> = {
     font: "match_case",
 };
 
+// what a browser plays or draws only under its type
+const MEDIA_TYPES: Record<string, string> = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", jfif: "image/jpeg", gif: "image/gif", webp: "image/webp",
+    avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon", apng: "image/apng",
+    mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", ogv: "video/ogg",
+    mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg",
+    opus: "audio/ogg", flac: "audio/flac", weba: "audio/webm",
+    pdf: "application/pdf",
+};
+
+/** The type to read a file's bytes as: its media type for pictures, films, sound and PDFs, so the browser plays them; opaque bytes for the rest, so opening one can never run it as a page. */
+export function previewMediaType(name: string): string {
+    return MEDIA_TYPES[previewExtension(name)] ?? "application/octet-stream";
+}
+
 /** The symbol that stands for a file of this kind; a plain page for one PaperPreview has no viewer for. */
 export function previewIcon(kind: PaperPreviewKind | null): string {
     return kind ? ICONS[kind] : "draft";

@@ -391,6 +391,12 @@ export function Example(props: { src: string }) {
                         <td>More buttons, such as a Save, beside Close.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>onStep</PaperCode></td>
+                        <td><PaperCode>(delta: 1 | -1) =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>Called when an arrow key is pressed while the preview is open: <PaperCode>-1</PaperCode> for left and up, <PaperCode>1</PaperCode> for right and down. Show the file before or after. With it, Space closes the preview, as it opened it. A focused player or slider keeps its own keys.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>onExited</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
@@ -491,6 +497,10 @@ const blob = await paperPreviewThumbnail(
                     <tr>
                         <td><PaperCode>previewLanguage(name)</PaperCode></td>
                         <td>The language PaperCode highlights the file in, or <PaperCode>"text"</PaperCode> when it has no grammar.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>previewMediaType(name)</PaperCode></td>
+                        <td>The type to read a file's bytes as, so the browser plays them: its media type for pictures, films, sound and PDFs, and <PaperCode>application/octet-stream</PaperCode> for the rest, so opening one never runs it as a page.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>previewIcon(kind)</PaperCode></td>

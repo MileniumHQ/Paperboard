@@ -7,6 +7,7 @@
 // how far it has got, until it's whole or canceled.
 
 import { createBlobUrlCache, readInPieces, sendInPieces, type ServiceCalls } from "@mileniumhq/paperapi";
+import { previewMediaType } from "@mileniumhq/paperui";
 import { CHUNK_BYTES, type DriveEntry, type driveContract } from "./contract";
 
 type Calls = ServiceCalls<typeof driveContract>;
@@ -19,41 +20,6 @@ export const PREVIEW_MAX_BYTES = 500 * 1024 * 1024;
 const CACHE_FILES = 48;
 const CACHE_BYTES = 256 * 1024 * 1024;
 
-// media is typed so the browser plays it; anything else stays opaque, so opening it can never run it as a page
-const MEDIA_TYPES: Record<string, string> = {
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    jfif: "image/jpeg",
-    gif: "image/gif",
-    webp: "image/webp",
-    avif: "image/avif",
-    bmp: "image/bmp",
-    ico: "image/x-icon",
-    apng: "image/apng",
-    mp4: "video/mp4",
-    m4v: "video/mp4",
-    mov: "video/quicktime",
-    webm: "video/webm",
-    ogv: "video/ogg",
-    mp3: "audio/mpeg",
-    m4a: "audio/mp4",
-    aac: "audio/aac",
-    wav: "audio/wav",
-    ogg: "audio/ogg",
-    oga: "audio/ogg",
-    opus: "audio/ogg",
-    flac: "audio/flac",
-    weba: "audio/webm",
-    pdf: "application/pdf",
-};
-
-/** The media type a file is read as: its media type for pictures, films, sound and PDFs; opaque bytes for the rest. */
-export function mediaType(name: string): string {
-    const dot = name.lastIndexOf(".");
-    return (dot > 0 && MEDIA_TYPES[name.slice(dot + 1).toLowerCase()]) || "application/octet-stream";
-}
-
 /** What a file is cached by: a change to it is a different file. */
 const keyOf = (entry: Pick<DriveEntry, "path" | "modified" | "size">) => `${entry.path}|${entry.modified}|${entry.size}`;
 
@@ -65,7 +31,7 @@ export function createFiles(calls: Calls, place: string) {
     const read = (entry: DriveEntry, signal?: AbortSignal, onProgress?: (done: number) => void): Promise<Blob> =>
         readInPieces({
             name: entry.name,
-            type: mediaType(entry.name),
+            type: previewMediaType(entry.name),
             signal,
             onProgress,
             piece: async (offset) => {
