@@ -20,6 +20,12 @@ export interface BackedUpPanel extends PanelBackups {
     icon: string | undefined;
 }
 
+/** Why a location couldn't be read, for people. */
+function whyUnread(location: BackupLocation, error: string, reachable: readonly string[]): string {
+    if (location.kind !== "computer") return `${location.label}: ${error}`;
+    return reachable.includes(location.id) ? error : `${location.label} isn't connected.`;
+}
+
 export type Backups = ReturnType<typeof createBackups>;
 
 export function createBackups(places: Places) {
@@ -37,7 +43,7 @@ export function createBackups(places: Places) {
                     return { ...panel, key: backupsKey(panel.panelId), name: nameOf(panel.panelId), icon: icon && panelAssetUrl(panel.panelId, icon) };
                 }),
                 /** the locations that couldn't be read, and why */
-                unread: locations.flatMap(({ location, error }) => (error === null ? [] : [{ key: location.id, location, error }])),
+                unread: locations.flatMap(({ location, error }) => (error === null ? [] : [{ key: location.id, why: whyUnread(location, error, reachable.split("\n")) }])),
                 anyRead: locations.some(({ error }) => error === null),
             };
         },
@@ -53,7 +59,7 @@ export function createBackups(places: Places) {
     const failure = createMemo((): string | null => {
         if (read.error()) return read.error();
         const value = read.value();
-        if (value && !value.anyRead) return value.unread.map(({ location, error }: { location: BackupLocation; error: string }) => `${location.label}: ${error}`).join("\n");
+        if (value && !value.anyRead) return value.unread.map(({ why }) => why).join("\n");
         return null;
     });
     return {

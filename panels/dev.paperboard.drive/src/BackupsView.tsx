@@ -165,8 +165,8 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             />
             <Show when={props.backups.unread().length > 0}>
                 <PaperFlex padding="half" fullWidth>
-                    <PaperQuote variant="warning" icon="cloud_off" title="Some locations can't be read, so their backups aren't here">
-                        <For each={props.backups.unread()}>{({ location, error }) => <PaperText preset="body">{`${location.label}: ${error}`}</PaperText>}</For>
+                    <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">
+                        <For each={props.backups.unread()}>{({ why }) => <PaperText preset="body">{why}</PaperText>}</For>
                     </PaperQuote>
                 </PaperFlex>
             </Show>
