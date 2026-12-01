@@ -21,8 +21,9 @@ beforeAll(async () => {
 	fs.writeFileSync(path.join(outside, "secret.txt"), "outside bytes");
 });
 afterAll(async () => {
-	await panel.close();
-	await daemon.stop();
+	// a start that failed leaves what there is to end
+	await panel?.close();
+	await daemon?.stop();
 });
 
 const panelRoot = () => path.join(daemon.dataDir, "files", "test.paths");
