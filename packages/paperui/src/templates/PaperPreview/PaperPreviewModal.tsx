@@ -1,5 +1,6 @@
 import styles from "./PaperPreviewModal.module.css";
-import { createMemo, splitProps, type JSX } from "solid-js";
+import { createMemo, createSignal, splitProps, type JSX } from "solid-js";
+import { PictureFitContext, type PictureFit } from "./fit";
 import { ModalLayer } from "../../components/PaperModal/layer";
 import { PaperButton } from "../../components/PaperButton";
 import { PaperIcon } from "../../components/PaperIcon";
@@ -46,6 +47,13 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
         return f.kind !== undefined ? f.kind : previewKind(f.name, f.type);
     };
 
+    // the bar sits right above a picture, as wide as it is, however it is zoomed
+    const [fit, setFit] = createSignal<PictureFit | null>(null);
+    const overPicture = (): JSX.CSSProperties => {
+        const picture = fit();
+        return picture ? { width: `${picture.width}px`, transform: `translateY(${(picture.frame - picture.height) / 2}px)` } : {};
+    };
+
     // a press that starts and ends on the space around the file closes it; a
     // text selection dragged out of a sheet ends there too, and must not
     let pressedOn: EventTarget | null = null;
@@ -66,8 +74,8 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
             onPointerDown={notePress}
             onClick={closeOnSpace}
             content={() => (
-                <>
-                    <div class={styles.top} onClick={closeOnSpace}>
+                <div class={styles.group} onClick={closeOnSpace}>
+                    <div class={styles.top} classList={{ [styles.eased]: fit()?.eased }} style={overPicture()} onClick={closeOnSpace}>
                         <span class={styles.name} title={shown().name}>
                             {shown().name}
                         </span>
@@ -79,21 +87,23 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                             </PaperButton>
                         </div>
                     </div>
-                    <PaperPreview
-                        class={styles.preview}
-                        src={shown().src}
-                        name={shown().name}
-                        type={shown().type}
-                        kind={shown().kind}
-                        language={shown().language}
-                        size={shown().size}
-                        error={shown().error}
-                        onError={(message) => local.onError?.(message)}
-                        nativeVideo={prefersNativeVideo()}
-                        onNativeVideoClose={() => local.onClose?.()}
-                        onClick={closeOnSpace}
-                    />
-                </>
+                    <PictureFitContext.Provider value={setFit}>
+                        <PaperPreview
+                            class={styles.preview}
+                            src={shown().src}
+                            name={shown().name}
+                            type={shown().type}
+                            kind={shown().kind}
+                            language={shown().language}
+                            size={shown().size}
+                            error={shown().error}
+                            onError={(message) => local.onError?.(message)}
+                            nativeVideo={prefersNativeVideo()}
+                            onNativeVideoClose={() => local.onClose?.()}
+                            onClick={closeOnSpace}
+                        />
+                    </PictureFitContext.Provider>
+                </div>
             )}
         />
     );

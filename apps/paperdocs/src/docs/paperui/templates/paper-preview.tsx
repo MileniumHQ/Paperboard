@@ -558,7 +558,7 @@ const blob = await paperPreviewThumbnail(
 
             <PaperText preset="subheader" as="h3" id="modal-behavior">PaperPreviewModal</PaperText>
             <PaperTextList>
-                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close above the file.</li>
+                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>
