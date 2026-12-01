@@ -96,6 +96,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     const [chooser, setChooser] = createSignal<(ChooserRequest & { generation: string }) | null>(null);
     // still named while the window closes
     const choosingOn = createMemo<{ id: string; name: string }>((last) => chooser()?.computer ?? last, { id: computerId(), name: props.computerName });
+    const choosingFor = createMemo<string | undefined>((last) => (chooser() ? chooser()!.target : last));
     // only this frame's own reload token reloads it: the shell keeps every
     // panel's token in one record, and any other panel's restart or update
     // must leave this document alone
@@ -198,7 +199,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: true }, "*"); }}
             class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />
-        <BackupLocationChooser computerId={choosingOn().id} computerName={choosingOn().name} panelId={panelId()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
+        <BackupLocationChooser computerId={choosingOn().id} computerName={choosingOn().name} panelId={panelId()} target={choosingFor()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();
             setChooser(null);
             if (request && request.generation === generation) request.answer(result);

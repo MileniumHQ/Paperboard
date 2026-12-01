@@ -1,16 +1,36 @@
-import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
-import { PaperButton, PaperCard, PaperError, PaperFlex, PaperModal, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
+import { type Component, createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { PaperButton, PaperCard, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
 import { backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
-import { isBrowserShell, shellIpc } from "../../lib/shell";
+import { isBrowserShell, shellIpc, type ComputerInfo } from "../../lib/shell";
+import { needsPairing } from "../computer/ComputerState";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import AddLocationModal from "./AddLocationModal";
 import styles from "./BackupLocations.module.css";
 
-// The Backups section of a computer's page in Settings: the locations its
-// panels can keep backups in, what each holds and has free, adding one, and
-// removing one. Removing a location keeps the backups already there.
-const BackupLocations: Component<{ computerId: string; computerName: string; shown: boolean }> = (props) => {
+// Settings' Backups page: the locations panels can keep backups in, what each
+// holds and has free, adding one, and removing one. Every paired computer has
+// the same ones, so whichever is connected is asked, this one first. Removing
+// a location keeps the backups already there.
+const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?: boolean; shown: boolean }> = (props) => {
+    const asked = createMemo(() => {
+        const connected = props.computers.filter((computer) => computer.status.connected && !needsPairing(computer));
+        return (connected.find((computer) => computer.isLocal) ?? connected[0]) as ComputerInfo | undefined;
+    });
+    return (
+        <PaperPage padding={props.compact ? "full" : undefined}>
+            <Show
+                when={asked()?.id}
+                keyed
+                fallback={<PaperEmptyState icon="cloud_off" title="No computer can be reached" description="Backup locations show here once one of your computers is connected." />}
+            >
+                {(id) => <Locations computerId={id} computerName={asked()?.name ?? ""} computers={props.computers} shown={props.shown} />}
+            </Show>
+        </PaperPage>
+    );
+};
+
+const Locations: Component<{ computerId: string; computerName: string; computers: readonly ComputerInfo[]; shown: boolean }> = (props) => {
     // reconciled by id: a reload keeps each card, and its space line, as it is.
     // A damaged locations file is no list: it is shown with its own recovery action.
     const read = createRead(
@@ -18,6 +38,7 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
             const damaged = await backupLocationsApi.problem(props.computerId);
             return damaged ? { problem: damaged } : { locations: await backupLocationsApi.list(props.computerId) };
         },
+        { changed: (reload) => backupLocationsApi.onChanged(reload, props.computerId) },
     );
     // a read that failed keeps the locations it last showed, under the failure
     const locations = () => {
@@ -86,9 +107,12 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
     };
 
     return (
-        <PaperFlex direction="column" gap="half" fullWidth>
-            <PaperSectionHeader icon="backup" title="Backups">
-                <PaperButton size="small" disabled={Boolean(problem())} onClick={() => setAdding(true)}>Add Location</PaperButton>
+        <>
+            <PaperSectionHeader title="Backup Locations">
+                <PaperButton size="small" variant="primary" disabled={Boolean(problem())} onClick={() => setAdding(true)}>
+                    <PaperIcon>add</PaperIcon>
+                    Add Location
+                </PaperButton>
             </PaperSectionHeader>
 
             <PaperFlex direction="column" gap="full" fullWidth>
@@ -125,12 +149,12 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
                             <PaperCard surface="front" padding="inset">
                                 <PaperFlex direction="row" gap="full" align="center">
                                     <span class={styles.logoTile}>
-                                        <LocationLogo kind={location.kind} size="large" />
+                                        <LocationLogo kind={location.kind} icon={location.icon} size="large" />
                                     </span>
                                     <PaperFlex direction="column" flex={1} minWidth={0}>
                                         <PaperText preset="label" truncate>{backupLocationLabel(location, props.computerName)}</PaperText>
                                         <PaperText preset="hint" truncate>{location.detail}</PaperText>
-                                        <PaperText preset="hint">{usageText(usage)}</PaperText>
+                                        <PaperText preset="hint">{usageText(usage, location.kind)}</PaperText>
                                     </PaperFlex>
                                     <Show when={location.kind === "gdrive"}>
                                         <PaperButton
@@ -153,7 +177,7 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
                     }}
                 </For>
                 <PaperText preset="hint" inset>
-                    A panel asks where to keep its backups the first time it makes one. Its later backups go to the same place.
+                    A panel asks where to keep its backups the first time it makes one. Every computer you add is a location, and the others are the same on all of them.
                 </PaperText>
             </PaperFlex>
 
@@ -174,13 +198,11 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
                     </>
                 }
             >
-                <PaperFlex direction="column" gap="half">
-                    <PaperText preset="text">
-                        Remove <strong>{removing()?.label}</strong>? Panels using it stop making backups until you choose another location. Backups already there are not deleted.
-                    </PaperText>
-                </PaperFlex>
+                <PaperText preset="text">
+                    Remove <strong>{removing()?.label}</strong> from all your computers? Panels using it stop making backups until you choose another location. Backups already there are not deleted.
+                </PaperText>
             </PaperModal>
-        </PaperFlex>
+        </>
     );
 };
 

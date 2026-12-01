@@ -17,6 +17,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { isComputerLocationId } from "@mileniumhq/paperapi/protocol";
 import type { BackupLocation, NewBackupLocation } from "@mileniumhq/paperapi/backups";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 import {
     BACKUP_VAULT_OWNER,
     LOCAL_LOCATION_ID,
@@ -46,7 +47,7 @@ const newRev = () => crypto.randomBytes(8).toString("hex");
 /** what the locations need of the paired computers */
 export type LocationPeers = Pick<Peers, "locations" | "knowsLocation" | "putLocation" | "removeLocation" | "askComputer" | "computers" | "group" | "on">;
 
-type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local" } | { id: string; kind: "computer"; label: string } | StoredLocation;
+type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; icon: ComputerIcon | undefined } | { id: string; kind: "computer"; label: string; icon: ComputerIcon } | StoredLocation;
 
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
 export const notFound = (message: string) => new RpcError(ErrorCode.NOT_FOUND, message);
@@ -226,8 +227,9 @@ export class BackupLocations {
 
     /** every location there is to choose, this computer's own first */
     private all(): Location[] {
-        const computers = this.shared().group().map(({ id, name }) => ({ id, kind: "computer" as const, label: name }));
-        return [{ id: LOCAL_LOCATION_ID, kind: "local" }, ...computers.sort((a, b) => a.label.localeCompare(b.label)), ...this.shared().locations().sort((a, b) => a.label.localeCompare(b.label))];
+        const computers = this.shared().group().map(({ id, name, icon }) => ({ id, kind: "computer" as const, label: name, icon }));
+        const icon = this.shared().computers().find((computer) => computer.isThis)?.icon;
+        return [{ id: LOCAL_LOCATION_ID, kind: "local", icon }, ...computers.sort((a, b) => a.label.localeCompare(b.label)), ...this.shared().locations().sort((a, b) => a.label.localeCompare(b.label))];
     }
 
     private find(id: string): Location {
@@ -276,9 +278,9 @@ export class BackupLocations {
         const { id, kind } = location;
         switch (kind) {
             case "local":
-                return { id, kind, label: computerHostname(), detail: path.join(this.root, "panels"), removable: false };
+                return { id, kind, label: computerHostname(), icon: location.icon, detail: path.join(this.root, "panels"), removable: false };
             case "computer":
-                return { id, kind, label: location.label, detail: "Its own backups folder", removable: false };
+                return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false };
             case "s3":
                 return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true };
             case "gdrive":

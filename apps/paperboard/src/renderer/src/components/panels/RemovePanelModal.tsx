@@ -105,8 +105,8 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
                         label={several() ? "Delete its data from every computer too" : "Delete its settings and files too"}
                         description={
                             several() && reachable()
-                                ? `Its settings, files, saved keys and backups are deleted on ${names(true)}. This can't be undone.`
-                                : "Saved keys and backups go with them. This can't be undone."
+                                ? `Its settings, files and saved keys are deleted on ${names(true)}. Its backups stay where they are.`
+                                : "Saved keys go with them. Its backups stay where they are."
                         }
                     />
                     <Show when={names(false)}>

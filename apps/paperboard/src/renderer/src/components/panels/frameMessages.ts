@@ -18,6 +18,8 @@ import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
 export interface ChooserRequest {
     /** whose locations */
     computer: { id: string; name: string };
+    /** what of the panel they are for; its backups as a whole without it */
+    target?: string;
     answer: (result: BackupLocationChoice) => void;
 }
 
@@ -107,7 +109,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                             // another request of the document opened it meanwhile
                             const refused = parseBackupLocationRequest(data, panelId, options.choosing())?.refused;
                             if (refused) answer({ status: "failed", message: refused });
-                            else options.onChooseLocation({ computer, answer });
+                            else options.onChooseLocation({ computer, target: request.target, answer });
                         },
                         (err) => answer({ status: "failed", message: errorMessage(err) }),
                     );

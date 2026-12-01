@@ -1,4 +1,4 @@
-// The kinds of backup location a computer can add. Each provider names its
+// The kinds of backup location that can be added. Each provider names its
 // form and how to connect it; the add-location window lists them in order,
 // so a new kind is one more entry here.
 import type { JSX } from "solid-js";
@@ -21,7 +21,7 @@ export interface ProviderToggle {
 }
 
 export interface BackupProvider {
-    kind: Exclude<BackupLocation["kind"], "local">;
+    kind: Exclude<BackupLocation["kind"], "local" | "computer">;
     name: string;
     description?: string;
     /** a short paragraph shown above the form */
@@ -50,12 +50,12 @@ function S3Logo(): JSX.Element {
     );
 }
 
-/** A location kind's logo, sized to the icon slot it sits in. */
-export function LocationLogo(props: { kind: BackupLocation["kind"]; size?: "small" | "medium" | "large" }): JSX.Element {
+/** A location's logo, sized to the icon slot it sits in. */
+export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: BackupLocation["icon"]; size?: "small" | "medium" | "large" }): JSX.Element {
     const size = () => styles[props.size ?? "medium"];
     if (props.kind === "gdrive") return <img src={googleDriveLogo} alt="" class={`${styles.logo} ${size()}`} />;
     if (props.kind === "s3") return <span class={`${styles.logo} ${size()}`}><S3Logo /></span>;
-    return <PaperIcon class={`${styles.symbol} ${size()}`}>computer</PaperIcon>;
+    return <PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? "computer"}</PaperIcon>;
 }
 
 export const BACKUP_PROVIDERS: readonly BackupProvider[] = [

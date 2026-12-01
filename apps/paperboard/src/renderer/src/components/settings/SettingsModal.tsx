@@ -1,6 +1,7 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { createPaperCompact, PaperFlex, PaperMenu, PaperMenuItem, PaperModal, PaperPage } from "@mileniumhq/paperui";
 import { isBrowserShell, type ComputerInfo } from "../../lib/shell";
+import BackupLocations from "../backups/BackupLocations";
 import ComputerSettings from "../computer/ComputerSettings";
 import type { AppSettingsPage } from "./appSettingsPage";
 import AppearanceSettings from "./AppearanceSettings";
@@ -11,7 +12,7 @@ import HelpSettings from "./HelpSettings";
 import UpdatesSettings from "./UpdatesSettings";
 import styles from "./SettingsModal.module.css";
 
-export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "permissions" | "help";
+export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "backups" | "permissions" | "help";
 
 /** where Settings is: a section, and on Computers the one whose info shows */
 export interface SettingsPlace {
@@ -24,6 +25,7 @@ const SECTIONS: { id: SettingsSection; title: string; icon: string }[] = [
     { id: "appearance", title: "Appearance", icon: "palette" },
     { id: "updates", title: "Updates", icon: "update" },
     { id: "computers", title: "Computers", icon: "devices" },
+    { id: "backups", title: "Backups", icon: "backup" },
     { id: "permissions", title: "Permissions", icon: "privacy_tip" },
     { id: "help", title: "Help", icon: "help" },
 ];
@@ -107,6 +109,9 @@ export default function SettingsModal(props: {
                             >
                                 {(id) => <ComputerSettings computer={computer()} compact={props.compact} shown={props.open} onForget={() => props.onRemoveComputer(id)} onChangeName={() => props.onRenameComputer(id)} />}
                             </Show>
+                        </Match>
+                        <Match when={section().id === "backups"}>
+                            <BackupLocations computers={props.computers} compact={props.compact} shown={props.open} />
                         </Match>
                         <Match when={section().id === "permissions"}>
                             <PaperPage padding={props.compact ? "full" : undefined}>

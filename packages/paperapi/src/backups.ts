@@ -18,6 +18,7 @@ import { getTransport, RPC_ROUTES } from "./ipc";
 import { BACKUP_TARGET_RE, type BackupStatusAnswer } from "./protocol";
 import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "./channels";
 import { requirePanelId } from "./panelIdentity";
+import type { ComputerIcon } from "./system";
 import { requestShell } from "./shellRequest";
 import { whenChanged } from "./transport/whenChanged";
 import { currentFrameSession, frameSessionArrived, type FrameSession } from "./frameSession";
@@ -92,6 +93,8 @@ export interface BackupLocation {
     /** "local" is the computer's own folder, "computer" another paired one's, by its id */
     kind: "local" | "computer" | "s3" | "gdrive";
     label: string;
+    /** what kind of computer it is, for one that is a computer */
+    icon?: ComputerIcon;
     /** where it is, for people: a folder, a bucket, an account */
     detail: string;
     /** false for computers, which are locations by being paired */

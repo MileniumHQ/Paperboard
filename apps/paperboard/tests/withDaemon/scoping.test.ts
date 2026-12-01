@@ -81,6 +81,8 @@ describe("panel token scoping and host-only RPCs", () => {
 		expect(ok).toEqual({ requestId: "r1", refused: null });
 		expect(parseBackupLocationRequest({ type: "paperboard:backup-location", panelId: "test.a" }, "test.a", false)).toBeNull();
 		expect(parseBackupLocationRequest({ type: "paperboard:backup-location", requestId: "r1", panelId: "test.b" }, "test.a", false)?.refused).toContain("does not match");
+		expect(parseBackupLocationRequest({ type: "paperboard:backup-location", requestId: "r1", panelId: "test.a", target: "s-1" }, "test.a", false)).toEqual({ requestId: "r1", target: "s-1", refused: null });
+		expect(parseBackupLocationRequest({ type: "paperboard:backup-location", requestId: "r1", panelId: "test.a", target: "../x" }, "test.a", false)).toBeNull();
 	});
 });
 

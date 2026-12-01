@@ -16,7 +16,6 @@ import {
 import { systemApi } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
-import BackupLocations from "../backups/BackupLocations";
 import ComputerPorts from "./ComputerPorts";
 import ComputerState, { computerState, needsPairing } from "./ComputerState";
 import { computerFacts } from "./osBrand";
@@ -137,7 +136,6 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
 
                             {/* what its panels use there is the computer's own to say */}
                             <Show when={state() === "connected"}>
-                                <BackupLocations computerId={computer().id} computerName={computer().name} shown={props.shown} />
                                 <ComputerPorts computerId={computer().id} shown={props.shown} />
                             </Show>
 
