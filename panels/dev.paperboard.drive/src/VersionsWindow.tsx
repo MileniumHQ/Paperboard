@@ -1,0 +1,246 @@
+// A folder as it was: a timeline of its backups beside its files as each has
+// them, marked where they differ from now. What's chosen can be looked at,
+// put back, or put beside what's there.
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
+import { createBlobUrlCache, onComputer, readInPieces, type BackupRecord } from "@mileniumhq/paperapi";
+import {
+    ancestorPaths,
+    createRead,
+    formatBytes,
+    PaperButton,
+    PaperEmptyState,
+    PaperError,
+    PaperFileView,
+    PaperFlex,
+    PaperList,
+    PaperListItem,
+    PaperLoader,
+    PaperModal,
+    PaperQuote,
+    PaperText,
+    type PaperFileViewEntry,
+    type PaperFileViewRef,
+    type PaperFileViewSort,
+} from "@mileniumhq/paperui";
+import { driveOn } from "./client";
+import type { Drops } from "./drops";
+import { baseOf, joinPath, PANEL_ID, parentOf, type DriveEntry, type Version } from "./lib/contract";
+import { mediaType } from "./lib/files";
+import type { PlacedPlace, PlacedProtected, Places } from "./places";
+import { createPreview, type Reads } from "./preview";
+import { createThumbnail } from "./thumbnail";
+import type { ViewMode } from "./ViewBar";
+import ViewBar from "./ViewBar";
+import styles from "./Browser.module.css";
+
+export interface VersionsOf {
+    place: PlacedPlace;
+    folder: string;
+    /** one of the folder's files, to begin with it chosen */
+    path?: string;
+}
+
+interface Kept {
+    key: string;
+    record: BackupRecord;
+    version: Version;
+    where: string;
+}
+
+// two disks may round when a file changed differently
+const SAME_MS = 2_000;
+
+export interface VersionsWindowProps {
+    of: VersionsOf | null;
+    places: Places;
+    drops: Drops;
+    mode: ViewMode;
+    onMode: (mode: ViewMode) => void;
+    onClose: () => void;
+}
+
+export default function VersionsWindow(props: VersionsWindowProps) {
+    // what it shows stays while it leaves
+    const of = createMemo<VersionsOf | null>((last) => props.of ?? last, null);
+    const protecting = () => (of() ? props.places.protecting(of()!.place.key, of()!.folder) : undefined);
+    const title = () => {
+        const one = of();
+        return one ? `Earlier versions of “${one.folder === "" ? one.place.title : baseOf(one.folder)}”` : "";
+    };
+    return (
+        <PaperModal open={props.of !== null} onClose={props.onClose} title={title()} noPadding fullscreen>
+            <Show when={props.of && protecting()?.id} fallback={<Show when={props.of}><PaperEmptyState icon="history" title="There are no earlier versions" description="This folder isn't backed up anymore." /></Show>} keyed>
+                {(_id) => <Versions {...props} of={of()!} folder={protecting()!} />}
+            </Show>
+        </PaperModal>
+    );
+}
+
+function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; folder: PlacedProtected }) {
+    let view: PaperFileViewRef | undefined;
+    // it is made for one protected folder, opened from one folder: read once
+    const { computer, id: target } = untrack(() => props.folder);
+    const { calls } = driveOn(computer);
+    /** a folder of the place, as the backups name it, and the other way */
+    const inBackup = (path: string) => (props.folder.path === "" ? path : path.slice(props.folder.path.length + 1));
+    const inPlace = (path: string) => (props.folder.path === "" ? path : path === "" ? props.folder.path : joinPath(props.folder.path, path));
+
+    const read = createRead(
+        async () => {
+            const locations = await onComputer(computer).backups.everywhere(PANEL_ID);
+            const kept = locations.flatMap(({ location, backups }) =>
+                backups
+                    .filter((record) => record.target === target)
+                    .map((record): Kept => ({ key: `${location.id}:${record.id}`, record, where: location.label, version: { target, backupId: record.id, locationId: location.id } })),
+            );
+            return {
+                kept: kept.sort((a, b) => (a.record.createdAt < b.record.createdAt ? 1 : -1)),
+                unread: locations.flatMap(({ location, error }) => (error === null ? [] : [location.label])),
+            };
+        },
+        { changed: (reload) => onComputer(computer).backups.onChanged(PANEL_ID, reload), key: "key" },
+    );
+    const kept = () => read.value()?.kept ?? [];
+    const [chosenKey, setChosenKey] = createSignal<string | null>(null);
+    const chosen = createMemo(() => kept().find(({ key }) => key === chosenKey()) ?? kept()[0] ?? null);
+
+    const [folder, setFolder] = createSignal(untrack(() => inBackup(props.of.folder)));
+    const [selection, setSelection] = createSignal<string[]>(untrack(() => (props.of.path === undefined ? [] : [inBackup(props.of.path)])));
+    const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "name", dir: 1 });
+    createEffect(
+        on(
+            () => chosen()?.key,
+            () => {
+                look.entry() && look.close();
+                void view?.reload();
+            },
+            { defer: true },
+        ),
+    );
+
+    async function list(at: string): Promise<PaperFileViewEntry[]> {
+        const one = chosen();
+        if (!one) return [];
+        const [{ entries }, now] = await Promise.all([
+            onComputer(computer).backups.contents(PANEL_ID, one.record.id, at, { target, locationId: one.version.locationId }),
+            // quiet: a folder that's gone now has nothing in it to compare with
+            calls.list({ place: props.folder.place, folder: inPlace(at) }).catch(() => [] as DriveEntry[]),
+        ]);
+        const there = new Map(now.map((entry) => [entry.name, entry]));
+        return entries.map((entry): PaperFileViewEntry => {
+            const same = there.get(entry.name);
+            const badge =
+                same === undefined || same.kind !== entry.kind
+                    ? { icon: "delete", label: "Deleted since" }
+                    : entry.kind === "file" && (same.size !== entry.size || Math.abs(same.modified - (entry.modified ?? 0)) > SAME_MS)
+                      ? { icon: "edit", label: "Changed since" }
+                      : undefined;
+            return { name: entry.name, path: joinPath(at, entry.name), kind: entry.kind, size: entry.size ?? 0, modified: entry.modified ?? undefined, badge };
+        });
+    }
+
+    // ---------- looking at a file as it was ----------
+    const urls = createBlobUrlCache({ files: 24, bytes: 128 * 1024 * 1024 });
+    onCleanup(() => urls.clear());
+    const readsOf = (one: Kept): Reads => ({
+        hold(entry, signal) {
+            const key = `${one.key}|${entry.path}`;
+            const release = urls.hold(key);
+            signal?.addEventListener("abort", release, { once: true });
+            const get = async () => {
+                const { path } = await calls.oldFile({ version: one.version, path: entry.path });
+                return readInPieces({ name: entry.name, type: mediaType(entry.name), piece: (offset) => calls.readPacked({ path, offset }) });
+            };
+            return { url: urls.get(key, get, entry.size), release };
+        },
+    });
+    const look = createPreview({ step: (delta) => view?.step(delta), closed: () => view?.focus() });
+    const preview = (entry: PaperFileViewEntry) => {
+        const one = chosen();
+        if (one) look.open(entry as DriveEntry, readsOf(one));
+    };
+    createEffect(
+        on(selection, (paths) => {
+            const entry = paths.length === 1 ? view?.entry(paths[0]) : undefined;
+            if (look.entry() && entry?.kind === "file" && entry.path !== look.entry()!.path) preview(entry);
+        }),
+    );
+
+    // ---------- putting back ----------
+    const restoring = () => (selection().length > 0 ? selection() : (view?.entries() ?? []).filter((entry) => parentOf(entry.path) === folder()).map(({ path }) => path));
+    const restore = (exists: "both" | "replace") => {
+        const one = chosen();
+        const paths = restoring();
+        if (!one || paths.length === 0) return;
+        void props.drops.restore(props.of.place, inPlace(folder()), one.version, paths, exists);
+        props.onClose();
+    };
+    const what = () => (selection().length === 0 ? "All" : selection().length === 1 ? `“${baseOf(selection()[0])}”` : `${selection().length} Items`);
+    const time = (record: BackupRecord) => new Date(record.createdAt).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const sizeNote = (one: Kept) => [one.record.label === null ? "Made by hand" : undefined, one.record.added === 0 ? "Nothing new" : `${formatBytes(one.record.added)} new`, one.where].filter(Boolean).join(" · ");
+    const crumbs = () => ["", ...ancestorPaths(folder())].map((path) => ({ path, label: path === "" ? (props.folder.path === "" ? props.of.place.title : baseOf(props.folder.path)) : baseOf(path) }));
+
+    return (
+        <Show
+            when={kept().length > 0}
+            fallback={
+                <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double">
+                    <Show when={!read.error()} fallback={<PaperError fill title="Couldn't read the backups" error={read.error()!} action={{ label: "Try again", onClick: () => void read.reload() }} />}>
+                        <Show when={!read.loading()} fallback={<PaperLoader loaderStatus="indeterminate" label="Reading the backups" />}>
+                            <PaperEmptyState icon="history" title="No backups yet" description={read.value()?.unread.length ? `${read.value()!.unread.join(", ")} can't be read right now.` : "The first one is made in a moment."} />
+                        </Show>
+                    </Show>
+                </PaperFlex>
+            }
+        >
+            <PaperFlex direction="row" fullWidth fullHeight minHeight={0} class={styles.versions}>
+                <PaperFlex direction="column" flex minHeight={0} minWidth={0} class={styles.app}>
+                    <ViewBar crumbs={crumbs()} inWindow onGo={(to) => (setFolder(to), setSelection([]))} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort}>
+                        <PaperButton size="small" onClick={() => restore("both")}>
+                            Restore a Copy
+                        </PaperButton>
+                        <PaperButton size="small" variant="primary" onClick={() => restore("replace")}>
+                            {`Restore ${what()}`}
+                        </PaperButton>
+                    </ViewBar>
+                    <PaperFlex direction="column" flex minHeight={0}>
+                        <PaperFileView
+                            aria-label={chosen() ? `As of ${time(chosen()!.record)}` : "Earlier versions"}
+                            folder={folder()}
+                            list={list}
+                            mode={props.mode}
+                            selection={selection()}
+                            onSelectionChange={setSelection}
+                            onOpen={(entry) => (entry.kind === "folder" ? (setFolder(entry.path), setSelection([])) : preview(entry))}
+                            onQuickLook={(entry) => (look.entry() ? look.close() : entry.kind === "file" && preview(entry))}
+                            thumbnail={createThumbnail((entry) => (chosen() ? { entry: entry as DriveEntry, files: readsOf(chosen()!) } : null))}
+                            sort={sort()}
+                            onSortChange={setSort}
+                            empty={<PaperEmptyState icon="history" title="Nothing was here then" />}
+                            ref={(v) => (view = v)}
+                        />
+                    </PaperFlex>
+                    <look.Modal />
+                </PaperFlex>
+                <PaperFlex direction="column" minHeight={0} class={styles.timeline}>
+                    <Show when={read.value()?.unread.length}>
+                        <PaperFlex padding="half">
+                            <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">
+                                <PaperText preset="body">{`${read.value()!.unread.join(", ")} can't be read right now.`}</PaperText>
+                            </PaperQuote>
+                        </PaperFlex>
+                    </Show>
+                    <PaperList name="versions" fullWidth borderless scrollable="y" aria-label="Backups" value={chosen()?.key} onValueChange={(key) => setChosenKey(String(key))}>
+                        <For each={kept()}>
+                            {(one) => (
+                                <PaperListItem value={one.key} icon="history" description={sizeNote(one)}>
+                                    {time(one.record)}
+                                </PaperListItem>
+                            )}
+                        </For>
+                    </PaperList>
+                </PaperFlex>
+            </PaperFlex>
+        </Show>
+    );
+}

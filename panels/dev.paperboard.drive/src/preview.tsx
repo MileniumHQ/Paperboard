@@ -1,6 +1,6 @@
 // A file looked at over the page: Space or Enter opens it, Space closes it
 // again, and arrows walk the files beside it while it's open.
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { PaperButton, PaperIcon, PaperPreviewModal, previewKind } from "@mileniumhq/paperui";
 import type { DriveEntry } from "./lib/contract";
 import { mediaType, PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
@@ -13,7 +13,7 @@ export interface PreviewOptions {
     step: (delta: 1 | -1) => void;
     /** it closed: the view has the keyboard again */
     closed: () => void;
-    onDownload: (entry: DriveEntry) => void;
+    onDownload?: (entry: DriveEntry) => void;
 }
 
 export function createPreview(options: PreviewOptions) {
@@ -88,10 +88,14 @@ export function createPreview(options: PreviewOptions) {
                     releaseLeaving = () => {};
                 }}
                 actions={
-                    <PaperButton size="small" onClick={() => look() && options.onDownload(look()!.entry)}>
-                        <PaperIcon zeroHeight>download</PaperIcon>
-                        Download
-                    </PaperButton>
+                    <Show when={options.onDownload}>
+                        {(download) => (
+                            <PaperButton size="small" onClick={() => look() && download()(look()!.entry)}>
+                                <PaperIcon zeroHeight>download</PaperIcon>
+                                Download
+                            </PaperButton>
+                        )}
+                    </Show>
                 }
             />
         ),

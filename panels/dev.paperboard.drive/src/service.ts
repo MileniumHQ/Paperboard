@@ -12,9 +12,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef } from "./lib/contract";
-import type { Drive } from "./lib/drive";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
+import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
 import { CannotTrash, type Trash } from "./lib/trash";
@@ -26,6 +27,8 @@ type Ctx = ContractContext<typeof driveContract>;
 const PLACES_FILE = "places.json";
 /** Which files were opened, or came in, lately. */
 const RECENTS_FILE = "recents.json";
+/** Which folders are backed up, and how often. */
+const PROTECTED_FILE = "protected.json";
 /** What is packed for a page to save: each is there this long. */
 const PACKED_FOLDER = "packed";
 const PACKED_MS = 60 * 60_000;
@@ -35,6 +38,7 @@ const SWEEP_MS = 60 * 60_000;
 let places: Places | null = null;
 let context: Ctx | null = null;
 let transfers: Transfers | null = null;
+let protection: Protection | null = null;
 let recents: Recents | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
@@ -138,6 +142,20 @@ async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: numb
     }
 }
 
+/** Copies files of a backup of a protected folder into a folder of this computer; what each is called there. */
+async function copyVersion({ target, backupId, locationId }: Version, paths: string[], into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
+    const off = onBytes
+        ? backupApi.onProgress(PANEL_ID, ({ target: moved, progress }) => {
+              if (moved === target && progress?.kind === "copy" && progress.step === "downloading" && progress.done !== null && progress.total !== null) onBytes(progress.done, progress.total);
+          })
+        : undefined;
+    try {
+        return await backupApi.copy(PANEL_ID, backupId, { into, paths }, { target, locationId });
+    } finally {
+        off?.();
+    }
+}
+
 const calls: CallHandlers<typeof driveContract> = {
     link: ({ folder }) => ready().link(folder),
     unlink: ({ id }) => ready().unlink(id),
@@ -153,6 +171,7 @@ const calls: CallHandlers<typeof driveContract> = {
     rename: async ({ place, path, name }) => {
         const entry = await (await drive(place)).rename(path, name);
         changed(place, [parentOf(path)]);
+        await protection!.moved({ place, path }, { place, path: entry.path });
         return entry;
     },
     bring: async ({ place, folder, from, effect, exists }) => {
@@ -189,6 +208,36 @@ const calls: CallHandlers<typeof driveContract> = {
         const made = await (await drive(place)).makeTree(folder, paths);
         changed(place, [folder]);
         return { paths: made };
+    },
+    protect: async ({ place, path: folder, everyHours, keep }) => {
+        // it's there, and a folder
+        if (folder !== "") {
+            const entry = await (await drive(place)).stat(folder);
+            if (entry.kind !== "folder") throw new Error(`“${entry.name}” isn't a folder.`);
+        } else await drive(place);
+        if (!(await backupApi.status(PANEL_ID)).location) throw new Error("Choose where backups go first.");
+        return protection!.protect(place, folder, everyHours, keep);
+    },
+    protectChange: ({ id, ...change }) => protection!.change(id, change),
+    unprotect: ({ id }) => protection!.unprotect(id),
+    backUp: ({ id }) => protection!.backUp(id),
+    bringVersion: ({ place, folder, version, paths, exists }) => transfers!.bringVersion(place, folder, version, paths, exists),
+    oldFile: async ({ version, path: file }) => {
+        const { dir, drop } = await packInto();
+        try {
+            const [name] = await copyVersion(version, [file], dir);
+            return { path: inData(path.join(dir, name!)) };
+        } catch (err) {
+            await drop();
+            throw err;
+        }
+    },
+    readPacked: async ({ path: file, offset }) => {
+        const packed = path.join(data, PACKED_FOLDER);
+        const full = path.join(data, ...pathParts(file));
+        if (!within(full, packed) || !within(await fs.promises.realpath(full), await fs.promises.realpath(packed))) throw new Error("That isn't something Drive packed.");
+        const piece = await readPiece(full, offset);
+        return { data: piece.data.toString("base64"), size: piece.size };
     },
     stopTransfer: ({ id }) => transfers!.stop(id),
     parts: async ({ place, folder }) => (await drive(place)).parts(folder),
@@ -245,6 +294,10 @@ const calls: CallHandlers<typeof driveContract> = {
 export default definePanelService({
     contract: driveContract,
     calls,
+    beforeBackup(_ctx, { target }) {
+        if (target === null || !protection) throw new Error("Drive backs up the folders you choose.");
+        return protection.contents(target);
+    },
     async onInit(ctx) {
         context = ctx;
         // a problem the last run left (Drive reports only its looks) is said again only if it's still one
@@ -264,6 +317,9 @@ export default definePanelService({
             },
             changed,
             packInto,
+            copyVersion,
+            // quiet: its next backup says it isn't there
+            onMoved: (from, to) => void protection!.moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
             onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),
             copyBackup,
         });
@@ -279,6 +335,25 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
+        protection = new Protection({
+            saved: path.join(data, PROTECTED_FILE),
+            root: (id) => {
+                const place = opened.list().find((one) => one.id === id);
+                return place?.available ? place.location : null;
+            },
+            nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? "Folder",
+            onChange: (list) => ctx.setState({ protected: list }),
+            onProblem: (id, title, error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, `backup:${id}`);
+                else problemsApi.report(PANEL_ID, { key: `backup:${id}`, title, message: errorMessage(error) });
+            },
+            backups: {
+                create: (target, label) => backupApi.create(PANEL_ID, { target, ...(label === null ? {} : { label }) }),
+                list: (target) => backupApi.list(PANEL_ID, { target }),
+                delete: (target, id) => backupApi.delete(PANEL_ID, id, { target }),
+            },
+        });
+        await protection.open();
         trashChanged();
         await sweepTrash();
         setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();

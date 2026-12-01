@@ -115,6 +115,21 @@ export function noRoom(needed: number, free: number): Error {
     return new Error(`There isn't room: it needs ${size(needed)}, and the disk has ${size(free)} free.`);
 }
 
+/** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */
+export async function readPiece(full: string, offset: unknown): Promise<{ data: Buffer; size: number; modified: number }> {
+    const st = await fs.promises.stat(full);
+    if (!st.isFile()) throw new Error(`“${path.basename(full)}” isn't a file.`);
+    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > st.size) throw new Error("That's not a place in the file.");
+    const handle = await fs.promises.open(full, "r");
+    try {
+        const data = Buffer.alloc(Math.min(CHUNK_BYTES, st.size - offset));
+        const { bytesRead } = await handle.read(data, 0, data.length, offset);
+        return { data: data.subarray(0, bytesRead), size: st.size, modified: st.mtimeMs };
+    } finally {
+        await handle.close();
+    }
+}
+
 /** How much a disk holds, in bytes. */
 export interface Space {
     free: number;
@@ -293,17 +308,7 @@ export class Drive {
     /** A piece of a file, up to CHUNK_BYTES from `offset`. */
     async read(rel: unknown, offset: unknown): Promise<{ data: Buffer; size: number; modified: number }> {
         const { full } = await this.item(rel);
-        const st = await fs.promises.stat(full);
-        if (!st.isFile()) throw new Error(`“${rel}” isn't a file.`);
-        if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > st.size) throw new Error("That's not a place in the file.");
-        const handle = await fs.promises.open(full, "r");
-        try {
-            const data = Buffer.alloc(Math.min(CHUNK_BYTES, st.size - offset));
-            const { bytesRead } = await handle.read(data, 0, data.length, offset);
-            return { data: data.subarray(0, bytesRead), size: st.size, modified: st.mtimeMs };
-        } finally {
-            await handle.close();
-        }
+        return readPiece(full, offset);
     }
 
     /** A file's text, for a block: UTF-8, and at most TEXT_READ_BYTES. */

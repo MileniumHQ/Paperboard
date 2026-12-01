@@ -1,0 +1,140 @@
+// Protected folders: backed up when they're due, kept as many as chosen,
+// and never forgotten or removed by what happens around them.
+import { describe, expect, onTestFinished, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { BackupRecord } from "@mileniumhq/paperapi";
+import { Protection, ROUTINE_LABEL } from "../src/lib/protection";
+import { TRASH_NAME } from "../src/lib/trash";
+
+const HOUR = 60 * 60_000;
+
+async function setUp() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-protect-"));
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const root = path.join(dir, "Drive");
+    fs.mkdirSync(path.join(root, "Photos"), { recursive: true });
+    let now = 1_000_000_000_000;
+    let here = true;
+    let failing: string | null = null;
+    const records: BackupRecord[] = [];
+    const problems = new Map<string, string>();
+    const make = () => {
+        const protection = new Protection({
+            saved: path.join(dir, "protected.json"),
+            root: () => (here ? root : null),
+            nameOf: () => "Drive",
+            onChange: () => {},
+            onProblem: (id, _title, error) => void (error === null ? problems.delete(id) : problems.set(id, String((error as Error).message))),
+            backups: {
+                create: async (target, label) => {
+                    if (failing) throw new Error(failing);
+                    protection.contents(target);
+                    const record = { id: String(records.length), target, label, createdAt: new Date(now).toISOString() } as BackupRecord;
+                    records.push(record);
+                    return record;
+                },
+                list: async (target) => records.filter((record) => record.target === target),
+                delete: async (_target, id) => void records.splice(records.findIndex((record) => record.id === id), 1),
+            },
+            now: () => now,
+        });
+        onTestFinished(() => protection.close());
+        return protection;
+    };
+    const protection = make();
+    await protection.open();
+    return {
+        root,
+        protection,
+        again: async () => {
+            const next = make();
+            await next.open();
+            return next;
+        },
+        records,
+        problems,
+        pass: (ms: number) => void (now += ms),
+        unplug: (gone: boolean) => void (here = !gone),
+        fail: (why: string | null) => void (failing = why),
+    };
+}
+
+describe("a protected folder", () => {
+    test("is backed up at once, then each time it's due, and a new service goes on", async () => {
+        const { protection, records, pass, again } = await setUp();
+        await protection.protect("drive", "Photos", 6, 7);
+        await protection.runDue();
+        expect(records.length).toBe(1);
+        pass(5 * HOUR);
+        await protection.runDue();
+        expect(records.length).toBe(1);
+        pass(HOUR);
+        const next = await again();
+        await next.runDue();
+        expect(records.length).toBe(2);
+        await expect(next.protect("drive", "Photos", 6, 7)).rejects.toThrow("already");
+        await expect(next.protect("drive", "Other", 5, 7)).rejects.toThrow("every");
+    });
+
+    test("keeps as many scheduled backups as chosen, and every one someone made", async () => {
+        const { protection, records, pass } = await setUp();
+        const { id } = await protection.protect("drive", "Photos", 1, 2);
+        await protection.backUp(id);
+        for (let i = 0; i < 5; i++) {
+            pass(HOUR);
+            await protection.runDue();
+        }
+        expect(records.map(({ label }) => label)).toEqual([null, ROUTINE_LABEL, ROUTINE_LABEL]);
+    });
+
+    test("waits for a disk that isn't here, without a problem", async () => {
+        const { protection, records, problems, unplug } = await setUp();
+        await protection.protect("disk", "Photos", 1, 2);
+        unplug(true);
+        await protection.runDue();
+        expect(records.length).toBe(0);
+        expect(problems.size).toBe(0);
+        unplug(false);
+        await protection.runDue();
+        expect(records.length).toBe(1);
+    });
+
+    test("says a backup failed until one works, and tries again soon", async () => {
+        const { protection, records, problems, pass, fail } = await setUp();
+        const { id } = await protection.protect("drive", "Photos", 24, 2);
+        fail("The bucket is full");
+        await protection.runDue();
+        expect(problems.get(id)).toBe("The bucket is full");
+        expect(protection.find(id).last?.error).toBe("The bucket is full");
+        fail(null);
+        pass(16 * 60_000);
+        await protection.runDue();
+        expect(records.length).toBe(1);
+        expect(problems.size).toBe(0);
+    });
+
+    test("goes where it's renamed and moved, and what's inside it too", async () => {
+        const { protection } = await setUp();
+        const outer = await protection.protect("drive", "Photos", 1, 2);
+        const inner = await protection.protect("drive", "Photos/2026", 1, 2);
+        const beside = await protection.protect("drive", "Photos 2", 1, 2);
+        await protection.moved({ place: "drive", path: "Photos" }, { place: "disk", path: "Old/Pictures" });
+        expect(protection.find(outer.id)).toMatchObject({ place: "disk", path: "Old/Pictures" });
+        expect(protection.find(inner.id)).toMatchObject({ place: "disk", path: "Old/Pictures/2026" });
+        expect(protection.find(beside.id)).toMatchObject({ place: "drive", path: "Photos 2" });
+    });
+
+    test("holds the folder without the trash, and nothing once it's let go or gone", async () => {
+        const { protection, root, records } = await setUp();
+        const { id } = await protection.protect("drive", "Photos", 1, 2);
+        expect(protection.contents(id)).toEqual({ paths: [""], root: path.join(root, "Photos"), skip: [TRASH_NAME], name: "Photos" });
+        fs.rmSync(path.join(root, "Photos"), { recursive: true });
+        expect(() => protection.contents(id)).toThrow("isn't there anymore");
+        await protection.backUp(id).catch(() => {});
+        await protection.unprotect(id);
+        expect(() => protection.contents(id)).toThrow("isn't backed up anymore");
+        expect(records.length).toBe(0);
+    });
+});

@@ -16,6 +16,7 @@ async function setUp() {
     const arrived: string[][] = [];
     const changed: string[] = [];
     const packed: string[] = [];
+    const moved: string[] = [];
     let ended: (() => void)[] = [];
     const transfers = new Transfers({
         drive: async (place) => drives[place].drive,
@@ -37,6 +38,12 @@ async function setUp() {
             for (const done of ended.splice(0)) done();
         },
         copyBackup: async () => [],
+        copyVersion: async (_version, paths, into) => paths.map((rel) => {
+            const name = path.basename(rel);
+            fs.writeFileSync(path.join(into, name), `${rel} as it was`);
+            return name;
+        }),
+        onMoved: (from, to) => moved.push(`${from.place}:${from.path} > ${to.place}:${to.path}`),
     });
     onTestFinished(() => transfers.close());
     const over = () => new Promise<void>((resolve) => ended.push(resolve));
@@ -56,7 +63,7 @@ async function setUp() {
         },
         delete: (paths) => a.drive.delete(paths),
     };
-    return { a, b, bring, remote, transfers, over, arrived, changed, packed, shown: () => shown };
+    return { a, b, bring, remote, transfers, over, arrived, changed, packed, moved, shown: () => shown };
 }
 
 const read = (root: string, rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -247,5 +254,28 @@ describe("copies and moves", () => {
         expect(await drive.makeTree("", ["Photos", "Photos/Day", "Photos/Day/Night"])).toEqual(["Photos 2", "Photos 2/Day", "Photos 2/Day/Night"]);
         expect(names(path.join(root, "Photos"))).toEqual(["mine.txt"]);
         await expect(drive.makeTree("", ["../out"])).rejects.toThrow("isn't a path in the drive");
+    });
+
+    test("what's restored over a file leaves that file in the trash, and beside it when asked to", async () => {
+        const { a, transfers, over } = await setUp();
+        a.put("Docs/note.txt", "now");
+        const version = { target: "t", backupId: "b", locationId: "local" };
+        let done = over();
+        await transfers.bringVersion("a", "Docs", version, ["note.txt"], "replace");
+        await done;
+        expect(read(a.root, "Docs/note.txt")).toBe("note.txt as it was");
+        const [was] = await a.drive.trash.list();
+        expect(was!.path).toBe("Docs/note.txt");
+        done = over();
+        await transfers.bringVersion("a", "Docs", version, ["note.txt"], "both");
+        await done;
+        expect(names(path.join(a.root, "Docs"))).toEqual(["note 2.txt", "note.txt"]);
+    });
+
+    test("a move on one disk is told, so what is known of a folder goes along", async () => {
+        const { a, bring, moved } = await setUp();
+        a.put("Trip/one.txt", "one");
+        await bring({ paths: ["Trip"], effect: "move" });
+        expect(moved).toEqual(["a:Trip > b:Trip"]);
     });
 });

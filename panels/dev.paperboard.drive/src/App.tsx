@@ -42,6 +42,8 @@ import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
+import ProtectWindow, { type ToProtect } from "./ProtectWindow";
+import VersionsWindow, { type VersionsOf } from "./VersionsWindow";
 import RecentsView from "./RecentsView";
 import { createTrash } from "./trash";
 import TrashView from "./TrashView";
@@ -190,6 +192,8 @@ export default function App() {
     onCleanup(() => document.removeEventListener("keydown", onKeyDown));
 
     // ---------- what can be done to a place ----------
+    const [protecting, setProtecting] = createSignal<ToProtect | null>(null);
+    const [versionsOf, setVersionsOf] = createSignal<VersionsOf | null>(null);
     const [linking, setLinking] = createSignal(false);
 
     async function eject(place: PlacedPlace) {
@@ -246,7 +250,7 @@ export default function App() {
     const [menuOn, setMenuOn] = createSignal<string | null>(null);
     const menuPlace = () => (menuOn() ? places.find(menuOn()!) : undefined);
     const placeMenu = (e: MouseEvent, place: PlacedPlace) => {
-        if (place.kind === "own" || place.away) return;
+        if (place.away) return;
         e.preventDefault();
         setMenuOn(place.key);
         menu.openAtMouse(e);
@@ -326,6 +330,8 @@ export default function App() {
                                         clipboard={clipboard}
                                         undo={undo}
                                         onShow={show}
+                                        onProtect={setProtecting}
+                                        onVersions={setVersionsOf}
                                         mode={mode()}
                                         onMode={setMode}
                                         onEject={() => void eject(place)}
@@ -359,7 +365,12 @@ export default function App() {
                 <Show when={menuPlace()}>
                     {(place) => (
                         <>
-                            <PaperContextMenuHeader>{place().name}</PaperContextMenuHeader>
+                            <PaperContextMenuHeader>{place().title}</PaperContextMenuHeader>
+                            <Show when={place().available}>
+                                <PaperContextMenuItem icon="shield" onClick={() => setProtecting({ place: place(), path: "" })}>
+                                    {places.protectedAt(place().key, "") ? "Backups…" : "Back Up…"}
+                                </PaperContextMenuItem>
+                            </Show>
                             <Show when={place().kind === "disk"}>
                                 <PaperContextMenuItem icon="eject" onClick={() => void eject(place())}>
                                     Eject
@@ -375,6 +386,16 @@ export default function App() {
                 </Show>
             </PaperContextMenu>
 
+            <ProtectWindow
+                of={protecting()}
+                places={places}
+                onClose={() => setProtecting(null)}
+                onVersions={({ place, path }) => {
+                    setProtecting(null);
+                    setVersionsOf({ place, folder: path });
+                }}
+            />
+            <VersionsWindow of={versionsOf()} places={places} drops={drops} mode={mode()} onMode={setMode} onClose={() => setVersionsOf(null)} />
             <Taken drops={drops} />
             <LinkFolder open={linking()} places={places} onClose={() => setLinking(false)} onLinked={linked} />
         </PaperPanel>

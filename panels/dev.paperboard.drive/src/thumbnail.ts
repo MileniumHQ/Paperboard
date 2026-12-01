@@ -1,13 +1,14 @@
 // Small pictures of files, for the ones near the screen.
 import { paperPreviewThumbnail, previewKind, type PaperFileViewEntry, type PaperFileViewThumbnailOptions } from "@mileniumhq/paperui";
 import type { DriveEntry } from "./lib/contract";
-import { mediaType, THUMBNAIL_MAX_BYTES, type DriveFiles } from "./lib/files";
+import { mediaType, THUMBNAIL_MAX_BYTES } from "./lib/files";
+import type { Reads } from "./preview";
 
 // a thumbnail this small (in CSS pixels) is a list row's
 const SMALL_THUMBNAIL = 40;
 
 /** `read` says which file an entry of the view is, and what reads it. */
-export function createThumbnail(read: (entry: PaperFileViewEntry) => { entry: DriveEntry; files: DriveFiles } | null) {
+export function createThumbnail(read: (entry: PaperFileViewEntry) => { entry: DriveEntry; files: Reads } | null) {
     return async (shown: PaperFileViewEntry, options: PaperFileViewThumbnailOptions): Promise<Blob | null> => {
         const kind = previewKind(shown.name);
         const of = read(shown);

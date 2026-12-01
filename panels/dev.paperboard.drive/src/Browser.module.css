@@ -133,3 +133,24 @@
         flex: 1;
     }
 }
+
+/* the backups beside the files as each has them, the newest at the top */
+.timeline {
+    flex: none;
+    width: var(--paper-size-sidebar);
+    border-left: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface-raised);
+}
+
+@media (max-width: 700px) {
+    .versions {
+        flex-direction: column-reverse;
+    }
+
+    .timeline {
+        width: 100%;
+        max-height: 30%;
+        border-left: none;
+        border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+    }
+}

@@ -11,7 +11,7 @@ import { createBegun } from "./begun";
 import { driveOn } from "./client";
 import { backupRef } from "./lib/backupFiles";
 import type { Clipboard } from "./clipboard";
-import { baseOf, outermost, parentOf } from "./lib/contract";
+import { baseOf, outermost, parentOf, type Version } from "./lib/contract";
 import type { PlaceView } from "./placeView";
 import { type PlacedPlace, type Places } from "./places";
 import type { Undo } from "./undo";
@@ -126,6 +126,19 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         },
         /** A transfer of a computer's arrived. */
         arrived: ({ id, paths }: { id: string; paths: string[] }) => begun.over(id, paths),
+        /** Puts files of an earlier version in a folder: in place of what's there, or beside it. */
+        async restore(to: PlacedPlace, folder: string, version: Version, paths: readonly string[], exists: "both" | "replace") {
+            const what = paths.length === 1 ? `“${baseOf(paths[0])}”` : `${paths.length} items`;
+            try {
+                const { id } = await driveOn(to.computer).calls.bringVersion({ place: to.id, folder, version, paths: [...paths], exists });
+                begun.begin(id, (landed) => {
+                    void viewOf(to.key).landed(landed);
+                    showToast({ title: `Restored ${what}`, message: exists === "replace" ? "What was there before is in the trash." : undefined, icon: "history", variant: "success" });
+                });
+            } catch (err) {
+                showError(`Couldn't restore ${what}`, err);
+            }
+        },
         /** Pastes what was copied or cut into a folder. */
         paste(key: string, folder: string) {
             const clip = clipboard.clip();

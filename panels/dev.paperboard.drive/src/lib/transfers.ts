@@ -10,7 +10,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
-import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer } from "./contract";
+import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer, type Version } from "./contract";
 import { noRoom, numberedName, within, type Arrival, type Drive } from "./drive";
 import { ZipWriter } from "./zip";
 
@@ -142,6 +142,10 @@ export interface TransfersOptions {
     packInto(): Promise<{ dir: string; drop(): Promise<void> }>;
     /** hears where an archive is */
     onPacked(id: string, file: string): void;
+    /** copies files of a backup of a protected folder into a folder here; what each is called there, in order */
+    copyVersion(version: Version, paths: string[], into: string, onBytes: (done: number, total: number) => void): Promise<string[]>;
+    /** hears that something was moved by its name alone, to another place or folder */
+    onMoved(from: { place: string; path: string }, to: { place: string; path: string }): void;
     /** copies a backup into a folder here as one archive; what it is called there */
     copyBackup(backup: BackupRef, into: string, onBytes: (done: number, total: number) => void): Promise<string[]>;
 }
@@ -196,6 +200,28 @@ export class Transfers {
             }),
         );
         return { ids };
+    }
+
+    /** Puts files of a backup in a folder: what it replaces goes to the trash. */
+    async bringVersion(place: string, folder: string, version: Version, asked: readonly string[], exists: "both" | "replace"): Promise<{ id: string }> {
+        const paths = outermost(asked);
+        if (paths.length === 0) throw new Error("Nothing to restore.");
+        const into = await this.options.drive(place);
+        const id = this.start(place, folder, "copy", paths.map(baseOf), false, async (running) => {
+            const arrival = await into.receive(folder);
+            try {
+                const built = path.join(arrival.dir, "0");
+                await fs.promises.mkdir(built);
+                const made = await this.options.copyVersion(version, paths, built, (done, total) => this.progress(running, done, total));
+                const landed: string[] = [];
+                // two of one name were numbered as they were built
+                for (const [i, name] of made.entries()) landed.push((await arrival.land(path.join(built, name), baseOf(paths[i]!), exists)).path);
+                return landed;
+            } finally {
+                await arrival.end();
+            }
+        });
+        return { id };
     }
 
     /** Packs things of a place into one zip. */
@@ -329,6 +355,7 @@ export class Transfers {
                 const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel));
                 if (entry === null) continue;
                 landed.set(rel, entry);
+                this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: entry });
                 this.options.changed(from.place, [parentOf(rel)]);
             }
             const left = paths.filter((rel) => !landed.has(rel));
@@ -377,6 +404,7 @@ export class Transfers {
             try {
                 if (!samePlan(items, await plan(source, paths, new AbortController().signal))) throw new Error("they changed meanwhile");
                 await source.remove(paths);
+                if ("drive" in from) paths.forEach((rel, i) => this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: landed[i]! }));
             } catch (err) {
                 throw new Error(`${names} copied, but the originals weren't removed: ${errorMessage(err)}`, { cause: err });
             }

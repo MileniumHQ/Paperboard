@@ -1,7 +1,7 @@
 // The thin bar over a view's files: where you are, as a path whose parts go
 // there (and take what's dropped on them), how the files show, and what the
 // view puts after that.
-import { createSignal, For, Index, Show, type JSX, type ParentProps } from "solid-js";
+import { createSignal, For, Index, Show, type ParentProps } from "solid-js";
 import { createHostBars, PaperButton, PaperContextMenu, PaperContextMenuItem, PaperFlex, PaperIcon, PaperSeparator, PaperText, useContextMenuState, type PaperFileViewMode, type PaperFileViewSort, type PaperFileViewSortKey } from "@mileniumhq/paperui";
 import styles from "./Browser.module.css";
 
@@ -53,8 +53,8 @@ export interface ViewBarProps {
     onSort: (sort: PaperFileViewSort) => void;
     /** what the view's date is; "Modified" by default */
     dateLabel?: string;
-    /** takes the place of the path, as a search field does */
-    instead?: JSX.Element;
+    /** it is in a window over the page, which the app's bar says nothing of */
+    inWindow?: boolean;
     /** what makes the path's parts take drops, when they do */
     drops?: { handlers: (path: string) => object; isOver: (path: string) => boolean; dragging: () => boolean };
 }
@@ -66,7 +66,7 @@ export default function ViewBar(props: ParentProps<ViewBarProps>) {
     const atTop = () => props.crumbs.length === 1;
     const last = () => props.crumbs[props.crumbs.length - 1];
     return (
-        <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: atTop(), [styles.named]: hostBars() && !props.drops?.dragging() }}>
+        <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: atTop(), [styles.named]: hostBars() && !props.inWindow && !props.drops?.dragging() }}>
             <PaperButton
                 icon
                 variant="text"

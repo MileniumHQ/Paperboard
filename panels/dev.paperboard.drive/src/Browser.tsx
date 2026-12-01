@@ -41,6 +41,8 @@ import { createPreview } from "./preview";
 import type { PlacedPlace, Places, PlacedTransfer } from "./places";
 import Transfers from "./Transfers";
 import { createThumbnail } from "./thumbnail";
+import type { ToProtect } from "./ProtectWindow";
+import type { VersionsOf } from "./VersionsWindow";
 import type { Undo } from "./undo";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
@@ -63,6 +65,10 @@ export interface BrowserProps {
     view: PlaceView;
     /** goes to a folder of any place, with something in it chosen */
     onShow: (place: PlacedPlace, folder: string, path?: string) => void;
+    /** opens how a folder is backed up */
+    onProtect: (of: ToProtect) => void;
+    /** opens a folder as it was, one of its files chosen */
+    onVersions: (of: VersionsOf) => void;
     /** lets the disk go; the sidebar's Eject does the same */
     onEject: () => void;
 }
@@ -292,6 +298,23 @@ export default function Browser(props: BrowserProps) {
     const [menuOn, setMenuOn] = createSignal<PaperFileViewEntry[]>([]);
     const menuEntry = () => (menuOn().length === 1 ? menuOn()[0] : null);
 
+    // ---------- protected folders wear a shield ----------
+    const listed = async (f: string) => {
+        const entries = await drive.calls.list({ place: place(), folder: f });
+        return entries.map((entry): PaperFileViewEntry => {
+            const one = entry.kind === "folder" ? props.places.protectedAt(source(), entry.path) : undefined;
+            return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: "The last backup failed" } : { icon: "shield", label: "Backed up" } } : entry;
+        });
+    };
+    createEffect(
+        on(
+            () => props.places.protections().filter((one) => one.placeKey === source()).map((one) => `${one.path} ${one.last?.error ?? ""}`).join("\n"),
+            () => void view?.reload(),
+            { defer: true },
+        ),
+    );
+    const versionsOf = (entry: PaperFileViewEntry): VersionsOf => (entry.kind === "folder" ? { place: props.place, folder: entry.path } : { place: props.place, folder: parentOf(entry.path), path: entry.path });
+
     const pasteLabel = () => {
         const paths = props.clipboard.clip()?.paths ?? [];
         return paths.length === 1 ? `Paste “${baseOf(paths[0])}”` : `Paste ${paths.length} items`;
@@ -404,7 +427,7 @@ export default function Browser(props: BrowserProps) {
                     <PaperFileView
                         aria-label={title()}
                         folder={folder()}
-                        list={(f) => drive.calls.list({ place: place(), folder: f })}
+                        list={listed}
                         mode={props.mode}
                         selection={selection()}
                         onSelectionChange={setSelection}
@@ -483,6 +506,11 @@ export default function Browser(props: BrowserProps) {
                             <PaperContextMenuItem icon="drive_folder_upload" onClick={() => uploadFolderInput.click()}>
                                 Upload folder…
                             </PaperContextMenuItem>
+                            <Show when={props.places.protecting(source(), folder())}>
+                                <PaperContextMenuItem icon="history" onClick={() => props.onVersions({ place: props.place, folder: folder() })}>
+                                    Earlier Versions…
+                                </PaperContextMenuItem>
+                            </Show>
                             <Show when={props.clipboard.clip()}>
                                 <PaperSeparator />
                                 <PaperContextMenuItem icon="content_paste" keybind={keyName("V")} onClick={() => props.drops.paste(source(), folder())}>
@@ -502,6 +530,22 @@ export default function Browser(props: BrowserProps) {
                                 <PaperContextMenuItem icon="edit" keybind="F2" onClick={() => view?.rename(entry().path)}>
                                     Rename
                                 </PaperContextMenuItem>
+                            </>
+                        )}
+                    </Show>
+                    <Show when={menuEntry()}>
+                        {(entry) => (
+                            <>
+                                <Show when={entry().kind === "folder"}>
+                                    <PaperContextMenuItem icon="shield" onClick={() => props.onProtect({ place: props.place, path: entry().path })}>
+                                        {props.places.protectedAt(source(), entry().path) ? "Backups…" : "Back Up…"}
+                                    </PaperContextMenuItem>
+                                </Show>
+                                <Show when={props.places.protecting(source(), entry().kind === "folder" ? entry().path : parentOf(entry().path))}>
+                                    <PaperContextMenuItem icon="history" onClick={() => props.onVersions(versionsOf(entry()))}>
+                                        Earlier Versions…
+                                    </PaperContextMenuItem>
+                                </Show>
                             </>
                         )}
                     </Show>

@@ -13,6 +13,9 @@ export const OWN_PLACE = "drive";
 /** What browse is given for the computer's own top: on Windows, the drive letters above each disk's top. */
 export const COMPUTER = "computer";
 
+/** How often a folder can be backed up, in hours. */
+export const BACKUP_HOURS = [1, 3, 6, 12, 24, 168] as const;
+
 /** The most of a file one call carries: the page uploads and reads files in pieces this size. */
 export const CHUNK_BYTES = 4 * 1024 * 1024;
 
@@ -123,6 +126,26 @@ const hostFolder = shape.object({
 });
 export type HostFolder = Infer<typeof hostFolder>;
 
+/** A folder that is backed up on a schedule; its id is the target of its backups. */
+const protectedFolder = shape.object({
+    id: shape.text(),
+    place: shape.text(),
+    /** "" for all of the place */
+    path: shape.text(),
+    everyHours: shape.number(),
+    /** how many scheduled backups are kept */
+    keep: shape.number(),
+    /** when the next one is due, in ms since the epoch */
+    next: shape.number(),
+    /** how the last one went */
+    last: shape.nullable(shape.object({ at: shape.number(), error: shape.nullable(shape.text()) })),
+});
+export type Protected = Infer<typeof protectedFolder>;
+
+/** A backup of a protected folder, at one of the locations as this computer knows it. */
+const version = shape.object({ target: shape.text(), backupId: shape.text(), locationId: shape.text() });
+export type Version = Infer<typeof version>;
+
 /** A backup of a panel's, at one of the locations as this computer knows it. */
 const backupRef = shape.object({
     panelId: shape.text(),
@@ -141,8 +164,8 @@ const byId = inPlace({ id: shape.text() });
 
 export const driveContract = defineContract(PANEL_ID, {
     state: {
-        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer) }),
-        initial: { places: [], transfers: [] },
+        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer), protected: shape.list(protectedFolder) }),
+        initial: { places: [], transfers: [], protected: [] },
     },
     calls: {
         /** links a folder on this computer into Drive; the place it is now */
@@ -201,6 +224,25 @@ export const driveContract = defineContract(PANEL_ID, {
         packBackup: { input: shape.object({ backup: backupRef }), output: shape.object({ path: shape.text() }), timeoutMs: null },
         /** packs files and folders into one zip in the panel's storage, as one of the state's transfers: `packed` says where it is */
         zip: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.object({ id: shape.text() }) },
+        /** backs a folder up on a schedule from now on */
+        protect: { input: inPlace({ path: shape.text(), everyHours: shape.number(), keep: shape.number() }), output: protectedFolder },
+        protectChange: { input: shape.object({ id: shape.text(), everyHours: shape.optional(shape.number()), keep: shape.optional(shape.number()) }), output: shape.nothing() },
+        /** stops backing a folder up; its backups stay */
+        unprotect: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
+        /** backs a protected folder up now */
+        backUp: { input: shape.object({ id: shape.text() }), output: shape.nothing(), timeoutMs: null },
+        /** puts files of a backup in a folder of a place here, as one of the state's transfers */
+        bringVersion: {
+            input: inPlace({ folder: shape.text(), version, paths: shape.list(shape.text()), exists: shape.oneOf("both", "replace") }),
+            output: shape.object({ id: shape.text() }),
+        },
+        /** readies a file of a backup to be read: where it is, for readPacked */
+        oldFile: { input: shape.object({ version, path: shape.text() }), output: shape.object({ path: shape.text() }), timeoutMs: null },
+        /** a piece of what was readied, as read gives it */
+        readPacked: {
+            input: shape.object({ path: shape.text(), offset: shape.number() }),
+            output: shape.object({ data: shape.text(), size: shape.number() }),
+        },
         /** stops a transfer, or takes one that failed off the list */
         stopTransfer: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
         /** makes folders in a folder, each after the one it is in; the ones at the top take free names. Where each is now */
