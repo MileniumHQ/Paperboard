@@ -1,0 +1,9 @@
+.picker {
+    height: min(var(--paper-size-panel-height), 60dvh);
+}
+
+.note {
+    flex: none;
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-top: var(--paper-border-width) solid var(--paper-border-subtle);
+}

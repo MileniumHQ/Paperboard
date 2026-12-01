@@ -222,7 +222,8 @@ describe("places", () => {
         fs.symlinkSync(path.join(home, "Desktop"), path.join(home, "Shortcut"));
         fs.symlinkSync(path.join(home, "gone"), path.join(home, "Broken"));
         const listed = await places.browse(home);
-        expect(listed).toMatchObject({ path: home, name: "home", parent: path.dirname(home) });
+        expect(listed).toMatchObject({ path: home, name: "home" });
+        expect(listed.parents.at(-1)).toEqual({ name: path.basename(dir), path: path.dirname(home) });
         expect(listed.folders.map((f) => f.name)).toEqual(["Desktop", "Shortcut"]);
         expect((await places.browse("")).path).toBe(os.homedir());
         await expect(places.browse("relative")).rejects.toThrow("not a folder on this computer");

@@ -33,6 +33,7 @@ const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code ?? "";
 const isMissing = (err: unknown) => codeOf(err) === "ENOENT";
 /** A path that leads nowhere this can go: not there, through a file, not allowed in, or round a loop. */
 const isUnreachable = (err: unknown) => ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes(codeOf(err));
+const COMPUTER_NAME = "This computer";
 const folderName = (p: string) => path.basename(p) || p;
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, undefined, { numeric: true });
 /** Whether a folder is there to open; one this can't reach isn't, for now. */
@@ -287,14 +288,18 @@ export class Places {
                     return (await isFolder(full)) ? { name: d.name, path: full } : null;
                 }),
         );
-        const parent = path.dirname(at);
+        const parents: HostFolder["parents"] = [];
+        for (let up = path.resolve(at); up !== path.dirname(up); ) {
+            up = path.dirname(up);
+            parents.unshift({ name: folderName(up), path: up });
+        }
         // a Windows drive letter's top sits under the computer, beside the other letters
-        const top = parent === at ? (process.platform === "win32" ? COMPUTER : null) : parent;
+        if (process.platform === "win32") parents.unshift({ name: COMPUTER_NAME, path: COMPUTER });
         const cannotLink = await this.cannotLink(await fs.promises.realpath(at), at);
         return {
             path: at,
             name: folderName(at),
-            parent: top,
+            parents,
             folders: folders.filter((f): f is { name: string; path: string } => f !== null).sort(byName),
             ...(cannotLink ? { cannotLink } : {}),
         };
@@ -317,7 +322,7 @@ export class Places {
     /** The computer's top: each drive letter on Windows, and "/" anywhere else. */
     private async computer(): Promise<HostFolder> {
         const tops = process.platform === "win32" ? (await windowsLetters()).map(({ letter }) => `${letter}:\\`) : ["/"];
-        return { path: COMPUTER, name: "This computer", parent: null, folders: tops.map((p) => ({ name: p, path: p })), cannotLink: "Pick a folder on one of its disks." };
+        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: tops.map((p) => ({ name: p, path: p })), cannotLink: "Pick a folder on one of its disks." };
     }
 
     /** Why a folder can't be linked (by its real path, and as it was named), or null when it can. */
