@@ -7,7 +7,7 @@ import type { ComputerIcon, PanelComputer, StateOf } from "@mileniumhq/paperapi"
 import { computerAway, type PaperComputerAwayReason } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { driveEverywhere } from "./client";
-import { OWN_PLACE, type DriveTransfer, type driveContract, type Place } from "./lib/contract";
+import { OWN_PLACE, type DriveTransfer, type driveContract, type Place, type Protected } from "./lib/contract";
 
 /** the panel's name, where one is said */
 export const PANEL_NAME = "Drive";
@@ -34,6 +34,13 @@ export interface PlacedTransfer extends DriveTransfer {
     placeKey: string;
 }
 
+/** A protected folder, and the computer it is on. */
+export interface PlacedProtected extends Protected {
+    computer: string;
+    /** the key of the place it is in */
+    placeKey: string;
+}
+
 export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
 /** Which place a key names. */
 export function placeOf(key: string): { computer: string; place: string } {
@@ -53,7 +60,7 @@ export function createPlaces() {
     const several = createMemo(() => shown().length > 1);
 
     // reconciled by key, so a place keeps its object, its row and its Browser
-    const [state, setState] = createStore<{ places: PlacedPlace[]; transfers: PlacedTransfer[] }>({ places: [], transfers: [] });
+    const [state, setState] = createStore<{ places: PlacedPlace[]; transfers: PlacedTransfer[]; protected: PlacedProtected[] }>({ places: [], transfers: [], protected: [] });
     createComputed(() => {
         const places = shown().flatMap((computer): PlacedPlace[] => {
             const away = computerAway(computer, PANEL_NAME);
@@ -75,6 +82,10 @@ export function createPlaces() {
         const transfers = shown().flatMap((computer) =>
             computer.status === "connected" ? (computer.state?.transfers ?? []).map((transfer) => ({ ...transfer, computer: computer.id, placeKey: placeKey(computer.id, transfer.place) })) : [],
         );
+        const folders = shown().flatMap((computer) =>
+            computer.status === "connected" ? (computer.state?.protected ?? []).map((one) => ({ ...one, computer: computer.id, placeKey: placeKey(computer.id, one.place) })) : [],
+        );
+        setState("protected", reconcile(folders, { key: "id", merge: true }));
         setState("places", reconcile(places, { key: "key", merge: true }));
         setState("transfers", reconcile(transfers, { key: "id", merge: true }));
     });
@@ -84,9 +95,19 @@ export function createPlaces() {
         several,
         all: () => state.places,
         transfers: () => state.transfers,
+        protections: () => state.protected,
+        /** the protected folder that is exactly this one */
+        protectedAt: (key: string, path: string) => state.protected.find((one) => one.placeKey === key && one.path === path),
+        /** the nearest protected folder that a folder is, or is in */
+        protecting: (key: string, path: string) =>
+            state.protected
+                .filter((one) => one.placeKey === key && (one.path === "" || one.path === path || path.startsWith(`${one.path}/`)))
+                .reduce<PlacedProtected | undefined>((nearest, one) => (nearest && nearest.path.length >= one.path.length ? nearest : one), undefined),
         find: (key: string) => state.places.find((place) => place.key === key),
         /** this computer's id */
         here: createMemo(() => computers().find(({ isThis }) => isThis)?.id ?? null),
+        /** the names of the ones that can't be asked now */
+        off: createMemo(() => shown().filter(({ status, isThis }) => !isThis && status !== "connected").map(({ name }) => name)),
         /** the computers that are on, whether or not they run Drive */
         on: createMemo(() => computers().filter(({ status }) => status !== "off").map(({ id }) => id)),
         /** the computers whose Drive can be asked now, this one first */

@@ -1,0 +1,9 @@
+.window {
+    height: min(var(--paper-size-panel-height-wide), 75dvh);
+}
+
+.uploads {
+    flex: none;
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-top: var(--paper-border-width) solid var(--paper-border-subtle);
+}

@@ -123,6 +123,10 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
     modified?: number;
     /** a folder's item count, shown in place of a size */
     count?: number;
+    /** what its folder is called, for a view of entries from many: shown in place of its kind */
+    where?: string;
+    /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
+    badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
 }`}
             </PaperCode>
 
@@ -189,7 +193,7 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td><PaperCode>onDrop</PaperCode></td>
                         <td><PaperCode>(drop: PaperFileViewDrop) =&gt; void</PaperCode></td>
                         <td>None</td>
-                        <td>Turns on dragging. <PaperCode>{`{ kind: "entries", from, paths, folder, effect }`}</PaperCode> is entries dragged onto a folder, from the view whose <PaperCode>source</PaperCode> is <PaperCode>from</PaperCode>, to move or copy; <PaperCode>{`{ kind: "files", files, folder }`}</PaperCode> is files from the computer dropped on a folder, or on the view's space for the folder shown.</td>
+                        <td>Turns on dragging. <PaperCode>{`{ kind: "entries", from, paths, folder, effect }`}</PaperCode> is entries dragged onto a folder, from the view whose <PaperCode>source</PaperCode> is <PaperCode>from</PaperCode>, to move or copy; <PaperCode>{`{ kind: "files", files, folders, folder }`}</PaperCode> is files and folders from the computer dropped on a folder, or on the view's space for the folder shown. Each of <PaperCode>files</PaperCode> is a <PaperCode>{`{ file, path }`}</PaperCode>, where the path starts with any folder it came in, and <PaperCode>folders</PaperCode> lists those folders, each after the one it is in.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>dropRule</PaperCode></td>
@@ -226,6 +230,24 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td><PaperCode>{`{ key: "name" | "modified" | "size" | "kind"; dir: 1 | -1 }`}</PaperCode></td>
                         <td>By name, ascending</td>
                         <td>The order in both modes; folders always come first. The list's column heads change it through <PaperCode>onSortChange</PaperCode>, and are not pressable without it.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>flat</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Folders don't open in place in the list, for a view that isn't of one folder, such as what a search found.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>faded</PaperCode></td>
+                        <td><PaperCode>readonly string[]</PaperCode></td>
+                        <td>None</td>
+                        <td>Paths drawn faded, such as entries cut to be pasted elsewhere.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>dateLabel</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td><PaperCode>"Modified"</PaperCode></td>
+                        <td>What the list's date column is called, such as "Deleted" in a trash.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>iconSize</PaperCode></td>
@@ -316,6 +338,7 @@ export function Path(props: { folders: string[]; go: (folder: string) => void; d
                 <li><PaperCode>paperFileViewKind(entry)</PaperCode> gives the symbol, colour and kind name the view shows, from PaperPreview's kinds where it has a viewer.</li>
                 <li><PaperCode>paperFileViewSize(entry)</PaperCode> and <PaperCode>paperFileViewDate(ms)</PaperCode> give the Size and Modified texts.</li>
                 <li><PaperCode>sortPaperFileViewEntries(entries, sort)</PaperCode> sorts as the view does.</li>
+                <li><PaperCode>paperFileViewPicked(files)</PaperCode> gives the files of an <PaperCode>{`<input type="file">`}</PaperCode>, one with <PaperCode>webkitdirectory</PaperCode> included, as a drop gives them.</li>
                 <li><PaperCode>paperFileViewParent(path)</PaperCode> and <PaperCode>paperFileViewInside(path, folder)</PaperCode> read paths.</li>
             </PaperTextList>
         </PaperFlex>

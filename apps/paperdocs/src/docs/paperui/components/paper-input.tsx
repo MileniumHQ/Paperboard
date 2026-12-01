@@ -106,7 +106,7 @@ export function Example() {
                         <td><PaperCode>size</PaperCode></td>
                         <td><PaperCode>"small" | "medium" | "large"</PaperCode></td>
                         <td><PaperCode>"medium"</PaperCode></td>
-                        <td>The field's height: 32, 40, or 48 pixels, the same as a PaperButton of that size, so a field and the button beside it line up. Small has smaller text and corners, for toolbars and command rows. A multiline field keeps the size's text and grows with its rows.</td>
+                        <td>The field's height: 32, 40, or 48 pixels, the same as a PaperButton of that size, so a field and the button beside it line up. Small has smaller text, for toolbars and command rows. A multiline field keeps the size's text and grows with its rows.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>fullWidth</PaperCode></td>

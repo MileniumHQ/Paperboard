@@ -6,6 +6,7 @@ import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocati
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
 import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { ListedFileEntry } from "../file";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
 import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
@@ -302,7 +303,10 @@ export const RPC = {
     "file:exists": { params: object({ targetPath: text(1024, { empty: true }), appId }) },
     "file:write": { params: object({ targetPath: text(1024), content: text(FILE_WRITE_MAX, { empty: true }), appId }) },
     "file:read": { params: object({ targetPath: text(1024), appId }) },
-    "file:delete": { params: object({ targetPath: text(1024), appId }) },
+    "file:delete": { params: object({ targetPath: text(1024), appId, folders: shape.optional(shape.boolean()) }) },
+    "file:list": { params: object({ targetPath: text(1024, { empty: true }), appId }) },
+    "file:createFolder": { params: object({ targetPath: text(1024), appId }) },
+    "file:move": { params: object({ targetPath: text(1024), to: text(1024), appId }) },
     "file:clear": { params: object({ appId }) },
     "file:download": {
         params: object({
@@ -496,6 +500,9 @@ export interface RpcResults {
     "file:write": { path: string };
     "file:read": { content: string | null };
     "file:delete": Success;
+    "file:list": { entries: ListedFileEntry[] };
+    "file:createFolder": { path: string };
+    "file:move": { path: string };
     "file:clear": Success;
     "file:download": { path: string };
 

@@ -36,6 +36,10 @@ function Row(props: { icon: string; failed?: boolean; title: string; note?: stri
     );
 }
 
+export const VERBS = { copy: "Copying", move: "Moving", zip: "Packing", restore: "Restoring" };
+const ICONS = { copy: "content_copy", move: "drive_file_move", zip: "folder_zip", restore: "history" };
+const FAILED = { copy: "copy", move: "move", zip: "download", restore: "restore" };
+
 export default function Transfers(props: { view: PlaceView; transfers: readonly PlacedTransfer[] }) {
     const uploads = createMemo(() => {
         const jobs = props.view.uploads.jobs();
@@ -48,7 +52,6 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             showError(`Couldn't stop ${items(transfer)}`, err);
         }
     }
-    const verb = (transfer: PlacedTransfer) => (transfer.effect === "move" ? "Moving" : "Copying");
     return (
         <>
             <Show when={uploads().count > 0}>
@@ -64,9 +67,9 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             <For each={props.transfers}>
                 {(transfer) => (
                     <Row
-                        icon={transfer.error !== undefined ? "error" : transfer.effect === "move" ? "drive_file_move" : "content_copy"}
+                        icon={transfer.error !== undefined ? "error" : ICONS[transfer.effect]}
                         failed={transfer.error !== undefined}
-                        title={transfer.error !== undefined ? `Couldn't ${transfer.effect} ${items(transfer)}` : `${verb(transfer)} ${items(transfer)}`}
+                        title={transfer.error !== undefined ? `Couldn't ${FAILED[transfer.effect]} ${items(transfer)}` : `${VERBS[transfer.effect]} ${items(transfer)}`}
                         note={transfer.error}
                         done={transfer.done}
                         total={transfer.total}

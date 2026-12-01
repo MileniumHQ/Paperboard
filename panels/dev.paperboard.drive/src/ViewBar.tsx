@@ -1,8 +1,8 @@
 // The thin bar over a view's files: where you are, as a path whose parts go
 // there (and take what's dropped on them), how the files show, and what the
 // view puts after that.
-import { createSignal, Index, Show, type ParentProps } from "solid-js";
-import { createHostBars, PaperButton, PaperFlex, PaperIcon, PaperText, type PaperFileViewMode } from "@mileniumhq/paperui";
+import { createSignal, For, Index, Show, type ParentProps } from "solid-js";
+import { createHostBars, PaperButton, PaperContextMenu, PaperContextMenuItem, PaperFlex, PaperIcon, PaperSeparator, PaperText, useContextMenuState, type PaperFileViewMode, type PaperFileViewSort, type PaperFileViewSortKey } from "@mileniumhq/paperui";
 import styles from "./Browser.module.css";
 
 export type ViewMode = PaperFileViewMode;
@@ -33,6 +33,11 @@ export function createViewMode() {
     return [mode, choose] as const;
 }
 
+const SORTS: Record<PaperFileViewSortKey, string> = { name: "Name", modified: "Modified", size: "Size", kind: "Kind" };
+const KEYS = Object.keys(SORTS) as PaperFileViewSortKey[];
+/** the newest and the biggest come first, as a column's head does it */
+const firstDir = (key: PaperFileViewSortKey) => (key === "modified" || key === "size" ? -1 : 1);
+
 export interface Crumb {
     path: string;
     label: string;
@@ -44,6 +49,12 @@ export interface ViewBarProps {
     onGo: (path: string) => void;
     mode: ViewMode;
     onMode: (mode: ViewMode) => void;
+    sort: PaperFileViewSort;
+    onSort: (sort: PaperFileViewSort) => void;
+    /** what the view's date is; "Modified" by default */
+    dateLabel?: string;
+    /** it is in a window over the page, which the app's bar says nothing of */
+    inWindow?: boolean;
     /** what makes the path's parts take drops, when they do */
     drops?: { handlers: (path: string) => object; isOver: (path: string) => boolean; dragging: () => boolean };
 }
@@ -51,10 +62,11 @@ export interface ViewBarProps {
 export default function ViewBar(props: ParentProps<ViewBarProps>) {
     // the app's bar has the path, so it shows here only to take what is dragged
     const hostBars = createHostBars();
+    const menu = useContextMenuState();
     const atTop = () => props.crumbs.length === 1;
     const last = () => props.crumbs[props.crumbs.length - 1];
     return (
-        <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: atTop(), [styles.named]: hostBars() && !props.drops?.dragging() }}>
+        <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: atTop(), [styles.named]: hostBars() && !props.inWindow && !props.drops?.dragging() }}>
             <PaperButton
                 icon
                 variant="text"
@@ -102,6 +114,25 @@ export default function ViewBar(props: ParentProps<ViewBarProps>) {
                     view_list
                 </PaperButton>
             </PaperFlex>
+            <PaperButton icon variant="text" size="small" aria-label="Sort by" title="Sort by" aria-haspopup="menu" onClick={(e) => menu.openBelow(e.currentTarget, { align: "right" })}>
+                swap_vert
+            </PaperButton>
+            <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
+                <For each={KEYS}>
+                    {(key) => (
+                        <PaperContextMenuItem checked={props.sort.key === key} onClick={() => props.onSort({ key, dir: props.sort.key === key ? props.sort.dir : firstDir(key) })}>
+                            {key === "modified" && props.dateLabel ? props.dateLabel : SORTS[key]}
+                        </PaperContextMenuItem>
+                    )}
+                </For>
+                <PaperSeparator />
+                <PaperContextMenuItem checked={props.sort.dir === 1} onClick={() => props.onSort({ ...props.sort, dir: 1 })}>
+                    Ascending
+                </PaperContextMenuItem>
+                <PaperContextMenuItem checked={props.sort.dir === -1} onClick={() => props.onSort({ ...props.sort, dir: -1 })}>
+                    Descending
+                </PaperContextMenuItem>
+            </PaperContextMenu>
             {props.children}
         </PaperFlex>
     );

@@ -116,3 +116,40 @@
         display: none;
     }
 }
+
+.search {
+    flex: 0 1 var(--paper-size-field-wide);
+    min-width: 0;
+}
+
+.scope {
+    flex: none;
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+}
+
+@container (max-width: 560px) {
+    .search {
+        flex: 1;
+    }
+}
+
+.window {
+    height: min(var(--paper-size-panel-height-wide), 75dvh);
+}
+
+/* the backups beside the files as each has them, the newest at the top */
+.timeline {
+    flex: none;
+    width: var(--paper-size-field-wide);
+    border-left: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface);
+}
+
+/* over the files on a phone */
+.over {
+    width: 100%;
+    max-height: 30%;
+    border-left: none;
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+}

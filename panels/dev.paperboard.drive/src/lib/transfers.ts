@@ -1,8 +1,9 @@
 // Files on their way into a place here, from any place of any computer: each
 // transfer is built whole in a hidden folder where it's going, then lands,
 // so a copy that fails or is stopped leaves nothing behind. A move on one
-// disk is a rename; any other is a copy, and its originals go once all of it
-// has landed, unless they changed meanwhile.
+// disk is a rename, of a link too where it still leads to the same thing; any
+// other is a copy, and its originals go once all of it has landed, unless
+// they changed meanwhile.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -10,8 +11,9 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
-import { baseOf, joinPath, parentOf, type BackupRef, type DrivePart, type DriveTransfer } from "./contract";
-import { noRoom, within, type Arrival, type Drive } from "./drive";
+import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer, type Version } from "./contract";
+import { noRoom, numberedName, within, type Arrival, type Drive } from "./drive";
+import { ZipWriter } from "./zip";
 
 /** Byte counts reach the windows at most this often. */
 const PROGRESS_MS = 250;
@@ -137,6 +139,14 @@ export interface TransfersOptions {
     onArrived(transfer: DriveTransfer, paths: string[], linksLeft: number): void;
     /** hears the folders of a place that changed */
     changed(place: string, folders: string[]): void;
+    /** makes a folder to pack an archive in: it's kept for a while */
+    packInto(): Promise<{ dir: string; drop(): Promise<void> }>;
+    /** hears where an archive is */
+    onPacked(id: string, file: string): void;
+    /** copies files of a backup of a protected folder into a folder here; what each is called there, in order */
+    copyVersion(version: Version, paths: string[], into: string, onBytes: (done: number, total: number) => void): Promise<string[]>;
+    /** hears that something was moved by its name alone, to another place or folder */
+    onMoved(from: { place: string; path: string }, to: { place: string; path: string }): void;
     /** copies a backup into a folder here as one archive; what it is called there */
     copyBackup(backup: BackupRef, into: string, onBytes: (done: number, total: number) => void): Promise<string[]>;
 }
@@ -165,7 +175,8 @@ export class Transfers {
 
     /** Starts copying or moving; or, with no word on what to do about them, says which names are taken. */
     async bring(request: Bring): Promise<{ taken: string[]; id: string | null }> {
-        const { place, folder, effect, paths, from } = request;
+        const { place, folder, effect, from } = request;
+        const paths = outermost(request.paths);
         if (paths.length === 0) throw new Error("Nothing to copy.");
         const into = await this.options.drive(place);
         // the real folders: two places can show one
@@ -184,7 +195,7 @@ export class Transfers {
         const replaced = new Set<string>();
         const asked = new Set(taken);
         for (const rel of paths) if (request.exists === "replace" && !beside.has(rel) && asked.delete(baseOf(rel))) replaced.add(rel);
-        const id = this.start(place, folder, effect, paths.map(baseOf), true, (running) => this.copy(running, into, request, (rel) => (replaced.has(rel) ? "replace" : "both")));
+        const id = this.start(place, folder, effect, paths.map(baseOf), true, (running) => this.copy(running, into, { ...request, paths }, (rel) => (replaced.has(rel) ? "replace" : "both")));
         return { taken: [], id };
     }
 
@@ -193,6 +204,7 @@ export class Transfers {
         if (backups.length === 0) throw new Error("Nothing to copy.");
         const into = await this.options.drive(place);
         const total = backups.reduce((sum, { size }) => sum + size, 0);
+        await needRoom(into.root, total);
         const id = this.start(place, folder, "copy", backups.map(({ name }) => name), false, async (running) => {
             const arrival = await into.receive(folder);
             try {
@@ -215,6 +227,84 @@ export class Transfers {
         return { id };
     }
 
+    /** Puts files of a backup in a folder: what it replaces goes to the trash. */
+    async bringVersion(place: string, folder: string, version: Version, asked: readonly string[], exists: "both" | "replace"): Promise<{ id: string }> {
+        const paths = outermost(asked);
+        if (paths.length === 0) throw new Error("Nothing to restore.");
+        const into = await this.options.drive(place);
+        const id = this.start(place, folder, "restore", paths.map(baseOf), false, async (running) => {
+            // the folder may be gone since
+            const arrival = await into.receive(await into.makeFolders(folder));
+            try {
+                const built = path.join(arrival.dir, "0");
+                await fs.promises.mkdir(built);
+                const made = await this.options.copyVersion(version, paths, built, (done, total) => this.progress(running, done, total));
+                const landed: string[] = [];
+                // two of one name were numbered as they were built
+                for (const [i, name] of made.entries()) landed.push(await arrival.land(path.join(built, name), baseOf(paths[i]!), exists));
+                return landed;
+            } finally {
+                await arrival.end();
+            }
+        });
+        return { id };
+    }
+
+    /** Packs things of a place into one zip. */
+    async zip(place: string, asked: readonly string[]): Promise<{ id: string }> {
+        const paths = outermost(asked);
+        if (paths.length === 0) throw new Error("Nothing to download.");
+        const drive = await this.options.drive(place);
+        const id = this.start(place, parentOf(paths[0]!), "zip", paths.map(baseOf), true, (running) => this.pack(running, drive, paths));
+        return { id };
+    }
+
+    private async pack(running: Running, drive: Drive, paths: string[]): Promise<string[]> {
+        const { signal } = running.stop;
+        const items = await plan(localSource(drive, () => {}), paths, signal);
+        const total = items.reduce((sum, item) => sum + item.size, 0);
+        const { dir, drop } = await this.options.packInto();
+        const file = path.join(dir, paths.length === 1 ? `${baseOf(paths[0]!)}.zip` : "Archive.zip");
+        try {
+            // what it packs to is at most a little more than it is
+            await needRoom(dir, total);
+            const zip = await ZipWriter.create(file);
+            try {
+                let done = 0;
+                this.progress(running, 0, total);
+                const names = distinct(paths);
+                for (const item of items) {
+                    signal.throwIfAborted();
+                    const [top, ...rest] = item.at.split("/");
+                    const name = [names[Number(top)], ...rest.slice(1)].join("/");
+                    if (item.kind === "folder") await zip.folder(name, item.modified);
+                    else if (item.kind === "link") await zip.link(name, item.modified, item.to!);
+                    else {
+                        const from = await drive.locate(item.from);
+                        const { mode } = await fs.promises.stat(from);
+                        const counted = async function* (this: Transfers) {
+                            for await (const chunk of fs.createReadStream(from, { signal })) {
+                                yield chunk as Buffer;
+                                this.progress(running, (done += (chunk as Buffer).length), total);
+                            }
+                        };
+                        await zip.file(name, item.modified, mode, counted.call(this), item.size);
+                        if (!sameFile(await drive.part(item.from), item)) throw changedMeanwhile(item.name);
+                    }
+                }
+                signal.throwIfAborted();
+                await zip.finish();
+            } catch (err) {
+                await zip.abandon();
+                throw err;
+            }
+        } catch (err) {
+            await drop();
+            throw err;
+        }
+        return [file];
+    }
+
     /** Stops a transfer, or takes one that failed off the list. */
     stop(id: string): void {
         const transfer = this.running.get(id);
@@ -231,7 +321,7 @@ export class Transfers {
         for (const { stop } of this.running.values()) stop.abort(new Error("Drive is closing"));
     }
 
-    private start(place: string, folder: string, effect: "copy" | "move", names: string[], cancelable: boolean, run: (running: Running) => Promise<string[]>): string {
+    private start(place: string, folder: string, effect: DriveTransfer["effect"], names: string[], cancelable: boolean, run: (running: Running) => Promise<string[]>): string {
         const id = randomBytes(8).toString("hex");
         const running: Running = { shown: { id, place, folder, effect, name: names[0]!, count: names.length, done: 0, total: 0, cancelable }, stop: new AbortController(), toldAt: Date.now(), shows: false, linksLeft: 0 };
         this.running.set(id, running);
@@ -244,6 +334,7 @@ export class Transfers {
             (landed) => {
                 this.running.delete(id);
                 this.tell();
+                if (effect === "zip") return this.options.onPacked(id, landed[0]!);
                 this.options.changed(place, [folder]);
                 this.options.onArrived(running.shown, landed, running.linksLeft);
             },
@@ -255,7 +346,7 @@ export class Transfers {
                     running.shows = true;
                 }
                 this.tell();
-                this.options.changed(place, [folder]);
+                if (effect !== "zip") this.options.changed(place, [folder]);
             },
         );
         return id;
@@ -273,8 +364,8 @@ export class Transfers {
     private async copy(running: Running, into: Drive, request: Bring, exists: (rel: string) => "both" | "replace"): Promise<string[]> {
         const { folder, effect, paths, from } = request;
         const { signal } = running.stop;
+        const real = await fs.promises.realpath(await whereIn(into, folder));
         if ("drive" in from) {
-            const real = await fs.promises.realpath(await whereIn(into, folder));
             for (const rel of paths) {
                 // through the places: one can be a folder of another
                 const self = await fs.promises.realpath(await from.drive.locate(rel));
@@ -283,22 +374,21 @@ export class Transfers {
         }
         const arrival = await into.receive(folder);
         try {
-            const landed: string[] = [];
-            if (effect === "move" && "drive" in from) {
-                const left: string[] = [];
-                for (const rel of paths) {
-                    const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel));
-                    if (entry === null) left.push(rel);
-                    else {
-                        landed.push(entry);
-                        this.options.changed(from.place, [parentOf(rel)]);
-                    }
-                }
-                if (left.length === 0) return landed;
-                landed.push(...(await this.copyWhole(running, arrival, into, { ...request, paths: left }, exists, signal)));
-                return landed;
+            if (effect !== "move" || !("drive" in from)) return await this.copyWhole(running, arrival, into, request, exists, signal);
+            const landed = new Map<string, string>();
+            for (const rel of paths) {
+                const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel), into, real);
+                if (entry === null) continue;
+                landed.set(rel, entry);
+                this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: entry });
+                this.options.changed(from.place, [parentOf(rel)]);
             }
-            return await this.copyWhole(running, arrival, into, request, exists, signal);
+            const left = paths.filter((rel) => !landed.has(rel));
+            if (left.length > 0) {
+                const copied = await this.copyWhole(running, arrival, into, { ...request, paths: left }, exists, signal);
+                left.forEach((rel, i) => landed.set(rel, copied[i]!));
+            }
+            return paths.map((rel) => landed.get(rel)!);
         } finally {
             await arrival.end();
         }
@@ -309,9 +399,7 @@ export class Transfers {
         const source = "drive" in from ? localSource(from.drive, (folders) => this.options.changed(from.place, folders)) : remoteSource(from.remote);
         const items = await plan(source, paths, signal);
         const total = items.reduce((sum, item) => sum + item.size, 0);
-        const space = await fs.promises.statfs(into.root);
-        const room = space.bavail * space.bsize;
-        if (total > room) throw noRoom(total, room);
+        await needRoom(into.root, total);
         let done = 0;
         this.progress(running, 0, total);
         const folders: Planned[] = [];
@@ -346,12 +434,31 @@ export class Transfers {
                 if (running.linksLeft > 0) throw new Error(`${running.linksLeft === 1 ? "a link in them" : `${running.linksLeft} links in them`} couldn't be copied`);
                 if (!samePlan(items, await plan(source, paths, new AbortController().signal))) throw new Error("they changed meanwhile");
                 await source.remove(paths);
+                if ("drive" in from) paths.forEach((rel, i) => this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: landed[i]! }));
             } catch (err) {
                 throw new Error(`${names} copied, but the originals weren't removed: ${errorMessage(err)}`, { cause: err });
             }
         }
         return landed;
     }
+}
+
+async function needRoom(dir: string, bytes: number): Promise<void> {
+    const space = await fs.promises.statfs(dir);
+    const room = space.bavail * space.bsize;
+    if (bytes > room) throw noRoom(bytes, room);
+}
+
+/** What each is called beside the others: two of one name are numbered. */
+function distinct(paths: readonly string[]): string[] {
+    const taken = new Set<string>();
+    return paths.map((rel) => {
+        let n = 1;
+        while (taken.has(numberedName(baseOf(rel), n))) n++;
+        const name = numberedName(baseOf(rel), n);
+        taken.add(name);
+        return name;
+    });
 }
 
 /** Where a place's folder is on this computer, checked; "" is its top. */
@@ -382,12 +489,23 @@ async function makeLink(to: string, at: string, folder: boolean): Promise<boolea
     }
 }
 
+/** Whether a link still leads to the same thing, in that place, once it is in a folder (its real one) there. */
+async function leadsThere(link: string, into: Drive, folder: string): Promise<boolean> {
+    const leads = await fs.promises.realpath(link);
+    const there = await fs.promises.realpath(path.resolve(folder, await fs.promises.readlink(link))).catch((err: unknown) => {
+        // nothing is there, or nothing it may look at
+        if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes((err as NodeJS.ErrnoException)?.code ?? "")) return null;
+        throw err;
+    });
+    return there === leads && within(leads, await fs.promises.realpath(into.root));
+}
+
 /**
  * Moves one thing by its name alone, when it's on the disk it goes to; null
- * when it isn't, or when it's a link, which would lead elsewhere from there.
+ * when it isn't, or when it's a link that would lead elsewhere from there.
  */
-async function renamed(arrival: Arrival, from: string, name: string, exists: "both" | "replace"): Promise<string | null> {
-    if ((await fs.promises.lstat(from)).isSymbolicLink()) return null;
+async function renamed(arrival: Arrival, from: string, name: string, exists: "both" | "replace", into: Drive, folder: string): Promise<string | null> {
+    if ((await fs.promises.lstat(from)).isSymbolicLink() && !(await leadsThere(from, into, folder))) return null;
     try {
         return await arrival.land(from, name, exists);
     } catch (err) {

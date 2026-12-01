@@ -40,10 +40,6 @@
 .PaperInput.fullWidth {
     width: 100%;
 }
-.PaperInput.size-small {
-    border-radius: var(--paper-border-radius-half);
-}
-
 .PaperInput::after {
     content: "";
     width: 100%;
@@ -95,7 +91,6 @@
 .PaperInput.size-small textarea {
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-2);
-    border-radius: var(--paper-border-radius-half);
 }
 
 .PaperInput.size-small .inputIcon {

@@ -12,12 +12,14 @@
 // same disk, so landing is a rename); a list never shows them, and clears
 // the ones a stop left behind once nothing has written to them for a while.
 // What is copied or moved in is built the same way, in a hidden folder there.
+// What is deleted waits in the place's trash (trash.ts), hidden as well.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
-import { baseOf, CHUNK_BYTES, joinPath, parentOf, type DriveEntry, type DrivePart } from "./contract";
+import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
+import { CannotTrash, Trash, TRASH_NAME } from "./trash";
 
 /** A name's most bytes, as most filesystems allow. */
 export const NAME_BYTES = 255;
@@ -67,6 +69,7 @@ export function nameProblem(name: unknown): string | null {
     if (name.includes("/") || name.includes("\\")) return "A name can't have “/” or “\\” in it.";
     if (name.includes("\0")) return "A name can't have a null character in it.";
     if (/[\x00-\x1f\x7f]/.test(name)) return "A name can't have control characters in it.";
+    if (name === TRASH_NAME) return `“${name}” can't be a name: it's what Drive calls its trash.`;
     if (Buffer.byteLength(name, "utf8") > NAME_BYTES) return `A name can be at most ${NAME_BYTES} bytes long.`;
     return null;
 }
@@ -92,6 +95,9 @@ export function pathParts(rel: unknown): string[] {
     return parts;
 }
 
+/** There's no such file or folder in the drive. */
+class NotThere extends Error {}
+
 const isMissing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === "ENOENT";
 /** A file or folder this can't reach: not allowed in, or a link that loops. */
 const isUnreachable = (err: unknown) => ["EACCES", "EPERM", "ELOOP"].includes((err as NodeJS.ErrnoException)?.code ?? "");
@@ -106,10 +112,36 @@ export function numberedName(name: string, n: number): string {
     return dot > 0 ? `${name.slice(0, dot)} ${n}${name.slice(dot)}` : `${name} ${n}`;
 }
 
+/** A size as PaperUI's formatBytes says it, which a service can't load. */
+export function sizeText(bytes: number): string {
+    if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+    const units = ["KB", "MB", "GB", "TB"];
+    let value = bytes / 1024;
+    while (units.length > 1 && Math.round(value) >= 1024) {
+        units.shift();
+        value /= 1024;
+    }
+    return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[0]}`;
+}
+
 /** A disk that has no room for what is coming. */
 export function noRoom(needed: number, free: number): Error {
-    const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
-    return new Error(`There isn't room: it needs ${size(needed)}, and the disk has ${size(free)} free.`);
+    return new Error(`There isn't room: it needs ${sizeText(needed)}, and the disk has ${sizeText(free)} free.`);
+}
+
+/** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */
+export async function readPiece(full: string, offset: unknown): Promise<{ data: Buffer; size: number; modified: number }> {
+    const st = await fs.promises.stat(full);
+    if (!st.isFile()) throw new Error(`“${path.basename(full)}” isn't a file.`);
+    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > st.size) throw new Error("That's not a place in the file.");
+    const handle = await fs.promises.open(full, "r");
+    try {
+        const data = Buffer.alloc(Math.min(CHUNK_BYTES, st.size - offset));
+        const { bytesRead } = await handle.read(data, 0, data.length, offset);
+        return { data: data.subarray(0, bytesRead), size: st.size, modified: st.mtimeMs };
+    } finally {
+        await handle.close();
+    }
 }
 
 /** How much a disk holds, in bytes. */
@@ -124,12 +156,17 @@ export interface Space {
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PART_NAME = new RegExp(`^${escape(PART_PREFIX)}[0-9a-f]{${PART_ID_BYTES * 2}}${escape(PART_SUFFIX)}$`);
 const isPart = (name: string) => PART_NAME.test(name);
+/** Something of Drive's own, which no one put there. */
+const isHidden = (name: string) => isPart(name) || name === TRASH_NAME;
 
 export class Drive {
     private uploads = new Map<string, Upload>();
     private realRoot = "";
+    readonly trash: Trash;
 
-    constructor(readonly root: string) {}
+    constructor(readonly root: string, onTrash?: () => void) {
+        this.trash = new Trash(root, onTrash);
+    }
 
     /** Opens the root, which must be a folder that's there. */
     async open(): Promise<void> {
@@ -161,7 +198,8 @@ export class Drive {
         try {
             real = await fs.promises.realpath(full);
         } catch (err) {
-            if (isMissing(err)) throw new Error(`“${rel === "" ? "Drive" : rel}” isn't in the drive.`);
+            // a file where a folder was has nothing in it either
+            if (isMissing(err) || (err as NodeJS.ErrnoException)?.code === "ENOTDIR") throw new NotThere(`“${rel === "" ? "Drive" : rel}” isn't in the drive.`);
             throw err;
         }
         if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
@@ -171,7 +209,7 @@ export class Drive {
     /** A folder in the drive, checked. */
     private async folder(rel: unknown): Promise<string> {
         const full = await this.existing(rel);
-        if (!(await fs.promises.stat(full)).isDirectory()) throw new Error(`“${rel}” isn't a folder.`);
+        if (!(await fs.promises.stat(full)).isDirectory()) throw new NotThere(`“${rel}” isn't a folder.`);
         return full;
     }
 
@@ -187,7 +225,7 @@ export class Drive {
         if (st.isDirectory()) {
             // a folder this isn't allowed into (lost+found on a disk) shows, without how much it holds
             const count = await fs.promises.readdir(full).then(
-                (names) => names.length,
+                (names) => names.filter((name) => !isHidden(name)).length,
                 (err: unknown) => {
                     if (isUnreachable(err)) return undefined;
                     throw err;
@@ -246,6 +284,29 @@ export class Drive {
         return entries.filter((e): e is DriveEntry => e !== null);
     }
 
+    /** What a folder holds; null when there's no such folder. */
+    async listIfThere(folder: unknown): Promise<DriveEntry[] | null> {
+        try {
+            return await this.list(folder);
+        } catch (err) {
+            if (err instanceof NotThere) return null;
+            throw err;
+        }
+    }
+
+    /** The names in a folder that show, and which are folders, without looking at each; none when it can't be opened. A link isn't a folder here. */
+    async names(folder: string): Promise<{ name: string; path: string; folder: boolean }[]> {
+        try {
+            const found = await fs.promises.readdir(await this.folder(folder), { withFileTypes: true });
+            return found
+                .filter(({ name }) => !isHidden(name) && nameProblem(name) === null)
+                .map((one) => ({ name: one.name, path: joinPath(folder, one.name), folder: one.isDirectory() }));
+        } catch (err) {
+            if (isMissing(err) || isUnreachable(err)) return [];
+            throw err;
+        }
+    }
+
     /** An upload's part that no upload here owns and nothing has written to for a while was left by a stop: it goes. */
     private async sweepPart(folder: string, name: string): Promise<void> {
         const part = path.join(folder, name);
@@ -272,17 +333,7 @@ export class Drive {
     /** A piece of a file, up to CHUNK_BYTES from `offset`. */
     async read(rel: unknown, offset: unknown): Promise<{ data: Buffer; size: number; modified: number }> {
         const { full } = await this.item(rel);
-        const st = await fs.promises.stat(full);
-        if (!st.isFile()) throw new Error(`“${rel}” isn't a file.`);
-        if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > st.size) throw new Error("That's not a place in the file.");
-        const handle = await fs.promises.open(full, "r");
-        try {
-            const data = Buffer.alloc(Math.min(CHUNK_BYTES, st.size - offset));
-            const { bytesRead } = await handle.read(data, 0, data.length, offset);
-            return { data: data.subarray(0, bytesRead), size: st.size, modified: st.mtimeMs };
-        } finally {
-            await handle.close();
-        }
+        return readPiece(full, offset);
     }
 
     /** A file's text, for a block: UTF-8, and at most TEXT_READ_BYTES. */
@@ -320,7 +371,7 @@ export class Drive {
     /** What a folder holds, as it is: a link is a link. */
     async parts(folder: unknown): Promise<DrivePart[]> {
         const full = await this.folder(folder);
-        const names = (await fs.promises.readdir(full)).filter((name) => !isPart(name));
+        const names = (await fs.promises.readdir(full)).filter((name) => !isHidden(name));
         const parts = await Promise.all(names.map(async (name) => this.partOf(path.join(full, name), await fs.promises.lstat(path.join(full, name)))));
         return parts.filter((part): part is DrivePart => part !== null);
     }
@@ -347,15 +398,21 @@ export class Drive {
             throw err;
         }
         let replaced = 0;
+        // what came in with this arrival is never replaced by the rest of it
+        const landed = new Set<string>();
         return {
             dir,
             land: async (from, wanted, exists) => {
                 checkName(wanted);
-                // from here to the rename nothing awaits: the name that was free still is
                 let target = path.join(into, wanted);
                 let aside: string | null = null;
-                if (exists === "replace" && this.taken(into, wanted)) {
-                    if (within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
+                const replaces = () => exists === "replace" && !landed.has(wanted.toLowerCase()) && this.taken(into, wanted);
+                // what is replaced goes to the trash
+                if (replaces()) await this.holdsNothingHidden(target);
+                // from here to the rename nothing awaits: the name that was free still is
+                if (replaces()) {
+                    // only a folder can hold what comes in; a link, to something or nothing, is replaced itself
+                    if (fs.lstatSync(target).isDirectory() && within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
                     aside = path.join(dir, REPLACED, String(++replaced), wanted);
                     fs.mkdirSync(path.dirname(aside), { recursive: true });
                     fs.renameSync(target, aside);
@@ -368,7 +425,8 @@ export class Drive {
                     if (aside) fs.renameSync(aside, target);
                     throw err;
                 }
-                if (aside) await fs.promises.rm(aside, { recursive: true, force: true });
+                landed.add(path.basename(target).toLowerCase());
+                if (aside) this.discard(joinPath(folder as string, wanted), aside, into);
                 return joinPath(folder as string, path.basename(target));
             },
             end: async () => {
@@ -438,11 +496,108 @@ export class Drive {
         return Promise.all(targets.map((t) => this.entry(t.rel, t.target)));
     }
 
+    /** Puts each in the trash; their ids there, in order. All of them go, or none. */
+    async toTrash(paths: unknown): Promise<string[]> {
+        if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
+        const items = await Promise.all(outermost(paths).map((p) => this.item(p)));
+        for (const { full } of items) await this.holdsNothingHidden(full);
+        const gone: { id: string; full: string }[] = [];
+        try {
+            for (const { rel, full } of items) gone.push({ id: this.trash.put(rel, full), full });
+        } catch (err) {
+            for (const { id, full } of gone.reverse()) this.trash.undo(id, full);
+            throw err;
+        }
+        return gone.map(({ id }) => id);
+    }
+
+    /** What was replaced goes to the trash, or stays beside what replaced it when it can't: nothing is lost to a replace. */
+    private discard(rel: string, full: string, into: string): void {
+        try {
+            this.trash.put(rel, full);
+        } catch (err) {
+            // quiet: it's there to see, with a number after its name
+            console.warn(`[drive] what was replaced couldn't go to the trash, so it stays:`, err);
+            fs.renameSync(full, path.join(into, this.freeName(into, path.basename(full))));
+        }
+    }
+
+    /** Puts items of the trash back where they were, making the folders again and never replacing anything; where each is now. */
+    async putBack(ids: unknown): Promise<string[]> {
+        if (!Array.isArray(ids) || ids.length === 0) throw new Error("Nothing to put back.");
+        const back: string[] = [];
+        for (const id of ids as string[]) {
+            const item = this.trash.find(id);
+            const folder = await this.makeFolders(parentOf(pathParts(item.path).join("/")));
+            const into = await this.folder(folder);
+            const name = this.freeName(into, item.name);
+            // another call may have put it back meanwhile
+            this.trash.find(id);
+            fs.renameSync(item.full, path.join(into, name));
+            this.trash.forget(id);
+            back.push(joinPath(folder, name));
+        }
+        return back;
+    }
+
+    /** Makes folders that came in from elsewhere, each after the one it is in. The ones at the top take free names; where each is now. */
+    async makeTree(folder: unknown, paths: unknown): Promise<string[]> {
+        const into = await this.folder(folder);
+        if (!Array.isArray(paths)) throw new Error("The folders to make are paths.");
+        const tops = new Map<string, string>();
+        const made: string[] = [];
+        for (const rel of paths) {
+            const [top, ...rest] = pathParts(rel);
+            if (top === undefined) throw new Error("A folder needs a name.");
+            let name = tops.get(top);
+            if (name === undefined) {
+                name = this.freeName(into, top);
+                fs.mkdirSync(path.join(into, name));
+                tops.set(top, name);
+            }
+            made.push(await this.makeFolders([...pathParts(folder), name, ...rest].join("/")));
+        }
+        return made;
+    }
+
+    /** Makes a folder and the ones it's in, when they aren't there. */
+    async makeFolders(rel: string): Promise<string> {
+        let folder = "";
+        for (const part of pathParts(rel)) {
+            const parent = await this.folder(folder);
+            folder = joinPath(folder, part);
+            if (!this.taken(parent, part)) await fs.promises.mkdir(path.join(parent, part));
+        }
+        return folder;
+    }
+
     /** Deletes each for good; a folder goes with all it holds, a link goes as a link. */
     async delete(paths: unknown): Promise<void> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
         const items = await Promise.all(paths.map((p) => this.item(p)));
+        for (const item of items) await this.holdsNothingHidden(item.full);
         for (const item of items) await fs.promises.rm(item.full, { recursive: true, force: true });
+    }
+
+    /** A folder can hold another place's trash, or something on its way into it: neither shows, so neither goes with it, for good or to the trash. */
+    private async holdsNothingHidden(full: string): Promise<void> {
+        if (!(await fs.promises.lstat(full)).isDirectory()) return;
+        let real: string;
+        let entries: fs.Dirent[];
+        try {
+            real = await fs.promises.realpath(full);
+            entries = await fs.promises.readdir(full, { withFileTypes: true });
+        } catch (err) {
+            // Drive can't put anything in a folder it can't open
+            if (isUnreachable(err)) return;
+            throw err;
+        }
+        for (const entry of entries) {
+            if (!entry.isDirectory()) continue;
+            if (entry.name === TRASH_NAME) throw new Error(`“${path.basename(full)}” has a trash of its own. Empty it first.`);
+            if (building.has(path.join(real, entry.name))) throw new Error(`Something is still on its way into “${path.basename(full)}”.`);
+            await this.holdsNothingHidden(path.join(full, entry.name));
+        }
     }
 
     /** Writes text to a file, replacing what it held, and makes the folders above it. */
@@ -450,13 +605,7 @@ export class Drive {
         if (typeof text !== "string") throw new Error("The text to write is text.");
         const parts = pathParts(rel);
         if (parts.length === 0) throw new Error("A file needs a name.");
-        let folder = "";
-        for (const part of parts.slice(0, -1)) {
-            const parent = await this.folder(folder);
-            folder = joinPath(folder, part);
-            if (!this.taken(parent, part)) await fs.promises.mkdir(path.join(parent, part));
-        }
-        const parent = await this.folder(folder);
+        const parent = await this.folder(await this.makeFolders(parts.slice(0, -1).join("/")));
         const full = path.join(parent, parts.at(-1)!);
         if (this.taken(parent, parts.at(-1)!)) {
             const real = await fs.promises.realpath(full);
@@ -476,7 +625,7 @@ export class Drive {
         const into = await this.folder(folder);
         const free = await fs.promises.statfs(into);
         const room = free.bavail * free.bsize;
-        if (size > room) throw new Error(`There isn't room for “${clean}”: it needs ${size} bytes, and the disk has ${room} free.`);
+        if (size > room) throw noRoom(size, room);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
         const part = path.join(into, `${PART_PREFIX}${id}${PART_SUFFIX}`);
         const handle = await fs.promises.open(part, "wx");

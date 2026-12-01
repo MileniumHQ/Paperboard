@@ -12,6 +12,10 @@ export interface PaperFileViewEntry {
     modified?: number;
     /** a folder's item count, shown in place of a size */
     count?: number;
+    /** what its folder is called, for a view of entries from many: shown in place of its kind */
+    where?: string;
+    /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
+    badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
 }
 
 export type PaperFileViewMode = "icons" | "list";
@@ -31,10 +35,22 @@ export interface PaperFileViewDrag {
 
 export type PaperFileViewDropEffect = "move" | "copy";
 
-/** What was let go over a folder: entries dragged from a view on the page, or files from the computer. */
+/** A file from the computer, and where it goes: its name, or a path under a folder it came in. */
+export interface PaperFileViewFile {
+    file: File;
+    path: string;
+}
+
+/** Files from the computer, and the folders they came in, each after the one it is in. */
+export interface PaperFileViewFiles {
+    files: PaperFileViewFile[];
+    folders: string[];
+}
+
+/** What was let go over a folder: entries dragged from a view on the page, or files and folders from the computer. */
 export type PaperFileViewDrop =
     | { kind: "entries"; from: string; paths: string[]; folder: string; effect: PaperFileViewDropEffect }
-    | { kind: "files"; files: File[]; folder: string };
+    | ({ kind: "files"; folder: string } & PaperFileViewFiles);
 
 /**
  * What letting a drag go over a folder would do, or null to refuse it.
@@ -99,6 +115,12 @@ export interface PaperFileViewProps {
      * none. A rejection is shown on the entry's symbol.
      */
     thumbnail?: (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions) => Promise<Blob | null>;
+    /** folders don't open in place in the list, for a view that isn't of one folder */
+    flat?: boolean;
+    /** entries drawn faded, such as ones cut to be pasted elsewhere */
+    faded?: readonly string[];
+    /** what the list's date is called; "Modified" by default */
+    dateLabel?: string;
     sort?: PaperFileViewSort;
     onSortChange?: (sort: PaperFileViewSort) => void;
     /** the icon's edge in px, in icons; 72 by default */

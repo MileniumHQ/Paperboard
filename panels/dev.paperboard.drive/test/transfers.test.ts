@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Drive, PART_PREFIX, UPLOAD_IDLE_MS } from "../src/lib/drive";
 import type { RemoteDrive } from "../src/lib/transfers";
+import { openDrive } from "./helpers/drive";
 import { setUpTransfers } from "./helpers/transfers";
 
 const read = (root: string, rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -67,7 +68,7 @@ describe("copies and moves", () => {
         }) as typeof mkdir);
         onTestFinished(() => late.mockRestore());
         await bring({ paths: ["one/x.txt", "two/x.txt", "y.txt"], exists: "replace" });
-        expect(names(b.root)).toEqual(["x 2.txt", "x.txt", "y 2.txt", "y.txt"]);
+        expect(names(b.root).filter((name) => name !== ".paperboard-trash")).toEqual(["x 2.txt", "x.txt", "y 2.txt", "y.txt"]);
         expect([read(b.root, "x.txt"), read(b.root, "x 2.txt"), read(b.root, "y.txt"), read(b.root, "y 2.txt")]).toEqual(["first", "second", "someone else's", "new"]);
     });
 
@@ -99,6 +100,7 @@ describe("copies and moves", () => {
         await done;
         expect(arrived).toEqual([["one.tar.gz", "two.tar.gz"]]);
         expect(names(b.root)).toEqual(["one.tar.gz", "two.tar.gz"]);
+        await expect(transfers.bringBackups("b", "", [{ ...backups[0]!, size: Number.MAX_SAFE_INTEGER }])).rejects.toThrow("There isn't room");
         broken = true;
         done = over();
         await transfers.bringBackups("b", "", backups);
@@ -199,5 +201,80 @@ describe("copies and moves", () => {
         await b.drive.list("");
         expect(names(b.root)).toEqual(["Trip"]);
         expect(read(b.root, "Trip/old.txt")).toBe("old");
+    });
+
+    test("what lands is told in the order it was asked for, however it got there", async () => {
+        const { a, b, bring, arrived } = await setUpTransfers();
+        a.put("one.txt", "1");
+        a.put("two.txt", "2");
+        b.put("one.txt", "there");
+        const move = fs.renameSync;
+        // the first is on another disk, so it's copied after the second has moved
+        fs.renameSync = (from, to) => {
+            if (String(from) === path.join(a.root, "one.txt")) throw Object.assign(new Error("another disk"), { code: "EXDEV" });
+            move(from, to);
+        };
+        try {
+            await bring({ paths: ["one.txt", "two.txt"], effect: "move", exists: "both" });
+        } finally {
+            fs.renameSync = move;
+        }
+        expect(arrived).toEqual([["one 2.txt", "two.txt"]]);
+        expect(names(a.root)).toEqual([]);
+    });
+
+    test("several things become one zip, and one that is stopped leaves nothing", async () => {
+        const { a, transfers, over, packed } = await setUpTransfers();
+        a.put("Trip/one.txt", "one");
+        a.put("Other/one.txt", "two");
+        a.put("Other/Trip/three.txt", "three");
+        const done = over();
+        await transfers.zip("a", ["Trip", "Other/one.txt", "Other/Trip", "Trip/one.txt"]);
+        await done;
+        expect(path.basename(packed[0]!)).toBe("Archive.zip");
+        const bytes = fs.readFileSync(packed[0]!);
+        for (const name of ["Trip/one.txt", "one.txt", "Trip 2/three.txt"]) expect(bytes.includes(name)).toBe(true);
+        expect(bytes.includes("Other/")).toBe(false);
+        a.put("big.bin", Buffer.alloc(64 * 1024 * 1024));
+        const { id } = await transfers.zip("a", ["big.bin"]);
+        transfers.stop(id);
+        while (transfers.list().length > 0 || fs.readdirSync(a.outside).length > 1) await Bun.sleep(10); // quiet: a step of the wait above
+        expect(packed.length).toBe(1);
+    });
+
+    test("folders from the device take free names at the top, and keep the ones below", async () => {
+        const { drive, root, put } = await openDrive();
+        put("Photos/mine.txt", "mine");
+        expect(await drive.makeTree("", ["Photos", "Photos/Day", "Photos/Day/Night"])).toEqual(["Photos 2", "Photos 2/Day", "Photos 2/Day/Night"]);
+        expect(names(path.join(root, "Photos"))).toEqual(["mine.txt"]);
+        await expect(drive.makeTree("", ["../out"])).rejects.toThrow("isn't a path in the drive");
+    });
+
+    test("what's restored over a file leaves that file in the trash, and beside it when asked to", async () => {
+        const { a, transfers, over } = await setUpTransfers();
+        a.put("Docs/note.txt", "now");
+        const version = { target: "t", backupId: "b", locationId: "local" };
+        let done = over();
+        await transfers.bringVersion("a", "Docs", version, ["note.txt"], "replace");
+        await done;
+        expect(read(a.root, "Docs/note.txt")).toBe("note.txt as it was");
+        const [was] = await a.drive.trash.list();
+        expect(was!.path).toBe("Docs/note.txt");
+        done = over();
+        await transfers.bringVersion("a", "Docs", version, ["note.txt"], "both");
+        await done;
+        expect(names(path.join(a.root, "Docs"))).toEqual(["note 2.txt", "note.txt"]);
+        // into a folder that was deleted since
+        done = over();
+        await transfers.bringVersion("a", "Old/Deep", version, ["Old/Deep/note.txt"], "replace");
+        await done;
+        expect(names(path.join(a.root, "Old/Deep"))).toEqual(["note.txt"]);
+    });
+
+    test("a move on one disk is told, so what is known of a folder goes along", async () => {
+        const { a, bring, moved } = await setUpTransfers();
+        a.put("Trip/one.txt", "one");
+        await bring({ paths: ["Trip"], effect: "move" });
+        expect(moved).toEqual(["a:Trip > b:Trip"]);
     });
 });
