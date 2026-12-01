@@ -214,6 +214,14 @@
     box-shadow: var(--paper-element-shadow);
 }
 
+.badge[data-tone="warning"] {
+    color: var(--paper-warning);
+}
+
+.badge[data-tone="danger"] {
+    color: var(--paper-danger);
+}
+
 /* a picture of the file: at its own shape in a frame, like a print */
 .picture {
     max-width: 100%;

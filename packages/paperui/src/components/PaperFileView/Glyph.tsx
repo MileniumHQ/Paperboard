@@ -116,7 +116,7 @@ export function Glyph(props: GlyphProps) {
             </Show>
             <Show when={props.entry.badge}>
                 {(badge) => (
-                    <span class={styles.badge} title={badge().label}>
+                    <span class={styles.badge} data-tone={badge().tone} title={badge().label}>
                         <PaperIcon>{badge().icon}</PaperIcon>
                     </span>
                 )}
