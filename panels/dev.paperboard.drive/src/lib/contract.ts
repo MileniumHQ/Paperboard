@@ -66,7 +66,7 @@ const recent = shape.object({
 });
 export type Recent = Infer<typeof recent>;
 
-/** One thing in a folder as it is, for copying it elsewhere: a link is a link. */
+/** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
     name: shape.text(),
     kind: shape.oneOf("file", "folder", "link"),
@@ -156,6 +156,8 @@ const backupRef = shape.object({
     locationId: shape.text(),
     /** what the file is called, without its ending */
     name: shape.text(),
+    /** how many bytes there are to fetch */
+    size: shape.number(),
 });
 export type BackupRef = Infer<typeof backupRef>;
 
@@ -217,10 +219,10 @@ export const driveContract = defineContract(PANEL_ID, {
             output: shape.object({ taken: shape.list(shape.text()), id: shape.nullable(shape.text()) }),
             timeoutMs: 60_000,
         },
-        /** copies backups of any panel into a folder of a place here, each as one archive; a transfer each */
+        /** copies backups of any panel into a folder of a place here, each as one archive, as one transfer */
         bringBackups: {
             input: inPlace({ folder: shape.text(), backups: shape.list(backupRef) }),
-            output: shape.object({ ids: shape.list(shape.text()) }),
+            output: shape.object({ id: shape.text() }),
         },
         /** makes a backup one archive in the panel's storage, for a page to save within the hour; where it is there */
         packBackup: { input: shape.object({ backup: backupRef }), output: shape.object({ path: shape.text() }), timeoutMs: null },
@@ -251,7 +253,7 @@ export const driveContract = defineContract(PANEL_ID, {
         makeFolders: { input: inPlace({ folder: shape.text(), paths: shape.list(shape.text()) }), output: shape.object({ paths: shape.list(shape.text()) }) },
         /** what a folder holds, as it is: for another computer's Drive to copy */
         parts: { input: inPlace({ folder: shape.text() }), output: shape.list(part) },
-        /** one file, folder or link as it is */
+        /** one file or folder; what it leads to, for a link */
         part: { input: at, output: part },
         /**
          * Puts files and folders in their place's trash, all of them or none;
@@ -293,8 +295,8 @@ export const driveContract = defineContract(PANEL_ID, {
         recentsChanged: shape.object({}),
         /** something went in the trash, or left it */
         trashChanged: shape.object({}),
-        /** a transfer ended well: where each of its files is now, in the order they were asked for */
-        arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()) }),
+        /** a transfer ended well: where each of its files is now, in the order they were asked for, and how many links in them couldn't be made there */
+        arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()), linksLeft: shape.number() }),
         /** a zip is packed: where it is in the panel's storage for the hour, and what it's called */
         packed: shape.object({ id: shape.text(), path: shape.text(), name: shape.text() }),
         /** a disk left without being ejected: pulled out, or let go by the system */

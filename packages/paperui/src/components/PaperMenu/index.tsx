@@ -439,7 +439,7 @@ export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
                 style={style()}
                 onClick={activate}
                 onContextMenu={(e) => local.onContextMenu?.(e)}
-                    {...drags}
+                {...drags}
                 onKeyDown={(e) => {
                     if (!local.disabled && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();

@@ -1,7 +1,7 @@
 // What every panel has backed up, anywhere that can be reached: asked of the
 // first computer that answers, since every paired one has the same locations.
 import { createEffect, createMemo, on, onCleanup } from "solid-js";
-import { onComputer, panelAssetUrl, panelsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { onComputer, panelAssetUrl, panelsApi, type BackupLocation, type PanelItem } from "@mileniumhq/paperapi";
 import { createRead } from "@mileniumhq/paperui";
 import { backupsAt, panelBackups, type PanelBackups } from "./lib/backupFiles";
 import type { Places } from "./places";
@@ -21,9 +21,24 @@ export interface BackedUpPanel extends PanelBackups {
 }
 
 /** Why a location couldn't be read, for people. */
-function whyUnread(location: BackupLocation, error: string, reachable: readonly string[]): string {
+function whyUnread(location: BackupLocation, error: string, on: readonly string[]): string {
     if (location.kind !== "computer") return `${location.label}: ${error}`;
-    return reachable.includes(location.id) ? error : `${location.label} isn't connected.`;
+    return on.includes(location.id) ? error : `${location.label} isn't connected.`;
+}
+
+/** What panels are called: as this computer has them, or the first other that does. */
+async function panelNames(ids: readonly string[], installed: readonly PanelItem[], others: readonly string[]): Promise<Map<string, string>> {
+    const names = new Map(installed.map(({ id, name }) => [id, name]));
+    for (const computer of others) {
+        if (ids.every((id) => names.has(id))) break;
+        try {
+            for (const { id, name } of await panelsApi.list(computer)) if (!names.has(id)) names.set(id, name);
+        } catch (err) {
+            // quiet: it left meanwhile, and the next one may have them
+            console.warn(`[drive] the panels of ${computer} couldn't be read:`, err);
+        }
+    }
+    return names;
 }
 
 export type Backups = ReturnType<typeof createBackups>;
@@ -32,10 +47,13 @@ export function createBackups(places: Places) {
     const asked = createMemo(() => places.reachable()[0] ?? null);
     const read = createRead(
         // which computers can be reached is which backups can be
-        async (reachable: string) => {
-            const computer = reachable.split("\n")[0]!;
+        async (source: string) => {
+            const { reachable, on } = JSON.parse(source) as { reachable: string[]; on: string[] };
+            const computer = reachable[0]!;
             const [locations, installed] = await Promise.all([onComputer(computer).backups.everywhere(null), panelsApi.list()]);
-            const nameOf = (id: string) => installed.find((panel) => panel.id === id)?.name ?? id;
+            const ids = new Set(locations.flatMap(({ backups }) => backups.map(({ panelId }) => panelId)));
+            const names = await panelNames([...ids], installed, on.filter((id) => id !== places.here()));
+            const nameOf = (id: string) => names.get(id) ?? id;
             return {
                 computer,
                 panels: panelBackups(locations, nameOf).map((panel): BackedUpPanel => {
@@ -43,11 +61,11 @@ export function createBackups(places: Places) {
                     return { ...panel, key: backupsKey(panel.panelId), name: nameOf(panel.panelId), icon: icon && panelAssetUrl(panel.panelId, icon) };
                 }),
                 /** the locations that couldn't be read, and why */
-                unread: locations.flatMap(({ location, error }) => (error === null ? [] : [{ key: location.id, why: whyUnread(location, error, reachable.split("\n")) }])),
+                unread: locations.flatMap(({ location, error }) => (error === null ? [] : [{ key: location.id, why: whyUnread(location, error, on) }])),
                 anyRead: locations.some(({ error }) => error === null),
             };
         },
-        { source: () => places.reachable().join("\n") || null, key: "key" },
+        { source: () => (places.reachable().length > 0 ? JSON.stringify({ reachable: places.reachable(), on: places.on() }) : null), key: "key" },
     );
     createEffect(
         on(asked, (computer) => {

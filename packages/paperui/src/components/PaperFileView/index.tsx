@@ -755,9 +755,12 @@ export interface PaperFileViewDropTargetOptions {
 export function createPaperFileViewDropTarget(options: PaperFileViewDropTargetOptions) {
     const [over, setOver] = createSignal<string | null>(null);
     const keyOf = (folder: string, source: string) => JSON.stringify([source, folder]);
+    // where the drag is, whether or not it can go there
+    let held: string | null = null;
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
     const leave = () => {
         clearTimeout(holdTimer);
+        held = null;
         setOver(null);
     };
     onCleanup(() => clearTimeout(holdTimer));
@@ -771,21 +774,21 @@ export function createPaperFileViewDropTarget(options: PaperFileViewDropTargetOp
         onDragOver: (e: DragEvent) => {
             const effect = dropEffect(e, dragging(), folder, source, ruleFor(source));
             // what can't go into it can still open it, to go somewhere inside
-            const held = effect !== null || (options.onHold !== undefined && dragging() !== null);
-            if (!held) return;
+            if (!effect && !(options.onHold && dragging())) return;
             if (effect) {
                 e.preventDefault();
                 e.dataTransfer!.dropEffect = effect;
             }
             const key = keyOf(folder, source);
-            if (over() === key) return;
+            setOver(effect ? key : null);
+            if (held === key) return;
             clearTimeout(holdTimer);
-            setOver(key);
+            held = key;
             if (options.onHold) holdTimer = setTimeout(() => options.onHold!(folder, source), SPRING_MS);
         },
         onDragLeave: (e: DragEvent) => {
             if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) return;
-            if (over() === keyOf(folder, source)) leave();
+            if (held === keyOf(folder, source)) leave();
         },
         onDrop: (e: DragEvent) => {
             if (!e.dataTransfer) return;
