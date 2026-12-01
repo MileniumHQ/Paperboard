@@ -125,8 +125,8 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
     count?: number;
     /** what its folder is called, for a view of entries from many: shown in place of its kind */
     where?: string;
-    /** a small mark on its symbol, with what it means */
-    badge?: { icon: string; label: string };
+    /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
+    badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
 }`}
             </PaperCode>
 

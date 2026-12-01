@@ -42,7 +42,8 @@ import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
-import ProtectWindow, { type ToProtect } from "./ProtectWindow";
+import ProtectedView from "./ProtectedView";
+import ProtectWindow, { toProtect, type ToProtect } from "./ProtectWindow";
 import VersionsWindow, { type VersionsOf } from "./VersionsWindow";
 import RecentsView from "./RecentsView";
 import { createTrash } from "./trash";
@@ -55,6 +56,7 @@ import styles from "./Browser.module.css";
 /** the entries of the sidebar that are of every computer */
 const RECENTS = "recents/";
 const TRASH = "trash/";
+const PROTECTED = "protected/";
 
 const PLACE_KEY = "drive:place";
 
@@ -180,6 +182,7 @@ export default function App() {
     const open = createMemo(() => {
         const key = chosen();
         if (key === RECENTS || key === TRASH) return key;
+        if (key === PROTECTED) return places.protections().length > 0 ? key : home();
         const panelId = backupsPanel(key);
         if (panelId === null) return places.find(key) ? key : home();
         if (key === UNREAD_BACKUPS) return backups.failure() !== null && backups.panels().length === 0 ? key : home();
@@ -207,6 +210,21 @@ export default function App() {
     // ---------- what can be done to a place ----------
     const [protecting, setProtecting] = createSignal<ToProtect | null>(null);
     const [versionsOf, setVersionsOf] = createSignal<VersionsOf | null>(null);
+    const protectingPlace = () => {
+        const of = protecting();
+        const place = of && places.find(of.placeKey);
+        return place && place.available && !place.away ? place : null;
+    };
+    const openVersions = ({ path }: ToProtect) => {
+        const place = protectingPlace();
+        if (!place) return;
+        setProtecting(null);
+        setVersionsOf({ place, folder: path });
+    };
+    const failingNote = () => {
+        const failing = places.protections().filter((one) => one.last?.error).length;
+        return failing === 0 ? undefined : failing === 1 ? "1 couldn't be backed up" : `${failing} couldn't be backed up`;
+    };
     const [linking, setLinking] = createSignal(false);
 
     async function eject(place: PlacedPlace) {
@@ -218,14 +236,39 @@ export default function App() {
         }
     }
 
+    // what ends with a place is said before it does
+    const [unlinking, setUnlinking] = createSignal<PlacedPlace | null>(null);
+    const unlinkingShown = createMemo<PlacedPlace | null>((last) => unlinking() ?? last, null);
+    const protectedIn = (place: PlacedPlace) => places.protections().filter((one) => one.placeKey === place.key);
+    const trashedIn = (place: PlacedPlace) => trashState.items().filter((item) => item.computer === place.computer && item.place === place.id);
+    const stillOn = (place: PlacedPlace) => (places.several() ? `Its files are still on ${place.computerName}.` : "Its files are still on this computer.");
+    const askUnlink = (place: PlacedPlace) => {
+        if (protectedIn(place).length === 0 && trashedIn(place).length === 0) return void unlink(place);
+        setUnlinking(place);
+    };
     async function unlink(place: PlacedPlace) {
+        setUnlinking(null);
         try {
             await driveOn(place.computer).calls.unlink({ id: place.id });
-            showToast({ title: `Unlinked “${place.name}”`, message: places.several() ? `Its files are still on ${place.computerName}.` : "Its files are still on this computer.", icon: "link_off" });
+            showToast({ title: `Unlinked “${place.name}”`, message: stillOn(place), icon: "link_off" });
         } catch (err) {
             showError(`Couldn't unlink “${place.name}”`, err);
         }
     }
+
+    /** What ends with a place, and what stays. */
+    const unlinkNote = createMemo<string>((last) => {
+        const place = unlinking();
+        if (!place) return last;
+        const backedUp = protectedIn(place).length;
+        return [
+            places.several() ? `Its files stay on ${place.computerName}.` : "Its files stay on this computer.",
+            backedUp === 0 ? "" : `${backedUp === 1 ? "1 folder in it stops" : `${backedUp} folders in it stop`} being backed up. The backups made so far are kept.`,
+            trashedIn(place).length === 0 ? "" : "What is in its trash stays in a hidden folder there, and shows when you link it again.",
+        ]
+            .filter(Boolean)
+            .join(" ");
+    }, "");
 
     const linked = (computer: string, place: Place) => {
         setLinking(false);
@@ -307,14 +350,21 @@ export default function App() {
                 <PaperMenuAction icon="add" onClick={() => setLinking(true)}>
                     Link a folder
                 </PaperMenuAction>
-                <Show when={backups.panels().length > 0 || backups.failure() !== null}>
+                <Show when={places.protections().length > 0 || backups.panels().length > 0 || backups.failure() !== null}>
                     <PaperMenuLabel>Backups</PaperMenuLabel>
+                    <Show when={places.protections().length > 0}>
+                        <PaperMenuItem value={PROTECTED} icon="shield" description={failingNote()}>
+                            Backed Up Folders
+                        </PaperMenuItem>
+                    </Show>
                     <For
                         each={backups.panels()}
                         fallback={
-                            <PaperMenuItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
-                                Can't be read
-                            </PaperMenuItem>
+                            <Show when={backups.failure() !== null}>
+                                <PaperMenuItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
+                                    Can't be read
+                                </PaperMenuItem>
+                            </Show>
                         }
                     >
                         {(panel) => (
@@ -332,7 +382,7 @@ export default function App() {
                         <PaperInterfaceItem value={place.key} variant="full">
                             <Show when={!place.away} fallback={<PaperComputerAwayPage why={place.away!} />}>
                                 {/* a folder that's gone takes its Browser with it: its preview and questions don't wait for it */}
-                                <Show when={place.available} fallback={<MissingPlace place={place} onUnlink={() => void unlink(place)} />}>
+                                <Show when={place.available} fallback={<MissingPlace place={place} onUnlink={() => askUnlink(place)} />}>
                                     <Browser
                                         place={place}
                                         view={viewOf(place.key)}
@@ -360,6 +410,9 @@ export default function App() {
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />
                 </PaperInterfaceItem>
+                <PaperInterfaceItem value={PROTECTED} variant="full">
+                    <ProtectedView places={places} onOpen={setProtecting} />
+                </PaperInterfaceItem>
                 <For each={backups.panels()}>
                     {(panel) => (
                         <PaperInterfaceItem value={panel.key} variant="full">
@@ -380,7 +433,7 @@ export default function App() {
                         <>
                             <PaperContextMenuHeader>{place().title}</PaperContextMenuHeader>
                             <Show when={place().available}>
-                                <PaperContextMenuItem icon="shield" onClick={() => setProtecting({ place: place(), path: "" })}>
+                                <PaperContextMenuItem icon="shield" onClick={() => setProtecting(toProtect(place(), ""))}>
                                     {places.protectedAt(place().key, "") ? "Backups…" : "Back Up…"}
                                 </PaperContextMenuItem>
                             </Show>
@@ -390,7 +443,7 @@ export default function App() {
                                 </PaperContextMenuItem>
                             </Show>
                             <Show when={place().kind === "folder"}>
-                                <PaperContextMenuItem icon="link_off" onClick={() => void unlink(place())}>
+                                <PaperContextMenuItem icon="link_off" onClick={() => askUnlink(place())}>
                                     Unlink
                                 </PaperContextMenuItem>
                             </Show>
@@ -403,11 +456,26 @@ export default function App() {
                 of={protecting()}
                 places={places}
                 onClose={() => setProtecting(null)}
-                onVersions={({ place, path }) => {
-                    setProtecting(null);
-                    setVersionsOf({ place, folder: path });
-                }}
+                onVersions={protectingPlace() ? openVersions : null}
             />
+            <PaperModal
+                open={unlinking() !== null}
+                onClose={() => setUnlinking(null)}
+                title={`Unlink “${unlinkingShown()?.name ?? ""}”?`}
+                size="small"
+                footer={
+                    <>
+                        <PaperButton variant="text" onClick={() => setUnlinking(null)}>
+                            Cancel
+                        </PaperButton>
+                        <PaperButton variant="danger" autofocus onClick={() => unlinking() && void unlink(unlinking()!)}>
+                            Unlink
+                        </PaperButton>
+                    </>
+                }
+            >
+                <PaperText preset="body">{unlinkNote()}</PaperText>
+            </PaperModal>
             <VersionsWindow of={versionsOf()} places={places} drops={drops} mode={mode()} onMode={setMode} onClose={() => setVersionsOf(null)} />
             <Taken drops={drops} />
             <LinkFolder open={linking()} places={places} onClose={() => setLinking(false)} onLinked={linked} />

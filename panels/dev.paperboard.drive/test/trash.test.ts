@@ -123,8 +123,38 @@ describe("the trash", () => {
         put(`Docs/In/${TRASH_NAME}/x/item/lost.txt`, "lost");
         put("b.txt", "b");
         await expect(drive.delete(["b.txt", "Docs"])).rejects.toThrow("a trash of its own");
+        await expect(drive.toTrash(["b.txt", "Docs"])).rejects.toThrow("a trash of its own");
+        // nor is it replaced, which would put it in the trash
+        const arrival = await drive.receive("");
+        fs.writeFileSync(path.join(arrival.dir, "Docs"), "new");
+        await expect(arrival.land(path.join(arrival.dir, "Docs"), "Docs", "replace")).rejects.toThrow("a trash of its own");
+        await arrival.end();
+        expect(await drive.trash.list()).toEqual([]);
         expect(read(root, "b.txt")).toBe("b");
         expect(read(root, `Docs/In/${TRASH_NAME}/x/item/lost.txt`)).toBe("lost");
+    });
+
+    test("a folder something is on its way into isn't moved there meanwhile", async () => {
+        const { drive, root, put } = await openDrive();
+        put("Docs/In/a.txt", "a");
+        const arrival = await drive.receive("Docs/In");
+        fs.writeFileSync(path.join(arrival.dir, "b.txt"), "b");
+        await expect(drive.toTrash(["Docs"])).rejects.toThrow("still on its way");
+        await arrival.land(path.join(arrival.dir, "b.txt"), "b.txt", "both");
+        await arrival.end();
+        expect(read(root, "Docs/In/b.txt")).toBe("b");
+        expect(await drive.toTrash(["Docs"])).toHaveLength(1);
+    });
+
+    test("a link to nothing is replaced like a file", async () => {
+        const { drive, root } = await openDrive();
+        fs.symlinkSync(path.join(root, "nowhere"), path.join(root, "a.txt"));
+        const arrival = await drive.receive("");
+        fs.writeFileSync(path.join(arrival.dir, "a.txt"), "new");
+        await arrival.land(path.join(arrival.dir, "a.txt"), "a.txt", "replace");
+        await arrival.end();
+        expect(read(root, "a.txt")).toBe("new");
+        expect((await drive.trash.list()).map((item) => item.path)).toEqual(["a.txt"]);
     });
 
     test("a link in it is not followed either", async () => {

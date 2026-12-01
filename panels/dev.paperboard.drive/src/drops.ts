@@ -153,7 +153,8 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         duplicate(key: string, paths: readonly string[]) {
             const to = places.find(key);
             if (!takes(to)) return;
-            for (const folder of new Set(paths.map(parentOf))) void bring(to, { kind: "entries", from: key, paths: paths.filter((p) => parentOf(p) === folder), folder, effect: "copy" });
+            const outer = outermost(paths);
+            for (const folder of new Set(outer.map(parentOf))) void bring(to, { kind: "entries", from: key, paths: outer.filter((p) => parentOf(p) === folder), folder, effect: "copy" });
         },
     };
 }

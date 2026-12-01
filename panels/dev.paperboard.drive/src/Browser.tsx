@@ -41,7 +41,7 @@ import { createPreview } from "./preview";
 import type { PlacedPlace, Places, PlacedTransfer } from "./places";
 import Transfers from "./Transfers";
 import { createThumbnail } from "./thumbnail";
-import type { ToProtect } from "./ProtectWindow";
+import { toProtect, type ToProtect } from "./ProtectWindow";
 import type { VersionsOf } from "./VersionsWindow";
 import type { Undo } from "./undo";
 import ViewBar, { type ViewMode } from "./ViewBar";
@@ -249,15 +249,16 @@ export default function Browser(props: BrowserProps) {
     // ---------- keys the panel keeps: the view takes the ones that move through files ----------
     function onKeyDown(e: KeyboardEvent) {
         if (e.defaultPrevented || (e.target as HTMLElement).closest("input, textarea")) return;
-        if (mod(e) && e.shiftKey && e.key.toLowerCase() === "n") {
-            e.preventDefault();
-            return void newFolder();
-        }
         if (mod(e) && !e.shiftKey && e.key.toLowerCase() === "f") {
             e.preventDefault();
             return find();
         }
+        // what was found is in other folders: nothing is added to the one behind it
         if (search.active()) return;
+        if (mod(e) && e.shiftKey && e.key.toLowerCase() === "n") {
+            e.preventDefault();
+            return void newFolder();
+        }
         if (mod(e) && !e.shiftKey && e.key.toLowerCase() === "d") {
             e.preventDefault();
             return props.drops.duplicate(source(), selection());
@@ -275,7 +276,7 @@ export default function Browser(props: BrowserProps) {
         props.clipboard.put({ from: source(), paths: selection(), effect: e.type === "cut" ? "move" : "copy" }, e);
     };
     const onPaste = (e: ClipboardEvent) => {
-        if (!mine(e)) return;
+        if (!mine(e) || search.active()) return;
         const picked = [...(e.clipboardData?.files ?? [])];
         e.preventDefault();
         if (picked.length > 0) return void kept.upload(paperFileViewPicked(picked), folder());
@@ -303,7 +304,7 @@ export default function Browser(props: BrowserProps) {
         const entries = await drive.calls.list({ place: place(), folder: f });
         return entries.map((entry): PaperFileViewEntry => {
             const one = entry.kind === "folder" ? props.places.protectedAt(source(), entry.path) : undefined;
-            return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: "The last backup failed" } : { icon: "shield", label: "Backed up" } } : entry;
+            return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: "The last backup failed", tone: "danger" } : { icon: "shield", label: "Backed up" } } : entry;
         });
     };
     createEffect(
@@ -370,10 +371,10 @@ export default function Browser(props: BrowserProps) {
                         </PaperButton>
                     </PaperFlex>
                 </Show>
-                <PaperButton icon variant="text" size="small" aria-label="New folder" title={`New folder (${keyName("Shift+N")})`} onClick={() => void newFolder()}>
+                <PaperButton icon variant="text" size="small" aria-label="New folder" title={`New folder (${keyName("Shift+N")})`} disabled={search.active()} onClick={() => void newFolder()}>
                     create_new_folder
                 </PaperButton>
-                <PaperButton variant="primary" size="small" aria-label="Upload" onClick={() => uploadInput.click()}>
+                <PaperButton variant="primary" size="small" aria-label="Upload" disabled={search.active()} onClick={() => uploadInput.click()}>
                     <PaperIcon zeroHeight>upload</PaperIcon>
                     <span class={styles.wideOnly}>Upload</span>
                 </PaperButton>
@@ -538,7 +539,7 @@ export default function Browser(props: BrowserProps) {
                         {(entry) => (
                             <>
                                 <Show when={entry().kind === "folder"}>
-                                    <PaperContextMenuItem icon="shield" onClick={() => props.onProtect({ place: props.place, path: entry().path })}>
+                                    <PaperContextMenuItem icon="shield" onClick={() => props.onProtect(toProtect(props.place, entry().path))}>
                                         {props.places.protectedAt(source(), entry().path) ? "Backups…" : "Back Up…"}
                                     </PaperContextMenuItem>
                                 </Show>

@@ -1,6 +1,6 @@
 // Backing a folder up: where its backups go, how often they're made and how
 // many are kept. Opened for a folder that isn't backed up yet, it begins it.
-import { createMemo, createSignal, For, on, createEffect, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { backupProgressText, onComputer, type BackupStatus } from "@mileniumhq/paperapi";
 import {
     createRead,
@@ -18,24 +18,40 @@ import {
     showToast,
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
-import { baseOf, BACKUP_HOURS, PANEL_ID } from "./lib/contract";
-import type { PlacedPlace, Places } from "./places";
+import { baseOf, BACKUP_HOURS, PANEL_ID, type Protected } from "./lib/contract";
+import type { PlacedPlace, PlacedProtected, Places } from "./places";
 
 const KEEPS = [3, 7, 14, 30, 60, 100];
 const DEFAULTS = { everyHours: 24, keep: 14 };
 
 const everyText = (hours: number) => (hours === 1 ? "Every hour" : hours === 24 ? "Every day" : hours === 168 ? "Every week" : `Every ${hours} hours`);
 
+/** A folder to back up, or one that is: its place may be gone. */
 export interface ToProtect {
-    place: PlacedPlace;
+    computer: string;
+    place: string;
+    placeKey: string;
     path: string;
+    name: string;
 }
 
-export default function ProtectWindow(props: { of: ToProtect | null; places: Places; onClose: () => void; onVersions: (of: ToProtect) => void }) {
+export const toProtect = (place: PlacedPlace, path: string): ToProtect => ({ computer: place.computer, place: place.id, placeKey: place.key, path, name: path === "" ? place.title : baseOf(path) });
+
+/** What a folder that's backed up is called: an unplugged disk has no place to ask. */
+export const protectedName = (places: Places, one: PlacedProtected) => (one.path !== "" ? baseOf(one.path) : (places.find(one.placeKey)?.title ?? one.disk ?? "A folder"));
+
+/** How it is going, in one line. */
+export function protectedNote(one: Protected): string {
+    if (one.last?.error) return `The last backup failed: ${one.last.error}`;
+    const last = one.last ? `Last backed up ${when(one.last.at)}. ` : "";
+    return `${last}${one.next <= Date.now() ? "The next one is about to start." : `Next ${when(one.next)}.`}`;
+}
+
+export default function ProtectWindow(props: { of: ToProtect | null; places: Places; onClose: () => void; /** null while its place can't be looked into */ onVersions: ((of: ToProtect) => void) | null }) {
     // what it says stays while it leaves
     const of = createMemo<ToProtect | null>((last) => props.of ?? last, null);
-    const name = () => (of() ? (of()!.path === "" ? of()!.place.title : baseOf(of()!.path)) : "");
-    const folder = () => (of() ? props.places.protectedAt(of()!.place.key, of()!.path) : undefined);
+    const name = () => of()?.name ?? "";
+    const folder = () => (of() ? props.places.protectedAt(of()!.placeKey, of()!.path) : undefined);
     const target = () => {
         const one = folder();
         return one ? { target: one.id } : {};
@@ -54,19 +70,24 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
             return onComputer(computer!).backups.status(PANEL_ID, id ? { target: id } : {});
         },
         {
-            source: () => (props.of ? `${props.of.place.computer}\n${folder()?.id ?? ""}` : null),
-            changed: (reload) => {
-                const opened = of();
-                return opened ? onComputer(opened.place.computer).backups.onChanged(PANEL_ID, reload) : () => {};
-            },
-            follow: (land) => {
-                const opened = of();
-                if (!opened) return () => {};
-                return onComputer(opened.place.computer).backups.onProgress(PANEL_ID, ({ target: moved, progress }) => {
-                    if (moved === (folder()?.id ?? null)) land((was: BackupStatus | undefined) => was && { ...was, progress });
-                });
-            },
+            source: () => (props.of ? `${props.of.computer}\n${folder()?.id ?? ""}` : null),
         },
+    );
+    // the window is there before it is opened: it hears the computer it is open for
+    createEffect(
+        on(
+            () => props.of?.computer,
+            (computer) => {
+                if (computer === undefined) return;
+                const { backups } = onComputer(computer);
+                onCleanup(backups.onChanged(PANEL_ID, () => void status.reload()));
+                onCleanup(
+                    backups.onProgress(PANEL_ID, ({ target: moved, progress }) => {
+                        if (moved === (folder()?.id ?? null)) status.set((was: BackupStatus | undefined) => was && { ...was, progress });
+                    }),
+                );
+            },
+        ),
     );
     const location = () => status.value()?.location ?? null;
 
@@ -84,7 +105,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
         }
     }
     const choose = async (opened: ToProtect) => {
-        const result = await onComputer(opened.place.computer).backups.chooseLocation(PANEL_ID, target());
+        const result = await onComputer(opened.computer).backups.chooseLocation(PANEL_ID, target());
         await status.reload();
         return result.status === "chosen";
     };
@@ -93,13 +114,13 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
         act("protect", `Couldn't back up “${name()}”`, async (opened) => {
             // a first backup needs somewhere to go: closing that window calls it off
             if (!location() && !(await choose(opened))) return;
-            await driveOn(opened.place.computer).calls.protect({ place: opened.place.id, path: opened.path, ...choice() });
+            await driveOn(opened.computer).calls.protect({ place: opened.place, path: opened.path, ...choice() });
             showToast({ title: `“${name()}” is being backed up`, icon: "shield", variant: "success" });
         });
     const backUpNow = () =>
         act("now", `Couldn't back up “${name()}”`, async (opened) => {
             const one = folder();
-            if (one) await driveOn(opened.place.computer).calls.backUp({ id: one.id });
+            if (one) await driveOn(opened.computer).calls.backUp({ id: one.id });
         });
     const [stopping, setStopping] = createSignal(false);
     const stop = () =>
@@ -107,7 +128,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
             const one = folder();
             setStopping(false);
             if (!one) return;
-            await driveOn(opened.place.computer).calls.unprotect({ id: one.id });
+            await driveOn(opened.computer).calls.unprotect({ id: one.id });
             props.onClose();
             showToast({ title: `“${name()}” isn't backed up anymore`, message: "The backups it has are still under Backups.", icon: "remove_moderator" });
         });
@@ -136,9 +157,8 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
         const one = folder();
         const running = status.value()?.progress;
         if (running) return backupProgressText(running);
-        if (!one) return null;
-        const last = one.last ? (one.last.error === null ? `Last backed up ${when(one.last.at)}. ` : "") : "";
-        return `${last}${one.next <= Date.now() ? "The next one is about to start." : `Next ${when(one.next)}.`}`;
+        // why one failed is said above
+        return one && protectedNote({ ...one, last: one.last?.error === null ? one.last : null });
     };
 
     return (
@@ -165,7 +185,13 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
                             Stop
                         </PaperButton>
                         <PaperFlex flex />
-                        <PaperButton variant="text" onClick={() => of() && props.onVersions(of()!)}>Earlier Versions</PaperButton>
+                        <Show when={props.onVersions}>
+                            {(onVersions) => (
+                                <PaperButton variant="text" onClick={() => of() && onVersions()(of()!)}>
+                                    Earlier Versions
+                                </PaperButton>
+                            )}
+                        </Show>
                         <PaperButton variant="primary" disabled={busy() !== null || !!status.value()?.progress} onClick={() => void backUpNow()}>
                             {busy() === "now" ? "Backing Up…" : "Back Up Now"}
                         </PaperButton>
