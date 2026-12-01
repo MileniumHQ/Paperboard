@@ -10,7 +10,7 @@ import { placeOf } from "./lib/placed";
 import { terminalKeyAction, type TerminalKeyAction } from "./keys";
 import { keyBytes, withModifiers, type Modifiers, type NamedKey } from "./lib/softKeys";
 import { outputAfter, scrollbackText, type Scrollback } from "./lib/scrollback";
-import { linkOpens, outputText, pasteRunsAtOnce, promptTarget, type ScreenLine } from "./lib/screen";
+import { linkOpens, outputText, pasteRunsAtOnce, safePaste, promptTarget, type ScreenLine } from "./lib/screen";
 import { onThemeChange, screenColors, token } from "./lib/theme";
 import { writeRefusal, writeTerminal } from "./lib/terminalWrite";
 import styles from "./Terminal.module.css";
@@ -214,6 +214,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                     showError("Couldn't send the screen size", `The shell didn't take this screen's size, so long lines may wrap wrong: ${errorMessage(err)}`);
                 });
         };
+        let disposed = false;
         // fit before attach so the pty starts at its real size
         fit();
         // The code font loads when something first draws with it, so the cells were measured with the fallback
@@ -222,13 +223,16 @@ export function TerminalComponent(props: TerminalComponentProps) {
         if (!document.fonts.check(codeFont)) {
             document.fonts.load(codeFont).then(
                 () => {
+                    if (disposed) return;
                     // xterm measures a cell when its font option changes, so the option is set again
                     const family = term.options.fontFamily;
                     term.options.fontFamily = "monospace";
                     term.options.fontFamily = family;
                     fit();
                 },
-                (err) => showError("Couldn't load the code font", err),
+                (err) => {
+                    if (!disposed) showError("Couldn't load the code font", err);
+                },
             );
         }
         const resizeObserver = new ResizeObserver(fit);
@@ -374,7 +378,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
                 props.onModifiersUsed?.();
             },
             type: (text) => term.input(text, true),
-            paste: async (text) => {
+            paste: async (copied) => {
+                const text = safePaste(copied);
                 if (pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode }) && !(await props.confirmPaste(text))) return;
                 // as the keyboard pastes: bracketed when the shell asked for it
                 term.paste(text);
@@ -411,12 +416,13 @@ export function TerminalComponent(props: TerminalComponentProps) {
         };
         activeTerminals.set(props.id, handle);
 
-        // A paste that would run commands as it lands is asked about first.
+        // A paste that would run commands as it lands is asked about first,
+        // and one with control characters loses them.
         // Taken before xterm's own listener (on its textarea, inside this
         // element) can see it.
         const onPasteHere = (ev: ClipboardEvent) => {
             const text = ev.clipboardData?.getData("text/plain");
-            if (!text || !pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode })) return;
+            if (!text || (safePaste(text) === text && !pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode }))) return;
             ev.preventDefault();
             ev.stopPropagation();
             handle.paste(text).catch((err) => showError("Couldn't paste", err));
@@ -448,11 +454,16 @@ export function TerminalComponent(props: TerminalComponentProps) {
             on([() => props.id, connected], ([, now]) => {
                 if (now) connect();
                 // what an open still out answers now says nothing: the panel says the computer is away
-                else if (!opened) attempt();
+                else {
+                    if (!opened) attempt();
+                    disconnect?.();
+                    disconnect = null;
+                }
             }),
         );
 
         onCleanup(() => {
+            disposed = true;
             document.removeEventListener("paste", onPaste);
             containerRef.removeEventListener("paste", onPasteHere, true);
             containerRef.removeEventListener("focusin", onFocusIn);

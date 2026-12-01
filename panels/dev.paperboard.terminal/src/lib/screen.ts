@@ -44,6 +44,15 @@ export function pasteRunsAtOnce(text: string, shell: { atPrompt: boolean; bracke
     return shell.atPrompt && !shell.bracketedPaste && /[\r\n]/.test(text);
 }
 
+/**
+ * A paste without its control characters (tabs and line breaks stay): text
+ * holding the end of a bracketed paste (ESC [201~) would end it early, and
+ * what follows would run.
+ */
+export function safePaste(text: string): string {
+    return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
+}
+
 /** how many lines a paste is, for the question asked about it */
 export function pasteLines(text: string): number {
     return text.replace(/(\r\n|\r|\n)$/, "").split(/\r\n|\r|\n/).length;

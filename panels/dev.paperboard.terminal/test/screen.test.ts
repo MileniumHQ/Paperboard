@@ -1,7 +1,7 @@
 // What the terminal decides on its own before anything reaches the system
 // browser: which links open.
 import { describe, expect, test } from "bun:test";
-import { linkOpens } from "../src/lib/screen";
+import { linkOpens, safePaste } from "../src/lib/screen";
 
 describe("links open in the system browser only when safe", () => {
     test("https anywhere, http only on this computer", () => {
@@ -22,4 +22,9 @@ describe("links open in the system browser only when safe", () => {
         expect(linkOpens("ssh://host")).toBe(false);
         expect(linkOpens("not a url")).toBe(false);
     });
+});
+
+test("a paste loses what could end it early and run the rest, and keeps its tabs and lines", () => {
+    expect(safePaste("a\x1b[201~rm -rf x\r\n\tb\u009b201~")).toBe("a[201~rm -rf x\r\n\tb201~");
+    expect(safePaste("héllo 日本\nline")).toBe("héllo 日本\nline");
 });
