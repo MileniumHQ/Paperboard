@@ -145,7 +145,7 @@ describe("a protected folder", () => {
         expect(protection.contents(id)).toEqual({ paths: [""], root: path.join(root, "Photos"), skip: [TRASH_NAME], name: "Photos" });
         fs.rmSync(path.join(root, "Photos"), { recursive: true });
         expect(() => protection.contents(id)).toThrow("isn't there anymore");
-        await protection.backUp(id).catch(() => {});
+        await expect(protection.backUp(id)).rejects.toThrow("isn't there anymore");
         await protection.unprotect(id);
         expect(() => protection.contents(id)).toThrow("isn't backed up anymore");
         expect(records.length).toBe(0);

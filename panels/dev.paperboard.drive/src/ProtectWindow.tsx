@@ -6,9 +6,9 @@ import {
     createRead,
     paperFileViewDate,
     PaperButton,
+    PaperError,
     PaperFlex,
     PaperModal,
-    PaperQuote,
     PaperSelectMenu,
     PaperSelectMenuItem,
     PaperSettingItem,
@@ -177,11 +177,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
                         {`Everything in “${name()}” is copied on a schedule, and only what changed is copied again. You can look through earlier versions and bring back what you need.`}
                     </PaperText>
                     <Show when={folder()?.last?.error}>
-                        {(why) => (
-                            <PaperQuote variant="danger" icon="error" title="The last backup failed">
-                                <PaperText preset="body">{why()}</PaperText>
-                            </PaperQuote>
-                        )}
+                        {(why) => <PaperError title="The last backup failed" error={why()} />}
                     </Show>
                     <PaperSettingList autoHeight>
                         <PaperSettingItem title="Kept in" description={location() ? `${location()!.label}: ${location()!.detail}` : (status.error() ?? "Choose where its backups go.")}>

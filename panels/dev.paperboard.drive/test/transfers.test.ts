@@ -244,7 +244,7 @@ describe("copies and moves", () => {
         a.put("big.bin", Buffer.alloc(64 * 1024 * 1024));
         const { id } = await transfers.zip("a", ["big.bin"]);
         transfers.stop(id);
-        while (transfers.list().length > 0 || fs.readdirSync(a.outside).length > 1) await new Promise((resolve) => setTimeout(resolve, 10));
+        while (transfers.list().length > 0 || fs.readdirSync(a.outside).length > 1) await Bun.sleep(10); // quiet: a step of the wait above
         expect(packed.length).toBe(1);
     });
 
