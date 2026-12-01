@@ -181,7 +181,8 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         const one = chosen();
         const paths = restoring();
         if (!one || paths.length === 0) return void showToast({ title: "There's nothing to restore here" });
-        void props.drops.restore(props.of.place, inPlace(folder()), one.version, paths, exists);
+        // folders open in place, so what is chosen can be in several
+        for (const at of new Set(paths.map(parentOf))) void props.drops.restore(props.of.place, inPlace(at), one.version, paths.filter((path) => parentOf(path) === at), exists);
         props.onClose();
     };
     const time = (record: BackupRecord) => {

@@ -98,7 +98,9 @@ export class Trash {
     private itemOf(id: string): { name: string; full: string } | null {
         if (!ID.test(id) || !this.isHere()) return null;
         const dir = path.join(this.root, id, ITEM);
-        const [name] = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+        // a link in their place would lead out of the trash
+        if (![path.join(this.root, id), dir].every((one) => fs.lstatSync(one, { throwIfNoEntry: false })?.isDirectory())) return null;
+        const [name] = fs.readdirSync(dir);
         return name === undefined ? null : { name, full: path.join(dir, name) };
     }
 

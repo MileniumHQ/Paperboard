@@ -15,15 +15,17 @@ async function setUp() {
     onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
     const root = path.join(dir, "Drive");
     fs.mkdirSync(path.join(root, "Photos"), { recursive: true });
+    fs.writeFileSync(path.join(root, "Photos", "beach.jpg"), "beach");
     let now = 1_000_000_000_000;
     let here = true;
+    let disk: string | null = null;
     let failing: string | null = null;
     const records: BackupRecord[] = [];
     const problems = new Map<string, string>();
     const make = () => {
         const protection = new Protection({
             saved: path.join(dir, "protected.json"),
-            root: () => (here ? root : null),
+            where: () => (here ? { root, disk } : null),
             nameOf: () => "Drive",
             onChange: () => {},
             onProblem: (id, _title, error) => void (error === null ? problems.delete(id) : problems.set(id, String((error as Error).message))),
@@ -57,6 +59,7 @@ async function setUp() {
         problems,
         pass: (ms: number) => void (now += ms),
         unplug: (gone: boolean) => void (here = !gone),
+        swap: (name: string | null) => void (disk = name),
         fail: (why: string | null) => void (failing = why),
     };
 }
@@ -112,6 +115,31 @@ describe("a protected folder", () => {
         unplug(false);
         await protection.runDue();
         expect(records.length).toBe(1);
+    });
+
+    test("another disk at the same address, or an empty folder where a disk was, is not backed up over it", async () => {
+        const { protection, records, problems, pass, swap, root } = await setUp();
+        const { id } = await protection.protect("drive", "Photos", 1, 1);
+        await protection.runDue();
+        swap("Someone else's");
+        pass(2 * HOUR);
+        await protection.runDue();
+        await expect(protection.backUp(id)).rejects.toThrow("isn't here right now");
+        swap(null);
+        fs.rmSync(path.join(root, "Photos", "beach.jpg"));
+        await protection.runDue();
+        expect(problems.get(id)).toContain("is empty");
+        expect(records.length).toBe(1);
+    });
+
+    test("a clock that was wrong when one ran doesn't stop the next ones", async () => {
+        const { protection, records, pass } = await setUp();
+        pass(10_000 * HOUR);
+        await protection.protect("drive", "Photos", 1, 7);
+        await protection.runDue();
+        pass(-10_000 * HOUR);
+        await protection.runDue();
+        expect(records.length).toBe(2);
     });
 
     test("says a backup failed until one works, and tries again soon", async () => {
