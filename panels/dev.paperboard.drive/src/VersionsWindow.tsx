@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untra
 import { createBlobUrlCache, onComputer, readInPieces, type BackupRecord } from "@mileniumhq/paperapi";
 import {
     ancestorPaths,
+    createPaperCompact,
     createRead,
     formatBytes,
     PaperButton,
@@ -80,6 +81,7 @@ export default function VersionsWindow(props: VersionsWindowProps) {
 
 function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; folder: PlacedProtected }) {
     let view: PaperFileViewRef | undefined;
+    const compact = createPaperCompact();
     // it is made for one protected folder, opened from one folder: read once
     const { computer, id: target } = untrack(() => props.folder);
     const { calls } = driveOn(computer);
@@ -177,7 +179,6 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         void props.drops.restore(props.of.place, inPlace(folder()), one.version, paths, exists);
         props.onClose();
     };
-    const what = () => (selection().length === 0 ? "All" : selection().length === 1 ? `“${baseOf(selection()[0])}”` : `${selection().length} Items`);
     const time = (record: BackupRecord) => {
         const at = Date.parse(record.createdAt);
         const said = paperFileViewDate(at);
@@ -202,14 +203,14 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                 </PaperFlex>
             }
         >
-            <PaperFlex direction="row" fullWidth fullHeight minHeight={0} class={styles.versions}>
+            <PaperFlex direction={compact() ? "column-reverse" : "row"} fullWidth fullHeight minHeight={0}>
                 <PaperFlex direction="column" flex minHeight={0} minWidth={0} class={styles.app}>
                     <ViewBar crumbs={crumbs()} inWindow onGo={(to) => (setFolder(to), setSelection([]))} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort}>
                         <PaperButton size="small" variant="text" onClick={() => restore("both")}>
                             Restore a Copy
                         </PaperButton>
                         <PaperButton size="small" variant="primary" onClick={() => restore("replace")}>
-                            {`Restore ${what()}`}
+                            {selection().length === 0 ? "Restore All" : "Restore"}
                         </PaperButton>
                     </ViewBar>
                     <PaperFlex direction="column" flex minHeight={0}>
@@ -230,7 +231,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                     </PaperFlex>
                     <look.Modal />
                 </PaperFlex>
-                <PaperFlex direction="column" minHeight={0} class={styles.timeline}>
+                <PaperFlex direction="column" minHeight={0} class={styles.timeline} classList={{ [styles.over]: compact() }}>
                     <Show when={read.value()?.unread.length}>
                         <PaperFlex padding="half">
                             <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">

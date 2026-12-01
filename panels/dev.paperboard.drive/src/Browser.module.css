@@ -143,18 +143,13 @@
     flex: none;
     width: var(--paper-size-field-wide);
     border-left: var(--paper-border-width) solid var(--paper-border-subtle);
-    background: var(--paper-surface-raised);
+    background: var(--paper-surface);
 }
 
-@media (max-width: 700px) {
-    .versions {
-        flex-direction: column-reverse;
-    }
-
-    .timeline {
-        width: 100%;
-        max-height: 30%;
-        border-left: none;
-        border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
-    }
+/* over the files on a phone */
+.over {
+    width: 100%;
+    max-height: 30%;
+    border-left: none;
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
 }
