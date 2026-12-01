@@ -1,4 +1,5 @@
 import { children, For, Show, type JSX } from "solid-js";
+import { PaperContextMenu, PaperContextMenuItem, useContextMenuState } from "../PaperContextMenu";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
@@ -22,7 +23,8 @@ export interface PaperBreadcrumbsProps {
 
 /**
  * "Title › Crumb › Crumb" on one line. The last place keeps its whole name
- * and the ones before it shorten.
+ * and the ones before it shorten; on a phone, those between it and the
+ * title are behind one "…" when there are several.
  */
 export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     const last = (index: number) => index === (props.crumbs?.length ?? 0) - 1;
@@ -36,8 +38,10 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
             </button>
         </Show>
     );
+    const several = () => (props.crumbs?.length ?? 0) > 2;
+    const menu = useContextMenuState();
     return (
-        <span class={cx(styles.trail, props.class)}>
+        <span class={cx(styles.trail, several() ? styles.several : "", props.class)}>
             {place(
                 () => -1,
                 () => <span id={props.titleId} class={styles.titleBox}>
@@ -46,9 +50,32 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
                     </PaperText>
                 </span>,
             )}
+            <Show when={several()}>
+                <span class={styles.more}>
+                    <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
+                    <button type="button" class={styles.link} aria-label="Places between" aria-haspopup="menu" aria-expanded={menu.isOpen()} onClick={(e) => menu.openBelow(e.currentTarget)}>
+                        <PaperText class={styles.crumb} size={2} weight={600} color="text-subtle">…</PaperText>
+                    </button>
+                    <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
+                        <For each={props.crumbs!.slice(0, -1)}>
+                            {(crumb, index) => (
+                                <PaperContextMenuItem
+                                    disabled={!props.onSelect || !(props.canSelect?.(index()) ?? true)}
+                                    onClick={() => {
+                                        menu.close();
+                                        props.onSelect?.(index());
+                                    }}
+                                >
+                                    {crumb}
+                                </PaperContextMenuItem>
+                            )}
+                        </For>
+                    </PaperContextMenu>
+                </span>
+            </Show>
             <For each={props.crumbs}>
                 {(crumb, index) => (
-                    <>
+                    <span class={cx(styles.place, last(index()) ? styles.lastPlace : "")}>
                         <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
                         {place(
                             index,
@@ -63,7 +90,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
                                 {crumb}
                             </PaperText>,
                         )}
-                    </>
+                    </span>
                 )}
             </For>
         </span>

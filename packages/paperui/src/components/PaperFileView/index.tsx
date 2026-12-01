@@ -704,7 +704,7 @@ function readDrop(data: DataTransfer, folder: string): PaperFileViewDrop | null 
 /**
  * Makes the host's own places take drops the way the view's folders do,
  * such as the parts of a path above the view. `over` is the folder a drag
- * is over now.
+ * is over now, and `dragging` whether a view's entries are being dragged.
  */
 export function createPaperFileViewDropTarget(onDrop: (drop: PaperFileViewDrop) => void) {
     const [over, setOver] = createSignal<string | null>(null);
@@ -730,5 +730,5 @@ export function createPaperFileViewDropTarget(onDrop: (drop: PaperFileViewDrop) 
             if (drop && !(drop.kind === "entries" && refusesDrop(drop.paths, folder))) onDrop(drop);
         },
     });
-    return { over, handlers };
+    return { over, dragging: () => dragging() !== null, handlers };
 }

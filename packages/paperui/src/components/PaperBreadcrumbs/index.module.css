@@ -21,13 +21,40 @@
     flex: 0 1 auto;
 }
 
-.crumb {
+/* a crumb with the separator before it */
+.place,
+.more {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-sixth);
+    min-width: 0;
     flex: 0 2 auto;
 }
 
-.crumb.current {
+.lastPlace {
     flex: 0 0 auto;
     max-width: 65%;
+}
+
+.more {
+    display: none;
+    flex-shrink: 0;
+}
+
+/* one character: room for a finger */
+.more .link {
+    padding: var(--paper-uigap-half);
+}
+
+/* a phone (PaperPanel's compact width): the places between are behind "…" */
+@media (max-width: 519.98px) {
+    .several .place:not(.lastPlace) {
+        display: none;
+    }
+
+    .several .more {
+        display: flex;
+    }
 }
 
 .separator {

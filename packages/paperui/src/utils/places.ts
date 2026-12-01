@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, onCleanup, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, useContext, type Accessor } from "solid-js";
 import { PlacePagesContext, PlaceScopeContext } from "../contexts/place";
 import { backOverPages, canGoBack, createNavigationBack, onBackLayers } from "./navigationBack";
 
@@ -19,6 +19,18 @@ export const GO_TO_PLACE_EVENT = "paperui:go-to-place";
 
 /** set on the root by a host that draws the frame's page bars itself */
 export const HOST_BARS_ATTRIBUTE = "data-paper-host-bars";
+
+/** Whether the app draws the bar over this panel, with its places and Back: a way back of the panel's own is then one too many. */
+export function createHostBars(): Accessor<boolean> {
+    // prerendered (no document), nothing holds the page
+    if (typeof document === "undefined") return () => false;
+    const root = document.documentElement;
+    const [bars, setBars] = createSignal(root.hasAttribute(HOST_BARS_ATTRIBUTE));
+    const observer = new MutationObserver(() => setBars(root.hasAttribute(HOST_BARS_ATTRIBUTE)));
+    observer.observe(root, { attributes: true, attributeFilter: [HOST_BARS_ATTRIBUTE] });
+    onCleanup(() => observer.disconnect());
+    return bars;
+}
 
 export interface PageCrumbsDetail {
     /** the open places, outermost first */

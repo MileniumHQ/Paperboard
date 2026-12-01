@@ -88,6 +88,7 @@ export function Example(props: { onSelect: (index: number) => void }) {
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
                 <li>The last place keeps its whole name, up to most of the line. The ones before it shorten with an ellipsis.</li>
+                <li>On a phone, a trail of three or more places after the title shows the title, “…” and the last. “…” opens a menu of the places between.</li>
             </PaperTextList>
         </PaperFlex>
     );

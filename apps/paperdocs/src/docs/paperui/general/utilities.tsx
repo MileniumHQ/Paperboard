@@ -450,6 +450,7 @@ createPlace({
             <PaperTextList>
                 <li>The app's Back, and the system's, call the <PaperCode>onBack</PaperCode> of the innermost place that has one. A place without it, such as a tab, is only named. <PaperCode>canBack</PaperCode> turns it off for now.</li>
                 <li>Pressing a crumb leaves the first place after it that can be left, once <PaperCode>onBeforeLeave</PaperCode> of each place inside said true. A dialog over the page closes first.</li>
+                <li><PaperCode>createHostBars()</PaperCode> says whether the app draws that bar. Hide your panel's own ways back while it does.</li>
                 <li>A place with an empty title isn't named. In a dialog, a place is only for Back.</li>
                 <li>A page of your own that stays mounted while it slides away goes in <PaperCode>{"<PaperPlaceScope open={open()}>"}</PaperCode>, so the places inside are gone as it starts.</li>
             </PaperTextList>
