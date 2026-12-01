@@ -28,7 +28,7 @@ import { invalidParams, rpcErrorCode } from "../rpc/errors";
 import { TrafficMonitor } from "./monitor";
 import { secretsMatch } from "../security/secretCompare";
 import { MONITOR_PROTOCOL, MONITOR_SUBSCRIBE, MONITOR_UNSUBSCRIBE } from "@mileniumhq/paperapi/monitorProtocol";
-import { BACKUP_PROGRESS_EVENT } from "@mileniumhq/paperapi/channels";
+import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "@mileniumhq/paperapi/channels";
 import { PROBLEMS_EVENT } from "@mileniumhq/paperapi/problemShape";
 import { HANDSHAKE_TIMEOUT_MS, MAX_WS_PAYLOAD, sendBounded } from "./wsFrames";
 import { EventSubscriptions } from "./wsEvents";
@@ -122,6 +122,7 @@ export function setupWebSocketServer(
     const events = new EventSubscriptions(monitor);
     // a running backup's steps reach its panel and the shell
     const offBackupProgress = backupServiceFor(engine).onProgress((change) => events.deliver(BACKUP_PROGRESS_EVENT, change, null));
+    const offBackups = backupServiceFor(engine).onChanged((panelId, target) => events.deliver(BACKUPS_EVENT, { panelId, target }, null));
     // a panel's problems changed: the shell shows them by its name, and its page may follow its own
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
     const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
@@ -149,6 +150,7 @@ export function setupWebSocketServer(
     wss.once("close", () => {
         offRevocations();
         offBackupProgress();
+        offBackups();
         offProblems();
         options.peers?.off("change", onPeers);
         options.peers?.off("shared", onShared);

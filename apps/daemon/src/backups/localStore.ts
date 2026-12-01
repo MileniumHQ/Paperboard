@@ -65,9 +65,14 @@ export class LocalBackupStore implements BackupStore {
         return out;
     }
 
+    /** makes the folder a file goes in */
+    ready(name: string): void {
+        fs.mkdirSync(path.dirname(this.at(name)), { recursive: true });
+    }
+
     async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
         const target = this.at(name);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
+        this.ready(name);
         const part = `${target}${PART}`;
         try {
             await fs.promises.rm(part, { force: true });

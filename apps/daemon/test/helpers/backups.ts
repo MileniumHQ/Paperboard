@@ -7,6 +7,8 @@ import { tarGz } from "testkit/archive";
 import type { FakeDrive } from "testkit/cloud";
 import { tempDir } from "testkit/fs";
 import type { Shelf } from "../../src/backups/catalog";
+import type { StoredLocation } from "../../src/backups/config";
+import type { LocationPeers } from "../../src/backups/locations";
 import { newBackupId, type BackupStore } from "../../src/backups/types";
 
 export function shelfOf(store: BackupStore): Shelf {
@@ -47,4 +49,19 @@ export function seedDrive(drive: FakeDrive, folderId: string, account: string, r
 		content: fs.readFileSync(file),
 		trashed: false,
 	});
+}
+
+/** the paired computers of a computer that has none, sharing locations with nobody */
+export function peersAlone(): LocationPeers {
+	const locations = new Map<string, StoredLocation>();
+	return {
+		locations: () => [...locations.values()],
+		knowsLocation: (id) => locations.has(id),
+		putLocation: (location) => { locations.set(location.id, location); },
+		removeLocation: (id) => { locations.delete(id); },
+		askComputer: async () => { throw new Error("no other computer"); },
+		computers: () => [],
+		group: () => [],
+		on: () => undefined as never,
+	};
 }

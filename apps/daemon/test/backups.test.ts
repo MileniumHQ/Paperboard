@@ -6,7 +6,7 @@ import { PaperCraneEngine } from "../src/engine/index";
 import { BackupService, backupContents } from "../src/backups/service";
 import { extractOldArchive } from "../src/backups/archive";
 import { listBackups, readBackupList, removeBackup, stageBackup } from "../src/backups/catalog";
-import { oldBackup, seedDrive, shelfOf } from "./helpers/backups";
+import { oldBackup, peersAlone, seedDrive, shelfOf } from "./helpers/backups";
 import { recoverRestores, swapIn } from "../src/backups/restore";
 import { LocalBackupStore } from "../src/backups/localStore";
 import { S3BackupStore, signS3Request } from "../src/backups/s3Store";
@@ -588,9 +588,10 @@ describe("backup stores", () => {
 		const dir = dataDir();
 		await installPanelFiles(dir, { id: "test.cloud" });
 		const engine = new PaperCraneEngine(dir);
-		const locations = new BackupService(engine, drive.endpoints).locations;
+		const { locations } = new BackupService(engine, drive.endpoints);
+		locations.usePeers(peersAlone());
 		const location = await locations.add({ kind: "gdrive", label: "Drive", clientId: "client", clientSecret: "secret", refreshToken: "refresh-alice" });
-		await locations.setForPanel("test.cloud", location.id);
+		await locations.setForPanel("test.cloud", null, location.id);
 		const { record, file } = oldBackup("test.cloud", null);
 		seedDrive(drive, [...drive.files.values()].at(-1)!.id, "alice", record, file);
 		const vaulted = () => engine.getSecret(`${location.id}.refresh-token`, "shell-backups").value;
@@ -599,7 +600,7 @@ describe("backup stores", () => {
 		const again = await locations.reconnect(location.id, { clientId: "client", clientSecret: "secret", refreshToken: "refresh-alice-2" });
 		expect(again.id).toBe(location.id);
 		expect(vaulted()).toBe("refresh-alice-2");
-		expect((await listBackups(locations.shelfFor("test.cloud"), "test.cloud", null)).map((r) => r.id)).toEqual([record.id]);
+		expect((await listBackups(await locations.shelfFor("test.cloud", null), "test.cloud", null)).map((r) => r.id)).toEqual([record.id]);
 
 		await expect(locations.reconnect(location.id, { clientId: "client", clientSecret: "secret", refreshToken: "refresh-bob" })).rejects.toThrow();
 		expect(vaulted()).toBe("refresh-alice-2");

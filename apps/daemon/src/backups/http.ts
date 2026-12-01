@@ -5,6 +5,7 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as https from "https";
+import type { ConnectionOptions } from "tls";
 import { pipeline } from "stream/promises";
 import { Readable, Transform } from "stream";
 import { BACKUP_FILE_MAX_BYTES, backupTransferDeadlineMs, type FileSlice } from "./types";
@@ -28,6 +29,8 @@ export interface HttpRequestInit {
     maxFileBytes?: number;
     /** cap for a buffered body */
     maxBytes?: number;
+    /** the certificate a paired computer is held to */
+    tls?: ConnectionOptions;
     /** idle socket timeout */
     timeoutMs?: number;
     /** hears the bodyFile bytes sent, or the toFile bytes received, so far */
@@ -81,7 +84,7 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
     let req: http.ClientRequest | undefined;
     try {
         return await new Promise<HttpResult>((resolve, reject) => {
-            req = transport.request(url, { method: init.method ?? "GET", headers, agent: false, signal: controller.signal }, (res) => {
+            req = transport.request(url, { method: init.method ?? "GET", headers, agent: false, signal: controller.signal, ...init.tls }, (res) => {
                 response = res;
                 const status = res.statusCode ?? 0;
                 if (init.toFile && status >= 200 && status < 300) {

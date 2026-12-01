@@ -1,21 +1,20 @@
-// Where backups go. The daemon owns the list of backup locations and which
-// one each panel uses, in <data dir>/backups/destinations.json (its keys
-// keep the name locations had when the file was first written). Location
-// secrets (S3 secret keys, Google sign-ins) live in the vault under the
-// reserved "shell-backups" owner, never in this file. The computer's own
-// folder is built in and cannot be removed; it carries the machine's name,
-// which the shell shows as the name it gives the computer.
+// Which backup location each panel's backups go to on this computer, in
+// <data dir>/backups/destinations.json (its keys keep the name locations had
+// when the file was first written), and what a location is. The locations
+// themselves are every paired computer's, in the shared list (peers). What
+// signs in to one (S3 secret keys, Google sign-ins) lives in each computer's
+// vault under the reserved "shell-backups" owner, never in the list.
 import * as fs from "fs";
 import * as path from "path";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
-import { writeFileAtomic } from "../core/storage";
+import { isBackupTarget } from "@mileniumhq/paperapi/backups";
+import { isRecord, writeFileAtomic } from "../core/storage";
 import { ErrorCode } from "../core/protocol";
 import { RpcError } from "../rpc/errors";
-import { computerHostname } from "../server/hostname";
 import type { S3Settings } from "./s3Store";
 import type { DriveSettings } from "./driveStore";
 import { errorCode } from "@mileniumhq/paperapi/errors";
-import { LOCAL_LOCATION_ID, isLocationId } from "@mileniumhq/paperapi/protocol";
+import { LOCAL_LOCATION_ID, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
 
 /** vault owner for location secrets; shell-* ids are reserved, no panel holds it */
 export const BACKUP_VAULT_OWNER = "shell-backups";
@@ -23,38 +22,51 @@ export { LOCAL_LOCATION_ID, isLocationId };
 export const MAX_LOCATIONS = 16;
 export const LOCATION_LABEL_MAX = 60;
 
-export type StoredLocation =
-    | { id: string; kind: "local"; label: string }
-    | { id: string; kind: "s3"; label: string; s3: S3Settings }
-    | { id: string; kind: "gdrive"; label: string; drive: DriveSettings };
+interface Added {
+    id: string;
+    label: string;
+    /** changes with what signs in to it, so a computer knows what it holds is old */
+    rev: string;
+}
+
+/** a location that was added; computers are locations by being paired */
+export type StoredLocation = Added & ({ kind: "s3"; s3: S3Settings } | { kind: "gdrive"; drive: DriveSettings });
 
 export interface BackupConfig {
     version: 1;
-    locations: StoredLocation[];
+    /** locations added before v0.5, until the shared list has them */
+    added: StoredLocation[];
     /** panel id to location id */
     panels: Record<string, string>;
+    /** panel id to its targets' location ids, for those that have their own */
+    targets: Record<string, Record<string, string>>;
+    /** which rev of a location's secrets the vault holds */
+    held: Record<string, string>;
 }
 
-export function localLocation(): StoredLocation {
-    return { id: LOCAL_LOCATION_ID, kind: "local", label: computerHostname() };
-}
+const empty = (): BackupConfig => ({ version: 1, added: [], panels: {}, targets: {}, held: {} });
 
 function str(v: unknown, max: number): v is string {
     return typeof v === "string" && v.length <= max;
 }
 
-function parseLocation(raw: any): StoredLocation | null {
-    if (!raw || typeof raw !== "object" || !isLocationId(raw.id) || raw.id === LOCAL_LOCATION_ID) return null;
-    if (!str(raw.label, LOCATION_LABEL_MAX)) return null;
+/** a location as a file or another computer has it; null when it isn't one */
+export function parseLocation(value: unknown): StoredLocation | null {
+    const raw = value as any;
+    if (!raw || typeof raw !== "object" || !isAddedLocationId(raw.id)) return null;
+    // one added before v0.5 has no rev
+    const { label, rev = "" } = raw;
+    if (!str(label, LOCATION_LABEL_MAX) || !str(rev, 64)) return null;
+    const added = { id: raw.id as string, label, rev };
     if (raw.kind === "s3") {
         const s = raw.s3;
         if (!s || ![s.endpoint, s.region, s.bucket, s.prefix, s.accessKeyId].every((v) => str(v, 512)) || typeof s.pathStyle !== "boolean") return null;
-        return { id: raw.id, kind: "s3", label: raw.label, s3: { endpoint: s.endpoint, region: s.region, bucket: s.bucket, prefix: s.prefix, accessKeyId: s.accessKeyId, pathStyle: s.pathStyle } };
+        return { ...added, kind: "s3", s3: { endpoint: s.endpoint, region: s.region, bucket: s.bucket, prefix: s.prefix, accessKeyId: s.accessKeyId, pathStyle: s.pathStyle } };
     }
     if (raw.kind === "gdrive") {
         const d = raw.drive;
         if (!d || !str(d.clientId, 512) || !str(d.folderId, 256) || !d.folderId) return null;
-        return { id: raw.id, kind: "gdrive", label: raw.label, drive: { clientId: d.clientId, folderId: d.folderId } };
+        return { ...added, kind: "gdrive", drive: { clientId: d.clientId, folderId: d.folderId } };
     }
     return null;
 }
@@ -73,23 +85,30 @@ export class BackupConfigUnreadableError extends RpcError {
 }
 
 function parseBackupConfig(raw: any): BackupConfig {
-    if (!raw || typeof raw !== "object" || raw.version !== 1 || !Array.isArray(raw.destinations) || !raw.panels || typeof raw.panels !== "object") {
+    if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.destinations) || !isRecord(raw.panels)) {
         throw new Error("it is not a backup locations file this Paperboard understands");
     }
-    const locations: StoredLocation[] = [localLocation()];
+    const config = empty();
     for (const entry of raw.destinations) {
+        // the computer's own folder, which is there anyway
         if (entry?.id === LOCAL_LOCATION_ID) continue;
         const parsed = parseLocation(entry);
         if (!parsed) throw new Error(`it has a malformed backup location: ${JSON.stringify(entry?.id ?? null)}`);
-        locations.push(parsed);
+        config.added.push(parsed);
     }
-    const panels: Record<string, string> = {};
-    for (const [panelId, locationId] of Object.entries(raw.panels)) {
-        if (!isPanelId(panelId) || !isLocationId(locationId)) throw new Error(`it has a malformed panel entry: ${JSON.stringify(panelId)}`);
-        // a panel pointing at a removed location has no location
-        if (locations.some((l) => l.id === locationId)) panels[panelId] = locationId;
+    const choices = (from: Record<string, unknown>, isName: (name: string) => boolean): Record<string, string> => {
+        for (const [name, locationId] of Object.entries(from)) {
+            if (!isName(name) || !isLocationId(locationId)) throw new Error(`it has a malformed entry: ${JSON.stringify(name)}`);
+        }
+        return { ...(from as Record<string, string>) };
+    };
+    config.panels = choices(raw.panels, isPanelId);
+    for (const [panelId, targets] of Object.entries(isRecord(raw.targets) ? raw.targets : {})) {
+        if (!isPanelId(panelId) || !isRecord(targets)) throw new Error(`it has a malformed panel entry: ${JSON.stringify(panelId)}`);
+        config.targets[panelId] = choices(targets, isBackupTarget);
     }
-    return { version: 1, locations, panels };
+    for (const [id, rev] of Object.entries(isRecord(raw.held) ? raw.held : {})) if (isAddedLocationId(id) && str(rev, 64)) config.held[id] = rev;
+    return config;
 }
 
 /** reads the config. A missing file is a fresh install; a file that is
@@ -100,7 +119,7 @@ export function readBackupConfig(file: string): BackupConfig {
     try {
         text = fs.readFileSync(file, "utf8");
     } catch (err) {
-        if (errorCode(err) === "ENOENT") return { version: 1, locations: [localLocation()], panels: {} };
+        if (errorCode(err) === "ENOENT") return empty();
         throw new BackupConfigUnreadableError(file, (err as Error).message);
     }
     try {
@@ -127,6 +146,6 @@ export function recoverBackupConfig(file: string): string {
 
 export async function writeBackupConfig(file: string, config: BackupConfig): Promise<void> {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const stored = { version: config.version, destinations: config.locations.filter((l) => l.id !== LOCAL_LOCATION_ID), panels: config.panels };
-    await writeFileAtomic(file, JSON.stringify(stored, null, 2));
+    const { added, ...rest } = config;
+    await writeFileAtomic(file, JSON.stringify({ ...rest, destinations: added }, null, 2));
 }

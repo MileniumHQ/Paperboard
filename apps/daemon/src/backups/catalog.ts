@@ -11,11 +11,11 @@
 // archive outlives its own backup while another needs it.
 import * as fs from "fs";
 import * as path from "path";
-import { hashFile, panelFilesDirName } from "../core/storage";
+import { hashFile, isRecord, panelFilesDirName } from "../core/storage";
 import { logger } from "../core/logger";
 import { cut, pack, scan, under, unpack, extractOldArchive, type ArchiveContents, type ArchivePart } from "./archive";
-import { LIST_MAX_BYTES, makeFolders, readList, unchanged, type BackupList, type ListedArchive } from "./list";
-import { BackupListingError, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BytesProgress, type StoredFile } from "./types";
+import { LIST_MAX_BYTES, makeFolders, readList, unchanged, type BackupContentsList, type BackupList, type ListedArchive } from "./list";
+import { BackupListingError, backupPathsProblem, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BytesProgress, type StoredFile } from "./types";
 
 /** an archive is cut into parts this large, so one that fails costs little and every location takes it */
 export const PART_BYTES = 256 * 1024 * 1024;
@@ -24,13 +24,16 @@ const READS_AT_ONCE = 8;
 /** what a backup that was cut off left behind is certainly nobody's by now */
 const STRAY_MS = 7 * 24 * 60 * 60_000;
 
-const NAME = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/(\d{8}-\d{6}-[0-9a-f]{6})(\.json|\.pblist|(?:\.\d{1,5})?\.pbbackup)$/;
+const NAME = /^([A-Za-z0-9_-][A-Za-z0-9_.-]*)\/([A-Za-z0-9_-][A-Za-z0-9_.-]*)\/(\d{8}-\d{6}-[0-9a-f]{6})(\.json|\.pblist|(?:\.\d{1,5})?\.pbbackup)$/;
 
 interface Named extends StoredFile {
     folder: string;
     id: string;
     kind: string;
 }
+
+/** whether a name is one a backup's files have */
+export const isBackupFileName = (name: string): boolean => NAME.test(name);
 
 /** a listing's backup files; what else is kept there is nothing of ours */
 function named(files: readonly StoredFile[]): Named[] {
@@ -307,4 +310,42 @@ export async function stageBackup(shelf: Shelf, record: BackupRecord, stagingDir
         for (const part of parts) await fs.promises.rm(part);
     }
     return { filesDir, data: list.data };
+}
+
+/** what a backup from before v0.5 holds; its archive has to be downloaded to know */
+export async function readOldContents(shelf: Shelf, record: BackupRecord, stagingDir: string): Promise<BackupContentsList> {
+    const { filesDir, data } = await stageBackup(shelf, record, stagingDir, () => {});
+    return { ...(await scan(filesDir, { paths: [""], exclude: [], skip: [], data: null, name: null })), data };
+}
+
+/**
+ * A staged backup's files as the panel places them: `answer` is what its
+ * beforeRestore said, new paths for those the backup names. Nothing said
+ * leaves them where they were.
+ */
+export function placeStaged(filesDir: string, placedDir: string, record: Pick<BackupRecord, "paths" | "exclude">, answer: unknown): { filesDir: string; paths: string[]; exclude: string[] } {
+    const { paths, exclude } = record;
+    const given = isRecord(answer) ? answer.paths : undefined;
+    if (given === undefined) return { filesDir, paths, exclude };
+    const refuse = (why: string) => new Error(`The panel's beforeRestore answered something that is not where the backup goes: ${why}`);
+    if (!isRecord(given)) throw refuse("paths must be an object");
+    const to = (from: string) => (Object.hasOwn(given, from) ? (given[from] as string) : from);
+    const placed = paths.map(to);
+    const left = exclude.map((out) => {
+        const from = paths.find((named) => named === "" || out.startsWith(`${named}/`))!;
+        const rest = from === "" ? out : out.slice(from.length + 1);
+        return to(from) === "" ? rest : `${to(from)}/${rest}`;
+    });
+    const problem = backupPathsProblem(placed, left);
+    if (problem) throw refuse(problem);
+    fs.mkdirSync(placedDir, { recursive: true });
+    for (const [i, from] of paths.entries()) {
+        const staged = from === "" ? filesDir : under(filesDir, from);
+        const target = placed[i] === "" ? placedDir : under(placedDir, placed[i]!);
+        if (!fs.existsSync(staged)) continue;
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        if (placed[i] === "") fs.rmSync(target, { recursive: true });
+        fs.renameSync(staged, target);
+    }
+    return { filesDir: placedDir, paths: placed, exclude: left };
 }

@@ -20,8 +20,11 @@ import type { PaperCraneEngine } from "../engine/index";
 import { invalidParams } from "../rpc/errors";
 import { logger } from "../core/logger";
 import { computerHostname } from "../server/hostname";
-import type { ArchiveContents } from "./archive";
-import { copyChanged, listBackups, previousList, putBackup, removeBackup, removeStrays, stageBackup, type Copied, type Shelf } from "./catalog";
+import { pack, scan, type ArchiveContents } from "./archive";
+import { destination, freeName, putOver } from "./copyOut";
+import { folderEntries, type BackupContentsList } from "./list";
+import type { StoredAnswer } from "./peerStore";
+import { copyChanged, isBackupFileName, listAllBackups, listBackups, placeStaged, previousList, putBackup, readBackupList, readOldContents, removeBackup, removeStrays, stageBackup, type Copied, type Shelf } from "./catalog";
 import { writeList } from "./list";
 import { BackupLocations, conflict, notFound } from "./locations";
 import { recoverRestores, swapIn, type UnrecoveredRestore } from "./restore";
@@ -34,7 +37,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { problemsFor } from "../rpc/problems";
 import type { Peers } from "../peers/peers";
-import type { BackupLocation } from "@mileniumhq/paperapi/backups";
+import type { BackupFolder, BackupLocation, BackupsAtLocation } from "@mileniumhq/paperapi/backups";
 
 /** byte counts reach listeners at most this often; a new step at once */
 export const PROGRESS_INTERVAL_MS = 250;
@@ -72,7 +75,29 @@ export function backupContents(answer: unknown): ArchiveContents {
     return { paths: named, exclude: left, skip: skip as string[], data, name };
 }
 
+const DOING: Record<BackupProgress["kind"], string> = { create: "A backup is being made", restore: "A backup is being restored", copy: "A backup's files are being copied" };
+
 type Report = (step: BackupStep, done?: number | null, total?: number | null) => void;
+
+/** a backup of a panel, at its target's location unless one is named */
+export interface WhichBackup {
+    panelId: string;
+    target: string | null;
+    backupId: string;
+    locationId: string | null;
+}
+
+export interface CopyOut {
+    into: string;
+    /** null for all of it */
+    paths: string[] | null;
+    as: "files" | "archive";
+    exists: "replace" | "keep-both";
+    /** what an archive is called, without its ending */
+    name: string | null;
+}
+
+const LISTS_KEPT = 4;
 
 export class BackupService {
     readonly locations: BackupLocations;
@@ -82,6 +107,7 @@ export class BackupService {
     private readonly progressListeners = new Set<(change: BackupProgressChange) => void>();
     /** one panel's copies and swaps run one after another, whatever their target */
     private readonly panelTurns = new Map<string, SerialQueue>();
+    private readonly changeListeners = new Set<(panelId: string | null, target: string | null) => void>();
     private readonly removals = new SerialQueue();
     /** this computer's id and name, as every paired computer knows it */
     private identify = (): { id: string; name: string } => ({ id: LOCAL_LOCATION_ID, name: computerHostname() });
@@ -102,6 +128,8 @@ export class BackupService {
             const own = peers.computers().find((computer) => computer.isThis)!;
             return { id: own.id, name: own.name };
         };
+        this.locations.usePeers(peers);
+        this.locations.onChanged((panelId) => this.changed(panelId, null));
     }
 
     /** startup only, before panel services start: rolls back each restore a crash
@@ -122,13 +150,23 @@ export class BackupService {
     /** where the panel's backups go, and the target's running backup */
     status(panelId: string, target: string | null): { location: BackupLocation | null; progress: BackupProgress | null } {
         const running = this.running.get(key(panelId, target));
-        return { location: this.locations.forPanel(panelId), progress: running ? withoutStamp(running) : null };
+        return { location: this.locations.forPanel(panelId, target), progress: running ? withoutStamp(running) : null };
     }
 
     /** the backups and restores running now for a panel, any target */
     progressFor(panelId: string): BackupProgress[] {
         return [...this.running.values()].filter((p) => p.panelId === panelId).map(withoutStamp);
     }
+
+    /** hears that what there is of a panel's backups, or where they go, changed; null for any panel's */
+    onChanged(listener: (panelId: string | null, target: string | null) => void): () => void {
+        this.changeListeners.add(listener);
+        return () => this.changeListeners.delete(listener);
+    }
+
+    private readonly changed = (panelId: string | null, target: string | null): void => {
+        for (const listener of [...this.changeListeners]) listener(panelId, target);
+    };
 
     /** hears every running backup's step and bytes, and its end */
     onProgress(listener: (change: BackupProgressChange) => void): () => void {
@@ -148,10 +186,10 @@ export class BackupService {
     }
 
     /** runs one backup or restore of a target, reporting its steps; one at a time per target */
-    private async job(panelId: string, target: string | null, kind: "create" | "restore", first: BackupStep, run: (report: Report) => Promise<BackupRecord>): Promise<BackupRecord> {
+    private async job<T>(panelId: string, target: string | null, kind: BackupProgress["kind"], first: BackupStep, run: (report: Report) => Promise<T>): Promise<T> {
         const id = key(panelId, target);
         const current = this.running.get(id);
-        if (current) throw conflict(`A backup ${current.kind === "create" ? "is being made" : "is being restored"} for this ${target === null ? "panel" : "target"}`);
+        if (current) throw conflict(`${DOING[current.kind]} for this ${target === null ? "panel" : "target"}`);
         const report: Report = (step, done = null, total = null) => {
             const previous = this.running.get(id);
             const now = Date.now();
@@ -179,7 +217,7 @@ export class BackupService {
         }
         const hooks = this.engine.backupHooks(panelId);
         if (!hooks?.has("before-backup")) throw conflict(hooks ? "This panel's service has no beforeBackup, so it can't be backed up" : "The panel's service is not running, so it can't be backed up");
-        const shelf = this.locations.shelfFor(panelId);
+        const shelf = await this.locations.shelfFor(panelId, target);
         const computer = this.identify();
         return this.job(panelId, target, "create", "preparing", async (report) => {
             const id = newBackupId();
@@ -237,6 +275,7 @@ export class BackupService {
                 const total = list.size + copied.parts.reduce((sum, part) => sum + part.size, 0);
                 report("saving", 0, total);
                 await putBackup(shelf, record, copied, listFile, (done) => report("saving", Math.min(done, total), total));
+                this.changed(panelId, target);
                 return record;
             } finally {
                 await fs.promises.rm(archive, { force: true });
@@ -245,35 +284,136 @@ export class BackupService {
         });
     }
 
-    list(panelId: string, target: string | null): Promise<BackupRecord[]> {
-        return listBackups(this.locations.shelfFor(panelId), panelId, target);
+    /** this computer's backups of the target at its location; other computers' may share it */
+    async list(panelId: string, target: string | null): Promise<BackupRecord[]> {
+        const own = this.identify().id;
+        const records = await listBackups(await this.locations.shelfFor(panelId, target), panelId, target);
+        return records.filter((record) => record.computer === null || record.computer.id === own);
+    }
+
+    /** every backup at every location, one panel's or all of them; a location that can't be read says why */
+    async everywhere(panelId: string | null): Promise<BackupsAtLocation[]> {
+        return Promise.all(
+            this.locations.list().map(async (location): Promise<BackupsAtLocation> => {
+                try {
+                    return { location, backups: await listAllBackups(await this.locations.shelfAt(location.id), panelId), error: null };
+                } catch (err) {
+                    // quiet: the answer says why, beside the locations that could be read
+                    return { location, backups: [], error: errorMessage(err) };
+                }
+            }),
+        );
+    }
+
+    private shelf(panelId: string, target: string | null, locationId: string | null): Promise<Shelf> {
+        return locationId === null ? this.locations.shelfFor(panelId, target) : this.locations.shelfAt(locationId);
     }
 
     private async find(shelf: Shelf, panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
         if (typeof backupId !== "string" || !BACKUP_ID_RE.test(backupId)) throw invalidParams("backupId is not a backup id");
         const record = (await listBackups(shelf, panelId, target)).find((r) => r.id === backupId);
-        if (!record) throw notFound(`Backup ${backupId} is not at this panel's backup location`);
+        if (!record) throw notFound(`Backup ${backupId} is not at its backup location`);
         return record;
     }
 
-    async restore(panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
+    /** one folder of what a backup holds ("" is the top), and the JSON the panel handed over */
+    async contents(which: WhichBackup, folder: string): Promise<BackupFolder> {
+        const shelf = await this.shelf(which.panelId, which.target, which.locationId);
+        const record = await this.find(shelf, which.panelId, which.target, which.backupId);
+        const list = await this.listOf(shelf, record);
+        return { record, entries: folderEntries(list, folder), data: list.data };
+    }
+
+    /** the lists looked into last: a folder after another reads its list once */
+    private readonly lists = new Map<string, BackupContentsList>();
+
+    private async listOf(shelf: Shelf, record: BackupRecord): Promise<BackupContentsList> {
+        const at = `${record.panelId}/${record.target ?? ""}/${record.id}`;
+        let list = this.lists.get(at);
+        if (!list) {
+            fs.mkdirSync(this.workDir, { recursive: true });
+            list = record.format === 3 ? await readBackupList(shelf, record) : await this.withStaging((staging) => readOldContents(shelf, record, staging));
+        }
+        this.lists.delete(at);
+        this.lists.set(at, list);
+        for (const oldest of [...this.lists.keys()].slice(0, -LISTS_KEPT)) this.lists.delete(oldest);
+        return list;
+    }
+
+    private async withStaging<T>(use: (staging: string) => Promise<T>): Promise<T> {
+        fs.mkdirSync(this.workDir, { recursive: true });
+        const staging = await fs.promises.mkdtemp(path.join(this.workDir, "unpack-"));
+        try {
+            return await use(staging);
+        } finally {
+            await fs.promises.rm(staging, { recursive: true, force: true });
+        }
+    }
+
+    /**
+     * Copies a backup's files into a folder of this computer: all of them, or
+     * those at `paths`, each under its own name there. As an archive they are
+     * one .tar.gz. Resolves with what was made there.
+     */
+    async copyOut(which: WhichBackup, options: CopyOut): Promise<{ made: string[] }> {
+        const into = destination(options.into);
+        if (options.paths?.some((chosen) => chosen.split("/").some((part) => part === ".." || part === "."))) throw invalidParams("paths must name files in the backup");
+        if (options.name !== null && /[/\\:*?"<>|\u0000-\u001f]|^\.+$/.test(options.name)) throw invalidParams("name can't be a file's name");
+        const shelf = await this.shelf(which.panelId, which.target, which.locationId);
+        return this.job(which.panelId, which.target, "copy", "downloading", async (report) => {
+            const record = await this.find(shelf, which.panelId, which.target, which.backupId);
+            return this.withStaging(async (staging) => {
+                const { filesDir, data } = await stageBackup(shelf, record, staging, report, options.paths);
+                if (options.as === "archive") {
+                    report("packing");
+                    const archive = path.join(staging, "whole");
+                    const { files } = await scan(filesDir, { paths: [""], exclude: [], skip: [], data: null, name: null });
+                    await pack(files.map((file) => ({ path: file.path, file: path.join(filesDir, file.path) })), archive, undefined, { member: "data.json", body: Buffer.from(JSON.stringify(data)) });
+                    report("saving");
+                    const name = freeName(into, `${options.name ?? record.id}.tar.gz`, ".tar.gz");
+                    await putOver(archive, path.join(into, name));
+                    return { made: [name] };
+                }
+                report("restoring");
+                const chosen = options.paths?.filter((chosenPath) => chosenPath !== "");
+                const from = chosen?.length ? chosen : await fs.promises.readdir(filesDir);
+                const made: string[] = [];
+                for (const relative of from) {
+                    const staged = path.join(filesDir, ...relative.split("/"));
+                    if (!fs.existsSync(staged)) throw notFound(`The backup holds no ${relative}`);
+                    const base = path.basename(staged);
+                    const name = options.exists === "replace" ? base : freeName(into, base, fs.statSync(staged).isDirectory() ? "" : path.extname(base));
+                    await putOver(staged, path.join(into, name));
+                    made.push(name);
+                }
+                return { made };
+            });
+        });
+    }
+
+    /**
+     * Puts a backup's files in place and hands the panel its data back. `from`
+     * is where it is when that isn't the target's own history: another
+     * computer's backup, or one of another target. Its files then go where the
+     * panel's beforeRestore says.
+     */
+    async restore(panelId: string, target: string | null, backupId: string, from: { target: string | null; locationId: string } | null = null): Promise<BackupRecord> {
         const hooks = this.engine.backupHooks(panelId);
         if (!hooks?.has("after-restore")) throw conflict(hooks ? "This panel's service has no afterRestore, so it can't restore its backups" : "The panel's service is not running, so it can't restore its backups");
-        const shelf = this.locations.shelfFor(panelId);
+        const shelf = await this.shelf(panelId, target, from?.locationId ?? null);
         return this.job(panelId, target, "restore", "downloading", async (report) => {
-            const record = await this.find(shelf, panelId, target, backupId);
+            const record = await this.find(shelf, panelId, from ? from.target : target, backupId);
             const installed = this.engine.installedPanelVersion(panelId);
             if (isNewerVersion(record.panelVersion, installed)) {
                 throw conflict(`This backup was made by version ${record.panelVersion} of the panel; ${installed} is installed. Update the panel first`);
             }
-            const staging = await fs.promises.mkdtemp(path.join(this.workDir, "unpack-"));
-            try {
+            return this.withStaging(async (staging) => {
                 const { filesDir, data } = await stageBackup(shelf, record, staging, report);
                 await this.turn(panelId, async () => {
                     report("preparing");
-                    if (this.engine.backupHooks(panelId)?.has("before-restore")) {
-                        await this.engine.askBackupHook(panelId, "before-restore", { restore: { target, backup: record } });
-                    }
+                    const place = this.engine.backupHooks(panelId)?.has("before-restore")
+                        ? await this.engine.askBackupHook(panelId, "before-restore", { restore: { target, backup: record } })
+                        : null;
                     report("restoring");
                     // the panel stopped for the restore: whatever happens, it hears how it ended
                     const failed = async (err: unknown): Promise<never> => {
@@ -286,7 +426,8 @@ export class BackupService {
                     };
                     let swap: ReturnType<typeof swapIn>;
                     try {
-                        swap = swapIn(this.workDir, panelId, this.engine.resolveAppFilesDir(panelId), filesDir, record);
+                        const placed = placeStaged(filesDir, path.join(staging, "placed"), record, place);
+                        swap = swapIn(this.workDir, panelId, this.engine.resolveAppFilesDir(panelId), placed.filesDir, placed);
                     } catch (err) {
                         return failed(err);
                     }
@@ -318,19 +459,43 @@ export class BackupService {
                     await swap.clear();
                 });
                 return record;
-            } finally {
-                await fs.promises.rm(staging, { recursive: true, force: true });
-            }
+            });
         });
     }
 
-    remove(panelId: string, target: string | null, backupId: string): Promise<void> {
-        const shelf = this.locations.shelfFor(panelId);
+    remove({ panelId, target, backupId, locationId }: WhichBackup): Promise<void> {
         const running = this.running.get(key(panelId, target));
-        if (running) throw conflict(`A backup ${running.kind === "create" ? "is being made" : "is being restored"} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
+        if (running) throw conflict(`${DOING[running.kind]} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
         // one after another: each has to see what the last one left
-        return this.removals.run(async () => removeBackup(shelf, await this.find(shelf, panelId, target, backupId)));
+        return this.removals.run(async () => {
+            const shelf = await this.shelf(panelId, target, locationId);
+            await removeBackup(shelf, await this.find(shelf, panelId, target, backupId));
+            this.changed(panelId, target);
+        });
     }
+
+    // ─── This computer's own folder, for other computers' backups ───────
+
+    async stored(prefix: string): Promise<StoredAnswer> {
+        if (!/^[A-Za-z0-9_./-]*$/.test(prefix) || prefix.includes("..")) throw invalidParams("prefix is not a folder of backups");
+        const store = this.locations.own();
+        const [files, available] = await Promise.all([store.list(prefix), store.available()]);
+        return { files, available };
+    }
+
+    /** readies the folder another computer is about to put a file in */
+    storedFolder(name: string): void {
+        this.locations.own().ready(backupFileName(name));
+    }
+
+    storedRemove(name: string): Promise<void> {
+        return this.locations.own().remove(backupFileName(name));
+    }
+}
+
+function backupFileName(name: string): string {
+    if (!isBackupFileName(name)) throw invalidParams("name is not a backup's file");
+    return name;
 }
 
 const key = (panelId: string, target: string | null) => `${panelId}\n${target ?? ""}`;

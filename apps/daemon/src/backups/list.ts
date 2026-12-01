@@ -6,6 +6,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import { promisify } from "util";
 import * as zlib from "zlib";
+import type { BackupEntry } from "@mileniumhq/paperapi/backups";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import { hashFile, LimitError } from "../core/storage";
 import { BACKUP_DATA_MAX_BYTES, MAX_FILES, under, type ArchivePart, type ScannedFile } from "./archive";
@@ -135,4 +136,25 @@ async function sameContents(file: string, sha256: string): Promise<boolean> {
 /** the folders of a list, made under filesDir, so one that is empty comes back too */
 export async function makeFolders(list: Pick<BackupList, "folders">, filesDir: string, wants: (folder: string) => boolean): Promise<void> {
     for (const folder of list.folders) if (wants(folder)) await fs.promises.mkdir(under(filesDir, folder), { recursive: true });
+}
+
+// ─── Looking inside ────────────────────────────────────────────────────
+
+/** what a list says to whoever looks into its backup */
+export type BackupContentsList = Pick<BackupList, "folders" | "data"> & { files: ReadonlyArray<Pick<ListedFile, "path" | "size" | "mtime">> };
+
+/** one folder of a backup, its folders first */
+export function folderEntries(list: BackupContentsList, folder: string): BackupEntry[] {
+    const prefix = folder === "" ? "" : `${folder}/`;
+    const folders = new Set<string>();
+    const files: BackupEntry[] = [];
+    for (const file of list.files) {
+        if (!file.path.startsWith(prefix)) continue;
+        const rest = file.path.slice(prefix.length);
+        const slash = rest.indexOf("/");
+        if (slash >= 0) folders.add(rest.slice(0, slash));
+        else files.push({ name: rest, kind: "file", size: file.size, modified: file.mtime });
+    }
+    for (const other of list.folders) if (other.startsWith(prefix) && other !== folder) folders.add(other.slice(prefix.length).split("/")[0]!);
+    return [...[...folders].sort().map((name): BackupEntry => ({ name, kind: "folder", size: null, modified: null })), ...files];
 }

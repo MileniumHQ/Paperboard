@@ -16,9 +16,10 @@
 // Paperboard shows; a panel opens it with chooseLocation, never sets it.
 import { getTransport, RPC_ROUTES } from "./ipc";
 import { BACKUP_TARGET_RE, type BackupStatusAnswer } from "./protocol";
-import { BACKUP_PROGRESS_EVENT } from "./channels";
+import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "./channels";
 import { requirePanelId } from "./panelIdentity";
 import { requestShell } from "./shellRequest";
+import { whenChanged } from "./transport/whenChanged";
 import { currentFrameSession, frameSessionArrived, type FrameSession } from "./frameSession";
 
 export interface BackupRecord {
@@ -80,14 +81,47 @@ export type BackupCopied = { target: string | null } & ({ ok: true } | { ok: fal
  * failure they are back as they were. */
 export type RestoreEnded = { target: string | null; backup: BackupRecord } & ({ ok: true; data: unknown } | { ok: false; error: string });
 
+/** Where a restored backup's files go, as beforeRestore may answer it. */
+export interface RestorePlace {
+    /** by the backup's own path, the one in the panel's storage it goes to */
+    paths?: Record<string, string>;
+}
+
 export interface BackupLocation {
     id: string;
-    kind: "local" | "s3" | "gdrive";
+    /** "local" is the computer's own folder, "computer" another paired one's, by its id */
+    kind: "local" | "computer" | "s3" | "gdrive";
     label: string;
     /** where it is, for people: a folder, a bucket, an account */
     detail: string;
-    /** false for "This computer", which is built in */
+    /** false for computers, which are locations by being paired */
     removable: boolean;
+}
+
+/** the backups at one location, of every computer that keeps some there */
+export interface BackupsAtLocation {
+    location: BackupLocation;
+    backups: BackupRecord[];
+    /** why it couldn't be read; null when it could */
+    error: string | null;
+}
+
+/** a file or folder in a backup */
+export interface BackupEntry {
+    name: string;
+    kind: "file" | "folder";
+    /** bytes; null for a folder */
+    size: number | null;
+    /** when it was last changed, in ms; null for a folder */
+    modified: number | null;
+}
+
+/** one folder of what a backup holds */
+export interface BackupFolder {
+    record: BackupRecord;
+    entries: BackupEntry[];
+    /** what beforeBackup handed over */
+    data: unknown;
 }
 
 export function isBackupTarget(value: unknown): value is string {
@@ -119,7 +153,7 @@ export interface BackupProgress {
     panelId: string;
     /** as in BackupRecord */
     target: string | null;
-    kind: "create" | "restore";
+    kind: "create" | "restore" | "copy";
     step: BackupStep;
     /** bytes done and expected in this step; null when the step cannot be measured */
     done: number | null;
@@ -209,6 +243,30 @@ export interface BackupTarget {
     target?: string;
 }
 
+/** a backup of the panel's, at its target's location unless one is named */
+export interface BackupAt extends BackupTarget {
+    locationId?: string;
+}
+
+/** where a backup's files are copied */
+export interface BackupCopy {
+    /** a folder on the computer, as a whole path */
+    into: string;
+    /** the files and folders to copy; all of them when left out */
+    paths?: string[];
+    /** "archive" makes one .tar.gz of them; "files" when left out */
+    as?: "files" | "archive";
+    /** what happens to one whose name is taken: both are kept when left out.
+     * A folder that is replaced keeps the files the backup doesn't have. */
+    exists?: "replace" | "keep-both";
+    /** what an archive is called, without its ending */
+    name?: string;
+}
+
+function atOf(options: BackupAt | undefined): { target?: string; locationId?: string } {
+    return { ...targetOf(options), ...(options?.locationId === undefined ? {} : { locationId: options.locationId }) };
+}
+
 function targetOf(options: BackupTarget | undefined): { target?: string } {
     if (options?.target === undefined) return {};
     if (!isBackupTarget(options.target)) throw new Error("A backup target is a short id: letters, digits, '.', '_' and '-'");
@@ -228,12 +286,34 @@ export const createBackupApi = (scope?: string) => ({
     create: (appId: string, options: BackupTarget & { label?: string } = {}): Promise<BackupRecord> =>
         RPC_ROUTES["backup-create"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), label: options.label }),
 
-    /** puts the target's files back as the backup has them */
-    restore: (appId: string, backupId: string, options?: BackupTarget): Promise<BackupRecord> =>
-        RPC_ROUTES["backup-restore"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId }),
+    /** every backup at every location, whichever computer made it: a
+     * panel's, or with null every panel's. A location that can't be read
+     * answers why instead. */
+    everywhere: (appId: string | null): Promise<BackupsAtLocation[]> =>
+        RPC_ROUTES["backup-everywhere"].call(scope, appId === null ? {} : { panelId: requirePanelId(appId) }),
 
-    delete: (appId: string, backupId: string, options?: BackupTarget): Promise<void> =>
-        RPC_ROUTES["backup-delete"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId }),
+    /** one folder of what a backup holds; "" is the top */
+    contents: (appId: string, backupId: string, folder: string, options?: BackupAt): Promise<BackupFolder> =>
+        RPC_ROUTES["backup-contents"].call(scope, { panelId: requirePanelId(appId), ...atOf(options), backupId, folder }),
+
+    /** copies a backup's files into a folder of the computer; resolves with
+     * what they are called there */
+    copy: async (appId: string, backupId: string, to: BackupCopy, options?: BackupAt): Promise<string[]> =>
+        (await RPC_ROUTES["backup-copy"].call(scope, { panelId: requirePanelId(appId), ...atOf(options), backupId, into: to.into, paths: to.paths, as: to.as ?? "files", exists: to.exists ?? "keep-both", name: to.name })).made,
+
+    /** Puts the target's files back as the backup has them. `from` names a
+     * backup that isn't in the target's own history, such as one another
+     * computer made: its files go where the panel's beforeRestore says. */
+    restore: (appId: string, backupId: string, options?: BackupTarget & { from?: { target?: string; locationId: string } }): Promise<BackupRecord> =>
+        RPC_ROUTES["backup-restore"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId, from: options?.from }),
+
+    delete: (appId: string, backupId: string, options?: BackupAt): Promise<void> =>
+        RPC_ROUTES["backup-delete"].call(scope, { panelId: requirePanelId(appId), ...atOf(options), backupId }),
+
+    /** Hears that the panel's backups (any target's) or where they go
+     * changed, and that the connection came back, when they may have. */
+    onChanged: (appId: string | null, listener: () => void): (() => void) =>
+        whenChanged(BACKUPS_EVENT, listener, scope, (change) => appId === null || change.panelId === null || change.panelId === appId),
 
     /** every backup or restore running now for the panel, any target */
     progress: (appId: string): Promise<BackupProgress[]> =>
@@ -268,12 +348,13 @@ export const createBackupApi = (scope?: string) => ({
         };
     },
 
-    /** shows Paperboard's backup location window for this panel. Call it
-     * from the panel page, not a widget. */
-    chooseLocation: (appId: string): Promise<ChooseBackupLocationResult> =>
+    /** Shows Paperboard's backup location window for this panel, or for one
+     * of its targets. The first choice is the panel's: targets start out
+     * with it. Call it from the panel page, not a widget. */
+    chooseLocation: (appId: string, options?: BackupTarget): Promise<ChooseBackupLocationResult> =>
         requestShell<ChooseBackupLocationResult>({
             type: "paperboard:backup-location",
-            fields: { panelId: requirePanelId(appId), computerId: scope },
+            fields: { panelId: requirePanelId(appId), computerId: scope, ...targetOf(options) },
             unavailable: () => new BackupLocationError("unavailable", "Choosing a backup location needs a panel shown in Paperboard"),
             widget: () => new BackupLocationError("unavailable", "A widget cannot choose a backup location; open its panel instead"),
             busy: () => new BackupLocationError("busy", "The backup location window is already open"),
@@ -307,7 +388,9 @@ export const backupLocationsApi = {
     usage: (locationId: string, scope?: string): Promise<BackupLocationUsage> => RPC_ROUTES["backup-location-usage"].call(scope, { locationId }),
     add: (location: NewBackupLocation, scope?: string): Promise<BackupLocation> => RPC_ROUTES["backup-location-add"].call(scope, { location }),
     remove: (locationId: string, scope?: string): Promise<void> => RPC_ROUTES["backup-location-remove"].call(scope, { locationId }),
-    /** where the panel's backups go; null clears the choice */
-    setForPanel: async (panelId: string, locationId: string | null, scope?: string): Promise<BackupStatus> =>
-        status(await RPC_ROUTES["backup-panel-location-set"].call(scope, { panelId: requirePanelId(panelId), locationId })),
+    /** where the panel's backups go, or one target's; null clears the choice */
+    setForPanel: async (panelId: string, locationId: string | null, scope?: string, options?: BackupTarget): Promise<BackupStatus> =>
+        status(await RPC_ROUTES["backup-panel-location-set"].call(scope, { panelId: requirePanelId(panelId), ...targetOf(options), locationId })),
+    /** hears that the locations changed, and that the connection came back, when they may have */
+    onChanged: (listener: () => void, scope?: string): (() => void) => whenChanged(BACKUPS_EVENT, listener, scope),
 };

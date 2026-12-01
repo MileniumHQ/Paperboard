@@ -339,6 +339,7 @@ function daemonLifecycle(parts: DaemonParts) {
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
+        step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
             // ws 8 leaves connected sockets open on close(); a
@@ -503,6 +504,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert) }));
             }
 
+            backupServiceFor(engine).locations.start();
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
             keeper.start();
 

@@ -170,5 +170,7 @@ export class BackupListingError extends Error {
 }
 
 export function newestFirst(records: BackupRecord[]): BackupRecord[] {
-    return records.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    // an id says the second a backup was started, and two may share one
+    const order = (a: BackupRecord, b: BackupRecord) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? 1 : -1);
+    return records.sort(order);
 }
