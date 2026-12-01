@@ -311,6 +311,31 @@ describe("panel assets and /panel-files", () => {
 		expect(fs.readdirSync(path.join(files, "moved"))).toEqual([]);
 	});
 
+	test("an exclusive PUT makes a new file or nothing, whatever took its name while it was sent", async () => {
+		const daemon = await withPanel();
+		const port = daemon.instance.localPort;
+		const files = path.join(daemon.dataDir, "files", "test.assets");
+		const headers = { ...bearer(daemon.token), "If-None-Match": "*" };
+		expect((await request(port, { method: "PUT", path: "/panel-files/test.assets/new.txt", headers, body: "first" })).status).toBe(201);
+		expect((await request(port, { method: "PUT", path: "/panel-files/test.assets/new.txt", headers, body: "second" })).status).toBe(412);
+		expect(fs.readFileSync(path.join(files, "new.txt"), "utf8")).toBe("first");
+
+		const socket = net.connect(port, "127.0.0.1");
+		const answer = new Promise<string>((resolve, reject) => {
+			let text = "";
+			socket.on("data", (chunk) => (text += chunk.toString()));
+			socket.once("close", () => resolve(text));
+			socket.once("error", reject);
+		});
+		socket.write(`PUT /panel-files/test.assets/late.txt HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${daemon.token}\r\nIf-None-Match: *\r\nContent-Length: 8\r\nConnection: close\r\n\r\nhalf`);
+		await waitFor("the upload's staging file", () => fs.readdirSync(files).some((n) => n.includes(".davpart")));
+		fs.writeFileSync(path.join(files, "late.txt"), "the panel's");
+		socket.write("rest");
+		expect(await answer).toMatch(/^HTTP\/1\.1 412/);
+		expect(fs.readFileSync(path.join(files, "late.txt"), "utf8")).toBe("the panel's");
+		expect(fs.readdirSync(files).sort()).toEqual(["doc.txt", "late.txt", "new.txt"]);
+	});
+
 	test("an absolute path reads a file anywhere on the computer, through its links, for the host credential only", async () => {
 		const daemon = await withPanel();
 		const port = daemon.instance.localPort;

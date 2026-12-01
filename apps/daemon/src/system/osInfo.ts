@@ -2,11 +2,30 @@
 // and sysctl hold are read here, then identity.ts names every layer.
 import * as os from "os";
 import { execFile } from "child_process";
-import { promisify } from "util";
 import { identify, liveProbe, ODD_ICON, parseRegQuery, WINDOWS_BIOS, WINDOWS_CURRENT_VERSION, type ComputerIdentity } from "./identity";
 import { logger } from "../core/logger";
 
-const promisifiedExecFile = promisify(execFile);
+const ANSWER_MS = 5000;
+
+/**
+ * What a command prints. One that doesn't answer in time is killed and
+ * refused then: execFile's own timeout waits for a child that won't end, and
+ * the daemon's start waits for this.
+ */
+export function ask(command: string, args: string[], answerMs = ANSWER_MS): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const child = execFile(command, args, { windowsHide: true }, (err, stdout) => {
+            clearTimeout(timer);
+            if (err) reject(err);
+            else resolve(stdout);
+        });
+        const timer = setTimeout(() => {
+            reject(new Error(`${command} didn't answer within ${answerMs / 1000} seconds`));
+            child.kill("SIGKILL");
+            child.unref();
+        }, answerMs);
+    });
+}
 
 // These run on the WS auth path, so each answer is cached: the board and
 // the hypervisor never change while the daemon runs, and the Windows
@@ -25,29 +44,25 @@ function cachedBy<T>(read: () => Promise<T>): (key: string) => Promise<T> {
 }
 
 async function regQuery(key: string): Promise<Record<string, string>> {
-    const out = await promisifiedExecFile("reg", ["query", key], { timeout: 5000, windowsHide: true });
-    return parseRegQuery(out.stdout);
+    return parseRegQuery(await ask("reg", ["query", key]));
 }
 
 const windowsCurrentVersion = cachedBy(() => regQuery(WINDOWS_CURRENT_VERSION));
 const windowsBios = cachedBy(() => regQuery(WINDOWS_BIOS));
 const macVirtual = cachedBy(async () => {
-    const out = await promisifiedExecFile("sysctl", ["-n", "kern.hv_vmm_present"], { timeout: 5000 });
-    return out.stdout.trim() === "1";
+    return (await ask("sysctl", ["-n", "kern.hv_vmm_present"])).trim() === "1";
 });
 // the control-method battery's device: only a computer with one has the key
 const windowsBattery = cachedBy(async () => {
-    const out = await promisifiedExecFile("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Enum\\ACPI", "/k", "/f", "PNP0C0A"], { timeout: 5000, windowsHide: true })
-        .catch((err) => {
-            // reg's answer to a search that found nothing
-            if ((err as { code?: unknown }).code === 1) return { stdout: "" };
-            throw err;
-        });
-    return /\\PNP0C0A\s*$/im.test(out.stdout);
+    const found = await ask("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Enum\\ACPI", "/k", "/f", "PNP0C0A"]).catch((err) => {
+        // reg's answer to a search that found nothing
+        if ((err as { code?: unknown }).code === 1) return "";
+        throw err;
+    });
+    return /\\PNP0C0A\s*$/im.test(found);
 });
 const macBattery = cachedBy(async () => {
-    const out = await promisifiedExecFile("pmset", ["-g", "batt"], { timeout: 5000 });
-    return out.stdout.includes("InternalBattery");
+    return (await ask("pmset", ["-g", "batt"])).includes("InternalBattery");
 });
 
 // A registry key this computer won't answer leaves its layer out (and
@@ -74,8 +89,10 @@ export async function getDetailedOsInfo(): Promise<ComputerIdentity> {
         extra.registry = { [WINDOWS_CURRENT_VERSION]: currentVersion, [WINDOWS_BIOS]: bios };
         extra.battery = battery;
     } else if (platform === "darwin") {
-        extra.macVirtual = await readOr("Whether this Mac is virtual", macVirtual("vm"), false);
-        extra.battery = await readOr("Whether it has a battery", macBattery("battery"), false);
+        [extra.macVirtual, extra.battery] = await Promise.all([
+            readOr("Whether this Mac is virtual", macVirtual("vm"), false),
+            readOr("Whether it has a battery", macBattery("battery"), false),
+        ]);
     }
     try {
         return identify(liveProbe(extra));

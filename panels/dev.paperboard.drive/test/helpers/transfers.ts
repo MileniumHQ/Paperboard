@@ -1,5 +1,7 @@
 // Transfers between two throwaway drives, and a drive as another computer's service answers.
 import { onTestFinished } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
 import type { BackupRef, DriveTransfer } from "../../src/lib/contract";
 import { Transfers, type RemoteDrive } from "../../src/lib/transfers";
 import { openDrive, type TestDrive } from "./drive";
@@ -12,6 +14,8 @@ export async function setUpTransfers(copyBackup: (backup: BackupRef, into: strin
     const arrived: string[][] = [];
     const linksLeft: number[] = [];
     const changed: string[] = [];
+    const packed: string[] = [];
+    const moved: string[] = [];
     let ended: (() => void)[] = [];
     const transfers = new Transfers({
         drive: async (place) => drives[place].drive,
@@ -25,7 +29,21 @@ export async function setUpTransfers(copyBackup: (backup: BackupRef, into: strin
             for (const done of ended.splice(0)) done();
         },
         changed: (place, folders) => changed.push(...folders.map((f) => `${place}:${f}`)),
+        packInto: async () => {
+            const dir = fs.mkdtempSync(path.join(a.outside, "packed-"));
+            return { dir, drop: async () => fs.rmSync(dir, { recursive: true, force: true }) };
+        },
+        onPacked: (_id, file) => {
+            packed.push(file);
+            for (const done of ended.splice(0)) done();
+        },
         copyBackup,
+        copyVersion: async (_version, paths, into) => paths.map((rel) => {
+            const name = path.basename(rel);
+            fs.writeFileSync(path.join(into, name), `${rel} as it was`);
+            return name;
+        }),
+        onMoved: (from, to) => moved.push(`${from.place}:${from.path} > ${to.place}:${to.path}`),
     });
     onTestFinished(() => transfers.close());
     const over = () => new Promise<void>((resolve) => ended.push(resolve));
@@ -45,5 +63,5 @@ export async function setUpTransfers(copyBackup: (backup: BackupRef, into: strin
         },
         delete: (paths) => a.drive.delete(paths),
     };
-    return { a, b, bring, remote, transfers, over, arrived, linksLeft, changed, shown: () => shown };
+    return { a, b, bring, remote, transfers, over, arrived, linksLeft, changed, packed, moved, shown: () => shown };
 }

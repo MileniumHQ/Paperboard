@@ -17,6 +17,10 @@ describe("the drive", () => {
         ]);
         for (const e of entries) expect(e.modified).toBeGreaterThan(0);
         expect((await drive.list("Photos")).map((e) => e.path).sort()).toEqual(["Photos/a.jpg", "Photos/b.jpg"]);
+        // a folder that's gone, or is a file now, is told from one that can't be read
+        expect((await drive.listIfThere("Photos"))!.length).toBe(2);
+        for (const gone of ["Nowhere", "Nowhere/deep", "Photos/a.jpg", "Photos/a.jpg/in"]) expect(await drive.listIfThere(gone)).toBeNull();
+        await expect(drive.listIfThere("../out")).rejects.toThrow("isn't a path in the drive");
         await expect(drive.list("notes.md")).rejects.toThrow("isn't a folder");
         await expect(drive.list("Nope")).rejects.toThrow("isn't in the drive");
     });

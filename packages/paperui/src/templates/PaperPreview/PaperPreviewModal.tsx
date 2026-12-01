@@ -1,5 +1,6 @@
 import styles from "./PaperPreviewModal.module.css";
-import { createMemo, splitProps, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, splitProps, type JSX } from "solid-js";
+import { PictureFitContext, type PictureFit } from "./fit";
 import { ModalLayer } from "../../components/PaperModal/layer";
 import { PaperButton } from "../../components/PaperButton";
 import { PaperIcon } from "../../components/PaperIcon";
@@ -15,6 +16,8 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
     actions?: JSX.Element;
     /** Called with what went wrong when the file can't be read or drawn; it is also shown in place. */
     onError?: (message: string) => void;
+    /** Called with an arrow key while it is open: the host shows the file before or after. With it, Space closes the preview. */
+    onStep?: (delta: 1 | -1) => void;
     /** Called once a closed preview has left the screen: what it showed may go now (a blob: URL revoked). */
     onExited?: () => void;
 }
@@ -29,7 +32,7 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
 export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const [local, file, rest] = splitProps(
         props,
-        ["open", "onClose", "actions", "onError", "onExited", "class"],
+        ["open", "onClose", "actions", "onError", "onStep", "onExited", "class"],
         ["src", "name", "type", "kind", "language", "size", "error"],
     );
     // the file as it was while open: a host that clears it as the preview
@@ -45,6 +48,38 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
         const f = shown();
         return f.kind !== undefined ? f.kind : previewKind(f.name, f.type);
     };
+
+    // the bar sits right above a picture, as wide as it is, however it is zoomed
+    const [fit, setFit] = createSignal<PictureFit | null>(null);
+    const overPicture = (): JSX.CSSProperties => {
+        const picture = fit();
+        return picture ? { width: `${picture.width}px`, transform: `translateY(${(picture.frame - picture.height) / 2}px)` } : {};
+    };
+
+    const onKeys = (e: KeyboardEvent) => {
+        if (e.defaultPrevented) return;
+        const at = e.target as HTMLElement;
+        if (e.key === " " && !at.closest("input, textarea, video, audio")) {
+            e.preventDefault();
+            e.stopPropagation();
+            return local.onClose?.();
+        }
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        if (at.closest("input, textarea, video, audio, [role=slider]")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        local.onStep?.(e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
+    };
+    createEffect(
+        on(
+            () => !!local.open && !!local.onStep,
+            (listens) => {
+                if (!listens) return;
+                window.addEventListener("keydown", onKeys, true);
+                onCleanup(() => window.removeEventListener("keydown", onKeys, true));
+            },
+        ),
+    );
 
     // a press that starts and ends on the space around the file closes it; a
     // text selection dragged out of a sheet ends there too, and must not
@@ -66,8 +101,8 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
             onPointerDown={notePress}
             onClick={closeOnSpace}
             content={() => (
-                <>
-                    <div class={styles.top} onClick={closeOnSpace}>
+                <div class={styles.group} onClick={closeOnSpace}>
+                    <div class={styles.top} classList={{ [styles.eased]: fit()?.eased }} style={overPicture()} onClick={closeOnSpace}>
                         <span class={styles.name} title={shown().name}>
                             {shown().name}
                         </span>
@@ -79,21 +114,23 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                             </PaperButton>
                         </div>
                     </div>
-                    <PaperPreview
-                        class={styles.preview}
-                        src={shown().src}
-                        name={shown().name}
-                        type={shown().type}
-                        kind={shown().kind}
-                        language={shown().language}
-                        size={shown().size}
-                        error={shown().error}
-                        onError={(message) => local.onError?.(message)}
-                        nativeVideo={prefersNativeVideo()}
-                        onNativeVideoClose={() => local.onClose?.()}
-                        onClick={closeOnSpace}
-                    />
-                </>
+                    <PictureFitContext.Provider value={setFit}>
+                        <PaperPreview
+                            class={styles.preview}
+                            src={shown().src}
+                            name={shown().name}
+                            type={shown().type}
+                            kind={shown().kind}
+                            language={shown().language}
+                            size={shown().size}
+                            error={shown().error}
+                            onError={(message) => local.onError?.(message)}
+                            nativeVideo={prefersNativeVideo()}
+                            onNativeVideoClose={() => local.onClose?.()}
+                            onClick={closeOnSpace}
+                        />
+                    </PictureFitContext.Provider>
+                </div>
             )}
         />
     );

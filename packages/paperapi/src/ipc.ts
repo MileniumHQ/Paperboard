@@ -185,7 +185,10 @@ export const RPC_ROUTES = {
     "file-exists": route("file:exists", (r) => r.exists),
     "file-write": route("file:write", (r) => r.path),
     "file-read": route("file:read", (r) => r.content),
-    "file-delete": route("file:delete", (r) => r.success),
+    "file-delete": route("file:delete", (r) => r.success, { timeoutMs: null }),
+    "file-list": route("file:list", (r) => r.entries),
+    "file-create-folder": route("file:createFolder", (r) => r.path),
+    "file-move": route("file:move", (r) => r.path),
     "file-download": route("file:download", (r) => r.path, { args: ([a]) => fileDownloadParams(given(a)), timeoutMs: null }),
     // { id, path? } payload, see src/config.ts
     "config-get": route("config:get", (r) => r.data),

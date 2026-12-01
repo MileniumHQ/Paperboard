@@ -312,7 +312,7 @@ export function PaperContextMenu(props: ParentProps<PaperContextMenuProps>) {
                             aria-activedescendant={activeDescendantId()}
                             aria-hidden={!local.open}
                             {...rest}
-                            class={cx(menuStyles.menu, local.compact ? menuStyles.compact : "", local.open ? "" : menuStyles.closed, local.class)}
+                            class={cx(menuStyles.menu, local.compact ? menuStyles.compact : "", (local.placement ?? "mouse") === "mouse" ? menuStyles.whole : "", local.open ? "" : menuStyles.closed, local.class)}
                             classList={local.classList}
                             style={style()}
                         >
