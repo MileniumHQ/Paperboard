@@ -1,8 +1,9 @@
 import { Show, createEffect, createMemo, createSignal, on, type Component } from "solid-js";
 import { PaperCheckbox, PaperModal, PaperFlex, PaperButton, PaperText, PaperError, PaperQuote, createAction } from "@mileniumhq/paperui";
-import { errorMessage, panelsApi, type PanelItem } from "@mileniumhq/paperapi";
+import { panelsApi, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
 import { reached } from "../launcher/launcherPanels";
+import { removePanel, removesFrom } from "./removePanel";
 
 export interface RemoveTarget {
     compId: string;
@@ -43,12 +44,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
         ),
     );
 
-    // the computers paired with each other; one paired one way is only itself
-    const mesh = createMemo(() => {
-        const id = props.target?.compId;
-        const own = props.computers.find((computer) => computer.id === id);
-        return own?.sharedId ? props.computers.filter((computer) => computer.sharedId) : own ? [own] : [];
-    });
+    const mesh = createMemo(() => removesFrom(props.target?.compId, props.computers));
     const list = new Intl.ListFormat("en", { type: "conjunction" });
     const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
     const reachable = () => mesh().some(reached);
@@ -63,22 +59,12 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
         if (!target || busy() || !reachable()) return;
         await action.run(`Couldn't remove ${target.panel.name}`, async () => {
             const { id: panelId } = target.panel;
-            const on = mesh().filter(reached).map(({ id, name }) => ({ id, name: several() ? name : "" }));
             const options = { deleteData: deleteData() };
-            const warnings: string[] = [];
-            const failures: string[] = [];
-            await Promise.all(on.map(async ({ id, name }) => {
-                const said = (text: string) => (name ? `${name}: ${text}` : text);
-                try {
-                    const { packagesWarning } = await panelsApi.uninstall(panelId, id, options);
-                    if (packagesWarning) warnings.push(said(packagesWarning));
-                } catch (err) {
-                    logToMain("error", "Failed to remove panel:", err);
-                    failures.push(said(errorMessage(err)));
-                    return;
-                }
-                await props.onRemoved(id, panelId);
-            }));
+            const { warnings, failures } = await removePanel(mesh().filter(reached).map(({ id, name }) => ({ id, name })), several(), {
+                uninstall: (id) => panelsApi.uninstall(panelId, id, options),
+                removed: (id) => props.onRemoved(id, panelId),
+                failed: (err) => logToMain("error", "Failed to remove panel:", err),
+            });
             if (failures.length > 0) throw new Error(failures.join("\n"));
             if (warnings.length > 0) setLeftBehind(warnings.join("\n"));
             else props.onClose();

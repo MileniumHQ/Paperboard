@@ -6,13 +6,12 @@
 // the protocols: ready and failed, the swipe back, unsaved work and the
 // question whether to leave it, haptics, the places open in it, the backup location window, a
 // sign-in redirect to catch, and save and open dialogs.
-import { FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+import { errorMessage, FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
 import { setPanelUnsaved, type LeaveAnswer } from "../../lib/unsavedPanels";
 import { computerNamed } from "../../lib/sharedComputer";
-import { errorMessage } from "@mileniumhq/paperapi";
 import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
 
 /** the backup location window a document asked for, answered with `answer` */

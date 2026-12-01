@@ -102,6 +102,29 @@ describe("a panel on every paired computer", () => {
 	};
 	const row = (all: Everywhere<typeof lists>, id: string) => all.computers().find((computer) => computer.id === id);
 
+	// Inventory: security — a panel's secrets on another computer are that computer's, apart from its own and from other panels'.
+	test("a panel keeps secrets on the computer it names, apart from another panel's there", async () => {
+		const { own, other, there } = await three();
+		const host = await there.rpc();
+		ends.push(() => void host.close());
+		await host.ok("secrets:set", { name: "key", value: "someone else's", panelId: "test.other" });
+		const all = open();
+		await all.ready();
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+
+		const far = onComputer(idOf(other)).secrets;
+		const near = onComputer(idOf(own)).secrets;
+		await far.set("key", "theirs", LISTS);
+		expect(await far.get("key", LISTS)).toEqual({ found: true, value: "theirs" });
+		expect((await near.get("key", LISTS)).found).toBe(false);
+		expect(await far.list(LISTS)).toEqual(["key"]);
+		expect(await host.ok("secrets:get", { name: "key", panelId: LISTS })).toMatchObject({ value: "theirs" });
+
+		expect(await far.purge(LISTS)).toBe(1);
+		expect(await far.list(LISTS)).toEqual([]);
+		expect(await host.ok("secrets:get", { name: "key", panelId: "test.other" })).toMatchObject({ value: "someone else's" });
+	});
+
 	test("each computer's own state is mirrored, a call goes to the one it's for, and one that's off keeps what was last seen", async () => {
 		const { own, other, without, there, pool, added } = await three();
 		const all = open();
