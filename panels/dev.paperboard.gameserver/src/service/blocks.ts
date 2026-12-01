@@ -6,8 +6,7 @@ import type { BlockCommandDefinition, BlockEventDefinition, BlockSet, BlockTypeD
 import { backupApi, type BackupRecord, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
-import { restartServerInstance, sendServerCommand, startServerInstance, stopServerInstance } from "./lifecycle";
-import { waitUntil } from "../games/serviceKit";
+import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
 import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
@@ -107,9 +106,7 @@ const DAILY_RESTART_CHOICES = [
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
 export async function stopFromBlocks(ctx: Server): Promise<void> {
     if (ctx.state.serverStatus === "restarting") throw new Error("The server is restarting; stop it once it is online");
-    await stopServerInstance(ctx);
-    // the game's own stop wait, then the force-kill and its confirmation
-    await waitUntil(() => ctx.state.serverStatus === "offline", (ctx.game.stopTimeoutMs ?? 15_000) + 15_000, "the server to stop");
+    await stopToOffline(ctx, "the server");
 }
 
 /** Restarts a server that is online, as Restart the Server does. */

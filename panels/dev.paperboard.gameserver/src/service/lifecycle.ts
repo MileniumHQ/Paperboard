@@ -7,7 +7,7 @@ import { type GameServerState, MAX_BUFFERED_ENTRIES } from "./types";
 import { loadServerOptions } from "./options";
 import { oomKillCount } from "./memory";
 import { TRIGGER_IDS } from "./contract";
-import { report } from "../games/serviceKit";
+import { report, waitUntil } from "../games/serviceKit";
 import { portMoveText } from "../core/portNames";
 import { afterCrash, cancelStopRequest, classifyExit, markStarting, markStopRequested, updateBeforeStart } from "./automation";
 
@@ -261,6 +261,17 @@ export async function stopServerInstance(
         try { await ctx.game.stop(); }
         catch (err) { cancelStopForceKill(ctx); cancelStopRequest(ctx); ctx.setState({ serverStatus: "online" }); throw err; }
     }
+}
+
+/** Stops a server and waits until it is offline, so a start after it starts it. `what` names it when it doesn't stop. */
+export async function stopToOffline(ctx: Server, what = ctx.name): Promise<void> {
+    await stopServerInstance(ctx);
+    await waitUntil(
+        async () => ctx.state.serverStatus === "offline" && !(await ctx.process.exists(ctx.game.primaryProcessId)),
+        // the game's own stop wait, then the force-kill and its confirmation
+        (ctx.game.stopTimeoutMs ?? 15_000) + 15_000,
+        `${what} to stop`,
+    );
 }
 
 export async function restartServerInstance(

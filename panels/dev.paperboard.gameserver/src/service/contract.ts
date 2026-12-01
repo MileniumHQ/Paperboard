@@ -270,8 +270,8 @@ const serversCalls = {
     /** makes a server, as New server does */
     addServer: { input: shape.object({ name: shape.text(), game: shape.text() }), output: shape.object({ id: shape.text() }), unscoped: true },
     renameServer: { input: shape.object({ name: shape.text() }), output: done },
-    /** stops the server and forgets it; its folder and backups are kept */
-    removeServer: { output: shape.object({ removed: shape.text() }) },
+    /** stops the server, which can take it minutes to save, and forgets it; its folder and backups are kept */
+    removeServer: { output: shape.object({ removed: shape.text() }), timeoutMs: null },
     /** the server's saved settings */
     readServerConfig: { output: options },
     /** sets up a server whose setup failed again */

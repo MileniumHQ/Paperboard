@@ -317,7 +317,7 @@ export class PanelServicesManager {
      * update. Resolves false when the service does not take part, rejects
      * when it refused or did not answer in time.
      */
-    public async prepareForUpdate(id: string, processes: string[], timeoutMs = 120_000): Promise<boolean> {
+    public async prepareForUpdate(id: string, processes: string[], timeoutMs = 300_000): Promise<boolean> {
         const entry = this.services.get(requirePanelId(id));
         if (!entry || entry.stopped || entry.state !== "ready" || !entry.beforeUpdate) return false;
         await this.ask(id, entry, "before-update", { processes }, timeoutMs);

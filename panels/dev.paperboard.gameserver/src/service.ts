@@ -32,7 +32,7 @@ import type { GameServerState } from "./service/types";
 import { SERVERS_CALLS, gameServerContract, type CallName, type ServerSummary } from "./service/contract";
 import { pictureCall } from "./service/pictures";
 import { steamAvatar } from "./service/steamAvatars";
-import { handleProcessData, handleProcessExit, stopServerInstance, cancelReadiness, restartServerInstance, startServerInstance, releaseServer } from "./service/lifecycle";
+import { handleProcessData, handleProcessExit, stopServerInstance, stopToOffline, cancelReadiness, restartServerInstance, startServerInstance, releaseServer } from "./service/lifecycle";
 import { cancelAutomation, readAutomation, scheduleDailyRestart, scheduleUpdateChecks } from "./service/automation";
 import { historyWriter, readHistory } from "./service/history";
 
@@ -41,7 +41,7 @@ import { settingsBlocks } from "./service/settingsBlocks";
 import { assertGameCall, gameFor, games } from "./games";
 import { loadServerOptions } from "./service/options";
 import { joinPort } from "./core/portNames";
-import { report, resumeFolder, takeResume, waitUntil } from "./games/serviceKit";
+import { report, resumeFolder, takeResume } from "./games/serviceKit";
 export * from "./service/types";
 
 export type { ServerSummary };
@@ -369,8 +369,7 @@ function removeServer(id: unknown): Promise<void> {
         server.removing = true;
         try {
             await server.game.beforeRemove();
-            await stopServerInstance(server);
-            await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 40_000, "the server to stop; its files and entry were kept");
+            await stopToOffline(server, "the server (its files and entry were kept)");
             // Keep its directory and backups; removal never deletes user data.
             // Its routine backups end with its entry, which holds their schedule.
             for (const name of server.game.portNames) await server.ports.release(name);
@@ -621,22 +620,20 @@ export const gameServerService = definePanelService({
             if (server.state.serverStatus === "restarting")
                 throw new Error(`${server.name} is restarting; try again once it's back online`);
         }
-        const stopped: Server[] = [];
-        try {
-            for (const server of running) {
-                server.console.say("info", "[Server] Stopping...");
-                await stopServerInstance(server);
-                stopped.push(server);
-                await waitUntil(async () => !(await server.process.exists(server.game.primaryProcessId)), 90_000, `${server.name} to stop`);
-            }
-        } catch (err) {
-            // one that won't stop refuses the update, and no one says it ended: those stopped for it start again
-            for (const server of stopped) {
-                startServerInstance(server, [{ type: "warn", content: `[Server] The update was called off: ${errorMessage(err)}. Starting again.` }])
-                    .catch((failed) => console.error(`[gameserver] ${server.name} could not start again after the update was called off:`, failed)); // quiet: startServerInstance puts its own failure in the console
-            }
-            throw err;
+        // side by side: a game can take two minutes to save its world, and the update waits for all of them
+        const stops = await Promise.allSettled(running.map((server) => {
+            server.console.say("info", "[Server] Stopping...");
+            return stopToOffline(server);
+        }));
+        const refused = stops.find((stop) => stop.status === "rejected");
+        if (!refused) return;
+        // one that won't stop refuses the update, and no one says it ended: those stopped for it start again
+        for (const [i, server] of running.entries()) {
+            if (stops[i]!.status === "rejected") continue;
+            startServerInstance(server, [{ type: "warn", content: `[Server] The update was called off: ${errorMessage(refused.reason)}. Starting again.` }])
+                .catch((failed) => console.error(`[gameserver] ${server.name} could not start again after the update was called off:`, failed)); // quiet: startServerInstance puts its own failure in the console
         }
+        throw refused.reason;
     },
     async afterUpdate(_ctx, { processes, ok, error }) {
         for (const server of serversRunning(processes)) {
