@@ -138,7 +138,6 @@ jobs:
         env:
           MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_ID }}
           MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
-          MAIN_VITE_MICROSOFT_CLIENT_ID: ${{ secrets.MAIN_VITE_MICROSOFT_CLIENT_ID }}
           MAIN_VITE_DROPBOX_CLIENT_ID: ${{ secrets.MAIN_VITE_DROPBOX_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
