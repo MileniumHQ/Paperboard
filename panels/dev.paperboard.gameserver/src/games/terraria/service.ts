@@ -159,7 +159,11 @@ export function terrariaService(ctx: Server): GameService {
     async function launchTmodloader(directory: string, installDir: string, version: string) {
         const release = tmodloaderReleaseFor(version);
         await fs.access(path.join(installDir, TMODLOADER_ENTRYPOINT));
-        if (!(await packageApi.isInstalled(release.runtime))) throw new Error(`The ${release.runtime} runtime tModLoader needs is not installed; reinstall tModLoader in Versions`);
+        if (!(await packageApi.isInstalled(release.runtime))) {
+            // restored from another computer's backup, or it was removed
+            ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`);
+            await packageApi.download(release.runtime);
+        }
         const runtime = path.join(await packageApi.getPath(release.runtime), "bin");
         const dotnet = path.join(runtime, process.platform === "win32" ? "dotnet.exe" : "dotnet");
         await fs.access(dotnet, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);

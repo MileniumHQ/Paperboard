@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { backupLocationsApi, blocksApi, getTransport, type BackupRecord } from "@mileniumhq/paperapi";
-import { serverCalls } from "./helpers/serverCall";
+import { panelCalls, serverCalls } from "./helpers/serverCall";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { installFakeJava } from "./helpers/fakeJava";
 import { installPanel, restartService, servicesState, waitForFile } from "./helpers/installedPanel";
@@ -210,7 +210,7 @@ describe("the panel's own blocks run its servers, and each server's settings and
     test("the panel lists its servers' blocks beside each server's own", async () => {
         const all = await blocksApi.list(PANEL_ID);
         const own = (kind: string) => all.map((b) => b.entry).filter((e) => e.startsWith(`${kind}.`)).sort();
-        expect(own("command")).toEqual(["create-server", "remove-server", "rename-server", "restart-server", "start-server", "stop-server"].map((c) => `command.${c}`));
+        expect(own("command")).toEqual(["create-server", "create-server-from-backup", "remove-server", "rename-server", "restart-server", "start-server", "stop-server"].map((c) => `command.${c}`));
         expect(own("value")).toEqual(["value.server", "value.servers"]);
         expect(own("event")).toEqual(["server-crashed", "server-started", "server-stopped"].map((e) => `event.${e}`));
         const schema = (entry: string) => all.find((b) => b.entry === entry)!.schema as any;
@@ -314,6 +314,25 @@ describe("the panel's own blocks run its servers, and each server's settings and
         expect(await backupField("name")).toBe("from blocks");
         expect(await backupField("created")).toBe(Date.parse(made.createdAt));
         expect(await read("backups", undefined, "s-t")).toEqual([made]);
+
+        // a new server of it, which is on its own from then on
+        const [choice, ...others] = await blocksApi.choices(PANEL_ID, "command.create-server-from-backup", "server");
+        expect(others).toEqual([]);
+        expect(choice!.label).toStartWith("Island (");
+        const copy = await panelRun<string>("create-server-from-backup", { server: choice!.value, name: "Island Two" });
+        expect(await panelRead("servers")).toEqual(["s-a", "s-t", copy]);
+        expect(await field(copy, "name")).toBe("Island Two");
+        expect(await field(copy, "game")).toBe("Terraria");
+        expect(fs.readFileSync(path.join(folder(copy), "notes.txt"), "utf8")).toBe("kept");
+        const settingsOf = async (id: string) => serverCalls(id).readServerConfig();
+        expect(await settingsOf(copy)).toEqual(await settingsOf("s-t"));
+        // an id that's taken is refused, and its server kept
+        await expect(panelCalls().addServerFromBackup({ id: copy, name: "Again", backupId: made.id, target: "s-t", locationId: "local" })).rejects.toThrow("already");
+        // a backup that can't be read leaves no server
+        await expect(panelCalls().addServerFromBackup({ id: "s-none", name: "None", backupId: "20200101-000000-abcdef", target: "s-t", locationId: "local" })).rejects.toThrow("is not at its backup location");
+        expect(await panelRead("servers")).toEqual(["s-a", "s-t", copy]);
+        expect(fs.existsSync(folder("s-none"))).toBe(false);
+        await panelRun("remove-server", { server: copy });
 
         fs.writeFileSync(notes, "changed");
         expect(await run("restore-backup", { backup: made }, "s-t")).toEqual(made);
