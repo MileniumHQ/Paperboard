@@ -3,7 +3,9 @@
 // anyway; the files themselves travel over its WebDAV, to the address that
 // answered. A computer that is off fails as one that couldn't be reached:
 // nothing goes anywhere else.
+import { PeerRefusal } from "../peers/askPeer";
 import type { Peers } from "../peers/peers";
+import { Refusal } from "../rpc/errors";
 import { pinnedTlsOptions } from "../security/pinnedTls";
 import { expectOk, httpRequest, type HttpRequestInit } from "./http";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
@@ -25,7 +27,9 @@ export class PeerBackupStore implements BackupStore {
         try {
             return await this.peers.askComputer(this.computerId, action, params);
         } catch (err) {
-            throw new Error(`${this.name} can't be reached for its backups: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+            // it answered, and said why not
+            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Error(`${this.name}: ${err.message}`, { cause: err });
+            throw new Error(`${this.name} can't be reached. Make sure it's on and connected.`, { cause: err });
         }
     }
 
