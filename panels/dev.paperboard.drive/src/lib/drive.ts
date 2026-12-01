@@ -109,6 +109,12 @@ export function numberedName(name: string, n: number): string {
     return dot > 0 ? `${name.slice(0, dot)} ${n}${name.slice(dot)}` : `${name} ${n}`;
 }
 
+/** A disk that has no room for what is coming. */
+export function noRoom(needed: number, free: number): Error {
+    const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
+    return new Error(`There isn't room: it needs ${size(needed)}, and the disk has ${size(free)} free.`);
+}
+
 /** How much a disk holds, in bytes. */
 export interface Space {
     free: number;
@@ -246,6 +252,19 @@ export class Drive {
             }),
         );
         return entries.filter((e): e is DriveEntry => e !== null);
+    }
+
+    /** The names in a folder that show, and which are folders, without looking at each; none when it can't be opened. A link isn't a folder here. */
+    async names(folder: string): Promise<{ name: string; path: string; folder: boolean }[]> {
+        try {
+            const found = await fs.promises.readdir(await this.folder(folder), { withFileTypes: true });
+            return found
+                .filter(({ name }) => !isHidden(name) && nameProblem(name) === null)
+                .map((one) => ({ name: one.name, path: joinPath(folder, one.name), folder: one.isDirectory() }));
+        } catch (err) {
+            if (isMissing(err) || isUnreachable(err)) return [];
+            throw err;
+        }
     }
 
     /** An upload's part that no upload here owns and nothing has written to for a while was left by a stop: it goes. */
@@ -483,6 +502,26 @@ export class Drive {
         return back;
     }
 
+    /** Makes folders that came in from elsewhere, each after the one it is in. The ones at the top take free names; where each is now. */
+    async makeTree(folder: unknown, paths: unknown): Promise<string[]> {
+        const into = await this.folder(folder);
+        if (!Array.isArray(paths)) throw new Error("The folders to make are paths.");
+        const tops = new Map<string, string>();
+        const made: string[] = [];
+        for (const rel of paths) {
+            const [top, ...rest] = pathParts(rel);
+            if (top === undefined) throw new Error("A folder needs a name.");
+            let name = tops.get(top);
+            if (name === undefined) {
+                name = this.freeName(into, top);
+                fs.mkdirSync(path.join(into, name));
+                tops.set(top, name);
+            }
+            made.push(await this.makeFolders([...pathParts(folder), name, ...rest].join("/")));
+        }
+        return made;
+    }
+
     /** Makes a folder and the ones above it, where they aren't there. */
     private async makeFolders(rel: string): Promise<string> {
         let folder = "";
@@ -526,7 +565,7 @@ export class Drive {
         const into = await this.folder(folder);
         const free = await fs.promises.statfs(into);
         const room = free.bavail * free.bsize;
-        if (size > room) throw new Error(`There isn't room for “${clean}”: it needs ${size} bytes, and the disk has ${room} free.`);
+        if (size > room) throw noRoom(size, room);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
         const part = path.join(into, `${PART_PREFIX}${id}${PART_SUFFIX}`);
         const handle = await fs.promises.open(part, "wx");

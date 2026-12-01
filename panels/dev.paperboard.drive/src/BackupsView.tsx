@@ -162,6 +162,8 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                 onGo={(path) => path !== folder() && go(path, path === "" ? [folder()] : [])}
                 mode={props.mode}
                 onMode={props.onMode}
+                sort={sort()}
+                onSort={setSort}
             />
             <Show when={props.backups.unread().length > 0}>
                 <PaperFlex padding="half" fullWidth>

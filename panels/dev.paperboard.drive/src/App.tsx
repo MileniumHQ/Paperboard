@@ -3,7 +3,7 @@
 // linked on them) and of the panels that have backups, beside the files of
 // the one that's open. Only the open one's view is shown; each place's view
 // (its folder, choice and uploads) is kept here until the place leaves Drive.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import {
     createPaperFileViewDropTarget,
     formatBytes,
@@ -34,13 +34,24 @@ import { createBackups, backupsPanel, UNREAD_BACKUPS } from "./backups";
 import BackupsView from "./BackupsView";
 import Browser, { MissingPlace } from "./Browser";
 import { driveOn } from "./client";
-import { createDrops } from "./drops";
+import { createClipboard } from "./clipboard";
+import { createDownloads } from "./downloads";
+import { createDrops, trash } from "./drops";
+import { elsewhere, mod } from "./keys";
 import LinkFolder from "./LinkFolder";
-import { OWN_PLACE, type Place } from "./lib/contract";
+import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
+import RecentsView from "./RecentsView";
+import { createTrash } from "./trash";
+import TrashView from "./TrashView";
+import { createUndo } from "./undo";
 import { createViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
+
+/** the entries of the sidebar that are of every computer */
+const RECENTS = "recents/";
+const TRASH = "trash/";
 
 const PLACE_KEY = "drive:place";
 
@@ -58,11 +69,11 @@ function savedPlace(): string | null {
 
 /** What is happening in a place, when something is. */
 function busyNote(uploading: number, transfers: readonly PlacedTransfer[]): string | undefined {
-    if (transfers.some(({ error }) => error !== undefined)) return "Something wasn't copied";
+    if (transfers.some(({ error }) => error !== undefined)) return "Something didn't finish";
     if (uploading > 0) return uploading === 1 ? "Uploading 1 file" : `Uploading ${uploading} files`;
     const count = transfers.reduce((n, transfer) => n + transfer.count, 0);
     if (count === 0) return undefined;
-    const verb = transfers.every(({ effect }) => effect === "move") ? "Moving" : "Copying";
+    const verb = transfers.every(({ effect }) => effect === "move") ? "Moving" : transfers.every(({ effect }) => effect === "zip") ? "Packing" : "Copying";
     return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`;
 }
 
@@ -71,7 +82,13 @@ export default function App() {
     const backups = createBackups(places);
     const [mode, setMode] = createViewMode();
 
-    // a computer says when a disk left it without Eject, once, to every window
+    const undo = createUndo();
+    const clipboard = createClipboard();
+    const downloads = createDownloads();
+    const trashState = createTrash(places);
+
+    // a computer says when a disk left it without Eject, once, to every window; and
+    // when what this window asked of it is done
     createEffect(
         on(
             () => places.computers().map(({ id }) => id).join("\n"),
@@ -82,6 +99,8 @@ export default function App() {
                             showToast({ title: `“${disk.name}” was unplugged`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
                         }),
                     );
+                    onCleanup(driveOn(id).events.arrived((arrival) => drops.arrived(arrival)));
+                    onCleanup(driveOn(id).events.packed(downloads.packed));
                 }
             },
         ),
@@ -127,7 +146,7 @@ export default function App() {
     onCleanup(() => {
         for (const view of views.values()) view.dispose();
     });
-    const drops = createDrops(places, backups, viewOf);
+    const drops = createDrops(places, backups, viewOf, undo, clipboard);
 
     // ---------- what's open ----------
     const home = () => placeKey(places.here() ?? "", OWN_PLACE);
@@ -145,11 +164,30 @@ export default function App() {
     // pulled out, a panel's last backup removed), this computer's drive is open
     const open = createMemo(() => {
         const key = chosen();
+        if (key === RECENTS || key === TRASH) return key;
         const panelId = backupsPanel(key);
         if (panelId === null) return places.find(key) ? key : home();
         if (key === UNREAD_BACKUPS) return backups.failure() !== null && backups.panels().length === 0 ? key : home();
         return backups.find(panelId) ? key : home();
     });
+
+    /** Goes to a folder of a place, with something in it chosen. */
+    const show = (place: PlacedPlace, folder: string, path?: string) => {
+        const view = viewOf(place.key);
+        batch(() => {
+            view.setFolder(folder);
+            view.setSelection(path === undefined ? [] : [path]);
+            choose(place.key);
+        });
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || !mod(e) || e.shiftKey || e.key.toLowerCase() !== "z" || elsewhere(e.target)) return;
+        e.preventDefault();
+        undo.undo();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
 
     // ---------- what can be done to a place ----------
     const [linking, setLinking] = createSignal(false);
@@ -187,6 +225,23 @@ export default function App() {
             choose(key);
         },
     });
+    // and what's let go over the trash goes into it
+    const trashDrop = createPaperFileViewDropTarget({
+        rule: (drag) => {
+            const from = places.find(drag.from);
+            return from && from.available && !from.away ? "move" : null;
+        },
+        onDrop: async (d) => {
+            const from = d.kind === "entries" ? places.find(d.from) : undefined;
+            if (d.kind !== "entries" || !from) return;
+            try {
+                const { cannot } = await trash(from, d.paths, undo);
+                if (cannot !== null) throw new Error(cannot);
+            } catch (err) {
+                showError(d.paths.length === 1 ? `Couldn't delete “${baseOf(d.paths[0])}”` : `Couldn't delete ${d.paths.length} items`, err);
+            }
+        },
+    });
     const menu = useContextMenuState();
     const [menuOn, setMenuOn] = createSignal<string | null>(null);
     const menuPlace = () => (menuOn() ? places.find(menuOn()!) : undefined);
@@ -220,6 +275,12 @@ export default function App() {
         <PaperPanel>
             <PaperMenu name="places" aria-label="Places" value={open()} onValueChange={(value) => choose(String(value))}>
                 <For each={owns()}>{entry}</For>
+                <PaperMenuItem value={RECENTS} icon="schedule">
+                    Recents
+                </PaperMenuItem>
+                <PaperMenuItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
+                    Trash
+                </PaperMenuItem>
                 <Show when={disks().length > 0}>
                     <PaperMenuLabel>Drives</PaperMenuLabel>
                     <For each={disks()}>{entry}</For>
@@ -259,7 +320,12 @@ export default function App() {
                                         place={place}
                                         view={viewOf(place.key)}
                                         transfers={transfersTo(place.key)}
+                                        places={places}
                                         drops={drops}
+                                        downloads={downloads}
+                                        clipboard={clipboard}
+                                        undo={undo}
+                                        onShow={show}
                                         mode={mode()}
                                         onMode={setMode}
                                         onEject={() => void eject(place)}
@@ -269,6 +335,12 @@ export default function App() {
                         </PaperInterfaceItem>
                     )}
                 </For>
+                <PaperInterfaceItem value={RECENTS} variant="full">
+                    <RecentsView places={places} downloads={downloads} clipboard={clipboard} undo={undo} onShow={show} mode={mode()} onMode={setMode} />
+                </PaperInterfaceItem>
+                <PaperInterfaceItem value={TRASH} variant="full">
+                    <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />
+                </PaperInterfaceItem>
                 <For each={backups.panels()}>
                     {(panel) => (
                         <PaperInterfaceItem value={panel.key} variant="full">

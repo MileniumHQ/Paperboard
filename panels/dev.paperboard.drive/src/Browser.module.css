@@ -116,3 +116,20 @@
         display: none;
     }
 }
+
+.search {
+    flex: 0 1 var(--paper-size-field-wide);
+    min-width: 0;
+}
+
+.scope {
+    flex: none;
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+}
+
+@container (max-width: 560px) {
+    .search {
+        flex: 1;
+    }
+}

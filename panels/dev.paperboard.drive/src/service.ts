@@ -13,7 +13,10 @@ import path from "node:path";
 import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef } from "./lib/contract";
+import type { Drive } from "./lib/drive";
 import { Places } from "./lib/places";
+import { Recents } from "./lib/recents";
+import { search } from "./lib/search";
 import { CannotTrash, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 
@@ -21,7 +24,9 @@ type Ctx = ContractContext<typeof driveContract>;
 
 /** Which folders are linked into Drive. */
 const PLACES_FILE = "places.json";
-/** Backups packed for a page to save: each is there this long. */
+/** Which files were opened, or came in, lately. */
+const RECENTS_FILE = "recents.json";
+/** What is packed for a page to save: each is there this long. */
 const PACKED_FOLDER = "packed";
 const PACKED_MS = 60 * 60_000;
 /** How often the trash is looked through for what is old. */
@@ -30,6 +35,9 @@ const SWEEP_MS = 60 * 60_000;
 let places: Places | null = null;
 let context: Ctx | null = null;
 let transfers: Transfers | null = null;
+let recents: Recents | null = null;
+/** the searches under way, by the id they were begun with */
+const searches = new Map<string, AbortController>();
 let data = "";
 
 function ready(): Places {
@@ -44,24 +52,50 @@ function changed(place: string, folders: string[]) {
     places?.changed(place);
 }
 
-/** The trash of every place that's here. */
-async function trashes(): Promise<{ place: string; trash: Trash }[]> {
-    const here = ready().list().filter(({ available }) => available);
+/** A folder for something packed, which is removed once it has been there for a while. */
+async function packInto(): Promise<{ dir: string; drop(): Promise<void> }> {
+    const dir = path.join(data, PACKED_FOLDER, newClientId("packed"));
+    await fs.promises.mkdir(dir, { recursive: true });
+    const drop = () => fs.promises.rm(dir, { recursive: true, force: true });
+    const gone = setTimeout(() => {
+        // quiet: what can't be removed now goes when Drive next starts
+        drop().catch((err) => console.error("[drive] what was packed couldn't be removed:", err));
+    }, PACKED_MS);
+    gone.unref?.();
+    return { dir, drop };
+}
+
+const inData = (file: string) => path.relative(data, file).split(path.sep).join("/");
+
+/** Every place that's here. */
+async function here(): Promise<{ place: string; drive: Drive }[]> {
     const opened = await Promise.all(
-        here.map(async ({ id }) => {
-            // quiet: a place that has just left has no trash to show
+        ready().list().filter(({ available }) => available).map(async ({ id }) => {
+            // quiet: a place that has just left isn't here
             const found = await drive(id).catch(() => null);
-            return found && { place: id, trash: found.trash };
+            return found && { place: id, drive: found };
         }),
     );
     return opened.filter((found) => found !== null);
 }
 
+/** The trash of every place that's here. */
+const trashes = async (): Promise<{ place: string; trash: Trash }[]> => (await here()).map(({ place, drive: found }) => ({ place, trash: found.trash }));
+
+/** Files were opened, or came in. */
+async function touched(place: string, paths: readonly string[]) {
+    await recents!.add(place, paths);
+    context?.emit("recentsChanged", {});
+}
+/** The same, when nothing waits to hear it failed. */
+const note = (place: string, paths: readonly string[]) =>
+    void touched(place, paths).catch((err) => console.error("[drive] the recent files couldn't be kept:", err)); // quiet: only Recents misses them
+
 function trashChanged() {
-    context?.emit("trashChanged", undefined);
+    context?.emit("trashChanged", {});
     // the folders in it are added up afterwards, so no list waits for that
     void (async () => {
-        for (const { trash } of await trashes()) if (await trash.measure()) context?.emit("trashChanged", undefined);
+        for (const { trash } of await trashes()) if (await trash.measure()) context?.emit("trashChanged", {});
     })().catch((err) => console.error("[drive] the trash couldn't be added up:", err)); // quiet: it shows without its sizes
 }
 
@@ -127,20 +161,34 @@ const calls: CallHandlers<typeof driveContract> = {
     },
     bringBackups: ({ place, folder, backups }) => transfers!.bringBackups(place, folder, backups),
     packBackup: async ({ backup }) => {
-        const folder = path.join(data, PACKED_FOLDER, newClientId("backup"));
-        await fs.promises.mkdir(folder, { recursive: true });
+        const { dir, drop } = await packInto();
         try {
-            const [name] = await copyBackup(backup, folder);
-            const gone = setTimeout(() => {
-                // quiet: what can't be removed now goes when Drive next starts
-                fs.promises.rm(folder, { recursive: true, force: true }).catch((err) => console.error("[drive] a packed backup couldn't be removed:", err));
-            }, PACKED_MS);
-            gone.unref?.();
-            return { path: path.relative(data, path.join(folder, name!)).split(path.sep).join("/") };
+            const [name] = await copyBackup(backup, dir);
+            return { path: inData(path.join(dir, name!)) };
         } catch (err) {
-            await fs.promises.rm(folder, { recursive: true, force: true });
+            await drop();
             throw err;
         }
+    },
+    search: async ({ id, query, within }) => {
+        const stop = new AbortController();
+        searches.set(id, stop);
+        try {
+            const opened = within ? [{ ...within, drive: await drive(within.place) }] : (await here()).map(({ place, drive: found }) => ({ place, drive: found, folder: "" }));
+            return { more: await search(query, opened, (place, entries) => context?.emit("found", { id, place, entries }), stop.signal) };
+        } finally {
+            searches.delete(id);
+        }
+    },
+    searchStop: ({ id }) => searches.get(id)?.abort(),
+    // quiet: a place that isn't here has no recent files to show
+    recents: () => recents!.list((place) => drive(place).catch(() => null)),
+    opened: ({ place, path: file }) => touched(place, [file]),
+    zip: ({ place, paths }) => transfers!.zip(place, paths),
+    makeFolders: async ({ place, folder, paths }) => {
+        const made = await (await drive(place)).makeTree(folder, paths);
+        changed(place, [folder]);
+        return { paths: made };
     },
     stopTransfer: ({ id }) => transfers!.stop(id),
     parts: async ({ place, folder }) => (await drive(place)).parts(folder),
@@ -184,6 +232,7 @@ const calls: CallHandlers<typeof driveContract> = {
     uploadFinish: async ({ place, id }) => {
         const entry = await (await drive(place)).uploadFinish(id);
         changed(place, [parentOf(entry.path)]);
+        note(place, [entry.path]);
         return entry;
     },
     uploadCancel: async ({ place, id }) => (await drive(place)).uploadCancel(id),
@@ -203,11 +252,19 @@ export default definePanelService({
         data = await fileApi.getPath("", PANEL_ID);
         // what a stop left packed
         await fs.promises.rm(path.join(data, PACKED_FOLDER), { recursive: true, force: true });
+        recents = new Recents(path.join(data, RECENTS_FILE));
+        // quiet: without it Recents begins empty
+        await recents.open().catch((err) => console.error("[drive] the recent files couldn't be read:", err));
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
-            onArrived: ({ id, place }, paths) => ctx.emit("arrived", { id, place, paths }),
+            onArrived: ({ id, place }, paths) => {
+                ctx.emit("arrived", { id, place, paths });
+                note(place, paths);
+            },
             changed,
+            packInto,
+            onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),
             copyBackup,
         });
         const opened = new Places({

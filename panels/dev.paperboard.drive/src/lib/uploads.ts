@@ -70,9 +70,9 @@ export function createUploads(files: DriveFiles, on: UploadHandlers) {
     return {
         /** what's being sent and what waits, in order */
         jobs: () => jobs,
-        add(list: File[], folder: string) {
+        add(list: readonly { file: File; folder: string }[]) {
             if (!list.length) return;
-            const added = list.map((file): Waiting => ({ id: ++nextId, name: file.name, folder, size: file.size, sent: 0, file, controller: new AbortController() }));
+            const added = list.map(({ file, folder }): Waiting => ({ id: ++nextId, name: file.name, folder, size: file.size, sent: 0, file, controller: new AbortController() }));
             batch(() => {
                 setJobs(produce((all) => all.push(...added.map(({ id, name, folder: f, size, sent }) => ({ id, name, folder: f, size, sent })))));
                 queue.push(...added);

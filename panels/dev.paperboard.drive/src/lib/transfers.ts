@@ -11,7 +11,8 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer } from "./contract";
-import { within, type Arrival, type Drive } from "./drive";
+import { noRoom, numberedName, within, type Arrival, type Drive } from "./drive";
+import { ZipWriter } from "./zip";
 
 /** Byte counts reach the windows at most this often. */
 const PROGRESS_MS = 250;
@@ -137,6 +138,10 @@ export interface TransfersOptions {
     onArrived(transfer: DriveTransfer, paths: string[]): void;
     /** hears the folders of a place that changed */
     changed(place: string, folders: string[]): void;
+    /** makes a folder to pack an archive in: it's kept for a while */
+    packInto(): Promise<{ dir: string; drop(): Promise<void> }>;
+    /** hears where an archive is */
+    onPacked(id: string, file: string): void;
     /** copies a backup into a folder here as one archive; what it is called there */
     copyBackup(backup: BackupRef, into: string, onBytes: (done: number, total: number) => void): Promise<string[]>;
 }
@@ -193,6 +198,61 @@ export class Transfers {
         return { ids };
     }
 
+    /** Packs things of a place into one zip. */
+    async zip(place: string, asked: readonly string[]): Promise<{ id: string }> {
+        const paths = outermost(asked);
+        if (paths.length === 0) throw new Error("Nothing to download.");
+        const drive = await this.options.drive(place);
+        const id = this.start(place, parentOf(paths[0]!), "zip", paths.map(baseOf), true, (running) => this.pack(running, drive, paths));
+        return { id };
+    }
+
+    private async pack(running: Running, drive: Drive, paths: string[]): Promise<string[]> {
+        const { signal } = running.stop;
+        const items = await plan(localSource(drive, () => {}), paths, signal);
+        const total = items.reduce((sum, item) => sum + item.size, 0);
+        const { dir, drop } = await this.options.packInto();
+        const file = path.join(dir, paths.length === 1 ? `${baseOf(paths[0]!)}.zip` : "Archive.zip");
+        try {
+            // what it packs to is at most a little more than it is
+            await needRoom(dir, total);
+            const zip = await ZipWriter.create(file);
+            try {
+                let done = 0;
+                this.progress(running, 0, total);
+                const names = distinct(paths);
+                for (const item of items) {
+                    signal.throwIfAborted();
+                    const [top, ...rest] = item.at.split("/");
+                    const name = [names[Number(top)], ...rest.slice(1)].join("/");
+                    if (item.kind === "folder") await zip.folder(name, item.modified);
+                    else if (item.kind === "link") await zip.link(name, item.modified, item.to!);
+                    else {
+                        const from = await drive.locate(item.from);
+                        const { mode } = await fs.promises.stat(from);
+                        const counted = async function* (this: Transfers) {
+                            for await (const chunk of fs.createReadStream(from, { signal })) {
+                                yield chunk as Buffer;
+                                this.progress(running, (done += (chunk as Buffer).length), total);
+                            }
+                        };
+                        await zip.file(name, item.modified, mode, counted.call(this), item.size);
+                        if (!sameFile(await drive.part(item.from), item)) throw changedMeanwhile(item.name);
+                    }
+                }
+                signal.throwIfAborted();
+                await zip.finish();
+            } catch (err) {
+                await zip.abandon();
+                throw err;
+            }
+        } catch (err) {
+            await drop();
+            throw err;
+        }
+        return [file];
+    }
+
     /** Stops a transfer, or takes one that failed off the list. */
     stop(id: string): void {
         const transfer = this.running.get(id);
@@ -209,7 +269,7 @@ export class Transfers {
         for (const { stop } of this.running.values()) stop.abort(new Error("Drive is closing"));
     }
 
-    private start(place: string, folder: string, effect: "copy" | "move", names: string[], cancelable: boolean, run: (running: Running) => Promise<string[]>): string {
+    private start(place: string, folder: string, effect: DriveTransfer["effect"], names: string[], cancelable: boolean, run: (running: Running) => Promise<string[]>): string {
         const id = randomBytes(8).toString("hex");
         const running: Running = { shown: { id, place, folder, effect, name: names[0]!, count: names.length, done: 0, total: 0, cancelable }, stop: new AbortController(), toldAt: Date.now(), shows: false };
         this.running.set(id, running);
@@ -222,6 +282,7 @@ export class Transfers {
             (landed) => {
                 this.running.delete(id);
                 this.tell();
+                if (effect === "zip") return this.options.onPacked(id, landed[0]!);
                 this.options.changed(place, [folder]);
                 this.options.onArrived(running.shown, landed);
             },
@@ -233,7 +294,7 @@ export class Transfers {
                     running.shows = true;
                 }
                 this.tell();
-                this.options.changed(place, [folder]);
+                if (effect !== "zip") this.options.changed(place, [folder]);
             },
         );
         return id;
@@ -262,22 +323,20 @@ export class Transfers {
         }
         const arrival = await into.receive(folder);
         try {
-            const landed: string[] = [];
-            if (effect === "move" && "drive" in from) {
-                const left: string[] = [];
-                for (const rel of paths) {
-                    const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel));
-                    if (entry === null) left.push(rel);
-                    else {
-                        landed.push(entry);
-                        this.options.changed(from.place, [parentOf(rel)]);
-                    }
-                }
-                if (left.length === 0) return landed;
-                landed.push(...(await this.copyWhole(running, arrival, into, { ...request, paths: left }, exists, signal)));
-                return landed;
+            if (effect !== "move" || !("drive" in from)) return await this.copyWhole(running, arrival, into, request, exists, signal);
+            const landed = new Map<string, string>();
+            for (const rel of paths) {
+                const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel));
+                if (entry === null) continue;
+                landed.set(rel, entry);
+                this.options.changed(from.place, [parentOf(rel)]);
             }
-            return await this.copyWhole(running, arrival, into, request, exists, signal);
+            const left = paths.filter((rel) => !landed.has(rel));
+            if (left.length > 0) {
+                const copied = await this.copyWhole(running, arrival, into, { ...request, paths: left }, exists, signal);
+                left.forEach((rel, i) => landed.set(rel, copied[i]!));
+            }
+            return paths.map((rel) => landed.get(rel)!);
         } finally {
             await arrival.end();
         }
@@ -288,9 +347,7 @@ export class Transfers {
         const source = "drive" in from ? localSource(from.drive, (folders) => this.options.changed(from.place, folders)) : remoteSource(from.remote);
         const items = await plan(source, paths, signal);
         const total = items.reduce((sum, item) => sum + item.size, 0);
-        const space = await fs.promises.statfs(into.root);
-        const room = space.bavail * space.bsize;
-        if (total > room) throw new Error(`There isn't room: it needs ${total} bytes, and the disk has ${room} free.`);
+        await needRoom(into.root, total);
         let done = 0;
         this.progress(running, 0, total);
         const folders: Planned[] = [];
@@ -326,6 +383,24 @@ export class Transfers {
         }
         return landed;
     }
+}
+
+async function needRoom(dir: string, bytes: number): Promise<void> {
+    const space = await fs.promises.statfs(dir);
+    const room = space.bavail * space.bsize;
+    if (bytes > room) throw noRoom(bytes, room);
+}
+
+/** What each is called beside the others: two of one name are numbered. */
+function distinct(paths: readonly string[]): string[] {
+    const taken = new Set<string>();
+    return paths.map((rel) => {
+        let n = 1;
+        while (taken.has(numberedName(baseOf(rel), n))) n++;
+        const name = numberedName(baseOf(rel), n);
+        taken.add(name);
+        return name;
+    });
 }
 
 /** Moves one thing by its name alone, when it's on the disk it goes to; null when it isn't. */

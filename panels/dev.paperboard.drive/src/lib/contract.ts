@@ -54,6 +54,15 @@ const trashed = shape.object({
 });
 export type Trashed = Infer<typeof trashed>;
 
+/** A file that was opened, or came in, lately. */
+const recent = shape.object({
+    place: shape.text(),
+    /** when, in ms since the epoch */
+    at: shape.number(),
+    entry,
+});
+export type Recent = Infer<typeof recent>;
+
 /** One thing in a folder as it is, for copying it elsewhere: a link is a link. */
 const part = shape.object({
     name: shape.text(),
@@ -65,13 +74,13 @@ const part = shape.object({
 });
 export type DrivePart = Infer<typeof part>;
 
-/** Files on their way into a place, or the copy that failed. */
+/** Files on their way into a place, or being packed into an archive to download, or the one that failed. */
 const transfer = shape.object({
     id: shape.text(),
     /** the place they go to, and the folder in it */
     place: shape.text(),
     folder: shape.text(),
-    effect: shape.oneOf("copy", "move"),
+    effect: shape.oneOf("copy", "move", "zip"),
     /** the first one's name, and how many there are */
     name: shape.text(),
     count: shape.number(),
@@ -148,6 +157,21 @@ export const driveContract = defineContract(PANEL_ID, {
         list: { input: inPlace({ folder: shape.text() }), output: shape.list(entry) },
         /** one file or folder */
         stat: { input: at, output: entry },
+        /**
+         * Looks for files and folders by name, in every place or in one
+         * folder and all it holds; `found` tells what it finds as it does.
+         * Whether there was more than it tells.
+         */
+        search: {
+            input: shape.object({ id: shape.text(), query: shape.text(), within: shape.nullable(shape.object({ place: shape.text(), folder: shape.text() })) }),
+            output: shape.object({ more: shape.boolean() }),
+            timeoutMs: null,
+        },
+        searchStop: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
+        /** the files that were opened or came in lately, the last one first */
+        recents: { output: shape.list(recent) },
+        /** a file was looked at: it's among the recent ones */
+        opened: { input: at, output: shape.nothing() },
         /** makes a folder; its entry */
         createFolder: { input: inPlace({ folder: shape.text(), name: shape.text() }), output: entry },
         /** gives a file or folder a new name in the same folder; its entry under the new name */
@@ -175,8 +199,12 @@ export const driveContract = defineContract(PANEL_ID, {
         },
         /** makes a backup one archive in the panel's storage, for a page to save within the hour; where it is there */
         packBackup: { input: shape.object({ backup: backupRef }), output: shape.object({ path: shape.text() }), timeoutMs: null },
+        /** packs files and folders into one zip in the panel's storage, as one of the state's transfers: `packed` says where it is */
+        zip: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.object({ id: shape.text() }) },
         /** stops a transfer, or takes one that failed off the list */
         stopTransfer: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
+        /** makes folders in a folder, each after the one it is in; the ones at the top take free names. Where each is now */
+        makeFolders: { input: inPlace({ folder: shape.text(), paths: shape.list(shape.text()) }), output: shape.object({ paths: shape.list(shape.text()) }) },
         /** what a folder holds, as it is: for another computer's Drive to copy */
         parts: { input: inPlace({ folder: shape.text() }), output: shape.list(part) },
         /** one file, folder or link as it is */
@@ -216,10 +244,15 @@ export const driveContract = defineContract(PANEL_ID, {
     events: {
         /** files changed in these folders of a place: a window showing one lists it again */
         changed: shape.object({ place: shape.text(), folders: shape.list(shape.text()) }),
+        /** what a search found, besides what it already told */
+        found: shape.object({ id: shape.text(), place: shape.text(), entries: shape.list(entry) }),
+        recentsChanged: shape.object({}),
         /** something went in the trash, or left it */
-        trashChanged: shape.nothing(),
-        /** a transfer ended well: where its files are now */
+        trashChanged: shape.object({}),
+        /** a transfer ended well: where each of its files is now, in the order they were asked for */
         arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()) }),
+        /** a zip is packed: where it is in the panel's storage for the hour, and what it's called */
+        packed: shape.object({ id: shape.text(), path: shape.text(), name: shape.text() }),
         /** a disk left without being ejected: pulled out, or let go by the system */
         unplugged: shape.object({ id: shape.text(), name: shape.text() }),
     },

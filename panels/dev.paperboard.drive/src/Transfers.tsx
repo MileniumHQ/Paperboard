@@ -45,10 +45,12 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
         try {
             await driveOn(transfer.computer).calls.stopTransfer({ id: transfer.id });
         } catch (err) {
-            showError(`Couldn't stop copying ${items(transfer)}`, err);
+            showError(`Couldn't stop ${items(transfer)}`, err);
         }
     }
-    const verb = (transfer: PlacedTransfer) => (transfer.effect === "move" ? "Moving" : "Copying");
+    const VERBS = { copy: "Copying", move: "Moving", zip: "Packing" };
+    const ICONS = { copy: "content_copy", move: "drive_file_move", zip: "folder_zip" };
+    const FAILED = { copy: "copy", move: "move", zip: "download" };
     return (
         <>
             <Show when={uploads().count > 0}>
@@ -64,9 +66,9 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             <For each={props.transfers}>
                 {(transfer) => (
                     <Row
-                        icon={transfer.error !== undefined ? "error" : transfer.effect === "move" ? "drive_file_move" : "content_copy"}
+                        icon={transfer.error !== undefined ? "error" : ICONS[transfer.effect]}
                         failed={transfer.error !== undefined}
-                        title={transfer.error !== undefined ? `Couldn't ${transfer.effect} ${items(transfer)}` : `${verb(transfer)} ${items(transfer)}`}
+                        title={transfer.error !== undefined ? `Couldn't ${FAILED[transfer.effect]} ${items(transfer)}` : `${VERBS[transfer.effect]} ${items(transfer)}`}
                         note={transfer.error}
                         done={transfer.done}
                         total={transfer.total}
