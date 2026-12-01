@@ -5,7 +5,7 @@ import { getTransport } from "./ipc";
 import { hydratePanelBridges } from "./panelHydration";
 import { waitForContentPainted } from "./paintReady";
 import { mountRequestedWidget, parseWidgetInitialize } from "./widget";
-import { frameComputerName, setFrameSession } from "./frameSession";
+import { setFrameSession } from "./frameSession";
 import { errorMessage } from "./errors";
 import { announcePage } from "./pages";
 
@@ -16,7 +16,7 @@ if (typeof window !== "undefined" && window.parent !== window) {
     const receive = async (event: MessageEvent) => {
         if (event.source !== window.parent || event.data?.type !== "paperboard:initialize" || typeof event.data.generation !== "string") return;
         const generation = event.data.generation;
-        setFrameSession({ generation, widget: event.data.widget !== undefined, computerName: frameComputerName(event.data.computerName) });
+        setFrameSession({ generation, widget: event.data.widget !== undefined });
         try {
             const panelId = resolvePanelId();
             if (!panelId) throw new Error("Panel identity is missing");

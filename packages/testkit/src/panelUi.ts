@@ -104,7 +104,7 @@ const changed = () => (document.body.dataset.changes = String(++changes));
 window.addEventListener("message", (event) => {
     if (event.source === frame.contentWindow && typeof event.data?.requestId === "string") { window.shellRequests.push(event.data.type); changed(); }
 });
-window.initialize = () => frame.contentWindow.postMessage({ type: "paperboard:initialize", generation: "g1", computerName: "This Computer" }, "*");
+window.initialize = () => frame.contentWindow.postMessage({ type: "paperboard:initialize", generation: "g1" }, "*");
 frame.addEventListener("load", () => {
     new MutationObserver(changed).observe(frame.contentDocument, { subtree: true, childList: true, attributes: true, characterData: true });
     if (new URLSearchParams(location.search).get("initialize") !== "later") window.initialize();
