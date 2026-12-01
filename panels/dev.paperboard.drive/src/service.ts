@@ -131,14 +131,25 @@ async function protect(place: string, folder: string, everyHours: number, keep: 
     return protection!.protect(place, folder, everyHours, keep);
 }
 
+/** the places whose trash has a problem the panel shows */
+const trashProblems = new Set<string>();
+function trashProblem(place: string, title: string, err: unknown) {
+    trashProblems.add(place);
+    problemsApi.report(PANEL_ID, { key: `trash:${place}`, title, message: errorMessage(err) });
+}
+function clearTrashProblem(place: string) {
+    trashProblems.delete(place);
+    problemsApi.clear(PANEL_ID, `trash:${place}`);
+}
+
 /** What has been in the trash for its 30 days goes. */
 async function sweepTrash() {
     for (const { place, trash } of await trashes()) {
         try {
             await trash.sweep();
-            problemsApi.clear(PANEL_ID, `trash:${place}`);
+            clearTrashProblem(place);
         } catch (err) {
-            problemsApi.report(PANEL_ID, { key: `trash:${place}`, title: "Drive can't clear what is old from the trash", message: errorMessage(err) });
+            trashProblem(place, "Drive can't clear what is old from the trash", err);
         }
     }
 }
@@ -299,7 +310,7 @@ const calls: CallHandlers<typeof driveContract> = {
                     return (await trash.list()).map((item) => ({ place, ...item }));
                 } catch (err) {
                     // one that can't be read keeps none of the others from showing
-                    problemsApi.report(PANEL_ID, { key: `trash:${place}`, title: "Drive can't read a disk's trash", message: errorMessage(err) });
+                    trashProblem(place, "Drive can't read a disk's trash", err);
                     return [];
                 }
             }),
@@ -372,7 +383,11 @@ export default definePanelService({
         const opened = new Places({
             root: path.join(data, DRIVE_FOLDER),
             saved: path.join(data, PLACES_FILE),
-            onChange: (list) => ctx.setState({ places: list }),
+            onChange: (list) => {
+                ctx.setState({ places: list });
+                // one that left, unlinked or unplugged, takes the problem of its trash along
+                for (const id of trashProblems) if (!list.some((place) => place.id === id && place.available)) clearTrashProblem(id);
+            },
             onTrash: trashChanged,
             onUnplugged: (disk) => ctx.emit("unplugged", disk),
             onProblem: (key, title, error) => {

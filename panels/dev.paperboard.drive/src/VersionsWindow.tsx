@@ -128,6 +128,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
 
     /** why what there is now couldn't be compared with */
     const [uncompared, setUncompared] = createSignal<string | null>(null);
+    createEffect(on([folder, () => chosen()?.key], () => setUncompared(null), { defer: true }));
     async function list(at: string): Promise<PaperFileViewEntry[]> {
         const one = chosen();
         if (!one) return [];

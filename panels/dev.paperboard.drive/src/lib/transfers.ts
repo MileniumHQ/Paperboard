@@ -502,7 +502,7 @@ async function leadsThere(link: string, into: Drive, folder: string): Promise<bo
 
 /**
  * Moves one thing by its name alone, when it's on the disk it goes to; null
- * when it isn't, or when it's a link, which would lead elsewhere from there.
+ * when it isn't, or when it's a link that would lead elsewhere from there.
  */
 async function renamed(arrival: Arrival, from: string, name: string, exists: "both" | "replace", into: Drive, folder: string): Promise<string | null> {
     if ((await fs.promises.lstat(from)).isSymbolicLink() && !(await leadsThere(from, into, folder))) return null;
