@@ -98,6 +98,13 @@ describe("places", () => {
         expect((await places.browse(music)).cannotLink).toBeUndefined();
         await places.link(music);
         expect((await places.browse(music)).cannotLink).toContain("already linked");
+        // and of each folder in one, for choosing it without opening it
+        folder("home/Videos");
+        const inHome = (await places.browse(path.dirname(music))).folders;
+        expect(inHome.map(({ name, cannotLink }) => [name, cannotLink])).toEqual([
+            ["Music", "“Music” is already linked."],
+            ["Videos", undefined],
+        ]);
         expect((await places.browse(dir)).cannotLink).toBe(`“${path.basename(dir)}” holds Drive's own files. Pick a folder inside it.`);
         expect((await places.browse(path.join(dir, "data/Drive"))).cannotLink).toContain("is in Drive's own files");
         const usb = folder("media/USB");

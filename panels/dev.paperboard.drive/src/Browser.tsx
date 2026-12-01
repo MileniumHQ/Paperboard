@@ -32,7 +32,7 @@ import { driveOn } from "./client";
 import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
 import { trash, type Drops } from "./drops";
-import { elsewhere, isMac, keyName, mod } from "./keys";
+import { elsewhere, isGoUp, isMac, keyName, mod } from "./keys";
 import { baseOf, parentOf, type DriveEntry } from "./lib/contract";
 import type { PlaceView } from "./placeView";
 import FoundView from "./FoundView";
@@ -263,7 +263,7 @@ export default function Browser(props: BrowserProps) {
             e.preventDefault();
             return props.drops.duplicate(source(), selection());
         }
-        if ((e.key === "ArrowUp" && (mod(e) || e.altKey)) || (e.key === "Backspace" && !e.metaKey && !e.ctrlKey)) {
+        if (isGoUp(e)) {
             e.preventDefault();
             goUp();
         }

@@ -10,6 +10,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { COMPUTER, OWN_PLACE, type HostFolder, type Place } from "./contract";
 import { DiskReader, ejectDisk, windowsLetters, type Disk } from "./disks";
@@ -33,6 +34,13 @@ const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code ?? "";
 const isMissing = (err: unknown) => codeOf(err) === "ENOENT";
 /** A path that leads nowhere this can go: not there, through a file, not allowed in, or round a loop. */
 const isUnreachable = (err: unknown) => ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes(codeOf(err));
+/** What to say of a folder that can't be opened. */
+const cannotOpen = (err: unknown, at: string): Error => {
+    if (isMissing(err)) return new Error(`“${at}” isn't there.`);
+    if (codeOf(err) === "ENOTDIR") return new Error(`“${at}” isn't a folder.`);
+    if (codeOf(err) === "EACCES" || codeOf(err) === "EPERM") return new Error(`Paperboard isn't allowed to open “${at}”.`);
+    return new Error(`“${at}” can't be opened: ${errorMessage(err)}`);
+};
 const COMPUTER_NAME = "This computer";
 const folderName = (p: string) => path.basename(p) || p;
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -272,20 +280,17 @@ export class Places {
         const at = folder === "" ? os.homedir() : folder;
         if (!path.isAbsolute(at)) throw new Error("That's not a folder on this computer.");
         const names = await fs.promises.readdir(at, { withFileTypes: true }).catch((err: unknown) => {
-            if (isMissing(err)) throw new Error(`“${at}” isn't there.`);
-            if (codeOf(err) === "ENOTDIR") throw new Error(`“${at}” isn't a folder.`);
-            if (codeOf(err) === "EACCES" || codeOf(err) === "EPERM") throw new Error(`Paperboard isn't allowed to open “${at}”.`);
-            throw err;
+            throw cannotOpen(err, at);
         });
         const folders = await Promise.all(
             names
                 .filter((d) => !d.name.startsWith("."))
                 .map(async (d) => {
                     const full = path.join(at, d.name);
-                    if (d.isDirectory()) return { name: d.name, path: full };
+                    if (d.isDirectory()) return full;
                     if (!d.isSymbolicLink()) return null;
                     // a link to a folder is a folder to pick; a broken one, or one this can't follow, isn't
-                    return (await isFolder(full)) ? { name: d.name, path: full } : null;
+                    return (await isFolder(full)) ? full : null;
                 }),
         );
         const parents: HostFolder["parents"] = [];
@@ -295,13 +300,10 @@ export class Places {
         }
         // a Windows drive letter's top sits under the computer, beside the other letters
         if (process.platform === "win32") parents.unshift({ name: COMPUTER_NAME, path: COMPUTER });
-        const cannotLink = await this.cannotLink(await fs.promises.realpath(at), at);
         return {
-            path: at,
-            name: folderName(at),
+            ...(await this.pickable(at)),
             parents,
-            folders: folders.filter((f): f is { name: string; path: string } => f !== null).sort(byName),
-            ...(cannotLink ? { cannotLink } : {}),
+            folders: await Promise.all(folders.filter((f) => f !== null).map((full) => this.pickable(full))).then((listed) => listed.sort(byName)),
         };
     }
 
@@ -322,7 +324,22 @@ export class Places {
     /** The computer's top: each drive letter on Windows, and "/" anywhere else. */
     private async computer(): Promise<HostFolder> {
         const tops = process.platform === "win32" ? (await windowsLetters()).map(({ letter }) => `${letter}:\\`) : ["/"];
-        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: tops.map((p) => ({ name: p, path: p })), cannotLink: "Pick a folder on one of its disks." };
+        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top))), cannotLink: "Pick a folder on one of its disks." };
+    }
+
+    /** A folder to pick, and why it can't be linked when it can't. */
+    private async pickable(at: string): Promise<{ name: string; path: string; cannotLink?: string }> {
+        const named = { name: folderName(at), path: at };
+        let real: string;
+        try {
+            real = await fs.promises.realpath(at);
+            await fs.promises.access(real, fs.constants.R_OK | fs.constants.X_OK);
+        } catch (err) {
+            // quiet: the picker says it when the folder is chosen
+            return { ...named, cannotLink: cannotOpen(err, at).message };
+        }
+        const cannotLink = await this.cannotLink(real, at);
+        return cannotLink ? { ...named, cannotLink } : named;
     }
 
     /** Why a folder can't be linked (by its real path, and as it was named), or null when it can. */
