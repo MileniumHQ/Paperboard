@@ -6,7 +6,10 @@ import { PaperIcon } from "@mileniumhq/paperui";
 import styles from "./providers.module.css";
 import { backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { shellIpc } from "../../lib/shell";
+import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/cloudLocations";
+import dropboxLogo from "../../assets/providers/dropbox.svg";
 import googleDriveLogo from "../../assets/providers/google-drive.svg";
+import oneDriveLogo from "../../assets/providers/onedrive.svg";
 
 export interface ProviderField {
     key: string;
@@ -50,29 +53,36 @@ function S3Logo(): JSX.Element {
     );
 }
 
+const CLOUD_LOGOS: Record<CloudKind, string> = { gdrive: googleDriveLogo, onedrive: oneDriveLogo, dropbox: dropboxLogo };
+
 /** A location's logo, sized to the icon slot it sits in. */
 export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: BackupLocation["icon"]; size?: "small" | "medium" | "large" }): JSX.Element {
     const size = () => styles[props.size ?? "medium"];
-    if (props.kind === "gdrive") return <img src={googleDriveLogo} alt="" class={`${styles.logo} ${size()}`} />;
+    if (isCloudKind(props.kind)) return <img src={CLOUD_LOGOS[props.kind]} alt="" class={`${styles.logo} ${size()}`} />;
     if (props.kind === "s3") return <span class={`${styles.logo} ${size()}`}><S3Logo /></span>;
     return <PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? "computer"}</PaperIcon>;
 }
 
-export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
-    {
-        kind: "gdrive",
-        name: "Google Drive",
-        description: "Save backups to your Google account",
-        intro: 'Paperboard keeps backups in a "Paperboard Backups" folder in your Drive and can\'t see your other files.',
-        defaultLabel: "Google Drive",
+function cloudProvider(kind: CloudKind, account: string, intro: string): BackupProvider {
+    return {
+        kind,
+        name: CLOUD_NAMES[kind],
+        description: `Save backups to your ${account} account`,
+        intro,
+        defaultLabel: CLOUD_NAMES[kind],
         fields: [],
         needsDesktopApp: true,
-        submitLabel: "Sign In With Google",
-        busyLabel: "Waiting for Google...",
-        connect: (v, _t, computerId) =>
-            shellIpc().invoke("backup-gdrive-connect", { computerId, label: v.label ?? "" }),
-        cancel: () => shellIpc().invoke("backup-gdrive-cancel"),
-    },
+        submitLabel: `Sign In With ${account}`,
+        busyLabel: `Waiting for ${account}...`,
+        connect: (v, _t, computerId) => shellIpc().invoke("backup-cloud-connect", { kind, computerId, label: v.label ?? "" }),
+        cancel: () => shellIpc().invoke("backup-cloud-cancel"),
+    };
+}
+
+export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
+    cloudProvider("gdrive", "Google", 'Paperboard keeps backups in a "Paperboard Backups" folder in your Drive and can\'t see your other files.'),
+    cloudProvider("onedrive", "Microsoft", "Paperboard keeps backups in its own folder under Apps in your OneDrive and can't see your other files."),
+    cloudProvider("dropbox", "Dropbox", "Paperboard keeps backups in its own folder under Apps in your Dropbox and can't see your other files."),
     {
         kind: "s3",
         name: "S3 bucket",

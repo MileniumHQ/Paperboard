@@ -394,7 +394,7 @@ export const RPC = {
     "backup:location-usage": { params: object({ locationId: locationId() }), host: true },
     "backup:location-add": { params: object({ location: typed<NewBackupLocation>() }), host: true },
     "backup:location-reconnect": {
-        params: object({ locationId: locationId(), clientId: anyText(), clientSecret: anyText(), refreshToken: anyText() }),
+        params: object({ locationId: locationId(), clientId: anyText(), clientSecret: opt(anyText()), refreshToken: anyText() }),
         host: true,
     },
     "backup:location-remove": { params: object({ locationId: locationId() }), host: true },

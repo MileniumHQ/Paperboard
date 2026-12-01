@@ -1,5 +1,5 @@
-// The pages a sign-in comes back to in the user's browser (Google's, and a
-// panel's caught loopback redirect): PaperUI's empty state, drawn with
+// The pages a sign-in comes back to in the user's browser (a backup
+// location's, and a panel's caught loopback redirect): PaperUI's empty state, drawn with
 // PaperUI's own tokens and font in the app's theme, so the tab matches
 // Paperboard instead of flashing a bare white page.
 import colors from "@mileniumhq/paperui/colors.css?raw";
@@ -17,14 +17,12 @@ const ICONS: Record<PageTone, string> = {
     returning: '<circle cx="12" cy="12" r="10"/><path d="M16.5 12h-9M11 8.5L7.5 12l3.5 3.5"/>',
 };
 
-const TEXT: Record<SignInPageOutcome, { title: string; description: string }> = {
-    connected: { title: "Google Drive is connected", description: "You can close this tab and go back to Paperboard." },
-    "not-connected": { title: "Google Drive wasn't connected", description: "You can close this tab and try again in Paperboard." },
-};
-
 /** reason: why the sign-in was not connected, shown under the title */
-export function googleSignInPage(outcome: SignInPageOutcome, dark: boolean, reason?: string): string {
-    return statePage(outcome, TEXT[outcome], dark, reason);
+export function signInPage(service: string, outcome: SignInPageOutcome, dark: boolean, reason?: string): string {
+    const text = outcome === "connected"
+        ? { title: `${service} is connected`, description: "You can close this tab and go back to Paperboard." }
+        : { title: `${service} wasn't connected`, description: "You can close this tab and try again in Paperboard." };
+    return statePage(outcome, text, dark, reason);
 }
 
 /** the tab a panel's sign-in redirect lands on once Paperboard caught it */

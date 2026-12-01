@@ -2,6 +2,7 @@ import { type Component, createEffect, createMemo, createSignal, For, on, Show }
 import { PaperButton, PaperCard, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
 import { backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { isBrowserShell, shellIpc, type ComputerInfo } from "../../lib/shell";
+import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/cloudLocations";
 import { needsPairing } from "../computer/ComputerState";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
@@ -66,17 +67,17 @@ const Locations: Component<{ computerId: string; computerName: string; computers
     const removal = createAction();
     const removeBusy = removal.busy;
 
-    // signing a Google Drive location in again keeps its folder and backups
+    // signing a cloud location in again keeps its folder and backups
     const [reconnecting, setReconnecting] = createSignal<string | null>(null);
     const reconnection = createAction();
     // a reconnect that was canceled drops its answer
     const reconnects = createLatest();
-    const reconnect = async (location: BackupLocation) => {
+    const reconnect = async (location: BackupLocation, kind: CloudKind) => {
         const current = reconnects();
         setReconnecting(location.id);
         await reconnection.run(`${location.label} couldn't be reconnected`, async () => {
             try {
-                await shellIpc().invoke("backup-gdrive-connect", { computerId: props.computerId, locationId: location.id });
+                await shellIpc().invoke("backup-cloud-connect", { kind, computerId: props.computerId, locationId: location.id });
                 if (current()) await load();
             } catch (err) {
                 if (current()) throw err;
@@ -87,7 +88,7 @@ const Locations: Component<{ computerId: string; computerName: string; computers
     const cancelReconnect = async () => {
         reconnects.cancel();
         setReconnecting(null);
-        await reconnection.run("The sign-in could not be canceled", () => shellIpc().invoke("backup-gdrive-cancel"));
+        await reconnection.run("The sign-in could not be canceled", () => shellIpc().invoke("backup-cloud-cancel"));
     };
 
     const recover = () =>
@@ -156,14 +157,16 @@ const Locations: Component<{ computerId: string; computerName: string; computers
                                         <PaperText preset="hint" truncate>{location.detail}</PaperText>
                                         <PaperText preset="hint">{usageText(usage, location.kind)}</PaperText>
                                     </PaperFlex>
-                                    <Show when={location.kind === "gdrive"}>
-                                        <PaperButton
-                                            variant="text"
-                                            disabled={reconnecting() !== null || isBrowserShell()}
-                                            onClick={() => void reconnect(location)}
-                                        >
-                                            {reconnecting() === location.id ? "Waiting for Google..." : "Reconnect"}
-                                        </PaperButton>
+                                    <Show when={isCloudKind(location.kind) && location.kind}>
+                                        {(kind) => (
+                                            <PaperButton
+                                                variant="text"
+                                                disabled={reconnecting() !== null || isBrowserShell()}
+                                                onClick={() => void reconnect(location, kind())}
+                                            >
+                                                {reconnecting() === location.id ? `Waiting for ${CLOUD_NAMES[kind()]}...` : "Reconnect"}
+                                            </PaperButton>
+                                        )}
                                     </Show>
                                     <Show when={reconnecting() === location.id}>
                                         <PaperButton variant="text" onClick={() => void cancelReconnect()}>Cancel</PaperButton>

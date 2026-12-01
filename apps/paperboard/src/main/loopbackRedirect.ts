@@ -1,11 +1,11 @@
 // Catching one browser redirect to a loopback address on this device: an
 // installed-app sign-in sends the browser to http://127.0.0.1 or
 // http://localhost:<port>/<path>, and only this device can answer there.
-// Two sign-ins use it: Google Drive's (googleOAuth.ts, on a port the OS
-// picks) and a panel's whose program runs on another computer (on the port
-// the panel's redirect names). Listens on 127.0.0.1, and for a named port on
-// [::1] too where this device has it, since a browser may resolve localhost
-// to either. Electron-free so it can be tested with real HTTP.
+// Two sign-ins use it: a backup location's (cloudSignIn.ts, on a port the OS
+// picks or the one its service was told of) and a panel's whose program runs
+// on another computer (on the port the panel's redirect names). Listens on
+// 127.0.0.1, and for a named port on [::1] too where this device has it,
+// since a browser may resolve localhost to either. Electron-free so it can be tested with real HTTP.
 import * as http from "http";
 import { logger } from "daemon/core/logger";
 import { LOOPBACK_REDIRECT_TIMEOUT_MS, parseLoopbackRedirectUri, type LoopbackRedirectFailureCode } from "../shared/loopbackRedirect";

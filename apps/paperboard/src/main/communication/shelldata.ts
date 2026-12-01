@@ -19,9 +19,10 @@ import { shellServer } from "./shellServer";
 import type { SendArgs } from "../../shared/shellContract";
 import { runPanelImport, runPanelExport, type PanelFileTransferDeps } from "../panelFileTransfer";
 import { poolEndpoint } from "../panelFileEndpoint";
-import type { FileTypeFilter } from "@mileniumhq/paperapi";
-import { cancelGoogleSignIn, paperboardGoogleClient, signInToGoogleDrive } from "../googleOAuth";
-import { googleSignInPage, loopbackRedirectPage } from "../googleSignInPage";
+import type { FileTypeFilter, NewBackupLocation } from "@mileniumhq/paperapi";
+import { CLOUD_SERVICES, cancelCloudSignIn, paperboardClient, signInToCloud } from "../cloudSignIn";
+import { loopbackRedirectPage, signInPage } from "../signInPage";
+import { CLOUD_NAMES, isCloudKind } from "../../shared/cloudLocations";
 import { catchLoopbackRedirect, LoopbackRedirectFailure } from "../loopbackRedirect";
 import connectionPool from "./papercrane/ConnectionPool";
 import { launchOptionsFromArgv } from "../../shared/launchOptions";
@@ -147,30 +148,35 @@ export default function registerShellIpc(ipcMain: IpcMain) {
                 loopbackRequests.get(event.sender.id)?.get(requestId)?.abort();
             },
 
-            // adds a Google Drive backup location to a computer, or with a
+            // adds a cloud backup location through a computer, or with a
             // locationId signs an existing one in again (it keeps its folder): main
-            // runs the sign-in with Paperboard's Google client and hands the refresh
-            // token straight to that computer's daemon, which refreshes with the
-            // same client
-            "backup-gdrive-connect": (target) => {
-                const google = paperboardGoogleClient(import.meta.env);
-                if (!google) throw new Error("This build of Paperboard has no Google sign-in. Use a release build to connect Google Drive.");
+            // runs the sign-in with Paperboard's client and hands the refresh token
+            // straight to that computer's daemon, which refreshes with the same client
+            "backup-cloud-connect": (target) => {
+                const { kind } = target;
+                if (!isCloudKind(kind)) throw new Error("That kind of backup location has no sign-in");
+                const name = CLOUD_NAMES[kind];
+                const cloud = paperboardClient(kind, import.meta.env);
+                if (!cloud) throw new Error(`This build of Paperboard has no ${name} sign-in. Use a release build to connect ${name}.`);
                 const client = connectionPool.getClient(target.computerId.trim());
                 // the browser tab is answered after the daemon keeps the sign-in; a
                 // sign-in still waiting for the browser is replaced
-                return signInToGoogleDrive(
-                    google,
+                return signInToCloud(
+                    CLOUD_SERVICES[kind],
+                    cloud,
                     {
                         openExternal: (url) => shell.openExternal(url),
-                        page: (outcome, reason) => googleSignInPage(outcome, nativeTheme.shouldUseDarkColors, reason),
+                        page: (outcome, reason) => signInPage(name, outcome, nativeTheme.shouldUseDarkColors, reason),
                     },
-                    (refreshToken) =>
-                        "locationId" in target
-                            ? client.call("backup:location-reconnect", { locationId: target.locationId.trim(), ...google, refreshToken }, 120_000)
-                            : client.call("backup:location-add", { location: { kind: "gdrive", label: target.label.trim(), ...google, refreshToken } }, 120_000),
+                    (refreshToken) => {
+                        if ("locationId" in target) return client.call("backup:location-reconnect", { locationId: target.locationId.trim(), ...cloud, refreshToken }, 120_000);
+                        const added = { label: target.label.trim(), clientId: cloud.clientId, refreshToken };
+                        const location: NewBackupLocation = kind === "gdrive" ? { kind, ...added, clientSecret: cloud.clientSecret ?? "" } : { kind, ...added };
+                        return client.call("backup:location-add", { location }, 120_000);
+                    },
                 );
             },
-            "backup-gdrive-cancel": () => cancelGoogleSignIn(),
+            "backup-cloud-cancel": () => cancelCloudSignIn(),
 
             "update-queue": () => updateQueue.snapshot(),
             // Stop and update: held updates join the list as one; resolves when they

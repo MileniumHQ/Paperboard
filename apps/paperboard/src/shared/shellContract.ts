@@ -8,6 +8,7 @@
 // window: updates, native dialogs, permissions and quitting.
 import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { AppUpdateState } from "./appUpdate";
+import type { CloudKind } from "./cloudLocations";
 import type { Graphics } from "./graphics";
 import type { LaunchOptions } from "./launchOptions";
 import type { PanelFileTransferResult } from "./fileTransfer";
@@ -190,8 +191,8 @@ export const SHELL_CALLS = {
     "panel-file-import": {},
     "panel-loopback-redirect": {},
     "panel-loopback-redirect-cancel": {},
-    "backup-gdrive-connect": {},
-    "backup-gdrive-cancel": {},
+    "backup-cloud-connect": {},
+    "backup-cloud-cancel": {},
     "panel-permission-answer": {},
     "panel-permissions-list": {},
     "panel-permission-set": {},
@@ -306,11 +307,11 @@ export interface ShellCallContract {
     "panel-file-import": { args: PanelFileTransferArgs; answer: PanelFileTransferResult };
     "panel-loopback-redirect": { args: { requestId: string; redirectUri: unknown }; answer: PanelLoopbackRedirectResult };
     "panel-loopback-redirect-cancel": { args: { requestId: string }; answer: void };
-    "backup-gdrive-connect": {
-        args: { computerId: string; label: string } | { computerId: string; locationId: string };
+    "backup-cloud-connect": {
+        args: { kind: CloudKind; computerId: string; label: string } | { kind: CloudKind; computerId: string; locationId: string };
         answer: BackupLocation;
     };
-    "backup-gdrive-cancel": { args: void; answer: void };
+    "backup-cloud-cancel": { args: void; answer: void };
     "panel-permission-answer": { args: { askId: string; answer: string | null }; answer: void };
     "panel-permissions-list": { args: void; answer: PanelPermissionEntry[] };
     "panel-permission-set": { args: { panelId: string; permission: PanelPermission; answer: PermissionAnswer }; answer: void };
