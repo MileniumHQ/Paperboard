@@ -45,7 +45,7 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
         try {
             await driveOn(transfer.computer).calls.stopTransfer({ id: transfer.id });
         } catch (err) {
-            showError(`Couldn't stop copying ${items(transfer)}`, err);
+            showError(`Couldn't stop ${items(transfer)}`, err);
         }
     }
     const verb = (transfer: PlacedTransfer) => (transfer.effect === "move" ? "Moving" : "Copying");

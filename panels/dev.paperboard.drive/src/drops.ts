@@ -64,8 +64,8 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         const chosen = backups.at(panelId, drop.paths);
         if (!asked || chosen.length === 0) return;
         try {
-            const { ids } = await driveOn(to.computer).calls.bringBackups({ place: to.id, folder: drop.folder, backups: chosen.map((backup) => backupRef(backup, asked, to.computer)) });
-            for (const id of ids) begun.add(id);
+            const { id } = await driveOn(to.computer).calls.bringBackups({ place: to.id, folder: drop.folder, backups: chosen.map((backup) => backupRef(backup, asked, to.computer)) });
+            begun.add(id);
         } catch (err) {
             showError(chosen.length === 1 ? `Couldn't copy “${chosen[0].name}”` : `Couldn't copy ${chosen.length} backups`, err);
         }

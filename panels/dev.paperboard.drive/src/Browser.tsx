@@ -24,7 +24,6 @@ import {
     showError,
     showToast,
     useContextMenuState,
-    type PaperFileViewDrop,
     type PaperFileViewEntry,
     type PaperFileViewRef,
     type PaperFileViewThumbnailOptions,

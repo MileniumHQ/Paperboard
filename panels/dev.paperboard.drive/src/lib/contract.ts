@@ -35,7 +35,7 @@ const entry = shape.object({
 });
 export type DriveEntry = Infer<typeof entry>;
 
-/** One thing in a folder as it is, for copying it elsewhere: a link is a link. */
+/** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
     name: shape.text(),
     kind: shape.oneOf("file", "folder", "link"),
@@ -103,6 +103,8 @@ const backupRef = shape.object({
     locationId: shape.text(),
     /** what the file is called, without its ending */
     name: shape.text(),
+    /** how many bytes there are to fetch */
+    size: shape.number(),
 });
 export type BackupRef = Infer<typeof backupRef>;
 
@@ -149,10 +151,10 @@ export const driveContract = defineContract(PANEL_ID, {
             output: shape.object({ taken: shape.list(shape.text()), id: shape.nullable(shape.text()) }),
             timeoutMs: 60_000,
         },
-        /** copies backups of any panel into a folder of a place here, each as one archive; a transfer each */
+        /** copies backups of any panel into a folder of a place here, each as one archive, as one transfer */
         bringBackups: {
             input: inPlace({ folder: shape.text(), backups: shape.list(backupRef) }),
-            output: shape.object({ ids: shape.list(shape.text()) }),
+            output: shape.object({ id: shape.text() }),
         },
         /** makes a backup one archive in the panel's storage, for a page to save within the hour; where it is there */
         packBackup: { input: shape.object({ backup: backupRef }), output: shape.object({ path: shape.text() }), timeoutMs: null },
@@ -160,7 +162,7 @@ export const driveContract = defineContract(PANEL_ID, {
         stopTransfer: { input: shape.object({ id: shape.text() }), output: shape.nothing() },
         /** what a folder holds, as it is: for another computer's Drive to copy */
         parts: { input: inPlace({ folder: shape.text() }), output: shape.list(part) },
-        /** one file, folder or link as it is */
+        /** one file or folder; what it leads to, for a link */
         part: { input: at, output: part },
         /** deletes files and folders for good, folders with all they hold */
         delete: { input: inPlace({ paths: shape.list(shape.text()) }), output: shape.nothing() },
@@ -185,8 +187,8 @@ export const driveContract = defineContract(PANEL_ID, {
     events: {
         /** files changed in these folders of a place: a window showing one lists it again */
         changed: shape.object({ place: shape.text(), folders: shape.list(shape.text()) }),
-        /** a transfer ended well: where its files are now */
-        arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()) }),
+        /** a transfer ended well: where its files are now, and how many links in them couldn't be made there */
+        arrived: shape.object({ id: shape.text(), place: shape.text(), paths: shape.list(shape.text()), linksLeft: shape.number() }),
         /** a disk left without being ejected: pulled out, or let go by the system */
         unplugged: shape.object({ id: shape.text(), name: shape.text() }),
     },

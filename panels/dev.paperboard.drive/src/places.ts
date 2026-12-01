@@ -85,14 +85,11 @@ export function createPlaces() {
         all: () => state.places,
         transfers: () => state.transfers,
         find: (key: string) => state.places.find((place) => place.key === key),
-        /** this computer answered, or it's known why not */
-        loaded: createMemo(() => {
-            const own = computers().find(({ isThis }) => isThis);
-            return own?.state !== undefined || own?.error !== undefined || own?.status === "off";
-        }),
         /** this computer's id */
         here: createMemo(() => computers().find(({ isThis }) => isThis)?.id ?? null),
-        /** a computer that can be asked now, this one first */
+        /** the computers that are on, whether or not they run Drive */
+        on: createMemo(() => computers().filter(({ status }) => status !== "off").map(({ id }) => id)),
+        /** the computers whose Drive can be asked now, this one first */
         reachable: createMemo(() => computers().filter(({ status }) => status === "connected").map(({ id }) => id)),
     };
 }

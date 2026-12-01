@@ -54,9 +54,22 @@ function remoteDrive(computer: string, place: string): RemoteDrive {
 
 const isThisComputer = async (id: string) => (await computersApi.list()).some((computer) => computer.isThis && computer.id === id);
 
+/** Paperboard copies from one target's backups one at a time: what is asked meanwhile waits here. */
+const copying = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(panelId: string, target: string | null, copy: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify([panelId, target]);
+    const next = (copying.get(key) ?? Promise.resolve()).then(copy, copy);
+    copying.set(key, next);
+    const done = () => {
+        if (copying.get(key) === next) copying.delete(key);
+    };
+    next.then(done, done);
+    return next;
+}
+
 /** Makes a backup one archive in a folder of this computer; what it is called there. */
-async function copyBackup(backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
-    const { panelId, target, backupId, locationId, name } = backup;
+const copyBackup = (backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void) => oneAtATime(backup.panelId, backup.target, () => copyOne(backup, into, onBytes));
+async function copyOne({ panelId, target, backupId, locationId, name }: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
     const of = target === null ? {} : { target };
     const off = onBytes
         ? backupApi.onProgress(panelId, ({ target: moved, progress }) => {
@@ -142,7 +155,7 @@ export default definePanelService({
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
-            onArrived: ({ id, place }, paths) => ctx.emit("arrived", { id, place, paths }),
+            onArrived: ({ id, place }, paths, linksLeft) => ctx.emit("arrived", { id, place, paths, linksLeft }),
             changed,
             copyBackup,
         });

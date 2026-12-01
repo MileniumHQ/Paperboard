@@ -28,7 +28,6 @@ export function createPlaceView(key: string) {
     });
 
     return {
-        key,
         files,
         uploads,
         folder,

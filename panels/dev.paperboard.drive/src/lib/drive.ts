@@ -55,7 +55,7 @@ export interface Arrival {
     /** where to build it: a thing called `name` is built at `<dir>/<name>` */
     readonly dir: string;
     /** gives what was built at `from` its name in the folder; the entry it is there */
-    land(from: string, name: string, exists: "both" | "replace"): Promise<DriveEntry>;
+    land(from: string, name: string, exists: "both" | "replace"): Promise<string>;
     /** removes the folder, with what was replaced and what never landed */
     end(): Promise<void>;
 }
@@ -104,6 +104,12 @@ export function numberedName(name: string, n: number): string {
     if (n < 2) return name;
     const dot = name.lastIndexOf(".");
     return dot > 0 ? `${name.slice(0, dot)} ${n}${name.slice(dot)}` : `${name} ${n}`;
+}
+
+/** A disk that has no room for what is coming. */
+export function noRoom(needed: number, free: number): Error {
+    const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
+    return new Error(`There isn't room: it needs ${size(needed)}, and the disk has ${size(free)} free.`);
 }
 
 /** How much a disk holds, in bytes. */
@@ -295,8 +301,7 @@ export class Drive {
         return (await this.item(rel)).full;
     }
 
-    private async partOf(full: string): Promise<DrivePart | null> {
-        const st = await fs.promises.lstat(full);
+    private async partOf(full: string, st: fs.Stats): Promise<DrivePart | null> {
         const name = path.basename(full);
         if (st.isSymbolicLink()) return { name, kind: "link", size: 0, modified: st.mtimeMs, to: await fs.promises.readlink(full) };
         if (st.isDirectory()) return { name, kind: "folder", size: 0, modified: st.mtimeMs };
@@ -304,19 +309,19 @@ export class Drive {
         return st.isFile() ? { name, kind: "file", size: st.size, modified: st.mtimeMs } : null;
     }
 
-    /** One thing in the drive as it is; a link is a link. */
+    /** One thing in the drive: what it leads to, for a link. */
     async part(rel: unknown): Promise<DrivePart> {
         const { full } = await this.item(rel);
-        const part = await this.partOf(full);
+        const part = await this.partOf(full, await fs.promises.stat(full));
         if (!part) throw new Error(`“${rel}” isn't a file or a folder.`);
         return part;
     }
 
-    /** What a folder holds, as it is. */
+    /** What a folder holds, as it is: a link is a link. */
     async parts(folder: unknown): Promise<DrivePart[]> {
         const full = await this.folder(folder);
         const names = (await fs.promises.readdir(full)).filter((name) => !isPart(name));
-        const parts = await Promise.all(names.map((name) => this.partOf(path.join(full, name))));
+        const parts = await Promise.all(names.map(async (name) => this.partOf(path.join(full, name), await fs.promises.lstat(path.join(full, name)))));
         return parts.filter((part): part is DrivePart => part !== null);
     }
 
@@ -364,7 +369,7 @@ export class Drive {
                     throw err;
                 }
                 if (aside) await fs.promises.rm(aside, { recursive: true, force: true });
-                return this.entry(joinPath(folder as string, path.basename(target)), target);
+                return joinPath(folder as string, path.basename(target));
             },
             end: async () => {
                 try {

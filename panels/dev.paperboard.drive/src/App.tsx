@@ -58,7 +58,7 @@ function savedPlace(): string | null {
 
 /** What is happening in a place, when something is. */
 function busyNote(uploading: number, transfers: readonly PlacedTransfer[]): string | undefined {
-    if (transfers.some(({ error }) => error !== undefined)) return "Something wasn't copied";
+    if (transfers.some(({ error }) => error !== undefined)) return "Something didn't finish";
     if (uploading > 0) return uploading === 1 ? "Uploading 1 file" : `Uploading ${uploading} files`;
     const count = transfers.reduce((n, transfer) => n + transfer.count, 0);
     if (count === 0) return undefined;
@@ -71,7 +71,7 @@ export default function App() {
     const backups = createBackups(places);
     const [mode, setMode] = createViewMode();
 
-    // a computer says when a disk left it without Eject, once, to every window
+    // a computer tells every window, once, of a disk that left it without Eject, and of links that weren't copied
     createEffect(
         on(
             () => places.computers().map(({ id }) => id).join("\n"),
@@ -79,7 +79,19 @@ export default function App() {
                 for (const id of ids.split("\n")) {
                     onCleanup(
                         driveOn(id).events.unplugged((disk) => {
-                            showToast({ title: `“${disk.name}” was unplugged`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
+                            const computer = places.several() ? places.computers().find((c) => c.id === id)?.name : undefined;
+                            showToast({ title: `“${disk.name}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
+                        }),
+                    );
+                    onCleanup(
+                        driveOn(id).events.arrived(({ linksLeft }) => {
+                            if (linksLeft === 0) return;
+                            showToast({
+                                title: linksLeft === 1 ? "A link wasn't copied" : `${linksLeft} links weren't copied`,
+                                message: "A link is only copied with what it leads to, and to a disk that can hold one.",
+                                icon: "link_off",
+                                variant: "warning",
+                            });
                         }),
                     );
                 }

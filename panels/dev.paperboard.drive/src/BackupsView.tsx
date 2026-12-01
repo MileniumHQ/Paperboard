@@ -92,8 +92,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const { calls } = driveOn(asked);
         const getting = showToast({ title: `Getting “${backup.name}” ready`, icon: "hourglass_top" });
         try {
-            const packed = await calls.packBackup({ backup: backupRef(backup, asked, asked) });
-            dismissToast(getting);
+            const packed = await calls.packBackup({ backup: backupRef(backup, asked, asked) }).finally(() => dismissToast(getting));
             const result = await onComputer(asked).files.exportFile(packed.path, PANEL_ID, { suggestedName: backup.name });
             if (result.status === "exported") showToast({ title: `Saved “${backup.name}”`, icon: "download", variant: "success" });
         } catch (err) {
@@ -112,10 +111,11 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const on = madeOn(backup);
         const { target, id, computer } = backup.record;
         try {
-            if (!asked || !on || !props.places.reachable().includes(on)) throw new Error(`${computer?.name ?? "The computer it was made on"} can't be reached. Its files are restored there, or you can save a copy.`);
+            if (!asked || !on || !props.places.on().includes(on)) throw new Error(`${computer?.name ?? "The computer it was made on"} can't be reached. Its files are restored there, or you can save a copy.`);
             const going = showToast({ title: `Restoring “${backup.name}”`, icon: "settings_backup_restore" });
-            await onComputer(on).backups.restore(props.panel.panelId, id, { ...(target === null ? {} : { target }), from: { ...(target === null ? {} : { target }), locationId: locationAsSeen(backup.location, asked, on) } });
-            dismissToast(going);
+            await onComputer(on)
+                .backups.restore(props.panel.panelId, id, { ...(target === null ? {} : { target }), from: { ...(target === null ? {} : { target }), locationId: locationAsSeen(backup.location, asked, on) } })
+                .finally(() => dismissToast(going));
             showToast({ title: `Restored “${backup.name}”`, icon: "settings_backup_restore", variant: "success" });
         } catch (err) {
             showError(`Couldn't restore “${backup.name}”`, err);
@@ -144,8 +144,15 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
     const askRemove = (chosen: KeptBackup[]) => chosen.length && setRemoving(chosen);
 
     const menu = useContextMenuState();
-    const [menuOn, setMenuOn] = createSignal<KeptBackup[]>([]);
-    const one = () => (menuOn().length === 1 ? menuOn()[0] : null);
+    const [menuPaths, setMenuPaths] = createSignal<string[]>([]);
+    const menuOn = () => at(menuPaths());
+    /** the one backup that was chosen: a folder that holds one is still a folder */
+    const one = () => (menuPaths().length === 1 ? (menuOn().find(({ path }) => path === menuPaths()[0]) ?? null) : null);
+    const menuTitle = () => {
+        const folders = props.panel.items.filter((item) => item.folder !== "" && menuPaths().includes(item.folder));
+        if (menuPaths().length === 1) return one()?.name ?? folders[0]?.name ?? "";
+        return menuOn().length === 1 ? "1 backup" : `${menuOn().length} backups`;
+    };
 
     // a removal in two counts: what it says stays while its window leaves
     const [removingShown, setRemovingShown] = createSignal<KeptBackup[]>([]);
@@ -185,7 +192,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                     source={props.panel.key}
                     onContextMenu={(e, entry) => {
                         if (!entry) return;
-                        setMenuOn(at(selection()));
+                        setMenuPaths(selection());
                         menu.openAtMouse(e);
                     }}
                     sort={sort()}
@@ -196,7 +203,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             </PaperFlex>
 
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuHeader>{one()?.name ?? `${menuOn().length} backups`}</PaperContextMenuHeader>
+                <PaperContextMenuHeader>{menuTitle()}</PaperContextMenuHeader>
                 <Show when={one()}>
                     {(backup) => (
                         <>
