@@ -23,10 +23,25 @@ export interface PaperFileViewSort {
     dir: 1 | -1;
 }
 
-/** What was let go over a folder: entries dragged inside the view, or files from the computer. */
+/** Entries being dragged, and the source of the view they are dragged from. */
+export interface PaperFileViewDrag {
+    from: string;
+    paths: readonly string[];
+}
+
+export type PaperFileViewDropEffect = "move" | "copy";
+
+/** What was let go over a folder: entries dragged from a view on the page, or files from the computer. */
 export type PaperFileViewDrop =
-    | { kind: "entries"; paths: string[]; folder: string }
+    | { kind: "entries"; from: string; paths: string[]; folder: string; effect: PaperFileViewDropEffect }
     | { kind: "files"; files: File[]; folder: string };
+
+/**
+ * What letting a drag go over a folder would do, or null to refuse it.
+ * `asked` is what the keys held ask for: Alt (or Ctrl, off a Mac) copies,
+ * and ⌘ (Shift, off a Mac) moves.
+ */
+export type PaperFileViewDropRule = (drag: PaperFileViewDrag, folder: string, asked: PaperFileViewDropEffect | null) => PaperFileViewDropEffect | null;
 
 export interface PaperFileViewThumbnailOptions {
     /** the picture's longer edge, in device pixels */
@@ -70,6 +85,12 @@ export interface PaperFileViewProps {
     onDelete?: (entries: PaperFileViewEntry[]) => void;
     /** turns on dragging entries onto folders, and dropping files from the computer */
     onDrop?: (drop: PaperFileViewDrop) => void;
+    /** what a drop of entries does; by default it moves them, unless the keys ask for a copy */
+    dropRule?: PaperFileViewDropRule;
+    /** whether entries can be dragged out of the view; by default they can when the view takes drops */
+    draggable?: boolean;
+    /** names these files among the views on the page, so a drop says where its entries come from; "" by default */
+    source?: string;
     /** a right click or a long press; entry is null for the empty space */
     onContextMenu?: (event: MouseEvent, entry: PaperFileViewEntry | null) => void;
     /**

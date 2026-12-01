@@ -3,11 +3,10 @@
 // preview over the page, Space looks at it quickly, and arrows move to the
 // next one while it's open. A Browser shows one place's view (placeView.ts),
 // which keeps its folder, choice and uploads while another place is shown.
-import { batch, createEffect, createMemo, createSignal, For, mapArray, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, mapArray, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import {
     ancestorPaths,
     createPaperFileViewDropTarget,
-    createHostBars,
     createPlace,
     PaperButton,
     PaperContextMenu,
@@ -19,49 +18,42 @@ import {
     PaperIcon,
     PaperModal,
     PaperPreviewModal,
-    PaperProgress,
     PaperText,
     paperPreviewThumbnail,
     previewKind,
     showError,
     showToast,
-    formatByteProgress,
     useContextMenuState,
-    type PaperFileViewDrop,
     type PaperFileViewEntry,
-    type PaperFileViewMode,
     type PaperFileViewRef,
     type PaperFileViewThumbnailOptions,
 } from "@mileniumhq/paperui";
-import { fileApi } from "@mileniumhq/paperapi";
-import { drive } from "./client";
-import { baseOf, PANEL_ID, parentOf, type DriveEntry, type Place } from "./lib/contract";
+import { onComputer } from "@mileniumhq/paperapi";
+import { driveOn } from "./client";
+import type { Drops } from "./drops";
+import { baseOf, PANEL_ID, parentOf, type DriveEntry } from "./lib/contract";
 import { mediaType, PREVIEW_MAX_BYTES, THUMBNAIL_MAX_BYTES } from "./lib/files";
 import type { PlaceView } from "./placeView";
+import type { PlacedPlace, PlacedTransfer } from "./places";
+import Transfers from "./Transfers";
+import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
 
-const MODE_KEY = "drive:view";
 // a thumbnail this small (in CSS pixels) is a list row's
 const SMALL_THUMBNAIL = 40;
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (e: KeyboardEvent) => (isMac() ? e.metaKey : e.ctrlKey);
 const keyName = (key: string) => (isMac() ? `⌘${key}` : `Ctrl+${key}`);
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 // the view lists what the service gave it, so its entries are the service's
 const asDrive = (entry: PaperFileViewEntry) => entry as DriveEntry;
 
-function savedMode(): PaperFileViewMode {
-    try {
-        return localStorage.getItem(MODE_KEY) === "list" ? "list" : "icons";
-    } catch (err) {
-        // quiet: a page without storage starts in icons, as a new one does
-        console.warn("[drive] the view mode couldn't be read:", err);
-        return "icons";
-    }
-}
-
 export interface BrowserProps {
-    place: Place;
+    place: PlacedPlace;
+    /** what's on its way here */
+    transfers: readonly PlacedTransfer[];
+    drops: Drops;
+    mode: ViewMode;
+    onMode: (mode: ViewMode) => void;
     /** what's kept for the place while it isn't shown */
     view: PlaceView;
     /** lets the disk go; the sidebar's Eject does the same */
@@ -73,22 +65,12 @@ export default function Browser(props: BrowserProps) {
     const kept = untrack(() => props.view);
     const { files, uploads, folder, setFolder, selection, setSelection, sort, setSort } = kept;
     const place = () => props.place.id;
+    // nor does it move to another computer
+    const drive = untrack(() => driveOn(props.place.computer));
     let view: PaperFileViewRef | undefined;
     let uploadInput!: HTMLInputElement;
 
-    // ---------- where, and how ----------
-    const [mode, setMode] = createSignal<PaperFileViewMode>(savedMode());
-    createEffect(
-        on(mode, (m) => {
-            try {
-                localStorage.setItem(MODE_KEY, m);
-            } catch (err) {
-                // quiet: the view still switches; only the next visit forgets it
-                console.warn("[drive] the view mode couldn't be saved:", err);
-            }
-        }, { defer: true }),
-    );
-
+    // ---------- where ----------
     function go(to: string, select: string[] = []) {
         batch(() => {
             setFolder(to);
@@ -117,6 +99,17 @@ export default function Browser(props: BrowserProps) {
             for (const f of change.folders) void view?.reload(f);
         });
         onCleanup(off);
+        // what this window brought here is chosen where it landed
+        onCleanup(
+            drive.events.arrived(async ({ id, place: to, paths }) => {
+                if (to !== place() || !props.drops.wasBegunHere(id)) return;
+                await view?.reload(folder());
+                const here = paths.filter((p) => parentOf(p) === folder());
+                if (here.length === 0) return;
+                setSelection(here);
+                view?.focus();
+            }),
+        );
         // and while the connection was lost, those changes were said to nobody
         onCleanup(drive.onChanged(() => void view?.reload()));
     });
@@ -205,7 +198,7 @@ export default function Browser(props: BrowserProps) {
     async function download(entry: PaperFileViewEntry) {
         try {
             // by where it is on the computer: every place's files save the same way
-            const result = await fileApi.exportFile(`${props.place.location.replace(/[\\/]+$/, "")}/${entry.path}`, PANEL_ID, { suggestedName: entry.name, onComputer: true });
+            const result = await onComputer(props.place.computer).files.exportFile(`${props.place.location.replace(/[\\/]+$/, "")}/${entry.path}`, PANEL_ID, { suggestedName: entry.name, onComputer: true });
             if (result.status === "exported") showToast({ title: `Downloaded “${entry.name}”`, icon: "download", variant: "success" });
         } catch (err) {
             showError(`Couldn't download “${entry.name}”`, err);
@@ -260,25 +253,13 @@ export default function Browser(props: BrowserProps) {
         return `${what} will be deleted for good. This can't be undone.`;
     };
 
-    // ---------- uploads ----------
-    const uploadTotals = createMemo(() => {
-        const jobs = uploads.jobs();
-        return { count: jobs.length, sent: jobs.reduce((n, j) => n + j.sent, 0), size: jobs.reduce((n, j) => n + j.size, 0), first: jobs[0]?.name ?? "" };
+    // ---------- dragging ----------
+    const source = () => props.place.key;
+    const crumbDrop = createPaperFileViewDropTarget({
+        onDrop: (d) => props.drops.drop(d, source()),
+        rule: (drag, _to, asked) => props.drops.rule(drag, source(), asked),
+        onHold: (to) => to !== folder() && go(to),
     });
-
-    async function drop(d: PaperFileViewDrop) {
-        if (d.kind === "files") return uploads.add(d.files, d.folder);
-        try {
-            const moved = await drive.calls.move({ place: place(), paths: d.paths, folder: d.folder });
-            await Promise.all([d.folder, ...d.paths.map(parentOf)].filter((f, i, all) => all.indexOf(f) === i).map((f) => view?.reload(f)));
-            if (d.folder === folder()) setSelection(moved.map((e) => e.path));
-        } catch (err) {
-            showError(d.paths.length === 1 ? `Couldn't move “${baseOf(d.paths[0])}”` : `Couldn't move ${d.paths.length} items`, err);
-        }
-    }
-    // the app's bar has the path, so it shows here only to take what is dragged
-    const hostBars = createHostBars();
-    const crumbDrop = createPaperFileViewDropTarget((d) => void drop(d));
 
     // ---------- keys the panel keeps: the view takes the ones that move through files ----------
     function onKeyDown(e: KeyboardEvent) {
@@ -299,66 +280,18 @@ export default function Browser(props: BrowserProps) {
     const menuEntry = () => (menuOn().length === 1 ? menuOn()[0] : null);
 
     const crumbs = createMemo(() => ["", ...ancestorPaths(folder())]);
-    const title = () => (folder() === "" ? props.place.name : baseOf(folder()));
-    const emptyTitle = () => (folder() !== "" ? "This folder is empty" : props.place.kind === "own" ? "Your drive is empty" : `“${props.place.name}” is empty`);
+    const title = () => (folder() === "" ? props.place.title : baseOf(folder()));
+    const emptyTitle = () => (folder() !== "" ? "This folder is empty" : props.place.kind === "own" ? "Your drive is empty" : `“${props.place.title}” is empty`);
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app} onKeyDown={onKeyDown}>
-            <PaperFlex direction="row" align="center" gap="half" class={styles.bar} classList={{ [styles.atTop]: folder() === "", [styles.named]: hostBars() && !crumbDrop.dragging() }}>
-                <PaperButton icon variant="text" size="small" class={styles.up} aria-label="Enclosing folder" title="Enclosing folder" disabled={folder() === ""} onClick={goUp}>
-                    chevron_left
-                </PaperButton>
-                <nav class={styles.crumbs} aria-label="Folder path">
-                    <For each={crumbs()}>
-                        {(crumb, i) => (
-                            <>
-                                <Show when={i() > 0}>
-                                    <PaperIcon class={styles.crumbSep} aria-hidden="true">
-                                        chevron_right
-                                    </PaperIcon>
-                                </Show>
-                                <PaperButton
-                                    variant="text"
-                                    size="small"
-                                    class={styles.crumb}
-                                    classList={{ [styles.current]: crumb === folder(), [styles.dropHere]: crumbDrop.over() === crumb }}
-                                    aria-current={crumb === folder() ? "location" : undefined}
-                                    onClick={() => crumb !== folder() && go(crumb, folder().startsWith(`${crumb}/`) || crumb === "" ? [crumbs()[i() + 1]] : [])}
-                                    {...crumbDrop.handlers(crumb)}
-                                >
-                                    {crumb === "" ? props.place.name : baseOf(crumb)}
-                                </PaperButton>
-                            </>
-                        )}
-                    </For>
-                </nav>
-                <PaperText preset="label" truncate class={styles.title}>
-                    {title()}
-                </PaperText>
-                <PaperFlex direction="row" align="center" gap="none" class={styles.modes} role="group" aria-label="View">
-                    <PaperButton
-                        icon
-                        size="small"
-                        variant={mode() === "icons" ? undefined : "text"}
-                        aria-pressed={mode() === "icons"}
-                        aria-label="As icons"
-                        title="As icons"
-                        onClick={() => setMode("icons")}
-                    >
-                        grid_view
-                    </PaperButton>
-                    <PaperButton
-                        icon
-                        size="small"
-                        variant={mode() === "list" ? undefined : "text"}
-                        aria-pressed={mode() === "list"}
-                        aria-label="As list"
-                        title="As list"
-                        onClick={() => setMode("list")}
-                    >
-                        view_list
-                    </PaperButton>
-                </PaperFlex>
+            <ViewBar
+                crumbs={crumbs().map((path) => ({ path, label: path === "" ? props.place.title : baseOf(path) }))}
+                onGo={(to) => to !== folder() && go(to, [ancestorPaths(folder()).find((path) => parentOf(path) === to) ?? ""].filter(Boolean))}
+                mode={props.mode}
+                onMode={props.onMode}
+                drops={{ handlers: (to) => crumbDrop.handlers(to, source()), isOver: (to) => crumbDrop.isOver(to, source()), dragging: crumbDrop.dragging }}
+            >
                 <Show when={props.place.kind === "disk"}>
                     <PaperButton icon variant="text" size="small" aria-label={`Eject “${props.place.name}”`} title="Eject" onClick={() => props.onEject()}>
                         eject
@@ -371,21 +304,23 @@ export default function Browser(props: BrowserProps) {
                     <PaperIcon zeroHeight>upload</PaperIcon>
                     <span class={styles.wideOnly}>Upload</span>
                 </PaperButton>
-            </PaperFlex>
+            </ViewBar>
 
             <PaperFlex direction="column" flex minHeight={0}>
                 <PaperFileView
                     aria-label={title()}
                     folder={folder()}
                     list={(f) => drive.calls.list({ place: place(), folder: f })}
-                    mode={mode()}
+                    mode={props.mode}
                     selection={selection()}
                     onSelectionChange={setSelection}
                     onOpen={open}
                     onQuickLook={(entry) => (look() ? closeLook() : entry.kind === "file" ? void preview(asDrive(entry)) : undefined)}
                     onRename={rename}
                     onDelete={askDelete}
-                    onDrop={(d) => void drop(d)}
+                    onDrop={(d) => props.drops.drop(d, source())}
+                    dropRule={(drag, _to, asked) => props.drops.rule(drag, source(), asked)}
+                    source={source()}
                     onContextMenu={(e, entry) => {
                         setMenuOn(entry ? chosen() : []);
                         menu.openAtMouse(e);
@@ -412,25 +347,7 @@ export default function Browser(props: BrowserProps) {
                 />
             </PaperFlex>
 
-            <Show when={uploadTotals().count > 0}>
-                <PaperFlex direction="row" align="center" gap="full" class={styles.uploads} role="status">
-                    <PaperIcon class={styles.uploadsIcon}>upload</PaperIcon>
-                    <PaperFlex direction="column" gap="onefourth" flex minWidth={0}>
-                        <PaperText preset="label" truncate>
-                            {uploadTotals().count === 1 ? `Uploading “${uploadTotals().first}”` : `Uploading ${plural(uploadTotals().count, "file", "files")}`}
-                        </PaperText>
-                        <PaperProgress value={uploadTotals().size ? uploadTotals().sent : undefined} max={uploadTotals().size || undefined} />
-                    </PaperFlex>
-                    <Show when={uploadTotals().size > 0}>
-                        <PaperText preset="caption" color="text-muted" class={styles.wideOnly}>
-                            {formatByteProgress(uploadTotals().sent, uploadTotals().size)}
-                        </PaperText>
-                    </Show>
-                    <PaperButton size="small" variant="text" onClick={() => uploads.cancel()}>
-                        Cancel
-                    </PaperButton>
-                </PaperFlex>
-            </Show>
+            <Transfers view={props.view} transfers={props.transfers} />
 
             <input
                 ref={uploadInput}
@@ -525,7 +442,7 @@ export default function Browser(props: BrowserProps) {
 }
 
 /** A linked folder that isn't there (its disk is unplugged): it says where it was, and can be let go. */
-export function MissingPlace(props: { place: Place; onUnlink: () => void }) {
+export function MissingPlace(props: { place: PlacedPlace; onUnlink: () => void }) {
     return (
         <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double" class={styles.app}>
             <PaperEmptyState icon="folder_off" title={`“${props.place.name}” isn't here right now`} description={`Drive shows it again once ${props.place.location} is back.`}>

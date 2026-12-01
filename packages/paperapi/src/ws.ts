@@ -85,6 +85,8 @@ interface Pending {
 
 const RECONNECT_BASE_MS = 400;
 const RECONNECT_MAX_MS = 5_000;
+/** said of a paired computer, by whoever was asking it something */
+const TUNNEL_CLOSED = "The other computer was disconnected";
 
 export class CraneTransport {
     public readonly computerId: string;
@@ -430,9 +432,9 @@ export class CraneTransport {
                 // only rebuilds the tunnel and replays subscriptions through it
                 if (frame.id !== this.tunnelId) return;
                 this.tunnelId = null;
-                this.emitStatus(false, `The tunnel to ${this.computerId} closed`);
+                this.emitStatus(false, TUNNEL_CLOSED);
                 // what was asked through it is answered by nothing anymore
-                this.rejectAllPending(`The tunnel to ${this.computerId} closed`);
+                this.rejectAllPending(TUNNEL_CLOSED);
                 this.keepConnected();
                 return;
             case "action_call":
