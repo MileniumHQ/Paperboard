@@ -44,7 +44,6 @@ export function createHomeWidgets(options: HomeWidgetsOptions) {
         const panel = panelOf(computerId, panelId);
         return {
             service: !!panel?.service,
-            computerName: computerName(computerId),
             revision: `${panel?.version ?? ""}|${panel?.updatedAt ?? ""}|${options.reloadTokens()[`${computerId}::${panelId}`] ?? 0}`,
         };
     };
@@ -87,7 +86,6 @@ export function createHomeWidgets(options: HomeWidgetsOptions) {
         return (
             <PanelWidgetFrame
                 computerId={from.computerId}
-                computerName={frameFacts(from.computerId, panelId).computerName}
                 panelId={panelId}
                 widgetId={from.widgetId}
                 instanceId={instanceId}

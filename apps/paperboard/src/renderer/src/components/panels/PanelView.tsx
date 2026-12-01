@@ -197,7 +197,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
-            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: true }, "*"); }}
+            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, ...requireFrameState(), pageBars: true }, "*"); }}
             class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />
         <BackupLocationChooser computerId={choosingOn().id} computerName={choosingOn().name} panelId={panelId()} target={choosingFor()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();

@@ -1,6 +1,6 @@
 import { type Component, createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
-import { backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { isBrowserShell, shellIpc, type ComputerInfo } from "../../lib/shell";
 import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/cloudLocations";
 import { needsPairing } from "../computer/ComputerState";
@@ -24,13 +24,13 @@ const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?:
                 keyed
                 fallback={<PaperEmptyState icon="cloud_off" title="No computer can be reached" description="Backup locations show here once one of your computers is connected." />}
             >
-                {(id) => <Locations computerId={id} computerName={asked()?.name ?? ""} computers={props.computers} shown={props.shown} />}
+                {(id) => <Locations computerId={id} shown={props.shown} />}
             </Show>
         </PaperPage>
     );
 };
 
-const Locations: Component<{ computerId: string; computerName: string; computers: readonly ComputerInfo[]; shown: boolean }> = (props) => {
+const Locations: Component<{ computerId: string; shown: boolean }> = (props) => {
     // reconciled by id: a reload keeps each row, and its space line, as it is.
     // A damaged locations file is no list: it is shown with its own recovery action.
     const read = createRead(
@@ -183,7 +183,7 @@ const Locations: Component<{ computerId: string; computerName: string; computers
                                                 </>
                                             }
                                         >
-                                            {backupLocationLabel(location, props.computerName)}
+                                            {location.label}
                                         </PaperListItem>
                                     );
                                 }}
@@ -198,7 +198,7 @@ const Locations: Component<{ computerId: string; computerName: string; computers
 
             <AddLocationModal
                 computerId={props.computerId}
-                takenLabels={(locations() ?? []).map((location) => backupLocationLabel(location, props.computerName))}
+                takenLabels={(locations() ?? []).map((location) => location.label)}
                 open={adding()} onClose={() => setAdding(false)} onAdded={() => void load()} />
 
             <PaperModal

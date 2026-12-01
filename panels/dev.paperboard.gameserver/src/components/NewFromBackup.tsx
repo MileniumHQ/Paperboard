@@ -96,27 +96,29 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
         setRestoring({ computer, id });
         const panel = panelOn(computer);
         try {
-            await panel.calls.addServerFromBackup({ id, name: called, backupId: from.record.id, target: from.record.target!, locationId: from.location.id });
-        } catch (err) {
-            showError(`Couldn't restore ${called}`, errorMessage(err));
-            return;
+            try {
+                await panel.calls.addServerFromBackup({ id, name: called, backupId: from.record.id, target: from.record.target!, locationId: from.location.id });
+            } catch (err) {
+                showError(`Couldn't restore ${called}`, errorMessage(err));
+                return;
+            } finally {
+                setRestoring(null);
+            }
+            if (!props.open) {
+                showToast({ variant: "success", icon: "check", title: `${called} was restored`, message: "It's in the list of servers." });
+                return;
+            }
+            try {
+                // in the list before its page opens
+                await panel.state.refresh();
+                props.onOpen({ server: id, computer });
+            } catch (err) {
+                showError("The server was restored, but couldn't be opened", errorMessage(err));
+            } finally {
+                props.onClose();
+            }
         } finally {
-            setRestoring(null);
-        }
-        if (!props.open) {
-            showToast({ variant: "success", icon: "check", title: `${called} was restored`, message: "It's in the list of servers." });
-            return;
-        }
-        const { state } = panel;
-        try {
-            // in the list before its page opens
-            await state.refresh();
-            props.onOpen({ server: id, computer });
-        } catch (err) {
-            showError("The server was restored, but couldn't be opened", errorMessage(err));
-        } finally {
-            state.dispose();
-            props.onClose();
+            panel.state.dispose();
         }
     };
 

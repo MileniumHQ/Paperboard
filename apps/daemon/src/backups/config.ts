@@ -41,7 +41,7 @@ export type StoredLocation = Added & (
 
 export interface BackupConfig {
     version: 1;
-    /** locations added before v0.5, until the shared list has them */
+    /** TODO(remove after v0.6): locations added before v0.5, until the shared list has them */
     added: StoredLocation[];
     /** panel id to location id */
     panels: Record<string, string>;
@@ -61,7 +61,7 @@ function str(v: unknown, max: number): v is string {
 export function parseLocation(value: unknown): StoredLocation | null {
     const raw = value as any;
     if (!raw || typeof raw !== "object" || !isAddedLocationId(raw.id)) return null;
-    // one added before v0.5 has no rev
+    // TODO(remove after v0.6): one added before v0.5 has no rev
     const { label, rev = "" } = raw;
     if (!str(label, LOCATION_LABEL_MAX) || !str(rev, 64)) return null;
     const added = { id: raw.id as string, label, rev };
