@@ -16,7 +16,7 @@ This website stores your light or dark theme choice in your browser and nothing 
 
 ## Backups
 
-Backups go only where you choose: any of your own computers, an S3 bucket, Google Drive, OneDrive, or Dropbox. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in your computers' own secret stores. Computers you pair give them to each other over an encrypted connection, so each can reach the location.
+Backups go only where you choose: any of your own computers, an S3 bucket, Google Drive, or Dropbox. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in your computers' own secret stores. Computers you pair give them to each other over an encrypted connection, so each can reach the location.
 
 ## Google Drive
 
@@ -24,9 +24,9 @@ When you connect Google Drive, Paperboard asks only for access to the files it c
 
 Paperboard's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-## OneDrive and Dropbox
+## Dropbox
 
-When you connect OneDrive or Dropbox, Paperboard asks only for a folder of its own there, under Apps, and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [microsoft.com/consent](https://microsoft.com/consent) or [dropbox.com/account/connected_apps](https://www.dropbox.com/account/connected_apps).
+When you connect Dropbox, Paperboard asks only for a folder of its own there, under Apps, and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [dropbox.com/account/connected_apps](https://www.dropbox.com/account/connected_apps).
 
 ## Reporting an issue
 

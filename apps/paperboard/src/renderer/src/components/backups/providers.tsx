@@ -85,9 +85,9 @@ function cloudProvider(kind: CloudKind, account: string, intro: string): BackupP
     };
 }
 
+// OneDrive can't be added yet: Paperboard has no Microsoft client to sign in with, so it isn't listed
 export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
     cloudProvider("gdrive", "Google", 'Paperboard keeps backups in a "Paperboard Backups" folder in your Drive and can\'t see your other files.'),
-    cloudProvider("onedrive", "Microsoft", "Paperboard keeps backups in its own folder under Apps in your OneDrive and can't see your other files."),
     cloudProvider("dropbox", "Dropbox", "Paperboard keeps backups in its own folder under Apps in your Dropbox and can't see your other files."),
     {
         kind: "s3",
