@@ -99,7 +99,7 @@ export default function LinkFolder(props: LinkFolderProps) {
                 </Show>
                 <PaperFlex direction="column" fullWidth class={styles.note}>
                     <PaperText preset="body" color="text-muted" role="status">
-                        {refusal() ?? "Its files show in Drive where they are. Nothing is copied or moved."}
+                        {refusal() ?? `${picks().length > 1 ? "Their" : "Its"} files show in Drive where they are. Nothing is copied or moved.`}
                     </PaperText>
                 </PaperFlex>
             </PaperFlex>

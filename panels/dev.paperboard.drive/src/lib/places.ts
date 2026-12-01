@@ -206,7 +206,7 @@ export class Places {
         });
         if (!st.isDirectory()) throw new Error(`“${folder}” isn't a folder.`);
         const real = await fs.promises.realpath(folder);
-        const problem = await this.cannotLink(real, folder);
+        const problem = this.cannotLink(real, folder, await this.ownRoot());
         if (problem) throw new Error(problem);
         const linked: Linked = { id: `folder-${randomBytes(6).toString("hex")}`, path: real };
         await this.save([...this.linked, linked]);
@@ -300,10 +300,11 @@ export class Places {
         }
         // a Windows drive letter's top sits under the computer, beside the other letters
         if (process.platform === "win32") parents.unshift({ name: COMPUTER_NAME, path: COMPUTER });
+        const own = await this.ownRoot();
         return {
-            ...(await this.pickable(at)),
+            ...(await this.pickable(at, own)),
             parents,
-            folders: await Promise.all(folders.filter((f) => f !== null).map((full) => this.pickable(full))).then((listed) => listed.sort(byName)),
+            folders: await Promise.all(folders.filter((f) => f !== null).map((full) => this.pickable(full, own))).then((listed) => listed.sort(byName)),
         };
     }
 
@@ -324,11 +325,12 @@ export class Places {
     /** The computer's top: each drive letter on Windows, and "/" anywhere else. */
     private async computer(): Promise<HostFolder> {
         const tops = process.platform === "win32" ? (await windowsLetters()).map(({ letter }) => `${letter}:\\`) : ["/"];
-        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top))), cannotLink: "Pick a folder on one of its disks." };
+        const own = await this.ownRoot();
+        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top, own))), cannotLink: "Pick a folder on one of its disks." };
     }
 
     /** A folder to pick, and why it can't be linked when it can't. */
-    private async pickable(at: string): Promise<{ name: string; path: string; cannotLink?: string }> {
+    private async pickable(at: string, own: string): Promise<{ name: string; path: string; cannotLink?: string }> {
         const named = { name: folderName(at), path: at };
         let real: string;
         try {
@@ -338,13 +340,17 @@ export class Places {
             // quiet: the picker says it when the folder is chosen
             return { ...named, cannotLink: cannotOpen(err, at).message };
         }
-        const cannotLink = await this.cannotLink(real, at);
+        const cannotLink = this.cannotLink(real, at, own);
         return cannotLink ? { ...named, cannotLink } : named;
     }
 
-    /** Why a folder can't be linked (by its real path, and as it was named), or null when it can. */
-    private async cannotLink(real: string, named: string): Promise<string | null> {
-        const own = await fs.promises.realpath(this.options.root);
+    /** The real path of Drive's own files. */
+    private ownRoot(): Promise<string> {
+        return fs.promises.realpath(this.options.root);
+    }
+
+    /** Why a folder can't be linked (by its real path, and as it was named; own is Drive's own files), or null when it can. */
+    private cannotLink(real: string, named: string, own: string): string | null {
         const name = `“${folderName(named)}”`;
         if (within(real, own)) return `${name} is in Drive's own files: they're under Drive already.`;
         if (within(own, real)) return `${name} holds Drive's own files. Pick a folder inside it.`;
