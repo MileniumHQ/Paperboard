@@ -149,11 +149,11 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
 
     // a removal in two counts: what it says stays while its window leaves
     const [removingShown, setRemovingShown] = createSignal<KeptBackup[]>([]);
-    createEffect(() => removing().length > 0 && setRemovingShown(removing()));
+    createEffect(on(removing, (asked) => asked.length > 0 && setRemovingShown(asked)));
     const [restoringShown, setRestoringShown] = createSignal<KeptBackup | null>(null);
-    createEffect(() => restoring() && setRestoringShown(restoring()));
+    createEffect(on(restoring, (asked) => asked && setRestoringShown(asked)));
     const [lastShown, setLastShown] = createSignal<KeptBackup | null>(null);
-    createEffect(() => shown() && setLastShown(shown()));
+    createEffect(on(shown, (details) => details && setLastShown(details)));
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app}>
