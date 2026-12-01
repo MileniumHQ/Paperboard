@@ -165,7 +165,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
                             Stop
                         </PaperButton>
                         <PaperFlex flex />
-                        <PaperButton onClick={() => of() && props.onVersions(of()!)}>Earlier Versions</PaperButton>
+                        <PaperButton variant="text" onClick={() => of() && props.onVersions(of()!)}>Earlier Versions</PaperButton>
                         <PaperButton variant="primary" disabled={busy() !== null || !!status.value()?.progress} onClick={() => void backUpNow()}>
                             {busy() === "now" ? "Backing Up…" : "Back Up Now"}
                         </PaperButton>
@@ -185,7 +185,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
                     </Show>
                     <PaperSettingList autoHeight>
                         <PaperSettingItem title="Kept in" description={location() ? `${location()!.label}: ${location()!.detail}` : (status.error() ?? "Choose where its backups go.")}>
-                            <PaperButton size="small" disabled={busy() !== null || status.loading()} onClick={() => void changeLocation()}>
+                            <PaperButton variant="text" size="small" disabled={busy() !== null || status.loading()} onClick={() => void changeLocation()}>
                                 {location() ? "Change" : "Choose"}
                             </PaperButton>
                         </PaperSettingItem>

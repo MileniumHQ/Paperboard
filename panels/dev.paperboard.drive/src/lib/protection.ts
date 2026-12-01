@@ -118,7 +118,9 @@ export class Protection {
         const was = this.find(id);
         const { everyHours = was.everyHours, keep = was.keep } = change;
         check(everyHours, keep);
-        await this.set(id, (one) => ({ ...one, everyHours, keep, next: everyHours === one.everyHours ? one.next : Math.min(one.next, (one.last?.at ?? this.now()) + everyHours * HOUR) }));
+        // counted from the last one; one that failed is tried again when it would have been
+        const next = (one: Protected) => (everyHours !== one.everyHours && one.last?.error === null ? one.last.at + everyHours * HOUR : one.next);
+        await this.set(id, (one) => ({ ...one, everyHours, keep, next: next(one) }));
         this.arm();
     }
 

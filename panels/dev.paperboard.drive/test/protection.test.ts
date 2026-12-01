@@ -78,6 +78,19 @@ describe("a protected folder", () => {
         await expect(next.protect("drive", "Other", 5, 7)).rejects.toThrow("every");
     });
 
+    test("a changed schedule counts from the last backup", async () => {
+        const { protection, records, pass } = await setUp();
+        const { id } = await protection.protect("drive", "Photos", 6, 7);
+        await protection.runDue();
+        await protection.change(id, { everyHours: 168 });
+        pass(100 * HOUR);
+        await protection.runDue();
+        expect(records.length).toBe(1);
+        await protection.change(id, { everyHours: 24 });
+        await protection.runDue();
+        expect(records.length).toBe(2);
+    });
+
     test("keeps as many scheduled backups as chosen, and every one someone made", async () => {
         const { protection, records, pass } = await setUp();
         const { id } = await protection.protect("drive", "Photos", 1, 2);
