@@ -112,10 +112,21 @@ export function numberedName(name: string, n: number): string {
     return dot > 0 ? `${name.slice(0, dot)} ${n}${name.slice(dot)}` : `${name} ${n}`;
 }
 
+/** A size as PaperUI's formatBytes says it, which a service can't load. */
+export function sizeText(bytes: number): string {
+    if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+    const units = ["KB", "MB", "GB", "TB"];
+    let value = bytes / 1024;
+    while (units.length > 1 && Math.round(value) >= 1024) {
+        units.shift();
+        value /= 1024;
+    }
+    return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[0]}`;
+}
+
 /** A disk that has no room for what is coming. */
 export function noRoom(needed: number, free: number): Error {
-    const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
-    return new Error(`There isn't room: it needs ${size(needed)}, and the disk has ${size(free)} free.`);
+    return new Error(`There isn't room: it needs ${sizeText(needed)}, and the disk has ${sizeText(free)} free.`);
 }
 
 /** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */

@@ -92,8 +92,8 @@ export default function App() {
     const downloads = createDownloads();
     const trashState = createTrash(places);
 
-    // a computer tells every window, once, of a disk that left it without Eject and of
-    // links that weren't copied; and this one, when what it asked for is done
+    // a computer tells every window, once, of a disk that left it without Eject;
+    // and this one, when what it asked for is done
     createEffect(
         on(
             () => places.computers().map(({ id }) => id).join("\n"),
@@ -103,17 +103,6 @@ export default function App() {
                         driveOn(id).events.unplugged((disk) => {
                             const computer = places.several() ? places.computers().find((c) => c.id === id)?.name : undefined;
                             showToast({ title: `“${disk.name}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
-                        }),
-                    );
-                    onCleanup(
-                        driveOn(id).events.arrived(({ linksLeft }) => {
-                            if (linksLeft === 0) return;
-                            showToast({
-                                title: linksLeft === 1 ? "A link wasn't copied" : `${linksLeft} links weren't copied`,
-                                message: "A link is only copied with what it leads to, and to a disk that can hold one.",
-                                icon: "link_off",
-                                variant: "warning",
-                            });
                         }),
                     );
                     onCleanup(driveOn(id).events.arrived((arrival) => drops.arrived(arrival)));

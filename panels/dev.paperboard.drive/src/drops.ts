@@ -45,7 +45,18 @@ export async function trash(place: PlacedPlace, paths: readonly string[], undo: 
 export function createDrops(places: Places, backups: Backups, viewOf: (key: string) => PlaceView, undo: Undo, clipboard: Clipboard) {
     const [question, setQuestion] = createSignal<TakenQuestion | null>(null);
     /** the transfers this window began: what each brought */
-    const begun = createBegun<readonly string[]>();
+    const begun = createBegun<{ paths: readonly string[]; linksLeft: number }>();
+    const begin = (id: string, over: (landed: readonly string[]) => void) =>
+        begun.begin(id, ({ paths, linksLeft }) => {
+            over(paths);
+            if (linksLeft === 0) return;
+            showToast({
+                title: linksLeft === 1 ? "A link wasn't copied" : `${linksLeft} links weren't copied`,
+                message: "A link is only copied with what it leads to, and to a disk that can hold one.",
+                icon: "link_off",
+                variant: "warning",
+            });
+        });
 
     const takes = (place: PlacedPlace | undefined): place is PlacedPlace => !!place && place.available && !place.away;
 
@@ -72,7 +83,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
                 ...(exists ? { exists } : {}),
             });
             if (id === null) setQuestion({ names: taken, effect: drop.effect, to, drop });
-            else begun.begin(id, (landed) => {
+            else begin(id, (landed) => {
                 void viewOf(to.key).landed(landed);
                 undo.add(drop.effect === "move" ? `moving ${what}` : `copying ${what}`, () => (drop.effect === "move" ? moveBack(from, to, paths, landed) : unmake(to, landed)));
             });
@@ -100,7 +111,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         if (!asked || chosen.length === 0) return;
         try {
             const { id } = await driveOn(to.computer).calls.bringBackups({ place: to.id, folder: drop.folder, backups: chosen.map((backup) => backupRef(backup, asked, to.computer)) });
-            begun.begin(id, (landed) => void viewOf(to.key).landed(landed));
+            begin(id, (landed) => void viewOf(to.key).landed(landed));
         } catch (err) {
             showError(chosen.length === 1 ? `Couldn't copy “${chosen[0].name}”` : `Couldn't copy ${chosen.length} backups`, err);
         }
@@ -125,13 +136,13 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
             if (asked && exists) void bring(asked.to, asked.drop, exists);
         },
         /** A transfer of a computer's arrived. */
-        arrived: ({ id, paths }: { id: string; paths: string[] }) => begun.over(id, paths),
+        arrived: ({ id, paths, linksLeft }: { id: string; paths: string[]; linksLeft: number }) => begun.over(id, { paths, linksLeft }),
         /** Puts files of an earlier version in a folder: in place of what's there, or beside it. */
         async restore(to: PlacedPlace, folder: string, version: Version, paths: readonly string[], exists: "both" | "replace") {
             const what = paths.length === 1 ? `“${baseOf(paths[0])}”` : `${paths.length} items`;
             try {
                 const { id } = await driveOn(to.computer).calls.bringVersion({ place: to.id, folder, version, paths: [...paths], exists });
-                begun.begin(id, (landed) => {
+                begin(id, (landed) => {
                     void viewOf(to.key).landed(landed);
                     showToast({ title: `Restored ${what}`, message: exists === "replace" ? "What was there before was kept." : undefined, icon: "history", variant: "success" });
                 });
