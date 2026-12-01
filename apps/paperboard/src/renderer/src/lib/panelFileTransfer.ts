@@ -205,11 +205,33 @@ function pickFiles(filters: unknown, mode: "file" | "files" | "folder"): Promise
     });
 }
 
-async function writeToHost(request: Record<string, unknown>, file: File): Promise<PanelFileTransferResult> {
+/** a file of a panel's storage, for the shell's own file window in the browser */
+export interface PanelFile {
+    computerId: string;
+    panelId: string;
+    path: string;
+}
+
+async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransferResult>): Promise<void> {
+    const done = await result;
+    if (done.status === "failed") throw new Error(done.message);
+}
+
+export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Promise<Blob> {
+    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(file), signal });
+    if (!res.ok) await orThrow(failureFrom(res));
+    return res.blob();
+}
+
+export const downloadPanelFile = (file: PanelFile) => orThrow(browserSave({ ...file }));
+export const uploadPanelFile = (to: PanelFile, file: File, signal: AbortSignal) => orThrow(writeToHost({ ...to }, file, signal));
+
+async function writeToHost(request: Record<string, unknown>, file: File, signal?: AbortSignal): Promise<PanelFileTransferResult> {
     const res = await fetch(`/_shell/panel-file/write?request=${encodeURIComponent(JSON.stringify(request))}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: file,
+        signal,
     });
     if (!res.ok) return failureFrom(res);
     return (await res.json()) as PanelFileTransferResult;
