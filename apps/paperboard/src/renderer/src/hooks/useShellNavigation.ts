@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on } from "solid-js";
+import { batch, createEffect, createSignal, on } from "solid-js";
 import { showError } from "@mileniumhq/paperui";
 import { askPanelToLeave, unsavedPanels } from "../lib/unsavedPanels";
 import type { usePanels } from "./usePanels";
@@ -28,11 +28,13 @@ export function useShellNavigation(options: ShellNavigationOptions) {
         return shown ? `${shown.computerId}::${shown.panelId}` : null;
     };
 
-    const show = (computerId: string, panelId: string) => {
+    // at once: the panel's loading screen measures where its icon flies to as
+    // it mounts, so the area it is in has to show by then
+    const show = (computerId: string, panelId: string) => batch(() => {
         openPanel(`${computerId}::${panelId}`);
         setPanel({ computerId, panelId });
         setOpen(true);
-    };
+    });
     const home = () => setOpen(false);
 
     // its frame was let go (removed, disabled, its computer forgotten)
