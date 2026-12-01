@@ -78,7 +78,7 @@ backupProgressText(progress: BackupProgress): string;`}
 interface BackupLocation {
     id: string;
     /** "local" is the computer's own folder, "computer" another paired one's */
-    kind: "local" | "computer" | "s3" | "gdrive";
+    kind: "local" | "computer" | "s3" | "gdrive" | "onedrive" | "dropbox";
     /** a computer's is its name */
     label: string;
     /** what kind of computer it is, for one that is a computer */
@@ -173,7 +173,7 @@ interface BackupProgressChange {
 
             <PaperText preset="subheader" as="h2" id="locations">Locations</PaperText>
             <PaperTextList>
-                <li>A panel has no backup location until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where they pick any of their computers, an S3 bucket or a Google Drive.</li>
+                <li>A panel has no backup location until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where they pick any of their computers, a cloud drive or an S3 bucket.</li>
                 <li>Pass a <PaperCode>target</PaperCode> to let each have a location of its own. The first choice is the panel's: a target with none of its own uses it.</li>
                 <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
                 <li>A panel can't pick, add or read locations itself: those calls belong to Paperboard and are refused to panels.</li>

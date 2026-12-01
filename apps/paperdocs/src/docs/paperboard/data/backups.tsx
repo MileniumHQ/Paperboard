@@ -12,7 +12,7 @@ export default function BackupsDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Backups</PaperText>
             <PaperText preset="body" as="p">
-                Panels back up their own files and settings to a location you choose: any of your computers, Google Drive, or an S3 bucket.
+                Panels back up their own files and settings to a location you choose: any of your computers, Google Drive, OneDrive, Dropbox, or an S3 bucket.
                 A panel can make routine backups on a schedule it keeps itself, which it sets in the panel.
                 Nothing pauses a panel while it is backed up or restored: its service keeps running.
                 Only what changed since the last backup is copied, and every backup is still whole on its own. Backups are not encrypted.
@@ -57,28 +57,36 @@ export default function BackupsDoc() {
                         <td>A <b>Paperboard Backups</b> folder in your Drive. Paperboard can see only the files it made there, not your other files.</td>
                     </tr>
                     <tr>
+                        <td>OneDrive</td>
+                        <td>Paperboard's own folder under <b>Apps</b> in your OneDrive. Paperboard can't see your other files.</td>
+                    </tr>
+                    <tr>
+                        <td>Dropbox</td>
+                        <td>Paperboard's own folder under <b>Apps</b> in your Dropbox. Paperboard can't see your other files.</td>
+                    </tr>
+                    <tr>
                         <td>S3 bucket</td>
                         <td>A bucket on Amazon S3 or an S3-compatible server you run yourself, such as MinIO.</td>
                     </tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                A backup kept on the computer that made it is lost with that computer's drive. Choose another computer, Google Drive or a bucket for a copy somewhere else.
+                A backup kept on the computer that made it is lost with that computer's drive. Choose another computer, a cloud drive or a bucket for a copy somewhere else.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="add-a-location">Add a location</PaperText>
             <PaperTextList ordered>
                 <li>In <b>Settings</b>, under <b>Backups</b>, select <b>Add Location</b>.</li>
-                <li>For Google Drive, choose it and select <b>Sign In With Google</b>. Finish signing in in your browser.</li>
+                <li>For Google Drive, OneDrive or Dropbox, choose it and select <b>Sign In With Google</b>, <b>Sign In With Microsoft</b> or <b>Sign In With Dropbox</b>. Finish signing in in your browser.</li>
                 <li>For a bucket, choose <b>S3 bucket</b> and fill in <b>Name</b>, <b>Server address</b>, <b>Region</b>, <b>Bucket name</b>, <b>Access key ID</b> and <b>Secret access key</b>. <b>Folder (optional)</b> keeps backups under a folder in the bucket. Turn on <b>Self-hosted server</b> for MinIO and other servers you run yourself. Select <b>Add Bucket</b>, and Paperboard tests the connection before saving it.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                The Google sign-in and the bucket's secret access key are kept in each of your computers' secret stores, which get them from each other over their own encrypted connection.
+                Sign-ins and the bucket's secret access key are kept in each of your computers' secret stores, which get them from each other over their own encrypted connection.
                 Each location shows how much space its backups take and how much is free.
                 You can add up to 16 locations.
             </PaperText>
             <PaperText preset="body" as="p">
-                <b>Reconnect</b> on a Google Drive location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.
+                <b>Reconnect</b> on a Google Drive, OneDrive or Dropbox location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="make-a-backup">Make a backup</PaperText>

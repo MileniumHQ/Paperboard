@@ -4,7 +4,7 @@ Run game servers on your own computer, no terminal needed. Game Server runs Mine
 - **No setup** - Pick a game and a version, and Paperboard downloads the rest.
 - **Always up to date** - Switch Minecraft versions in a click. Steam servers update themselves.
 - **Back on its feet** - A server that crashes starts again on its own.
-- **Backups** - Back up to your computer, Google Drive or an S3 bucket, on a schedule or any time.
+- **Backups** - Back up to any of your computers, Google Drive, OneDrive, Dropbox or an S3 bucket, on a schedule or any time.
 - **Blocks** - Welcome a player who joins, or restart a server every night, from the Blocks panel.
 
 **Minecraft** - Vanilla, Paper, Fabric, NeoForge or Forge. Install plugins, mods and modpacks from Modrinth, see a live map, and let Bedrock players join with Geyser.
