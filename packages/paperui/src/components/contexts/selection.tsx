@@ -112,14 +112,14 @@ export interface SelectionRadioInputProps extends JSX.InputHTMLAttributes<HTMLIn
     value: string | number;
     disabled?: boolean;
     /**
-     * A button, for a list of buttons: every press chooses the item, the one
-     * already chosen too, and focus moves between items without choosing.
+     * Pressing the item that is already chosen chooses it again, for a list
+     * of buttons: an input that is already checked sends no change of its own.
      */
-    button?: boolean;
+    reselect?: boolean;
 }
 
 export function SelectionRadioInput(props: SelectionRadioInputProps) {
-    const [local, rest] = splitProps(props, ["value", "disabled", "button", "onClick", "ref"]);
+    const [local, rest] = splitProps(props, ["value", "disabled", "reselect", "onClick", "ref"]);
     const { isSelected, select, name } = useSelectionItem(
         () => local.value,
         () => local.disabled,
@@ -144,15 +144,17 @@ export function SelectionRadioInput(props: SelectionRadioInputProps) {
                 input = el;
                 if (typeof local.ref === "function") local.ref(el);
             }}
-            type={local.button ? "button" : context.multiple() ? "checkbox" : "radio"}
+            type={context.multiple() ? "checkbox" : "radio"}
             name={name()}
-            // a button's value is its name to a screen reader, over the item's own text
-            value={local.button ? "" : local.value}
+            value={local.value}
             checked={isSelected()}
             disabled={local.disabled}
             onClick={(e) => {
+                // checked already flipped on a press of an unchosen item, and
+                // isSelected has not: only a press on the chosen one counts here
+                const wasChosen = isSelected();
                 callEventHandler(local.onClick, e);
-                if (local.button) select();
+                if (local.reselect && wasChosen && !context.multiple()) select();
             }}
             onChange={select}
             class={hidden.visuallyHidden}

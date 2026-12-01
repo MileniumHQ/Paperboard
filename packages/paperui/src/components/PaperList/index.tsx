@@ -79,8 +79,8 @@ export type PaperListProps = (
         /**
          * A list of buttons, like a phone's navigation list: pressing an item
          * still chooses it (onValueChange, the item's onClick), but no item
-         * stays highlighted, because what it opens covers the list. The
-         * arrow keys move focus without choosing. Default false.
+         * stays highlighted, because what it opens covers the list. Default
+         * false.
          */
         buttons?: boolean;
     };
@@ -387,19 +387,6 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
         }
     };
 
-    // a list of buttons: the arrows move between items, and Enter or Space
-    // presses one. Another list's arrows are its native radio group's.
-    const moveFocus = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
-        if (!listCtx?.isButtons() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-        const step =
-            e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
-        const list = listCtx.containerRef();
-        if (!step || !list) return;
-        e.preventDefault();
-        const items = [...list.querySelectorAll<HTMLInputElement>(`.${styles.PaperListItem} > input:enabled`)];
-        items[(items.indexOf(e.currentTarget) + step + items.length) % items.length]?.focus();
-    };
-
     const handleCloseClick = async (e: MouseEvent) => {
         e.stopPropagation();
         e.preventDefault();
@@ -453,8 +440,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
                 <SelectionRadioInput
                     value={local.value}
                     disabled={local.disabled}
-                    button={listCtx?.isButtons() ?? false}
-                    onKeyDown={moveFocus}
+                    reselect={listCtx?.isButtons() ?? false}
                 />
             </Show>
 
