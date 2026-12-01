@@ -192,6 +192,21 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td>Turns on dragging. <PaperCode>{`{ kind: "entries", paths, folder }`}</PaperCode> is entries dragged onto a folder; <PaperCode>{`{ kind: "files", files, folder }`}</PaperCode> is files from the computer dropped on a folder, or on the view's space for the folder shown.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>dropRule</PaperCode></td>
+                        <td><PaperCode>PaperFileViewDropRule</PaperCode></td>
+                        <td>What a drop of entries does, given the drag, the folder and what the keys held ask for: <PaperCode>"move"</PaperCode>, <PaperCode>"copy"</PaperCode>, or <PaperCode>null</PaperCode> to refuse it. By default entries move, unless the keys ask for a copy (Alt, or Ctrl off a Mac).</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>draggable</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>Whether entries can be dragged out of the view. By default they can when the view takes drops.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>source</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td>Names these files among the views on the page, so a drop says where its entries come from.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>onContextMenu</PaperCode></td>
                         <td><PaperCode>(event: MouseEvent, entry | null) =&gt; void</PaperCode></td>
                         <td>None</td>
@@ -273,14 +288,14 @@ export async function thumbnail(entry: PaperFileViewEntry, options: PaperFileVie
 
             <PaperText preset="subheader" as="h2" id="drop-targets">Drop targets outside the view</PaperText>
             <PaperText preset="body" as="p">
-                <PaperCode>createPaperFileViewDropTarget(onDrop)</PaperCode> makes the host's own places take drops the way the view's folders do, such as the parts of a path above the view. It returns <PaperCode>over()</PaperCode>, the folder a drag is over now, <PaperCode>dragging()</PaperCode>, whether a view's entries are being dragged, and <PaperCode>handlers(folder)</PaperCode>, the drag handlers to spread on an element.
+                <PaperCode>createPaperFileViewDropTarget(options)</PaperCode> makes the host's own places take drops the way the view's folders do, such as the parts of a path above the view or a sidebar's entries. It takes <PaperCode>onDrop</PaperCode>, a <PaperCode>rule</PaperCode> like the view's <PaperCode>dropRule</PaperCode>, and <PaperCode>onHold</PaperCode>, which opens a place a drag is held over. It returns <PaperCode>handlers(folder, source)</PaperCode>, the drag handlers to spread on an element, <PaperCode>isOver(folder, source)</PaperCode>, whether a drag is over it now, and <PaperCode>dragging()</PaperCode>, whether a view's entries are being dragged.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { For } from "solid-js";
 import { createPaperFileViewDropTarget, PaperButton, type PaperFileViewDrop } from "@mileniumhq/paperui";
 
 export function Path(props: { folders: string[]; go: (folder: string) => void; drop: (drop: PaperFileViewDrop) => void }) {
-    const target = createPaperFileViewDropTarget(props.drop);
+    const target = createPaperFileViewDropTarget({ onDrop: (drop) => props.drop(drop), onHold: (folder) => props.go(folder) });
     return (
         <For each={props.folders}>
             {(folder) => (

@@ -284,7 +284,7 @@ export function PaperMenuLabel(props: ParentProps<PaperMenuLabelProps>) {
 }
 
 export interface PaperMenuItemProps
-    extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "onContextMenu"> {
+    extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "onContextMenu" | "onDragOver" | "onDragLeave" | "onDrop"> {
     value: string | number;
     description?: JSX.Element | string;
     icon?: JSX.Element | string;
@@ -296,6 +296,10 @@ export interface PaperMenuItemProps
     href?: string;
     /** A right-click or long press on the entry (its label, or its link), not on the hidden input. */
     onContextMenu?: JSX.EventHandler<HTMLElement, MouseEvent>;
+    /** What is dragged over the entry, such as createPaperFileViewDropTarget's handlers. */
+    onDragOver?: (event: DragEvent) => void;
+    onDragLeave?: (event: DragEvent) => void;
+    onDrop?: (event: DragEvent) => void;
 }
 
 export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
@@ -312,6 +316,9 @@ export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
         "href",
         "onClick",
         "onContextMenu",
+        "onDragOver",
+        "onDragLeave",
+        "onDrop",
     ]);
 
     const { isSelected, select } = useSelectionItem(
@@ -365,6 +372,12 @@ export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
         local.style,
     );
 
+    const drags = {
+        onDragOver: (e: DragEvent) => local.onDragOver?.(e),
+        onDragLeave: (e: DragEvent) => local.onDragLeave?.(e),
+        onDrop: (e: DragEvent) => local.onDrop?.(e),
+    };
+
     const content = () => (
         <>
             <Show when={icon()}>
@@ -413,6 +426,7 @@ export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
                         activate();
                     }}
                     onContextMenu={(e) => local.onContextMenu?.(e)}
+                    {...drags}
                 >
                     {content()}
                 </a>
@@ -425,6 +439,7 @@ export function PaperMenuItem(props: ParentProps<PaperMenuItemProps>) {
                 style={style()}
                 onClick={activate}
                 onContextMenu={(e) => local.onContextMenu?.(e)}
+                    {...drags}
                 onKeyDown={(e) => {
                     if (!local.disabled && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();
