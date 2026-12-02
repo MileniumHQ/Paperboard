@@ -1,12 +1,12 @@
 // What Drive does with the system it runs on: a disk's top ("/", "E:\"), the
-// computer's top in the folder picker, what can't be reached in a folder, and
-// the disks plugged in. CI runs these on every release target.
+// computer's top in the folder picker, and what can't be reached in a folder.
+// CI runs these on every release target; the disks plugged in are the
+// daemon's (apps/daemon/test/platform/devices.test.ts).
 import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { COMPUTER } from "../../src/lib/contract";
-import { DiskReader, windowsLetters } from "../../src/lib/disks";
 import { Drive, within } from "../../src/lib/drive";
 import { Places } from "../../src/lib/places";
 import { openDrive } from "../helpers/drive";
@@ -52,7 +52,7 @@ describe("Drive on this system", () => {
         const places = new Places({
             root: path.join(dir, "data/Drive"),
             saved: path.join(dir, "data/places.json"),
-            disks: { read: async () => [] },
+            disks: { list: async () => [], eject: async () => {}, onChanged: () => () => {} },
             onChange: () => {},
             onUnplugged: () => {},
             onProblem: () => {},
@@ -67,19 +67,5 @@ describe("Drive on this system", () => {
         expect(computer).toMatchObject({ path: COMPUTER, parents: [] });
         expect(computer.cannotLink).toBeDefined();
         expect(computer.folders.map((f) => f.path)).toContain(top);
-    });
-
-    test("the disks plugged in are read without failing, each at a folder that's there", async () => {
-        const disks = await new DiskReader().read();
-        for (const disk of disks) {
-            expect(path.isAbsolute(disk.mount)).toBe(true);
-            expect(fs.statSync(disk.mount).isDirectory()).toBe(true);
-            expect(disk.name).not.toBe("");
-        }
-        if (windows) {
-            const system = (process.env.SystemDrive ?? "C:").slice(0, 1).toUpperCase();
-            expect((await windowsLetters()).map((l) => l.letter)).toContain(system);
-            expect(disks.map((d) => d.mount)).not.toContain(`${system}:\\`);
-        }
     });
 });

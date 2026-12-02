@@ -60,6 +60,9 @@
                 "config": {
                     "name": "Config API"
                 },
+                "devices": {
+                    "name": "Devices API"
+                },
                 "file": {
                     "name": "File API"
                 },

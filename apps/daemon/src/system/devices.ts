@@ -1,6 +1,7 @@
-// The disks plugged into this computer: USB drives, SD cards, a second disk
-// mounted for its files. Not the disk the system runs from, and not the
-// filesystems an OS mounts for itself.
+// The storage devices plugged into this computer: USB drives, SD cards, a
+// second disk mounted for its files. Not the disk the system runs from, and
+// not the filesystems an OS mounts for itself. It says what's there; what a
+// device is for belongs to panels.
 //
 // - Linux: the mounts in /proc/self/mountinfo under /media, /run/media or
 //   /mnt, where desktops and udisks put them, named by their folder (udisks
@@ -9,13 +10,18 @@
 // - Windows: the drive letters other than the system's that hold a local
 //   disk (not a network share: that's a folder to link), named by its label.
 //
+// They're looked at every couple of seconds while anyone listens, and a
+// change (one plugged in, pulled out, renamed) is said to each listener.
 // Ejecting asks the system to let the disk go (udisksctl, diskutil, the
 // Windows shell), so it's safe to pull.
 
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import type { Device } from "@mileniumhq/paperapi";
+import { logger } from "../core/logger";
 
 const run = promisify(execFile);
 
@@ -158,7 +164,7 @@ export class DiskReader {
 }
 
 /** Asks the system to let a disk go, so it can be pulled out. */
-export async function ejectDisk(mount: string): Promise<void> {
+async function ejectDisk(mount: string): Promise<void> {
     try {
         if (process.platform === "linux") {
             const disk = linuxDisks(parseMountInfo(await fs.promises.readFile("/proc/self/mountinfo", "utf8"))).find((d) => d.mount === mount);
@@ -168,7 +174,7 @@ export async function ejectDisk(mount: string): Promise<void> {
             // a disk with nothing mounted can be powered off; some (an SD card in a built-in reader) can't, and that's fine
             await run("udisksctl", ["power-off", "--no-user-interaction", "-b", disk.source], { timeout: 60_000 }).catch((err: unknown) => {
                 // quiet: the disk is unmounted, which is what makes it safe to pull
-                console.warn(`[drive] ${disk.source} is unmounted, but couldn't be powered off:`, err);
+                logger.warn(`[devices] ${disk.source} is unmounted, but couldn't be powered off:`, err);
             });
             return;
         }
@@ -196,3 +202,95 @@ export async function ejectDisk(mount: string): Promise<void> {
         throw said ? new Error(said) : err;
     }
 }
+
+/** How often the devices plugged in are looked at again while anyone listens. */
+export const DEVICES_POLL_MS = 2_000;
+
+/** A device's id: from where it's mounted, which stays the same each time it's plugged in there. */
+export const deviceId = (mount: string) => `storage-${createHash("sha256").update(mount).digest("hex").slice(0, 16)}`;
+
+type Found = Omit<Device, "computer" | "space">;
+
+const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code ?? "";
+
+/** The devices plugged into this computer, and the changes to them. */
+export class DeviceWatch {
+    private found: Found[] = [];
+    private listeners = new Set<() => void>();
+    private timer: ReturnType<typeof setInterval> | null = null;
+    // one read at a time: a slow one is never overtaken, and a list asked meanwhile shares it
+    private reading: Promise<Found[]> | null = null;
+    // what was there before the first read is no news to anyone
+    private seen = false;
+
+    constructor(
+        private readonly reader: { read(): Promise<Disk[]> } = new DiskReader(),
+        private readonly pollMs = DEVICES_POLL_MS,
+    ) {}
+
+    /** What's plugged in now, with the space on each. */
+    async list(): Promise<Omit<Device, "computer">[]> {
+        const found = await this.read();
+        return Promise.all(found.map(async (device) => ({ ...device, space: await spaceOn(device.mount) })));
+    }
+
+    /** Lets a device go so it can be pulled out; its leaving is said as any other change. */
+    async eject(id: string): Promise<void> {
+        const device = (await this.read()).find((d) => d.id === id);
+        if (!device) throw new Error("That device isn't plugged in.");
+        await ejectDisk(device.mount);
+        await this.read();
+    }
+
+    /** Hears that a device was plugged in, pulled out or renamed; looks every couple of seconds while anyone listens. */
+    onChanged(listener: () => void): () => void {
+        this.listeners.add(listener);
+        if (!this.timer) {
+            this.timer = setInterval(() => {
+                // quiet: the next list, or the next look, says why
+                if (!this.reading) void this.read().catch((err: unknown) => logger.warn("[devices] the devices plugged in couldn't be read:", err));
+            }, this.pollMs);
+            this.timer.unref?.();
+        }
+        return () => {
+            this.listeners.delete(listener);
+            if (this.listeners.size > 0 || !this.timer) return;
+            clearInterval(this.timer);
+            this.timer = null;
+        };
+    }
+
+    private read(): Promise<Found[]> {
+        this.reading ??= this.readNow().finally(() => {
+            this.reading = null;
+        });
+        return this.reading;
+    }
+
+    private async readNow(): Promise<Found[]> {
+        const now = (await this.reader.read())
+            .map((disk): Found => ({ id: deviceId(disk.mount), kind: "storage", name: disk.name, mount: disk.mount }))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.mount.localeCompare(b.mount));
+        const changed = JSON.stringify(now) !== JSON.stringify(this.found);
+        const told = this.seen;
+        this.found = now;
+        this.seen = true;
+        if (changed && told) for (const listener of [...this.listeners]) listener();
+        return now;
+    }
+}
+
+/** How big a device is and how much of it is free; null when this computer can't read it. */
+async function spaceOn(mount: string): Promise<Device["space"]> {
+    try {
+        const st = await fs.promises.statfs(mount);
+        return { total: st.blocks * st.bsize, free: st.bavail * st.bsize };
+    } catch (err) {
+        // one pulled out since it was read, or one this isn't allowed into
+        if (["ENOENT", "EACCES", "EPERM", "EIO"].includes(codeOf(err))) return null;
+        throw err;
+    }
+}
+
+/** The devices of the computer this daemon runs on. */
+export const devices = new DeviceWatch();

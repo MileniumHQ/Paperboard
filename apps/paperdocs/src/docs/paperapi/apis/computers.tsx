@@ -82,6 +82,8 @@ interface ComputerApis {
     readonly id: string;
     service(contract: PanelContract, scope?: ScopeValues): ServiceClient;
     readonly files: typeof fileApi;
+    /** the devices plugged into it: see the Devices API */
+    readonly devices: DeviceApi;
     readonly ports: typeof portApi;
     readonly backups: typeof backupApi;
     readonly blocks: Pick<typeof blocksApi, "list" | "projects" | "templates" | "choices" | "typeChoices" | "onRegistryChange">;

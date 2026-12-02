@@ -2,21 +2,22 @@
 // folders linked from this computer. Each is a Drive over its own root, and
 // nothing is copied: a disk's files are on the disk, a folder's in the folder.
 //
-// Disks come and go on their own, and a linked folder stays linked while
-// it's missing (a disk it's on unplugged) and says so: both are looked at
+// Disks come and go on their own: Paperboard's devices API says when, and
+// they're looked at again then. A linked folder stays linked while it's
+// missing (a disk it's on unplugged) and says so: the folders are looked at
 // every couple of seconds. Which folders are linked is kept in the panel's data.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { Device } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { COMPUTER, OWN_PLACE, type HostFolder, type Place } from "./contract";
-import { DiskReader, ejectDisk, windowsLetters, type Disk } from "./disks";
 import { Drive, within, type Space } from "./drive";
 
-/** How often the disks plugged in, and the linked folders, are looked at again. */
+/** How often the linked folders are looked at again. */
 export const POLL_MS = 2_000;
 /** How often the space left on each place is read again, beside after each change. */
 export const SPACE_POLL_MS = 30_000;
@@ -42,6 +43,29 @@ const cannotOpen = (err: unknown, at: string): Error => {
     return new Error(`“${at}” can't be opened: ${errorMessage(err)}`);
 };
 const COMPUTER_NAME = "This computer";
+/** A disk, as Drive keeps it: the devices API's storage device. */
+type Disk = Pick<Device, "id" | "name" | "mount">;
+
+/** The storage devices of the computer Drive runs on: Paperboard's devices API, or a test's own. */
+export interface DiskSource {
+    list(): Promise<Pick<Device, "id" | "kind" | "name" | "mount">[]>;
+    eject(id: string): Promise<void>;
+    /** hears that one was plugged in or pulled out; returns the unsubscribe */
+    onChanged(listener: () => void): () => void;
+}
+
+/** The drive letters that hold something now (an empty card reader holds nothing), for picking a folder on Windows. */
+async function windowsLetters(): Promise<string[]> {
+    const present = await Promise.all(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) =>
+            fs.promises.stat(`${letter}:\\`).then(
+                () => letter,
+                () => null, // quiet: a letter with nothing in it holds no folders to pick
+            ),
+        ),
+    );
+    return present.filter((letter) => letter !== null);
+}
 const folderName = (p: string) => path.basename(p) || p;
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, undefined, { numeric: true });
 /** Whether a folder is there to open; one this can't reach isn't, for now. */
@@ -59,8 +83,8 @@ export interface PlacesOptions {
     root: string;
     /** where the linked folders are kept */
     saved: string;
-    /** reads the disks plugged in; the system's, unless a test gives its own */
-    disks?: { read(): Promise<Disk[]> };
+    /** the disks plugged in: the devices API, or a test's own */
+    disks: DiskSource;
     /** hears the places whenever they change */
     onChange: (places: Place[]) => void;
     /** hears that a place's trash changed */
@@ -93,7 +117,7 @@ export class Places {
     private opened = new Map<string, Promise<Drive>>();
     /** the disks being ejected: their leaving was asked for */
     private ejecting = new Set<string>();
-    private readonly reader: { read(): Promise<Disk[]> };
+    private offDisks: (() => void) | null = null;
     private timers: ReturnType<typeof setInterval>[] = [];
     private last = "";
     /** the background work failing now, by problem key */
@@ -107,7 +131,6 @@ export class Places {
 
     constructor(private readonly options: PlacesOptions) {
         this.own = new Drive(options.root, options.onTrash);
-        this.reader = options.disks ?? new DiskReader();
     }
 
     async open(): Promise<void> {
@@ -118,11 +141,13 @@ export class Places {
         // the windows see Drive's own folder and the linked ones, as they are, before any disk is looked at
         await this.background("look", this.lookAtFolders());
         this.publish();
+        // a disk plugged in or pulled out is looked at once it's said, after any look under way; heard from before the first, so none is missed
+        this.offDisks = this.options.disks.onChanged(() => void this.background("look", this.refresh()));
         // the first look fails the way every later one can: as a problem, with Drive's own folder still open
         await this.background("look", this.refresh());
-        // the poll skips a turn while a look is under way
+        // the poll looks at the folders, and at the disks too while they can't be read; it skips a turn while a look is under way
         const look = setInterval(() => {
-            if (!this.looking && !this.queued) void this.background("look", this.startLook());
+            if (!this.looking && !this.queued) void this.background("look", this.startLook(this.failing.has("look")));
         }, POLL_MS);
         const space = setInterval(() => this.refreshSpace(), SPACE_POLL_MS);
         for (const t of [look, space]) t.unref?.();
@@ -130,6 +155,8 @@ export class Places {
     }
 
     async close(): Promise<void> {
+        this.offDisks?.();
+        this.offDisks = null;
         for (const t of this.timers) clearInterval(t);
         this.timers = [];
         await Promise.all([this.own.close(), ...[...this.opened.keys()].map((id) => this.forget(id))]);
@@ -146,11 +173,11 @@ export class Places {
             { id: OWN_PLACE, kind: "own", name: "Drive", location: this.options.root, available: true, ...space(OWN_PLACE) },
             ...[...this.disks]
                 .sort(byName)
-                .map((d): Place => ({ id: diskId(d.mount), kind: "disk", name: d.name, location: d.mount, available: true, ...space(diskId(d.mount)) })),
+                .map((d): Place => ({ id: diskId(d), kind: "disk", name: d.name, location: d.mount, available: true, ...space(diskId(d)) })),
             ...this.linked.map((f): Place => {
                 const available = this.present.has(f.id);
                 const onDisk = diskAt(f.path);
-                return { id: f.id, kind: "folder", name: folderName(f.path), location: f.path, available, ...(onDisk ? { disk: diskId(onDisk.mount) } : {}), ...space(f.id) };
+                return { id: f.id, kind: "folder", name: folderName(f.path), location: f.path, available, ...(onDisk ? { disk: diskId(onDisk) } : {}), ...space(f.id) };
             }),
         ];
     }
@@ -229,7 +256,7 @@ export class Places {
 
     /** Lets a disk go so it can be pulled out. */
     async eject(id: string): Promise<void> {
-        const disk = this.disks.find((d) => diskId(d.mount) === id);
+        const disk = this.disks.find((d) => diskId(d) === id);
         if (!disk) throw new Error("That disk isn't plugged in.");
         // uploads to it stop first: the disk can't go while they write to it
         const onIt = [id, ...this.foldersOn([disk])];
@@ -237,7 +264,7 @@ export class Places {
         // its leaving was asked for, so it isn't said to be unplugged when the next look finds it gone
         this.ejecting.add(id);
         try {
-            await ejectDisk(disk.mount);
+            await this.options.disks.eject(disk.id);
         } catch (err) {
             this.ejecting.delete(id);
             throw err;
@@ -247,7 +274,7 @@ export class Places {
 
     /** Looks at the disks plugged in and the linked folders again, in a look that starts after this is asked. */
     refresh(): Promise<void> {
-        if (!this.looking) return this.startLook();
+        if (!this.looking) return this.startLook(true);
         // the look under way may have read the disks before what the caller changed
         this.queued ??= this.looking
             .then(
@@ -256,13 +283,13 @@ export class Places {
             )
             .then(() => {
                 this.queued = null;
-                return this.startLook();
+                return this.startLook(true);
             });
         return this.queued;
     }
 
-    private startLook(): Promise<void> {
-        const look = this.look().finally(() => {
+    private startLook(disks: boolean): Promise<void> {
+        const look = (disks ? this.look() : this.lookAtFolders()).finally(() => {
             if (this.looking === look) this.looking = null;
         });
         this.looking = look;
@@ -313,7 +340,7 @@ export class Places {
     private rootOf(id: string): string {
         const linked = this.linked.find((f) => f.id === id);
         if (linked) return linked.path;
-        const disk = this.disks.find((d) => diskId(d.mount) === id);
+        const disk = this.disks.find((d) => diskId(d) === id);
         if (disk) return disk.mount;
         throw new Error("That place isn't in Drive anymore.");
     }
@@ -324,7 +351,7 @@ export class Places {
 
     /** The computer's top: each drive letter on Windows, and "/" anywhere else. */
     private async computer(): Promise<HostFolder> {
-        const tops = process.platform === "win32" ? (await windowsLetters()).map(({ letter }) => `${letter}:\\`) : ["/"];
+        const tops = process.platform === "win32" ? (await windowsLetters()).map((letter) => `${letter}:\\`) : ["/"];
         const own = await this.ownRoot();
         return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top, own))), cannotLink: "Pick a folder on one of its disks." };
     }
@@ -396,18 +423,15 @@ export class Places {
     }
 
     private async lookAtDisks(): Promise<void> {
-        const now = await this.reader.read();
-        const gone = this.disks.filter((d) => !now.some((n) => n.mount === d.mount));
-        const fresh = now.filter((n) => !this.disks.some((d) => d.mount === n.mount));
+        const now = (await this.options.disks.list()).filter((d) => d.kind === "storage").map(({ id, name, mount }) => ({ id, name, mount }));
+        const gone = this.disks.filter((d) => !now.some((n) => n.id === d.id));
+        const fresh = now.filter((n) => !this.disks.some((d) => d.id === n.id));
         this.disks = now;
         for (const d of gone) {
-            const id = diskId(d.mount);
+            const id = diskId(d);
             if (!this.ejecting.delete(id)) this.options.onUnplugged({ id, name: d.name });
         }
-        await this.settle(
-            fresh.map((d) => diskId(d.mount)),
-            gone.map((d) => diskId(d.mount)),
-        );
+        await this.settle(fresh.map(diskId), gone.map(diskId));
     }
 
     /** Lets go of the places that left, tells the windows, then reads the space on the ones that came. */
@@ -437,7 +461,7 @@ export class Places {
     }
 
     private async readSpace(): Promise<void> {
-        await Promise.all([OWN_PLACE, ...this.disks.map((d) => diskId(d.mount)), ...this.present].map((id) => this.readSpaceOf(id)));
+        await Promise.all([OWN_PLACE, ...this.disks.map(diskId), ...this.present].map((id) => this.readSpaceOf(id)));
     }
 
     private refreshSpace(): void {
@@ -494,5 +518,5 @@ export class Places {
     }
 }
 
-/** A disk's place id: where it's mounted, which stays the same each time it's plugged in. */
-export const diskId = (mount: string) => `disk:${mount}`;
+/** A disk's place id: its device's, which stays the same each time it's plugged in where it was. */
+export const diskId = (disk: Pick<Disk, "id">) => `disk:${disk.id}`;

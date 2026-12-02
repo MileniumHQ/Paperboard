@@ -7,6 +7,8 @@ export const BACKUPS_EVENT = "backup:changed";
 export const PEERS_EVENT = "peers:changed";
 /** The computer's panels, or how they are, may have changed. */
 export const PANELS_EVENT = "panels:changed";
+/** A storage device was plugged into a computer, pulled out or renamed. */
+export const DEVICES_EVENT = "devices:changed";
 /** What a panel shares between the paired computers changed. */
 export const SHARED_EVENT = "shared:changed";
 

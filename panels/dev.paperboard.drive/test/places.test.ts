@@ -1,22 +1,58 @@
-// The places Drive shows: its own folder, the disks plugged in (from a disk
-// reader the test holds), and folders linked from this computer, kept across
-// restarts and shown as missing while they're gone.
+// The places Drive shows: its own folder, the disks plugged in (from devices
+// the test holds, as Paperboard's devices API gives them), and folders linked
+// from this computer, kept across restarts and shown as missing while they're gone.
 import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Place } from "../src/lib/contract";
-import type { Disk } from "../src/lib/disks";
-import { diskId, Places } from "../src/lib/places";
+import { diskId, Places, type DiskSource } from "../src/lib/places";
 
-async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-places-")), plugged: Disk[] = []) {
+interface Plugged {
+    mount: string;
+    name: string;
+}
+
+/** Devices as the devices API lists them, read from what the test says is plugged in; change() is a device plugged in or pulled out. */
+function devices(read: () => Promise<Plugged[]>): DiskSource & { change(): void; ejected: string[] } {
+    const listeners = new Set<() => void>();
+    const ejected: string[] = [];
+    return {
+        list: async () => (await read()).map((d) => ({ id: `storage-${d.name.replace(/\W/g, "")}`, kind: "storage" as const, ...d })),
+        eject: async (id) => void ejected.push(id),
+        onChanged: (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        change: () => listeners.forEach((listener) => listener()),
+        ejected,
+    };
+}
+const none = () => devices(async () => []);
+
+async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-places-")), plugged: Plugged[] = []) {
+    const disks = devices(async () => [...plugged]);
     const pushes: Place[][] = [];
+    const waiting = new Set<(list: Place[]) => void>();
+    /** the first list pushed from now on that this is true of */
+    const until = (wanted: (list: Place[]) => boolean) =>
+        new Promise<Place[]>((resolve) => {
+            const hear = (list: Place[]) => {
+                if (!wanted(list)) return;
+                waiting.delete(hear);
+                resolve(list);
+            };
+            waiting.add(hear);
+        });
     const unplugged: { id: string; name: string }[] = [];
     const places = new Places({
         root: path.join(dir, "data/Drive"),
         saved: path.join(dir, "data/places.json"),
-        disks: { read: async () => [...plugged] },
-        onChange: (list) => pushes.push(list),
+        disks,
+        onChange: (list) => {
+            pushes.push(list);
+            for (const hear of [...waiting]) hear(list);
+        },
         onUnplugged: (disk) => unplugged.push(disk),
         onProblem: () => {},
     });
@@ -30,7 +66,7 @@ async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-pla
         fs.mkdirSync(full, { recursive: true });
         return fs.realpathSync(full);
     };
-    return { dir, places, pushes, plugged, unplugged, folder };
+    return { dir, places, pushes, plugged, unplugged, folder, disks, until };
 }
 
 const ids = (list: Place[]) => list.map((p) => `${p.kind}:${p.name}`);
@@ -57,7 +93,7 @@ describe("places", () => {
         const again = new Places({
             root: path.join(dir, "data/Drive"),
             saved: path.join(dir, "data/places.json"),
-            disks: { read: async () => [] },
+            disks: none(),
             onChange: () => {},
             onUnplugged: () => {},
             onProblem: () => {},
@@ -128,7 +164,7 @@ describe("places", () => {
         const again = new Places({
             root: path.join(dir, "data/Drive"),
             saved: path.join(dir, "data/places.json"),
-            disks: { read: async () => [] },
+            disks: none(),
             onChange: () => {},
             onUnplugged: () => {},
             onProblem: () => {},
@@ -146,11 +182,9 @@ describe("places", () => {
         const again = new Places({
             root: path.join(dir, "data/Drive"),
             saved: path.join(dir, "data/places.json"),
-            disks: {
-                read: async () => {
-                    throw new Error("mountinfo is gone");
-                },
-            },
+            disks: devices(async () => {
+                throw new Error("mountinfo is gone");
+            }),
             onChange: (list) => pushes.push(list),
             onUnplugged: () => {},
             onProblem: () => {},
@@ -192,7 +226,7 @@ describe("places", () => {
         await places.refresh();
         expect(ids(places.list())).toEqual(["own:Drive", "disk:Samsung T7"]);
         const disk = places.list()[1];
-        expect(disk).toMatchObject({ id: diskId(usb), location: usb, available: true });
+        expect(disk).toMatchObject({ id: diskId({ id: "storage-SamsungT7" }), location: usb, available: true });
         await expect(places.link(usb)).rejects.toThrow("is a disk");
         const linked = await places.link(photos);
         expect(places.list().find((p) => p.id === linked.id)?.disk).toBe(disk.id);
@@ -218,6 +252,22 @@ describe("places", () => {
         const before = pushes.length;
         await places.refresh();
         expect(pushes.length).toBe(before);
+    });
+
+    test("a disk plugged in shows once the devices API says so, and one ejected leaves without being called unplugged", async () => {
+        const { places, plugged, unplugged, folder, disks, until } = await openPlaces();
+        const usb = folder("media/Samsung T7");
+        plugged.push({ mount: usb, name: "Samsung T7" });
+        const shown = until((list) => ids(list).includes("disk:Samsung T7"));
+        disks.change();
+        await shown;
+        const disk = places.list().find((p) => p.kind === "disk")!;
+
+        plugged.length = 0;
+        await places.eject(disk.id);
+        expect(disks.ejected).toEqual(["storage-SamsungT7"]);
+        expect(ids(places.list())).toEqual(["own:Drive"]);
+        expect(unplugged).toEqual([]);
     });
 
     test("picking a folder lists the folders in one, hidden ones and files left out", async () => {
@@ -248,12 +298,10 @@ describe("places", () => {
         const places = new Places({
             root: path.join(dir, "data/Drive"),
             saved: path.join(dir, "data/places.json"),
-            disks: {
-                read: async () => {
-                    if (broken) throw new Error("mountinfo is gone");
-                    return [];
-                },
-            },
+            disks: devices(async () => {
+                if (broken) throw new Error("mountinfo is gone");
+                return [];
+            }),
             onChange: (list) => pushes.push(list.map((p) => p.id)),
             onUnplugged: () => {},
             onProblem: (key, _title, error) => heard({ key, error: error === null ? null : String(error) }),

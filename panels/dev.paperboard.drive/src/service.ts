@@ -10,7 +10,7 @@
 // on when the window that began them closes (transfers.ts).
 import fs from "node:fs";
 import path from "node:path";
-import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
@@ -383,6 +383,7 @@ export default definePanelService({
         const opened = new Places({
             root: path.join(data, DRIVE_FOLDER),
             saved: path.join(data, PLACES_FILE),
+            disks: createDeviceApi(),
             onChange: (list) => {
                 ctx.setState({ places: list });
                 // one that left, unlinked or unplugged, takes the problem of its trash along

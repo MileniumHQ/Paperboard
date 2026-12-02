@@ -13,6 +13,7 @@ import { packagesRpc } from "../rpc/packages";
 import { panelsRpc } from "../rpc/panels";
 import { blocksRpc } from "../rpc/blocks";
 import { systemRpc } from "../rpc/system";
+import { devicesRpc } from "../rpc/devices";
 import { secretsRpc } from "../rpc/secrets";
 import { backupServiceFor, backupsRpc } from "../rpc/backups";
 import { portsRpc } from "../rpc/ports";
@@ -20,7 +21,8 @@ import { problemsFor, problemsRpc } from "../rpc/problems";
 import { peersRpc } from "../rpc/peers";
 import type { PanelKeeper } from "../peers/panelKeeper";
 import type { Peers } from "../peers/peers";
-import { PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
+import { DEVICES_EVENT, PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
+import { devices } from "../system/devices";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
@@ -105,7 +107,7 @@ const PANELS_SAID_AFTER_MS = 50;
 // every action PaperAPI's protocol/rpc.ts declares, past the auth gate
 const dispatch = rpcDispatcher([
     terminalRpc, processRpc, filesRpc, packagesRpc, panelsRpc, blocksRpc,
-    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc,
+    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc, devicesRpc,
 ]);
 const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 
@@ -125,6 +127,8 @@ export function setupWebSocketServer(
     const offBackups = backupServiceFor(engine).onChanged((panelId, target) => events.deliver(BACKUPS_EVENT, { panelId, target }, null));
     // a panel's problems changed: the shell shows them by its name, and its page may follow its own
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
+    // a device plugged in or pulled out reaches every panel and the shell
+    const offDevices = devices.onChanged(() => events.deliver(DEVICES_EVENT, {}, null));
     const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
     options.peers?.on("change", onPeers);
     const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
@@ -152,6 +156,7 @@ export function setupWebSocketServer(
         offBackupProgress();
         offBackups();
         offProblems();
+        offDevices();
         options.peers?.off("change", onPeers);
         options.peers?.off("shared", onShared);
         offDataDeleted();
