@@ -105,7 +105,7 @@ target_deps() {
         paperui) echo "paperui-build" ;;
         create-panel) echo "paperapi-build paperui-build create-panel-build" ;;
         packages) echo "paperapi-build paperui-build create-panel-build" ;;
-        daemon | paperboard | paperdocs | library | issues | platform) echo "paperapi-build paperui-build" ;;
+        daemon | testkit | paperboard | paperdocs | library | issues | platform) echo "paperapi-build paperui-build" ;;
         agents | blocks | botcreator | drive | gameserver | terminal) echo "paperapi-build paperui-build" ;;
         *) echo "" ;;
     esac

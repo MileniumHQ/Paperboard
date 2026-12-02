@@ -101,24 +101,16 @@ export class DiscoveryService extends EventEmitter {
     }
 
     private resolveHost(service: any): string {
-        const addresses: unknown[] = Array.isArray(service?.addresses)
-            ? service.addresses
-            : [];
-        for (const addr of addresses) {
-            if (
-                typeof addr === "string" &&
-                addr.includes(".") &&
-                !addr.startsWith("127.")
-            ) {
-                return addr;
-            }
-        }
-        // sender address usually carried here
-        return (
-            service?.referer?.address ||
-            service?.host?.replace(/\.$/, "") ||
-            ""
+        const addresses = (Array.isArray(service?.addresses) ? service.addresses : []).filter(
+            (addr: unknown): addr is string => typeof addr === "string" && addr.includes(".") && !addr.startsWith("127."),
         );
+        // A computer advertises every network it has, Docker and VM bridges
+        // too, in its own order. The one its answer came from is reachable
+        // from here. A sender it doesn't advertise only repeats the answer
+        // (a router that carries mDNS between networks).
+        const sender: unknown = service?.referer?.address;
+        if (typeof sender === "string" && addresses.includes(sender)) return sender;
+        return addresses[0] || sender || service?.host?.replace(/\.$/, "") || "";
     }
 
     // whether the service was listed (and the change sent)

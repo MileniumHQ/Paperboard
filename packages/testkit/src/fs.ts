@@ -43,10 +43,6 @@ export function restoreEnv(name: string, previous: string | undefined): void {
 	else process.env[name] = previous;
 }
 
-export function removeDir(dir: string): void {
-	fs.rmSync(dir, { recursive: true, force: true });
-}
-
 // Every file under dir, relative and with forward slashes, sorted.
 export function listTree(dir: string): string[] {
 	const out: string[] = [];
