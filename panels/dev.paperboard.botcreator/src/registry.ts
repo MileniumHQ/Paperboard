@@ -3,7 +3,7 @@
 // (persistence, Blocks, commands, the bot flows, the calls) works on these.
 import type { BlocksProjectHandle, ContractContext } from "@mileniumhq/paperapi";
 import type { botCreatorContract } from "./contract";
-import { isBotId, PANEL_ID, SETUP_GUIDE_FIELD, type BotSummary, type BotsServiceState, type StoredBot } from "./bots";
+import { isBotId, PANEL_ID, type BotSummary, type BotsServiceState, type StoredBot } from "./bots";
 import type { BotSession } from "./session";
 import { errorMessage, problemsApi } from "@mileniumhq/paperapi";
 
@@ -38,6 +38,7 @@ export function summary(entry: BotEntry): BotSummary {
     const connected = session.connected();
     return {
         id: stored.id,
+        platform: stored.platform,
         name: stored.name,
         avatar: stored.avatar,
         applicationId: stored.applicationId,
@@ -46,18 +47,12 @@ export function summary(entry: BotEntry): BotSummary {
         connecting: session.connecting(),
         hasToken: entry.hasToken,
         lastError: entry.blocksError ?? session.status().error ?? null,
-        guildCount: connected ? session.client?.guilds?.cache?.size ?? 0 : 0,
-        guilds: connected ? session.guildSummaries() : [],
+        guildCount: connected ? session.places().length : 0,
+        guilds: connected ? session.places().slice(0, 100) : [],
         createdAt: stored.createdAt,
         commands: stored.commands,
         commandSyncError: session.syncError(),
     };
-}
-
-// the setup guide is for someone with no bots yet: a computer that already
-// has one has been through it
-function setupGuideSeen(): boolean {
-    return panel.savedExtras[SETUP_GUIDE_FIELD] === true || bots.size > 0;
 }
 
 // what every window was last told: an announcement that changes nothing
@@ -65,7 +60,7 @@ function setupGuideSeen(): boolean {
 let published = "";
 
 export function publish(): void {
-    const state: BotsServiceState = { bots: [...bots.values()].map(summary), botsError: panel.botsError, setupGuideSeen: setupGuideSeen() };
+    const state: BotsServiceState = { bots: [...bots.values()].map(summary), botsError: panel.botsError };
     const next = JSON.stringify(state);
     if (!panel.ctx || next === published) return;
     published = next;
@@ -82,14 +77,14 @@ export function requireBot(id: unknown): BotEntry {
     return entry;
 }
 
-/** The bot's Discord user id: its application's, as of the live session or the last login. */
+/** What the platform knows the bot by, as of the live session or the last login. */
 export function appIdOf(entry: BotEntry): string {
-    return entry.session.client?.user?.id || entry.stored.applicationId;
+    return entry.session.identity()?.id || entry.stored.applicationId;
 }
 
 /** A failure whose caller hears it too: the log keeps the details. */
 export function logFailure(what: string) {
-    return (err: unknown) => console.error(`[DiscordService] ${what}:`, errorMessage(err));
+    return (err: unknown) => console.error(`[BotCreator] ${what}:`, errorMessage(err));
 }
 
 /** A failure no button waits for, told to the person as the panel's problem: `what` is a sentence such as "Saving the bots failed". */

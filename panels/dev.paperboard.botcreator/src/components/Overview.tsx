@@ -25,7 +25,8 @@ import {
     RECENT_MESSAGE_CAP,
     type Health,
 } from "../types";
-import { DiscordAvatar } from "../picture";
+import { BotAvatar } from "../picture";
+import { PLATFORM_INFO } from "../platforms";
 
 const HEALTH_POLL_MS = 10000;
 
@@ -90,8 +91,8 @@ export default function Overview(props: OverviewProps) {
 
     const pingText = () => {
         const h = health.value();
-        if (!h || !h.connected || h.wsPing < 0) return "—";
-        return `${h.wsPing} ms`;
+        if (!h || !h.connected || h.ping < 0) return "—";
+        return `${h.ping} ms`;
     };
 
     const uptimeText = () => {
@@ -117,7 +118,7 @@ export default function Overview(props: OverviewProps) {
             </Show>
             <PaperCard>
                 <PaperFlex direction="row" padding="full" gap="full" align="center">
-                    <DiscordAvatar url={props.bot().avatar} fallbackIcon="smart_toy" alt={props.bot().name} size="xlarge" />
+                    <BotAvatar bot={props.bot()} size="xlarge" />
                     <PaperFlex direction="column" gap="onefourth" flex minWidth={0}>
                         {/* the switch shares the name's line, so the id below gets the card's width */}
                         <PaperFlex direction="row" gap="half" align="center">
@@ -142,7 +143,7 @@ export default function Overview(props: OverviewProps) {
                             {(appId) => (
                                 <PaperFlex direction="row" gap="half" align="center">
                                     <PaperText preset="hint" family="code" breakWord>{appId()}</PaperText>
-                                    <PaperCopyButton text={appId()} title="Copy application ID" />
+                                    <PaperCopyButton text={appId()} title={`Copy ${PLATFORM_INFO[props.bot().platform].name} ID`} />
                                 </PaperFlex>
                             )}
                         </Show>
@@ -169,13 +170,11 @@ export default function Overview(props: OverviewProps) {
                     <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
                         {(h) => (
                             <PaperKeyValueList>
-                                <PaperKeyValue label="Gateway status">{connected() ? "Connected" : "Disconnected"}</PaperKeyValue>
-                                <PaperKeyValue label="Gateway latency">{pingText()}</PaperKeyValue>
+                                <PaperKeyValue label={`Connection to ${PLATFORM_INFO[props.bot().platform].name}`}>{connected() ? "Connected" : "Disconnected"}</PaperKeyValue>
+                                <PaperKeyValue label="Latency">{pingText()}</PaperKeyValue>
                                 <PaperKeyValue label="Uptime">{uptimeText()}</PaperKeyValue>
-                                <PaperKeyValue label="Servers">{h().guildCount}</PaperKeyValue>
-                                <PaperKeyValue label="Cached users / channels">{h().cachedUsers} / {h().cachedChannels}</PaperKeyValue>
                                 <PaperKeyValue label="Commands received">{h().commandsReceived}</PaperKeyValue>
-                                <PaperKeyValue label="Pending replies">{h().pendingInteractions}</PaperKeyValue>
+                                <For each={h().details}>{(row) => <PaperKeyValue label={row.label}>{row.value}</PaperKeyValue>}</For>
                             </PaperKeyValueList>
                         )}
                     </Show>

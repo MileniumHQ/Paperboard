@@ -1,10 +1,13 @@
-// A Discord avatar or server icon on a page. Server members choose their
-// own, so a page never loads one by its address: the service fetches it from
-// Discord's CDN (discordCdn.ts) and the page shows the bytes it hands over.
+// An avatar or server icon on a page. People choose their own, so a page
+// never loads one by its address: the service fetches it from the
+// platform's picture host (pictures.ts) and the page shows the bytes it
+// hands over. A Telegram bot's picture comes as bytes already.
 import { createStore } from "solid-js/store";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { botCreator } from "./client";
+import { PLATFORM_ART } from "./components/platformArt";
+import type { BotSummary } from "./bots";
 
 // by address, for every view of the page: each is asked for once, and its
 // one answer (the picture, or why there is none) stands until the page
@@ -21,9 +24,10 @@ function ask(url: string): void {
     );
 }
 
-/** The picture at the Discord address `url`, as a data: address; none until the service hands it over, or when there is no address. */
+/** The picture at `url`, as a data: address; none until the service hands it over, or when there is no address. */
 export function picture(url: string | null | undefined): string | undefined {
     if (!url) return undefined;
+    if (url.startsWith("data:image/")) return url;
     ask(url);
     return shown[url]?.data;
 }
@@ -33,8 +37,18 @@ export function pictureIcon(url: string | null | undefined, glyph: string): stri
     return picture(url) ?? (url && shown[url]?.problem ? "broken_image" : glyph);
 }
 
+/** A bot's own picture: its avatar, or its platform's mark while it has none. */
+export function botImage(bot: Pick<BotSummary, "avatar" | "platform">): string {
+    return picture(bot.avatar) ?? PLATFORM_ART[bot.platform].mark;
+}
+
+/** A bot's picture as an avatar. */
+export function BotAvatar(props: { bot: Pick<BotSummary, "avatar" | "platform" | "name"> | undefined; size?: PaperAvatarSize }) {
+    return <PaperAvatar src={props.bot ? botImage(props.bot) : undefined} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />;
+}
+
 /** The picture at `url` as an avatar, which says why when it couldn't be fetched. */
-export function DiscordAvatar(props: { url: string | null | undefined; fallbackIcon: string; size?: PaperAvatarSize; alt?: string }) {
+export function PictureAvatar(props: { url: string | null | undefined; fallbackIcon: string; size?: PaperAvatarSize; alt?: string }) {
     const problem = () => (props.url ? shown[props.url]?.problem : undefined);
     return (
         <PaperAvatar

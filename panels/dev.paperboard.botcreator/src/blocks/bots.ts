@@ -7,7 +7,8 @@ import type { BlockCommandDefinition, BlockEventDefinition, BlockSet, BlockTypeD
 import type { BotSummary } from "../bots";
 import { COMMAND_OPTION_TYPES, COMMAND_OPTION_TYPE_LABELS, GLOBAL_SCOPE, type CommandMutationResult, type SlashCommandDefinition } from "../types";
 import type { Inputs } from "./bot";
-import { builderValues, choice } from "./builders";
+import { choice } from "./builders";
+import { PLATFORMS, PLATFORM_INFO } from "../platforms";
 import { blockTypes, optionalId, type ConnectedClients } from "./blockTypes";
 
 // ─── the bots themselves: everything the home screen does ──────────────────
@@ -79,8 +80,14 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
             base: "text",
             choices: () => host.ids().map((id) => choice(host.bot(id).summary.name, id)),
             fields: {
-                name: { type: "text", name: "Name", description: "Its Discord username, as of its last login", resolve: (v: string) => of(v).summary.name },
-                online: { type: "boolean", name: "Online", description: "Connected to Discord right now", resolve: (v: string) => of(v).summary.connected },
+                name: { type: "text", name: "Name", description: "Its username, as of its last login", resolve: (v: string) => of(v).summary.name },
+                platform: {
+                    type: "text",
+                    name: "Platform",
+                    description: PLATFORMS.map((p) => PLATFORM_INFO[p].name).join(", "),
+                    resolve: (v: string) => PLATFORM_INFO[of(v).summary.platform].name,
+                },
+                online: { type: "boolean", name: "Online", description: "Connected to its platform right now", resolve: (v: string) => of(v).summary.connected },
                 "turned-on": {
                     type: "boolean",
                     name: "Turned On",
@@ -98,12 +105,12 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
                 user: {
                     type: "user",
                     name: "Discord User",
-                    description: "None until it has logged in once",
+                    description: "None until it has logged in once, and none for a Telegram or Slack bot",
                     optional: true,
-                    resolve: (v: string) => of(v).summary.applicationId || null,
+                    resolve: (v: string) => (of(v).summary.platform === "discord" && of(v).summary.applicationId) || null,
                 },
-                avatar: { type: "url", name: "Avatar", description: "None for Discord's default avatar", optional: true, resolve: (v: string) => of(v).summary.avatar || null },
-                servers: { type: "list<server>", name: "Servers", description: "The servers it is in; none while it's offline", resolve: (v: string) => of(v).servers },
+                avatar: { type: "url", name: "Avatar", description: "None for its platform's default avatar", optional: true, resolve: (v: string) => of(v).summary.avatar || null },
+                servers: { type: "list<server>", name: "Servers", description: "The Discord servers it is in; none while it's offline", resolve: (v: string) => of(v).servers },
                 "server-count": { type: "number", name: "Server Count", resolve: (v: string) => of(v).servers.length },
                 "slash-commands": {
                     type: "list<slash-command>",
@@ -115,8 +122,9 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
                 "user-install-link": {
                     type: "url",
                     name: "User Install Link",
-                    description: "Adds its slash commands to someone's own account. User Install must be on in Discord's developer portal",
-                    resolve: (v: string) => host.userInstallLink(of(v).summary.id),
+                    description: "Adds a Discord bot's slash commands to someone's own account. User Install must be on in Discord's developer portal. None for a Telegram or Slack bot",
+                    optional: true,
+                    resolve: (v: string) => (of(v).summary.platform === "discord" ? host.userInstallLink(of(v).summary.id) : null),
                 },
             },
         },
@@ -152,9 +160,9 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
 
 const botInput = { type: "bot", name: "Bot" } as const;
 
-/** Every command a block made, or why Discord or Blocks didn't take it. */
+/** Every command a block made, or why its platform or Blocks didn't take it. */
 function committed(result: CommandMutationResult, what: string): CommandMutationResult {
-    if (result.syncError) throw new Error(`${what} is saved, but Discord refused it: ${result.syncError}`);
+    if (result.syncError) throw new Error(`${what} is saved, but its platform refused it: ${result.syncError}`);
     if (result.triggerError) throw new Error(`${what} is saved, but its event isn't: ${result.triggerError}`);
     return result;
 }
@@ -188,7 +196,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             name: "Restart Bot",
             category: "Bots",
             icon: "restart_alt",
-            description: "Logs a bot that's on out of Discord and back in",
+            description: "Logs a bot that's on out and back in",
             text: "Restart {bot}",
             inputs: { bot: botInput },
             run: (i) => host.restart(idOfBot(i.bot)),
@@ -198,7 +206,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             name: "Delete Bot",
             category: "Bots",
             icon: "delete",
-            description: "Removes the bot's slash commands from Discord, stops it, and removes it and its token from Bot Creator. Its flows stop working. If Discord won't take its commands off, the bot is kept",
+            description: "Removes the bot's commands from its platform, stops it, and removes it and its token from Bot Creator. Its flows stop working. If its platform won't take its commands off, the bot is kept",
             text: "Delete {bot}",
             inputs: { bot: botInput },
             run: (i) => host.remove(idOfBot(i.bot)),
@@ -209,8 +217,8 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             category: "Slash Commands",
             icon: "terminal",
             description:
-                "Adds a slash command to a bot and registers it with Discord. Its name is lowercase; required options come first. " +
-                "The bot's When /name Is Used starts a flow from it",
+                "Adds a command to a bot and registers it with its platform. Its name is lowercase; required options come first. " +
+                "Server, options and DMs are Discord's. The bot's When /name Is Used starts a flow from it",
             text: "Add /{name} to {bot} saying {description} in {server} with {options}, {dms}",
             inputs: {
                 name: { type: "text", name: "Name", maxLength: 32 },
@@ -246,7 +254,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             name: "Delete Slash Command",
             category: "Slash Commands",
             icon: "delete",
-            description: "Removes the command from its bot and from Discord. Flows that start from it stop firing",
+            description: "Removes the command from its bot and from its platform. Flows that start from it stop firing",
             text: "Delete {command}",
             inputs: { command: { type: "slash-command", name: "Slash Command" } },
             run: async (i) => {
@@ -298,7 +306,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             category: "Bots",
             icon: "link",
             description:
-                "Adds the bot to a server, asking for these permissions by Discord's names (SendMessages, ManageRoles...). " +
+                "Adds a Discord bot to a server, asking for these permissions by Discord's names (SendMessages, ManageRoles...). " +
                 "Left out, it asks for the ones Bot Creator's Invite page starts with",
             text: "Invite link for {bot} asking for {permissions}",
             inputs: { bot: botInput, permissions: { type: "list<text>", name: "Permissions", optional: true } },
@@ -341,6 +349,8 @@ const BLOCK_CATEGORIES = [
     { name: "Bot", icon: "settings" },
     { name: "Server", icon: "dns" },
     { name: "Channels", icon: "tag" },
+    { name: "Threads", icon: "forum" },
+    { name: "Chats", icon: "chat_bubble" },
     { name: "Messages", icon: "chat" },
     { name: "Reactions", icon: "add_reaction" },
     { name: "Embeds", icon: "featured_play_list" },
@@ -352,8 +362,8 @@ const BLOCK_CATEGORIES = [
     { name: "Modals", icon: "dialogs" },
 ];
 
-/** Bot Creator's panel-wide blocks: the types, the builders, and the bots themselves. */
-export function panelBlocks(clients: ConnectedClients, bots: BotsBlocksHost): BlockSet {
+/** Bot Creator's panel-wide blocks: every platform's types, and the bots themselves. */
+export function panelBlocks(clients: ConnectedClients, bots: BotsBlocksHost, platformTypes: BlockTypeDefinition[]): BlockSet {
     const own = botsBlocks(bots);
-    return { categories: BLOCK_CATEGORIES, types: [...blockTypes(clients), ...botTypes(bots)], commands: own.commands, values: [...builderValues, ...own.values!], events: own.events };
+    return { categories: BLOCK_CATEGORIES, types: [...blockTypes(clients), ...platformTypes, ...botTypes(bots)], commands: own.commands, values: own.values, events: own.events };
 }

@@ -20,24 +20,25 @@ const read = <T = any>(value: string, inputs?: Record<string, unknown>) => block
 const TYPES = [
     "bot", "channel", "command-option", "component", "embed", "interaction", "member", "message", "poll", "poll-answer", "reaction", "role",
     "server", "slash-command", "text-field", "user",
+    // Telegram's and Slack's, named for their platform: a type is the panel's, whichever bot uses it
+    "slack-button", "slack-channel", "slack-interaction", "slack-message", "slack-text-field", "slack-user",
+    "telegram-button", "telegram-chat", "telegram-message", "telegram-press", "telegram-user",
 ];
-// the panel's own: the blocks that run Bot Creator itself (botsBlocks.test.ts), and the builders, which
-// change nothing, so they're values
+// the panel's own: the blocks that run Bot Creator itself (botsBlocks.test.ts)
 const PANEL_COMMANDS = ["create-slash-command", "delete-bot", "delete-slash-command", "restart-bot", "turn-off-bot", "turn-on-bot"];
-const PANEL_VALUES = [
-    "bot", "bots", "create-button", "create-command-option", "create-embed", "create-interaction-row", "create-select-menu",
-    "create-text-field", "invite-link",
-];
+const PANEL_VALUES = ["bot", "bots", "create-command-option", "invite-link"];
 const PANEL_EVENTS = ["bot-added", "bot-connection-failed", "bot-deleted", "bot-offline", "bot-online"];
 const COMMANDS = [
-    "add-reaction", "add-role", "ban-user", "create-channel", "create-event", "create-invite", "create-role", "create-thread",
+    "add-reaction", "add-role", "add-thread-member", "ban-user", "create-forum-post", "remove-thread-member", "start-channel-thread", "create-channel", "create-event", "create-invite", "create-role", "create-thread",
     "crosspost-message", "delete-channel", "delete-message", "delete-role", "disconnect-member", "edit-message", "edit-thread",
     "follow-up-interaction", "kick-member", "leave-server", "move-member", "pin-message", "purge-messages", "remove-reaction", "remove-role",
     "remove-timeout", "rename-channel", "rename-role", "reply-to-message", "respond-to-interaction", "send-dm", "send-file",
     "send-message", "send-poll", "set-activity", "set-channel-permissions", "set-channel-topic", "set-nickname", "set-role-color",
     "set-role-display", "set-slowmode", "show-modal", "show-typing", "timeout-member", "unban-user", "unpin-message",
 ];
+// a Discord bot's builders change nothing, so they're values: only its own project has them
 const VALUES = [
+    "create-button", "create-embed", "create-interaction-row", "create-select-menu", "create-text-field",
     "bot-user", "command-last-used", "command-uses", "commands-last-day", "connected", "find-members", "latency", "member", "message",
     "recent-messages", "server-count", "servers", "status", "uptime",
 ];
@@ -121,8 +122,8 @@ describe("a bot is a Blocks project, used through the daemon", () => {
         await expect(run("create-invite", { channel: home.channels[0].id, uses: 500 })).rejects.toThrow('"Uses" must be at most 100');
         await expect(blocksApi.property(type("server"), "name", "999999999999999999")).rejects.toThrow("None of the connected bots can see server 999999999999999999");
         expect(discord.requests.length).toBe(before);
-        await expect(blocksApi.read(PANEL_ID, "create-button", { style: "primary", label: "Go", disabled: false })).rejects.toThrow('The primary button "Go" needs a Component ID');
-        expect(await blocksApi.read(PANEL_ID, "create-button", { style: "primary", label: "Go", "component-id": "go", disabled: false })).toMatchObject({ kind: "button", customId: "go" });
+        await expect(blocksApi.read(PANEL_ID, "create-button", { style: "primary", label: "Go", disabled: false }, { project: BOT })).rejects.toThrow('The primary button "Go" needs a Component ID');
+        expect(await blocksApi.read(PANEL_ID, "create-button", { style: "primary", label: "Go", "component-id": "go", disabled: false }, { project: BOT })).toMatchObject({ kind: "button", customId: "go" });
     });
 
     test("a message someone posts fires When a Message Is Received with its typed values", async () => {

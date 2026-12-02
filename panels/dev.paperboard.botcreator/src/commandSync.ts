@@ -2,7 +2,8 @@
 // exactly the stored list, or cleared when the bot is deleted.
 import type { Client, ApplicationCommandOptionData, ChatInputApplicationCommandData, REST } from "discord.js";
 import { discord, loadDiscord } from "./discord";
-import { GLOBAL_SCOPE, extractApplicationIdFromToken, type SlashCommandDefinition, type SlashCommandOption } from "./types";
+import { GLOBAL_SCOPE, type SlashCommandDefinition, type SlashCommandOption } from "./types";
+import { discordApplicationId } from "./platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
 
 function optionPayload(option: SlashCommandOption): ApplicationCommandOptionData {
@@ -123,7 +124,7 @@ export async function clearSlashCommands(
     scopes: string[],
     guildName: (id: string) => string,
 ): Promise<string[]> {
-    const applicationId = extractApplicationIdFromToken(token);
+    const applicationId = discordApplicationId(token);
     if (!applicationId) throw new Error("The saved token doesn't name a Discord application, so its commands can't be cleared.");
     const { Routes } = await loadDiscord();
     const errors: string[] = [];

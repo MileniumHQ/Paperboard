@@ -1,6 +1,6 @@
 // The first thing Bot Creator shows: every bot as a card, whether it is
-// online and how many servers it is in, and a way to add another. Each bot
-// runs on its own, with its own token, commands and Blocks project.
+// online and where it is, and a way to add another. Each bot runs on its
+// own, with its own platform, token, commands and Blocks project.
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import {
     PaperBadge,
@@ -24,22 +24,30 @@ import {
     showError,
     useContextMenuState,
 } from "@mileniumhq/paperui";
-import { DeleteBotModal, NewBotModal, ReplaceTokenModal } from "./BotDialogs";
+import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
+import { PlatformPicker } from "./Setup";
 import type { BotsState } from "../state";
 import type { BotSummary } from "../bots";
 import { count } from "../types";
-import { pictureIcon } from "../picture";
+import { botImage } from "../picture";
+import { PLATFORM_INFO, type Platform } from "../platforms";
 
-/** "3 servers" for a bot online, or why it isn't, as its card says it. */
+/** "Discord · 3 servers" for a bot online, or why it isn't, as its card says it. */
 function botStatusText(bot: BotSummary): string {
-    if (bot.connected) return count(bot.guildCount, "server");
+    const info = PLATFORM_INFO[bot.platform];
+    return `${info.name} · ${botState(bot)}`;
+}
+
+function botState(bot: BotSummary): string {
+    const place = PLATFORM_INFO[bot.platform].place;
+    if (bot.connected) return place ? count(bot.guildCount, place.one) : "Online";
     if (!bot.hasToken) return "Needs a token";
     if (bot.connecting) return "Connecting…";
     return bot.enabled ? "Offline" : "Off";
 }
 
-export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: string }) => void }) {
-    const [adding, setAdding] = createSignal(false);
+export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: string }) => void; onNew: (platform: Platform) => void }) {
+    const [picking, setPicking] = createSignal(false);
     // the service reading its saved bots again: the list's failure says why it still can't
     const reading = createAction({ toast: false });
     // a switch flips once saved; its thump waits for the bot to be on or off.
@@ -70,7 +78,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
 
     const newBot = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={!props.bots.ready() || Boolean(props.bots.state().botsError)} onClick={() => setAdding(true)}>
+            <PaperButton variant="success" disabled={!props.bots.ready() || Boolean(props.bots.state().botsError)} onClick={() => setPicking(true)}>
                 <PaperIcon>add</PaperIcon>
                 New bot
             </PaperButton>
@@ -81,7 +89,8 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
                 <PaperPageHeader icon="smart_toy" title="Bots">
-                    {newBot()}
+                    {/* an empty page offers this in its empty state instead */}
+                    <Show when={props.bots.list().length > 0}>{newBot()}</Show>
                 </PaperPageHeader>
                 <Show
                     when={props.bots.ready() && !props.bots.state().botsError}
@@ -110,7 +119,9 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                     <Show
                         when={props.bots.list().length > 0}
                         fallback={
-                            <PaperEmptyState icon="smart_toy" title="No bots yet" description="All a bot needs is a token from the Discord Developer Portal. Then decide what it does in Blocks." />
+                            <PaperEmptyState icon="smart_toy" title="No bots yet" description="Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks.">
+                                {newBot()}
+                            </PaperEmptyState>
                         }
                     >
                         <PaperMediaCardGroup minCardWidth="card-min">
@@ -118,7 +129,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                                 {(bot) => (
                                     <PaperMediaCard
                                         effect={false}
-                                        icon={pictureIcon(bot.avatar, "smart_toy")}
+                                        icon={botImage(bot)}
                                         title={bot.name}
                                         subtitle={botStatusText(bot)}
                                         description={bot.connected ? undefined : bot.lastError ?? undefined}
@@ -164,7 +175,14 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                 <PaperSeparator role="separator" />
                 <PaperContextMenuItem icon="delete" danger onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
             </PaperContextMenu>
-            <NewBotModal open={adding()} onAdd={props.bots.add} onAdded={props.onOpen} onClose={() => setAdding(false)} />
+            <PlatformPicker
+                open={picking()}
+                onClose={() => setPicking(false)}
+                onPick={(platform) => {
+                    setPicking(false);
+                    props.onNew(platform);
+                }}
+            />
             <ReplaceTokenModal bot={replacing()} onReplace={props.bots.replaceToken} onClose={() => setReplacing(null)} />
             <DeleteBotModal bot={deleting()} onDelete={props.bots.remove} onClose={() => setDeleting(null)} />
         </PaperFlex>

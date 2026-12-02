@@ -6,6 +6,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { secretsApi, errorMessage, serviceClient } from "@mileniumhq/paperapi";
 import { byCreation, createBotId, newTokenName, PANEL_ID, tokenName, type BotSummary, type BotsServiceState } from "./bots";
 import { botCreatorContract } from "./contract";
+import type { Platform } from "./platforms";
 
 export type BotsState = ReturnType<typeof createBots>;
 
@@ -45,27 +46,25 @@ export function createBots() {
         list: () => byCreation(state.bots),
         find: (id: string): BotSummary | undefined => state.bots.find((b) => b.id === id),
         /**
-         * Adds a bot: the token goes to the vault under the new bot's id, never
-         * over the wire, and the service keeps the bot once it logs in.
+         * Adds a bot: its credential goes to the vault under the new bot's id,
+         * never over the wire, and the service keeps the bot once it logs in.
          */
-        add: async (token: string) => {
+        add: async (platform: Platform, credential: string) => {
             const id = createBotId();
-            await secretsApi.set(tokenName(id), token, PANEL_ID);
-            return calls.addBot({ bot: id });
+            await secretsApi.set(tokenName(id), credential, PANEL_ID);
+            return calls.addBot({ bot: id, platform });
         },
         /**
          * Gives the service a new token for the same bot, in the vault beside
-         * the saved one: the service replaces the saved token only once
-         * Discord takes the new one, then reconnects the bot if it is on.
+         * the saved one: the service replaces the saved token only once its
+         * platform takes the new one, then reconnects the bot if it is on.
          */
         replaceToken: async (bot: string, token: string) => {
             await secretsApi.set(newTokenName(bot), token, PANEL_ID);
             return calls.replaceToken({ bot });
         },
-        /** the setup guide was finished or skipped: it never shows again */
-        markSetupGuideSeen: () => calls.markSetupGuideSeen(),
         setEnabled: (bot: string, enabled: boolean) => (enabled ? calls.connectBot({ bot }) : calls.disconnectBot({ bot })),
-        /** `anyway` deletes it even though Discord refused to take its slash commands off */
+        /** `anyway` deletes it even though its platform refused to take its commands off */
         remove: (bot: string, anyway = false) => calls.deleteBot({ bot, anyway }),
     };
 }

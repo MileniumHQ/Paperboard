@@ -41,7 +41,7 @@ describe("the saved bots", () => {
         expect(bot.commands.map((c) => c.name)).toEqual(["ping"]);
 
         const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-        expect(saved).toMatchObject({ version: 2, theme: "kept", bots: [{ id: bot.id, applicationId: fake.appId, commands: [{ id: "c-ping", name: "ping" }] }] });
+        expect(saved).toMatchObject({ version: 3, theme: "kept", bots: [{ id: bot.id, applicationId: fake.appId, commands: [{ id: "c-ping", name: "ping" }] }] });
         expect(saved.configured).toBeUndefined();
         expect(await secretsApi.get(tokenName(bot.id), PANEL_ID)).toMatchObject({ found: true, value: fake.token });
         expect((await secretsApi.get(LEGACY_TOKEN_NAME, PANEL_ID)).found).toBe(false);
@@ -84,7 +84,7 @@ describe("the saved bots", () => {
         const state = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.botsError), "the refusal");
         expect(state.botsError).toContain("bot 1 in the saved list: saved command 2 (/ping) is damaged: /ping is saved twice");
         expect(state.bots).toEqual([]);
-        await expect(call.markSetupGuideSeen()).rejects.toThrow("Bot Creator couldn't read its saved bots, so nothing is changed");
+        await expect(call.disconnectBot({ bot: "b-damaged" })).rejects.toThrow("Bot Creator couldn't read its saved bots, so nothing is changed");
         expect(fs.readFileSync(file, "utf8")).toBe(before);
     });
 
@@ -104,7 +104,7 @@ describe("the saved bots", () => {
             fs.chmodSync(path.dirname(file), 0o755);
         }
         // the next announcement and the next save both say what is saved: on
-        await call.markSetupGuideSeen();
+        await call.createCommand({ bot: "b-steady", name: "ping", description: "Answers pong", options: [] });
         const state = await stateWhere<BotsServiceState>(PANEL_ID, () => true, "the bots");
         expect(state.bots[0]).toMatchObject({ enabled: true, connected: true });
         expect(JSON.parse(fs.readFileSync(file, "utf8")).bots[0].enabled).toBe(true);

@@ -1,14 +1,18 @@
-// Bots: each one a Discord application with its own token, commands and
-// Blocks project, listed on the Bot Creator home screen. The panel config
-// holds the list; each token is its own vault secret. Pure, so the service,
-// the panel and their tests share one implementation.
-import { readStoredCommands, type GuildSummary, type SlashCommandDefinition } from "./types";
+// Bots: each one a Discord application, Telegram bot or Slack app with its
+// own token, commands and Blocks project, listed on the Bot Creator home
+// screen. The panel config holds the list; each token is its own vault
+// secret. Pure, so the service, the panel and their tests share one
+// implementation.
+import { readStoredCommands, type SlashCommandDefinition } from "./types";
+import { isPlatform, PLATFORM_INFO, type Platform } from "./platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
 import type { BotSummary } from "./contract";
 export type { BotSummary, BotsServiceState, DeleteBotResult } from "./contract";
 
 export const PANEL_ID = "dev.paperboard.botcreator";
-export const BOTS_VERSION = 2;
+// 3: a bot names its platform. A Bot Creator from before would run a
+// Telegram or Slack bot as a Discord one, so it refuses the list instead
+export const BOTS_VERSION = 3;
 /** more than this is not something one computer should run */
 export const MAX_BOTS = 50;
 /** the one vault token from before several bots; moved to its bot once */
@@ -17,10 +21,12 @@ export const LEGACY_TOKEN_NAME = "bot-token";
 export interface StoredBot {
     /** stable, never shown; doubles as the bot's project id in Blocks */
     id: string;
-    /** the bot's Discord username, as of its last login */
+    platform: Platform;
+    /** the bot's username on its platform, as of its last login */
     name: string;
-    /** the bot's Discord avatar URL, as of its last login; empty for the default */
+    /** the bot's avatar URL, as of its last login; empty for the default */
     avatar: string;
+    /** what the platform knows it by: a Discord application, a Telegram bot, a Slack app */
     applicationId: string;
     /** whether the bot goes online when Paperboard starts */
     enabled: boolean;
@@ -33,9 +39,6 @@ interface BotsConfig {
     version: number;
     bots: StoredBot[];
 }
-
-/** the config field that keeps the setup guide from showing again */
-export const SETUP_GUIDE_FIELD = "setupGuideSeen";
 
 // the Blocks project id rule (papercrane PROJECT_ID_PATTERN)
 const BOT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -73,9 +76,9 @@ export function tokenOwner(name: string): { bot: string; kind: "token" | "new" }
 }
 
 /** A bot's saved commands, or why they can't be read, naming whose they are. */
-function readCommands(raw: unknown, whose: string): SlashCommandDefinition[] {
+function readCommands(raw: unknown, platform: Platform, whose: string): SlashCommandDefinition[] {
     try {
-        return readStoredCommands(raw);
+        return readStoredCommands(raw, platform);
     } catch (err) {
         throw new Error(`${whose}: ${errorMessage(err)}`);
     }
@@ -86,13 +89,17 @@ function readStoredBot(raw: any, index: number): StoredBot {
     if (!raw || typeof raw !== "object" || !isBotId(raw.id)) {
         throw new Error(`bot ${index + 1} in the saved list is damaged`);
     }
+    // every bot saved before Telegram and Slack is a Discord one
+    const platform = raw.platform ?? "discord";
+    if (!isPlatform(platform)) throw new Error(`bot ${index + 1} in the saved list is for "${String(platform)}", which this Bot Creator doesn't know`);
     return {
         id: raw.id,
-        name: typeof raw.name === "string" && raw.name.trim() ? raw.name : "Discord bot",
+        platform,
+        name: typeof raw.name === "string" && raw.name.trim() ? raw.name : PLATFORM_INFO[platform].botName,
         avatar: typeof raw.avatar === "string" ? raw.avatar : "",
         applicationId: typeof raw.applicationId === "string" ? raw.applicationId : "",
         enabled: raw.enabled !== false,
-        commands: readCommands(raw.commands, `bot ${index + 1} in the saved list`),
+        commands: readCommands(raw.commands, platform, `bot ${index + 1} in the saved list`),
         createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : 0,
     };
 }
@@ -114,7 +121,7 @@ export function readBotsConfig(saved: unknown):
             return {
                 kind: "legacy",
                 applicationId: typeof config.applicationId === "string" ? config.applicationId : "",
-                commands: readCommands(config.commands, "the saved bot"),
+                commands: readCommands(config.commands, "discord", "the saved bot"),
             };
         }
         // never set up, or reset before several bots: nothing to run

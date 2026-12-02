@@ -19,9 +19,11 @@ import {
     PaperSelectMenuItem,
     PaperCheckbox,
     PaperCopyButton,
+    PaperLink,
     showError,
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
+import { PLATFORM_INFO, type Platform } from "../platforms";
 import { botCreator } from "../client";
 import {
     GLOBAL_SCOPE,
@@ -52,8 +54,18 @@ function newOptionId(): string {
     return `opt-${Date.now().toString(36)}-${nextOptionId++}`;
 }
 
+/** What a command's platform says when one is added, beside the form. */
+const SUBTITLES: Record<Platform, string> = {
+    discord: "Slash commands this bot registers with Discord",
+    telegram: "Commands this bot lists in Telegram's menu. Whatever is typed after one is its arguments",
+    slack: "Slash commands this bot answers in Slack. Whatever is typed after one is its arguments",
+};
+
 export default function Commands(props: { bot: () => BotSummary }) {
     const bot = () => props.bot().id;
+    const platform = () => props.bot().platform;
+    // servers, parameters and user apps are Discord's
+    const discord = () => platform() === "discord";
     // the service announces the bot's commands with every change, wherever it
     // was made (this tab, a Blocks flow, another window): the list is the
     // panel's store, reconciled by command id, so a row that didn't change
@@ -99,7 +111,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         // if the bot is only in one server, scope the command there by
         // default: guild commands register instantly, global ones can take
         // up to an hour to appear
-        setScope(guilds().length === 1 ? guilds()[0].id : GLOBAL_SCOPE);
+        setScope(discord() && guilds().length === 1 ? guilds()[0].id : GLOBAL_SCOPE);
         setUserInstall(false);
         setOptions([]);
         setCreateOpen(true);
@@ -124,7 +136,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         );
 
     // the same rules the service rejects with, said under the field that breaks them
-    const nameProblem = () => describeCommandNameProblem(name()) ?? (isDuplicate() ? "A command with this name already exists in this scope." : null);
+    const nameProblem = () => describeCommandNameProblem(name(), platform()) ?? (isDuplicate() ? "A command with this name already exists in this scope." : null);
     const optionNameProblem = (index: number) => {
         const option = options()[index];
         return option ? describeOptionNameProblem(option.name, options()) : null;
@@ -138,7 +150,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         const problem = describeCommandProblem({
             name: name(),
             description: description(),
-        });
+        }, platform());
         if (problem) return problem;
         if (isDuplicate()) return "A command with this name already exists in this scope.";
         const optionProblem = optionProblems().find((p) => Boolean(p));
@@ -212,7 +224,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
             // a bot that is on says what its sync refused above; one that is
             // off clears the command now, and says here if it couldn't
             const kept = props.bot().connected ? null : result.syncError;
-            if (kept) showError(`/${target.name} is still on Discord`, [kept, result.triggerError].filter(Boolean).join(" "));
+            if (kept) showError(`/${target.name} is still on ${PLATFORM_INFO[platform()].name}`, [kept, result.triggerError].filter(Boolean).join(" "));
             else sayTrigger(result);
         } catch (err) {
             showError(`Couldn't delete /${target.name}`, err);
@@ -226,7 +238,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
             <PaperPageHeader
                 icon="terminal"
                 title="Commands"
-                subtitle="Slash commands this bot registers with Discord"
+                subtitle={SUBTITLES[platform()]}
             >
                 <PaperEffect variant="success">
                     <PaperButton variant="success" onClick={openCreate}>
@@ -244,7 +256,18 @@ export default function Commands(props: { bot: () => BotSummary }) {
             </Show>
 
             <Show when={syncError()}>
-                {(why) => <PaperError title="Couldn't register the commands with Discord" error={why()} />}
+                {(why) => <PaperError title={`Couldn't register the commands with ${PLATFORM_INFO[platform()].name}`} error={why()} />}
+            </Show>
+
+            {/* Slack's API can't register a slash command: its app's settings do */}
+            <Show when={platform() === "slack"}>
+                <PaperQuote variant="primary" icon="info" title="Add each command in Slack too">
+                    Slack only sends a command its app lists. Add the same name under{" "}
+                    <PaperLink href={`https://api.slack.com/apps/${props.bot().applicationId}/slash-commands`} target="_blank">
+                        Slash Commands in the app's settings
+                    </PaperLink>
+                    .
+                </PaperQuote>
             </Show>
 
             <Show
@@ -253,7 +276,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
                     <PaperCard>
                         <PaperEmptyState
                             icon="terminal"
-                            title="No slash commands yet"
+                            title={discord() ? "No slash commands yet" : "No commands yet"}
                             description="Create one, then build a flow on its trigger to answer it."
                         />
                     </PaperCard>
@@ -279,15 +302,17 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                             User app
                                         </PaperBadge>
                                     </Show>
-                                    <PaperBadge
-                                        variant={
-                                            command.scope === GLOBAL_SCOPE
-                                                ? "monochrome"
-                                                : "primary"
-                                        }
-                                    >
-                                        {scopeLabel(command.scope)}
-                                    </PaperBadge>
+                                    <Show when={discord()}>
+                                        <PaperBadge
+                                            variant={
+                                                command.scope === GLOBAL_SCOPE
+                                                    ? "monochrome"
+                                                    : "primary"
+                                            }
+                                        >
+                                            {scopeLabel(command.scope)}
+                                        </PaperBadge>
+                                    </Show>
                                     <PaperCopyButton
                                         text={`/${command.name}`}
                                         title="Copy command"
@@ -310,8 +335,8 @@ export default function Commands(props: { bot: () => BotSummary }) {
             <PaperModal
                 open={createOpen()}
                 onClose={closeCreate}
-                title="Create Slash Command"
-                size="large"
+                title={discord() ? "Create Slash Command" : "Create Command"}
+                size={discord() ? "large" : "medium"}
                 footer={
                     <>
                         <PaperButton variant="text" disabled={busy()} onClick={closeCreate}>
@@ -352,175 +377,179 @@ export default function Commands(props: { bot: () => BotSummary }) {
                             onInput={(e) => (touch("description"), setDescription(e.currentTarget.value))}
                         />
 
-                        <PaperSelectMenu
-                            name="commandScope"
-                            fullWidth
-                            value={scope()}
-                            onValueChange={(val) => {
-                                const next = String(val);
-                                setScope(next);
-                                // Discord only honors installation contexts
-                                // on global commands
-                                if (next !== GLOBAL_SCOPE) setUserInstall(false);
-                            }}
-                        >
-                            <PaperSelectMenuItem value={GLOBAL_SCOPE} icon="public">
-                                Global (every server)
-                            </PaperSelectMenuItem>
-                            <For each={guilds()}>
-                                {(guild) => (
-                                    <PaperSelectMenuItem value={guild.id} icon="dns">
-                                        {guild.name} (this server only)
-                                    </PaperSelectMenuItem>
-                                )}
-                            </For>
-                        </PaperSelectMenu>
+                        <Show when={discord()}>
+                            <PaperSelectMenu
+                                name="commandScope"
+                                fullWidth
+                                value={scope()}
+                                onValueChange={(val) => {
+                                    const next = String(val);
+                                    setScope(next);
+                                    // Discord only honors installation contexts
+                                    // on global commands
+                                    if (next !== GLOBAL_SCOPE) setUserInstall(false);
+                                }}
+                            >
+                                <PaperSelectMenuItem value={GLOBAL_SCOPE} icon="public">
+                                    Global (every server)
+                                </PaperSelectMenuItem>
+                                <For each={guilds()}>
+                                    {(guild) => (
+                                        <PaperSelectMenuItem value={guild.id} icon="dns">
+                                            {guild.name} (this server only)
+                                        </PaperSelectMenuItem>
+                                    )}
+                                </For>
+                            </PaperSelectMenu>
 
-                        <Show when={scope() === GLOBAL_SCOPE}>
-                            <PaperQuote variant="warning" icon="schedule" title="Propagation">
-                                Global commands can take up to an hour to appear. Pick a
-                                server while testing to register instantly.
-                            </PaperQuote>
-                        </Show>
+                            <Show when={scope() === GLOBAL_SCOPE}>
+                                <PaperQuote variant="warning" icon="schedule" title="Propagation">
+                                    Global commands can take up to an hour to appear. Pick a
+                                    server while testing to register instantly.
+                                </PaperQuote>
+                            </Show>
 
-                        <Show when={scope() === GLOBAL_SCOPE}>
-                            <PaperCheckbox
-                                checked={userInstall()}
-                                label="Also available as a user app"
-                                onChange={(checked) => setUserInstall(checked)}
-                            />
-                            <Show when={userInstall()}>
-                                <PaperText preset="hint">
-                                    Users can install this command on their
-                                    account so it works in DMs and servers
-                                    without the bot. Needs User Install
-                                    enabled in the Discord developer portal.
-                                </PaperText>
+                            <Show when={scope() === GLOBAL_SCOPE}>
+                                <PaperCheckbox
+                                    checked={userInstall()}
+                                    label="Also available as a user app"
+                                    onChange={(checked) => setUserInstall(checked)}
+                                />
+                                <Show when={userInstall()}>
+                                    <PaperText preset="hint">
+                                        Users can install this command on their
+                                        account so it works in DMs and servers
+                                        without the bot. Needs User Install
+                                        enabled in the Discord developer portal.
+                                    </PaperText>
+                                </Show>
                             </Show>
                         </Show>
                     </PaperFlex>
 
-                    <PaperFlex direction="column" gap="half">
-                        <PaperFlex direction="row" justify="space-between" align="center">
-                            <PaperText preset="heading">
-                                Parameters
-                            </PaperText>
-                            <PaperButton onClick={addOption}>
-                                <PaperIcon>add</PaperIcon>
-                                Add parameter
-                            </PaperButton>
+                    <Show when={discord()}>
+                        <PaperFlex direction="column" gap="half">
+                            <PaperFlex direction="row" justify="space-between" align="center">
+                                <PaperText preset="heading">
+                                    Parameters
+                                </PaperText>
+                                <PaperButton onClick={addOption}>
+                                    <PaperIcon>add</PaperIcon>
+                                    Add parameter
+                                </PaperButton>
+                            </PaperFlex>
+
+                            <Show when={options().length === 0}>
+                                <PaperText preset="hint">
+                                    No parameters. Discord shows this command with no
+                                    arguments.
+                                </PaperText>
+                            </Show>
+
+                            <Index each={options()}>
+                                {(option, index) => {
+                                    const orderProblem = () =>
+                                        !isOptionOrderValid(options(), index);
+                                    return (
+                                        <PaperCard padding="full" gap="half">
+                                                <PaperFlex direction="row" gap="half" align="end" wrap>
+                                                    <PaperFlex width="field">
+                                                        <PaperSelectMenu
+                                                            name={`optionType-${option().id}`}
+                                                            value={option().type}
+                                                            onValueChange={(val) =>
+                                                                updateOption(option().id, {
+                                                                    type: String(val) as CommandOptionType,
+                                                                })
+                                                            }
+                                                        >
+                                                            <For each={COMMAND_OPTION_TYPES}>
+                                                                {(type) => (
+                                                                    <PaperSelectMenuItem
+                                                                        value={type}
+                                                                        icon={COMMAND_OPTION_TYPE_ICONS[type]}
+                                                                    >
+                                                                        {COMMAND_OPTION_TYPE_LABELS[type]}
+                                                                    </PaperSelectMenuItem>
+                                                                )}
+                                                            </For>
+                                                        </PaperSelectMenu>
+                                                    </PaperFlex>
+                                                    <PaperFlex flex minWidth="field-medium">
+                                                        <PaperInput
+                                                            fullWidth
+                                                            label="Parameter name"
+                                                            value={option().name}
+                                                            error={wrong(`${option().id}:name`, optionNameProblem(index))}
+                                                            onBlur={() => touch(`${option().id}:name`)}
+                                                            onInput={(e) =>
+                                                                (touch(`${option().id}:name`), updateOption(option().id, {
+                                                                    name: e.currentTarget.value,
+                                                                }))
+                                                            }
+                                                        />
+                                                    </PaperFlex>
+                                                    <PaperFlex direction="row" gap="onefourth">
+                                                        <PaperButton size="tiny"
+                                                            icon
+                                                            title="Move up"
+                                                            disabled={index === 0}
+                                                            onClick={() => moveOption(index, -1)}>
+                                                            <PaperIcon>arrow_upward</PaperIcon>
+                                                        </PaperButton>
+                                                        <PaperButton size="tiny"
+                                                            icon
+                                                            title="Move down"
+                                                            disabled={index === options().length - 1}
+                                                            onClick={() => moveOption(index, 1)}>
+                                                            <PaperIcon>arrow_downward</PaperIcon>
+                                                        </PaperButton>
+                                                        <PaperButton size="tiny"
+                                                            icon
+                                                            variant="danger"
+                                                            title="Remove parameter"
+                                                            onClick={() => removeOption(option().id)}>
+                                                            <PaperIcon>delete</PaperIcon>
+                                                        </PaperButton>
+                                                    </PaperFlex>
+                                                </PaperFlex>
+
+                                                <PaperInput
+                                                    fullWidth
+                                                    label="Parameter description"
+                                                    value={option().description}
+                                                    error={wrong(`${option().id}:description`, optionDescriptionProblem(index))}
+                                                    onBlur={() => touch(`${option().id}:description`)}
+                                                    onInput={(e) =>
+                                                        (touch(`${option().id}:description`),
+                                                        updateOption(option().id, {
+                                                            description: e.currentTarget.value,
+                                                        }))
+                                                    }
+                                                />
+
+                                                <PaperCheckbox
+                                                    checked={option().required}
+                                                    label="Required"
+                                                    onChange={(checked) =>
+                                                        updateOption(option().id, {
+                                                            required: checked,
+                                                        })
+                                                    }
+                                                />
+
+                                                <Show when={orderProblem()}>
+                                                    <PaperText preset="hint">
+                                                        Required parameters must come before
+                                                        optional ones.
+                                                    </PaperText>
+                                                </Show>
+                                        </PaperCard>
+                                    );
+                                }}
+                            </Index>
                         </PaperFlex>
-
-                        <Show when={options().length === 0}>
-                            <PaperText preset="hint">
-                                No parameters. Discord shows this command with no
-                                arguments.
-                            </PaperText>
-                        </Show>
-
-                        <Index each={options()}>
-                            {(option, index) => {
-                                const orderProblem = () =>
-                                    !isOptionOrderValid(options(), index);
-                                return (
-                                    <PaperCard padding="full" gap="half">
-                                            <PaperFlex direction="row" gap="half" align="end" wrap>
-                                                <PaperFlex width="field">
-                                                    <PaperSelectMenu
-                                                        name={`optionType-${option().id}`}
-                                                        value={option().type}
-                                                        onValueChange={(val) =>
-                                                            updateOption(option().id, {
-                                                                type: String(val) as CommandOptionType,
-                                                            })
-                                                        }
-                                                    >
-                                                        <For each={COMMAND_OPTION_TYPES}>
-                                                            {(type) => (
-                                                                <PaperSelectMenuItem
-                                                                    value={type}
-                                                                    icon={COMMAND_OPTION_TYPE_ICONS[type]}
-                                                                >
-                                                                    {COMMAND_OPTION_TYPE_LABELS[type]}
-                                                                </PaperSelectMenuItem>
-                                                            )}
-                                                        </For>
-                                                    </PaperSelectMenu>
-                                                </PaperFlex>
-                                                <PaperFlex flex minWidth="field-medium">
-                                                    <PaperInput
-                                                        fullWidth
-                                                        label="Parameter name"
-                                                        value={option().name}
-                                                        error={wrong(`${option().id}:name`, optionNameProblem(index))}
-                                                        onBlur={() => touch(`${option().id}:name`)}
-                                                        onInput={(e) =>
-                                                            (touch(`${option().id}:name`), updateOption(option().id, {
-                                                                name: e.currentTarget.value,
-                                                            }))
-                                                        }
-                                                    />
-                                                </PaperFlex>
-                                                <PaperFlex direction="row" gap="onefourth">
-                                                    <PaperButton size="tiny"
-                                                        icon
-                                                        title="Move up"
-                                                        disabled={index === 0}
-                                                        onClick={() => moveOption(index, -1)}>
-                                                        <PaperIcon>arrow_upward</PaperIcon>
-                                                    </PaperButton>
-                                                    <PaperButton size="tiny"
-                                                        icon
-                                                        title="Move down"
-                                                        disabled={index === options().length - 1}
-                                                        onClick={() => moveOption(index, 1)}>
-                                                        <PaperIcon>arrow_downward</PaperIcon>
-                                                    </PaperButton>
-                                                    <PaperButton size="tiny"
-                                                        icon
-                                                        variant="danger"
-                                                        title="Remove parameter"
-                                                        onClick={() => removeOption(option().id)}>
-                                                        <PaperIcon>delete</PaperIcon>
-                                                    </PaperButton>
-                                                </PaperFlex>
-                                            </PaperFlex>
-
-                                            <PaperInput
-                                                fullWidth
-                                                label="Parameter description"
-                                                value={option().description}
-                                                error={wrong(`${option().id}:description`, optionDescriptionProblem(index))}
-                                                onBlur={() => touch(`${option().id}:description`)}
-                                                onInput={(e) =>
-                                                    (touch(`${option().id}:description`),
-                                                    updateOption(option().id, {
-                                                        description: e.currentTarget.value,
-                                                    }))
-                                                }
-                                            />
-
-                                            <PaperCheckbox
-                                                checked={option().required}
-                                                label="Required"
-                                                onChange={(checked) =>
-                                                    updateOption(option().id, {
-                                                        required: checked,
-                                                    })
-                                                }
-                                            />
-
-                                            <Show when={orderProblem()}>
-                                                <PaperText preset="hint">
-                                                    Required parameters must come before
-                                                    optional ones.
-                                                </PaperText>
-                                            </Show>
-                                    </PaperCard>
-                                );
-                            }}
-                        </Index>
-                    </PaperFlex>
+                    </Show>
 
                 </PaperFlex>
             </PaperModal>

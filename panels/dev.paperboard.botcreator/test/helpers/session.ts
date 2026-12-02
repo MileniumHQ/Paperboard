@@ -3,13 +3,13 @@
 // wait on any state it reports. Its Discord client is the production one,
 // pointed at the loopback Discord through BOTCREATOR_DISCORD_API.
 import { afterAll, beforeAll } from "bun:test";
-import { BotSession } from "../../src/session";
+import { DiscordSession } from "../../src/discordSession";
 import { TEST_TRUSTED_ORIGINS_ENV } from "@mileniumhq/paperapi/net";
 import { startFakeDiscord, type FakeDiscord } from "./discord";
 
 const WAIT_MS = 20_000;
 // every session this file started; stopped before its loopback Discord goes
-const sessions: BotSession[] = [];
+const sessions: DiscordSession[] = [];
 
 /** A loopback Discord for this file, and the service's environment pointed at it. */
 export function useFakeDiscord(): () => FakeDiscord {
@@ -38,7 +38,7 @@ export function useFakeDiscord(): () => FakeDiscord {
 }
 
 export interface RecordedSession {
-    session: BotSession;
+    session: DiscordSession;
     triggers: { trigger: string; output: any }[];
     /** what the session told the service went wrong with no button waiting */
     problems: string[];
@@ -53,7 +53,7 @@ export function recordedSession(id: string): RecordedSession {
     const wake = () => {
         for (const waiter of [...waiters]) waiter();
     };
-    const session = new BotSession(id, {
+    const session = new DiscordSession(id, {
         emit(trigger, output) {
             triggers.push({ trigger, output });
             wake();

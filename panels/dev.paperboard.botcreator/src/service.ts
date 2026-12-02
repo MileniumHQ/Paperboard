@@ -1,9 +1,8 @@
-// Bot Creator's service: every bot the panel runs, each with its own
-// session and its own Blocks project. A bot's
-// Discord blocks and events live in its project ("<bot>/command.send-message"), so
-// two bots share nothing in a flow; the builders that never touch Discord
-// (embeds, buttons, menus) are global. The panel's own controls reach the
-// service through calls that name the bot.
+// Bot Creator's service: every bot the panel runs, Discord, Telegram or
+// Slack, each with its own session and its own Blocks project. A bot's
+// blocks and events live in its project ("<bot>/command.send-message"), so
+// two bots share nothing in a flow; only the types are the panel's. The
+// panel's own controls reach the service through calls that name the bot.
 //
 // This file starts it all; the work is split by job:
 //   registry.ts      the bots and what every window is told of them
@@ -15,20 +14,20 @@
 import { definePanelService, errorMessage } from "@mileniumhq/paperapi";
 import { botCreatorContract } from "./contract";
 import { bots, panel, publish, reportFailure } from "./registry";
-import { forgetStrayTokens, loadBots, rememberGuideSeen, savesSettled } from "./persistence";
+import { forgetStrayTokens, loadBots, savesSettled } from "./persistence";
 import { createEntry, registerPanelBlocks } from "./blocksBridge";
 import { connectEntry, registerEntry } from "./lifecycle";
 import { blocksBots, botChoices, serviceCalls } from "./calls";
 import type { CallHandlers } from "@mileniumhq/paperapi";
 
 /**
- * Starts each bot without waiting for it. Logging in to Discord (and syncing commands after) can stall for minutes on a
+ * Starts each bot without waiting for it. Logging in (and syncing commands after) can stall for minutes on a
  * rate limit; the service is ready before then, and a bot still connecting says so on its card.
  */
 function startBots<T>(entries: Iterable<T>, start: (entry: T) => Promise<void>): void {
     for (const entry of entries) {
         // quiet: connectEntry puts a bot's failure on its card; this only catches a bug in that
-        start(entry).catch((err) => console.error("[DiscordService] starting a bot failed:", errorMessage(err)));
+        start(entry).catch((err) => console.error("[BotCreator] starting a bot failed:", errorMessage(err)));
     }
 }
 
@@ -47,12 +46,11 @@ function readBotsAgain(): Promise<void> {
             throw err;
         }
         panel.botsError = null;
-        await rememberGuideSeen();
         await forgetStrayTokens().catch(reportFailure("Tokens no bot holds couldn't be forgotten"));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);
-        console.log(`[DiscordService] Read the saved bots again: ${bots.size} bot(s); connecting them to Discord.`);
+        console.log(`[BotCreator] Read the saved bots again: ${bots.size} bot(s); connecting them.`);
     })().finally(() => {
         readingAgain = null;
     });
@@ -74,16 +72,15 @@ export const botService = definePanelService({
             await loadBots(createEntry);
         } catch (err) {
             panel.botsError = errorMessage(err);
-            console.error("[DiscordService] reading the saved bots failed:", panel.botsError);
+            console.error("[BotCreator] reading the saved bots failed:", panel.botsError);
         }
         // the types first: every bot's blocks use them
         await registerPanelBlocks(blocksBots);
-        await rememberGuideSeen();
         await forgetStrayTokens().catch(reportFailure("Tokens no bot holds couldn't be forgotten"));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);
-        console.log(`[DiscordService] Ready with ${bots.size} bot(s); connecting them to Discord.`);
+        console.log(`[BotCreator] Ready with ${bots.size} bot(s); connecting them.`);
     },
 });
 
