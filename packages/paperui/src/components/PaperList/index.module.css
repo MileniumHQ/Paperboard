@@ -139,8 +139,6 @@
 }
 
 .PaperList.horizontal .PaperListItem {
-    outline: none;
-    outline: var(--paper-border-width) solid var(--paper-border);
     padding-right: var(--paper-uigap-double);
 }
 
@@ -221,6 +219,14 @@
 @media (hover: none) {
     .PaperList:not(.static) .PaperListItem:active:not([data-paper-press-out]) {
         background: color-mix(in srgb, var(--paper-contrast) 3%, var(--paper-surface-raised));
+    }
+}
+
+/* inside the row, which its neighbours and the list's edge would cover */
+@media (hover: hover) {
+    .PaperListItem:has(> input:focus-visible) {
+        outline: var(--paper-thickest-border-width) solid var(--paper-primary);
+        outline-offset: calc(-1 * var(--paper-thickest-border-width));
     }
 }
 

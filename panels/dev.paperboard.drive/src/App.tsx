@@ -259,9 +259,9 @@ export default function App() {
             .join(" ");
     }, "");
 
-    const linked = (computer: string, place: Place) => {
+    const linked = (computer: string, places: Place[]) => {
         setLinking(false);
-        choose(placeKey(computer, place.id));
+        choose(placeKey(computer, places[0].id));
     };
 
     // ---------- the sidebar ----------

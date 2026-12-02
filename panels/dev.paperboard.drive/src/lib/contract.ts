@@ -115,14 +115,17 @@ const place = shape.object({
 });
 export type Place = Infer<typeof place>;
 
-const hostFolder = shape.object({
+const pickable = {
     path: shape.text(),
     name: shape.text(),
-    /** the folder above (COMPUTER above a Windows drive letter); null at the top */
-    parent: shape.nullable(shape.text()),
-    folders: shape.list(shape.object({ name: shape.text(), path: shape.text() })),
     /** why this folder can't be linked, when it can't */
     cannotLink: shape.optional(shape.text()),
+};
+const hostFolder = shape.object({
+    ...pickable,
+    /** the folders above it from the top down, COMPUTER first on Windows; none at the top */
+    parents: shape.list(shape.object({ name: shape.text(), path: shape.text() })),
+    folders: shape.list(shape.object(pickable)),
 });
 export type HostFolder = Infer<typeof hostFolder>;
 

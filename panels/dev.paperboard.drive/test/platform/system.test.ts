@@ -60,9 +60,11 @@ describe("Drive on this system", () => {
         await places.open();
         onTestFinished(() => places.close());
         const top = path.parse(dir).root;
-        expect((await places.browse(top)).parent).toBe(windows ? COMPUTER : null);
+        const above = windows ? [COMPUTER] : [];
+        expect((await places.browse(top)).parents.map((p) => p.path)).toEqual(above);
+        expect((await places.browse(dir)).parents.map((p) => p.path).slice(0, above.length + 1)).toEqual([...above, top]);
         const computer = await places.browse(COMPUTER);
-        expect(computer).toMatchObject({ path: COMPUTER, parent: null });
+        expect(computer).toMatchObject({ path: COMPUTER, parents: [] });
         expect(computer.cannotLink).toBeDefined();
         expect(computer.folders.map((f) => f.path)).toContain(top);
     });
