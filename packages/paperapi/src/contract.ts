@@ -6,7 +6,6 @@
 import { blocksApi } from "./blocks";
 import { describeValue } from "./blocksSchema";
 import { STATE_EVENT, STATE_KEY_VALUE, callBlockId, eventBlockId } from "./serviceCalls";
-import { errorMessage } from "./errors";
 import { createPanelBridge } from "./bridge";
 import { debugErr } from "./debug";
 import { getTransport } from "./ipc";
