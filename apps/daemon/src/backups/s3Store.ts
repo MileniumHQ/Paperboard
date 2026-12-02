@@ -1,12 +1,10 @@
-// S3-compatible backups (AWS S3, Cloudflare R2, MinIO, Backblaze B2): one
-// object per archive and one per record, under <prefix><panel dir>/<target folder>/.
-// Requests are signed with AWS Signature Version 4; an upload streams the
-// archive with an unsigned payload hash over TLS.
+// Backup files in an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO,
+// Backblaze B2), one object each under the location's prefix. Requests are
+// signed with AWS Signature Version 4; an upload streams its file with an
+// unsigned payload hash over TLS.
 import * as crypto from "crypto";
-import { panelFilesDirName } from "../core/storage";
-import { logger } from "../core/logger";
 import { assertSecureUrl, expectOk, httpRequest, type HttpRequestInit } from "./http";
-import { backupArchiveDownloadCap, BACKUP_ARCHIVE_MAX_BYTES, BackupListingError, MAX_LISTED_BACKUPS, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BackupUsage, type BytesProgress } from "./types";
+import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
 
 export interface S3Settings {
     /** https://s3.<region>.amazonaws.com, https://<account>.r2.cloudflarestorage.com */
@@ -135,120 +133,55 @@ export class S3BackupStore implements BackupStore {
         return httpRequest(url.toString(), { ...init, method, headers });
     }
 
-    private targetPrefix(panelId: string, target: string | null): string {
-        return `${this.prefix}${panelFilesDirName(panelId)}/${targetFolder(target)}/`;
-    }
-
-    private keys(record: BackupRecord): { archive: string; record: string } {
-        const base = `${this.targetPrefix(record.panelId, record.target)}${record.id}`;
-        return { archive: `${base}.pbbackup`, record: `${base}.json` };
-    }
-
-    private async listKeys(prefix: string): Promise<{ key: string; size: number }[]> {
-        const out: { key: string; size: number }[] = [];
+    async list(prefix: string): Promise<StoredFile[]> {
+        const out: StoredFile[] = [];
         let token: string | undefined;
         for (let page = 0; page < LIST_PAGES_MAX; page++) {
-            const query: Record<string, string> = { "list-type": "2", prefix };
+            const query: Record<string, string> = { "list-type": "2", prefix: `${this.prefix}${prefix}` };
             if (token) query["continuation-token"] = token;
             const res = expectOk(await this.send("GET", this.objectUrl("", query)), "Listing the bucket");
             const xml = res.body.toString("utf8");
             const keys = xmlValues(xml, "Key");
             const sizes = xmlValues(xml, "Size");
-            keys.forEach((key, i) => out.push({ key, size: Number(sizes[i] ?? 0) }));
+            keys.forEach((key, i) => out.push({ name: key.slice(this.prefix.length), size: Number(sizes[i] ?? 0) }));
             if (xmlValues(xml, "IsTruncated")[0] !== "true") return out;
             token = xmlValues(xml, "NextContinuationToken")[0];
             if (!token) return out;
         }
         // pruning and usage from part of a listing would be wrong, so none is used
-        throw new Error(`The bucket lists more than ${LIST_PAGES_MAX} pages under ${prefix}; Paperboard stops there rather than work from part of it`);
+        throw new Error(`The bucket lists more than ${LIST_PAGES_MAX} pages under ${prefix || "its folder"}; Paperboard stops there rather than work from part of it`);
     }
 
     async check(): Promise<void> {
         expectOk(await this.send("GET", this.objectUrl("", { "list-type": "2", prefix: this.prefix, "max-keys": "1" })), "Reaching the bucket");
     }
 
-    async usage(): Promise<BackupUsage> {
-        const objects = await this.listKeys(this.prefix);
-        return { used: objects.reduce((sum, o) => sum + (o.key.endsWith(".pbbackup") ? o.size : 0), 0), available: null };
+    async available(): Promise<number | null> {
+        return null;
     }
 
-    async list(panelId: string, target: string | null): Promise<BackupRecord[]> {
-        const objects = await this.listKeys(this.targetPrefix(panelId, target));
-        const archives = new Set(objects.filter((o) => o.key.endsWith(".pbbackup")).map((o) => o.key.slice(0, -".pbbackup".length)));
-        const recordKeys = objects
-            .map((o) => o.key)
-            .filter((key) => key.endsWith(".json") && archives.has(key.slice(0, -".json".length)))
-            .sort()
-            .reverse()
-            .slice(0, MAX_LISTED_BACKUPS);
-        const records: BackupRecord[] = [];
-        const unreadable: string[] = [];
-        for (const key of recordKeys) {
-            const res = await this.send("GET", this.objectUrl(key), { maxBytes: 64 * 1024 });
-            // a record deleted since the listing is gone, not a failure
-            if (res.status === 404) {
-                logger.warn(`[backups] record ${key} vanished after the listing`);
-                continue;
-            }
-            expectOk(res, "Reading a backup record");
-            let parsed: BackupRecord | null;
-            try {
-                parsed = parseBackupRecord(JSON.parse(res.body.toString("utf8")));
-            } catch (err) {
-                logger.warn(`[backups] record ${key} is not JSON:`, err);
-                parsed = null;
-            }
-            if (!parsed) unreadable.push(key.slice(key.lastIndexOf("/") + 1, -".json".length));
-            else if (parsed.panelId === panelId && parsed.target === target) records.push(parsed);
-        }
-        if (unreadable.length) throw new BackupListingError(unreadable);
-        return newestFirst(records);
-    }
-
-    async put(record: BackupRecord, archivePath: string, onProgress?: BytesProgress): Promise<void> {
-        if (record.size > BACKUP_ARCHIVE_MAX_BYTES) throw new Error("S3 accepts at most 5 GiB in one upload");
-        const keys = this.keys(record);
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
         expectOk(
-            await this.send("PUT", this.objectUrl(keys.archive), {
+            await this.send("PUT", this.objectUrl(`${this.prefix}${name}`), {
                 payloadHash: "UNSIGNED-PAYLOAD",
-                headers: { "content-type": "application/gzip" },
-                bodyFile: { path: archivePath, size: record.size },
+                headers: { "content-type": "application/octet-stream" },
+                bodyFile: from,
                 timeoutMs: 120_000,
                 onProgress,
             }),
-            "Uploading the backup",
+            "Uploading to the bucket",
         );
-        const body = JSON.stringify(record);
-        try {
-            expectOk(
-                await this.send("PUT", this.objectUrl(keys.record), {
-                    payloadHash: crypto.createHash("sha256").update(body).digest("hex"),
-                    headers: { "content-type": "application/json" },
-                    body,
-                }),
-                "Saving the backup record",
-            );
-        } catch (err) {
-            // an archive with no record is listed nowhere but still costs
-            // storage: it goes with the failed backup
-            await this.send("DELETE", this.objectUrl(keys.archive))
-                .then((res) => expectOk(res, "Removing the unrecorded upload"))
-                .catch((cleanupErr) => logger.error(`[backups] the upload ${keys.archive} has no record and could not be removed; delete it from the bucket:`, cleanupErr));
-            throw err;
-        }
     }
 
-    async get(record: BackupRecord, destPath: string, onProgress?: BytesProgress): Promise<void> {
-        const maxFileBytes = backupArchiveDownloadCap(record.size);
+    async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         expectOk(
-            await this.send("GET", this.objectUrl(this.keys(record).archive), { toFile: destPath, maxFileBytes, timeoutMs: 120_000, onProgress }),
-            "Downloading the backup",
+            await this.send("GET", this.objectUrl(`${this.prefix}${name}`), { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress }),
+            "Downloading from the bucket",
         );
     }
 
-    async remove(record: BackupRecord): Promise<void> {
-        const keys = this.keys(record);
-        expectOk(await this.send("DELETE", this.objectUrl(keys.record)), "Deleting the backup record");
-        expectOk(await this.send("DELETE", this.objectUrl(keys.archive)), "Deleting the backup");
+    async remove(name: string): Promise<void> {
+        // S3 answers the same for a key that isn't there
+        expectOk(await this.send("DELETE", this.objectUrl(`${this.prefix}${name}`)), "Deleting from the bucket");
     }
 }

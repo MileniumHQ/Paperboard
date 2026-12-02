@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { secretsApi } from "@mileniumhq/paperapi";
+import { secretsApi, type BackupRecord } from "@mileniumhq/paperapi";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { pickCall } from "./helpers/serverCall";
 import { gameServer, type GameServer } from "./helpers/game";
@@ -221,6 +221,8 @@ describe("Rust", () => {
 
     test("a backup or restore holds the server from its stop to its end: nothing starts in between, and it starts again at the end", async () => {
         const server = await rustServer();
+        // from before v0.5: it hands over the settings alone
+        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, root: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
         const hooks = backupHooks({
             server: () => server.server,
             servers: () => [server.server],
@@ -228,6 +230,8 @@ describe("Rust", () => {
             saveSchedule: () => Promise.reject(new Error("no schedules here")),
             replaceSettings: async (s, settings) => void (await s.updateSettings(() => settings)),
             reload: (s) => s.game.initialize(false),
+            newServerFolder: () => "unused",
+            adopt: () => Promise.reject(new Error("no new servers here")),
         });
         const refused = () => startServerInstance(server.server).then(() => null, (err: Error) => err.message);
         const runs = () => server.server.state.serverEntries.filter((e) => String(e.content).startsWith("Command Line:")).length;
@@ -243,11 +247,10 @@ describe("Rust", () => {
         expect(server.server.backupHold).toBeNull();
 
         await server.server.waitFor(() => runs() === 2, "the second run's command line");
-        await hooks.beforeRestore(server.server.id);
+        await hooks.beforeRestore(server.server.id, record);
         expect(server.server.state.serverStatus).toBe("offline");
         expect(await refused()).toContain("being restored");
         expect(server.server.state.serverStatus).toBe("offline");
-        const record = { format: 2 as const, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, paths: [], exclude: [] };
         await hooks.afterRestore({ target: server.server.id, backup: record, ok: true, data: { ...server.server.settings, hostname: "Restored" } });
         // the restart is not lost: it starts again on the backup's settings
         await server.server.waitFor((s) => s.serverStatus === "online", "Rust to start again after the restore");
@@ -255,8 +258,15 @@ describe("Rust", () => {
         await server.server.waitFor(() => runs() === 3, "the restored run's command line");
         await stop(server);
 
+        // a backup of another game's server is refused, and nothing is changed
+        const { hostname } = server.server.settings;
+        await hooks.beforeRestore(server.server.id, record);
+        await expect(hooks.afterRestore({ target: server.server.id, backup: { ...record, format: 3 }, ok: true, data: { game: "valheim", settings: { hostname: "Not Rust" } } })).rejects.toThrow("another game");
+        expect(server.server.settings.hostname).toBe(hostname);
+        await hooks.afterRestore({ target: server.server.id, backup: record, ok: false, error: "refused" });
+
         // a restore of a server that was not running leaves it stopped
-        await hooks.beforeRestore(server.server.id);
+        await hooks.beforeRestore(server.server.id, record);
         await hooks.afterRestore({ target: server.server.id, backup: record, ok: false, error: "the swap failed" });
         expect(server.server.backupHold).toBeNull();
         expect(server.server.state.serverStatus).toBe("offline");
@@ -264,6 +274,8 @@ describe("Rust", () => {
 
     test("a restore that begins while a start prepares waits for it, and the start doesn't launch into the swap", async () => {
         const server = await rustServer();
+        // from before v0.5: it hands over the settings alone
+        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, root: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
         const hooks = backupHooks({
             server: () => server.server,
             servers: () => [server.server],
@@ -271,6 +283,8 @@ describe("Rust", () => {
             saveSchedule: () => Promise.reject(new Error("no schedules here")),
             replaceSettings: async (s, settings) => void (await s.updateSettings(() => settings)),
             reload: (s) => s.game.initialize(false),
+            newServerFolder: () => "unused",
+            adopt: () => Promise.reject(new Error("no new servers here")),
         });
         // the start stops part way through its preparation, as an update before the launch would
         const game = server.server.game;
@@ -291,7 +305,7 @@ describe("Rust", () => {
         const again = startServerInstance(server.server).then(() => null, (err: Error) => err.message);
         expect(server.server.state.serverStatus).toBe("offline");
         let restoring = false;
-        const before = hooks.beforeRestore(server.server.id).then(() => (restoring = true));
+        const before = hooks.beforeRestore(server.server.id, record).then(() => (restoring = true));
         await new Promise((resolve) => setTimeout(resolve, 50)); // quiet: time for a restore that does not wait to show it
         // the restore holds the server, but doesn't swap while the start may still write its folder
         expect(server.server.backupHold).toBe("restore");
@@ -303,7 +317,6 @@ describe("Rust", () => {
         await before;
         expect(server.server.state.serverStatus).toBe("offline");
         expect(await server.server.process.exists(game.primaryProcessId)).toBe(false);
-        const record = { format: 2 as const, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, paths: [], exclude: [] };
         await hooks.afterRestore({ target: server.server.id, backup: record, ok: false, error: "the swap failed" });
         expect(server.server.backupHold).toBeNull();
         expect(server.server.state.serverStatus).toBe("offline");

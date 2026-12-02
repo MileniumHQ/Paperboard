@@ -104,7 +104,7 @@ async function readText(res: http.IncomingMessage): Promise<string> {
 
 async function statusFailure(res: http.IncomingMessage, what: string): Promise<PanelFileTransferError> {
     const detail = (await readText(res)).trim();
-    const code = res.statusCode === 404 ? "not-found" : res.statusCode === 413 ? "too-large" : "failed";
+    const code = res.statusCode === 404 ? "not-found" : res.statusCode === 413 ? "too-large" : res.statusCode === 412 ? "exists" : "failed";
     const message = res.statusCode === 404 ? `${what} does not exist` : detail || `${what} failed (HTTP ${res.statusCode})`;
     return new PanelFileTransferError(code, message);
 }
@@ -160,6 +160,7 @@ async function writePanelFile(
         "Content-Type": "application/octet-stream",
         "Content-Length": String(size),
         Expect: "100-continue",
+        ...(req.exclusive ? { "If-None-Match": "*" } : {}),
     });
     const response = awaitResponse(put);
     // a refusal (413, 403) can still answer before the body is sent; the

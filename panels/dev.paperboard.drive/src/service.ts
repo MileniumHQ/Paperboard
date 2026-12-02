@@ -5,20 +5,44 @@
 // pulled out without Eject is said once, as an event, to every window. Each
 // change to files says which folders of which place it touched, so every
 // open window lists them again. Uploads a stop cut short leave their parts
-// behind, which a later list of their folder removes (Drive.list).
+// behind, which a later list of their folder removes (Drive.list). Copies and
+// moves between places, of this computer or another, run here too, and so go
+// on when the window that began them closes (transfers.ts).
+import fs from "node:fs";
 import path from "node:path";
-import { blocksApi, definePanelService, errorMessage, fileApi, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, OWN_PLACE, PANEL_ID, parentOf } from "./lib/contract";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
+import { Protection } from "./lib/protection";
+import { Recents } from "./lib/recents";
+import { search } from "./lib/search";
+import { CannotTrash, type Trash } from "./lib/trash";
+import { Transfers, type RemoteDrive } from "./lib/transfers";
 
 type Ctx = ContractContext<typeof driveContract>;
 
 /** Which folders are linked into Drive. */
 const PLACES_FILE = "places.json";
+/** Which files were opened, or came in, lately. */
+const RECENTS_FILE = "recents.json";
+/** Which folders are backed up, and how often. */
+const PROTECTED_FILE = "protected.json";
+/** What is packed for a page to save: each is there this long. */
+const PACKED_FOLDER = "packed";
+const PACKED_MS = 60 * 60_000;
+/** How often the trash is looked through for what is old. */
+const SWEEP_MS = 60 * 60_000;
 
 let places: Places | null = null;
 let context: Ctx | null = null;
+let transfers: Transfers | null = null;
+let protection: Protection | null = null;
+let recents: Recents | null = null;
+/** the searches under way, by the id they were begun with */
+const searches = new Map<string, AbortController>();
+let data = "";
 
 function ready(): Places {
     if (!places) throw new Error("Drive is still starting.");
@@ -28,16 +52,174 @@ function ready(): Places {
 const drive = (place: string) => ready().drive(place);
 
 function changed(place: string, folders: string[]) {
-    context?.emit("changed", { place, folders: [...new Set(folders)] });
+    // and the folder each is in, where it says how many items it holds
+    context?.emit("changed", { place, folders: [...new Set(folders.flatMap((folder) => [folder, parentOf(folder)]))] });
     places?.changed(place);
+}
+
+/** A folder for something packed, which is removed once it has been there for a while. */
+async function packInto(): Promise<{ dir: string; drop(): Promise<void> }> {
+    const dir = path.join(data, PACKED_FOLDER, newClientId("packed"));
+    await fs.promises.mkdir(dir, { recursive: true });
+    const drop = () => fs.promises.rm(dir, { recursive: true, force: true });
+    const look = async () => {
+        // one still being packed stays until it has been there that long
+        const names = await fs.promises.readdir(dir).catch(() => []); // quiet: it's gone already
+        const written = await Promise.all(names.map((name) => fs.promises.stat(path.join(dir, name)).then(({ mtimeMs }) => mtimeMs, () => 0))); // quiet: as above
+        const left = Math.max(0, ...written) + PACKED_MS - Date.now();
+        if (left <= 0) await drop();
+        else wait(left);
+    };
+    const wait = (ms: number) =>
+        setTimeout(() => {
+            // quiet: what can't be removed now goes when Drive next starts
+            look().catch((err) => console.error("[drive] what was packed couldn't be removed:", err));
+        }, ms).unref?.();
+    wait(PACKED_MS);
+    return { dir, drop };
+}
+
+const inData = (file: string) => path.relative(data, file).split(path.sep).join("/");
+
+/** Every place that's here. */
+async function here(): Promise<{ place: string; drive: Drive }[]> {
+    const opened = await Promise.all(
+        ready().list().filter(({ available }) => available).map(async ({ id }) => {
+            // quiet: a place that has just left isn't here
+            const found = await drive(id).catch(() => null);
+            return found && { place: id, drive: found };
+        }),
+    );
+    return opened.filter((found) => found !== null);
+}
+
+/** The trash of every place that's here. */
+const trashes = async (): Promise<{ place: string; trash: Trash }[]> => (await here()).map(({ place, drive: found }) => ({ place, trash: found.trash }));
+
+/** Files were opened, or came in. */
+async function touched(place: string, paths: readonly string[]) {
+    await recents!.add(place, paths);
+    context?.emit("recentsChanged", {});
+}
+/** The same, when nothing waits to hear it failed. */
+const note = (place: string, paths: readonly string[]) =>
+    void touched(place, paths).catch((err) => console.error("[drive] the recent files couldn't be kept:", err)); // quiet: only Recents misses them
+
+let telling = false;
+/** A place's trash changed: told once for all that changed together. */
+function trashChanged() {
+    if (telling) return;
+    telling = true;
+    setTimeout(() => {
+        telling = false;
+        tellTrash();
+    });
+}
+function tellTrash() {
+    context?.emit("trashChanged", {});
+    // the folders in it are added up afterwards, so no list waits for that
+    void (async () => {
+        for (const { trash } of await trashes()) if (await trash.measure()) context?.emit("trashChanged", {});
+    })().catch((err) => console.error("[drive] the trash couldn't be added up:", err)); // quiet: it shows without its sizes
+}
+
+async function protect(place: string, folder: string, everyHours: number, keep: number) {
+    // it's there, and a folder
+    const on = await drive(place);
+    if (folder !== "" && (await on.stat(folder)).kind !== "folder") throw new Error(`“${folder}” isn't a folder.`);
+    if (!(await backupApi.status(PANEL_ID)).location) throw new Error("Choose where backups go first.");
+    return protection!.protect(place, folder, everyHours, keep);
+}
+
+/** the places whose trash has a problem the panel shows */
+const trashProblems = new Set<string>();
+function trashProblem(place: string, title: string, err: unknown) {
+    trashProblems.add(place);
+    problemsApi.report(PANEL_ID, { key: `trash:${place}`, title, message: errorMessage(err) });
+}
+function clearTrashProblem(place: string) {
+    trashProblems.delete(place);
+    problemsApi.clear(PANEL_ID, `trash:${place}`);
+}
+
+/** What has been in the trash for its 30 days goes. */
+async function sweepTrash() {
+    for (const { place, trash } of await trashes()) {
+        try {
+            await trash.sweep();
+            clearTrashProblem(place);
+        } catch (err) {
+            trashProblem(place, "Drive can't clear what is old from the trash", err);
+        }
+    }
+}
+
+/** A place of another computer's Drive. */
+function remoteDrive(computer: string, place: string): RemoteDrive {
+    const { calls } = onComputer(computer).service(driveContract);
+    return {
+        part: (path) => calls.part({ place, path }),
+        parts: (folder) => calls.parts({ place, folder }),
+        read: (path, offset) => calls.read({ place, path, offset }),
+        delete: (paths) => calls.delete({ place, paths }),
+    };
+}
+
+const isThisComputer = async (id: string) => (await computersApi.list()).some((computer) => computer.isThis && computer.id === id);
+
+/** Paperboard copies from one target's backups one at a time: what is asked meanwhile waits here. */
+const copying = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(panelId: string, target: string | null, copy: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify([panelId, target]);
+    const next = (copying.get(key) ?? Promise.resolve()).then(copy, copy);
+    copying.set(key, next);
+    const done = () => {
+        if (copying.get(key) === next) copying.delete(key);
+    };
+    next.then(done, done);
+    return next;
+}
+
+/** Makes a backup one archive in a folder of this computer; what it is called there. */
+const copyBackup = (backup: BackupRef, into: string, onBytes?: (done: number, total: number) => void) => oneAtATime(backup.panelId, backup.target, () => copyOne(backup, into, onBytes));
+async function copyOne({ panelId, target, backupId, locationId, name }: BackupRef, into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
+    const of = target === null ? {} : { target };
+    const off = onBytes
+        ? backupApi.onProgress(panelId, ({ target: moved, progress }) => {
+              if (moved === target && progress?.kind === "copy" && progress.step === "downloading" && progress.done !== null && progress.total !== null) onBytes(progress.done, progress.total);
+          })
+        : undefined;
+    try {
+        return await backupApi.copy(panelId, backupId, { into, as: "archive", name }, { ...of, locationId });
+    } finally {
+        off?.();
+    }
+}
+
+/** Copies files of a backup of a protected folder into a folder of this computer; what each is called there. */
+async function copyVersion({ target, backupId, locationId }: Version, paths: string[], into: string, onBytes?: (done: number, total: number) => void): Promise<string[]> {
+    const off = onBytes
+        ? backupApi.onProgress(PANEL_ID, ({ target: moved, progress }) => {
+              if (moved === target && progress?.kind === "copy" && progress.step === "downloading" && progress.done !== null && progress.total !== null) onBytes(progress.done, progress.total);
+          })
+        : undefined;
+    try {
+        return await backupApi.copy(PANEL_ID, backupId, { into, paths }, { target, locationId });
+    } finally {
+        off?.();
+    }
 }
 
 const calls: CallHandlers<typeof driveContract> = {
     link: ({ folder }) => ready().link(folder),
-    unlink: ({ id }) => ready().unlink(id),
+    unlink: async ({ id }) => {
+        await ready().unlink(id);
+        await protection!.unprotectPlace(id);
+    },
     eject: ({ id }) => ready().eject(id),
     browse: ({ folder }) => ready().browse(folder),
     list: async ({ place, folder }) => (await drive(place)).list(folder),
+    listIfThere: async ({ place, folder }) => (await drive(place)).listIfThere(folder),
     stat: async ({ place, path }) => (await drive(place)).stat(path),
     createFolder: async ({ place, folder, name }) => {
         const entry = await (await drive(place)).createFolder(folder, name);
@@ -47,12 +229,105 @@ const calls: CallHandlers<typeof driveContract> = {
     rename: async ({ place, path, name }) => {
         const entry = await (await drive(place)).rename(path, name);
         changed(place, [parentOf(path)]);
+        await protection!.moved({ place, path }, { place, path: entry.path });
         return entry;
     },
-    move: async ({ place, paths, folder }) => {
-        const moved = await (await drive(place)).move(paths, folder);
-        changed(place, [folder, ...paths.map(parentOf)]);
-        return moved;
+    bring: async ({ place, folder, from, effect, exists }) => {
+        const other = (await isThisComputer(from.computer)) ? { drive: await drive(from.place), place: from.place } : { remote: remoteDrive(from.computer, from.place) };
+        return transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
+    },
+    bringBackups: ({ place, folder, backups }) => transfers!.bringBackups(place, folder, backups),
+    packBackup: async ({ backup }) => {
+        const { dir, drop } = await packInto();
+        try {
+            const [name] = await copyBackup(backup, dir);
+            return { path: inData(path.join(dir, name!)) };
+        } catch (err) {
+            await drop();
+            throw err;
+        }
+    },
+    search: async ({ id, query, within }) => {
+        const stop = new AbortController();
+        searches.set(id, stop);
+        try {
+            const opened = within ? [{ ...within, drive: await drive(within.place) }] : (await here()).map(({ place, drive: found }) => ({ place, drive: found, folder: "" }));
+            return { more: await search(query, opened, (place, entries) => context?.emit("found", { id, place, entries }), stop.signal) };
+        } finally {
+            searches.delete(id);
+        }
+    },
+    searchStop: ({ id }) => searches.get(id)?.abort(),
+    // quiet: a place that isn't here has no recent files to show
+    recents: () => recents!.list((place) => drive(place).catch(() => null)),
+    opened: ({ place, path: file }) => touched(place, [file]),
+    zip: ({ place, paths }) => transfers!.zip(place, paths),
+    makeFolders: async ({ place, folder, paths }) => {
+        const made = await (await drive(place)).makeTree(folder, paths);
+        changed(place, [folder]);
+        return { paths: made };
+    },
+    protect: ({ place, path: folder, everyHours, keep }) => protect(place, folder, everyHours, keep),
+    protectChange: ({ id, ...change }) => protection!.change(id, change),
+    unprotect: ({ id }) => protection!.unprotect(id),
+    backUp: ({ id }) => protection!.backUp(id),
+    bringVersion: ({ place, folder, version, paths, exists }) => transfers!.bringVersion(place, folder, version, paths, exists),
+    oldFile: ({ version, path: file }) => oneAtATime(PANEL_ID, version.target, async () => {
+        const { dir, drop } = await packInto();
+        try {
+            const [name] = await copyVersion(version, [file], dir);
+            return { path: inData(path.join(dir, name!)) };
+        } catch (err) {
+            await drop();
+            throw err;
+        }
+    }),
+    readPacked: async ({ path: file, offset }) => {
+        const packed = path.join(data, PACKED_FOLDER);
+        const full = path.join(data, ...pathParts(file));
+        if (!within(full, packed) || !within(await fs.promises.realpath(full), await fs.promises.realpath(packed))) throw new Error("That isn't something Drive packed.");
+        const piece = await readPiece(full, offset);
+        return { data: piece.data.toString("base64"), size: piece.size };
+    },
+    stopTransfer: ({ id }) => transfers!.stop(id),
+    parts: async ({ place, folder }) => (await drive(place)).parts(folder),
+    part: async ({ place, path: item }) => (await drive(place)).part(item),
+    trash: async ({ place, paths }) => {
+        try {
+            const ids = await (await drive(place)).toTrash(paths);
+            changed(place, paths.map(parentOf));
+            return { ids, cannot: null };
+        } catch (err) {
+            // quiet: the page asks whether to delete them for good instead
+            if (err instanceof CannotTrash) return { ids: [], cannot: err.message };
+            throw err;
+        }
+    },
+    trashed: async () => {
+        const lists = await Promise.all(
+            (await trashes()).map(async ({ place, trash }) => {
+                try {
+                    return (await trash.list()).map((item) => ({ place, ...item }));
+                } catch (err) {
+                    // one that can't be read keeps none of the others from showing
+                    trashProblem(place, "Drive can't read a disk's trash", err);
+                    return [];
+                }
+            }),
+        );
+        return lists.flat().sort((a, b) => b.deleted - a.deleted);
+    },
+    putBack: async ({ place, ids }) => {
+        const paths = await (await drive(place)).putBack(ids);
+        changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
+        return { paths };
+    },
+    trashRemove: async ({ place, ids }) => {
+        try {
+            await (await drive(place)).trash.remove(ids);
+        } finally {
+            places?.changed(place);
+        }
     },
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
@@ -63,6 +338,7 @@ const calls: CallHandlers<typeof driveContract> = {
     uploadFinish: async ({ place, id }) => {
         const entry = await (await drive(place)).uploadFinish(id);
         changed(place, [parentOf(entry.path)]);
+        note(place, [entry.path]);
         return entry;
     },
     uploadCancel: async ({ place, id }) => (await drive(place)).uploadCancel(id),
@@ -75,15 +351,44 @@ const calls: CallHandlers<typeof driveContract> = {
 export default definePanelService({
     contract: driveContract,
     calls,
+    beforeBackup(_ctx, { target }) {
+        if (target === null || !protection) throw new Error("Drive backs up the folders you choose.");
+        return protection.contents(target);
+    },
     async onInit(ctx) {
         context = ctx;
         // a problem the last run left (Drive reports only its looks) is said again only if it's still one
         problemsApi.clear(PANEL_ID);
-        const data = await fileApi.getPath("", PANEL_ID);
+        data = await fileApi.getPath("", PANEL_ID);
+        // what a stop left packed
+        await fs.promises.rm(path.join(data, PACKED_FOLDER), { recursive: true, force: true });
+        recents = new Recents(path.join(data, RECENTS_FILE));
+        // quiet: without it Recents begins empty
+        await recents.open().catch((err) => console.error("[drive] the recent files couldn't be read:", err));
+        transfers = new Transfers({
+            drive,
+            onChange: (list) => ctx.setState({ transfers: list }),
+            onArrived: ({ id, place }, paths, linksLeft) => {
+                ctx.emit("arrived", { id, place, paths, linksLeft });
+                note(place, paths);
+            },
+            changed,
+            packInto,
+            copyVersion: (version, ...copy) => oneAtATime(PANEL_ID, version.target, () => copyVersion(version, ...copy)),
+            // quiet: its next backup says it isn't there
+            onMoved: (from, to) => void protection!.moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
+            onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),
+            copyBackup,
+        });
         const opened = new Places({
             root: path.join(data, DRIVE_FOLDER),
             saved: path.join(data, PLACES_FILE),
-            onChange: (list) => ctx.setState({ places: list }),
+            onChange: (list) => {
+                ctx.setState({ places: list });
+                // one that left, unlinked or unplugged, takes the problem of its trash along
+                for (const id of trashProblems) if (!list.some((place) => place.id === id && place.available)) clearTrashProblem(id);
+            },
+            onTrash: trashChanged,
             onUnplugged: (disk) => ctx.emit("unplugged", disk),
             onProblem: (key, title, error) => {
                 if (error === null) problemsApi.clear(PANEL_ID, key);
@@ -92,7 +397,34 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
-        await blocksApi.panel(PANEL_ID).register(driveBlocks(opened.own, (folders) => changed(OWN_PLACE, folders)));
+        protection = new Protection({
+            saved: path.join(data, PROTECTED_FILE),
+            where: (id) => {
+                const list = opened.list();
+                const place = list.find((one) => one.id === id);
+                if (!place?.available) return null;
+                const disk = place.kind === "disk" ? place : list.find((one) => one.id === place.disk);
+                return { root: place.location, disk: disk?.name ?? null };
+            },
+            nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? "Folder",
+            onChange: (list) => ctx.setState({ protected: list }),
+            onProblem: (id, title, error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, `backup:${id}`);
+                else problemsApi.report(PANEL_ID, { key: `backup:${id}`, title, message: errorMessage(error) });
+            },
+            backups: {
+                create: (target, label) => backupApi.create(PANEL_ID, { target, ...(label === null ? {} : { label }) }),
+                list: (target) => backupApi.list(PANEL_ID, { target }),
+                delete: (target, id) => backupApi.delete(PANEL_ID, id, { target }),
+            },
+        });
+        await protection.open();
+        trashChanged();
+        await sweepTrash();
+        setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();
+        await blocksApi.panel(PANEL_ID).register(
+            driveBlocks(opened.own, protection, protect, (folders) => changed(OWN_PLACE, folders)),
+        );
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });

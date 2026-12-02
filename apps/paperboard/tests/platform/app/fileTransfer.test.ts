@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { type DaemonEndpoint, type PanelFileTransferDeps, runPanelExport, runPanelImport } from "../../../src/main/panelFileTransfer";
+import { Readable } from "node:stream";
+import { type DaemonEndpoint, type PanelFileTransferDeps, runPanelExport, runPanelImport, writePanelFileFromBrowser } from "../../../src/main/panelFileTransfer";
 import { tempDir } from "testkit/fs";
 import { type InProcessDaemon, startDaemon } from "testkit/inproc";
 import { TEST_TIMEOUT_MS } from "testkit/wait";
@@ -166,4 +167,11 @@ describe("panel file export and import", () => {
 		expect(fs.readdirSync(storage).filter((n) => n.includes(".davpart"))).toEqual([]);
 	});
 
+});
+
+test("an exclusive write from the browser makes a new file, and leaves one that is there", async () => {
+	const write = (content: string) => writePanelFileFromBrowser({ computerId: "local", panelId: PANEL, path: "fresh.txt", exclusive: true }, Readable.from([Buffer.from(content)]), content.length, endpoint);
+	expect(await write("first")).toMatchObject({ status: "imported", bytes: 5 });
+	await expect(write("other")).rejects.toMatchObject({ code: "exists" });
+	expect(fs.readFileSync(path.join(storage, "fresh.txt"), "utf8")).toBe("first");
 });

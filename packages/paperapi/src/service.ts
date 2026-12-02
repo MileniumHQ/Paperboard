@@ -2,7 +2,7 @@ import { blocksApi } from "./blocks";
 import { getPanelId } from "./ipc";
 import { STATE_EVENT, STATE_KEY_VALUE, STATE_VALUE, WIDGET_CHOICES_COMMAND, callBlockId, eventBlockId } from "./serviceCalls";
 import { parseWidgetChoices, type WidgetChoice } from "./widgetManifest";
-import type { BackupContents, BackupCopied, BackupRecord, RestoreEnded } from "./backups";
+import type { BackupContents, BackupCopied, BackupRecord, RestoreEnded, RestorePlace } from "./backups";
 import { isRecord } from "./records";
 import { readValue, typed } from "./protocol";
 import { errorMessage } from "./errors";
@@ -129,10 +129,12 @@ export interface DefinePanelServiceOptions<
     afterBackup?: (ctx: ContextOf<TState, C>, copied: BackupCopied) => void | Promise<void>;
     /**
      * Stops what uses `target`'s files before a restore swaps them for
-     * the backup's (a game server stops). Throwing refuses the restore;
-     * undo what you began first.
+     * the backup's (a game server stops). A backup of another target, or of
+     * another computer, may have to go elsewhere: answer `paths`, with the
+     * new path of each of backup.paths that does. Throwing refuses the
+     * restore; undo what you began first.
      */
-    beforeRestore?: (ctx: ContextOf<TState, C>, options: { target: string | null; backup: BackupRecord }) => void | Promise<void>;
+    beforeRestore?: (ctx: ContextOf<TState, C>, options: { target: string | null; backup: BackupRecord }) => RestorePlace | void | Promise<RestorePlace | void>;
     /**
      * The restore beforeRestore made ready ended: the files are the
      * backup's and `data` is what beforeBackup handed over, or the restore

@@ -50,7 +50,7 @@ import "@mileniumhq/paperui/panel.css";`}
             <PaperText preset="subheader" as="h2" id="headless">Headless entry point</PaperText>
             <PaperText preset="body" as="p">
                 <PaperCode>@mileniumhq/paperui/headless</PaperCode> loads without a page: no component and no CSS, only Solid.
-                It holds the <PaperLink href="/docs/paperui/state/">state helpers</PaperLink> and the <PaperLink href="#haptics">haptics</PaperLink>, for code a Bun test runs, such as a page's store or a launcher's logic.
+                It holds the <PaperLink href="/docs/paperui/state/">state helpers</PaperLink>, the byte formatters, and the <PaperLink href="#haptics">haptics</PaperLink>, for code a Bun test runs, such as a page's store or a launcher's logic.
                 Both entries share the same modules, so a value made through one is the value the other sees.
             </PaperText>
             <PaperCode block language="tsx">

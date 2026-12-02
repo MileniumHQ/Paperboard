@@ -253,11 +253,12 @@ describe("a release build carries every app key, or refuses to start", () => {
     });
 
     test("all keys pass; a missing or blank one is named with where it goes", () => {
-        expect(missingAppKeys({ MAIN_VITE_GOOGLE_CLIENT_ID: "id", MAIN_VITE_GOOGLE_CLIENT_SECRET: "secret" })).toBeNull();
-        expect(missingAppKeys({ MAIN_VITE_GOOGLE_CLIENT_ID: "id", MAIN_VITE_GOOGLE_CLIENT_SECRET: " " })).toBe(
+        const all = Object.fromEntries(APP_KEYS.map((key) => [key, "a key"]));
+        expect(missingAppKeys(all)).toBeNull();
+        expect(missingAppKeys({ ...all, MAIN_VITE_GOOGLE_CLIENT_SECRET: " " })).toBe(
             "A release build needs MAIN_VITE_GOOGLE_CLIENT_SECRET: put it in apps/paperboard/.env.local, or in the repository's Actions secrets for the release workflow.",
         );
-        expect(missingAppKeys({})).toContain("needs MAIN_VITE_GOOGLE_CLIENT_ID and MAIN_VITE_GOOGLE_CLIENT_SECRET: put them in");
+        expect(missingAppKeys({})).toContain(`needs ${new Intl.ListFormat("en").format(APP_KEYS)}: put them in`);
     });
 });
 

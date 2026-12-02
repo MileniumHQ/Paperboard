@@ -6,12 +6,14 @@
 // by the host that runs the dialog (src/shared/fileTransfer.ts).
 import {
     isImportableName,
+    PanelFileTransferError,
     type ImportedPanelFile,
     type PanelFileTransferResult,
 } from "../../../shared/fileTransfer";
 import type { FileTypeFilter } from "@mileniumhq/paperapi";
 import { isBrowserShell, logToMain, shellIpc } from "./shell";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { showError } from "@mileniumhq/paperui";
 import { computerNamed } from "./sharedComputer";
 
 export const FILE_TRANSFER_REQUEST = "paperboard:file-transfer";
@@ -116,9 +118,6 @@ type SavePicker = (options: { suggestedName?: string; types?: ReturnType<typeof 
 
 async function browserSave(request: Record<string, unknown>): Promise<PanelFileTransferResult> {
     const showSaveFilePicker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
-    if (!showSaveFilePicker) {
-        return failed("unsupported", "This browser cannot choose where to save a file. Use the Paperboard app or a Chromium-based browser.");
-    }
     // the file is checked before the picker opens, and read only once
     // there is a place for it: a read left waiting on the picker would
     // outlive the daemon's idle timeout
@@ -128,11 +127,19 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
         body: JSON.stringify(request),
     });
     if (!stat.ok) return failureFrom(stat);
+    const path = typeof request.path === "string" ? request.path : "";
+    const suggestedName = typeof request.suggestedName === "string" ? request.suggestedName : (path.split(/[\\/]/).pop() ?? "");
+    // the browser downloads it when it can't ask where to save, or can't
+    // anymore: it asks only soon after a click, and the file may have taken longer
+    if (!showSaveFilePicker || !navigator.userActivation.isActive) {
+        const { size } = (await stat.json()) as { size: number };
+        browserDownload({ ...request, suggestedName });
+        return { status: "exported", name: suggestedName, bytes: size };
+    }
     let handle: SaveHandle;
     try {
-        const path = typeof request.path === "string" ? request.path : "";
         handle = await showSaveFilePicker({
-            suggestedName: typeof request.suggestedName === "string" ? request.suggestedName : path.split("/").pop(),
+            suggestedName,
             types: pickerTypes(request.filters),
         });
     } catch (err) {
@@ -157,6 +164,47 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     return { status: "exported", name: handle.name, bytes };
 }
 
+/** Why the host refused a download, as its page says it: the same JSON failureFrom reads, or plain text. */
+function refusalIn(page: string): string {
+    try {
+        const body = JSON.parse(page) as PanelFileTransferResult;
+        if (body?.status === "failed") return body.message;
+    } catch (err) {
+        // quiet: plain text is shown as it is
+        void err;
+    }
+    return page;
+}
+
+/** by then a download has started, or never will */
+const DOWNLOAD_STARTS_MS = 10 * 60_000;
+
+/** Has the browser download a file. A form asks, since only the shell's own page can send one the host takes. */
+function browserDownload(request: Record<string, unknown>): void {
+    // a frame of its own: one that goes takes a download that hasn't started with it
+    const frame = document.createElement("iframe");
+    frame.name = `panel-file-download-${crypto.randomUUID()}`;
+    frame.hidden = true;
+    // a download opens nothing: what loads is why there is none
+    frame.addEventListener("load", () => {
+        const why = frame.contentDocument?.body?.textContent?.trim();
+        if (why) showError("The file couldn't be downloaded", refusalIn(why));
+    });
+    setTimeout(() => frame.remove(), DOWNLOAD_STARTS_MS);
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/_shell/panel-file/download";
+    form.target = frame.name;
+    form.hidden = true;
+    const field = document.createElement("input");
+    field.name = "request";
+    field.value = JSON.stringify(request);
+    form.append(field);
+    document.body.append(frame, form);
+    form.submit();
+    form.remove();
+}
+
 // <input type=file> works in every browser and reports a cancel
 function pickFiles(filters: unknown, mode: "file" | "files" | "folder"): Promise<File[] | null> {
     return new Promise((resolve) => {
@@ -174,11 +222,44 @@ function pickFiles(filters: unknown, mode: "file" | "files" | "folder"): Promise
     });
 }
 
-async function writeToHost(request: Record<string, unknown>, file: File): Promise<PanelFileTransferResult> {
+/** a file of a panel's storage, for the shell's own file window in the browser */
+export interface PanelFile {
+    computerId: string;
+    panelId: string;
+    path: string;
+}
+
+async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransferResult>): Promise<Exclude<PanelFileTransferResult, { status: "failed" }>> {
+    const done = await result;
+    if (done.status === "failed") throw new PanelFileTransferError(done.code, done.message);
+    return done;
+}
+
+export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Promise<Blob> {
+    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(file), signal });
+    if (!res.ok) await orThrow(failureFrom(res));
+    return res.blob();
+}
+
+/** false when the person chose no place for it */
+export const downloadPanelFile = async (file: PanelFile) => (await orThrow(browserSave({ ...file }))).status !== "canceled";
+/** Makes a new file; false when one has that name by then, and it is left as it is. */
+export async function uploadPanelFile(to: PanelFile, file: File, signal: AbortSignal): Promise<boolean> {
+    try {
+        await orThrow(writeToHost({ ...to, exclusive: true }, file, signal));
+        return true;
+    } catch (err) {
+        if (err instanceof PanelFileTransferError && err.code === "exists") return false;
+        throw err;
+    }
+}
+
+async function writeToHost(request: Record<string, unknown>, file: File, signal?: AbortSignal): Promise<PanelFileTransferResult> {
     const res = await fetch(`/_shell/panel-file/write?request=${encodeURIComponent(JSON.stringify(request))}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: file,
+        signal,
     });
     if (!res.ok) return failureFrom(res);
     return (await res.json()) as PanelFileTransferResult;

@@ -26,6 +26,11 @@
     transform: translateZ(0);
 }
 
+/* what's done to the thing under the pointer shows whole: a list to pick from scrolls */
+.menu.whole {
+    max-height: calc(100dvh - var(--paper-uigap-double));
+}
+
 .menu::-webkit-scrollbar {
     width: var(--paper-uigap-half);
 }

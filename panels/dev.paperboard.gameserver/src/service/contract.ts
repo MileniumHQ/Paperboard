@@ -249,7 +249,7 @@ const steamId = shape.object({ steamId: shape.text() });
 
 /** one of a server's backups, as Paperboard keeps its record */
 const backupRecord = shape.object({
-    format: shape.oneOf(2),
+    format: shape.oneOf(2, 3),
     id: shape.text(),
     panelId: shape.text(),
     target: shape.nullable(shape.text()),
@@ -258,8 +258,13 @@ const backupRecord = shape.object({
     sha256: shape.text(),
     panelVersion: shape.nullable(shape.text()),
     label: shape.nullable(shape.text()),
+    root: shape.nullable(shape.text()),
     paths: texts,
     exclude: texts,
+    added: shape.number(),
+    needs: texts,
+    computer: shape.nullable(shape.object({ id: shape.text(), name: shape.text() })),
+    name: shape.nullable(shape.text()),
 });
 const backupSchedule = shape.read(readBackupSchedule);
 
@@ -269,6 +274,13 @@ const backupSchedule = shape.read(readBackupSchedule);
 const serversCalls = {
     /** makes a server, as New server does */
     addServer: { input: shape.object({ name: shape.text(), game: shape.text() }), output: shape.object({ id: shape.text() }), unscoped: true },
+    /** makes a server, with the id given, from any backup this computer reaches: New server's From a Backup */
+    addServerFromBackup: {
+        input: shape.object({ id: shape.text(), name: shape.text(), backupId: shape.text(), target: shape.text(), locationId: shape.text() }),
+        output: done,
+        timeoutMs: null,
+        unscoped: true,
+    },
     renameServer: { input: shape.object({ name: shape.text() }), output: done },
     /** stops the server, which can take it minutes to save, and forgets it; its folder and backups are kept */
     removeServer: { output: shape.object({ removed: shape.text() }), timeoutMs: null },

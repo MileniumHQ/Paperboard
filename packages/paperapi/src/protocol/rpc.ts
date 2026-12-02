@@ -2,10 +2,11 @@
 // daemon before its handler runs) and its typed result.
 import { shape, type ObjectOf, type ObjectShape, type Shape } from "../shape";
 import type { WidgetDeclaration } from "../widgetManifest";
-import type { BackupLocation, BackupLocationUsage, BackupProgress, BackupRecord, NewBackupLocation } from "../backups";
+import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocation, BackupProgress, BackupRecord, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
 import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { ListedFileEntry } from "../file";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
 import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
@@ -22,7 +23,8 @@ export const INPUT_ENCODINGS = ["utf8", "utf16le"] as const;
 export const LOCAL_LOCATION_ID = "local";
 /** what a backup target may be called: a panel's own id for it */
 export const BACKUP_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const LOCATION_ID_RE = /^d-[0-9a-f]{12}$/;
+const ADDED_LOCATION_ID_RE = /^d-[0-9a-f]{12}$/;
+const COMPUTER_LOCATION_ID_RE = /^c-[0-9a-f]{16}$/;
 // single-frame write cap: 16 MiB of parsed content is far past any
 // legitimate panel state file; larger blobs ride file:download, which
 // streams with its own cap instead of living twice in one JSON frame
@@ -32,8 +34,18 @@ export const CALL_TIMEOUT_MAX_MS = 60_000;
 // per-socket broadcast interest is bounded
 const MAX_EVENT_SUBS = 512;
 
+/** a location someone added, as against a computer */
+export function isAddedLocationId(value: unknown): value is string {
+    return typeof value === "string" && ADDED_LOCATION_ID_RE.test(value);
+}
+
+/** another paired computer's own folder, named by the computer's id */
+export function isComputerLocationId(value: unknown): value is string {
+    return typeof value === "string" && COMPUTER_LOCATION_ID_RE.test(value);
+}
+
 export function isLocationId(value: unknown): value is string {
-    return typeof value === "string" && (value === LOCAL_LOCATION_ID || LOCATION_ID_RE.test(value));
+    return value === LOCAL_LOCATION_ID || isAddedLocationId(value) || isComputerLocationId(value);
 }
 
 /** An installed panel, as the daemon lists it. */
@@ -229,6 +241,13 @@ const backupOf = {
     target: shape.optional(backupTarget()),
 };
 
+// one of them, at its target's location or at one that is named
+const backupAt = {
+    ...backupOf,
+    backupId: text(64),
+    locationId: shape.optional(locationId()),
+};
+
 export interface RpcDefinition {
     readonly params: ObjectShape;
     /** host authority only: a panel's scoped credential is refused before its params are read */
@@ -284,7 +303,10 @@ export const RPC = {
     "file:exists": { params: object({ targetPath: text(1024, { empty: true }), appId }) },
     "file:write": { params: object({ targetPath: text(1024), content: text(FILE_WRITE_MAX, { empty: true }), appId }) },
     "file:read": { params: object({ targetPath: text(1024), appId }) },
-    "file:delete": { params: object({ targetPath: text(1024), appId }) },
+    "file:delete": { params: object({ targetPath: text(1024), appId, folders: shape.optional(shape.boolean()) }) },
+    "file:list": { params: object({ targetPath: text(1024, { empty: true }), appId }) },
+    "file:createFolder": { params: object({ targetPath: text(1024), appId }) },
+    "file:move": { params: object({ targetPath: text(1024), to: text(1024), appId }) },
     "file:clear": { params: object({ appId }) },
     "file:download": {
         params: object({
@@ -376,17 +398,34 @@ export const RPC = {
     "backup:location-usage": { params: object({ locationId: locationId() }), host: true },
     "backup:location-add": { params: object({ location: typed<NewBackupLocation>() }), host: true },
     "backup:location-reconnect": {
-        params: object({ locationId: locationId(), clientId: anyText(), clientSecret: anyText(), refreshToken: anyText() }),
+        params: object({ locationId: locationId(), clientId: anyText(), clientSecret: opt(anyText()), refreshToken: anyText() }),
         host: true,
     },
     "backup:location-remove": { params: object({ locationId: locationId() }), host: true },
-    "backup:panel-location-set": { params: object({ panelId: panelId(), locationId: shape.nullable(locationId()) }), host: true },
+    "backup:location-secrets": { params: object({ locationId: locationId() }), host: true },
+    // this computer's own folder, for another computer's daemon to keep its backups in
+    "backup:stored": { params: object({ prefix: text(256, { empty: true }) }), host: true },
+    "backup:stored-folder": { params: object({ name: text(256) }), host: true },
+    "backup:stored-remove": { params: object({ name: text(256) }), host: true },
+    "backup:panel-location-set": { params: object({ ...backupOf, locationId: shape.nullable(locationId()) }), host: true },
     "backup:status": { params: object(backupOf) },
     "backup:progress": { params: object({ panelId: panelId() }) },
     "backup:create": { params: object({ ...backupOf, label: opt(text(BACKUP_LABEL_MAX)) }) },
     "backup:list": { params: object(backupOf) },
-    "backup:restore": { params: object({ ...backupOf, backupId: text(64) }) },
-    "backup:delete": { params: object({ ...backupOf, backupId: text(64) }) },
+    "backup:everywhere": { params: object({ panelId: opt(panelId()) }) },
+    "backup:contents": { params: object({ ...backupAt, folder: text(4096, { empty: true }) }) },
+    "backup:copy": {
+        params: object({
+            ...backupAt,
+            into: text(4096),
+            paths: opt(shape.list(text(4096, { empty: true }))),
+            as: shape.oneOf("files", "archive"),
+            exists: shape.oneOf("replace", "keep-both"),
+            name: opt(text(200)),
+        }),
+    },
+    "backup:restore": { params: object({ ...backupOf, backupId: text(64), from: opt(object({ target: opt(backupTarget()), locationId: locationId() })) }) },
+    "backup:delete": { params: object(backupAt) },
 
     // ports
     "ports:claim": {
@@ -461,6 +500,9 @@ export interface RpcResults {
     "file:write": { path: string };
     "file:read": { content: string | null };
     "file:delete": Success;
+    "file:list": { entries: ListedFileEntry[] };
+    "file:createFolder": { path: string };
+    "file:move": { path: string };
     "file:clear": Success;
     "file:download": { path: string };
 
@@ -526,6 +568,13 @@ export interface RpcResults {
     "backup:progress": { progress: BackupProgress[] };
     "backup:create": BackupRecord;
     "backup:list": { backups: BackupRecord[] };
+    "backup:everywhere": { locations: BackupsAtLocation[] };
+    "backup:contents": BackupFolder;
+    "backup:copy": { made: string[] };
+    "backup:location-secrets": { rev: string; secrets: Record<string, string> };
+    "backup:stored": { files: { name: string; size: number }[]; available: number | null };
+    "backup:stored-folder": Success;
+    "backup:stored-remove": Success;
     "backup:restore": BackupRecord;
     "backup:delete": Ack;
 

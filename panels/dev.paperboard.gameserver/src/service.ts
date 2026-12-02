@@ -24,7 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, serverOperation, sharedBlocks, sharedTypes } from "./service/blocks";
-import { backUp, backupHooks, deleteBackup, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
+import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
 import { errorMessage, problemsApi } from "@mileniumhq/paperapi";
@@ -317,28 +317,38 @@ function retryInitialize(id: unknown): Promise<void> {
 function serversRunning(processes: string[]): Server[] {
     return [...entries.values()].filter((server) => server.game.processIds.some((id) => processes.includes(server.processId(id))));
 }
+function requireRoom(): void {
+    if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
+    if (saved.servers.length >= MAX_SERVERS) throw new Error(`A computer can keep at most ${MAX_SERVERS} servers`);
+}
+/** The folder a new server of this id gets. */
+function newServerFolder(id: string): string {
+    requireRoom();
+    if (entries.has(id)) throw new Error("There is a server with this id already");
+    return `${saved.serversDirectory}/${id}`;
+}
+/** Saves a new server and gives its entry, not set up yet. */
+async function saveNewServer(id: string, name: unknown, game: unknown, settings: Record<string, unknown>): Promise<Server> {
+    const server: StoredServer = {
+        id,
+        name: serverName(name),
+        game: gameFor(game as string).id,
+        directory: newServerFolder(id),
+        createdAt: Date.now(),
+        settings,
+    };
+    await updateSaved((current) => ({
+        ...current,
+        servers: [...current.servers, server],
+    }));
+    return createServer(server);
+}
 /** Makes a server, as New server does; gives its id. */
 function addServer(name: unknown, game: unknown): Promise<string> {
     return serial(async () => {
-        if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
-        if (saved.servers.length >= MAX_SERVERS)
-            throw new Error(`A computer can keep at most ${MAX_SERVERS} servers`);
-        const definition = gameFor(game as string);
         const id = createServerId();
-        const server: StoredServer = {
-            id,
-            name: serverName(name),
-            game: definition.id,
-            directory: `${saved.serversDirectory}/${id}`,
-            createdAt: Date.now(),
-            settings: {},
-        };
         // Persist before creating files: a failed setup remains visible and resumable.
-        await updateSaved((current) => ({
-            ...current,
-            servers: [...current.servers, server],
-        }));
-        await initialize(createServer(server));
+        await initialize(await saveNewServer(id, name, game, {}));
         publish();
         return id;
     });
@@ -433,6 +443,18 @@ const backupsHost: BackupsHost = {
         // its files are others now, whoever asked for the restore
         rootContext.changed({ server: server.id });
     },
+    newServerFolder,
+    adopt: ({ id, name, game, settings }) => serial(async () => {
+        const server = await saveNewServer(id, name, game, settings);
+        try {
+            await initialize(server);
+        } catch (err) {
+            // quiet: initialize puts its failure on the server's page (initFailure), which sets it up again
+            console.error(`[gameserver] ${server.name} could not be set up from its backup:`, err);
+        }
+        publish();
+        return server;
+    }),
 };
 const backups = backupHooks(backupsHost);
 const routine = routineBackups(backupsHost);
@@ -453,6 +475,11 @@ const serversHost: ServersBlocksHost = {
     },
     games: () => games.map((game) => ({ label: game.name, value: game.id })),
     create: addServer,
+    backedUp: async () => {
+        const { servers } = await backedUp();
+        return servers.map((server) => ({ label: `${server.name} (${server.computer.name})`, value: server.key }));
+    },
+    createFromBackup: (backedUpServer, name) => newFromNewest(backupsHost, backedUpServer, name),
     rename: renameServer,
     remove: removeServer,
     operate: (id, work) => {
@@ -484,6 +511,7 @@ type ServerCallName = Exclude<CallName, ServersCallName>;
 /** The calls about the saved servers, and the pictures every page shows: the panel's own, not any game's. */
 const serversCalls: Pick<Handlers, ServersCallName> = {
     addServer: async ({ name, game }) => ({ id: await addServer(name, game) }),
+    addServerFromBackup: async (from) => (await newFromBackup(backupsHost, from), true),
     renameServer: async ({ name }, _ctx, { server }) => (await renameServer(server, name), true),
     removeServer: async (_input, _ctx, { server }) => {
         const id = requireServer(server).id;
@@ -650,7 +678,7 @@ export const gameServerService = definePanelService({
     beforeBackup: (_ctx, { target }) => backups.beforeBackup(target),
     afterBackup: (_ctx, { target }) => backups.afterBackup(target),
     // a restore stops the server, and starts it again on the restored files and settings if it ran
-    beforeRestore: (_ctx, { target }) => backups.beforeRestore(target),
+    beforeRestore: (_ctx, { target, backup }) => backups.beforeRestore(target, backup),
     afterRestore: (_ctx, ended) => backups.afterRestore(ended),
 });
 export default gameServerService;

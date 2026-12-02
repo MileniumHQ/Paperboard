@@ -523,8 +523,8 @@ export class PanelInstaller {
                 await fs.promises.rm(path.join(this.configsDir, this.configName(cleanId)), { force: true });
                 await fs.promises.rm(path.join(this.filesDir, panelFilesDirName(cleanId)), { recursive: true, force: true });
                 this.credentialsStore.purge(cleanId);
-                // what other owners keep about the panel (its routine backups)
-                // goes with its data; their failure is the uninstall's failure
+                // what other owners keep about the panel (what it shares) goes
+                // with its data, but never its backups; their failure is the uninstall's failure
                 for (const listener of [...this.dataDeletedListeners]) {
                     await listener(cleanId);
                 }

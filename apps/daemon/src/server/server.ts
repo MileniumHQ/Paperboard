@@ -250,6 +250,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         onChange: networkChanged,
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
+    backupServiceFor(engine).usePeers(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
@@ -338,6 +339,7 @@ function daemonLifecycle(parts: DaemonParts) {
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
+        step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
             // ws 8 leaves connected sockets open on close(); a
@@ -502,6 +504,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert) }));
             }
 
+            backupServiceFor(engine).locations.start();
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
             keeper.start();
 

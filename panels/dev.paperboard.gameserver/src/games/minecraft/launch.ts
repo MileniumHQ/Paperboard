@@ -39,9 +39,9 @@ export async function prepareLaunch(ctx: Server): Promise<PreparedLaunch> {
         );
     }
     if (!(await packageApi.isInstalled(javaPkg))) {
-        throw new Error(
-            `Required Java package "${javaPkg}" is not installed. Please run Setup or install it in Packages.`,
-        );
+        // restored from another computer's backup, or its Java was removed
+        ctx.console.say("info", `[Server] Installing Java for Minecraft ${version}...`);
+        await packageApi.download(javaPkg);
     }
 
     const javaPath = await packageApi.getPath(javaPkg);

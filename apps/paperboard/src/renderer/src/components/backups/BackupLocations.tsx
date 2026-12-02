@@ -1,23 +1,44 @@
-import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
-import { PaperButton, PaperCard, PaperError, PaperFlex, PaperModal, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
-import { backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
-import { isBrowserShell, shellIpc } from "../../lib/shell";
+import { type Component, createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
+import { backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { isBrowserShell, shellIpc, type ComputerInfo } from "../../lib/shell";
+import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/cloudLocations";
+import { needsPairing } from "../computer/ComputerState";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import AddLocationModal from "./AddLocationModal";
-import styles from "./BackupLocations.module.css";
 
-// The Backups section of a computer's page in Settings: the locations its
-// panels can keep backups in, what each holds and has free, adding one, and
-// removing one. Removing a location keeps the backups already there.
-const BackupLocations: Component<{ computerId: string; computerName: string; shown: boolean }> = (props) => {
-    // reconciled by id: a reload keeps each card, and its space line, as it is.
+// Settings' Backups page: the locations panels can keep backups in, what each
+// holds and has free, adding one, and removing one. Every paired computer has
+// the same ones, so whichever is connected is asked, this one first. Removing
+// a location keeps the backups already there.
+const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?: boolean; shown: boolean }> = (props) => {
+    const asked = createMemo(() => {
+        const connected = props.computers.filter((computer) => computer.status.connected && !needsPairing(computer));
+        return (connected.find((computer) => computer.isLocal) ?? connected[0]) as ComputerInfo | undefined;
+    });
+    return (
+        <PaperPage padding={props.compact ? "full" : undefined}>
+            <Show
+                when={asked()?.id}
+                keyed
+                fallback={<PaperEmptyState icon="cloud_off" title="No computer can be reached" description="Backup locations show here once one of your computers is connected." />}
+            >
+                {(id) => <Locations computerId={id} shown={props.shown} />}
+            </Show>
+        </PaperPage>
+    );
+};
+
+const Locations: Component<{ computerId: string; shown: boolean }> = (props) => {
+    // reconciled by id: a reload keeps each row, and its space line, as it is.
     // A damaged locations file is no list: it is shown with its own recovery action.
     const read = createRead(
         async (): Promise<{ problem: string } | { locations: BackupLocation[] }> => {
             const damaged = await backupLocationsApi.problem(props.computerId);
             return damaged ? { problem: damaged } : { locations: await backupLocationsApi.list(props.computerId) };
         },
+        { changed: (reload) => backupLocationsApi.onChanged(reload, props.computerId) },
     );
     // a read that failed keeps the locations it last showed, under the failure
     const locations = () => {
@@ -45,17 +66,17 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
     const removal = createAction();
     const removeBusy = removal.busy;
 
-    // signing a Google Drive location in again keeps its folder and backups
+    // signing a cloud location in again keeps its folder and backups
     const [reconnecting, setReconnecting] = createSignal<string | null>(null);
     const reconnection = createAction();
     // a reconnect that was canceled drops its answer
     const reconnects = createLatest();
-    const reconnect = async (location: BackupLocation) => {
+    const reconnect = async (location: BackupLocation, kind: CloudKind) => {
         const current = reconnects();
         setReconnecting(location.id);
         await reconnection.run(`${location.label} couldn't be reconnected`, async () => {
             try {
-                await shellIpc().invoke("backup-gdrive-connect", { computerId: props.computerId, locationId: location.id });
+                await shellIpc().invoke("backup-cloud-connect", { kind, computerId: props.computerId, locationId: location.id });
                 if (current()) await load();
             } catch (err) {
                 if (current()) throw err;
@@ -66,7 +87,7 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
     const cancelReconnect = async () => {
         reconnects.cancel();
         setReconnecting(null);
-        await reconnection.run("The sign-in could not be canceled", () => shellIpc().invoke("backup-gdrive-cancel"));
+        await reconnection.run("The sign-in could not be canceled", () => shellIpc().invoke("backup-cloud-cancel"));
     };
 
     const recover = () =>
@@ -86,9 +107,12 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
     };
 
     return (
-        <PaperFlex direction="column" gap="half" fullWidth>
-            <PaperSectionHeader icon="backup" title="Backups">
-                <PaperButton size="small" disabled={Boolean(problem())} onClick={() => setAdding(true)}>Add Location</PaperButton>
+        <>
+            <PaperSectionHeader title="Backup Locations">
+                <PaperButton size="small" variant="primary" disabled={Boolean(problem())} onClick={() => setAdding(true)}>
+                    <PaperIcon>add</PaperIcon>
+                    Add Location
+                </PaperButton>
             </PaperSectionHeader>
 
             <PaperFlex direction="column" gap="full" fullWidth>
@@ -118,48 +142,63 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
                 <Show when={!read.value() && !read.error()}>
                     <PaperText preset="hint" inset>Loading locations…</PaperText>
                 </Show>
-                <For each={locations() ?? []}>
-                    {(location) => {
-                        const usage = createLocationUsage(location.id, props.computerId, round);
-                        return (
-                            <PaperCard surface="front" padding="inset">
-                                <PaperFlex direction="row" gap="full" align="center">
-                                    <span class={styles.logoTile}>
-                                        <LocationLogo kind={location.kind} size="large" />
-                                    </span>
-                                    <PaperFlex direction="column" flex={1} minWidth={0}>
-                                        <PaperText preset="label" truncate>{backupLocationLabel(location, props.computerName)}</PaperText>
-                                        <PaperText preset="hint" truncate>{location.detail}</PaperText>
-                                        <PaperText preset="hint">{usageText(usage)}</PaperText>
-                                    </PaperFlex>
-                                    <Show when={location.kind === "gdrive"}>
-                                        <PaperButton
-                                            variant="text"
-                                            disabled={reconnecting() !== null || isBrowserShell()}
-                                            onClick={() => void reconnect(location)}
+                <Show when={locations()}>
+                    {(all) => (
+                        <PaperList selectable={false} standalone>
+                            <For each={all()}>
+                                {(location) => {
+                                    const usage = createLocationUsage(location.id, props.computerId, round);
+                                    return (
+                                        <PaperListItem
+                                            value={location.id}
+                                            icon={<LocationLogo kind={location.kind} icon={location.icon} />}
+                                            description={
+                                                <PaperFlex direction="column">
+                                                    <span>{location.detail}</span>
+                                                    <span>{usageText(usage, location.kind)}</span>
+                                                </PaperFlex>
+                                            }
+                                            actions={
+                                                <>
+                                                    <Show when={isCloudKind(location.kind) && location.kind}>
+                                                        {(kind) => (
+                                                            <PaperButton
+                                                                size="tiny"
+                                                                variant="text"
+                                                                disabled={reconnecting() !== null || isBrowserShell()}
+                                                                onClick={() => void reconnect(location, kind())}
+                                                            >
+                                                                {reconnecting() === location.id ? `Waiting for ${CLOUD_NAMES[kind()]}...` : "Reconnect"}
+                                                            </PaperButton>
+                                                        )}
+                                                    </Show>
+                                                    <Show when={reconnecting() === location.id}>
+                                                        <PaperButton size="tiny" variant="text" onClick={() => void cancelReconnect()}>Cancel</PaperButton>
+                                                    </Show>
+                                                    <Show when={location.removable && reconnecting() !== location.id}>
+                                                        <PaperButton icon size="tiny" title="Remove" aria-label={`Remove ${location.label}`} onClick={() => setRemoving(location)}>
+                                                            delete
+                                                        </PaperButton>
+                                                    </Show>
+                                                </>
+                                            }
                                         >
-                                            {reconnecting() === location.id ? "Waiting for Google..." : "Reconnect"}
-                                        </PaperButton>
-                                    </Show>
-                                    <Show when={reconnecting() === location.id}>
-                                        <PaperButton variant="text" onClick={() => void cancelReconnect()}>Cancel</PaperButton>
-                                    </Show>
-                                    <Show when={location.removable && reconnecting() !== location.id}>
-                                        <PaperButton variant="text" onClick={() => setRemoving(location)}>Remove</PaperButton>
-                                    </Show>
-                                </PaperFlex>
-                            </PaperCard>
-                        );
-                    }}
-                </For>
+                                            {location.label}
+                                        </PaperListItem>
+                                    );
+                                }}
+                            </For>
+                        </PaperList>
+                    )}
+                </Show>
                 <PaperText preset="hint" inset>
-                    A panel asks where to keep its backups the first time it makes one. Its later backups go to the same place.
+                    A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.
                 </PaperText>
             </PaperFlex>
 
             <AddLocationModal
                 computerId={props.computerId}
-                takenLabels={(locations() ?? []).map((location) => backupLocationLabel(location, props.computerName))}
+                takenLabels={(locations() ?? []).map((location) => location.label)}
                 open={adding()} onClose={() => setAdding(false)} onAdded={() => void load()} />
 
             <PaperModal
@@ -174,13 +213,11 @@ const BackupLocations: Component<{ computerId: string; computerName: string; sho
                     </>
                 }
             >
-                <PaperFlex direction="column" gap="half">
-                    <PaperText preset="text">
-                        Remove <strong>{removing()?.label}</strong>? Panels using it stop making backups until you choose another location. Backups already there are not deleted.
-                    </PaperText>
-                </PaperFlex>
+                <PaperText preset="text">
+                    Remove <strong>{removing()?.label}</strong> from all your computers? Panels using it stop making backups until you choose another location. Backups already there are not deleted.
+                </PaperText>
             </PaperModal>
-        </PaperFlex>
+        </>
     );
 };
 

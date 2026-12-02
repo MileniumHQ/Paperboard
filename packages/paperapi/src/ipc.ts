@@ -185,7 +185,10 @@ export const RPC_ROUTES = {
     "file-exists": route("file:exists", (r) => r.exists),
     "file-write": route("file:write", (r) => r.path),
     "file-read": route("file:read", (r) => r.content),
-    "file-delete": route("file:delete", (r) => r.success),
+    "file-delete": route("file:delete", (r) => r.success, { timeoutMs: null }),
+    "file-list": route("file:list", (r) => r.entries),
+    "file-create-folder": route("file:createFolder", (r) => r.path),
+    "file-move": route("file:move", (r) => r.path),
     "file-download": route("file:download", (r) => r.path, { args: ([a]) => fileDownloadParams(given(a)), timeoutMs: null }),
     // { id, path? } payload, see src/config.ts
     "config-get": route("config:get", (r) => r.data),
@@ -202,6 +205,10 @@ export const RPC_ROUTES = {
     "backup-create": route("backup:create", (r) => r, { timeoutMs: null }),
     "backup-list": route("backup:list", (r) => r.backups),
     "backup-restore": route("backup:restore", (r) => r, { timeoutMs: null }),
+    // every location is asked, and the slowest one decides
+    "backup-everywhere": route("backup:everywhere", (r) => r.locations, { timeoutMs: 120_000 }),
+    "backup-contents": route("backup:contents", (r) => r, { timeoutMs: null }),
+    "backup-copy": route("backup:copy", (r) => r, { timeoutMs: null }),
     "backup-delete": route("backup:delete", done),
     "backup-locations": route("backup:locations", (r) => r.locations),
     "backup-locations-problem": route("backup:locations-problem", (r) => r.problem ?? null),

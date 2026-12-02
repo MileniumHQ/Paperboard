@@ -23,6 +23,10 @@ const everyText = (hours: number) =>
     : hours % 24 === 0 ? `Every ${hours / 24} days`
     : `Every ${hours} hours`;
 
+/** all its files, and how much of them earlier backups didn't have */
+const sizeText = (record: BackupRecord) =>
+    record.needs.length === 0 ? formatBytes(record.size) : `${formatBytes(record.size)}, ${record.added === 0 ? "nothing" : formatBytes(record.added)} new`;
+
 const dateText = (iso: string) => new Date(iso).toLocaleString();
 
 export default function Backups(props: { active: boolean; whileRunning: "quiesce" | "offline" }) {
@@ -44,7 +48,11 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         },
         {
             source: () => props.active,
-            changed: server.onChanged,
+            // made, deleted or kept elsewhere from another window, Drive or Settings too
+            changed: (reload) => {
+                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload)];
+                return () => offs.forEach((off) => off());
+            },
             follow: (land) =>
                 backupApi.onProgress(
                     PANEL_ID,
@@ -99,15 +107,15 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     // location it chose is on screen (Kept in, Saved Backups) at once
     const ensureLocation = async (): Promise<boolean> => {
         if (status()?.location) return true;
-        if ((await backupApi.chooseLocation(PANEL_ID)).status !== "chosen") return false;
+        if ((await backupApi.chooseLocation(PANEL_ID, ofServer)).status !== "chosen") return false;
         await load();
         return true;
     };
 
     const changeLocation = () => act("location", "Couldn't change the location", async () => {
-        const result = await backupApi.chooseLocation(PANEL_ID);
+        const result = await backupApi.chooseLocation(PANEL_ID, ofServer);
         return result.status === "chosen"
-            ? { title: "Location changed", message: `Game Server's backups now go to ${result.location.label}.` }
+            ? { title: "Location changed", message: `New backups of this server go to ${result.location.label}. Earlier ones stay where they are.` }
             : null;
     });
 
@@ -116,7 +124,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         if (!(await ensureLocation())) return null;
         setBusy("create");
         const record = await server.calls.backUp({});
-        return { title: "Backed up", message: `Backed up the server (${formatBytes(record.size)}).` };
+        return { title: "Backed up", message: `Backed up the server (${sizeText(record)}).` };
     });
 
     const schedule = () => read.value()?.schedule ?? null;
@@ -185,7 +193,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         record.label === ROUTINE_BACKUP_LABEL || !record.label ? `the backup from ${dateText(record.createdAt)}` : `“${record.label}”`;
     const recordTitle = (record: BackupRecord) => record.label === ROUTINE_BACKUP_LABEL || !record.label ? dateText(record.createdAt) : record.label;
     const recordDetail = (record: BackupRecord) =>
-        [record.label === ROUTINE_BACKUP_LABEL ? "Routine" : record.label ? dateText(record.createdAt) : "Made by hand", formatBytes(record.size)].join(" · ");
+        [record.label === ROUTINE_BACKUP_LABEL ? "Routine" : record.label ? dateText(record.createdAt) : "Made by hand", sizeText(record)].join(" · ");
 
     return (
         <>
@@ -210,7 +218,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             <PaperSettingList autoHeight>
                 <PaperSettingItem
                     title="Kept in"
-                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where backups go. Servers on the same computer share it."}
+                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where this server's backups go."}
                 >
                     <PaperButton size="small" disabled={busy() !== null || status() === null} onClick={() => void changeLocation()}>
                         {status()?.location ? "Change" : "Choose"}

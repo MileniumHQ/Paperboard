@@ -32,6 +32,10 @@ export interface ServersBlocksHost {
     games(): BlockChoice[];
     /** makes a server, as New server does; gives its id */
     create(name: string, game: string): Promise<string>;
+    /** the servers the computer reaches backups of, other computers' too */
+    backedUp(): Promise<BlockChoice[]>;
+    /** makes a server from the newest backup of one of those; gives its id */
+    createFromBackup(backedUp: string, name: string): Promise<string>;
     rename(id: string, name: string): Promise<void>;
     remove(id: string): Promise<void>;
     /** runs work on the server as one of its operations, as its own blocks run */
@@ -134,6 +138,20 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 },
                 output: "server",
                 run: ({ name, game }: { name: string; game: string }) => host.create(name, game),
+            },
+            {
+                id: "create-server-from-backup",
+                name: "Create Server From Backup",
+                category: "Servers",
+                icon: "settings_backup_restore",
+                description: "Adds a server with the files and settings of the newest backup of a server, which may have been on another computer",
+                text: "Create a server named {name} from the newest backup of {server}",
+                inputs: {
+                    name: { type: "text", name: "Name", maxLength: 100 },
+                    server: { type: "text", name: "Backed up server", choices: () => host.backedUp() },
+                },
+                output: "server",
+                run: ({ name, server }: { name: string; server: string }) => host.createFromBackup(server, name),
             },
             {
                 id: "rename-server",

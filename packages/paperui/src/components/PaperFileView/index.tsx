@@ -7,6 +7,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperLoader } from "../PaperLoader";
 import { cx } from "../../utils/cx";
 import { errorMessage } from "../../utils/errorMessage";
+import { showError } from "../../utils/toasts";
 import { escapeAttributeValue } from "../../utils/selector";
 import { Glyph, type NearScreen } from "./Glyph";
 import {
@@ -15,9 +16,10 @@ import {
     paperFileViewKind,
     paperFileViewParent,
     paperFileViewSize,
+    readPaperFileViewDrop,
     sortPaperFileViewEntries,
 } from "./files";
-import type { PaperFileViewDrop, PaperFileViewEntry, PaperFileViewProps, PaperFileViewSort, PaperFileViewSortKey } from "./types";
+import type { PaperFileViewDrag, PaperFileViewDrop, PaperFileViewDropEffect, PaperFileViewDropRule, PaperFileViewEntry, PaperFileViewProps, PaperFileViewSort, PaperFileViewSortKey } from "./types";
 
 export {
     paperFileViewDate,
@@ -25,6 +27,7 @@ export {
     paperFileViewInside,
     paperFileViewKind,
     paperFileViewParent,
+    paperFileViewPicked,
     paperFileViewSize,
     sortPaperFileViewEntries,
     type PaperFileViewKind,
@@ -49,12 +52,30 @@ const NARROW_ICON = 56;
 
 // the entries a view on this page is dragging: one drag at a time, read by
 // every view and by the host's own drop targets, so they all refuse alike
-const [dragging, setDragging] = createSignal<readonly string[] | null>(null);
-// a folder can't go into itself, or where it already is
-const refusesDrop = (paths: readonly string[], target: string) => paths.some((p) => paperFileViewInside(target, p) || paperFileViewParent(p) === target);
+const [dragging, setDragging] = createSignal<PaperFileViewDrag | null>(null);
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (e: KeyboardEvent | MouseEvent) => (isMac() ? e.metaKey : e.ctrlKey);
+
+/** what the keys held during a drag ask for */
+const askedEffect = (e: DragEvent): PaperFileViewDropEffect | null => {
+    if (e.altKey || (!isMac() && e.ctrlKey)) return "copy";
+    return (isMac() ? e.metaKey : e.shiftKey) ? "move" : null;
+};
+
+/** What letting a drag go over a folder would do; null when it can't go there. `drag` is the view's entries in it, unless it's files. */
+function dropEffect(e: DragEvent, drag: PaperFileViewDrag | null, folder: string, source: string, rule: PaperFileViewDropRule | undefined): PaperFileViewDropEffect | null {
+    if (!e.dataTransfer?.types.includes(MIME)) return e.dataTransfer?.types.includes("Files") ? "copy" : null;
+    // a drag from another page's view says nothing of itself until it's let go
+    if (!drag) return null;
+    // a folder can't go into itself
+    if (drag.from === source && drag.paths.some((p) => paperFileViewInside(folder, p))) return null;
+    const effect = (rule ?? ((_drag, _folder, asked) => asked ?? "move"))(drag, folder, askedEffect(e));
+    // and nothing moves to where it already is
+    if (effect === "move" && drag.from === source && drag.paths.some((p) => paperFileViewParent(p) === folder)) return null;
+    return effect;
+}
+
 const rowSelector = (path: string) => `[data-path="${escapeAttributeValue(path)}"]`;
 
 /**
@@ -157,6 +178,7 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     // ---------- choosing ----------
     const chosen = createMemo(() => new Set(props.selection));
+    const faded = createMemo(() => new Set(props.faded ?? []));
     const [lead, setLead] = createSignal<string | null>(null);
     let anchor: string | null = null;
     // a selection the host sets leads from its last entry
@@ -238,7 +260,7 @@ export function PaperFileView(props: PaperFileViewProps) {
             const right = k === "ArrowRight";
             if (mode() === "icons") return step(right ? 1 : -1, e.shiftKey);
             if (!leadEntry) return step(1, false);
-            if (leadEntry.kind === "folder" && (right || expanded().has(leadEntry.path))) return toggleExpanded(leadEntry.path, right);
+            if (leadEntry.kind === "folder" && !props.flat && (right || expanded().has(leadEntry.path))) return toggleExpanded(leadEntry.path, right);
             const parent = paperFileViewParent(leadEntry.path);
             if (!right && parent !== shown() && byPath().get(parent)) select([parent]);
             return;
@@ -248,8 +270,8 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     // the lead stays in sight
     createEffect(
-        on(lead, (leadPath) => {
-            if (!leadPath) return;
+        on([lead, () => byPath().has(lead() ?? "")], ([leadPath, isListed]) => {
+            if (!leadPath || !isListed) return;
             queueMicrotask(() => viewRef?.querySelector(rowSelector(leadPath))?.scrollIntoView({ block: "nearest" }));
         }),
     );
@@ -348,24 +370,30 @@ export function PaperFileView(props: PaperFileViewProps) {
     let springTimer: ReturnType<typeof setTimeout> | undefined;
     onCleanup(() => clearTimeout(springTimer));
 
+    const source = () => props.source ?? "";
+    const canDrag = () => props.draggable ?? Boolean(props.onDrop);
+
     const onItemDragStart = (e: DragEvent, entry: PaperFileViewEntry) => {
         cancelSlowClick();
-        if (!props.onDrop || !e.dataTransfer) return e.preventDefault();
+        if (!canDrag() || !e.dataTransfer) return e.preventDefault();
         dragged = true;
         const paths = chosen().has(entry.path) ? [...props.selection] : [entry.path];
         if (!chosen().has(entry.path)) select(paths);
-        setDragging(paths);
+        setDragging({ from: source(), paths });
         // a folder the drag opened leaves this row behind, and its dragend
         // with it: the drop ends the drag wherever it lands on the page
         window.addEventListener("drop", onDragEnd, { capture: true, once: true });
-        e.dataTransfer.setData(MIME, JSON.stringify(paths));
+        // one let go of nowhere ends once the pointer moves again: no page hears it move during a drag
+        setTimeout(() => dragging() && window.addEventListener("pointermove", onDragEnd, { capture: true, once: true }), 0);
+        e.dataTransfer.setData(MIME, JSON.stringify({ from: source(), paths }));
         e.dataTransfer.setData("text/plain", paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join("\n"));
-        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.effectAllowed = "copyMove";
         ghostRef.textContent = paths.length === 1 ? entry.name : `${entry.name} and ${paths.length - 1} more`;
         e.dataTransfer.setDragImage(ghostRef, 16, 16);
     };
     const onDragEnd = () => {
         window.removeEventListener("drop", onDragEnd, { capture: true });
+        window.removeEventListener("pointermove", onDragEnd, { capture: true });
         clearTimeout(springTimer);
         batch(() => {
             setDragging(null);
@@ -378,12 +406,11 @@ export function PaperFileView(props: PaperFileViewProps) {
         onDragOver: (e: DragEvent) => {
             const target = folder();
             if (!props.onDrop || !e.dataTransfer) return;
-            const ours = e.dataTransfer.types.includes(MIME);
-            if (!ours && !e.dataTransfer.types.includes("Files")) return;
-            if (ours && refusesDrop(dragging() ?? [], target)) return;
+            const effect = dropEffect(e, dragging(), target, source(), props.dropRule);
+            if (!effect) return;
             e.preventDefault();
             e.stopPropagation();
-            e.dataTransfer.dropEffect = ours ? "move" : "copy";
+            e.dataTransfer.dropEffect = effect;
             if (dropAt() === target) return;
             setDropAt(target);
             clearTimeout(springTimer);
@@ -402,9 +429,7 @@ export function PaperFileView(props: PaperFileViewProps) {
             e.stopPropagation();
             clearTimeout(springTimer);
             setDropAt(null);
-            const drop = readDrop(e.dataTransfer, target);
-            if (!drop || (drop.kind === "entries" && refusesDrop(drop.paths, target))) return;
-            props.onDrop(drop);
+            readDrop(e, target, source(), props.dropRule, props.onDrop);
         },
     });
 
@@ -483,7 +508,7 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     const itemProps = (entry: PaperFileViewEntry) => ({
         "data-path": entry.path,
-        draggable: Boolean(props.onDrop) && renaming() !== entry.path,
+        draggable: canDrag() && renaming() !== entry.path,
         role: mode() === "icons" ? ("option" as const) : ("row" as const),
         "aria-selected": chosen().has(entry.path),
         onPointerDown: (e: PointerEvent) => onItemPointerDown(e, entry),
@@ -507,7 +532,7 @@ export function PaperFileView(props: PaperFileViewProps) {
     const itemClasses = (entry: PaperFileViewEntry) => ({
         [styles.selected]: chosen().has(entry.path),
         [styles.dropHere]: dropAt() === entry.path,
-        [styles.moving]: !!dragging()?.includes(entry.path),
+        [styles.faded]: faded().has(entry.path) || (dragging()?.from === source() && !!dragging()?.paths.includes(entry.path)),
     });
 
     const Fill = () => (
@@ -570,19 +595,23 @@ export function PaperFileView(props: PaperFileViewProps) {
         </button>
     );
 
+    // entries from many folders say which one, in place of their kind
+    const hasWhere = createMemo(() => order().some((entry) => entry.where !== undefined));
     const List = () => (
-        <div class={styles.table}>
+        <div class={styles.table} classList={{ [styles.many]: hasWhere() }}>
             <div class={styles.head} role="row">
                 <Head key="name" label="Name" />
-                <Head key="modified" label="Modified" wide />
+                <Head key="modified" label={props.dateLabel ?? "Modified"} wide />
                 <Head key="size" label="Size" wide />
-                <Head key="kind" label="Kind" wide />
+                <Show when={!hasWhere()} fallback={<span class={cx(styles.headCell, styles.wideOnly)}>Where</span>}>
+                    <Head key="kind" label="Kind" wide />
+                </Show>
             </div>
             <For each={order()}>
                 {(entry) => (
                     <div class={styles.row} classList={itemClasses(entry)} aria-level={depthOf(entry.path) + 1} {...itemProps(entry)}>
                         <span class={styles.nameCell} style={{ "--file-view-depth": depthOf(entry.path) }}>
-                            <Show when={entry.kind === "folder"} fallback={<span class={styles.disclosureSpace} />}>
+                            <Show when={entry.kind === "folder" && !props.flat} fallback={<span class={styles.disclosureSpace} />}>
                                 <button
                                     type="button"
                                     class={styles.disclosure}
@@ -602,13 +631,16 @@ export function PaperFileView(props: PaperFileViewProps) {
                             <span class={styles.nameStack}>
                                 <Name entry={entry} class={styles.rowName} />
                                 <span class={styles.narrowOnly}>
+                                    {entry.where === undefined ? "" : `${entry.where} · `}
                                     {paperFileViewDate(entry.modified)} · {paperFileViewSize(entry)}
                                 </span>
                             </span>
                         </span>
                         <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewDate(entry.modified)}</span>
                         <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewSize(entry)}</span>
-                        <span class={cx(styles.cellMuted, styles.wideOnly)}>{paperFileViewKind(entry).label}</span>
+                        <span class={cx(styles.cellMuted, styles.wideOnly)} title={entry.where}>
+                            {entry.where ?? paperFileViewKind(entry).label}
+                        </span>
                     </div>
                 )}
             </For>
@@ -689,46 +721,81 @@ function RenameField(props: { entry: PaperFileViewEntry; wrap?: boolean; onDone:
     return props.wrap ? <textarea ref={(el) => (field = el)} rows={1} {...shared} /> : <input ref={(el) => (field = el)} {...shared} />;
 }
 
-/** What a drop carried: entries from a file view, or files from the computer; null for anything else. */
-function readDrop(data: DataTransfer, folder: string): PaperFileViewDrop | null {
-    const raw = data.getData(MIME);
+/** Gives what a drop carried: entries from a file view, or files from the computer; nothing for anything else, or what can't go there. */
+function readDrop(e: DragEvent, folder: string, source: string, rule: PaperFileViewDropRule | undefined, onDrop: (drop: PaperFileViewDrop) => void): void {
+    const raw = e.dataTransfer!.getData(MIME);
     if (raw) {
-        const paths: unknown = JSON.parse(raw);
-        if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new Error("A dropped file view entry list isn't a list of paths");
-        return { kind: "entries", paths, folder };
+        const { from, paths } = JSON.parse(raw) as { from?: unknown; paths?: unknown };
+        if (typeof from !== "string" || !Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new Error("A dropped file view entry list isn't a list of paths");
+        const effect = dropEffect(e, { from, paths }, folder, source, rule);
+        if (effect) onDrop({ kind: "entries", from, paths, folder, effect });
+        return;
     }
-    const files = [...data.files];
-    return files.length ? { kind: "files", files, folder } : null;
+    readPaperFileViewDrop(e.dataTransfer!)?.then(
+        (found) => onDrop({ kind: "files", folder, ...found }),
+        (err: unknown) => showError("Couldn't read what was dropped", err),
+    );
+}
+
+export interface PaperFileViewDropTargetOptions {
+    onDrop: (drop: PaperFileViewDrop, source: string) => void;
+    /** as the view's dropRule, with the source the folder is of */
+    rule?: (drag: PaperFileViewDrag, folder: string, asked: PaperFileViewDropEffect | null, source: string) => PaperFileViewDropEffect | null;
+    /** a drag was held over it for a moment: the host opens it */
+    onHold?: (folder: string, source: string) => void;
 }
 
 /**
  * Makes the host's own places take drops the way the view's folders do,
- * such as the parts of a path above the view. `over` is the folder a drag
- * is over now, and `dragging` whether a view's entries are being dragged.
+ * such as the parts of a path above the view, or a sidebar's entries: each
+ * is a folder, and the source of the view it would be in. `isOver` says
+ * whether a drag that can go there is over it now, and `dragging` whether a
+ * view's entries are being dragged.
  */
-export function createPaperFileViewDropTarget(onDrop: (drop: PaperFileViewDrop) => void) {
+export function createPaperFileViewDropTarget(options: PaperFileViewDropTargetOptions) {
     const [over, setOver] = createSignal<string | null>(null);
-    const handlers = (folder: string) => ({
+    const keyOf = (folder: string, source: string) => JSON.stringify([source, folder]);
+    // where the drag is, whether or not it can go there
+    let held: string | null = null;
+    let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    const leave = () => {
+        clearTimeout(holdTimer);
+        held = null;
+        setOver(null);
+    };
+    onCleanup(() => clearTimeout(holdTimer));
+    // a drag that ends while it's over one (Escape) leaves it
+    createEffect(on(dragging, (drag) => !drag && leave(), { defer: true }));
+    const ruleFor = (source: string): PaperFileViewDropRule | undefined => {
+        const { rule } = options;
+        return rule && ((drag, folder, asked) => rule(drag, folder, asked, source));
+    };
+    const handlers = (folder: string, source = "") => ({
         onDragOver: (e: DragEvent) => {
-            if (!e.dataTransfer) return;
-            const ours = e.dataTransfer.types.includes(MIME);
-            if (!ours && !e.dataTransfer.types.includes("Files")) return;
-            if (ours && refusesDrop(dragging() ?? [], folder)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = ours ? "move" : "copy";
-            setOver(folder);
+            const effect = dropEffect(e, dragging(), folder, source, ruleFor(source));
+            // what can't go into it can still open it, to go somewhere inside
+            if (!effect && !(options.onHold && dragging())) return;
+            if (effect) {
+                e.preventDefault();
+                e.dataTransfer!.dropEffect = effect;
+            }
+            const key = keyOf(folder, source);
+            setOver(effect ? key : null);
+            if (held === key) return;
+            clearTimeout(holdTimer);
+            held = key;
+            if (options.onHold) holdTimer = setTimeout(() => options.onHold!(folder, source), SPRING_MS);
         },
         onDragLeave: (e: DragEvent) => {
             if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) return;
-            if (over() === folder) setOver(null);
+            if (held === keyOf(folder, source)) leave();
         },
         onDrop: (e: DragEvent) => {
             if (!e.dataTransfer) return;
             e.preventDefault();
-            setOver(null);
-            const drop = readDrop(e.dataTransfer, folder);
-            if (drop && !(drop.kind === "entries" && refusesDrop(drop.paths, folder))) onDrop(drop);
+            leave();
+            readDrop(e, folder, source, ruleFor(source), (drop) => options.onDrop(drop, source));
         },
     });
-    return { over, dragging: () => dragging() !== null, handlers };
+    return { isOver: (folder: string, source = "") => over() === keyOf(folder, source), dragging: () => dragging() !== null, handlers };
 }

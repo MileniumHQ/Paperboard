@@ -292,7 +292,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         );
         await server.next("file:read", isAction("file:read"));
         server.closeTunnel();
-        expect((await call)?.message).toBe("The tunnel to remote-1 closed");
+        expect((await call)?.message).toBe("The other computer was disconnected");
     });
 
     test("a tunnel that closes and can't reopen is reported, then reopens and replays attaches on its own", async () => {

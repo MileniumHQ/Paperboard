@@ -111,7 +111,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
             <PaperText preset="subheader" as="h2" id="computer-info">Computer info</PaperText>
             <PaperText preset="body" as="p">
                 In <b>Settings</b>, open <b>Computers</b> and select <b>Info</b> beside a computer.
-                It shows whether the computer can be reached, what it is and the addresses it answers at. While the computer is connected, it also shows its backup locations and the network ports its panels hold. <b>Change Name</b> renames it for all of your computers. A paired computer has <b>Remove Computer</b>.
+                It shows whether the computer can be reached, what it is and the addresses it answers at. While the computer is connected, it also shows the network ports its panels hold. <b>Change Name</b> renames it for all of your computers. A paired computer has <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
                 The <b>System</b> section lists what Paperboard detected about the computer:

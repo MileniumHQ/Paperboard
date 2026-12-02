@@ -12,6 +12,10 @@ export interface PaperFileViewEntry {
     modified?: number;
     /** a folder's item count, shown in place of a size */
     count?: number;
+    /** what its folder is called, for a view of entries from many: shown in place of its kind */
+    where?: string;
+    /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
+    badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
 }
 
 export type PaperFileViewMode = "icons" | "list";
@@ -23,10 +27,37 @@ export interface PaperFileViewSort {
     dir: 1 | -1;
 }
 
-/** What was let go over a folder: entries dragged inside the view, or files from the computer. */
+/** Entries being dragged, and the source of the view they are dragged from. */
+export interface PaperFileViewDrag {
+    from: string;
+    paths: readonly string[];
+}
+
+export type PaperFileViewDropEffect = "move" | "copy";
+
+/** A file from the computer, and where it goes: its name, or a path under a folder it came in. */
+export interface PaperFileViewFile {
+    file: File;
+    path: string;
+}
+
+/** Files from the computer, and the folders they came in, each after the one it is in. */
+export interface PaperFileViewFiles {
+    files: PaperFileViewFile[];
+    folders: string[];
+}
+
+/** What was let go over a folder: entries dragged from a view on the page, or files and folders from the computer. */
 export type PaperFileViewDrop =
-    | { kind: "entries"; paths: string[]; folder: string }
-    | { kind: "files"; files: File[]; folder: string };
+    | { kind: "entries"; from: string; paths: string[]; folder: string; effect: PaperFileViewDropEffect }
+    | ({ kind: "files"; folder: string } & PaperFileViewFiles);
+
+/**
+ * What letting a drag go over a folder would do, or null to refuse it.
+ * `asked` is what the keys held ask for: Alt (or Ctrl, off a Mac) copies,
+ * and ⌘ (Shift, off a Mac) moves.
+ */
+export type PaperFileViewDropRule = (drag: PaperFileViewDrag, folder: string, asked: PaperFileViewDropEffect | null) => PaperFileViewDropEffect | null;
 
 export interface PaperFileViewThumbnailOptions {
     /** the picture's longer edge, in device pixels */
@@ -70,6 +101,12 @@ export interface PaperFileViewProps {
     onDelete?: (entries: PaperFileViewEntry[]) => void;
     /** turns on dragging entries onto folders, and dropping files from the computer */
     onDrop?: (drop: PaperFileViewDrop) => void;
+    /** what a drop of entries does; by default it moves them, unless the keys ask for a copy */
+    dropRule?: PaperFileViewDropRule;
+    /** whether entries can be dragged out of the view; by default they can when the view takes drops */
+    draggable?: boolean;
+    /** names these files among the views on the page, so a drop says where its entries come from; "" by default */
+    source?: string;
     /** a right click or a long press; entry is null for the empty space */
     onContextMenu?: (event: MouseEvent, entry: PaperFileViewEntry | null) => void;
     /**
@@ -78,6 +115,12 @@ export interface PaperFileViewProps {
      * none. A rejection is shown on the entry's symbol.
      */
     thumbnail?: (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions) => Promise<Blob | null>;
+    /** folders don't open in place in the list, for a view that isn't of one folder */
+    flat?: boolean;
+    /** entries drawn faded, such as ones cut to be pasted elsewhere */
+    faded?: readonly string[];
+    /** what the list's date is called; "Modified" by default */
+    dateLabel?: string;
     sort?: PaperFileViewSort;
     onSortChange?: (sort: PaperFileViewSort) => void;
     /** the icon's edge in px, in icons; 72 by default */

@@ -5,7 +5,7 @@
 
 import { formatBytes } from "../../utils/bytes";
 import { previewExtension, previewIcon, previewKind, previewKindLabel, type PaperPreviewKind } from "../../templates/PaperPreview/kinds";
-import type { PaperFileViewEntry, PaperFileViewSort } from "./types";
+import type { PaperFileViewEntry, PaperFileViewFiles, PaperFileViewSort } from "./types";
 
 export interface PaperFileViewKind {
     /** a Material Symbols name */
@@ -58,8 +58,8 @@ export function paperFileViewExtension(name: string): string {
 
 /** A file's size, or how many items a folder holds; "—" when it isn't known. */
 export function paperFileViewSize(entry: PaperFileViewEntry): string {
-    if (entry.kind === "folder") return entry.count === undefined ? "—" : `${entry.count} ${entry.count === 1 ? "item" : "items"}`;
-    return entry.size === undefined ? "—" : formatBytes(entry.size);
+    if (entry.kind === "folder" && entry.count !== undefined) return `${entry.count} ${entry.count === 1 ? "item" : "items"}`;
+    return entry.size === undefined || (entry.kind === "folder" && entry.size === 0) ? "—" : formatBytes(entry.size);
 }
 
 /** When an entry changed, the way a person says it: "Today at 4:52 PM", "Nov 3", "Mar 2, 2024". */
@@ -80,11 +80,13 @@ export function paperFileViewDate(ms: number | undefined, now = new Date()): str
 
 const byName = (a: PaperFileViewEntry, b: PaperFileViewEntry) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
 
+const sizeOf = (entry: PaperFileViewEntry) => (entry.kind === "folder" ? (entry.count ?? entry.size ?? 0) : (entry.size ?? 0));
+
 /** Entries in the order the view shows them: folders first, then by the sort, then by name. */
 export function sortPaperFileViewEntries(entries: readonly PaperFileViewEntry[], sort: PaperFileViewSort): PaperFileViewEntry[] {
     const by = (a: PaperFileViewEntry, b: PaperFileViewEntry): number => {
         if (sort.key === "modified") return (a.modified ?? 0) - (b.modified ?? 0);
-        if (sort.key === "size") return (a.size ?? a.count ?? 0) - (b.size ?? b.count ?? 0);
+        if (sort.key === "size") return sizeOf(a) - sizeOf(b);
         if (sort.key === "kind") return paperFileViewKind(a).label.localeCompare(paperFileViewKind(b).label);
         return 0;
     };
@@ -99,3 +101,43 @@ export const paperFileViewParent = (path: string): string => (path.includes("/")
 
 /** Whether `path` is `folder` or anything inside it. */
 export const paperFileViewInside = (path: string, folder: string): boolean => folder === "" || path === folder || path.startsWith(`${folder}/`);
+
+/** The files a person picked: each with its path in the folder they picked, when they picked one. */
+export function paperFileViewPicked(list: Iterable<File>): PaperFileViewFiles {
+    const files = [...list].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+    const folders = new Set<string>();
+    for (const { path } of files) {
+        const parts = path.split("/").slice(0, -1);
+        parts.forEach((_, i) => folders.add(parts.slice(0, i + 1).join("/")));
+    }
+    return { files, folders: [...folders] };
+}
+
+/** The files and folders a drop carried. What it is of must be read while the drop is handled, so this is called then. */
+export function readPaperFileViewDrop(data: DataTransfer): Promise<PaperFileViewFiles> | null {
+    const items = [...data.items].filter((item) => item.kind === "file").map((item) => ({ entry: item.webkitGetAsEntry?.() ?? null, file: item.getAsFile() }));
+    if (items.length === 0) return null;
+    const found: PaperFileViewFiles = { files: [], folders: [] };
+    const read = async (entry: FileSystemEntry, path: string): Promise<void> => {
+        if (entry.isFile) {
+            const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
+            found.files.push({ file, path });
+            return;
+        }
+        found.folders.push(path);
+        const reader = (entry as FileSystemDirectoryEntry).createReader();
+        // a browser gives a folder's entries some at a time, and none once it is through
+        for (;;) {
+            const some = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+            if (some.length === 0) return;
+            for (const inside of some) await read(inside, `${path}/${inside.name}`);
+        }
+    };
+    return (async () => {
+        for (const { entry, file } of items) {
+            if (entry) await read(entry, entry.name);
+            else if (file) found.files.push({ file, path: file.name });
+        }
+        return found;
+    })();
+}

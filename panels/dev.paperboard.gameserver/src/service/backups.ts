@@ -5,21 +5,30 @@
 //
 // - beforeBackup readies the server's folder (Minecraft pauses saving, a
 //   game that can't be copied while it runs saves and stops) and names it,
-//   with the server's settings as the backup's data
+//   with its game and settings as the backup's data
 // - afterBackup lets the server carry on: saving resumes, or it starts again
 // - beforeRestore stops the server; afterRestore applies the backup's
 //   settings, picks up its files, and starts the server again if it ran
+//
+// A new server can be made from any backup the computer reaches, another
+// computer's too (New Server's From a Backup). It becomes one of the servers
+// in afterRestore, once its files are in place: a restore that fails, or a
+// service that dies during it, leaves no half of one.
 //
 // Every backup Game Server makes goes through backUp here, whether the
 // page, a block or the routine schedule asked, so its Blocks events fire
 // for each. The routine schedule is each server's own (backupSchedule.ts),
 // run from one timer in this service.
-import { backupApi, errorMessage, type BackupContents, type BackupRecord, type RestoreEnded } from "@mileniumhq/paperapi";
+import { backupApi, errorMessage, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
 import type { Server, Settings } from "./server";
+import { gameFor } from "../games";
+import { assertHost } from "../games/serviceKit";
 import { PANEL_ID } from "./contract";
 import { fireBackupEnded, serverOperation } from "./blocks";
 import { stopServerInstance } from "./lifecycle";
 import { markResume, report, resumeIfMarked, settle, stoppedAndReleased } from "../games/serviceKit";
+import { createServerId, isServerId, serverName } from "../servers";
+import { backedUpServers, type BackedUpServer } from "../backedUpServers";
 import { ROUTINE_BACKUP_LABEL, isRoutineLabel, readScheduleChoice, routineBackupsToPrune, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 
 export interface BackupsHost {
@@ -34,6 +43,33 @@ export interface BackupsHost {
     replaceSettings(server: Server, settings: Settings): Promise<void>;
     /** reads the server's settings and files again, as its setup does, while it is stopped */
     reload(server: Server): Promise<void>;
+    /** refuses a new server the computer has no room for, or whose id is taken; gives its folder */
+    newServerFolder(id: string): string;
+    /** adds a server whose files are in its folder already */
+    adopt(server: RestoredServer): Promise<Server>;
+}
+
+/** a server made from a backup */
+export interface RestoredServer {
+    id: string;
+    name: string;
+    game: string;
+    settings: Settings;
+}
+
+/** what a backup of a server hands over */
+interface ServerData {
+    /** null in a backup made before v0.5, which has only the settings */
+    game: string | null;
+    settings: Settings;
+}
+
+const isSettings = (value: unknown): value is Settings => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function serverData(record: Pick<BackupRecord, "format">, data: unknown): ServerData {
+    const { game, settings } = record.format === 2 ? { game: null, settings: data } : isSettings(data) ? data : {};
+    if (!isSettings(settings) || (game !== null && typeof game !== "string")) throw new Error("The backup holds no settings for this server");
+    return { game, settings };
 }
 
 /** the server a backup or restore is for */
@@ -62,7 +98,8 @@ function contentsOf(host: BackupsHost, server: Server): BackupContents {
         // a folder that is the panel's whole storage holds the other servers and the panel's own records too
         exclude: [...(directory === "" ? host.panelFolders() : []), ...(server.game.backupExclude ?? []).map(inFolder)],
         skip: [...(server.game.backupSkip ?? [])],
-        data: server.settings,
+        data: { game: server.definition.id, settings: server.settings } satisfies ServerData,
+        name: server.name,
     };
 }
 
@@ -82,6 +119,9 @@ async function startSettled(server: Server): Promise<void> {
     // quiet: the start reports its own failure to its caller and the console
     await server.lifecycle.starting?.catch(() => {});
 }
+
+/** the servers being made from backups, by id */
+const arriving = new Map<string, { name: string; folder: string }>();
 
 export function backupHooks(host: BackupsHost) {
     return {
@@ -106,7 +146,13 @@ export function backupHooks(host: BackupsHost) {
             server.backupHold = null;
             await server.game.backup.after();
         },
-        async beforeRestore(target: string | null): Promise<void> {
+        async beforeRestore(target: string | null, backup: Pick<BackupRecord, "paths">): Promise<RestorePlace | void> {
+            const goesTo = (folder: string): RestorePlace | undefined => {
+                const [from] = backup.paths;
+                return from === undefined || from === folder ? undefined : { paths: { [from]: folder } };
+            };
+            const made = target === null ? undefined : arriving.get(target);
+            if (made) return goesTo(made.folder);
             const server = serverFor(host, target);
             // held from here, with no await before it, so no start lands between the stop and the swap
             server.backupHold = "restore";
@@ -121,12 +167,19 @@ export function backupHooks(host: BackupsHost) {
                 }
                 // the run's cleanup (afterStop) is done before the files are swapped
                 await stoppedAndReleased(server, 90_000, `${server.name} to stop`);
+                return goesTo(server.stored.directory);
             } catch (err) {
                 await letGo(server, "the refused restore");
                 throw err;
             }
         },
         async afterRestore(ended: RestoreEnded): Promise<void> {
+            const made = ended.target === null ? undefined : arriving.get(ended.target);
+            if (made) {
+                // throwing takes the files away again
+                if (ended.ok) await host.adopt({ id: ended.target!, name: made.name, ...newServerData(ended.backup, ended.data) });
+                return;
+            }
             const server = targeted(host, ended.target);
             if (!ended.ok) {
                 // the files are as they were; a try that failed part way read the backup's
@@ -139,10 +192,10 @@ export function backupHooks(host: BackupsHost) {
                 return;
             }
             // throwing puts the files back, and this hears the failure next
-            const settings = ended.data;
-            if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("The backup holds no settings for this server");
+            const { game, settings } = serverData(ended.backup, ended.data);
+            if (game !== null && game !== server.definition.id) throw new Error(`This is a backup of another game's server, and ${server.name} is ${server.definition.name}`);
             const previous = server.settings;
-            await host.replaceSettings(server, settings as Settings);
+            await host.replaceSettings(server, settings);
             try {
                 await host.reload(server);
             } catch (err) {
@@ -178,6 +231,73 @@ export function backUp(server: Server, label: string | null | undefined): Promis
 /** Puts one of the server's backups back: its files, and its settings. */
 export function restoreBackup(server: Server, backupId: string): Promise<BackupRecord> {
     return backupApi.restore(PANEL_ID, backupId, { target: server.id });
+}
+
+/** the game and settings of a server a backup can make; throws when it can't make one here */
+function newServerData(record: BackupRecord, data: unknown): { game: string; settings: Settings } {
+    const { game, settings } = serverData(record, data);
+    if (game === null) throw new Error("This backup was made by an older Paperboard, and only its own server can be restored from it");
+    assertHost(gameFor(game));
+    return { game, settings };
+}
+
+/** which backup a server is made from, as backupApi.everywhere lists it */
+export interface NewFromBackup {
+    id: string;
+    name: string;
+    backupId: string;
+    /** the server it is a backup of, on the computer that made it */
+    target: string;
+    locationId: string;
+}
+
+/**
+ * Makes a server from a backup. The caller names its id, so it can follow the
+ * restore's progress. What the backup leaves out, the game's download, is
+ * fetched once the server is there.
+ */
+export async function newFromBackup(host: BackupsHost, { id, name, backupId, target, locationId }: NewFromBackup): Promise<void> {
+    if (!isServerId(id)) throw new Error("This is not a server's id");
+    const named = serverName(name);
+    const folder = host.newServerFolder(id);
+    if (arriving.has(id)) throw new Error("This server is already being restored");
+    const from = { target, locationId };
+    arriving.set(id, { name: named, folder });
+    try {
+        // before the download, which may be large
+        const { record, data } = await backupApi.contents(PANEL_ID, backupId, "", from);
+        newServerData(record, data);
+        await backupApi.restore(PANEL_ID, backupId, { target: id, from });
+    } finally {
+        arriving.delete(id);
+    }
+    const server = host.server(id);
+    // one that was never set up is asked for its download in its setup
+    if (!server.game.backupExclude?.length || server.settings.configured !== true || server.state.initFailure !== null) return;
+    if (!server.game.installUpdate) throw new Error(`${server.definition.name} leaves its install out of backups, and can't install it again`);
+    server.console.say("info", `[Paperboard] Restored from a backup. Downloading ${server.definition.name}, which backups leave out...`);
+    void serverOperation(server, () => server.game.installUpdate!())
+        .then(() => server.console.say("info", `[Paperboard] ${server.definition.name} is downloaded. Start the server when you're ready.`))
+        .catch((err) => report(server, `${server.definition.name} could not be downloaded; install it from Versions`, err));
+}
+
+/** The servers this computer reaches backups of, and why any location of theirs couldn't be read. */
+export async function backedUp(): Promise<{ servers: BackedUpServer[]; unread: string[] }> {
+    const locations = await backupApi.everywhere(PANEL_ID);
+    return {
+        servers: backedUpServers(locations),
+        unread: locations.flatMap(({ location, error }) => (error === null ? [] : [`${location.label}: ${error}`])),
+    };
+}
+
+/** Makes a server from the newest backup of one that was backed up (its BackedUpServer key); gives its id. */
+export async function newFromNewest(host: BackupsHost, key: string, name: string): Promise<string> {
+    const { servers, unread } = await backedUp();
+    const newest = servers.find((server) => server.key === key)?.backups[0];
+    if (!newest) throw new Error(["No backup of this server can be reached", ...unread].join(". "));
+    const id = createServerId();
+    await newFromBackup(host, { id, name, backupId: newest.record.id, target: newest.record.target!, locationId: newest.location.id });
+    return id;
 }
 
 /** Deletes one of the server's backups. */

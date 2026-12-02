@@ -1,27 +1,28 @@
 import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, PaperText, createAction, createRead } from "@mileniumhq/paperui";
-import { onComputer, backupLocationLabel, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
+import { onComputer, backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import { createOpenings } from "../../lib/openings";
 
 export type BackupLocationChoice = { status: "chosen"; location: BackupLocation } | { status: "canceled" } | { status: "failed"; message: string };
 
-// The window a panel opens with backupApi.chooseLocation: the computer's
-// backup locations with how much space each has, and which one this
-// panel's backups go to. Only the shell sets the choice. It stays mounted and
+// The window a panel opens with backupApi.chooseLocation: the backup
+// locations with how much space each has, and which one the backups of this
+// panel, or of one of its targets, go to. Only the shell sets the choice. It stays mounted and
 // opens per request, so PaperModal plays its own open and close.
-const BackupLocationChooser: Component<{ computerId: string; computerName: string; panelId: string; panelName: string; open: boolean; onDone: (choice: BackupLocationChoice) => void }> = (props) => {
+const BackupLocationChooser: Component<{ computerId: string; computerName: string; panelId: string; target?: string; panelName: string; open: boolean; onDone: (choice: BackupLocationChoice) => void }> = (props) => {
     // read afresh each time it opens: the list, and the location this panel's backups go to now
     const read = createRead(
         async () => {
-            const [locations, status] = await Promise.all([backupLocationsApi.list(props.computerId), onComputer(props.computerId).backups.status(props.panelId)]);
+            const [locations, status] = await Promise.all([backupLocationsApi.list(props.computerId), onComputer(props.computerId).backups.status(props.panelId, { target: props.target })]);
             return { locations, chosen: status.location?.id ?? locations[0]?.id ?? "" };
         },
-        { source: () => props.open },
+        { source: () => props.open, changed: (reload) => backupLocationsApi.onChanged(reload, props.computerId) },
     );
     // the list as this opening read it: the last opening's goes while the new one is read
-    const locations = () => (read.loading() ? undefined : read.value()?.locations);
+    const [fresh, setFresh] = createSignal(false);
+    const locations = () => (fresh() ? read.value()?.locations : undefined);
     // what the person picked in this opening, else the location in use
     const [picked, setPicked] = createSignal<string | null>(null);
     const selected = () => picked() ?? read.value()?.chosen ?? "";
@@ -40,15 +41,19 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
     };
     createEffect(on(() => props.open, (open) => {
         if (!open) return;
-        opening = openings.open();
+        const token = (opening = openings.open());
         setPicked(null);
+        setFresh(false);
+        void read.ready().then(() => {
+            if (openings.isCurrent(token) && read.error() === null) setFresh(true);
+        });
     }));
 
     const choose = async () => {
         const token = opening;
         await save.run("Couldn't use this location", async () => {
             try {
-                const status = await backupLocationsApi.setForPanel(props.panelId, selected(), props.computerId);
+                const status = await backupLocationsApi.setForPanel(props.panelId, selected(), props.computerId, { target: props.target });
                 if (!status.location) throw new Error("The computer did not keep the choice");
                 finish({ status: "chosen", location: status.location }, token);
             } catch (err) {
@@ -72,13 +77,13 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
             }
         >
             <PaperFlex direction="column" gap="half">
-                <PaperText preset="text">This panel's files and settings are copied here each time it makes a backup.</PaperText>
+                <PaperText preset="text">What it backs up is copied here from {props.computerName}. A backup kept on {props.computerName} itself is lost with it.</PaperText>
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
                             title="Couldn't load backup locations"
                             error={err()}
-                            action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                            action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload().then(() => setFresh(read.error() === null)) }}
                         />
                     )}
                 </Show>
@@ -89,14 +94,14 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                                 {(location) => {
                                     const usage = createLocationUsage(location.id, props.computerId);
                                     return (
-                                        <PaperSelectorItem value={location.id} icon={<LocationLogo kind={location.kind} />} description={
+                                        <PaperSelectorItem value={location.id} icon={<LocationLogo kind={location.kind} icon={location.icon} />} description={
                                             // where it is, and how full, each on its own line
                                             <PaperFlex direction="column">
                                                 <span>{location.detail}</span>
-                                                <span>{usageText(usage)}</span>
+                                                <span>{usageText(usage, location.kind)}</span>
                                             </PaperFlex>
                                         }>
-                                            {backupLocationLabel(location, props.computerName)}
+                                            {location.label}
                                         </PaperSelectorItem>
                                     );
                                 }}
@@ -104,7 +109,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                         </PaperSelector>
                     )}
                 </Show>
-                <PaperText preset="hint">Add Google Drive or an S3 bucket on {props.computerName}'s page in Settings.</PaperText>
+                <PaperText preset="hint">Every computer you add is a location too. Add cloud storage in Settings › Backups.</PaperText>
             </PaperFlex>
         </PaperModal>
     );

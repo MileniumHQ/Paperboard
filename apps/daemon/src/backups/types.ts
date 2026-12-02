@@ -1,14 +1,16 @@
-// Shapes shared by the backup service and its stores. A backup is one
-// gzipped tar of files from a panel's storage (and the JSON the panel handed
-// over), plus a record describing it. Stores keep the record beside the
-// archive; the record is read back as untrusted data and checked before
-// anything is restored.
+// Shapes shared by the backup service and its stores. A backup is a record
+// describing it, a list of its files (and the JSON the panel handed over),
+// and an archive of those that no earlier backup holds. What is read back
+// from a store is untrusted, and checked before anything is restored.
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { BACKUP_LABEL_MAX } from "@mileniumhq/paperapi/protocol";
 import { isBackupPath, isBackupTarget, type BackupRecord } from "@mileniumhq/paperapi/backups";
 
 // the record and progress shapes are PaperAPI's: the daemon sends them as they are
 export type { BackupContents, BackupCopied, BackupProgress, BackupProgressChange, BackupRecord, BackupStep, RestoreEnded } from "@mileniumhq/paperapi/backups";
+
+/** the folder backups are kept in at a cloud drive */
+export const CLOUD_FOLDER_NAME = "Paperboard Backups";
 
 /** a backup's paths: at most this many, so its record stays small */
 export const MAX_BACKUP_PATHS = 64;
@@ -29,21 +31,41 @@ export function targetFolder(target: string | null): string {
     return target ?? "_panel";
 }
 
+export interface StoredFile {
+    name: string;
+    size: number;
+}
+
+/** part of a file on this computer, or all of it */
+export interface FileSlice {
+    path: string;
+    start: number;
+    size: number;
+}
+
+/**
+ * Somewhere backup files are kept. A file's name is its whole path there,
+ * "<panel dir>/<target folder>/<file>", and it is never written twice. What
+ * the files are to each other is the catalog's to know (catalog.ts).
+ */
 export interface BackupStore {
     /** proves the location is reachable with its credentials */
     check(): Promise<void>;
-    usage(): Promise<BackupUsage>;
-    /** the target's backups, newest first, at most MAX_LISTED_BACKUPS */
-    list(panelId: string, target: string | null): Promise<BackupRecord[]>;
-    /** onProgress hears the archive bytes sent so far */
-    put(record: BackupRecord, archivePath: string, onProgress?: BytesProgress): Promise<void>;
-    /** writes the archive to destPath; onProgress hears the bytes received so far */
-    get(record: BackupRecord, destPath: string, onProgress?: BytesProgress): Promise<void>;
-    remove(record: BackupRecord): Promise<void>;
+    /** bytes still free there; null when the location reports no limit */
+    available(): Promise<number | null>;
+    /** every whole file whose name starts with the prefix; "" for all of them */
+    list(prefix: string): Promise<StoredFile[]>;
+    /** onProgress hears the bytes sent so far. A put that failed leaves no file under the name */
+    put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void>;
+    /** writes the file to destPath, which must not exist; onProgress hears the bytes received so far */
+    get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void>;
+    /** a file that isn't there is removed already */
+    remove(name: string): Promise<void>;
 }
 
-// Daemon policy, never supplied by remote metadata or a store.
-export const BACKUP_ARCHIVE_MAX_BYTES = 5 * 1024 * 1024 * 1024;
+/** The largest file a location holds. An archive is cut into parts far smaller
+ * (catalog.ts); a backup from before v0.5 is one file of up to this. */
+export const BACKUP_FILE_MAX_BYTES = 5 * 1024 * 1024 * 1024;
 
 // A transfer's whole lifetime: ten minutes plus the time its bytes take at
 // 32 KiB/s, so a large archive over a slow home uplink finishes while a
@@ -55,14 +77,8 @@ export function backupTransferDeadlineMs(bytes: number): number {
     return TRANSFER_BASE_MS + Math.ceil((Math.max(0, bytes) / TRANSFER_MIN_BYTES_PER_SECOND) * 1000);
 }
 
-export function backupArchiveDownloadCap(size: number): number {
-    if (!Number.isSafeInteger(size) || size < 0 || size > BACKUP_ARCHIVE_MAX_BYTES) {
-        throw new Error(`Backup archive exceeds the ${BACKUP_ARCHIVE_MAX_BYTES} byte limit`);
-    }
-    return Math.min(size, BACKUP_ARCHIVE_MAX_BYTES);
-}
-
-export const MAX_LISTED_BACKUPS = 500;
+/** how many earlier backups' archives one backup may lean on */
+export const MAX_NEEDED = 50;
 
 export const BACKUP_ID_RE = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -99,22 +115,28 @@ export function backupPathsProblem(paths: unknown, exclude: unknown): string | n
     return null;
 }
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+function parseComputer(raw: unknown): BackupRecord["computer"] {
+    const { id, name } = (raw ?? {}) as Record<string, unknown>;
+    return typeof id === "string" && id.length <= 64 && typeof name === "string" && name.length <= 256 ? { id, name } : null;
+}
+
 /** a record read back from a store; null when it is not one of ours */
 export function parseBackupRecord(raw: unknown): BackupRecord | null {
     if (!raw || typeof raw !== "object") return null;
     const r = raw as Record<string, unknown>;
-    if (r.format !== 2) return null;
+    if (r.format !== 2 && r.format !== 3) return null;
     if (typeof r.id !== "string" || !BACKUP_ID_RE.test(r.id)) return null;
     if (!isPanelId(r.panelId)) return null;
     if (r.target !== null && !isBackupTarget(r.target)) return null;
     if (typeof r.createdAt !== "string" || Number.isNaN(Date.parse(r.createdAt))) return null;
-    if (typeof r.size !== "number" || !Number.isSafeInteger(r.size) || r.size < 0 || r.size > BACKUP_ARCHIVE_MAX_BYTES) return null;
+    if (!isCount(r.size)) return null;
     if (typeof r.sha256 !== "string" || !SHA256_RE.test(r.sha256)) return null;
     if (r.panelVersion !== null && (typeof r.panelVersion !== "string" || r.panelVersion.length > 64)) return null;
     if (r.label !== null && (typeof r.label !== "string" || r.label.length > BACKUP_LABEL_MAX)) return null;
     if (backupPathsProblem(r.paths, r.exclude) !== null) return null;
-    return {
-        format: 2,
+    const record = {
         id: r.id,
         panelId: r.panelId,
         target: r.target,
@@ -126,6 +148,18 @@ export function parseBackupRecord(raw: unknown): BackupRecord | null {
         paths: [...(r.paths as string[])],
         exclude: [...(r.exclude as string[])],
     };
+    if (r.format === 2) {
+        if (r.size > BACKUP_FILE_MAX_BYTES) return null;
+        return { format: 2, ...record, root: null, added: r.size, needs: [], computer: null, name: null };
+    }
+    if (!isCount(r.added) || !Array.isArray(r.needs) || r.needs.length > MAX_NEEDED || r.needs.some((id) => typeof id !== "string" || !BACKUP_ID_RE.test(id))) return null;
+    if (r.name !== null && (typeof r.name !== "string" || r.name.length > BACKUP_LABEL_MAX)) return null;
+    // a whole path of the computer that made it, which may be of another kind
+    const root = r.root ?? null;
+    if (root !== null && (typeof root !== "string" || root === "" || root.length > 4096)) return null;
+    const computer = parseComputer(r.computer);
+    if (!computer) return null;
+    return { format: 3, ...record, root, added: r.added, needs: [...(r.needs as string[])], computer, name: r.name as string | null };
 }
 
 /** A location holds records this Paperboard could not read. The listing is
@@ -142,5 +176,7 @@ export class BackupListingError extends Error {
 }
 
 export function newestFirst(records: BackupRecord[]): BackupRecord[] {
-    return records.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, MAX_LISTED_BACKUPS);
+    // an id says the second a backup was started, and two may share one
+    const order = (a: BackupRecord, b: BackupRecord) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? 1 : -1);
+    return records.sort(order);
 }

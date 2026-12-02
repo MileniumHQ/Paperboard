@@ -104,7 +104,7 @@ class HttpError extends Error {
     }
 }
 
-function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+function readBody(req: http.IncomingMessage): Promise<string> {
     return new Promise((resolve, reject) => {
         let size = 0;
         const chunks: Buffer[] = [];
@@ -117,16 +117,22 @@ function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
             }
             chunks.push(chunk);
         });
-        req.on("end", () => {
-            if (size === 0) return resolve(undefined);
-            try {
-                resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-            } catch (err) {
-                reject(new HttpError(400, `Invalid JSON body: ${String(err)}`));
-            }
-        });
+        req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
         req.on("error", reject);
     });
+}
+
+function parseJson(text: string, what: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch (err) {
+        throw new HttpError(400, `Invalid ${what}: ${String(err)}`);
+    }
+}
+
+async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+    const body = await readBody(req);
+    return body === "" ? undefined : parseJson(body, "JSON body");
 }
 
 function sendText(res: http.ServerResponse, status: number, text: string, extra: Record<string, string> = {}) {
@@ -236,10 +242,8 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     };
 
     // shell origin only, like the bridge; the bytes never pass the JSON cap
-    const handlePanelFileRead = async (req: http.IncomingMessage, res: http.ServerResponse) => {
-        assertShellCaller(req);
+    const sendPanelFile = async (args: unknown, res: http.ServerResponse, headers: Record<string, string> = {}) => {
         if (!opts.panelFiles) throw new HttpError(404, "Panel files are not available");
-        const args = await readJsonBody(req);
         let file: { size: number; body: Readable };
         try {
             file = await opts.panelFiles.read(args);
@@ -253,12 +257,30 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             ...(Number.isFinite(file.size) ? { "Content-Length": String(file.size) } : {}),
+            ...headers,
         });
         // a tab that goes away cancels the daemon side too
         await pipeline(file.body, res).catch((err) => {
             logger.debug("[BrowserHost] panel file read ended:", err?.message || err);
             res.destroy();
         });
+    };
+
+    const handlePanelFileRead = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+        assertShellCaller(req);
+        await sendPanelFile(await readJsonBody(req), res);
+    };
+
+    // a file as the browser's own download, for one that can't choose where
+    // to save: a form of the shell's page asks for it, which no other site's can
+    const handlePanelFileDownload = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+        if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
+        if (req.headers.origin !== origin) throw new HttpError(403, "Shell bridge is shell-origin only");
+        const args = parseJson(new URLSearchParams(await readBody(req)).get("request") ?? "null", "request field");
+        const { suggestedName, path: source } = (args ?? {}) as { suggestedName?: unknown; path?: unknown };
+        const name = typeof suggestedName === "string" && suggestedName ? suggestedName : String(source ?? "").split(/[\\/]/).pop() || "file";
+        const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+        await sendPanelFile(args, res, { "Content-Disposition": `attachment; filename*=UTF-8''${encoded}` });
     };
 
     const handlePanelFileStat = async (req: http.IncomingMessage, res: http.ServerResponse) => {
@@ -278,12 +300,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (!opts.panelFiles) throw new HttpError(404, "Panel files are not available");
         const size = Number(req.headers["content-length"]);
         if (!Number.isSafeInteger(size) || size < 0) throw new HttpError(411, "A file upload needs a Content-Length");
-        let args: unknown;
-        try {
-            args = JSON.parse(url.searchParams.get("request") || "null");
-        } catch (err) {
-            throw new HttpError(400, `Invalid request parameter: ${String(err)}`);
-        }
+        const args = parseJson(url.searchParams.get("request") || "null", "request parameter");
         try {
             sendJson(res, 200, await opts.panelFiles.write(args, req, size));
         } catch (err) {
@@ -395,6 +412,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (url.pathname === "/_shell/events") return handleEvents(req, res);
         if (url.pathname === "/_shell/panel-file/stat") return handlePanelFileStat(req, res);
         if (url.pathname === "/_shell/panel-file/read") return handlePanelFileRead(req, res);
+        if (url.pathname === "/_shell/panel-file/download") return handlePanelFileDownload(req, res);
         if (url.pathname === "/_shell/panel-file/write") return handlePanelFileWrite(req, res, url);
         if (url.pathname.startsWith("/_shell/")) throw new HttpError(404, "Not found");
         if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Method not allowed");

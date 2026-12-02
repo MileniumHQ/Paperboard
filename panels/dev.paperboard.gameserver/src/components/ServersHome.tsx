@@ -20,15 +20,19 @@ import {
     PaperSeparator,
     PaperText,
     computerNotes,
+    createRead,
     showError,
     type PaperComputerNotesProps,
     useContextMenuState,
 } from "@mileniumhq/paperui";
+import { onComputer } from "@mileniumhq/paperapi";
+import { backedUpServers } from "../backedUpServers";
 import { panelOn, serverOn } from "../lib/api";
 import { PANEL_NAME, refOf, type PlacedServer, type ServerRef, type Servers, type ServersComputer } from "../lib/servers";
 import { gameFor, games, serverSubtitle } from "../games";
 import GamePicker from "./GamePicker";
-import { SERVER_NAME_MAX } from "../servers";
+import NewFromBackup from "./NewFromBackup";
+import { PANEL_ID, SERVER_NAME_MAX } from "../servers";
 import { errorMessage } from "../lib/failure";
 
 export default function ServersHome(props: {
@@ -36,7 +40,7 @@ export default function ServersHome(props: {
     /** opens a server; on a phone its page slides in first */
     onOpen: (server: ServerRef) => void;
 }) {
-    const [dialog, setDialog] = createSignal<"add" | "rename" | "remove" | null>(null);
+    const [dialog, setDialog] = createSignal<"add" | "backup" | "rename" | "remove" | null>(null);
     const [target, setTarget] = createSignal<PlacedServer | null>(null);
     const [name, setName] = createSignal("");
     // a new server starts by choosing its game, then gets its name
@@ -48,6 +52,19 @@ export default function ServersHome(props: {
     const several = () => props.servers.computers().length > 1;
     const list = props.servers.all;
     const connected = () => props.servers.computers().filter((computer) => computer.status === "connected" && !computer.state?.serversError);
+    // a server whose computer is away can be made again from a backup that another computer reaches
+    const reached = createRead(
+        async (computer: string) => backedUpServers(await onComputer(computer).backups.everywhere(PANEL_ID)).map((server) => server.key),
+        { source: () => list().some((server) => server.away) && connected()[0]?.id, message: errorMessage },
+    );
+    // it is only a hint: what couldn't be read is said where a backup is chosen
+    const restorable = (server: PlacedServer) => server.away && (reached.value() ?? []).includes(server.key);
+    // the one From a Backup opens on
+    const [restoring, setRestoring] = createSignal<string | null>(null);
+    const fromBackup = (server: string | null) => {
+        setRestoring(server);
+        setDialog("backup");
+    };
     // the computer the new server runs on: this one or the first that answers as its dialog
     // opens, or the chosen one. One that goes away meanwhile isn't swapped for another.
     const [chosen, setChosen] = createSignal<string | null>(null);
@@ -158,12 +175,14 @@ export default function ServersHome(props: {
                                     overlineIcon={server.computerIcon}
                                     subtitle={serverSubtitle(gameFor(server.game), { software: server.state.serverSoftware, version: server.state.serverVersion })}
                                     description={
+                                        (restorable(server) ? "Its backups can bring it back on another computer" : undefined) ??
                                         server.state.initFailure ??
                                         server.state.recoveryBlock ??
                                         (!server.configured ? "Finish setup" : undefined)
                                     }
                                     // as it was last seen: nothing can be asked of it until its computer is back
-                                    disabled={server.away}
+                                    disabled={server.away && !restorable(server)}
+                                    interactive={!server.away}
                                     title={server.name}
                                     badge={
                                         <Show when={!server.away} fallback={<PaperBadge>Unreachable</PaperBadge>}>
@@ -182,8 +201,13 @@ export default function ServersHome(props: {
                                             </PaperBadge>
                                         </Show>
                                     }
-                                    onClick={() => props.onOpen(refOf(server))}
-                                    footerLeft={
+                                    onClick={() => { if (!server.away) props.onOpen(refOf(server)); }}
+                                    footerLeft={restorable(server) ? (
+                                        <PaperButton size="small" onClick={() => fromBackup(server.key)}>
+                                            <PaperIcon>settings_backup_restore</PaperIcon>
+                                            Restore
+                                        </PaperButton>
+                                    ) : (
                                         <Show when={!server.away && server.configured && server.state.serverPort}>
                                             {(port) => (
                                                 <PaperText size={2} color="text-subtle">
@@ -194,7 +218,7 @@ export default function ServersHome(props: {
                                                 </PaperText>
                                             )}
                                         </Show>
-                                    }
+                                    )}
                                     footerRight={
                                         <PaperButton
                                             icon
@@ -240,6 +264,12 @@ export default function ServersHome(props: {
                 }}
                 size="full"
                 title="Choose a game"
+                footer={
+                    <PaperButton variant="text" onClick={() => fromBackup(null)}>
+                        <PaperIcon>settings_backup_restore</PaperIcon>
+                        From a Backup
+                    </PaperButton>
+                }
             >
                 <GamePicker
                     games={games}
@@ -250,9 +280,16 @@ export default function ServersHome(props: {
                     }}
                 />
             </PaperModal>
+            <NewFromBackup
+                open={dialog() === "backup"}
+                server={restoring()}
+                servers={props.servers}
+                onClose={() => setDialog(null)}
+                onOpen={props.onOpen}
+            />
             {/* opens over the picker; Back returns to it */}
             <PaperModal
-                open={dialog() !== null && !choosingGame()}
+                open={dialog() !== null && dialog() !== "backup" && !choosingGame()}
                 onClose={() => {
                     if (busy()) return;
                     if (dialog() === "add") setGame(null);

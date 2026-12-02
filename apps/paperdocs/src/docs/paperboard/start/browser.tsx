@@ -42,7 +42,8 @@ export default function BrowserDoc() {
                 <li>Paperboard has to be running. Closing the browser tab leaves it running in the taskbar or menu bar.</li>
                 <li>Paperboard updates itself only when it runs as a window.</li>
                 <li>The browser keeps its own permissions for the microphone, camera and screen, so it asks for them itself.</li>
-                <li>Backup locations that sign in through the desktop app, like Google Drive, are added from the window.</li>
+                <li>The folder button shows the panel's files in a window of Paperboard, where you can look at, upload, download, move and delete them, instead of in your file manager.</li>
+                <li>Backup locations that sign in through the desktop app, like Google Drive and Dropbox, are added from the window.</li>
                 <li>Only this computer can open it. Paperboard serves it on <PaperCode>127.0.0.1</PaperCode>, never on your network. To use another computer's panels, <PaperLink href="/docs/paperboard/connect/">connect that computer</PaperLink> to Paperboard.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

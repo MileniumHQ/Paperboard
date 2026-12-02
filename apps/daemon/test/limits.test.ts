@@ -4,14 +4,10 @@ import * as https from "node:https";
 import type { AddressInfo } from "node:net";
 import * as path from "node:path";
 import { WebSocketServer } from "ws";
-import { DriveBackupStore } from "../src/backups/driveStore";
-import { S3BackupStore } from "../src/backups/s3Store";
-import { BACKUP_ARCHIVE_MAX_BYTES, newBackupId, type BackupRecord } from "../src/backups/types";
 import { CONFIG_MAX_BYTES, FILE_READ_MAX_BYTES } from "../src/engine/index";
 import { askPeer } from "../src/peers/askPeer";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
 import { MAX_WS_PAYLOAD } from "../src/server/wsFrames";
-import { fakeDrive, fakeS3 } from "testkit/cloud";
 import { tempDir } from "testkit/fs";
 import { type InProcessDaemon, request, startDaemon } from "testkit/inproc";
 import { TEST_TIMEOUT_MS } from "testkit/wait";
@@ -67,26 +63,6 @@ describe("resource limits", () => {
 			expect(fs.readFileSync(path.join(files, name)).equals(Buffer.alloc(UPLOAD_CAP, 2))).toBe(true);
 		}
 		expect(fs.readdirSync(files).sort()).toEqual(["dav.bin", "panel.bin"]);
-	});
-
-	test("a backup over 5 GiB is refused before any network for S3 and Drive", async () => {
-		const s3 = fakeS3("bucket");
-		const drive = fakeDrive();
-		drive.accounts.set("refresh", "alice");
-		try {
-			const archive = path.join(tempDir(), "archive.pbbackup");
-			fs.writeFileSync(archive, "x");
-			const record: BackupRecord = { format: 2, id: newBackupId(), panelId: "test.huge", target: null, createdAt: new Date().toISOString(), size: BACKUP_ARCHIVE_MAX_BYTES + 1, sha256: "a".repeat(64), panelVersion: "1.0.0", label: null, paths: [""], exclude: [] };
-			const s3Store = new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "k" });
-			await expect(s3Store.put(record, archive)).rejects.toThrow();
-			expect(s3.requests).toEqual([]);
-			const driveStore = new DriveBackupStore("d", { clientId: "c", folderId: "folder" }, { clientSecret: "s", refreshToken: "refresh" }, drive.endpoints);
-			await expect(driveStore.put(record, archive)).rejects.toThrow();
-			expect(drive.requests).toEqual([]);
-		} finally {
-			await s3.close();
-			await drive.close();
-		}
 	});
 });
 

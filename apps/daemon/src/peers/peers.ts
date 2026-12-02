@@ -15,6 +15,7 @@ import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ErrorCode } from "../core/protocol";
 import { getNetworkIp } from "../core/util";
+import type { StoredLocation } from "../backups/config";
 import { logger } from "../core/logger";
 import type { AuthorizedToken, PaperCraneAuth } from "../security/auth";
 import { certFingerprint } from "../security/pinnedTls";
@@ -27,6 +28,7 @@ import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
+import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
@@ -407,6 +409,36 @@ export class Peers extends EventEmitter {
         return news.length > 0;
     }
 
+    // ── the backup locations ──
+
+    /** Every backup location the computers share. */
+    locations(): StoredLocation[] {
+        return this.list.all().filter((line) => isLocationLine(line) && !line.gone).flatMap((line) => locationIn(line) ?? []);
+    }
+
+    /** whether the list ever knew a location, there or gone */
+    knowsLocation(id: string): boolean {
+        return this.list.get(locationKey(id)) !== undefined;
+    }
+
+    /** Adds a location, or changes it, for every computer. */
+    putLocation(location: StoredLocation): void {
+        const key = locationKey(location.id);
+        if (this.isPresent(key) ? this.list.set(key, location, this.ownPrint()) : (this.list.start(key, location, this.ownPrint()), true)) this.settle();
+    }
+
+    removeLocation(id: string): void {
+        if (this.list.end(locationKey(id), this.ownPrint())) this.settle();
+    }
+
+    /** Asks a listed computer something; says where it answered. */
+    askComputer(id: string, action: string, params?: Record<string, unknown>): Promise<{ answer: unknown; host: string; port: number; cert: string; token: string }> {
+        const line = this.others().find((other) => computerId(printIn(other)) === id);
+        if (!line) throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+        const { cert } = factsIn(line);
+        return this.call(line, action, params).then((answered) => ({ ...answered, cert, token: this.tokensFor(cert).theirs }));
+    }
+
     // ── what panels share ──
 
     /** What a panel shares, by field and name. */
@@ -437,7 +469,8 @@ export class Peers extends EventEmitter {
         return { list: this.options.panels.list(panelId) };
     }
 
-    private requireListed(token: string): void {
+    /** Refuses a token that isn't a listed computer's. */
+    requireListed(token: string): void {
         if (!this.lineOf(token)) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
     }
 
@@ -541,12 +574,12 @@ export class Peers extends EventEmitter {
     }
 
     // Only this computer's own line stays, so that it comes back as more than
-    // was removed.
+    // was removed, and the backup locations, which its backups still go to.
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         this.list.end(key, this.ownPrint());
-        this.list.keepOnly([key]);
+        this.list.keepOnly([key, ...this.list.all().filter(isLocationLine).map((line) => line.key)]);
         this.settle(left);
     }
 
@@ -776,10 +809,10 @@ export class Peers extends EventEmitter {
     }
 }
 
-const lineMakesSense = (line: SharedLine): boolean => (isPanelLine(line) ? panelMakesSense(line) : makesSense(line));
+const lineMakesSense = (line: SharedLine): boolean => (isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : makesSense(line));
 
 /** what two computers' lists say together once they pair, whatever one of them removed before */
-const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line);
+const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line);
 
 /** the address a call came from, when another computer could use it too */
 function seenAs(remoteAddress: string): string | undefined {

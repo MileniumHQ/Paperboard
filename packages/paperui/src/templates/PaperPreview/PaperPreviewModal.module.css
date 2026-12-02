@@ -1,40 +1,86 @@
-/* the file and the bar above it, as one column on the scrim, as tall as the
-   screen allows so each viewer has the room to fit itself */
+/* the screen, short of its rim: the file and the bar right above it are in
+   its middle, as one. A film measures itself against it. */
 .PaperPreviewModal {
+    container-type: size;
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-half);
+    align-items: center;
+    justify-content: center;
     width: 100%;
     height: 100%;
+    min-height: 0;
+}
+
+/* as tall as the file is, up to the screen */
+.group {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    gap: var(--paper-uigap-half);
+    width: 100%;
     max-width: var(--paper-size-panel-wide);
     min-height: 0;
 }
 
-/* pictures, films, pages and models get the whole screen */
-.PaperPreviewModal[data-kind="image"],
-.PaperPreviewModal[data-kind="video"],
-.PaperPreviewModal[data-kind="pdf"],
-.PaperPreviewModal[data-kind="model"] {
+/* pictures, pages and models get the whole screen */
+.PaperPreviewModal[data-kind="image"] .group,
+.PaperPreviewModal[data-kind="pdf"] .group,
+.PaperPreviewModal[data-kind="model"] .group {
+    flex: 1 1 auto;
     max-width: 100%;
 }
 
-.PaperPreviewModal[data-kind="markdown"],
-.PaperPreviewModal[data-kind="font"] {
+/* a film is as wide as it is */
+.PaperPreviewModal[data-kind="video"] .group {
+    width: fit-content;
+    max-width: 100%;
+}
+
+.PaperPreviewModal[data-kind="markdown"] .group,
+.PaperPreviewModal[data-kind="font"] .group {
     max-width: var(--paper-size-panel-large);
 }
 
-.PaperPreviewModal[data-kind="audio"],
-.PaperPreviewModal[data-kind="file"],
-.PaperPreviewModal[data-kind="error"] {
+.PaperPreviewModal[data-kind="audio"] .group,
+.PaperPreviewModal[data-kind="file"] .group,
+.PaperPreviewModal[data-kind="error"] .group {
     max-width: var(--paper-size-panel-small);
 }
 
+/* never makes the file's column wider than the file; over a picture's frame,
+   which it comes down into */
 .top {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
+    align-self: center;
     justify-content: space-between;
     gap: var(--paper-uigap);
     flex-shrink: 0;
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+}
+
+/* a small picture's bar is still wide enough for its buttons */
+.PaperPreviewModal[data-kind="image"] .top {
+    width: 100%;
+    min-width: min(100%, var(--paper-size-panel-small));
+    max-width: 100%;
+}
+
+/* with the picture */
+.eased {
+    transition:
+        transform 220ms var(--paper-ease-emphasized),
+        width 220ms var(--paper-ease-emphasized);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .eased {
+        transition: none;
+    }
 }
 
 /* on the scrim, which is dark in both themes */
@@ -57,8 +103,20 @@
 }
 
 .PaperPreviewModal .preview {
-    flex: 1 1 auto;
+    container-type: normal;
+    flex: 0 1 auto;
+    height: auto;
     min-height: 0;
+}
+
+.PaperPreviewModal[data-kind="image"] .preview,
+.PaperPreviewModal[data-kind="pdf"] .preview,
+.PaperPreviewModal[data-kind="model"] .preview {
+    flex: 1 1 auto;
+}
+
+.PaperPreviewModal[data-kind="video"] .preview > * {
+    --paper-video-max-height: calc(100cqh - var(--paper-control-size-small) - var(--paper-control-size-medium) - var(--paper-uigap-half) - var(--paper-uigap));
 }
 
 /* a page and a model sit on a surface of their own, not on the scrim */
@@ -68,14 +126,4 @@
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-inset);
     box-shadow: var(--paper-element-shadow);
-}
-
-/* a message or a card is as tall as what it says, not the screen */
-.PaperPreviewModal[data-kind="file"] .preview,
-.PaperPreviewModal[data-kind="error"] .preview {
-    container-type: normal;
-    flex: 0 0 auto;
-    height: auto;
-    min-height: 0;
-    margin: auto 0;
 }
