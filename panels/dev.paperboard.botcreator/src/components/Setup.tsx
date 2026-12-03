@@ -1,7 +1,7 @@
 // Making a bot: New bot asks which platform, then its setup fills the panel,
 // one step at a time, from making the bot on that platform to pasting its
 // token. The bot is added once it logs in; Cancel leaves nothing behind.
-import { For, Match, Switch, createSignal, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createSignal, type JSX } from "solid-js";
 import {
     PaperButton,
     PaperCenteredInterface,
@@ -15,6 +15,7 @@ import {
     PaperText,
     PaperWizard,
     PaperWizardStep,
+    usePaper,
 } from "@mileniumhq/paperui";
 import { PLATFORMS, PLATFORM_INFO, slackAppId, type Platform } from "../platforms";
 import { SLACK_APP_NAME_MAX, slackCreateAppUrl } from "../slackManifest";
@@ -25,7 +26,24 @@ import createApplication from "../assets/portal/1-create-application.webp";
 import botTab from "../assets/portal/2-bot-tab.webp";
 import resetToken from "../assets/portal/3-reset-token.webp";
 import intents from "../assets/portal/4-privileged-intents.webp";
+import tgNewbotLight from "../assets/setup/telegram/1-newbot-light.webp";
+import tgNewbotDark from "../assets/setup/telegram/1-newbot-dark.webp";
+import tgNameLight from "../assets/setup/telegram/2-name-light.webp";
+import tgNameDark from "../assets/setup/telegram/2-name-dark.webp";
+import tgUsernameLight from "../assets/setup/telegram/3-username-light.webp";
+import tgUsernameDark from "../assets/setup/telegram/3-username-dark.webp";
+import tgTokenLight from "../assets/setup/telegram/4-token-light.webp";
+import tgTokenDark from "../assets/setup/telegram/4-token-dark.webp";
+import tgPrivacyLight from "../assets/setup/telegram/5-privacy-light.webp";
+import tgPrivacyDark from "../assets/setup/telegram/5-privacy-dark.webp";
 import styles from "./Setup.module.css";
+
+/** A step's screenshot, taken in each theme, with what it's outlined on. */
+interface Shot {
+    light: string;
+    dark: string;
+    alt: string;
+}
 
 const PORTAL_URL = "https://discord.com/developers/applications";
 const BOTFATHER_URL = "https://t.me/BotFather";
@@ -59,7 +77,9 @@ export function PlatformPicker(props: { open: boolean; onPick: (platform: Platfo
     );
 }
 
-function Step(props: { title: string; shot?: string; alt?: string; children: JSX.Element; action?: JSX.Element }) {
+function Step(props: { title: string; shot?: Shot; children: JSX.Element; action?: JSX.Element }) {
+    const paper = usePaper();
+    if (!paper) throw new Error("Setup isn't inside a PaperProvider, so its theme isn't known");
     return (
         <PaperCenteredInterface size="large">
             <PaperFlex direction="column" gap="full" fullWidth align="center">
@@ -68,7 +88,9 @@ function Step(props: { title: string; shot?: string; alt?: string; children: JSX
                     <PaperText preset="body">{props.children}</PaperText>
                     {props.action}
                 </PaperFlex>
-                {props.shot && <img class={styles.shot} src={props.shot} alt={props.alt ?? ""} />}
+                <Show when={props.shot}>
+                    {(shot) => <img class={styles.shot} src={shot()[paper.resolvedTheme()]} alt={shot().alt} />}
+                </Show>
             </PaperFlex>
         </PaperCenteredInterface>
     );
@@ -126,25 +148,24 @@ export default function Setup(props: {
                             <PaperWizardStep index={0}>
                                 <Step
                                     title="Make an application"
-                                    shot={createApplication}
-                                    alt="The Discord Developer Portal's Create an Application dialog"
+                                    shot={{ light: createApplication, dark: createApplication, alt: "The Discord Developer Portal's Create an Application dialog" }}
                                     action={<OpenButton href={PORTAL_URL}>Open the Developer Portal</OpenButton>}
                                 >
                                     Each bot is its own Discord application. In the Developer Portal, choose New Application, name it and press Create.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={1}>
-                                <Step title="Open the Bot tab" shot={botTab} alt="The Developer Portal's sidebar with Bot below OAuth2">
+                                <Step title="Open the Bot tab" shot={{ light: botTab, dark: botTab, alt: "The Developer Portal's sidebar with Bot below OAuth2" }}>
                                     Choose Bot in the sidebar of your application's settings.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={2}>
-                                <Step title="Reset the token" shot={resetToken} alt="The Bot tab's token section with the Reset Token button">
+                                <Step title="Reset the token" shot={{ light: resetToken, dark: resetToken, alt: "The Bot tab's token section with the Reset Token button" }}>
                                     Press Reset Token, confirm, and copy the token. Discord shows it only once.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={3}>
-                                <Step title="Turn on the intents" shot={intents} alt="The Privileged Gateway Intents switches for server members and message content">
+                                <Step title="Turn on the intents" shot={{ light: intents, dark: intents, alt: "The Privileged Gateway Intents switches for server members and message content" }}>
                                     Under Privileged Gateway Intents, switch on Server Members and Message Content, so message and member flows get their events.
                                 </Step>
                             </PaperWizardStep>
@@ -152,11 +173,35 @@ export default function Setup(props: {
                         </Match>
                         <Match when={props.platform === "telegram"}>
                             <PaperWizardStep index={0}>
-                                <Step title="Message BotFather" action={<OpenButton href={BOTFATHER_URL}>Open BotFather</OpenButton>}>
-                                    BotFather is Telegram's bot for making bots. Send it /newbot, then pick a name and a username that ends in "bot". It answers with the bot's token.
+                                <Step
+                                    title="Message BotFather"
+                                    shot={{ light: tgNewbotLight, dark: tgNewbotDark, alt: "BotFather's chat with /newbot typed and the send button outlined" }}
+                                    action={<OpenButton href={BOTFATHER_URL}>Open BotFather</OpenButton>}
+                                >
+                                    BotFather is Telegram's bot for making bots. Send it /newbot.
                                 </Step>
                             </PaperWizardStep>
-                            {tokenStep(1, "It's kept in Paperboard's vault, not in the bot's files. In groups, a bot only hears commands and replies to it until you send BotFather /setprivacy and choose Disable.")}
+                            <PaperWizardStep index={1}>
+                                <Step title="Name the bot" shot={{ light: tgNameLight, dark: tgNameDark, alt: "BotFather asking for a name, with Infinibot typed" }}>
+                                    Send BotFather the name people will see, like Infinibot.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={2}>
+                                <Step title="Pick a username" shot={{ light: tgUsernameLight, dark: tgUsernameDark, alt: "BotFather asking for a username, with infinibot_fans_bot typed" }}>
+                                    Send it a username that ends in "bot". It has to be one nobody else has taken.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={3}>
+                                <Step title="Copy the token" shot={{ light: tgTokenLight, dark: tgTokenDark, alt: "BotFather's Done message with the bot's token outlined" }}>
+                                    BotFather answers with the bot's token. Click it to copy it.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={4}>
+                                <Step title="Let it hear groups" shot={{ light: tgPrivacyLight, dark: tgPrivacyDark, alt: "BotFather's /setprivacy flow with Disable typed" }}>
+                                    In groups, a bot only hears commands and replies to it. To let it hear every message, send BotFather /setprivacy, choose the bot, then send Disable. You can skip this.
+                                </Step>
+                            </PaperWizardStep>
+                            {tokenStep(5, "It's kept in Paperboard's vault, not in the bot's files.")}
                         </Match>
                         <Match when={props.platform === "slack"}>
                             <PaperWizardStep index={0} canProceed={Boolean(slackName().trim())}>
