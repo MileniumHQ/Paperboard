@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPageHeader, PaperQuote, PaperSectionHeader, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperText, PaperToggle, createRead, formatBytes, showError } from "@mileniumhq/paperui";
 import { backupProgressText, isLocationAway, type BackupRecord } from "@mileniumhq/paperapi";
 import { ROUTINE_BACKUP_HOURS, ROUTINE_BACKUP_LABEL, type BackupScheduleChoice } from "../backupSchedule";
@@ -54,9 +54,9 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         },
         {
             source: () => props.active,
-            // made, deleted or kept elsewhere from another window, Drive or Settings too, or a drive plugged in
+            // made, deleted or kept elsewhere from another window, Drive or Settings too
             changed: (reload) => {
-                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload), server.computer.devices.onChanged(reload)];
+                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload)];
                 return () => offs.forEach((off) => off());
             },
             follow: (land) =>
@@ -81,6 +81,10 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     const status = () => read.value()?.status ?? null;
     const backups = () => read.value()?.backups ?? null;
     const away = () => read.value()?.away ?? null;
+    // devices are looked at only while someone listens: only while the drive is away, to see it come back
+    createEffect(on(() => away() !== null, (isAway) => {
+        if (isAway) onCleanup(server.computer.devices.onChanged(() => void read.reload()));
+    }));
     const progress = () => status()?.progress ?? null;
     const load = read.reload;
     const [notice, setNotice] = createSignal<Outcome | null>(null);
@@ -277,7 +281,9 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                             <PaperText size={2} color="text-subtle">
                                 {stored().waiting === undefined
                                     ? `Next routine backup: ${dateText(stored().nextRunAt)}`
-                                    : stored().waiting}
+                                    : status()?.location
+                                      ? `Next routine backup: once ${status()!.location!.label} is plugged in`
+                                      : stored().waiting}
                             </PaperText>
                             <Show when={stored().last}>
                                 {(last) => (

@@ -22,7 +22,7 @@ const record = (id: string, over: Partial<BackupRecord> = {}): BackupRecord => (
     name: "Survival: 1/2",
     ...over,
 });
-const at = (id: string, kind: "local" | "computer" | "s3", backups: BackupRecord[]): BackupsAtLocation => ({ location: { id, kind, label: id, detail: "", removable: false }, backups, error: null });
+const at = (id: string, kind: "local" | "computer" | "s3", backups: BackupRecord[]): BackupsAtLocation => ({ location: { id, kind, label: id, detail: "", removable: false, usable: true }, backups, error: null });
 const A = "c-aaaaaaaaaaaaaaaa";
 const B = "c-bbbbbbbbbbbbbbbb";
 

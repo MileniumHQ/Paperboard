@@ -90,7 +90,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                 <Show when={locations()} fallback={<Show when={!read.error()}><PaperText preset="hint">Loading locations…</PaperText></Show>}>
                     {(list) => (
                         <PaperSelector name="backup-location" value={selected()} onValueChange={(value) => setPicked(String(value))}>
-                            <For each={list()}>
+                            <For each={list().filter((location) => location.usable)}>
                                 {(location) => {
                                     const usage = createLocationUsage(location.id, props.computerId);
                                     return (

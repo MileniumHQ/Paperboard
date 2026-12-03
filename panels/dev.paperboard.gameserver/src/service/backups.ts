@@ -17,7 +17,8 @@
 //
 // Every backup Game Server makes goes through backUp here, whether the
 // page, a block or the routine schedule asked, so its Blocks events fire
-// for each. The routine schedule is each server's own (backupSchedule.ts),
+// for each; a routine one that waits for its drive never started, so it fires
+// none. The routine schedule is each server's own (backupSchedule.ts),
 // run from one timer in this service.
 import { backupApi, createDeviceApi, errorMessage, isLocationAway, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
 import type { Server, Settings } from "./server";
@@ -214,8 +215,8 @@ async function makeBackup(server: Server, label: string | null): Promise<BackupR
     try {
         record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}) });
     } catch (err) {
-        // one whose location isn't there never started, so it didn't end
-        if (!isLocationAway(err)) fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
+        // a routine one whose drive isn't plugged in waits for it: it never started, so it didn't end
+        if (!(label === ROUTINE_BACKUP_LABEL && isLocationAway(err))) fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
         throw err;
     }
     fireBackupEnded(server.blocks, { ok: true, backup: record }, failed);
@@ -437,6 +438,8 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
         /** starts the timer; the service calls it once its servers are set up */
         start(): void {
             offChanged ??= backupApi.onChanged(PANEL_ID, wake);
+            // a drive plugged in while the service was off: the waiting ones are tried once
+            woken = true;
             arm();
         },
         stop(): void {

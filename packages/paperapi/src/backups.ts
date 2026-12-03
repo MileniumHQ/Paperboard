@@ -105,6 +105,8 @@ export interface BackupLocation {
     detail: string;
     /** false for computers, which are locations by being paired */
     removable: boolean;
+    /** false where it can't be backed up to: another computer's storage device */
+    usable: boolean;
 }
 
 /** the backups at one location, of every computer that keeps some there */

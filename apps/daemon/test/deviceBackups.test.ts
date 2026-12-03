@@ -9,8 +9,10 @@ import { PaperCraneEngine } from "../src/engine/index";
 import { BackupService } from "../src/backups/service";
 import { DRIVE_FOLDER } from "../src/backups/deviceStore";
 import { DeviceWatch, deviceId, type Disk } from "../src/system/devices";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { peersAlone } from "./helpers/backups";
 import { dataDir, tempDir } from "testkit/fs";
+import { installPanelFiles } from "testkit/panels";
 
 /** drives as the system would list them; change `plugged` to plug one in or pull it out */
 function drives() {
@@ -100,8 +102,47 @@ describe("a storage device as a backup location", () => {
         other.computers = () => [{ id: "c-other", name: "Laptop", isThis: true }] as ReturnType<typeof other.computers>;
         other.group = () => [{ id: "c-own", name: "Desktop" }] as ReturnType<typeof other.group>;
         const there = service(watch, other);
-        expect(there.locations.list().find((l) => l.id === added.id)?.detail).toBe("Desktop's storage device");
+        expect(here.locations.list().find((l) => l.id === added.id)?.usable).toBe(true);
+        // listed there with whose it is, and not offered to back up to
+        expect(there.locations.list().find((l) => l.id === added.id)).toMatchObject({ detail: "Desktop's storage device", usable: false });
         await expect(there.locations.shelfAt(added.id)).rejects.toThrow("USB is Desktop's, so only Desktop backs up to it");
+    });
+
+    test("a backup, restore and delete through the service keep the drive from being ejected, and let it go after", async () => {
+        const { plugged, watch } = drives();
+        const mount = path.join(tempDir(), "USB");
+        fs.mkdirSync(mount);
+        plugged.push({ mount, name: "USB" });
+        const dir = dataDir();
+        await installPanelFiles(dir, { id: "test.saver" });
+        const engine = new PaperCraneEngine(dir);
+        const backups = new BackupService(engine, {}, watch);
+        backups.locations.usePeers(peersAlone());
+        const added = await backups.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
+        await backups.locations.setForPanel("test.saver", null, added.id);
+        fs.writeFileSync(path.join(engine.resolveAppFilesDir("test.saver"), "a.txt"), "one");
+        const eject = () => watch.eject(deviceId({ mount })).then(() => "ejected", (err: unknown) => errorMessage(err));
+
+        // the panel's service, as each hook asks it: what eject says meanwhile
+        const heard: string[] = [];
+        engine.backupHooks = () => new Set(["before-backup", "before-restore", "after-restore"] as const);
+        engine.askBackupHook = async (_panelId, hook) => {
+            heard.push(`${hook}: ${await eject()}`);
+            return hook === "before-backup" ? { paths: ["a.txt"] } : null;
+        };
+        const record = await backups.create("test.saver", null, null);
+        await backups.restore("test.saver", null, record.id);
+        expect(heard).toEqual([
+            "before-backup: A backup is being made. Eject it once that's done.",
+            "before-restore: A backup is being restored. Eject it once that's done.",
+            "after-restore: A backup is being restored. Eject it once that's done.",
+        ]);
+        await backups.remove({ panelId: "test.saver", target: null, backupId: record.id, locationId: added.id });
+
+        // nothing holds it now: the first hold is a new one
+        const probe = watch.hold(mount, "Checking");
+        expect(await eject()).toBe("Checking. Eject it once that's done.");
+        probe();
     });
 
     test("a held drive isn't ejected until what holds it is done", async () => {

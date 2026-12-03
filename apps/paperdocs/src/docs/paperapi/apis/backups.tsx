@@ -87,6 +87,8 @@ interface BackupLocation {
     detail: string;
     /** false for computers, which are locations by being paired */
     removable: boolean;
+    /** false where it can't be backed up to: another computer's storage device */
+    usable: boolean;
 }
 
 type ChooseBackupLocationResult = { status: "chosen"; location: BackupLocation } | { status: "canceled" };
@@ -373,7 +375,7 @@ async function runRoutineBackup(keep: number) {
                     <tr><td><PaperCode>A backup is being made for this target</PaperCode>, <PaperCode>... is being restored ...</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>One is already running for the same target (or, with no target, for the panel).</td></tr>
                     <tr><td><PaperCode>This panel's service has no afterRestore, so it can't restore its backups</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore for a service that couldn't pick up from the files.</td></tr>
                     <tr><td><PaperCode>This backup was made by version &lt;a&gt; of the panel; &lt;b&gt; is installed. Update the panel first</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore of a newer panel's backup.</td></tr>
-                    <tr><td><PaperCode>&lt;drive&gt; isn't plugged in</PaperCode></td><td><PaperCode>UNAVAILABLE</PaperCode></td><td>The location is a storage device that isn't plugged into its computer, or was pulled out during the backup. Nothing was written. <PaperCode>isLocationAway</PaperCode> is true for it.</td></tr>
+                    <tr><td><PaperCode>&lt;drive&gt; isn't plugged in</PaperCode></td><td><PaperCode>UNAVAILABLE</PaperCode></td><td>The location is a storage device that isn't plugged into its computer, so nothing was written. One pulled out during a backup fails with the system's error instead. <PaperCode>isLocationAway</PaperCode> is true for it.</td></tr>
                     <tr><td><PaperCode>&lt;drive&gt; is &lt;computer&gt;'s, so only &lt;computer&gt; backs up to it</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A storage device is used only by the computer it was added on.</td></tr>
                     <tr><td><PaperCode>Backup &lt;id&gt; is not at its backup location</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td>A wrong id, or a backup at another location.</td></tr>
                     <tr><td><PaperCode>The panel's beforeBackup answered something that is not a backup's contents</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>The service named paths that are wrong: outside its folder, inside one another, or none and no data.</td></tr>

@@ -277,7 +277,7 @@ export class BackupLocations {
     private async store(location: Location): Promise<BackupStore> {
         if (location.kind === "local") return new LocalBackupStore(path.join(this.root, "panels"));
         if (location.kind === "computer") return new PeerBackupStore(this.shared(), location.id, location.label);
-        if (location.kind === "device") return this.driveStore(location);
+        if (location.kind === "device") return this.deviceStore(location);
         if (this.config().held[location.id] !== location.rev) {
             await this.catchUp();
             if (this.config().held[location.id] !== location.rev) throw new Error(`This computer hasn't been given what signs in to ${location.label}. Turn on the computer it was added on`);
@@ -303,7 +303,7 @@ export class BackupLocations {
     }
 
     /** the drive's store, where it's plugged in now */
-    private async driveStore(location: DeviceLocation): Promise<DeviceBackupStore> {
+    private async deviceStore(location: DeviceLocation): Promise<DeviceBackupStore> {
         if (!this.isHere(location)) throw this.elsewhere(location);
         const mount = await findDrive(this.watch, location.device.driveId);
         if (!mount) throw driveAway(location.label);
@@ -336,21 +336,21 @@ export class BackupLocations {
         const { id, kind } = location;
         switch (kind) {
             case "local":
-                return { id, kind, label: location.label, icon: location.icon, detail: path.join(this.root, "panels"), removable: false };
+                return { id, kind, label: location.label, icon: location.icon, detail: path.join(this.root, "panels"), removable: false, usable: true };
             case "computer":
-                return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false };
+                return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false, usable: true };
             case "device": {
                 const computer = this.isHere(location) ? "This computer" : (this.shared().group().find((c) => c.id === location.device.computer)?.name ?? "A computer that isn't paired anymore");
-                return { id, kind, label: location.label, detail: `${computer}'s storage device`, removable: true };
+                return { id, kind, label: location.label, detail: `${computer}'s storage device`, removable: true, usable: this.isHere(location) };
             }
             case "s3":
-                return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true };
+                return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true, usable: true };
             case "gdrive":
-                return { id, kind, label: location.label, detail: "Google Drive, Paperboard Backups folder", removable: true };
+                return { id, kind, label: location.label, detail: "Google Drive, Paperboard Backups folder", removable: true, usable: true };
             case "onedrive":
-                return { id, kind, label: location.label, detail: "OneDrive, Apps › Paperboard folder", removable: true };
+                return { id, kind, label: location.label, detail: "OneDrive, Apps › Paperboard folder", removable: true, usable: true };
             case "dropbox":
-                return { id, kind, label: location.label, detail: "Dropbox, Paperboard Backups folder", removable: true };
+                return { id, kind, label: location.label, detail: "Dropbox, Paperboard Backups folder", removable: true, usable: true };
         }
     }
 
