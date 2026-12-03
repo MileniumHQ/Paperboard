@@ -38,6 +38,8 @@ interface SlackSelf {
     appId: string;
     userId: string;
     name: string;
+    /** the @handle people mention it by */
+    handle: string;
     avatar: string;
     team: string;
     teamId: string;
@@ -183,7 +185,7 @@ export class SlackSession implements BotSession {
         return {
             name: this.self?.name ?? "Slack Bot",
             avatar: this.self?.avatar ?? "",
-            tag: this.self ? `${this.self.name} in ${this.self.team}` : "",
+            tag: this.self ? `@${this.self.handle}` : "",
             guildCount: this.places().length,
             applicationId: this.self?.appId ?? "",
             connected: this.connected(),
@@ -434,6 +436,7 @@ export class SlackSession implements BotSession {
                     appId,
                     userId: auth.user_id,
                     name: user.user?.profile?.display_name || user.user?.real_name || user.user?.name || auth.user || "",
+                    handle: user.user?.name || auth.user || "",
                     avatar: user.user?.profile?.image_72 ?? "",
                     team: auth.team ?? "",
                     teamId: auth.team_id ?? "",

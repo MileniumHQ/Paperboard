@@ -275,7 +275,7 @@ export class DiscordSession implements BotSession {
         return {
             name: bot?.user?.username || "Discord Bot",
             avatar: bot?.user?.displayAvatarURL() || "",
-            tag: bot?.user?.tag || "",
+            tag: bot?.user ? `@${bot.user.tag}` : "",
             guildCount: bot?.guilds?.cache?.size || 0,
             applicationId: bot?.user?.id || this.applicationId,
             connected: this.connected(),

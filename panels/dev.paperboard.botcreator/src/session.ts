@@ -85,6 +85,7 @@ export interface BotSession {
     identity(): BotIdentity | null;
     /** the servers or channels it is in, while connected; none on a platform that can't list them */
     places(): GuildSummary[];
+    /** `tag` is the bot's handle as the platform writes it, "@" included */
     info(): { name: string; avatar: string; tag: string; guildCount: number; applicationId: string; connected: boolean; lastError: string | null; recentMessages: RecentMessage[] };
     health(): Health;
     /** the Bot status widget's view of the live session; the service adds the platform */

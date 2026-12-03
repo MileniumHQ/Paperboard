@@ -57,8 +57,8 @@ function newOptionId(): string {
 /** What a command's platform says when one is added, beside the form. */
 const SUBTITLES: Record<Platform, string> = {
     discord: "Slash commands this bot registers with Discord",
-    telegram: "Commands this bot lists in Telegram's menu. Whatever is typed after one is its arguments",
-    slack: "Slash commands this bot answers in Slack. Whatever is typed after one is its arguments",
+    telegram: "Commands this bot lists in Telegram's menu",
+    slack: "Slash commands this bot answers in Slack",
 };
 
 export default function Commands(props: { bot: () => BotSummary }) {

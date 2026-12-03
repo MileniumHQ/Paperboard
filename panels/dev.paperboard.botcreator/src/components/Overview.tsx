@@ -124,8 +124,8 @@ export default function Overview(props: OverviewProps) {
                         <PaperFlex direction="row" gap="half" align="center">
                             <PaperFlex direction="row" gap="half" align="baseline" wrap flex minWidth={0}>
                                 <PaperText preset="title" breakWord>{props.bot().name}</PaperText>
-                                <Show when={tag() && tag() !== props.bot().name}>
-                                    <PaperText preset="hint" breakWord>@{tag()}</PaperText>
+                                <Show when={tag() && tag() !== `@${props.bot().name}`}>
+                                    <PaperText preset="hint" breakWord>{tag()}</PaperText>
                                 </Show>
                                 <PaperBadge variant={connected() ? "success" : props.bot().connecting ? "warning" : props.bot().enabled ? "danger" : "monochrome"}>
                                     {connected() ? "Online" : props.bot().connecting ? "Connecting" : "Offline"}

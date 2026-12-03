@@ -34,13 +34,14 @@ import { PLATFORM_INFO, type Platform } from "../platforms";
 
 /** "Discord · 3 servers" for a bot online, or why it isn't, as its card says it. */
 function botStatusText(bot: BotSummary): string {
-    const info = PLATFORM_INFO[bot.platform];
-    return `${info.name} · ${botState(bot)}`;
+    const state = botState(bot);
+    return state ? `${PLATFORM_INFO[bot.platform].name} · ${state}` : PLATFORM_INFO[bot.platform].name;
 }
 
-function botState(bot: BotSummary): string {
+// null for a bot online on a platform that can't list where it is: the badge says Online
+function botState(bot: BotSummary): string | null {
     const place = PLATFORM_INFO[bot.platform].place;
-    if (bot.connected) return place ? count(bot.guildCount, place.one) : "Online";
+    if (bot.connected) return place ? count(bot.guildCount, place.one) : null;
     if (!bot.hasToken) return "Needs a token";
     if (bot.connecting) return "Connecting…";
     return bot.enabled ? "Offline" : "Off";
