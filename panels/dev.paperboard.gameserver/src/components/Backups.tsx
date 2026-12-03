@@ -277,7 +277,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                             <PaperText size={2} color="text-subtle">
                                 {stored().waiting === undefined
                                     ? `Next routine backup: ${dateText(stored().nextRunAt)}`
-                                    : `${stored().waiting}. The routine backup that's due runs once it is.`}
+                                    : stored().waiting}
                             </PaperText>
                             <Show when={stored().last}>
                                 {(last) => (
@@ -299,7 +299,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <Show when={!read.error() && away()}>
                     {(why) => (
                         <PaperFlex paddingX="full">
-                            <PaperText size={2} color="text-subtle">{why()}. Its backups show here once it is.</PaperText>
+                            <PaperText size={2} color="text-subtle">{why()}</PaperText>
                         </PaperFlex>
                     )}
                 </Show>

@@ -54,7 +54,7 @@ export default function BackupsDoc() {
                     </tr>
                     <tr>
                         <td>Storage device</td>
-                        <td>A hidden <PaperCode>.paperboard-ext/backups/</PaperCode> folder on a USB drive, SD card or second disk. Only the computer it was added on backs up to it; the others list it with that computer's name. It is known by an id Paperboard keeps on it, so it still works under another drive letter or mount folder.</td>
+                        <td>A USB drive, SD card or second disk. Only the computer it's plugged into backs up to it.</td>
                     </tr>
                     <tr>
                         <td>Google Drive</td>
@@ -78,7 +78,7 @@ export default function BackupsDoc() {
             <PaperTextList ordered>
                 <li>In <b>Settings</b>, under <b>Backups</b>, select <b>Add Location</b>.</li>
                 <li>For Google Drive or Dropbox, choose it and select <b>Sign In With Google</b> or <b>Sign In With Dropbox</b>. Finish signing in in your browser.</li>
-                <li>For a USB drive or SD card, plug it into one of your computers, choose <b>Storage device</b>, pick it from the list and select <b>Add Device</b>. Every computer's drives are listed, each with its computer's name and free space.</li>
+                <li>For a USB drive or SD card, plug it into one of your computers, choose <b>Storage device</b>, pick it from the list and select <b>Add Device</b>.</li>
                 <li>For a bucket, choose <b>S3 bucket</b> and fill in <b>Name</b>, <b>Server address</b>, <b>Region</b>, <b>Bucket name</b>, <b>Access key ID</b> and <b>Secret access key</b>. <b>Folder (optional)</b> keeps backups under a folder in the bucket. Turn on <b>Self-hosted server</b> for MinIO and other servers you run yourself. Select <b>Add Bucket</b>, and Paperboard tests the connection before saving it.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
@@ -87,8 +87,7 @@ export default function BackupsDoc() {
                 You can add up to 16 locations.
             </PaperText>
             <PaperText preset="body" as="p">
-                When a storage device isn't plugged in, its location says so. A routine backup that's due waits for it and runs once it's plugged in again; the panel says it's waiting, and it isn't counted as a failure. Paperboard won't eject a drive while a backup is being made on it.
-                Each file is written all the way to the drive before it gets its name, and nothing is written when the drive isn't the one that was added, so pulling it out never leaves a broken backup or backups on the computer's own disk.
+                A routine backup that's due while a storage device isn't plugged in runs once it is.
             </PaperText>
             <PaperText preset="body" as="p">
                 <b>Reconnect</b> on a Google Drive or Dropbox location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.

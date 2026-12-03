@@ -95,7 +95,6 @@ export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
         kind: "device",
         name: "Storage device",
         description: "Save backups to a USB drive or SD card",
-        intro: "Backups go in a hidden .paperboard-ext folder on it, from the computer it's plugged into. They aren't encrypted: anyone with the drive can read them.",
         fields: [],
         picksDevice: true,
         submitLabel: "Add Device",

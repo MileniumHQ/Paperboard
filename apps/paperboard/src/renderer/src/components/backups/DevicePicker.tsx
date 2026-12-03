@@ -33,7 +33,7 @@ const DevicePicker: Component<{ selected: string | null; disabled: boolean; onPi
                     <>
                         <Show
                             when={found().devices.length > 0}
-                            fallback={<PaperText preset="hint">No storage device is plugged into your computers. Plug one in and it shows here.</PaperText>}
+                            fallback={<PaperText preset="hint">No storage devices are plugged in.</PaperText>}
                         >
                             <PaperSelector
                                 name="backup-device"
