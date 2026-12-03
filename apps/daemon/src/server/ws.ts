@@ -121,14 +121,22 @@ export function setupWebSocketServer(
     let inFlightTotal = 0;
     // the traffic tap behind `paperapi monitor`; inert until a host subscribes
     const monitor = new TrafficMonitor((listener) => engine.onLifecycle(listener), sendBounded);
-    const events = new EventSubscriptions(monitor);
+    // the devices are looked at only while a socket listens for their changes
+    let offDevices: (() => void) | null = null;
+    const followDevices = () => {
+        const wanted = events.wants(DEVICES_EVENT);
+        if (wanted && !offDevices) offDevices = devices.onChanged(() => events.deliver(DEVICES_EVENT, {}, null));
+        else if (!wanted && offDevices) {
+            offDevices();
+            offDevices = null;
+        }
+    };
+    const events: EventSubscriptions = new EventSubscriptions(monitor, () => followDevices());
     // a running backup's steps reach its panel and the shell
     const offBackupProgress = backupServiceFor(engine).onProgress((change) => events.deliver(BACKUP_PROGRESS_EVENT, change, null));
     const offBackups = backupServiceFor(engine).onChanged((panelId, target) => events.deliver(BACKUPS_EVENT, { panelId, target }, null));
     // a panel's problems changed: the shell shows them by its name, and its page may follow its own
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
-    // a device plugged in or pulled out reaches every panel and the shell
-    const offDevices = devices.onChanged(() => events.deliver(DEVICES_EVENT, {}, null));
     const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
     options.peers?.on("change", onPeers);
     const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
@@ -156,7 +164,7 @@ export function setupWebSocketServer(
         offBackupProgress();
         offBackups();
         offProblems();
-        offDevices();
+        // events.clear() below lets the devices go
         options.peers?.off("change", onPeers);
         options.peers?.off("shared", onShared);
         offDataDeleted();

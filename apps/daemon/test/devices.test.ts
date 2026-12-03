@@ -6,7 +6,8 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { deviceId, DeviceWatch, linuxDisks, parseMountInfo, windowsDiskName, type Disk } from "../src/system/devices";
+import { deviceId, devices, DeviceWatch, linuxDisks, macVolumeUuid, parseMountInfo, windowsDiskName, type Disk } from "../src/system/devices";
+import { startDaemon } from "testkit/inproc";
 
 const MOUNTINFO = [
     "22 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw",
@@ -57,12 +58,12 @@ describe("the device watch", () => {
             ]);
             const listed = await devices.list();
             expect(listed.map((d) => d.name)).toEqual(["Archive", "USB"]);
-            expect(listed[1]).toMatchObject({ id: deviceId(dir), kind: "storage", mount: dir });
+            expect(listed[1]).toMatchObject({ id: deviceId({ mount: dir }), kind: "storage", mount: dir });
             expect(listed[1].space!.total).toBeGreaterThan(0);
             // one pulled out between the read and the space has none it can say
             expect(listed[0].space).toBeNull();
-            expect(deviceId(dir)).toMatch(/^storage-[0-9a-f]{16}$/);
-            expect(deviceId(dir)).not.toBe(deviceId(`${dir}2`));
+            expect(deviceId({ mount: dir })).toMatch(/^storage-[0-9a-f]{16}$/);
+            expect(deviceId({ mount: dir })).not.toBe(deviceId({ mount: `${dir}2` }));
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
@@ -114,7 +115,47 @@ describe("the device watch", () => {
 
     test("ejecting one that isn't plugged in is refused, and reads what's there first", async () => {
         const { devices, reads } = watch([]);
-        await expect(devices.eject(deviceId("/media/usb"))).rejects.toThrow("That device isn't plugged in.");
+        await expect(devices.eject(deviceId({ mount: "/media/usb" }))).rejects.toThrow("That device isn't plugged in.");
         expect(reads()).toBe(1);
+    });
+
+    test("an id follows the volume: two sticks in one slot are two devices, one stick in two slots is one", async () => {
+        const plugged: Disk[] = [{ mount: "E:\\", name: "Backup (E:)", volume: "1A2B-3C4D" }];
+        const { devices } = watch(plugged);
+        const first = (await devices.list())[0].id;
+        plugged[0] = { mount: "E:\\", name: "Backup (E:)", volume: "9F8E-7D6C" };
+        expect((await devices.list())[0].id).not.toBe(first);
+        plugged[0] = { mount: "F:\\", name: "Backup (F:)", volume: "1A2B-3C4D" };
+        expect((await devices.list())[0].id).toBe(first);
+        // mounted twice, it's listed once, at the first by name
+        plugged.push({ mount: "/mnt/again", name: "Backup again", volume: "1A2B-3C4D" });
+        expect((await devices.list()).map((d) => d.mount)).toEqual(["F:\\"]);
+    });
+
+    test("a Mac volume's UUID is read from diskutil's plist", () => {
+        const plist = "<dict>\n\t<key>VolumeName</key>\n\t<string>T7</string>\n\t<key>VolumeUUID</key>\n\t<string>4D7F1C2A-0B3E-4F5A-9C8D-1E2F3A4B5C6D</string>\n</dict>";
+        expect(macVolumeUuid(plist)).toBe("4D7F1C2A-0B3E-4F5A-9C8D-1E2F3A4B5C6D");
+        expect(macVolumeUuid("<dict></dict>")).toBeUndefined();
+    });
+});
+
+describe("who the devices are looked at for", () => {
+    test("the daemon looks at the devices only while a socket subscribed to their changes", async () => {
+        const daemon = await startDaemon();
+        const panel = await daemon.panelRpc("test.devices");
+        try {
+            expect(devices.listening).toBe(false);
+            await panel.ok("events:subscribe", { events: ["devices:changed"] });
+            expect(devices.listening).toBe(true);
+            await panel.ok("events:subscribe", { events: ["peers:changed"] });
+            expect(devices.listening).toBe(false);
+            await panel.ok("events:subscribe", { events: ["devices:changed"] });
+            expect(devices.listening).toBe(true);
+        } finally {
+            await panel.close();
+            await daemon.stop();
+        }
+        // its socket closed: nobody listens
+        expect(devices.listening).toBe(false);
     });
 });
