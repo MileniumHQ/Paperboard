@@ -21,7 +21,7 @@ import { PLATFORMS, PLATFORM_INFO, slackAppId, type Platform } from "../platform
 import { SLACK_APP_NAME_MAX, slackCreateAppUrl } from "../slackManifest";
 import { CredentialFields, addOn, createAddBot } from "./BotDialogs";
 import { createRunsOn, type BotRef, type BotsState } from "../state";
-import { PLATFORM_ART } from "./platformArt";
+import { PLATFORM_LOGO } from "./platformArt";
 import styles from "./Setup.module.css";
 
 /** A step's screenshot, taken at 2x in each theme, with what it's outlined on. */
@@ -95,8 +95,7 @@ export function PlatformPicker(props: { open: boolean; onPick: (platform: Platfo
                 <For each={PLATFORMS}>
                     {(platform) => (
                         <PaperMediaCard
-                            banner={PLATFORM_ART[platform].banner}
-                            bannerAlt={`${PLATFORM_INFO[platform].name} logo`}
+                            icon={PLATFORM_LOGO[platform]}
                             title={PLATFORM_INFO[platform].name}
                             description={TAGLINES[platform]}
                             onClick={() => props.onPick(platform)}

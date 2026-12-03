@@ -6,7 +6,7 @@ import { createStore } from "solid-js/store";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { botCreator } from "./client";
-import { PLATFORM_ART } from "./components/platformArt";
+import { PLATFORM_LOGO } from "./components/platformArt";
 import type { BotSummary } from "./bots";
 
 // by address, for every view of the page: each is asked for once, and its
@@ -53,9 +53,9 @@ export function pictureIcon(url: string | null | undefined, glyph: string): stri
     return picture(url) ?? (url && shown[url]?.problem ? "broken_image" : glyph);
 }
 
-/** A bot's own picture: its avatar, or its platform's mark while it has none. */
+/** A bot's own picture: its avatar, or its platform's logo while it has none. */
 export function botImage(bot: Pick<BotSummary, "avatar" | "platform">): string {
-    return picture(bot.avatar) ?? PLATFORM_ART[bot.platform].mark;
+    return picture(bot.avatar) ?? PLATFORM_LOGO[bot.platform];
 }
 
 /** A bot's picture as an avatar. */
