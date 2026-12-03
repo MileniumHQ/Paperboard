@@ -1,12 +1,15 @@
-import { createEffect, on, Show, For } from "solid-js";
+import { createEffect, on, Show, For, Index } from "solid-js";
 import {
     PaperFlex,
     PaperText,
     PaperError,
     PaperBadge,
     PaperCard,
-    PaperKeyValue,
-    PaperKeyValueList,
+    PaperGrid,
+    PaperButton,
+    PaperEmptyState,
+    PaperIcon,
+    PaperStatTile,
     PaperList,
     PaperListItem,
     PaperCopyButton,
@@ -14,6 +17,7 @@ import {
     createPolling,
     createLatest,
     createRead,
+    createPaperCompact,
     dismissToast,
     showError,
 } from "@mileniumhq/paperui";
@@ -27,6 +31,7 @@ import {
 } from "../types";
 import { BotAvatar } from "../picture";
 import { PLATFORM_INFO } from "../platforms";
+import { BLOCKS_PANEL_ID, createHasBlocks } from "../blocksPresence";
 
 const HEALTH_POLL_MS = 10000;
 
@@ -66,6 +71,10 @@ export default function Overview(props: OverviewProps) {
     const recent = () => info.value()?.recentMessages ?? [];
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
+    // asked of the bot's computer while it can be reached
+    const hasBlocks = createHasBlocks(() => (props.bot().away ? undefined : props.bot().computer));
+    // three tiles across, two on a phone
+    const compact = createPaperCompact();
     const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
     // a computer that's away has nothing to say; once it's back it is read again
     createPolling(() => (props.bot().away ? undefined : health.reload()), HEALTH_POLL_MS);
@@ -91,12 +100,6 @@ export default function Overview(props: OverviewProps) {
         } catch (err) {
             if (current()) flipToast = showError("Couldn't turn the bot on or off", err);
         }
-    };
-
-    const pingText = () => {
-        const h = health.value();
-        if (!h || !h.connected || h.ping < 0) return "—";
-        return `${h.ping} ms`;
     };
 
     const uptimeText = () => {
@@ -155,35 +158,37 @@ export default function Overview(props: OverviewProps) {
                 </PaperFlex>
             </PaperCard>
 
-            <PaperCard>
-                <PaperFlex direction="column" gap="half" padding="full">
-                    <PaperFlex direction="row" justify="space-between" align="center">
-                        <PaperText preset="heading">Health</PaperText>
-                        <PaperText preset="hint">Refreshes every {HEALTH_POLL_MS / 1000}s</PaperText>
-                    </PaperFlex>
+            <Show when={health.error()}>
+                {(err) => (
+                    <PaperError
+                        title="Couldn't check health"
+                        error={err()}
+                        action={{ label: "Try again", disabled: health.loading(), onClick: () => void health.reload() }}
+                    />
+                )}
+            </Show>
+            <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
+                {(h) => (
+                    // whether it's connected is the badge's to say; by position, so each poll keeps the tiles
+                    <PaperGrid columns={compact() ? 2 : 3}>
+                        <PaperStatTile icon="timer" label="Uptime" value={uptimeText()} />
+                        <PaperStatTile icon="terminal" label="Commands used" value={String(h().commandsReceived)} />
+                        <Index each={h().details}>
+                            {(row) => <PaperStatTile icon={row().icon} label={row().label} value={row().value} />}
+                        </Index>
+                    </PaperGrid>
+                )}
+            </Show>
 
-                    <Show when={health.error()}>
-                        {(err) => (
-                            <PaperError
-                                title="Couldn't check health"
-                                error={err()}
-                                action={{ label: "Try again", disabled: health.loading(), onClick: () => void health.reload() }}
-                            />
-                        )}
-                    </Show>
-                    <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
-                        {(h) => (
-                            <PaperKeyValueList>
-                                <PaperKeyValue label={`Connection to ${PLATFORM_INFO[props.bot().platform].name}`}>{connected() ? "Connected" : "Disconnected"}</PaperKeyValue>
-                                <PaperKeyValue label="Latency">{pingText()}</PaperKeyValue>
-                                <PaperKeyValue label="Uptime">{uptimeText()}</PaperKeyValue>
-                                <PaperKeyValue label="Commands received">{h().commandsReceived}</PaperKeyValue>
-                                <For each={h().details}>{(row) => <PaperKeyValue label={row.label}>{row.value}</PaperKeyValue>}</For>
-                            </PaperKeyValueList>
-                        )}
-                    </Show>
-                </PaperFlex>
-            </PaperCard>
+            {/* a bot does what its project in Blocks says: without Blocks on its computer it does nothing */}
+            <Show when={hasBlocks() === false}>
+                <PaperEmptyState icon="widgets" title="Your bot needs Blocks" description="A bot does what you build for it in Blocks. Get Blocks from the Panel Library to give it something to do.">
+                    <PaperButton variant="primary" href={`paperboard://library/${BLOCKS_PANEL_ID}`}>
+                        <PaperIcon>download</PaperIcon>
+                        Get Blocks
+                    </PaperButton>
+                </PaperEmptyState>
+            </Show>
 
             <Show when={recent().length > 0}>
                 <PaperCard>

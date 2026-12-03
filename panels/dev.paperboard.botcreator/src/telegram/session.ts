@@ -15,7 +15,7 @@ import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 import type { BotBlocksContext, BotIdentity, BotSession, BotWidgetStatus, ConnectionStatus, FiredEvent, Health, RecentMessage, SessionHost } from "../session";
 import { CommandActivityRecorder, CommandUseCounter } from "../commandActivity";
 import { commandEventId } from "../blocks/events";
-import { appendCapped, INTERACTION_TTL_MS, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
+import { appendCapped, INTERACTION_TTL_MS, latency, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
 import { CALL_TIMEOUT_SECONDS, fatalReason, loadGrammy, POLL_SECONDS, telegramApiRoot, telegramCall, telegramError, tokenApi, withoutToken } from "./api";
 import { fullName, ref, type TelegramMessageRef } from "./blockTypes";
 import { blockEvent, commandEvent, eventName } from "./events";
@@ -190,12 +190,12 @@ export class TelegramSession implements BotSession {
             connected: this.connected(),
             lastError: this.connectionStatus.error ?? null,
             uptimeMs: this.connected() && this.sessionStartedAt ? Math.max(0, Date.now() - this.sessionStartedAt) : 0,
-            ping: this.connected() ? this.ping : -1,
             commandsReceived: this.commandsReceived,
             details: [
-                { label: "Chats heard from", value: String(this.chats.size) },
-                { label: "Updates received", value: String(this.updatesReceived) },
-                { label: "Button presses awaiting an answer", value: String([...this.presses.values()].filter((p) => !p.answered).length) },
+                { icon: "speed", label: "Latency", value: latency(this.connected() ? this.ping : -1) },
+                { icon: "forum", label: "Chats", value: String(this.chats.size) },
+                { icon: "inbox", label: "Updates", value: String(this.updatesReceived) },
+                { icon: "pending", label: "Unanswered presses", value: String([...this.presses.values()].filter((p) => !p.answered).length) },
             ],
         };
     }

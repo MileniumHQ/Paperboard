@@ -23,6 +23,7 @@ import { relayEvents, type On } from "./relay";
 import { clearSlashCommands, syncSlashCommands } from "./commandSync";
 import {
     appendCapped,
+    latency,
     RECENT_MESSAGE_CAP,
     INTERACTION_TTL_MS,
     PENDING_INTERACTION_CAP,
@@ -291,12 +292,12 @@ export class DiscordSession implements BotSession {
             lastError: this.connectionStatus.error ?? null,
             // a dropped gateway is not online, however long ago the session began
             uptimeMs: this.connected() && this.sessionStartedAt ? Math.max(0, Date.now() - this.sessionStartedAt) : 0,
-            ping: bot?.ws?.ping ?? -1,
             commandsReceived: this.commandsReceived,
             details: [
-                { label: "Servers", value: String(bot?.guilds?.cache?.size ?? 0) },
-                { label: "Cached users / channels", value: `${bot?.users?.cache?.size ?? 0} / ${bot?.channels?.cache?.size ?? 0}` },
-                { label: "Interactions awaiting reply", value: String([...this.pending.values()].filter((entry) => awaitsReply(entry.interaction)).length) },
+                { icon: "speed", label: "Latency", value: latency(this.connected() ? bot?.ws?.ping ?? -1 : -1) },
+                { icon: "dns", label: "Servers", value: String(bot?.guilds?.cache?.size ?? 0) },
+                { icon: "group", label: "Users seen", value: String(bot?.users?.cache?.size ?? 0) },
+                { icon: "pending", label: "Awaiting reply", value: String([...this.pending.values()].filter((entry) => awaitsReply(entry.interaction)).length) },
             ],
         };
     }

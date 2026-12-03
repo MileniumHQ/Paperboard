@@ -161,7 +161,7 @@ describe("a Telegram session", () => {
         await quick.stop();
         await telegram.polls(fake, 0);
         expect(quick.identity()).toBeNull();
-        expect(quick.health()).toMatchObject({ connected: false, uptimeMs: 0, ping: -1 });
+        expect(quick.health()).toMatchObject({ connected: false, uptimeMs: 0, details: expect.arrayContaining([{ icon: "speed", label: "Latency", value: "—" }]) });
     });
 
     test("what was sent while the bot was off isn't fired when it starts, as Discord's isn't", async () => {

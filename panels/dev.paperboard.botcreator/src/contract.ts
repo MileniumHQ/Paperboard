@@ -134,11 +134,9 @@ const health = shape.object({
     connected: shape.boolean(),
     lastError: shape.nullable(shape.text()),
     uptimeMs: shape.number(),
-    /** the last round trip to the platform, in ms; -1 when none is known */
-    ping: shape.number(),
     commandsReceived: shape.number(),
-    /** what else its platform says about the connection */
-    details: shape.list(shape.object({ label: shape.text(), value: shape.text() })),
+    /** what else its platform says about the connection, each with its icon */
+    details: shape.list(shape.object({ icon: shape.text(), label: shape.text(), value: shape.text() })),
 });
 export type Health = Infer<typeof health>;
 

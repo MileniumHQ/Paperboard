@@ -201,13 +201,12 @@ export class SlackSession implements BotSession {
             connected: this.connected(),
             lastError: this.connectionStatus.error ?? null,
             uptimeMs: this.connected() && this.sessionStartedAt ? Math.max(0, Date.now() - this.sessionStartedAt) : 0,
-            // Socket Mode keeps its heartbeat to itself
-            ping: -1,
             commandsReceived: this.commandsReceived,
+            // Socket Mode keeps its heartbeat to itself: no latency to show
             details: [
-                { label: "Workspace", value: this.self?.team ?? "Not connected" },
-                { label: "Channels it's in", value: String(this.places().length) },
-                { label: "Interactions that can be answered", value: String(this.pending.size) },
+                { icon: "workspaces", label: "Workspace", value: this.self?.team ?? "Not connected" },
+                { icon: "tag", label: "Channels", value: String(this.places().length) },
+                { icon: "pending", label: "Awaiting reply", value: String(this.pending.size) },
             ],
         };
     }
