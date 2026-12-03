@@ -77,8 +77,8 @@ backupProgressText(progress: BackupProgress): string;`}
 
 interface BackupLocation {
     id: string;
-    /** "local" is the computer's own folder, "computer" another paired one's */
-    kind: "local" | "computer" | "s3" | "gdrive" | "dropbox";
+    /** "local" is the computer's own folder, "computer" another paired one's, "device" a storage device of one of them */
+    kind: "local" | "computer" | "device" | "s3" | "gdrive" | "dropbox";
     /** a computer's is its name */
     label: string;
     /** what kind of computer it is, for one that is a computer */
@@ -337,11 +337,21 @@ onCleanup(backupApi.onProgress(PANEL_ID, (change) => setProgress(change.progress
                 The panel marks which backups are routine itself, such as with a label of its own, and never prunes the ones a person made.
                 Because the service runs with Paperboard closed on a server, so do they.
             </PaperText>
+            <PaperText preset="body" as="p">
+                A backup whose location isn't there right now, such as a storage device that isn't plugged in, fails with <PaperCode>UNAVAILABLE</PaperCode>; <PaperCode>isLocationAway(err)</PaperCode> says so.
+                That isn't a failure: say so quietly, keep the backup due, and try again when <PaperCode>backupApi.onChanged</PaperCode> fires, which it does when a drive is plugged in.
+            </PaperText>
             <PaperCode block language="tsx">
 {`const ROUTINE = "Routine backup";
 
 async function runRoutineBackup(keep: number) {
-    await backupApi.create(PANEL_ID, { label: ROUTINE });
+    try {
+        await backupApi.create(PANEL_ID, { label: ROUTINE });
+    } catch (err) {
+        // the drive isn't plugged in: still due, tried again once backupApi.onChanged fires
+        if (isLocationAway(err)) return;
+        throw err;
+    }
     const routine = (await backupApi.list(PANEL_ID)).filter((b) => b.label === ROUTINE);
     // newest first: the ones past keep are the oldest
     for (const old of routine.slice(keep)) await backupApi.delete(PANEL_ID, old.id);
@@ -363,6 +373,8 @@ async function runRoutineBackup(keep: number) {
                     <tr><td><PaperCode>A backup is being made for this target</PaperCode>, <PaperCode>... is being restored ...</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>One is already running for the same target (or, with no target, for the panel).</td></tr>
                     <tr><td><PaperCode>This panel's service has no afterRestore, so it can't restore its backups</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore for a service that couldn't pick up from the files.</td></tr>
                     <tr><td><PaperCode>This backup was made by version &lt;a&gt; of the panel; &lt;b&gt; is installed. Update the panel first</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore of a newer panel's backup.</td></tr>
+                    <tr><td><PaperCode>&lt;drive&gt; isn't plugged in</PaperCode></td><td><PaperCode>UNAVAILABLE</PaperCode></td><td>The location is a storage device that isn't plugged into its computer, or was pulled out during the backup. Nothing was written. <PaperCode>isLocationAway</PaperCode> is true for it.</td></tr>
+                    <tr><td><PaperCode>&lt;drive&gt; is &lt;computer&gt;'s, so only &lt;computer&gt; backs up to it</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A storage device is used only by the computer it was added on.</td></tr>
                     <tr><td><PaperCode>Backup &lt;id&gt; is not at its backup location</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td>A wrong id, or a backup at another location.</td></tr>
                     <tr><td><PaperCode>The panel's beforeBackup answered something that is not a backup's contents</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>The service named paths that are wrong: outside its folder, inside one another, or none and no data.</td></tr>
                     <tr><td><PaperCode>The backup's copy of &lt;file&gt; is damaged</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>An archive was changed or damaged. Nothing was restored.</td></tr>

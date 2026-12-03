@@ -75,7 +75,7 @@ interface DeviceList {
                 <li>Storage is a disk mounted for its files: under <PaperCode>/media</PaperCode>, <PaperCode>/run/media</PaperCode> or <PaperCode>/mnt</PaperCode> on Linux, in <PaperCode>/Volumes</PaperCode> on a Mac, and a drive letter on Windows. Never the disk the system runs from, a network share or a filesystem the system mounts for itself.</li>
                 <li>A Linux computer without a desktop lists only what someone mounted there.</li>
                 <li>Each computer looks every 2 seconds. <PaperCode>onChanged</PaperCode> hears a device plugged in, pulled out or renamed, a computer paired or removed, and a connection coming back. A change in the space on one says nothing: read it with <PaperCode>list</PaperCode>.</li>
-                <li><PaperCode>eject</PaperCode> asks the system to let it go (udisks, diskutil, the Windows shell), and rejects with why when it can't, such as a file still open on it.</li>
+                <li><PaperCode>eject</PaperCode> asks the system to let it go (udisks, diskutil, the Windows shell), and rejects with why when it can't, such as a file still open on it. While Paperboard makes or restores a backup on it, eject is refused and says so.</li>
                 <li>Nothing on a device is ever run.</li>
             </PaperTextList>
         </PaperFlex>
