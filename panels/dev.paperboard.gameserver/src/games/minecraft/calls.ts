@@ -23,6 +23,7 @@ import {
     type SetActiveWorldResult,
 } from "../../service/worlds";
 import { updatePanelConfig } from "./config";
+import { writeServerProperties } from "../../service/serverProperties";
 import { listMapRegions, renderMapTile } from "../../service/map";
 import { discardWorldTransfer, exportWorld, importWorld } from "../../service/worldTransfer";
 import type { MapDimension } from "../../core/map";
@@ -230,6 +231,10 @@ export const minecraftCalls: ServerCalls = {
         if (isInstallRunning(ctx)) throw new Error("An install is running; retry when it finishes.");
         const settled = await settleInterruptedWork(ctx);
         if (!settled) throw new Error(ctx.state.recoveryBlock ?? "The interrupted work could not be cleaned up.");
+        return true;
+    },
+    writeServerProperties: async (ctx: Server, inputs: { values: Record<string, string> }) => {
+        await writeServerProperties(ctx, inputs.values);
         return true;
     },
     updatePanelConfig: async (

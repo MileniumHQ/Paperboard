@@ -30,3 +30,21 @@ test("a computer whose update has no usable address leaves the list in a single 
     expect(discovery.list()).toEqual([]);
     discovery.stop();
 });
+
+test("a computer is reached at the address its answer came from, not at a bridge it lists first", () => {
+    const { browser, mdns } = network();
+    const discovery = new DiscoveryService(() => mdns);
+    discovery.start();
+    const host = () => discovery.list()[0]?.host;
+
+    browser.emit("up", { ...workshop, addresses: ["172.17.0.1", "192.168.1.20"], referer: { address: "192.168.1.20" } });
+    expect(host()).toBe("192.168.1.20");
+
+    // a router that repeats mDNS between networks is not the computer
+    browser.emit("up", { ...workshop, referer: { address: "192.168.2.1" } });
+    expect(host()).toBe("192.168.1.20");
+
+    browser.emit("up", { ...workshop, addresses: [], referer: { address: "192.168.1.20" } });
+    expect(host()).toBe("192.168.1.20");
+    discovery.stop();
+});

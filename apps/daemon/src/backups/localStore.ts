@@ -1,38 +1,32 @@
-// The computer's own folder: backups in <data dir>/backups/panels/<panel
-// dir>/<target folder>/, an archive and its record side by side. The archive lands under a temp name
-// and the record is written last, so a listed backup always has its bytes.
+// Backup files in a folder of this computer: its own, <data dir>/backups/panels.
+// A file lands under a temp name first, so a listed one always has its bytes.
 import * as fs from "fs";
 import * as path from "path";
-import { Transform } from "stream";
 import { pipeline } from "stream/promises";
-import { panelFilesDirName, writeFileAtomic } from "../core/storage";
-import { logger } from "../core/logger";
-import { BACKUP_ID_RE, BackupListingError, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BackupUsage, type BytesProgress } from "./types";
+import { Transform } from "stream";
+import { errorCode } from "@mileniumhq/paperapi/errors";
+import { readSlice } from "./http";
+import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
 
-/** a file copy that reports the bytes copied so far */
-async function copyCounting(from: string, to: string, onProgress?: BytesProgress): Promise<void> {
-    if (!onProgress) return fs.promises.copyFile(from, to);
+const PART = ".part";
+
+async function copy(from: FileSlice, to: string, onProgress?: BytesProgress): Promise<void> {
     let copied = 0;
     const counter = new Transform({
         transform(chunk: Buffer, _enc, done) {
             copied += chunk.length;
-            onProgress(copied);
+            onProgress?.(copied);
             done(null, chunk);
         },
     });
-    await pipeline(fs.createReadStream(from), counter, fs.createWriteStream(to));
+    await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }));
 }
 
 export class LocalBackupStore implements BackupStore {
     constructor(private readonly root: string) {}
 
-    private dir(panelId: string, target: string | null): string {
-        return path.join(this.root, panelFilesDirName(panelId), targetFolder(target));
-    }
-
-    private files(record: BackupRecord): { archive: string; record: string } {
-        const dir = this.dir(record.panelId, record.target);
-        return { archive: path.join(dir, `${record.id}.pbbackup`), record: path.join(dir, `${record.id}.json`) };
+    private at(name: string): string {
+        return path.join(this.root, ...name.split("/"));
     }
 
     async check(): Promise<void> {
@@ -40,66 +34,64 @@ export class LocalBackupStore implements BackupStore {
         fs.accessSync(this.root, fs.constants.W_OK);
     }
 
-    async usage(): Promise<BackupUsage> {
+    async available(): Promise<number | null> {
         fs.mkdirSync(this.root, { recursive: true });
-        let used = 0;
-        for (const entry of fs.readdirSync(this.root, { withFileTypes: true, recursive: true })) {
-            if (entry.isFile() && entry.name.endsWith(".pbbackup")) used += fs.statSync(path.join(entry.parentPath, entry.name)).size;
-        }
-        const fsStats = fs.statfsSync(this.root);
-        return { used, available: fsStats.bavail * fsStats.bsize };
+        const stats = await fs.promises.statfs(this.root);
+        return stats.bavail * stats.bsize;
     }
 
-    async list(panelId: string, target: string | null): Promise<BackupRecord[]> {
-        const dir = this.dir(panelId, target);
-        if (!fs.existsSync(dir)) return [];
-        const records: BackupRecord[] = [];
-        const unreadable: string[] = [];
-        for (const file of fs.readdirSync(dir)) {
-            const id = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
-            if (!BACKUP_ID_RE.test(id)) continue;
-            let parsed: BackupRecord | null = null;
-            try {
-                parsed = parseBackupRecord(JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")));
-            } catch (err) {
-                unreadable.push(id);
-                logger.warn(`[backups] unreadable backup record ${file}:`, err);
-                continue;
-            }
-            if (!parsed) {
-                unreadable.push(id);
-                continue;
-            }
-            // a record for another panel or target, or without its archive, is not listed
-            if (parsed.panelId === panelId && parsed.target === target && fs.existsSync(this.files(parsed).archive)) records.push(parsed);
-        }
-        if (unreadable.length) throw new BackupListingError(unreadable);
-        return newestFirst(records);
-    }
-
-    async put(record: BackupRecord, archivePath: string, onProgress?: BytesProgress): Promise<void> {
-        const target = this.files(record);
-        fs.mkdirSync(path.dirname(target.archive), { recursive: true });
-        const part = `${target.archive}.part`;
+    async list(prefix: string): Promise<StoredFile[]> {
+        // a prefix ends at a folder, or is ""
+        const dir = this.at(prefix.slice(0, prefix.lastIndexOf("/") + 1));
+        let entries: fs.Dirent[];
         try {
-            await copyCounting(archivePath, part, onProgress);
-            await fs.promises.rename(part, target.archive);
-            await writeFileAtomic(target.record, JSON.stringify(record, null, 2));
+            entries = await fs.promises.readdir(dir, { withFileTypes: true, recursive: true });
+        } catch (err) {
+            if (errorCode(err) === "ENOENT") return [];
+            throw err;
+        }
+        const out: StoredFile[] = [];
+        for (const entry of entries) {
+            if (!entry.isFile() || entry.name.endsWith(PART)) continue;
+            const file = path.join(entry.parentPath, entry.name);
+            const name = path.relative(this.root, file).split(path.sep).join("/");
+            try {
+                if (name.startsWith(prefix)) out.push({ name, size: (await fs.promises.stat(file)).size });
+            } catch (err) {
+                // removed since the folder was read
+                if (errorCode(err) !== "ENOENT") throw err;
+            }
+        }
+        return out;
+    }
+
+    /** makes the folder a file goes in */
+    ready(name: string): void {
+        fs.mkdirSync(path.dirname(this.at(name)), { recursive: true });
+    }
+
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+        const target = this.at(name);
+        this.ready(name);
+        const part = `${target}${PART}`;
+        try {
+            await fs.promises.rm(part, { force: true });
+            await copy(from, part, onProgress);
+            await fs.promises.rename(part, target);
         } catch (err) {
             await fs.promises.rm(part, { force: true });
-            await fs.promises.rm(target.archive, { force: true });
             throw err;
         }
     }
 
-    async get(record: BackupRecord, destPath: string, onProgress?: BytesProgress): Promise<void> {
-        await copyCounting(this.files(record).archive, destPath, onProgress);
+    async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
+        const file = this.at(name);
+        const { size } = await fs.promises.stat(file);
+        if (size > maxBytes) throw new Error(`The download is larger than ${maxBytes} bytes`);
+        await copy({ path: file, start: 0, size }, destPath, onProgress);
     }
 
-    async remove(record: BackupRecord): Promise<void> {
-        const target = this.files(record);
-        // the record goes first: a half-removed backup is never listed
-        await fs.promises.rm(target.record, { force: true });
-        await fs.promises.rm(target.archive, { force: true });
+    async remove(name: string): Promise<void> {
+        await fs.promises.rm(this.at(name), { force: true });
     }
 }

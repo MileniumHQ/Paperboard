@@ -109,6 +109,27 @@ describe("HTTP and WebSocket authorities are allowlisted", () => {
 		for (const socket of held) socket.ws.terminate();
 	});
 
+	test("what an unpaired socket sends is refused without its text reaching the log", async () => {
+		const dir = dataDir();
+		const crane = await startCrane({ dataDir: dir });
+		const forged = "\n2026-01-01T00:00:00.000Z [INFO] forged";
+		const rpc = await Rpc.open(crane.url);
+		for (const token of [{}, [], 7, true]) expect((await rpc.fail(`${forged}${"x".repeat(5000)}`, { token })).code).toBe("AUTH_REQUIRED");
+		expect((await rpc.fail("auth:verify", { token: {} })).code).toBe("AUTH_REQUIRED");
+		const answered = new Promise((resolve) => rpc.ws.once("message", (raw) => resolve(JSON.parse(String(raw)))));
+		rpc.send(null);
+		expect(await answered).toMatchObject({ id: null, error: "Request failed: a frame is an object", code: "INVALID_PARAMS" });
+		rpc.send(`{"id":1,"action":"${forged}`);
+		rpc.send(`${"y".repeat(5000)}`);
+		await rpc.closed;
+		expect((await crane.stop()).code).toBe(0);
+		const log = fs.readdirSync(path.join(dir, "logs")).map((file) => fs.readFileSync(path.join(dir, "logs", file), "utf8")).join("");
+		expect(log).toContain("a frame failed");
+		expect(log).not.toMatch(/^2026-01-01T00:00:00\.000Z/m);
+		expect(log).not.toContain("x".repeat(1000));
+		expect(log).not.toContain("y".repeat(1000));
+	});
+
 	test("invalid UTF-8 before auth closes only that socket and the standalone daemon keeps serving", async () => {
 		const crane = await startCrane({ dataDir: dataDir() });
 		const bystander = await crane.rpc();

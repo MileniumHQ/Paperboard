@@ -10,7 +10,6 @@
 import { createStore, produce, type SetStoreFunction } from "solid-js/store";
 import { LimitedQueue } from "@mileniumhq/paperapi";
 import type { PaperAvatarSize } from "@mileniumhq/paperui";
-import { panelCalls } from "./api";
 import { errorMessage } from "./failure";
 import { useServer, type ServerPage } from "./server";
 import { steamAccount } from "../games/steam/steamAccount";
@@ -56,14 +55,15 @@ export interface SteamPictures {
  * asked for again each time a page is made, and by `retry`.
  */
 export function createSteamPictures(): SteamPictures {
-    const { answers, setAnswers, asked } = keptFor(useServer());
+    const server = useServer();
+    const { answers, setAnswers, asked } = keptFor(server);
 
     async function ask(key: string, account: string, size: PictureSize): Promise<void> {
         if (key in answers || asked.has(key)) return;
         asked.add(key);
         let answer: Answer;
         try {
-            const src = await line.run(() => panelCalls.steamAvatar({ steamId: account, size }));
+            const src = await line.run(() => server.panelCalls.steamAvatar({ steamId: account, size }));
             answer = src === null ? { state: "none" } : { state: "picture", src };
         } catch (err) {
             answer = { state: "failed", error: errorMessage(err) };

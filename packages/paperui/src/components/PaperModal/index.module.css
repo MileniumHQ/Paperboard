@@ -140,19 +140,13 @@
     }
 }
 
-.header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--paper-uigap-half) var(--paper-uigap);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
-    background: var(--paper-surface);
-}
-
-.closeBtn {
-    padding: var(--paper-uigap-half) !important;
-    min-width: unset !important;
-    margin-left: auto;
+/* PaperPageBar, whose Close sits at the edge the way Back does (doubled: its
+   own styles come after these) */
+.header.header {
+    padding-block: var(--paper-uigap-half);
+    padding-right: var(--paper-uigap);
+    user-select: auto;
+    -webkit-user-select: auto;
 }
 
 .floatingCloseBtn {
@@ -186,97 +180,4 @@
     padding: var(--paper-uigap) var(--paper-uigap);
     border-top: var(--paper-border-width) solid var(--paper-border);
     background: var(--paper-surface);
-}
-
-.backdropTransitionIn {
-    animation: backdropFadeIn var(--paper-short-transition) ease-out both;
-}
-
-.backdropTransitionIn .dialog {
-    animation: modalScaleIn var(--paper-short-transition) var(--paper-ease-emphasized) both;
-}
-
-.backdropTransitionOut {
-    animation: backdropFadeOut var(--paper-short-transition) ease-in both;
-}
-
-.backdropTransitionOut .dialog {
-    animation: modalScaleOut var(--paper-short-transition) ease-in both;
-}
-
-/* a sheet rises from the bottom edge and sinks back into it */
-.bottom.backdropTransitionIn .dialog {
-    animation: sheetIn var(--paper-mid-transition) var(--paper-ease-emphasized) both;
-}
-
-.bottom.backdropTransitionOut .dialog {
-    animation: sheetOut var(--paper-short-transition) ease-in both;
-}
-
-@keyframes sheetIn {
-    from {
-        transform: translate3d(0, 100%, 0);
-    }
-    to {
-        transform: translate3d(0, 0, 0);
-    }
-}
-
-@keyframes sheetOut {
-    from {
-        transform: translate3d(0, 0, 0);
-    }
-    to {
-        transform: translate3d(0, 100%, 0);
-    }
-}
-
-/* the scrim and its blur fade themselves rather than the backdrop's opacity:
-   Chromium drops a backdrop-filter while its element's opacity animates, so the
-   blur snapped in once the fade had ended. The modal box fades on its own. */
-@keyframes backdropFadeIn {
-    from {
-        background-color: transparent;
-        backdrop-filter: blur(0);
-    }
-}
-
-@keyframes backdropFadeOut {
-    to {
-        background-color: transparent;
-        backdrop-filter: blur(0);
-    }
-}
-
-@keyframes modalScaleIn {
-    from {
-        opacity: 0;
-        transform: translate3d(0, var(--paper-uigap-half), 0) scale(0.96);
-    }
-    to {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-    }
-}
-
-@keyframes modalScaleOut {
-    from {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-    }
-    to {
-        opacity: 0;
-        transform: translate3d(0, var(--paper-uigap-half), 0) scale(0.96);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .backdropTransitionIn,
-    .backdropTransitionOut,
-    .backdropTransitionIn .dialog,
-    .backdropTransitionOut .dialog {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-    }
 }

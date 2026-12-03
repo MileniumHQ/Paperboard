@@ -52,6 +52,12 @@ export interface PaperFileBrowserProps {
      * reveals again, so callers can repeat the same path.
      */
     reveal?: PaperFileReveal | null;
+    /**
+     * What says the files may have changed by other hands (a service
+     * client's `onChanged`): the open folders are listed and the open file
+     * is read again. Unsaved edits stay, with word that the file changed.
+     */
+    changed?: (reload: () => void) => () => void;
     /** syntax highlighting in the editor (default true) */
     highlight?: boolean;
     /** the editor's ⋮ file menu (default true) */

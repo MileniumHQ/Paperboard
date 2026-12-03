@@ -343,7 +343,7 @@ export class PaperCraneConnection extends EventEmitter {
         this.token = token;
         this.cert = cert;
 
-        // a connection that fails before it has a socket: the rail shows why
+        // a connection that fails before it has a socket: Settings shows why
         // this computer is offline
         const failBeforeSocket = (err: unknown, retry: boolean): never => {
             if (gen === this.generation) {
@@ -645,9 +645,13 @@ export class PaperCraneConnection extends EventEmitter {
     }
 
     // panels own their streams through PaperAPI's transport; this client
-    // only hears progress for the updater's package downloads
+    // only hears progress for the updater's package downloads, and passes on
+    // what its owner subscribed to
     private handlePushEvent(event: string, payload: unknown) {
-        if (event !== "progress") return;
+        if (event !== "progress") {
+            this.emit("push", event);
+            return;
+        }
         if (!payload || typeof payload !== "object" || typeof (payload as ProgressPayload).downloadId !== "string") return;
         const progress = payload as ProgressPayload;
         this.progressListeners.get(progress.downloadId)?.(progress);

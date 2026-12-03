@@ -1,6 +1,7 @@
 import {
     PaperCode,
     PaperFlex,
+    PaperLink,
     PaperTable,
     PaperText,
     PaperTextList,
@@ -32,10 +33,10 @@ await processApi.start({ id: "weather-relay", command: relayPath, args: ["--port
 
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
-{`portApi.claim(appId: string, request: PortRequest, scope?: string): Promise<PortClaim>;
-portApi.prepare(appId: string, name: string, scope?: string): Promise<PortClaim>;
-portApi.release(appId: string, name: string, scope?: string): Promise<void>;
-portApi.list(appId: string, scope?: string): Promise<PortClaim[]>;
+{`portApi.claim(appId: string, request: PortRequest): Promise<PortClaim>;
+portApi.prepare(appId: string, name: string): Promise<PortClaim>;
+portApi.release(appId: string, name: string): Promise<void>;
+portApi.list(appId: string): Promise<PortClaim[]>;
 
 type PortProtocol = "tcp" | "udp" | "tcp+udp";
 
@@ -89,7 +90,7 @@ interface PortClaim {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                <PaperCode>appId</PaperCode> is the panel id, and only the caller's own. <PaperCode>scope</PaperCode> is the computer to claim on, the one the document was granted by default.
+                <PaperCode>appId</PaperCode> is the panel id, and only the caller's own. It acts on the computer the document was served for; <PaperLink href="/docs/paperapi/computers/">onComputer</PaperLink> names another.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="ports-in-a-row">Ports in a row</PaperText>

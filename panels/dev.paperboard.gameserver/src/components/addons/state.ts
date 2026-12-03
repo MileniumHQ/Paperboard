@@ -1,6 +1,7 @@
 import { createLatest, createRead, showError } from "@mileniumhq/paperui/headless";
 import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { errorMessage } from "../../lib/failure";
+import { useServer } from "../../lib/server";
 import { versionLabel } from "../../lib/addons/presentation";
 import {
     defaultVersion,
@@ -26,7 +27,7 @@ const TYPING_DEBOUNCE_MS = 400;
  * read stands until a read goes through, and the last listing stays on screen.
  */
 export function createAddonListing<Meta>(kind: Accessor<AddonKind<Meta>>, reading: Accessor<unknown>) {
-    const read = createRead<AddonListing<Meta>, unknown>(() => kind().list(), { source: reading, message: errorMessage });
+    const read = createRead<AddonListing<Meta>, unknown>(() => kind().list(), { source: reading, changed: useServer().onChanged, message: errorMessage });
     const error = () => read.error() ?? "";
     return { listing: () => read.value() ?? null, error, loading: read.loading, reload: read.reload };
 }

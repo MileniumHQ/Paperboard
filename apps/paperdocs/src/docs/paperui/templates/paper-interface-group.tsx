@@ -179,6 +179,7 @@ export function Example() {
             <PaperTextList>
                 <li>Only the matching item is mounted. Switching away unmounts its content and drops its state, so keep state that has to survive in a signal outside the item.</li>
                 <li>Inside a PaperPanel the group takes the space beside the menu, and the active item owns the scrolling. Outside a panel it fills its parent.</li>
+                <li>What the group shows is named in the app's breadcrumbs by its menu entry.</li>
                 <li>On a phone-width panel the group is the page that slides in over the menu. Its title and icon come from the menu entry whose value matches. See <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink>.</li>
                 <li>The group renders no navigation. Drive <PaperCode>value</PaperCode> from a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink>, a <PaperLink href="/docs/paperui/paperselector/">PaperSelector</PaperLink>, or any signal.</li>
             </PaperTextList>

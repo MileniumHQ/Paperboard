@@ -7,7 +7,8 @@ is no separate API for it.
 
 ## Embed contract
 
-Paperboard embeds the page in an iframe. The library posts
+Paperboard 0.4 and older embed the page in an iframe; newer ones read the
+registry themselves. The library posts
 `paperboard:library-hello`; the shell answers `paperboard:library-connected`
 with the current theme and the active computer's installed panels. Install
 clicks then become a signal round-trip:
@@ -44,6 +45,4 @@ bun run test
 ```
 
 `bun run build:library` in the parent Origami package builds this app; `dev`
-and `deploy` there run it automatically. To develop the library against a
-Paperboard window, set `VITE_PANEL_LIBRARY_URL` when starting Paperboard
-(`VITE_PANEL_LIBRARY_URL=http://localhost:5175/library/ bun run dev`).
+and `deploy` there run it automatically.

@@ -1,0 +1,40 @@
+.bar {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    flex-shrink: 0;
+    min-height: var(--paper-size-bar);
+    padding: 0 var(--paper-uigap-half);
+    background: var(--paper-surface-sunken);
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    /* a drag handle: a swipe across it goes back and selects none of its
+       text, or the next press there would drag that text instead */
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.icon {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+/* with no Back, the title keeps the bar's edge as its own */
+.plain {
+    padding-left: var(--paper-uigap);
+}
+
+/* an app's top-level page */
+.slim {
+    min-height: var(--paper-control-size-large);
+}
+
+/* a dialog's header or a window's title bar sets its own height */
+.dense {
+    min-height: 0;
+}
+
+.dense .icon {
+    font-size: var(--paper-icon-size-small);
+}

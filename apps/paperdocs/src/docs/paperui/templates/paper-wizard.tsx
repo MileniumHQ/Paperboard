@@ -179,7 +179,7 @@ export function Example() {
                         <td><PaperCode>name</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
-                        <td>A label for you. The wizard does not read it.</td>
+                        <td>The step's name in the app's breadcrumbs. Back there goes to the step before, when the step has a Back.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>canProceed</PaperCode></td>
@@ -294,6 +294,11 @@ import type { WizardContextType } from "@mileniumhq/paperui";`}
                         <td><PaperCode>setCanProceed</PaperCode></td>
                         <td><PaperCode>(value: boolean) =&gt; void</PaperCode></td>
                         <td>Sets whether the active step can be passed, from inside the step. A step's <PaperCode>canProceed</PaperCode> prop sets the same flag, and the active step resets it to its prop (or true) when it becomes active.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>canBack</PaperCode></td>
+                        <td><PaperCode>() =&gt; boolean</PaperCode></td>
+                        <td>Whether the active step has a Back.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>setBackHidden</PaperCode></td>

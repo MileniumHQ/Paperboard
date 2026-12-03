@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, test } from "vitest";
 import { createRead } from "../utils/read";
 
@@ -102,6 +102,31 @@ describe("createRead", () => {
         expect(read.value()).toBeUndefined();
         await read.reload();
         expect(out).toHaveLength(1);
+    });
+
+    test("what changed reads again, while something is read, and stops with the component", async () => {
+        const { out, fetcher } = calls<string>();
+        let changed!: () => void;
+        let stopped = false;
+        let dispose!: () => void;
+        const [shown, setShown] = createSignal(true);
+        createRoot((d) => {
+            dispose = d;
+            return createRead(fetcher, {
+                source: shown,
+                changed: (reload) => {
+                    changed = reload;
+                    return () => (stopped = true);
+                },
+            });
+        });
+        changed();
+        expect(out).toHaveLength(2);
+        setShown(false);
+        changed();
+        expect(out).toHaveLength(2);
+        dispose();
+        expect(stopped).toBe(true);
     });
 
     test("a push lands, clears the error, and drops a read still out; it stops with the component", async () => {

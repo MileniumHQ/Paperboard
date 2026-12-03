@@ -10,15 +10,21 @@ import type { Agent } from "../lib/agent";
 import type { Tray } from "./tray";
 import styles from "./Composer.module.css";
 
+/** a message said in the chat, which another can answer */
+type Said = Extract<ChatEntry, { kind: "user" | "agent" }>;
+
+/** the computers a message is on its way to the agent of */
+const sending = new Set<string>();
+
 export default function Composer(props: {
     agent: Agent;
     draft: string;
     onDraft: (text: string) => void;
     /** the bubble being answered */
-    replyTo: Extract<ChatEntry, { kind: "user" | "agent" }> | null;
+    replyTo: Said | null;
     /** a message is leaving: the chat goes to its end to show it */
     onSend: () => void;
-    replyAuthor: (m: Extract<ChatEntry, { kind: "user" | "agent" }>) => string;
+    replyAuthor: (m: Said) => string;
     onCancelReply: () => void;
     tray: Tray;
 }) {
@@ -41,13 +47,17 @@ export default function Composer(props: {
 
     // One message leaves at a time: a second press (a double tap, Ctrl+Enter held) while one is on its way sends nothing.
     // What was sent is taken off the box once the service has it; what was typed or added meanwhile stays.
-    let sending = false;
-    const send = async () => {
-        if (sending || !ready()) return;
-        sending = true;
-        const draft = props.draft;
-        const reply = props.replyTo;
-        const sent = tray().sendable();
+    // (kept by computer: another agent shown meanwhile takes the box away, and it comes back with the same text)
+    let gone = false;
+    onCleanup(() => (gone = true));
+    const send = () => {
+        if (!ready()) return;
+        return deliver(props.draft, props.replyTo, tray().sendable());
+    };
+    const deliver = async (draft: string, reply: Said | null, sent: { key: string; id: string }[]) => {
+        const { computer } = props.agent;
+        if (sending.has(computer)) return;
+        sending.add(computer);
         // felt as the message leaves, not once the service has it
         haptic("send");
         props.onSend();
@@ -57,9 +67,11 @@ export default function Composer(props: {
             for (const c of sent) tray().remove(c.key);
             if (props.replyTo === reply) props.onCancelReply();
         } catch (e) {
-            showError("Couldn't send the message", e, { retry: () => void send() });
+            // the box that sent it may be gone by then, with its files: the message itself goes again, unless its text went since
+            const retry = () => void (!gone ? send() : props.draft === draft ? deliver(draft, reply, sent) : undefined);
+            showError("Couldn't send the message", e, { retry });
         } finally {
-            sending = false;
+            sending.delete(computer);
         }
     };
 

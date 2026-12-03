@@ -2,7 +2,7 @@ import styles from "./index.module.css";
 import { children, splitProps, Show, type ParentProps, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
-import { PaperEffect } from "../PaperEffect";
+import { PaperEffect } from "../../motion/PaperEffect";
 import {
     SelectionProvider,
     SelectionRadioInput,
@@ -97,6 +97,7 @@ export function PaperSelectorItem(props: ParentProps<PaperSelectorItemProps>) {
         cx(
             styles.PaperSelectorItem,
             isSelected() ? styles.selected : "",
+            local.disabled ? styles.disabled : "",
             local.reverse ? styles.reverse : "",
             local.class,
         );

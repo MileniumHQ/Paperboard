@@ -1,6 +1,6 @@
 // The update queue (electron-free, so its rules are tested without a
 // window): jobs run one at a time and report their progress into the items
-// the top bar lists. A job whose target is in use ends held, and its hold
+// the updates button lists. A job whose target is in use ends held, and its hold
 // waits until someone chooses Stop and update or the user stops it.
 import {
     initialUpdateQueueState,

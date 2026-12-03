@@ -1,0 +1,153 @@
+/* one height while it loads, lists and shows a page */
+.modal {
+    height: 85vh;
+}
+
+.pages {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.page {
+    position: absolute;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.wait {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--paper-uigap-double);
+    text-align: center;
+}
+
+.progress {
+    width: var(--paper-size-field-wide);
+    margin-top: var(--paper-uigap);
+}
+
+/* the library's one picture, edge to edge in its column; its shape is held
+   before it has loaded */
+.banner {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2160 / 860;
+    border-radius: var(--paper-border-radius);
+}
+
+.icon {
+    --paper-layered-icon-size: var(--paper-media-icon-size);
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-sixfourths);
+}
+
+.heroIcon {
+    --paper-layered-icon-size: var(--paper-size-field-medium);
+    display: flex;
+    flex-shrink: 0;
+}
+
+.heroText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+}
+
+.title {
+    line-height: var(--paper-leading-tight);
+}
+
+/* one width for the button and the progress in its place */
+.action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    width: calc(var(--paper-size-field) + var(--paper-uigap-half));
+    min-height: var(--paper-control-size-xlarge);
+}
+
+.actionButton {
+    min-width: var(--paper-size-field);
+}
+
+.sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-double);
+}
+
+.gallery {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.arrow {
+    flex-shrink: 0;
+}
+
+.shots {
+    display: flex;
+    flex: 1;
+    gap: var(--paper-uigap);
+    min-width: 0;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+
+.shot {
+    flex: 0 0 auto;
+    width: min(var(--paper-size-panel-medium), 85%);
+    padding: 0;
+    border: 0;
+    background: none;
+    scroll-snap-align: start;
+    cursor: zoom-in;
+}
+
+.shot img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    object-position: top;
+    border: var(--paper-border-width) solid var(--paper-border-subtle);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
+/* a phone: the hero stacks and centers */
+@media (max-width: 600px) {
+    .modal {
+        height: 100%;
+    }
+
+    .hero {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .heroText {
+        align-items: center;
+    }
+
+    .action {
+        justify-content: center;
+    }
+}

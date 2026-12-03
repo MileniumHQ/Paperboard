@@ -36,7 +36,7 @@ export async function prepareLaunch(game: SourceGame): Promise<PreparedLaunch> {
     let linux: { stdbuf: string; env: Record<string, string> } | null = null;
     if (!windows) {
         const stdbuf = (await Promise.all(STDBUF.map(async (p) => ((await exists(p)) ? p : null)))).find(Boolean);
-        if (!stdbuf) throw new Error(`${spec.name}'s console needs stdbuf from coreutils, which this computer doesn't have`);
+        if (!stdbuf) throw new Error(`${spec.name}'s console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.`);
         const libraries = await libraryPath(server, spec, install);
         const home = path.join(await server.root(), "profile");
         const sdk = path.join(home, ".steam", "sdk64");

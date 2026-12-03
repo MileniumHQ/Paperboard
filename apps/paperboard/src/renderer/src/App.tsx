@@ -5,33 +5,37 @@
 import "@mileniumhq/paperui/style.css";
 import "./shell.css";
 
-import { type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import { batch, type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { PaperProvider, PaperFlex, PaperModal, PaperSlidePage, showError } from "@mileniumhq/paperui";
-import { isBrowserShell, quitApi } from "./lib/shell";
+import { getVarCss, PaperProvider, PaperFlex, PaperModal, showError, showToast } from "@mileniumhq/paperui";
+import { computersApi, isBrowserShell, quitApi, type ComputerInfo } from "./lib/shell";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
+import { shownComputers } from "./lib/phoneComputers";
 import { unsavedPanels } from "./lib/unsavedPanels";
-import AppSettings, { type HostSettingsGroup } from "./components/settings/AppSettings";
+import SettingsModal, { type SettingsPlace } from "./components/settings/SettingsModal";
+import type { HostSettingsGroup } from "./components/settings/HostSettings";
+import QuestionModal from "./components/QuestionModal";
 import PanelPermissionPrompt from "./components/panels/PanelPermissionPrompt";
-import type { UninstallTarget } from "./components/panels/UninstallPanelModal";
 import { createPanelDialogs } from "./components/panels/panelDialogs";
 import ComputerSetupWizard from "./components/wizard/ComputerSetupWizard";
-import ComputerArea from "./components/computer/ComputerArea";
+import PanelArea from "./components/panels/PanelArea";
 import { createComputerDialogs } from "./components/computer/computerDialogs";
 import { createShownWhileClosing } from "./lib/openings";
 import OfflineComputerModal from "./components/computer/OfflineComputerModal";
-import ComputerRail from "./components/computer/ComputerRail";
-import HomeView from "./components/home/HomeView";
+import Launcher from "./components/launcher/Launcher";
+import OpenToNetworkModal from "./components/computer/OpenToNetworkModal";
 import AppUpdateModal from "./components/layout/AppUpdateModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useUpdateQueue } from "./hooks/useUpdateQueue";
-import { pendingUpdates } from "../../shared/updateQueue";
-import TopBar from "./components/layout/TopBar";
+import ShellControls from "./components/layout/ShellControls";
+import { createShellFrame } from "./components/layout/shellFrame";
+import { createLibrary } from "./components/library/library";
+import FilesModal, { type FilesAt } from "./components/files/FilesModal";
+import LibraryModal from "./components/library/LibraryModal";
 import styles from "./App.module.css";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useComputers } from "./hooks/useComputers";
-import { useComputerSelection } from "./hooks/useComputerSelection";
 import { usePanels } from "./hooks/usePanels";
 import { usePanelRestarts } from "./hooks/usePanelRestarts";
 import { useShellNavigation } from "./hooks/useShellNavigation";
@@ -39,11 +43,11 @@ import { useStartUp } from "./hooks/useStartUp";
 
 /** what the shell is placed in: the desktop app's window by default */
 export interface AppProps {
-    /** "phone": the rail and panel list fill the screen, and what's opened
-     * from them slides in over them as its own page. It may change while the
-     * App runs (a foldable opening); what's open carries over. */
+    /** "phone": what's opened slides in over the launcher as its own page. It
+     * may change while the App runs (a foldable opening); what's open carries
+     * over. */
     layout?: "desktop" | "phone";
-    /** shown instead of the rail and Home while the host lists no computers.
+    /** shown instead of the launcher while the host lists no computers.
      * The desktop app always has This Computer; a host without one passes this. */
     noComputers?: Component<{ onAdd: () => void; loadFailed: boolean; onRetryLoad: () => void }>;
     /** whether the host can open a computer's folder in a file manager beside
@@ -53,16 +57,13 @@ export interface AppProps {
      * way than pairing over the network: a modal of its own, shown while
      * `open`. Defaults to the pairing wizard. */
     addComputer?: Component<{ open: boolean; onClose: () => void }>;
-    /** a group the host adds to the top of App Settings, such as the
+    /** a group the host adds to the top of Settings, such as the
      * account it's signed in to */
     hostSettings?: HostSettingsGroup;
     /** "system": the shell follows the system's light and dark and its
-     * motion preference, and App Settings offers neither (the phone app).
-     * Default "settings": the person's choices in App Settings. */
+     * motion preference, and Settings offers neither (the phone app).
+     * Default "settings": the person's choices in Settings. */
     appearance?: "settings" | "system";
-    /** false: the wide layout draws no title bar (the phone app has no window
-     * to name); the bar still comes to say an update is waiting. Default true. */
-    windowBar?: boolean;
     /** true in the phone app: the shell and its panels take touch behavior
      * (PaperUI's mobile mode). Not the layout: a narrow browser window gets
      * the phone layout with a mouse's behavior. Default false. */
@@ -79,41 +80,56 @@ const App: Component<AppProps> = (props) => {
     const appUpdate = useAppUpdate();
     const updateQueue = useUpdateQueue();
     const computerState = useComputers();
-    const { computers, activeComputerId, offlineTarget, setOfflineTarget, refreshComputers, computersLoadFailed, computersLoaded } = computerState;
-    const panelState = usePanels();
-    const { panelsByComputer, openedPanels, setOpenedPanels, reloadTokens, panelsLoadFailed, getSelectedTab, setComputerTab, refreshPanelsForComputer } = panelState;
+    const { computers, refreshComputers, computersLoadFailed, computersLoaded } = computerState;
+    const listedComputers = () => shownComputers(computers(), props.hidesThisComputer ?? false);
+    const panelState = usePanels(() => listedComputers().map((computer) => computer.id), computersLoaded);
+    const { panelsByComputer, openedPanels, panelName, refreshPanelsForComputer } = panelState;
     const [isSetupOpen, setIsSetupOpen] = createSignal<boolean>(false);
+    // the network dialog, and what waits for its answer
+    const [askingToOpen, setAskingToOpen] = createSignal(false);
+    let openAnswer: ((allowed: boolean) => void) | undefined;
+    const answerOpen = (allowed: boolean) => {
+        setAskingToOpen(false);
+        openAnswer?.(allowed);
+        openAnswer = undefined;
+    };
+    // other computers reach this one from its first pairing on, so the person is asked before
+    const mayOpenToNetwork = async (): Promise<boolean> => {
+        try {
+            if (await computersApi.isOpen()) return true;
+        } catch (err) {
+            showError("Couldn't add a computer", err);
+            return false;
+        }
+        openAnswer?.(false);
+        setAskingToOpen(true);
+        return new Promise((resolve) => { openAnswer = resolve; });
+    };
+    const addComputer = async () => {
+        // a host adds computers its own way
+        if (props.addComputer || (await mayOpenToNetwork())) setIsSetupOpen(true);
+    };
     // the wizard stays through the fade and starts over on the next open
     const setupShown = createShownWhileClosing(isSetupOpen);
-    const panelName = (compId: string, panelId: string) =>
-        panelsByComputer()[compId]?.find((p) => p.id === panelId)?.name || panelId;
     const settings = useAppSettings(() => props.appearance === "system");
     const { appSettings, graphics, handleAppSettingsChange, loadError, retryLoadAppSettings } = settings;
-    const selection = useComputerSelection({
-        computers: computerState,
-        panels: panelState,
-        appSettings,
-        onAppSettingsChange: handleAppSettingsChange,
-    });
-    const nav = useShellNavigation({ computers: computerState, panels: panelState, selection, panelName, layout: () => props.layout ?? "desktop", hidesThisComputer: () => props.hidesThisComputer ?? false });
-    const { mobile, listedComputers } = nav;
+    const nav = useShellNavigation({ panels: panelState, layout: () => props.layout ?? "desktop" });
+    const { mobile } = nav;
     const theme = () => (props.appearance === "system" ? "system" : appSettings().darkMode);
     // panels look like the shell; set before any frame is told
     createRenderEffect(on(() => ({ theme: theme(), reducedMotion: settings.reducedMotion(), blurOff: settings.blurOff() }), setFrameLook));
     const noComputers = () => showsNoComputers(Boolean(props.noComputers), computersLoaded(), listedComputers().length);
-    // the last computer forgotten: Home is what's left
-    createEffect(on(noComputers, (none) => { if (none && nav.railMode() === "computer") nav.selectRail("__home"); }, { defer: true }));
 
-    // The status strip steps aside while the phone layout's computer page
-    // covers the screen (that page draws its own bar, and sits in the computer
-    // area's own stacking layer, under the strip): from its opening until the
-    // page reports it has slid away or the computer area goes.
+    // The status strip steps aside while the phone layout's page covers the
+    // screen (that page draws its own bar, and sits in the panel area's own
+    // stacking layer, under the strip): from its opening until the page
+    // reports it has slid away or the panel area goes.
     const [pageSliding, setPageSliding] = createSignal(false);
-    createEffect(on(nav.mobilePageOpen, (open) => { if (open) setPageSliding(true); }));
+    createEffect(on(nav.open, (open) => { if (open) setPageSliding(true); }));
     // the wide layout's page never slides, so it never reports a close
     createEffect(on(mobile, (phone) => { if (!phone) setPageSliding(false); }));
-    const pageCovers = () => mobile() && (nav.mobilePageOpen() || pageSliding());
-    useStartUp({ computers: computerState, panels: panelState, settings, navigation: nav });
+    const pageCovers = () => mobile() && (nav.open() || pageSliding());
+    useStartUp({ computers: computerState, settings });
 
     // a quit asks this window's pages with unsaved work first (main's quitGate.ts)
     if (!isBrowserShell()) {
@@ -132,40 +148,102 @@ const App: Component<AppProps> = (props) => {
     const restarts = usePanelRestarts({
         updateQueue,
         setReloadTokens: panelState.setReloadTokens,
-        setComputerTab,
+        showPanel: nav.show,
         mayClosePanels: nav.mayClosePanels,
         refreshPanelsForComputer,
     });
 
-    const panelDialogs = createPanelDialogs({
-        restartPanel: restarts.restartPanel,
-        mayClosePanel: (key) => nav.mayClosePanels([key]),
-        // the panel is gone: its frame closes, and its tab with it
-        onUninstalled: async (target: UninstallTarget) => {
-            const key = `${target.compId}::${target.panel.id}`;
-            setOpenedPanels((prev) => prev.filter((k) => k !== key));
-            restarts.setRestartState(key, null);
-            if (getSelectedTab(target.compId) === target.panel.id) {
-                setComputerTab(target.compId, "landing");
-                // the phone layout's landing is the panel list underneath
-                nav.setMobilePageOpen(false);
-            }
-            await refreshPanelsForComputer(target.compId);
-        },
+    // a panel that isn't there to show anymore: its frame closes, and the window goes back to the launcher
+    const letGo = (key: string) => batch(() => {
+        panelState.closePanel(key);
+        restarts.setRestartState(key, null);
     });
+    // removed or disabled in another window or on another computer; one that is updating or restarting comes back
+    const gone = createMemo(() => openedPanels().filter((key) => {
+        const [compId, panelId] = key.split("::") as [string, string];
+        const panels = panelsByComputer()[compId];
+        const restart = restarts.restartStates()[key];
+        if (!panels || (restart && restart.kind !== "failed")) return false;
+        return panels.find((panel) => panel.id === panelId)?.disabled ?? !panels.some((panel) => panel.id === panelId);
+    }), [], { equals: (before, after) => before.join("\n") === after.join("\n") });
+    createEffect(on(gone, (keys) => {
+        for (const key of keys) {
+            const [compId, panelId] = key.split("::") as [string, string];
+            const disabled = panelsByComputer()[compId]?.some((panel) => panel.id === panelId);
+            if (nav.open() && nav.panelKey() === key) showToast({ title: `${panelName(compId, panelId)} was ${disabled ? "disabled" : "removed"}` });
+            letGo(key);
+        }
+    }));
+
+    const openComputerId = () => (nav.open() ? nav.panel()?.computerId : undefined) ?? mainComputer()?.id ?? "local";
+    const openPanelId = () => (nav.open() ? nav.panel()?.panelId : undefined);
+    // in the browser there's no file manager to open a folder in: a window shows it
+    const [filesAt, setFilesAt] = createSignal<FilesAt | null>(null);
+    const showFiles = () => {
+        const computerId = openComputerId();
+        setFilesAt({
+            computerId,
+            computerName: computers().find((c) => c.id === computerId)?.name ?? "This Computer",
+            panelId: openPanelId(),
+            panels: (panelsByComputer()[computerId] ?? []).map(({ id, name }) => ({ id, name })),
+        });
+    };
+
+    // the computer asked about when what was opened is on one that's off, and what it was
+    const [offline, setOffline] = createSignal<{ computer: ComputerInfo; panelId: string } | null>(null);
+    const openPanel = (compId: string, panelId: string) => {
+        const computer = computers().find((c) => c.id === compId);
+        if (computer && !computer.isLocal && !computer.status.connected) setOffline({ computer: { ...computer, status: { ...computer.status } }, panelId });
+        else openReached(compId, panelId);
+    };
+    const openReached = (compId: string, panelId: string) => {
+        if (panelsByComputer()[compId]?.find((panel) => panel.id === panelId)?.disabled) panelDialogs.openEnable(compId, panelId);
+        else nav.show(compId, panelId);
+    };
+    // a computer a dialog found answering again
+    const reconnected = async (compId: string) => {
+        await refreshComputers();
+        await refreshPanelsForComputer(compId);
+    };
+    // a failed forget rejects with why; the dialog stays open
+    const forgetComputer = async (compId: string) => {
+        const computer = computers().find(({ id }) => id === compId);
+        if (!computer) throw new Error("Paperboard doesn't know this computer anymore.");
+        const { name } = computer;
+        const { untold } = await computersApi.remove(compId);
+        if (untold !== null) showToast({ title: `${name} still lets this computer in`, message: `It was removed here, but couldn't be told. Remove this computer in its settings too. ${untold}`, variant: "warning", duration: 30_000 });
+        await refreshComputers();
+    };
+
+    const panelDialogs = createPanelDialogs({
+        computers: listedComputers,
+        panelsByComputer,
+        restartPanel: restarts.restartPanel,
+        mayClosePanels: nav.mayClosePanels,
+        openPanel,
+        onGone: (compId, panelId) => letGo(`${compId}::${panelId}`),
+        refreshPanels: refreshPanelsForComputer,
+    });
+
+    const [settingsOpen, setSettingsOpen] = createSignal(false);
+    const [settingsPlace, setSettingsPlace] = createSignal<SettingsPlace>({ section: "general" });
 
     const computerDialogs = createComputerDialogs({
         computers,
         mayLeaveComputer: (compId) => nav.mayClosePanels(openedPanels().filter((key) => key.startsWith(`${compId}::`))),
-        openComputerInfo: (compId) => nav.openComputerTab(compId, "settings"),
-        forgetComputer: selection.forgetComputer,
+        forgetComputer,
     });
 
-    const showTopBar = () =>
-        (!mobile() && props.windowBar !== false) ||
-        pendingUpdates(updateQueue.state()).length > 0 ||
-        updateQueue.state().holds.length > 0 ||
-        appUpdate.state().status === "ready";
+    const frame = createShellFrame();
+    // what isn't said of one computer is this one's, or the first there is
+    const mainComputer = () => listedComputers().find((computer) => computer.isLocal) ?? listedComputers().find((computer) => computer.status.connected) ?? listedComputers()[0];
+    const library = createLibrary({
+        computers: listedComputers,
+        panelsByComputer,
+        installTo: () => mainComputer()?.id ?? "local",
+        refreshPanels: refreshPanelsForComputer,
+    });
+    const [libraryOpen, setLibraryOpen] = createSignal(false);
 
     return (
         <PaperProvider
@@ -175,30 +253,15 @@ const App: Component<AppProps> = (props) => {
         >
             <PaperFlex
                 direction="column"
-                inert={nav.mobileSettingsOpen()}
                 class={styles.window}
                 overflow="hidden"
             >
                 {/* a device's status bar sits on one solid strip with a rule along it,
-                    whatever is below: the rail, a list or Home */}
+                    whatever is below */}
                 <Show when={!pageCovers()}>
                     <div class={styles.statusTop} aria-hidden="true" />
                     <div class={styles.statusLeft} aria-hidden="true" />
                     <div class={styles.statusRight} aria-hidden="true" />
-                </Show>
-                {/* a phone has no window title to show: the bar comes only to say an update is waiting */}
-                <Show when={showTopBar()}>
-                <TopBar
-                    updateState={appUpdate.state()}
-                    onOpenUpdate={() => appUpdate.setOpen(true)}
-                    updateQueue={updateQueue.state()}
-                    onReleaseUpdate={updateQueue.release}
-                    getComputerId={activeComputerId}
-                    getSelectedTab={() => getSelectedTab(activeComputerId())}
-                    mobile={mobile()}
-                    opensFolders={props.opensFolders ?? true}
-                    inert={nav.mobilePageOpen()}
-                />
                 </Show>
                 <PaperFlex
                     direction="row"
@@ -213,136 +276,95 @@ const App: Component<AppProps> = (props) => {
                             <Show when={computersLoaded() || computersLoadFailed()}>
                                 <Dynamic
                                     component={props.noComputers}
-                                    onAdd={() => setIsSetupOpen(true)}
+                                    onAdd={() => void addComputer()}
                                     loadFailed={computersLoadFailed()}
                                     onRetryLoad={() => void refreshComputers()}
                                 />
                             </Show>
                         }
                     >
-                    <ComputerRail
-                        updateState={appUpdate.state()}
-                        showUpdate={nav.railMode() === "home" || (nav.railMode() === "computer" && getSelectedTab(activeComputerId()) === "landing")}
-                        onOpenUpdate={() => appUpdate.setOpen(true)}
+                    <Launcher
+                        mobile={mobile()}
+                        away={nav.open()}
                         computers={listedComputers()}
-                        value={nav.railValue()}
-                        onSelect={nav.selectRail}
-                        onAdd={() => setIsSetupOpen(true)}
-                        onComputerContextMenu={computerDialogs.openMenu}
-                        onReorder={(ids) => void computerState.reorderComputers(ids)}
-                        loadFailed={computersLoadFailed()}
-                        onRetryLoad={() => void refreshComputers()}
-                        inert={nav.mobilePageOpen()}
+                        computersLoaded={computersLoaded()}
+                        computersLoadFailed={computersLoadFailed()}
+                        onRetryComputers={() => void refreshComputers()}
+                        panelsByComputer={panelsByComputer()}
+                        invalidPanelsByComputer={panelState.invalidPanelsByComputer()}
+                        missingPanelsByComputer={panelState.missingPanelsByComputer()}
+                        panelName={panelName}
+                        panelsLoadError={panelState.panelsLoadError()}
+                        onRefreshPanels={(compId) => void refreshPanelsForComputer(compId)}
+                        updatingPanels={restarts.updatingPanels()}
+                        onOpenPanel={openPanel}
+                        onPanelContextMenu={panelDialogs.openPanelMenu}
+                        onOpenLibrary={() => setLibraryOpen(true)}
+                        onOpenSettings={() => setSettingsOpen(true)}
                     />
 
-                    <Show
-                        when={nav.railMode() !== "settings"}
-                        fallback={
-                            <PaperFlex
-                                direction="column"
-                                fullWidth
-                                fullHeight
-                                flex={1}
-                                overflowY="auto"
-                            >
-                                <AppSettings
-                                    settings={appSettings()}
-                                    panelName={(panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
-                                    onChange={handleAppSettingsChange}
-                                    host={props.hostSettings}
-                                    appearance={props.appearance}
-                                    computers={listedComputers()}
-                                    loadError={loadError()}
-                                    gpu={graphics().gpu}
-                                    onRetryLoad={retryLoadAppSettings}
-                                />
-                            </PaperFlex>
-                        }
+                    <div
+                        ref={frame.followControls}
+                        class={styles.controls}
+                        classList={{ [styles.wide]: !mobile() }}
+                        style={{ right: `calc(${getVarCss("uigap-threefourths")} + ${frame.right()}px)` }}
                     >
-                    <ComputerArea
+                        <ShellControls
+                            updateState={appUpdate.state()}
+                            onOpenUpdate={() => appUpdate.setOpen(true)}
+                            updateQueue={updateQueue.state()}
+                            onReleaseUpdate={updateQueue.release}
+                            getComputerId={openComputerId}
+                            getPanelId={openPanelId}
+                            opensFolders={isBrowserShell() || (!mobile() && (props.opensFolders ?? true))}
+                            onShowFiles={isBrowserShell() ? showFiles : undefined}
+                        />
+                    </div>
+
+                    <PanelArea
                         computers={computerState}
                         panels={panelState}
-                        selection={selection}
                         navigation={nav}
                         restarts={restarts}
-                        panelDialogs={panelDialogs}
-                        computerDialogs={computerDialogs}
-                        theme={theme()}
-                        panelName={panelName}
+                        onReconnected={(compId) => void reconnected(compId)}
                         onPageClosed={() => setPageSliding(false)}
+                        frame={frame}
                     />
-                    </Show>
-
-                    {/* each layout has its own Home arrangement: a layout change draws the other */}
-                    <Show when={props.layout ?? "desktop"} keyed>
-                        {(layout) => (
-                            <HomeView
-                                mobile={layout === "phone"}
-                                visible={nav.railMode() === "home"}
-                                computers={listedComputers()}
-                                panelsByComputer={panelsByComputer()}
-                                panelsLoadFailed={panelsLoadFailed()}
-                                onRefreshPanels={(compId) => void refreshPanelsForComputer(compId)}
-                                onOpenPanel={nav.openComputerTab}
-                                onOpenComputer={nav.selectRail}
-                                reloadTokens={reloadTokens()}
-                            />
-                        )}
-                    </Show>
                     </Show>
                 </PaperFlex>
             </PaperFlex>
-
-            <Show when={mobile()}>
-                <PaperSlidePage
-                    position="fixed"
-                    enabled
-                    open={nav.mobileSettingsOpen()}
-                    title="Settings"
-                    icon="settings"
-                    onBack={() => nav.setMobileSettingsOpen(false)}
-                >
-                    <PaperFlex direction="column" flex={1} minHeight={0} overflowY="auto">
-                        <AppSettings
-                            compact
-                            settings={appSettings()}
-                            onChange={handleAppSettingsChange}
-                            host={props.hostSettings}
-                            appearance={props.appearance}
-                            computers={listedComputers()}
-                            loadError={loadError()}
-                            gpu={graphics().gpu}
-                            onRetryLoad={retryLoadAppSettings}
-                        />
-                    </PaperFlex>
-                </PaperSlidePage>
-            </Show>
 
             {/* browser mode: the browser asks itself */}
             <Show when={!isBrowserShell()}>
                 <PanelPermissionPrompt
                     panelName={panelName}
                 />
+                <QuestionModal />
             </Show>
             <AppUpdateModal state={appUpdate.state()} open={appUpdate.open()} onClose={() => appUpdate.setOpen(false)} />
 
             <OfflineComputerModal
-                open={!!offlineTarget()}
-                computer={offlineTarget() ?? undefined}
-                onClose={() => setOfflineTarget(null)}
+                open={offline() !== null}
+                computer={offline()?.computer}
+                onClose={() => setOffline(null)}
                 onForget={() => {
-                    const comp = offlineTarget();
-                    if (!comp) return;
-                    setOfflineTarget(null);
-                    void computerDialogs.openForget(comp.id);
+                    const asked = offline();
+                    if (!asked) return;
+                    setOffline(null);
+                    void computerDialogs.openForget(asked.computer.id);
                 }}
                 onReconnectSuccess={() => {
-                    const comp = offlineTarget();
-                    if (!comp) return;
-                    setOfflineTarget(null);
-                    void selection.reconnected(comp.id);
+                    const asked = offline();
+                    if (!asked) return;
+                    setOffline(null);
+                    // something else opened while its panels were read stays
+                    void reconnected(asked.computer.id).then(() => {
+                        if (!nav.open()) openReached(asked.computer.id, asked.panelId);
+                    });
                 }}
             />
+
+            <OpenToNetworkModal open={askingToOpen()} onClose={() => answerOpen(false)} onAllow={() => answerOpen(true)} />
 
             <Show
                 when={props.addComputer}
@@ -356,10 +378,7 @@ const App: Component<AppProps> = (props) => {
                         size="large"
                     >
                         <Show when={setupShown()} keyed>
-                            <ComputerSetupWizard
-                                onClose={() => setIsSetupOpen(false)}
-                                onComplete={nav.openAddedComputer}
-                            />
+                            <ComputerSetupWizard onClose={() => setIsSetupOpen(false)} />
                         </Show>
                     </PaperModal>
                 }
@@ -367,6 +386,31 @@ const App: Component<AppProps> = (props) => {
                 <Dynamic component={props.addComputer} open={isSetupOpen()} onClose={() => setIsSetupOpen(false)} />
             </Show>
 
+            <FilesModal at={filesAt()} onClose={() => setFilesAt(null)} />
+            <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={openPanel} />
+            <SettingsModal
+                open={settingsOpen()}
+                onClose={() => setSettingsOpen(false)}
+                place={settingsPlace()}
+                onPlace={setSettingsPlace}
+                app={{
+                    get compact() { return mobile(); },
+                    get settings() { return appSettings(); },
+                    onChange: handleAppSettingsChange,
+                    get host() { return props.hostSettings; },
+                    get appearance() { return props.appearance; },
+                    get loadError() { return loadError(); },
+                    get gpu() { return graphics().gpu; },
+                    onRetryLoad: retryLoadAppSettings,
+                }}
+                compact={mobile()}
+                computers={listedComputers()}
+                panelName={mobile() ? undefined : (panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
+                onAddComputer={() => void addComputer()}
+                onRemoveComputer={(id) => void computerDialogs.openForget(id)}
+                onRenameComputer={computerDialogs.openRename}
+                onShowCode={props.addComputer || props.hidesThisComputer ? undefined : mayOpenToNetwork}
+            />
             <panelDialogs.Dialogs />
             <computerDialogs.Dialogs />
         </PaperProvider>

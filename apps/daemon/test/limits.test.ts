@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
+import * as https from "node:https";
+import type { AddressInfo } from "node:net";
 import * as path from "node:path";
-import { DriveBackupStore } from "../src/backups/driveStore";
-import { S3BackupStore } from "../src/backups/s3Store";
-import { BACKUP_ARCHIVE_MAX_BYTES, newBackupId, type BackupRecord } from "../src/backups/types";
+import { WebSocketServer } from "ws";
 import { CONFIG_MAX_BYTES, FILE_READ_MAX_BYTES } from "../src/engine/index";
-import { fakeDrive, fakeS3 } from "testkit/cloud";
+import { askPeer } from "../src/peers/askPeer";
+import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
+import { MAX_WS_PAYLOAD } from "../src/server/wsFrames";
 import { tempDir } from "testkit/fs";
 import { type InProcessDaemon, request, startDaemon } from "testkit/inproc";
 import { TEST_TIMEOUT_MS } from "testkit/wait";
@@ -62,24 +64,25 @@ describe("resource limits", () => {
 		}
 		expect(fs.readdirSync(files).sort()).toEqual(["dav.bin", "panel.bin"]);
 	});
+});
 
-	test("a backup over 5 GiB is refused before any network for S3 and Drive", async () => {
-		const s3 = fakeS3("bucket");
-		const drive = fakeDrive();
-		drive.accounts.set("refresh", "alice");
-		try {
-			const archive = path.join(tempDir(), "archive.pbbackup");
-			fs.writeFileSync(archive, "x");
-			const record: BackupRecord = { format: 2, id: newBackupId(), panelId: "test.huge", target: null, createdAt: new Date().toISOString(), size: BACKUP_ARCHIVE_MAX_BYTES + 1, sha256: "a".repeat(64), panelVersion: "1.0.0", label: null, paths: [""], exclude: [] };
-			const s3Store = new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "k" });
-			await expect(s3Store.put(record, archive)).rejects.toThrow();
-			expect(s3.requests).toEqual([]);
-			const driveStore = new DriveBackupStore("d", { clientId: "c", folderId: "folder" }, { clientSecret: "s", refreshToken: "refresh" }, drive.endpoints);
-			await expect(driveStore.put(record, archive)).rejects.toThrow();
-			expect(drive.requests).toEqual([]);
-		} finally {
-			await s3.close();
-			await drive.close();
-		}
-	});
+// Inventory: Security — a paired computer can't fill this one's memory with an answer.
+test("a peer's answer over the cap is refused; one under it is taken, however large", async () => {
+	const identity = loadOrCreateTlsIdentity(tempDir());
+	const listener = https.createServer({ key: identity.key, cert: identity.cert });
+	const sockets = new WebSocketServer({ server: listener });
+	let size = 0;
+	sockets.on("connection", (socket) => socket.on("message", () => socket.send(JSON.stringify({ id: 1, result: "x".repeat(size) }))));
+	await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
+	try {
+		const peer = { hosts: ["127.0.0.1"], port: (listener.address() as AddressInfo).port, cert: identity.cert, token: "token" };
+		size = MAX_WS_PAYLOAD - 1024;
+		expect((await askPeer(peer, "test")).answer).toHaveLength(size);
+		size = MAX_WS_PAYLOAD + 1;
+		await expect(askPeer(peer, "test")).rejects.toThrow("Max payload size exceeded");
+	} finally {
+		for (const socket of sockets.clients) socket.terminate();
+		sockets.close();
+		listener.close();
+	}
 });

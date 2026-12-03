@@ -209,7 +209,10 @@ export class AiApp {
             program: () => this.brains.resolve("opencode"),
             env: () => this.brains.env("opencode"),
             cwd: this.brains.home("opencode"),
-            onChange: () => this.brains.refresh("opencode"),
+            onChange: () => {
+                this.ctx.emit("providers", undefined);
+                return this.brains.refresh("opencode");
+            },
         });
         // looked at before the conversation can take a turn, so an installed brain is never "not installed" for a moment
         await this.brains.init();
@@ -575,6 +578,7 @@ export class AiApp {
     deleteConversation(id: unknown) {
         if (id === this.conversation.id()) throw new Error("The current conversation can't be deleted: clear it, or switch to another one first.");
         const r = this.conversation.deletePast(id);
+        this.ctx.emit("conversations", undefined);
         this.publish();
         return r;
     }

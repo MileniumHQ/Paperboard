@@ -1,0 +1,81 @@
+/* The icon canvas (branding/icons/README.md): 875 square, an 800 front tile at
+   the top left with 150 corners, and a back tile 75 further along both axes
+   whose bottom right corner is 225. */
+.PaperLayeredIcon {
+    --size: var(--paper-layered-icon-size, calc(var(--paper-uigap) * 7));
+    --depth: calc(var(--size) * 75 / 875);
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: var(--size);
+    height: var(--size);
+}
+
+.back,
+.front {
+    position: absolute;
+    inset: 0;
+}
+
+.back {
+    clip-path: inset(8.5714% 0 0 8.5714% round 17.1429% 17.1429% 25.7143% 17.1429%);
+}
+
+.front {
+    clip-path: inset(0 8.5714% 8.5714% 0 round 17.1429%);
+}
+
+.PaperLayeredIcon img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.PaperLayeredIcon .rim {
+    transform: translate(calc(var(--depth) * -0.5), calc(var(--depth) * -0.5));
+}
+
+.backTile {
+    background: var(--paper-border-strong);
+}
+
+.frontTile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--depth) var(--depth) 0;
+    background: var(--paper-surface-raised);
+    color: var(--paper-text-muted);
+    font-size: calc(var(--size) * 0.5);
+}
+
+/* an empty place: only the rim of the back tile, and an outline for the front */
+.outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+}
+
+.rimFill {
+    fill: color-mix(in srgb, var(--paper-contrast) 12%, transparent);
+}
+
+.dots {
+    fill: color-mix(in srgb, var(--paper-contrast) 5%, transparent);
+    stroke: var(--paper-text-faint);
+    stroke-width: 28;
+    stroke-linecap: round;
+    /* 24 dashes around the 2832 of the outline */
+    stroke-dasharray: 50 68;
+}
+
+.dotted .frontTile {
+    background: none;
+    color: var(--paper-text-subtle);
+    clip-path: none;
+}

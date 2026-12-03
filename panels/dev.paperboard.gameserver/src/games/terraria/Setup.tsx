@@ -72,7 +72,7 @@ export default function TerrariaSetup(props: { onComplete(): void }) {
             finishVariant="success"
             onComplete={props.onComplete}
         >
-            <PaperWizardStep index={0}>
+            <PaperWizardStep name="Server Software" index={0}>
                 <PaperCenteredInterface size="large" height="100%">
                     <PaperFlex direction="column" gap="half">
                         <PaperText preset="title">Server Software</PaperText>
@@ -100,7 +100,7 @@ export default function TerrariaSetup(props: { onComplete(): void }) {
                 </PaperCenteredInterface>
             </PaperWizardStep>
 
-            <PaperWizardStep index={1} canProceed={support()?.supported === true}>
+            <PaperWizardStep name="Choose Version" index={1} canProceed={support()?.supported === true}>
                 <PaperCenteredInterface size="large" height="100%">
                     <PaperFlex direction="column" gap="half">
                         <PaperText preset="title">Choose Version</PaperText>
@@ -122,7 +122,7 @@ export default function TerrariaSetup(props: { onComplete(): void }) {
                 </PaperCenteredInterface>
             </PaperWizardStep>
 
-            <PaperWizardStep index={2}>
+            <PaperWizardStep name="Install" index={2}>
                 <InstallStep software={software()} version={version()} />
             </PaperWizardStep>
         </PaperWizard>

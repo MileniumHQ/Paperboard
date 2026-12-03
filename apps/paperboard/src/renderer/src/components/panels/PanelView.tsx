@@ -1,28 +1,30 @@
-import { PaperFlex, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
-import { PAGE_BACK_MESSAGE, PAGE_BARS_MESSAGE } from "@mileniumhq/paperapi";
-import { type Component, type JSX, createEffect, createMemo, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
+import { PaperFlex, PaperPresence, playHaptic, swipeFromFrame } from "@mileniumhq/paperui";
+import { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, type PanelPlaces } from "@mileniumhq/paperapi";
+import { type Component, type JSX, createEffect, createMemo, createRenderEffect, createSignal, For, on, Show, onCleanup, onMount } from "solid-js";
 import { recordUse, liveKeys, recordAway, withoutIdle, MAX_LIVE_IFRAMES, IDLE_UNLOAD_MS } from "./panelLru";
 import LoadingOverlay from "./LoadingOverlay";
+import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
 import { panelUrl } from "../../lib/shell";
 import { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, frameLook, mobileMode, requireFrameState } from "../../lib/frameLook";
 import BackupLocationChooser from "../backups/BackupLocationChooser";
+import { takePanelLaunch } from "../../motion/panelLaunch";
 import { unsavedPanels } from "../../lib/unsavedPanels";
 import { createFrameDocument, type ChooserRequest } from "./frameMessages";
 
 // restarting: the panel's service restarts; updating: a new release of the panel installs
 export type RestartState = { kind: "restarting" } | { kind: "updating" } | { kind: "failed"; message: string };
 
-/** a panel's loader heading, and why its service last failed (followed, like the rest) */
+/** what a panel's loader shows, and why its service last failed (followed, like the rest) */
 export type PanelHeading = { icon: JSX.Element; name: string; serviceError?: string };
 
 export interface PanelViewProps {
-    /** each panel's icon and name, headed on its loader; asked once per frame, and followed from then on */
+    /** each panel's icon and name, for its loader; asked once per frame, and followed from then on */
     panelHeading: (key: string) => PanelHeading;
-    /** the phone layout: the loader's heading draws smaller */
-    mobile: boolean;
-    activePanel: string;
-    activeComputerId: string;
+    /** the key of the panel on screen, or last on it */
+    current: string;
+    /** false while the launcher covers it */
+    open: boolean;
     /** what the shell calls each computer; a panel is told its own */
     computerName: (computerId: string) => string;
     openedPanels: string[];
@@ -33,32 +35,52 @@ export interface PanelViewProps {
     /** a panel's page could not load: the shell reads the panel list again, which says why its service failed */
     onPanelFailed?: (key: string) => void;
     /**
-     * A panel's own open pages, outermost first, as it names them. In the
-     * phone layout the shell's bar names them and the pages draw no bar of
-     * their own.
+     * Where the person is in a panel, outermost first. The shell's bar names
+     * it, and the panel's pages draw no bar of their own.
      */
-    onCrumbs: (key: string, titles: string[]) => void;
+    onPlaces: (key: string, places: PanelPlaces) => void;
     /** the color a panel reports along its bottom edge, or undefined before it does */
     onFootColor?: (key: string, color: string | undefined) => void;
-    /** each live panel's way back one of its own pages, by key */
-    backs: Map<string, () => void>;
+    /** each live panel's way back out of its places, by key */
+    backs: Map<string, PlaceBack>;
+    /** a panel is opening and nothing else should show; not for long, however slow it is */
+    onOpening: (key: string, opening: boolean) => void;
+}
+
+/** a panel that has said nothing yet; a new one each time, as a store keeps and changes what it is given */
+export const noPlaces = (): PanelPlaces => ({ places: [], back: false, reachable: true });
+
+// a panel still opening after this long gets its bar, and the way back on it
+const SLOW_OPEN_MS = 2_000;
+
+/** leaves a panel's innermost place, or goes back to the one at `index` (-1 is the panel itself) */
+export type PlaceBack = (index?: number) => void;
+
+interface Overlay {
+    label: string;
+    error?: string;
+    errorTitle: string;
+    retryLabel: string;
+    retry: () => void;
 }
 
 interface PanelFrameProps {
     panelKey: string;
     heading: PanelHeading;
-    mobile: boolean;
     computerName: string;
     /** the frame on screen: only it swipes its page and plays haptics */
     current: boolean;
+    /** the panel area shows, not the launcher */
+    open: boolean;
     reload: number;
     retry: () => void;
     restart?: RestartState;
     retryRestart: () => void;
     failed: () => void;
-    onCrumbs: (titles: string[]) => void;
+    onPlaces: (places: PanelPlaces) => void;
     onFootColor: (color: string | undefined) => void;
-    backs: Map<string, () => void>;
+    backs: Map<string, PlaceBack>;
+    onOpening: (opening: boolean) => void;
 }
 
 const PanelFrame: Component<PanelFrameProps> = (props) => {
@@ -68,9 +90,13 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     const [ready, setReady] = createSignal(false);
     const [failure, setFailure] = createSignal("");
     let frame: HTMLIFrameElement | undefined;
+    let layer: HTMLDivElement | undefined;
     let generation = "";
     // the backup location window this frame's document asked for, answered on it
     const [chooser, setChooser] = createSignal<(ChooserRequest & { generation: string }) | null>(null);
+    // still named while the window closes
+    const choosingOn = createMemo<{ id: string; name: string }>((last) => chooser()?.computer ?? last, { id: computerId(), name: props.computerName });
+    const choosingFor = createMemo<string | undefined>((last) => (chooser() ? chooser()!.target : last));
     // only this frame's own reload token reloads it: the shell keeps every
     // panel's token in one record, and any other panel's restart or update
     // must leave this document alone
@@ -96,21 +122,24 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             onSwipeBack: (data) => { if (frame && props.current) swipeFromFrame(frame, data as Parameters<typeof swipeFromFrame>[1]); },
             // frames can't vibrate; the shell plays it, if it is a kind it knows
             onHaptic: (kind) => { if (props.current) playHaptic(kind as Parameters<typeof playHaptic>[0]); },
-            onCrumbs: (titles) => props.onCrumbs(titles),
+            onPlaces: (places) => props.onPlaces(places),
             onFootColor: (color) => props.onFootColor(color),
             choosing: () => chooser() !== null,
             onChooseLocation: (request) => setChooser({ ...request, generation: current }),
         });
-        // the shell's Back goes back through the panel's own pages first; a new document has opened none yet
-        props.backs.set(props.panelKey, () => { frame?.contentWindow?.postMessage({ type: PAGE_BACK_MESSAGE, generation: current }, "*"); });
-        props.onCrumbs([]);
+        // the shell's Back leaves the panel's own places first; a new document has opened none yet
+        props.backs.set(props.panelKey, (index) => {
+            const message = index === undefined ? { type: PAGE_BACK_MESSAGE } : { type: GO_TO_PLACE_MESSAGE, index };
+            frame?.contentWindow?.postMessage({ ...message, generation: current }, "*");
+        });
+        props.onPlaces(noPlaces());
         props.onFootColor(undefined);
         // a reloaded document asked nothing; its open window closes unanswered,
         // and a document that goes mid-swipe leaves its page where it was
         onCleanup(() => {
             if (frame) swipeFromFrame(frame, { phase: "cancel", dx: 0, velocity: 0 });
             clearTimeout(timer); setChooser(null); doc.close();
-            props.backs.delete(props.panelKey); props.onCrumbs([]); props.onFootColor(undefined);
+            props.backs.delete(props.panelKey); props.onPlaces(noPlaces()); props.onFootColor(undefined);
         });
     }));
     createEffect(on(failure, (message) => { if (message) props.failed(); }, { defer: true }));
@@ -118,48 +147,82 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     createEffect(on(mobileMode, (mobile) => { if (mobile !== null) frame?.contentWindow?.postMessage({ type: MOBILE_MODE_MESSAGE, generation, mobile }, "*"); }, { defer: true }));
     // and so does a new theme, or animations or blur turned off
     createEffect(on(frameLook, (look) => { if (look !== null) frame?.contentWindow?.postMessage({ type: FRAME_LOOK_MESSAGE, generation, look }, "*"); }, { defer: true }));
-    // the phone layout's bar names the panel's pages, which then draw none of their own; a foldable opening into the wide layout gives them back
-    createEffect(on(() => props.mobile, (pageBars) => { frame?.contentWindow?.postMessage({ type: PAGE_BARS_MESSAGE, generation, pageBars }, "*"); }, { defer: true }));
-    return <div class={styles.panelLayer} classList={{ [styles.away]: !props.current }}>
-        <iframe ref={frame} data-panel-key={props.panelKey} title={panelId()}
+    // the icon has flown to the middle; a panel that loads faster waits for it
+    const [arrived, setArrived] = createSignal(false);
+    const overlay = createMemo((): Overlay | null => {
+        const restart = props.restart;
+        if (restart) {
+            return {
+                label: restart.kind === "updating" ? "Updating panel…" : "Restarting panel service…",
+                error: restart.kind === "failed" ? restart.message : undefined,
+                errorTitle: `Couldn't restart ${props.heading.name}`,
+                retryLabel: "Restart panel",
+                retry: props.retryRestart,
+            };
+        }
+        if (ready() && arrived() && !failure()) return null;
+        // a service that stopped may have been given up on: loading the page again doesn't start it
+        const stopped = failure() ? props.heading.serviceError : undefined;
+        return {
+            label: "Connecting panel…",
+            // what the page made of its service's absence says nothing more
+            error: stopped ? `Its service stopped: ${stopped}` : failure() || undefined,
+            errorTitle: `Couldn't load ${props.heading.name}`,
+            retryLabel: stopped ? "Restart panel" : "Reload panel",
+            retry: stopped ? props.retryRestart : props.retry,
+        };
+    });
+    // still drawn while it leaves
+    const shownOverlay = createMemo<Overlay>((last) => overlay() ?? last, { label: "" , errorTitle: "", retryLabel: "", retry: () => undefined });
+    const [slow, setSlow] = createSignal(false);
+    const opening = createMemo(() => overlay() !== null && !overlay()?.error && !props.restart && !slow());
+    // before the icon's flight is measured: a bar drawn by then would be seen leaving
+    createRenderEffect(on(opening, (now) => {
+        props.onOpening(now);
+        if (!now) return;
+        const timer = setTimeout(() => setSlow(true), SLOW_OPEN_MS);
+        onCleanup(() => clearTimeout(timer));
+    }));
+    onCleanup(() => props.onOpening(false));
+    // What opened it is out of reach, so focus comes along: to the panel as
+    // it opens, then into its page once that shows. Focus that is anywhere
+    // else in view (a dialog, the bar) stays there.
+    createEffect(on([() => props.current && props.open, () => overlay() === null], ([shown, painted]) => {
+        if (!shown || !layer) return;
+        const active = document.activeElement;
+        const left = active?.closest("[data-panel-layer]");
+        const free = !active || active === document.body || active === layer || active.closest("[inert], [hidden]") || (left && left !== layer);
+        if (free) (painted ? frame : layer)?.focus({ preventScroll: true });
+    }));
+    return <div ref={layer} class={styles.panelLayer} classList={{ [styles.away]: !props.current }} data-panel-layer="" role="group" aria-label={props.heading.name} tabIndex={-1}>
+        <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
-            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, computerName: props.computerName, ...requireFrameState(), pageBars: props.mobile }, "*"); }}
-            class={styles.frame} classList={{ [styles.panelFrame]: !props.mobile, [styles.unpainted]: !ready() || Boolean(failure()) || Boolean(props.restart) }} />
-        <BackupLocationChooser computerId={computerId()} computerName={props.computerName} panelId={panelId()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
+            onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, ...requireFrameState(), pageBars: true }, "*"); }}
+            class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />
+        <BackupLocationChooser computerId={choosingOn().id} computerName={choosingOn().name} panelId={panelId()} target={choosingFor()} panelName={props.heading.name} open={chooser() !== null} onDone={(result) => {
             const request = chooser();
             setChooser(null);
             if (request && request.generation === generation) request.answer(result);
         }} />
-        <Show when={props.restart}>{(restart) => (
+        <PaperPresence when={overlay()} enterClass="" exitClass={motion.leave}>
             <LoadingOverlay
-                heading={props.heading}
-                compact={props.mobile}
-                label={restart().kind === "failed" ? undefined : restart().kind === "updating" ? "Updating panel…" : "Restarting panel service…"}
-                error={restart().kind === "failed" ? (restart() as { message: string }).message : undefined}
-                errorTitle={`Couldn't restart ${props.heading.name}`}
-                retryLabel="Restart panel"
-                onRetry={props.retryRestart}
+                icon={props.heading.icon}
+                from={takePanelLaunch(props.panelKey)}
+                onArrived={() => setArrived(true)}
+                label={shownOverlay().label}
+                error={shownOverlay().error}
+                errorTitle={shownOverlay().errorTitle}
+                retryLabel={shownOverlay().retryLabel}
+                onRetry={() => shownOverlay().retry()}
             />
-        )}</Show>
-        <Show when={!props.restart && (!ready() || failure())}>
-            <LoadingOverlay
-                heading={props.heading}
-                compact={props.mobile}
-                label={failure() ? undefined : "Connecting panel…"}
-                error={failure() || undefined}
-                errorTitle={`Couldn't load ${props.heading.name}`}
-                detail={failure() ? (props.heading.serviceError ? `Its service stopped: ${props.heading.serviceError}` : undefined) : undefined}
-                retryLabel="Reload panel"
-                onRetry={props.retry}
-            />
-        </Show>
+        </PaperPresence>
     </div>;
 };
 
 const PanelView: Component<PanelViewProps> = (props) => {
     const [usageOrder, setUsageOrder] = createSignal<string[]>([]);
-    const currentKey = () => `${props.activeComputerId}::${props.activePanel}`;
+    const currentKey = () => props.current;
     createEffect(on([() => props.openedPanels, currentKey], ([opened, current]) => setUsageOrder((prev) => recordUse(prev, opened, current))));
     // when each panel went out of view, and a clock to notice one has been away too long
     const [away, setAway] = createSignal<Record<string, number>>({});
@@ -179,9 +242,9 @@ const PanelView: Component<PanelViewProps> = (props) => {
         <For each={props.openedPanels}>{(key) => {
             const heading = props.panelHeading(key);
             return <Show when={live().has(key)}>
-                <PanelFrame panelKey={key} heading={heading} mobile={props.mobile} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
+                <PanelFrame panelKey={key} heading={heading} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} open={props.open} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
                     restart={props.restartStates?.[key]} retryRestart={() => props.onRestartPanel?.(key)} failed={() => props.onPanelFailed?.(key)}
-                    onCrumbs={(titles) => props.onCrumbs(key, titles)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} />
+                    onPlaces={(places) => props.onPlaces(key, places)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
             </Show>;
         }}</For>
     </PaperFlex>;

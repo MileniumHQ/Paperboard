@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { batch, createEffect, createSignal, For, on, Show, untrack } from "solid-js";
 import RecoveryNotice from "./RecoveryNotice";
 import {
     PaperButton,
@@ -11,6 +11,7 @@ import {
     PaperSelectorItem,
     PaperText,
     PaperCard,
+    createRead,
     showError,
 } from "@mileniumhq/paperui";
 import InstallProgressModal from "./InstallProgressModal";
@@ -31,7 +32,7 @@ import { errorMessage } from "../lib/failure";
 // destructive boundary (world format and plugin compatibility can change),
 // so it is offline-only and always warns before switching.
 export default function Versions(props: { onRequestPluginUpdate?: () => void }) {
-    const { calls, serverStatus } = useServer();
+    const { calls, serverStatus, onChanged } = useServer();
     const [software, setSoftware] = createSignal<ServerSoftwareType>("paper");
     const [selectedVersion, setSelectedVersion] = createSignal("");
     const [installedSoftware, setInstalledSoftware] =
@@ -51,22 +52,25 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
 
     const online = () => serverStatus() !== "offline";
 
-    onMount(async () => {
-        try {
-            const saved = await calls.readServerConfig();
-            const { software, version } = saved;
-            if (isServerSoftware(software)) {
-                setInstalledSoftware(software);
-                setSoftware(software);
-            }
-            if (typeof version === "string" && version) {
-                setInstalledVersion(version);
-                setSelectedVersion(version);
-            }
-        } catch (err) {
-            showError("Couldn't read the installed version", errorMessage(err));
-        }
-    });
+    // what is installed, read again when it was switched elsewhere; the
+    // picker follows it while nothing else is picked
+    const saved = createRead(() => calls.readServerConfig(), { changed: onChanged, message: errorMessage });
+    createEffect(
+        on(() => [saved.value()?.software, saved.value()?.version] as const, ([installed, version]) => {
+            const picked = untrack(() => selectedVersion() !== installedVersion() || (selectedVersion() !== "" && software() !== installedSoftware()));
+            batch(() => {
+                if (isServerSoftware(installed)) {
+                    setInstalledSoftware(installed);
+                    if (!picked) setSoftware(installed);
+                }
+                if (typeof version === "string" && version) {
+                    setInstalledVersion(version);
+                    if (!picked) setSelectedVersion(version);
+                }
+            });
+        }),
+    );
+    createEffect(on(saved.error, (err) => { if (err !== null) showError("Couldn't read the installed version", err); }));
 
     const canSwitch = () =>
         !switching() &&

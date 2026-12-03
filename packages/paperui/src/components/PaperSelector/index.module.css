@@ -79,3 +79,8 @@
     outline: var(--paper-border-width) solid var(--paper-primary-deep);
     border: var(--paper-border-width) solid var(--paper-primary-deep);
 }
+
+.disabled .itemInner {
+    opacity: var(--paper-opacity-disabled);
+    cursor: not-allowed;
+}

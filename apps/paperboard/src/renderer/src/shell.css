@@ -3,10 +3,11 @@
  * reset lives here so removing the library never shifts app layout. */
 /* Footprints particular to the shell. The title bar height is also the
  * native titleBarOverlay height: apps/daemon/src/core/themeConstants.ts owns the
- * number and tests/themeConstants.test.ts fails if this copy drifts. */
+ * number, and this copy follows it. */
 :root {
     --paperboard-titlebar-height: 38px;
     --paperboard-wizard-height: 448px;
+    --paperboard-settings-height: 75vh;
 }
 
 /* Phones: the setup wizard takes the whole modal, which takes

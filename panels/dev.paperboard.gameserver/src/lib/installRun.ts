@@ -22,7 +22,7 @@ function row(): Row {
  * progress arrives through service state.
  */
 export function createInstallRun() {
-    const { calls, installProgress, patch } = useServer();
+    const { calls, installProgress, patch, computer } = useServer();
     const javaDownload = row();
     const javaExtract = row();
     const download = row();
@@ -87,7 +87,7 @@ export function createInstallRun() {
         setActive(true);
         try {
             try {
-                await ensureJavaRuntime(javaPkg, {
+                await ensureJavaRuntime(computer.packages, javaPkg, {
                     onDownload: (percent, bytes) => {
                         javaDownload.setStatus("loading");
                         javaDownload.setPercent(percent);

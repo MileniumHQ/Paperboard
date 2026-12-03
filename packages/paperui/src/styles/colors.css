@@ -99,7 +99,7 @@
     --paper-os-unknown: #888888;
 
     /* light ramp: the canvas is a pale sheet, white cards lift off it, and
-       the chrome around it (top bar, rail, sidebar) is sunken one shade
+       the chrome around it (top bar, sidebar) is sunken one shade
        greyer. Dark mirrors the same logic with luminance reversed. */
     --paper-surface-raised: #ffffff;
     --paper-surface: #f6f8fa;
@@ -181,7 +181,7 @@
 [data-paperui-theme="light"],
 [data-theme="light"] {
     /* light ramp: the canvas is a pale sheet, white cards lift off it, and
-       the chrome around it (top bar, rail, sidebar) is sunken one shade
+       the chrome around it (top bar, sidebar) is sunken one shade
        greyer. Dark mirrors the same logic with luminance reversed. */
     --paper-surface-raised: #ffffff;
     --paper-surface: #f6f8fa;

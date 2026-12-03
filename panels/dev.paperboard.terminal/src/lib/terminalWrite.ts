@@ -1,4 +1,3 @@
-import { terminalApi } from "@mileniumhq/paperapi";
 
 // the most characters (UTF-16 units) one term:write may carry; the daemon
 // refuses a longer one (apps/daemon/src/rpc/terminal.ts)
@@ -33,13 +32,13 @@ function writeChunks(data: string, max = TERMINAL_WRITE_MAX): string[] {
 }
 
 /**
- * Writes text of any length up to TERMINAL_PASTE_MAX to a terminal. Text
+ * Writes text of any length up to TERMINAL_PASTE_MAX to one of a computer's terminals. Text
  * longer than one write may carry goes as consecutive writes, all sent at
  * once so nothing typed meanwhile lands between them. Rejects with the
  * first refusal, and refuses an oversized paste before sending any of it.
  */
-export async function writeTerminal(id: string, data: string): Promise<void> {
+export async function writeTerminal(shells: { write(id: string, data: string): Promise<void> }, id: string, data: string): Promise<void> {
     const refusal = writeRefusal(data);
     if (refusal) throw new Error(refusal);
-    await Promise.all(writeChunks(data).map((chunk) => terminalApi.write(id, chunk)));
+    await Promise.all(writeChunks(data).map((chunk) => shells.write(id, chunk)));
 }

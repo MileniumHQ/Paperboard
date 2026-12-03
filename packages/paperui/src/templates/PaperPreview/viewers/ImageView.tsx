@@ -1,11 +1,14 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
-import { batch, createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { batch, createEffect, createSignal, on, onCleanup, onMount, Show, useContext } from "solid-js";
 import { PaperButton } from "../../../components/PaperButton";
 import { PaperIcon } from "../../../components/PaperIcon";
 import { PaperLoader } from "../../../components/PaperLoader";
+import { PictureFitContext } from "../fit";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
+import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
+import { errorMessage } from "../../../utils/errorMessage";
 
 const MAX_ZOOM = 16;
 // a wheel notch, a pinch step and a button press each multiply the zoom by about this much
@@ -36,6 +39,21 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     const [fitted, setFitted] = createSignal({ width: 0, height: 0, natural: 1 });
     const [dragging, setDragging] = createSignal(false);
 
+    // a zoomed picture is as big as its frame lets it show
+    const tellFit = useContext(PictureFitContext);
+    createEffect(
+        on([fitted, () => view().scale, loaded], ([fit, scale, shown], before) => {
+            if (!shown || !fit.height) return tellFit(null);
+            tellFit({
+                width: Math.min(frame.clientWidth, fit.width * scale),
+                height: Math.min(frame.clientHeight, fit.height * scale),
+                frame: frame.clientHeight,
+                eased: before !== undefined && before[2] && before[1] !== scale && !dragging(),
+            });
+        }),
+    );
+    onCleanup(() => tellFit(null));
+
     // a new picture starts fitted, and loading
     createEffect(
         on(
@@ -49,6 +67,26 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
             },
             { defer: true },
         ),
+    );
+
+    // one that has to be read has nothing to draw until then
+    const [read, setRead] = createSignal<string>();
+    const address = () => (needsReading(props.src, props.name) ? read() : props.src);
+    createEffect(
+        on([() => props.src, () => props.name], ([src, name]) => {
+            setRead(undefined);
+            if (!needsReading(src, name)) return;
+            const controller = new AbortController();
+            onCleanup(() => controller.abort());
+            readPicture(src, name, controller.signal).then(
+                (picture) => {
+                    if (!controller.signal.aborted) setRead(picture.src);
+                },
+                (err: unknown) => {
+                    if (!controller.signal.aborted) fail(`couldn't be read: ${errorMessage(err)}`);
+                },
+            );
+        }),
     );
 
     const measure = () => {
@@ -171,8 +209,8 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         e.preventDefault();
     };
 
-    const fail = () => {
-        const message = `${props.name} couldn't be shown: the picture is damaged or in a format this browser can't open`;
+    const fail = (why: string) => {
+        const message = `${props.name} ${why}`;
         setFailed(message);
         props.onError(message);
     };
@@ -197,7 +235,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                     ref={img}
                     class={styles.image}
                     classList={{ [styles.pixelated]: view().scale * fitted().natural >= 4, [styles.hidden]: !loaded() }}
-                    src={props.src}
+                    src={address()}
                     alt={props.name}
                     draggable={false}
                     decoding="async"
@@ -210,7 +248,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                         measure();
                         setLoaded(true);
                     }}
-                    onError={fail}
+                    onError={() => fail("couldn't be shown: the picture is damaged or in a format this browser can't open")}
                 />
                 <Show when={!loaded()}>
                     <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={`Loading ${props.name}`} />

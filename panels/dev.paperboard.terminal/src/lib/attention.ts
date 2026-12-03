@@ -3,6 +3,7 @@
 import { createEffect, on, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { LoaderStatus } from "@mileniumhq/paperui";
+import { sessionKey } from "./placed";
 import { tabSessions } from "./tabs";
 import type { LiveSession, TerminalTab } from "./contract";
 
@@ -32,7 +33,7 @@ export function createAttention(tabs: () => TerminalTab[], activeTab: () => stri
     };
     // the commands this window has seen end, so only new ones are told
     const seenCommand: Record<string, number> = {};
-    let commandsSeen = false;
+    const heard = new Set<string>();
 
     // looking at a tab is seeing what it did
     createEffect(on(activeTab, (id) => id && setAttention(id, { busy: undefined, finished: undefined, bell: undefined })));
@@ -49,16 +50,19 @@ export function createAttention(tabs: () => TerminalTab[], activeTab: () => stri
         bell(session: string) {
             notice(session, { bell: true });
         },
-        /** what the shells said: a command that ended since this window last heard is news */
-        live(next: Record<string, LiveSession>) {
-            for (const [session, state] of Object.entries(next)) {
+        /** what a computer's shells said: a command that ended since this window last heard is news */
+        live(computer: string, next: Record<string, LiveSession>) {
+            for (const [id, state] of Object.entries(next)) {
+                const session = sessionKey(computer, id);
                 const seq = state.command?.seq ?? 0;
-                if (seq <= (seenCommand[session] ?? 0)) continue;
+                const before = seenCommand[session] ?? 0;
                 seenCommand[session] = seq;
-                // what had ended before this window opened is not news
-                if (commandsSeen) notice(session, { finished: state.command!.exitCode === 0 ? "success" : "error" });
+                // a service that restarted counts from the start again
+                if (seq === 0 || seq === before) continue;
+                // what had ended before this window first heard the computer is not news
+                if (heard.has(computer)) notice(session, { finished: state.command!.exitCode === 0 ? "success" : "error" });
             }
-            commandsSeen = true;
+            heard.add(computer);
         },
         rang: (tabId: string) => Boolean(attention[tabId]?.bell),
         status(tabId: string): LoaderStatus | undefined {

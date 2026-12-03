@@ -202,7 +202,7 @@ export function Example(props: { src: string }) {
                     <tr>
                         <td><PaperCode>image</PaperCode></td>
                         <td><PaperCode>image/*</PaperCode>, or png, jpg, gif, webp, avif, bmp, ico, svg, and similar</td>
-                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A pill with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card.</td>
+                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A pill with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>video</PaperCode></td>
@@ -391,6 +391,12 @@ export function Example(props: { src: string }) {
                         <td>More buttons, such as a Save, beside Close.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>onStep</PaperCode></td>
+                        <td><PaperCode>(delta: 1 | -1) =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>Called when an arrow key is pressed while the preview is open: <PaperCode>-1</PaperCode> for left and up, <PaperCode>1</PaperCode> for right and down. Show the file before or after. With it, Space closes the preview, as it opened it. A focused player or slider keeps its own keys.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>onExited</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
@@ -493,6 +499,10 @@ const blob = await paperPreviewThumbnail(
                         <td>The language PaperCode highlights the file in, or <PaperCode>"text"</PaperCode> when it has no grammar.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>previewMediaType(name)</PaperCode></td>
+                        <td>The type to read a file's bytes as, so the browser plays them: its media type for pictures, films, sound and PDFs, and <PaperCode>application/octet-stream</PaperCode> for the rest, so opening one never runs it as a page.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>previewIcon(kind)</PaperCode></td>
                         <td>The symbol that stands for a kind. A plain page for <PaperCode>null</PaperCode>.</td>
                     </tr>
@@ -558,7 +568,7 @@ const blob = await paperPreviewThumbnail(
 
             <PaperText preset="subheader" as="h3" id="modal-behavior">PaperPreviewModal</PaperText>
             <PaperTextList>
-                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close above the file.</li>
+                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>

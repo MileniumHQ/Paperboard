@@ -8,6 +8,7 @@ import {
     PaperListItem,
     PaperListLabel,
     PaperSplit,
+    createPlace,
     PaperSwatch,
     PaperText,
     type PaperColor,
@@ -57,6 +58,8 @@ export default function PlayerRoster<T extends { name: string }>(props: {
     // directly, because the roster's radio selection is invisible behind it.
     const [compact, setCompact] = createSignal(false);
     const [detailOpen, setDetailOpen] = createSignal(false);
+    // beside the roster, a player shown without being picked is where the person is too
+    createPlace({ open: () => !compact() && !detailOpen() && props.open !== undefined, title: () => props.open ?? "" });
     const any = () => props.sections.some((section) => section.players.length > 0);
     // Another player's detail is a new view, built again: it opens at its top,
     // not scrolled to where the last player's was left. The same player's

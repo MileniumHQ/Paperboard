@@ -3,6 +3,7 @@
 // pushes are typed by it.
 import { onCleanup } from "solid-js";
 import { panelPath } from "@mileniumhq/paperapi";
+import type { Question } from "../../../shared/question";
 import { createBrowserBridge } from "./browserBridge";
 import type {
     CallAnswer,
@@ -128,23 +129,29 @@ export const computersApi = {
     probe: (host: string, port?: number | string) => shellIpc().invoke("computer-probe", { host, port }),
     /** whether a paired computer answers, at any address it is known by */
     reach: (id: string) => shellIpc().invoke("computer-reach", { id }),
-    pair: (host: string, port: number | undefined, code: string, name?: string) =>
-        shellIpc().invoke("computer-pair", { host, port, code, name }),
+    pair: (host: string, port: number | undefined, code: string) =>
+        shellIpc().invoke("computer-pair", { host, port, code }),
+    /** whether to add the other computers a pairing asked about */
+    answerPairing: (ask: string, yes: boolean) => shellIpc().invoke("computer-pair-answer", { ask, yes }),
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
-    /** null once forgotten; otherwise why the computer couldn't be told, and
-     * nothing was forgotten unless `evenIfUntold` */
-    remove: (id: string, evenIfUntold = false) => shellIpc().invoke("computer-remove", { id, evenIfUntold }),
-    switch: (id: string) => shellIpc().invoke("computer-switch", { id }),
-    /** every computer's id, in the rail's new order */
-    reorder: (ids: string[]) => shellIpc().invoke("computer-reorder", { ids }),
-    onChanged: (cb: (data: { computers: ComputerInfo[]; activeId: string }) => void) => shellIpc().on("computers-changed", cb),
+    /** whether other computers can already reach this one */
+    isOpen: () => shellIpc().invoke("computer-network"),
+    /** every paired computer, and whether it knows this one yet */
+    pairingStates: () => shellIpc().invoke("computer-pairing-states"),
+    /** shows a code another computer enters to be added, which opens this one to the network */
+    showCode: () => shellIpc().invoke("computer-code-show"),
+    codeStatus: () => shellIpc().invoke("computer-code-status"),
+    hideCode: () => shellIpc().invoke("computer-code-hide"),
+    remove: (id: string) => shellIpc().invoke("computer-remove", { id }),
+    onChanged: (cb: (data: { computers: ComputerInfo[] }) => void) => shellIpc().on("computers-changed", cb),
 };
 
 // Setting a computer up over SSH: main runs one setup at a time and pushes its whole state
 export const computerSetupApi = {
     sshCheck: (host: string) => shellIpc().invoke("computer-ssh-check", { host }),
-    start: (host: string, name?: string) => shellIpc().invoke("computer-setup-start", { host, name }),
+    start: (host: string) => shellIpc().invoke("computer-setup-start", { host }),
     signIn: (jobId: string, username: string, password: string) => shellIpc().invoke("computer-setup-sign-in", { jobId, username, password }),
+    addOthers: (jobId: string) => shellIpc().invoke("computer-setup-answer", { jobId }),
     cancel: (jobId: string) => shellIpc().invoke("computer-setup-cancel", { jobId }),
     onChanged: (cb: (state: PushPayload<"computer-setup-changed">) => void) => shellIpc().on("computer-setup-changed", cb),
 };
@@ -221,6 +228,13 @@ export const quitApi = {
     setUnsaved: (unsaved: boolean) => shellIpc().invoke("panels-unsaved", { unsaved }),
     onAsk: (cb: (ask: { askId: string }) => void) => shellIpc().on("quit-ask", cb),
     answer: (askId: string, quit: boolean) => shellIpc().invoke("quit-answer", { askId, answer: quit }),
+};
+
+// yes-or-no questions main asks in this window (main's askQuestion.ts)
+export const questionsApi = {
+    onAsk: (cb: (ask: { askId: string; question: Question }) => void) => shellIpc().on("question-ask", cb),
+    take: (askId: string) => shellIpc().invoke("question-take", { askId }),
+    answer: (askId: string, yes: boolean) => shellIpc().invoke("question-answer", { askId, answer: yes }),
 };
 
 export const panelPermissionsApi = {

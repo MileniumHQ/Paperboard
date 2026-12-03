@@ -1,9 +1,10 @@
 import { blocksApi } from "./blocks";
-import { getPanelId } from "./ipc";
+import { getPanelId, getTransport } from "./ipc";
 import { STATE_EVENT, STATE_VALUE } from "./serviceCalls";
 import { registerPanelHydrator } from "./panelHydration";
 import { errorMessage } from "./errors";
 import { problemsApi } from "./problems";
+import { debugErr } from "./debug";
 
 // the key of the problem a failed first read reports
 const STATE_PROBLEM = "paperapi:state";
@@ -11,12 +12,15 @@ const STATE_PROBLEM = "paperapi:state";
 export interface PanelBridgeOptions<TState extends Record<string, any>> {
     panelId?: string;
     defaultState?: TState;
+    /** the computer whose service is mirrored; the page's own when left out */
+    computer?: string;
 }
 
 export function createPanelBridge<
     TState extends Record<string, any> = Record<string, any>,
 >(options: PanelBridgeOptions<TState> = {}) {
     const panelId = options.panelId || getPanelId();
+    const computer = options.computer;
     let localState: TState = { ...(options.defaultState || {}) } as TState;
     const listeners = new Set<(patch: Partial<TState>, full: TState) => void>();
     let status: { ready: boolean; error?: string } = { ready: false };
@@ -38,14 +42,14 @@ export function createPanelBridge<
                 cb(payload.state, localState);
             }
         }
-    });
+    }, undefined, computer);
 
     const refreshState = async (): Promise<TState> => {
         const read = ++latestRead;
         const patched = new Set<string>();
         patchedDuring.set(read, patched);
         try {
-            const fetched = await blocksApi.read<TState>(panelId, STATE_VALUE);
+            const fetched = await blocksApi.read<TState>(panelId, STATE_VALUE, undefined, { computer });
             if (fetched && typeof fetched === "object" && read > appliedRead) {
                 appliedRead = read;
                 status = { ready: true };
@@ -70,13 +74,24 @@ export function createPanelBridge<
         return localState;
     };
 
-    const unregisterHydrator = registerPanelHydrator(panelId, refreshState);
+    // what changed while the connection was lost was pushed to nobody
+    let wasLost = false;
+    const transport = getTransport(computer);
+    const onStatus = ({ connected }: { connected: boolean }) => {
+        if (connected && wasLost) void refreshState().catch((err) => debugErr("a panel's state after a reconnect", err)); // quiet: the status says why, and the next reconnect reads again
+        wasLost = !connected;
+    };
+    transport.onStatus(onStatus);
+
+    // the page waits for its own computer's state, never for another's,
+    // whose failure is that computer's to show
+    const unregisterHydrator = computer === undefined ? registerPanelHydrator(panelId, refreshState) : () => {};
     // no button waits for the first read: a failure is the panel's problem,
     // shown by its name until a later read (the shell's readiness check, a
     // refresh) gets the state
     void refreshState().catch((err) => {
         // a later read that got the state already answered it
-        if (appliedRead > 0) return;
+        if (appliedRead > 0 || computer !== undefined) return;
         problemShown = true;
         problemsApi.report(panelId, { key: STATE_PROBLEM, title: "The panel couldn't read its service's state", message: errorMessage(err) });
     });
@@ -92,6 +107,7 @@ export function createPanelBridge<
     // must not keep its transport subscription or listeners alive
     const dispose = (): void => {
         unregisterHydrator();
+        transport.offStatus(onStatus);
         unsubscribeSync();
         listeners.clear();
     };

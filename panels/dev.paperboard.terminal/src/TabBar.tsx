@@ -1,18 +1,33 @@
 // The tabs, along the top or down the side, and the buttons after them: new
 // tab, its shells, split, saved commands, layout. A split's second shell is
 // listed under its tab, to pick or close.
-import { For, Show } from "solid-js";
+import { createEffect, createMemo, For, on, Show } from "solid-js";
 import { PaperButton, PaperFlex, PaperIcon, PaperList, PaperListItem, type LoaderStatus } from "@mileniumhq/paperui";
 import type { MenuState } from "./Menus";
 import { sessionTitle, shortTitle, shownFolder, tabTitle } from "./lib/tabs";
 import styles from "./Terminal.module.css";
-import type { LiveSession, TerminalSession, TerminalTab } from "./lib/contract";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { LiveSession, TerminalSession } from "./lib/contract";
+import type { PlacedTab } from "./lib/placed";
+
+/** The computer a tab is on, as the tab shows it. */
+export interface TabPlace {
+    name: string;
+    isThis: boolean;
+    icon: ComputerIcon;
+    /** another computer shows the same icon, so its name is said too */
+    alike: boolean;
+    /** the home folder of the shells there */
+    home: string;
+    connected: boolean;
+}
 
 export function TabBar(props: {
-    tabs: TerminalTab[];
+    tabs: PlacedTab[];
     live: Record<string, LiveSession>;
-    /** the home folder of the computer the shells run on */
-    home: string;
+    place: (computer: string) => TabPlace;
+    /** several computers: a tab says which one it is on */
+    several: boolean;
     vertical: boolean;
     /** the session picked: the focused shell of the tab in front */
     value: string;
@@ -24,9 +39,21 @@ export function TabBar(props: {
     onUnsplit: (tabId: string) => void;
     onMenu: (e: MouseEvent, tabId: string) => void;
 }) {
-    const folderOf = (session: TerminalSession) => shownFolder(props.live[session.id]?.cwd || session.cwd || "", props.home);
+    const folderOf = (tab: PlacedTab, session: TerminalSession) =>
+        shownFolder(props.live[session.id]?.cwd || session.cwd || "", props.place(tab.computer).home);
+    const hint = (tab: PlacedTab, session: TerminalSession, ...before: string[]) =>
+        [...before, props.several ? props.place(tab.computer).name : "", folderOf(tab, session)].filter(Boolean).join("\n");
+    let list: HTMLElement | undefined;
+    const picked = createMemo(() => (props.tabs.some((tab) => tab.id === props.value || tab.split?.session.id === props.value) ? props.value : ""));
+    // a tab shown without a click (a window opens on it, "+" made it) may be past the edge
+    createEffect(
+        on([picked, () => props.vertical], ([value]) => {
+            queueMicrotask(() => list?.querySelector(`[data-value="${CSS.escape(value)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+        }),
+    );
     return (
         <PaperList
+            ref={(el: HTMLElement) => (list = el)}
             reorderable
             class={props.vertical ? undefined : styles.tabs}
             compact={props.vertical}
@@ -37,17 +64,33 @@ export function TabBar(props: {
             onReorder={(ids) => props.onReorder(ids.map(String))}
         >
             <For each={props.tabs}>
-                {(tab) => (
+                {(tab) => {
+                    const connected = createMemo(() => props.place(tab.computer).connected);
+                    // another computer's tab wears its icon: there is no room for its name, unless the icon alone can't tell
+                    const worn = createMemo(() => {
+                        const { isThis, icon } = props.place(tab.computer);
+                        return props.several && !isThis ? icon : "terminal";
+                    });
+                    const title = createMemo(() => {
+                        const { isThis, alike, name } = props.place(tab.computer);
+                        const said = tabTitle(tab, props.live);
+                        return props.several && !isThis && alike ? `${name}: ${said}` : said;
+                    });
+                    const icon = () => {
+                        if (props.rang(tab.id)) return "notifications_active";
+                        return connected() ? worn() : "cloud_off";
+                    };
+                    return (
                     <>
                         <PaperListItem
-                            icon={props.rang(tab.id) ? "notifications_active" : "terminal"}
+                            icon={icon()}
                             loaderStatus={props.status(tab.id)}
                             value={tab.id}
-                            title={props.vertical ? folderOf(tab) : [tabTitle(tab, props.live), folderOf(tab)].filter(Boolean).join("\n")}
+                            title={props.vertical ? hint(tab, tab) : hint(tab, tab, tabTitle(tab, props.live))}
                             onClosed={(closedId) => props.onCloseTab(String(closedId))}
                             onContextMenu={(e: MouseEvent) => props.onMenu(e, tab.id)}
                         >
-                            {props.vertical ? tabTitle(tab, props.live) : shortTitle(tabTitle(tab, props.live))}
+                            {props.vertical ? title() : shortTitle(title())}
                         </PaperListItem>
                         <Show when={tab.split}>
                             {(shown) => {
@@ -58,7 +101,7 @@ export function TabBar(props: {
                                     <PaperListItem
                                         icon="subdirectory_arrow_right"
                                         value={session.id}
-                                        title={folderOf(session)}
+                                        title={hint(tab, session)}
                                         aria-label={`${tab.label}, second shell`}
                                         onClosed={() => props.onUnsplit(tab.id)}
                                         onContextMenu={(e: MouseEvent) => props.onMenu(e, tab.id)}
@@ -69,7 +112,8 @@ export function TabBar(props: {
                             }}
                         </Show>
                     </>
-                )}
+                    );
+                }}
             </For>
         </PaperList>
     );
@@ -81,8 +125,12 @@ export function Toolbar(props: {
     /** the panel is wide enough for the tabs down the side */
     sideRoom: boolean;
     /** the tab in front, if there is one, and whether it is split */
-    shown: TerminalTab | undefined;
+    shown: PlacedTab | undefined;
+    /** its computer answers */
+    connected: boolean;
     manyShells: boolean;
+    /** several computers: a new tab can open on any of them */
+    several: boolean;
     shellMenu: MenuState;
     splitMenu: MenuState;
     savedMenu: MenuState;
@@ -96,13 +144,13 @@ export function Toolbar(props: {
             <PaperButton size="tiny" icon onClick={() => props.onNewTab()} title="New Tab" aria-label="New Tab">
                 <PaperIcon>add</PaperIcon>
             </PaperButton>
-            <Show when={props.manyShells}>
+            <Show when={props.manyShells || props.several}>
                 <PaperButton
                     size="tiny"
                     icon
                     onClick={(e) => props.shellMenu.openBelow(e)}
-                    title="New tab with another shell"
-                    aria-label="New tab with another shell"
+                    title={props.several ? "New tab on another computer" : "New tab with another shell"}
+                    aria-label={props.several ? "New tab on another computer" : "New tab with another shell"}
                     aria-haspopup="menu"
                     aria-expanded={props.shellMenu.isOpen()}
                 >
@@ -119,7 +167,7 @@ export function Toolbar(props: {
                     aria-label={split() ? "Close Split" : "Split"}
                     aria-haspopup={split() ? undefined : "menu"}
                     aria-expanded={split() ? undefined : props.splitMenu.isOpen()}
-                    disabled={!props.shown}
+                    disabled={!props.shown || !props.connected}
                 >
                     <PaperIcon>{split() ? "close_fullscreen" : "vertical_split"}</PaperIcon>
                 </PaperButton>

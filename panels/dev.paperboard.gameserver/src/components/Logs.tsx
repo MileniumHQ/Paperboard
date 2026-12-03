@@ -1,4 +1,4 @@
-import { createSignal, For, Match, onMount, Show, Switch } from "solid-js";
+import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import {
     PaperButton,
     PaperCard,
@@ -23,7 +23,7 @@ import { errorMessage } from "../lib/failure";
 // Logs rotate on server start, so the list can change under us — a manual
 // refresh is genuinely useful here rather than surprising.
 export default function Logs() {
-    const { calls } = useServer();
+    const { calls, onChanged } = useServer();
     const [files, setFiles] = createSignal<Awaited<ReturnType<ServerCalls["listLogFiles"]>> | null>(null);
     // a menu entry is a log's name, so a refresh (which rotates the list and
     // grows latest.log) keeps every entry whose log is still there
@@ -72,6 +72,7 @@ export default function Logs() {
     onMount(() => {
         void loadFiles();
     });
+    onCleanup(onChanged(() => void loadFiles(selected())));
 
     const filteredLines = () => {
         const body = content()?.content;

@@ -98,6 +98,13 @@ describe("places", () => {
         expect((await places.browse(music)).cannotLink).toBeUndefined();
         await places.link(music);
         expect((await places.browse(music)).cannotLink).toContain("already linked");
+        // and of each folder in one, for choosing it without opening it
+        folder("home/Videos");
+        const inHome = (await places.browse(path.dirname(music))).folders;
+        expect(inHome.map(({ name, cannotLink }) => [name, cannotLink])).toEqual([
+            ["Music", "“Music” is already linked."],
+            ["Videos", undefined],
+        ]);
         expect((await places.browse(dir)).cannotLink).toBe(`“${path.basename(dir)}” holds Drive's own files. Pick a folder inside it.`);
         expect((await places.browse(path.join(dir, "data/Drive"))).cannotLink).toContain("is in Drive's own files");
         const usb = folder("media/USB");
@@ -222,7 +229,8 @@ describe("places", () => {
         fs.symlinkSync(path.join(home, "Desktop"), path.join(home, "Shortcut"));
         fs.symlinkSync(path.join(home, "gone"), path.join(home, "Broken"));
         const listed = await places.browse(home);
-        expect(listed).toMatchObject({ path: home, name: "home", parent: path.dirname(home) });
+        expect(listed).toMatchObject({ path: home, name: "home" });
+        expect(listed.parents.at(-1)).toEqual({ name: path.basename(dir), path: path.dirname(home) });
         expect(listed.folders.map((f) => f.name)).toEqual(["Desktop", "Shortcut"]);
         expect((await places.browse("")).path).toBe(os.homedir());
         await expect(places.browse("relative")).rejects.toThrow("not a folder on this computer");

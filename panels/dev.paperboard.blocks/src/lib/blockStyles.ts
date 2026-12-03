@@ -100,7 +100,7 @@ export function panelStyle(panelId: string): string {
 /** What a block shows before its text. */
 export type BlockIcon = { src: string } | { symbol: string };
 
-/** What a panel that declares no icon shows, as in the app's sidebar. */
+/** What a panel that declares no icon shows, as in the launcher. */
 export const NO_PANEL_ICON = "dashboard";
 /** What a project that has neither a picture nor a symbol shows. */
 export const NO_PROJECT_ICON = "folder";

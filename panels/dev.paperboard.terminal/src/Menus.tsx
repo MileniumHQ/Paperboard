@@ -1,7 +1,7 @@
 // The panel's menus: a tab's, a screen's, Split's and New Tab's shells.
-import { For, Show, type JSX } from "solid-js";
+import { createMemo, For, Show, type JSX } from "solid-js";
 import { PaperContextMenu, PaperContextMenuHeader, PaperContextMenuItem, type useContextMenuState } from "@mileniumhq/paperui";
-import type { TerminalShell } from "@mileniumhq/paperapi";
+import type { ComputerIcon, ComputerStatus, TerminalShell } from "@mileniumhq/paperapi";
 import { shortcutLabel } from "./keys";
 import type { SplitDirection } from "./lib/contract";
 
@@ -23,22 +23,22 @@ export function Menu(props: { state: MenuState; onClose?: () => void; children: 
 }
 
 /** Split Right and Split Down, or Close Split once it is split; a phone can only close one made elsewhere */
-function SplitItems(props: { split: boolean; compact: boolean; onSplit: (direction: SplitDirection) => void; onUnsplit?: () => void }) {
+function SplitItems(props: { split: boolean; compact: boolean; connected: boolean; onSplit: (direction: SplitDirection) => void; onUnsplit?: () => void }) {
     return (
         <Show
             when={props.split}
             fallback={
                 <Show when={!props.compact}>
-                    <PaperContextMenuItem icon="splitscreen_right" onClick={() => props.onSplit("right")}>
+                    <PaperContextMenuItem icon="splitscreen_right" disabled={!props.connected} onClick={() => props.onSplit("right")}>
                         Split Right
                     </PaperContextMenuItem>
-                    <PaperContextMenuItem icon="splitscreen_bottom" onClick={() => props.onSplit("down")}>
+                    <PaperContextMenuItem icon="splitscreen_bottom" disabled={!props.connected} onClick={() => props.onSplit("down")}>
                         Split Down
                     </PaperContextMenuItem>
                 </Show>
             }
         >
-            <PaperContextMenuItem icon="close_fullscreen" onClick={() => props.onUnsplit?.()}>
+            <PaperContextMenuItem icon="close_fullscreen" disabled={!props.connected} onClick={() => props.onUnsplit?.()}>
                 Close Split
             </PaperContextMenuItem>
         </Show>
@@ -49,6 +49,8 @@ export function TabMenu(props: {
     state: MenuState;
     split: boolean;
     compact: boolean;
+    /** its computer answers; nothing can be asked of a tab until it does */
+    connected: boolean;
     onClose: () => void;
     onRename: () => void;
     onSplit: (direction: SplitDirection) => void;
@@ -58,11 +60,11 @@ export function TabMenu(props: {
     // each item acts on the tab the menu was opened on; the menu closes after it
     return (
         <Menu state={props.state} onClose={props.onClose}>
-            <PaperContextMenuItem icon="edit" onClick={() => props.onRename()}>
+            <PaperContextMenuItem icon="edit" disabled={!props.connected} onClick={() => props.onRename()}>
                 Rename Tab
             </PaperContextMenuItem>
-            <SplitItems split={props.split} compact={props.compact} onSplit={props.onSplit} onUnsplit={props.onUnsplit} />
-            <PaperContextMenuItem icon="close" danger onClick={() => props.onCloseTab()}>
+            <SplitItems split={props.split} compact={props.compact} connected={props.connected} onSplit={props.onSplit} onUnsplit={props.onUnsplit} />
+            <PaperContextMenuItem icon="close" danger disabled={!props.connected} onClick={() => props.onCloseTab()}>
                 Close Tab
             </PaperContextMenuItem>
         </Menu>
@@ -73,6 +75,8 @@ export function ScreenMenu(props: {
     state: MenuState;
     split: boolean;
     compact: boolean;
+    /** the shell's computer answers */
+    connected: boolean;
     onCopy: () => void;
     onPaste: () => void;
     onCopyLastOutput: () => void;
@@ -87,7 +91,7 @@ export function ScreenMenu(props: {
             <PaperContextMenuItem icon="content_copy" keybind={keybind("copy")} onClick={() => props.onCopy()}>
                 Copy
             </PaperContextMenuItem>
-            <PaperContextMenuItem icon="content_paste" onClick={() => props.onPaste()}>
+            <PaperContextMenuItem icon="content_paste" disabled={!props.connected} onClick={() => props.onPaste()}>
                 Paste
             </PaperContextMenuItem>
             <PaperContextMenuItem icon="output" onClick={() => props.onCopyLastOutput()}>
@@ -102,7 +106,7 @@ export function ScreenMenu(props: {
             <PaperContextMenuItem icon="keyboard_arrow_down" keybind={keybind("next-prompt")} onClick={() => props.onJump(1)}>
                 Next Prompt
             </PaperContextMenuItem>
-            <SplitItems split={props.split} compact={props.compact} onSplit={props.onSplit} onUnsplit={props.onUnsplit} />
+            <SplitItems split={props.split} compact={props.compact} connected={props.connected} onSplit={props.onSplit} onUnsplit={props.onUnsplit} />
         </Menu>
     );
 }
@@ -110,28 +114,81 @@ export function ScreenMenu(props: {
 export function SplitMenu(props: { state: MenuState; onSplit: (direction: SplitDirection) => void }) {
     return (
         <Menu state={props.state}>
-            <SplitItems split={false} compact={false} onSplit={props.onSplit} />
+            <SplitItems split={false} compact={false} connected onSplit={props.onSplit} />
         </Menu>
     );
 }
 
-export function ShellMenu(props: { state: MenuState; shells: TerminalShell[]; onPick: (path: string) => void }) {
+/** A computer a new tab can open on. */
+export interface ShellPlace {
+    id: string;
+    name: string;
+    icon: ComputerIcon;
+    /** the shells it has, its default first; none known when it couldn't be asked */
+    shells: readonly TerminalShell[];
+    status: ComputerStatus;
+}
+
+const WHY_NOT: Record<Exclude<ComputerStatus, "connected">, string> = {
+    connecting: "Connecting…",
+    off: "Off",
+    outdated: "Needs an update",
+    missing: "No Terminal yet",
+    disabled: "Terminal is disabled there",
+};
+
+/** New Tab's choices: the computers when there are several, then the shells of the one in front. */
+export function ShellMenu(props: {
+    state: MenuState;
+    places: readonly ShellPlace[];
+    /** the computer in front, whose shells are listed */
+    current: string;
+    onPick: (computer: string, shell?: string) => void;
+}) {
+    const note = ({ status, shells }: ShellPlace) => (status === "connected" ? shells[0]?.name : WHY_NOT[status]);
+    const several = () => props.places.length > 1;
+    // by id, so a computer that changes keeps its row
+    const ids = createMemo(() => props.places.map((place) => place.id), undefined, { equals: (a, b) => a.join("\n") === b.join("\n") });
+    const front = () => props.places.find((place) => place.id === props.current);
+    // a computer's own row opens its default shell
+    const shells = () => (several() ? front()?.shells.slice(1) : front()?.shells) ?? [];
     return (
         <Menu state={props.state}>
-            <PaperContextMenuHeader>New tab with</PaperContextMenuHeader>
-            <For each={props.shells}>
-                {(shell, index) => (
-                    <PaperContextMenuItem
-                        value={shell.path}
-                        icon="terminal"
-                        description={shell.path}
-                        keybind={index() === 0 ? "Default" : undefined}
-                        onClick={() => props.onPick(shell.path)}
-                    >
-                        {shell.name}
-                    </PaperContextMenuItem>
-                )}
-            </For>
+            <Show when={several()}>
+                <PaperContextMenuHeader>New tab on</PaperContextMenuHeader>
+                <For each={ids()}>
+                    {(id) => {
+                        const place = createMemo<ShellPlace>((last) => props.places.find((one) => one.id === id) ?? last!);
+                        return (
+                            <PaperContextMenuItem
+                                value={id}
+                                icon={place().icon}
+                                keybind={note(place())}
+                                disabled={place().status !== "connected"}
+                                onClick={() => props.onPick(id)}
+                            >
+                                {place().name}
+                            </PaperContextMenuItem>
+                        );
+                    }}
+                </For>
+            </Show>
+            <Show when={front()?.status === "connected" && shells().length > 0}>
+                <PaperContextMenuHeader>{several() ? `On ${front()?.name} with` : "New tab with"}</PaperContextMenuHeader>
+                <For each={shells()}>
+                    {(shell, index) => (
+                        <PaperContextMenuItem
+                            value={shell.path}
+                            icon="terminal"
+                            description={shell.path}
+                            keybind={!several() && index() === 0 ? "Default" : undefined}
+                            onClick={() => props.onPick(props.current, shell.path)}
+                        >
+                            {shell.name}
+                        </PaperContextMenuItem>
+                    )}
+                </For>
+            </Show>
         </Menu>
     );
 }

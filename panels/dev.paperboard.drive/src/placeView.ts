@@ -3,14 +3,16 @@
 // sidebar shows one place's Browser at a time and lets the rest go, so this
 // lives with the place, above its Browser, until the place leaves Drive.
 import { createSignal } from "solid-js";
-import { showError, showToast, type PaperFileViewRef, type PaperFileViewSort } from "@mileniumhq/paperui";
-import { drive } from "./client";
+import { showError, showToast, type PaperFileViewFiles, type PaperFileViewRef, type PaperFileViewSort } from "@mileniumhq/paperui";
+import { driveOn } from "./client";
 import { parentOf } from "./lib/contract";
 import { createFiles } from "./lib/files";
 import { createUploads } from "./lib/uploads";
+import { placeOf } from "./places";
 
-export function createPlaceView(place: string) {
-    const files = createFiles(drive.calls, place);
+export function createPlaceView(key: string) {
+    const { computer, place } = placeOf(key);
+    const files = createFiles(driveOn(computer).calls, place);
     const [folder, setFolder] = createSignal("");
     const [selection, setSelection] = createSignal<string[]>([]);
     const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "name", dir: 1 });
@@ -25,8 +27,20 @@ export function createPlaceView(place: string) {
         },
     });
 
+    /** Uploads files and folders from the device into a folder. */
+    async function upload({ files: picked, folders }: PaperFileViewFiles, into: string) {
+        try {
+            const made = folders.length === 0 ? [] : (await driveOn(computer).calls.makeFolders({ place, folder: into, paths: folders })).paths;
+            const folderOf = new Map(folders.map((path, i) => [path, made[i]!]));
+            uploads.add(picked.map(({ file, path }) => ({ file, folder: path.includes("/") ? folderOf.get(parentOf(path))! : into })));
+            if (made.length > 0) void shown?.reload(into);
+        } catch (err) {
+            showError(`Couldn't upload ${picked.length === 1 ? `“${picked[0]!.file.name}”` : "the folder"}`, err);
+        }
+    }
+
     return {
-        place,
+        upload,
         files,
         uploads,
         folder,
@@ -35,6 +49,16 @@ export function createPlaceView(place: string) {
         setSelection,
         sort,
         setSort,
+        /** What this window brought here landed: it's chosen, if its folder is open. */
+        async landed(paths: readonly string[]) {
+            const view = shown;
+            if (!view) return;
+            await view.reload(folder());
+            const here = paths.filter((p) => parentOf(p) === folder());
+            if (here.length === 0 || shown !== view) return;
+            setSelection(here);
+            view.focus();
+        },
         /** A Browser shows this place: its view hears the uploads that land, until it's let go. */
         show(view: PaperFileViewRef): () => void {
             shown = view;

@@ -26,7 +26,7 @@ const RETRY_MAX_MS = 30_000;
 // panel anyway, so past it the oldest is dropped
 const MAX_WAITING = 100;
 // the daemon's refusals: sent again, they are refused again
-const REFUSALS = new Set(["BAD_PROTOCOL", "NOT_FOUND", "INVALID_PARAMS", "FORBIDDEN", "CONFLICT", "INTERNAL"]);
+const REFUSALS = new Set(["BAD_PROTOCOL", "NOT_FOUND", "INVALID_PARAMS", "FORBIDDEN", "CONFLICT", "DISABLED", "INTERNAL"]);
 
 // One line of reports and clears per computer, sent in order, one at a time.
 // A newer one about the same problem takes the place of one still waiting,

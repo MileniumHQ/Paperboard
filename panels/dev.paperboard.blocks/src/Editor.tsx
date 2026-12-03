@@ -6,7 +6,7 @@
 // the flows.
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import * as Blockly from "blockly";
-import { blocksApi, setUnsavedChanges } from "@mileniumhq/paperapi";
+import { onComputer, setUnsavedChanges } from "@mileniumhq/paperapi";
 import {
     PaperButton,
     PaperContextMenuItem,
@@ -23,6 +23,9 @@ import {
     createAction,
     showError,
     showToast,
+    computerAway,
+    createHostBars,
+    createPlace,
 } from "@mileniumhq/paperui";
 import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
 import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
@@ -39,9 +42,9 @@ import { parseEntry, parseRegistryBlockType } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { Console } from "./Console";
-import { service, serviceState, type Notice } from "./bridge";
-import type { PanelState, ProjectSummary, SavedFlows } from "./panel";
-import { AUTO_START, switchFailed, type ProjectsState } from "./projects/state";
+import { blocksOn, type Notice } from "./bridge";
+import { PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
+import { AUTO_START, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
@@ -56,12 +59,19 @@ const LOAD_FAILED = "Couldn't load your flows";
 const HEADING_CLASSES: HeadingInfo["classes"] = { heading: styles.heading!, icon: styles.headingIcon!, badge: styles.headingBadge!, badgeText: styles.headingBadgeText! };
 
 export default function Editor(props: {
-    projectId: string;
-    project: () => ProjectSummary;
+    project: () => PlacedProject;
     projects: ProjectsState;
+    /** takes the way out while the project's computer is away */
+    onLeaveAway: (leave: () => void) => void;
     onHome: () => void;
-    onOpen: (project: ProjectSummary) => void;
+    onOpen: (project: PlacedProject) => void;
 }) {
+    // the project and its computer stay the same for as long as this editor is open
+    const { id: projectId, computer } = untrack(props.project);
+    const service = blocksOn(computer);
+    const { blocks } = onComputer(computer);
+    const place = createMemo(() => props.projects.computer(computer));
+    const state = () => place()?.state ?? blocksContract.state.initial;
     let host!: HTMLDivElement;
     let trashTile!: HTMLDivElement;
     const [trash, setTrash] = createSignal<TrashState>({ dragging: false, over: false });
@@ -74,22 +84,30 @@ export default function Editor(props: {
     const [ready, setReady] = createSignal(false);
     // the newest log line already pointed at on the canvas
     let shownLogId = 0;
+    // the newest one when Run last cleared the canvas of what earlier runs said
+    let clearedLogId = 0;
 
     const notify = (notice: Notice) =>
         void (notice.kind === "failed" ? showError(notice.title, notice.text) : showToast({ variant: "success", title: notice.title, message: notice.text }));
-    // the bridge's state as the projects store keeps it (reconciled by id): a log line adds one row
+    // what it says keeps each log line that stays as it was (keepUnchanged): a new one adds one row
     // to the console rather than handing it a whole new list of rows
-    const running = () => props.projects.state().running[props.projectId] ?? 0;
-    const log = createMemo(() => props.projects.state().log.filter((entry) => entry.project === props.projectId));
+    const running = () => state().running[projectId] ?? 0;
+    const log = createMemo(() => state().log.filter((entry) => entry.project === projectId));
 
     const library = createLibraryModel({ workspace: () => workspace, ready, headingClasses: HEADING_CLASSES });
     const flows = createEditorFlows({
-        project: () => props.projectId,
+        project: projectId,
+        computer,
+        service,
+        isThis: () => place()?.isThis ?? false,
         workspace: () => workspace,
         onRegistry: library.setRegistry,
         onNotice: notify,
         // the log lines from before the flows were shown are on the blocks they name
-        onLoaded: () => showErrors(props.projects.state()),
+        onLoaded: () => {
+            shownLogId = clearedLogId;
+            showErrors();
+        },
         needsPreview: () => {
             const project = props.project();
             return project.preview === null && project.editedAt === project.createdAt;
@@ -109,7 +127,7 @@ export default function Editor(props: {
     function showNextRuns(): void {
         if (!workspace || !flows.loaded()) return;
         const enabled = props.project().enabled;
-        const next = props.projects.state().nextRuns[props.projectId] ?? {};
+        const next = state().nextRuns[projectId] ?? {};
         const now = clock();
         for (const block of workspace.getTopBlocks(false)) {
             if (!isScheduleHat(block.type)) continue;
@@ -117,17 +135,23 @@ export default function Editor(props: {
             showNextRun(block, !block.isEnabled() ? null : !enabled ? SCHEDULE_OFF : at === undefined ? null : nextRunText(at, now));
         }
     }
-    // the store reconciles the times in place, so each hat's is tracked, not the project's object of them
-    createEffect(on([() => ({ ...props.projects.state().nextRuns[props.projectId] }), () => props.project().enabled, flows.loaded, clock], () => showNextRuns()));
+    const nextRuns = createMemo(() => state().nextRuns[projectId]);
+    createEffect(on([nextRuns, () => props.project().enabled, flows.loaded, clock], () => showNextRuns()));
 
-    function showErrors(next: PanelState): void {
+    function showErrors(): void {
         if (!workspace) return;
-        for (const entry of next.log) {
+        const entries = untrack(state).log;
+        for (const entry of entries) {
             if (entry.id <= shownLogId) continue;
-            if (entry.project === props.projectId && entry.level === "error" && entry.blockId) workspace.getBlockById(entry.blockId)?.setWarningText(entry.message, "run");
+            if (entry.project === projectId && entry.level === "error" && entry.blockId) workspace.getBlockById(entry.blockId)?.setWarningText(entry.message, "run");
         }
-        shownLogId = next.log.at(-1)?.id ?? shownLogId;
+        shownLogId = Math.max(shownLogId, entries.at(-1)?.id ?? 0);
     }
+
+    createEffect(on(() => state().log, showErrors));
+    // it's back: an edit that couldn't be sent is, and what was saved meanwhile is shown
+    const connected = createMemo(() => place()?.status === "connected");
+    createEffect(on(connected, (back) => back && flows.reconnected(), { defer: true }));
 
     // the section last jumped to in the list shown, which the Section menu says
     const [jumpedTo, setJumpedTo] = createSignal("");
@@ -150,7 +174,7 @@ export default function Editor(props: {
 
     onMount(() => {
         registerChoicesField({
-            fetch: (s) => ("typeRef" in s ? blocksApi.typeChoices(s.typeRef, s.project ? { project: s.project } : {}) : blocksApi.choices(s.panelId, s.entry, s.input)),
+            fetch: (s) => ("typeRef" in s ? blocks.typeChoices(s.typeRef, s.project ? { project: s.project } : {}) : blocks.choices(s.panelId, s.entry, s.input)),
             report: (text) => showError("Couldn't load the choices", text),
         });
         // a type's values are listed in the project of the block they're in, when it's one of the type's own panel's
@@ -174,7 +198,7 @@ export default function Editor(props: {
         let closed = false;
         let canvas: Canvas | undefined;
         let offRegistry: (() => void) | undefined;
-        const offState = serviceState.subscribe((full) => showErrors(full));
+        const offSaved = service.events.saved((saved) => saved.project === projectId && flows.savedElsewhere(saved.by));
 
         const start = () => {
             if (closed) return;
@@ -190,13 +214,14 @@ export default function Editor(props: {
                     if (!event.isUiEvent) library.setFunctionsShape(JSON.stringify(Blockly.Procedures.allProcedures(workspace!)));
                     // a schedule hat dropped on or switched off says so before the service answers
                     if (!event.isUiEvent) untrack(showNextRuns);
+                    if (event.type === Blockly.Events.BLOCK_DRAG && !(event as Blockly.Events.BlockDrag).isStart) flows.dropped();
                     if (!flows.loaded() || event.isUiEvent) return;
                     if (event.type === Blockly.Events.BLOCK_CREATE || event.type === Blockly.Events.BLOCK_DELETE) flows.markResults();
                     flows.edited();
                 },
             });
             workspace = canvas.workspace;
-            offRegistry = blocksApi.onRegistryChange(flows.registryChanged);
+            offRegistry = blocks.onRegistryChange(flows.registryChanged);
             flows.load().catch((err) => showError(LOAD_FAILED, err));
             setReady(true);
         };
@@ -206,7 +231,7 @@ export default function Editor(props: {
         onCleanup(() => {
             closed = true;
             flows.dispose();
-            offState();
+            offSaved();
             offRegistry?.();
             canvas?.dispose();
         });
@@ -267,10 +292,11 @@ export default function Editor(props: {
     const runs = createAction();
     const run = () => {
         for (const block of workspace?.getAllBlocks(false) ?? []) block.setWarningText(null, "run");
+        clearedLogId = shownLogId;
         // Run starts what is saved, so the latest edits go first
         void runs.run(RUN_FAILED, async () => {
             await flows.saveNow();
-            await service.runFlows({ project: props.projectId });
+            await service.calls.runFlows({ project: projectId });
         });
     };
 
@@ -290,20 +316,21 @@ export default function Editor(props: {
     // a new project left without a block is not kept: it is saved by now, so
     // the service sees whether it has one
     const leaveDraft = async () => {
-        if (props.project().draft) await props.projects.discardDraft(props.projectId);
+        if (props.project().draft) await props.projects.discardDraft(props.project());
     };
     // New project asks what to start with; this one's edits are saved first, so a save that fails leaves nothing made
     const [creating, setCreating] = createSignal(false);
-    const newProject = async (start: { name?: string; flows?: SavedFlows }) => {
+    const runsOn = createRunsOn(props.projects, () => computer);
+    const newProject = async (on: string, start: { name?: string; flows?: SavedFlows }) => {
         await saveFirst();
-        const made = await props.projects.create(start.name, start.flows);
+        const made = await props.projects.create(on, start.name, start.flows);
         await leaveDraft();
         props.onOpen(made);
     };
     const copyProject = () =>
         change("Project not copied", async () => {
             await saveFirst(", so the copy would miss them");
-            const copy = await props.projects.duplicate(props.projectId);
+            const copy = await props.projects.duplicate(props.project());
             await leaveDraft();
             props.onOpen(copy);
         });
@@ -315,7 +342,7 @@ export default function Editor(props: {
         });
     // the switch flips on its own, never waiting on another change; it moves once the service says so
     const switching = createAction();
-    const setEnabled = (enabled: boolean) => switching.run(switchFailed(enabled), () => props.projects.setEnabled(props.projectId, enabled));
+    const setEnabled = (enabled: boolean) => switching.run(switchFailed(enabled), () => props.projects.setEnabled(props.project(), enabled));
     const [renaming, setRenaming] = createSignal(false);
     const [deleting, setDeleting] = createSignal(false);
 
@@ -329,9 +356,29 @@ export default function Editor(props: {
     const confirmLeave = async () => {
         const saved = await flows.flush();
         if (saved.ok) return true;
-        answerLeave(false);
-        return new Promise<boolean>((answer) => setLeaving({ why: saved.message, answer }));
+        return askLeave(saved.message);
     };
+    const askLeave = (why: string) => {
+        answerLeave(false);
+        return new Promise<boolean>((answer) => setLeaving({ why, answer }));
+    };
+    const leaveAway = () => {
+        const away = flows.unsaved() && computerAway(place(), PANEL_NAME);
+        if (!away) return props.onHome();
+        void askLeave(`${away.title}.`).then((leave) => {
+            if (!leave) return;
+            flows.discard();
+            props.onHome();
+        });
+    };
+    props.onLeaveAway(leaveAway);
+    // the app's bar goes back
+    const hostBars = createHostBars();
+    createPlace({
+        open: () => true,
+        title: () => props.project().name,
+        onBack: () => (computerAway(place(), PANEL_NAME) ? leaveAway() : void goHome()),
+    });
     createEffect(on(flows.unsaved, (unsaved) => setUnsavedChanges(unsaved ? confirmLeave : null)));
     onCleanup(() => {
         answerLeave(false);
@@ -339,6 +386,7 @@ export default function Editor(props: {
     });
 
     const file = createFileActions({
+        computer,
         name: () => props.project().name,
         loaded: flows.loaded,
         snapshot: flows.snapshot,
@@ -356,13 +404,15 @@ export default function Editor(props: {
         <PaperFlex direction="column" fullWidth fullHeight>
             <div class={styles.topbar}>
                 <PaperFlex direction="row" align="center" gap="half" padding="half" background="surface" fullWidth>
-                    <PaperButton icon variant="text" title="All projects" aria-label="All projects" disabled={working()} onClick={() => void goHome()}>
-                        <PaperIcon>arrow_back</PaperIcon>
-                    </PaperButton>
+                    <Show when={!hostBars()}>
+                        <PaperButton icon variant="text" title="All projects" aria-label="All projects" disabled={working()} onClick={() => void goHome()}>
+                            <PaperIcon>arrow_back</PaperIcon>
+                        </PaperButton>
+                    </Show>
                     <PaperFlex direction="column" align="flex-start" gap="onefourth">
                         <ProjectNameField
                             name={props.project().name}
-                            onRename={(name) => props.projects.rename(props.projectId, name)}
+                            onRename={(name) => props.projects.rename(props.project(), name)}
                             onFailed={(err) => showError("Couldn't rename the project", err)}
                         />
                         <PaperMenuBar aria-label={props.project().name}>
@@ -417,7 +467,7 @@ export default function Editor(props: {
                                     variant="danger"
                                     icon
                                     disabled={running() === 0}
-                                    onClick={() => service.stopFlows({ project: props.projectId }).catch((err) => showError("Couldn't stop the flows", err))}
+                                    onClick={() => service.calls.stopFlows({ project: projectId }).catch((err) => showError("Couldn't stop the flows", err))}
                                     title={running() === 1 ? "Stop the flow running now" : `Stop the ${running()} flows running now`}
                                     aria-label="Stop"
                                 >
@@ -451,15 +501,15 @@ export default function Editor(props: {
                     <PaperText preset="hint">Stay to keep them on the canvas, or leave without them.</PaperText>
                 </PaperFlex>
             </PaperModal>
-            <NewProjectModal open={creating()} onCreate={newProject} onClose={() => setCreating(false)} />
+            <NewProjectModal open={creating()} projects={props.projects} runsOn={runsOn} onCreate={newProject} onClose={() => setCreating(false)} />
             <RenameProjectModal project={renaming() ? props.project() : null} onRename={props.projects.rename} onClose={() => setRenaming(false)} />
             <DeleteProjectModal
                 project={deleting() ? props.project() : null}
-                onDelete={async (id) => {
+                onDelete={async (project) => {
                     // the project goes with its edits, so none is sent after it is gone
                     flows.discard();
                     try {
-                        await props.projects.remove(id);
+                        await props.projects.remove(project);
                     } catch (err) {
                         flows.edited();
                         throw err;
@@ -542,7 +592,7 @@ export default function Editor(props: {
                     </div>
                     <Show when={log().length > 0}>
                         <div class={styles.dock}>
-                            <Console entries={log()} onClear={() => service.clearLog({ project: props.projectId }).catch((err) => showError("Couldn't clear the log", err))} />
+                            <Console entries={log()} onClear={() => service.calls.clearLog({ project: projectId }).catch((err) => showError("Couldn't clear the log", err))} />
                         </div>
                     </Show>
                 </div>

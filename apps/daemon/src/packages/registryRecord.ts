@@ -23,11 +23,15 @@ export async function fetchRegistryRecord(
     fetchFn: typeof fetch = fetch,
 ): Promise<unknown> {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(new Error(`timed out after ${RECORD_TIMEOUT_MS}ms`)), RECORD_TIMEOUT_MS);
+    const timer = setTimeout(() => ctrl.abort(new Error(`Paperboard's registry didn't answer within ${RECORD_TIMEOUT_MS / 1000} seconds`)), RECORD_TIMEOUT_MS);
     try {
         const res = await fetchFn(url, {
             headers: { "User-Agent": PAPERBOARD_USER_AGENT },
             signal: ctrl.signal,
+        }).catch((err) => {
+            // fetch's own words ("fetch failed") name no server and no way on
+            if (ctrl.signal.aborted) throw ctrl.signal.reason;
+            throw new Error("couldn't reach Paperboard's registry, check this computer's internet connection", { cause: err });
         });
         if (!res.ok) throw new Error(`registry answered HTTP ${res.status}${await registryRefusal(res)}`);
         if (!res.body) throw new Error("registry answered with no body");

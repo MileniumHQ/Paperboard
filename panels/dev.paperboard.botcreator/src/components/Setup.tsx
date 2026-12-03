@@ -5,6 +5,7 @@ import { For, Match, Switch, createSignal, type JSX } from "solid-js";
 import {
     PaperButton,
     PaperCenteredInterface,
+    PaperComputerSelect,
     PaperFlex,
     PaperIcon,
     PaperInput,
@@ -17,7 +18,8 @@ import {
 } from "@mileniumhq/paperui";
 import { PLATFORMS, PLATFORM_INFO, slackAppId, type Platform } from "../platforms";
 import { SLACK_APP_NAME_MAX, slackCreateAppUrl } from "../slackManifest";
-import { CredentialFields, createAddBot } from "./BotDialogs";
+import { CredentialFields, addOn, createAddBot } from "./BotDialogs";
+import { createRunsOn, type BotRef, type BotsState } from "../state";
 import { PLATFORM_ART } from "./platformArt";
 import createApplication from "../assets/portal/1-create-application.webp";
 import botTab from "../assets/portal/2-bot-tab.webp";
@@ -86,16 +88,17 @@ function OpenButton(props: { href: string; children: JSX.Element }) {
 /** A platform's setup, filling the panel until the bot is added or it's cancelled. */
 export default function Setup(props: {
     platform: Platform;
-    onAdd: (platform: Platform, credential: string) => Promise<{ id: string }>;
-    onAdded: (bot: { id: string }) => void;
+    bots: BotsState;
+    onAdded: (bot: BotRef) => void;
     onCancel: () => void;
 }) {
-    const add = createAddBot(() => props.platform, props.onAdd, props.onAdded);
+    const { runsOn, choose } = createRunsOn(props.bots);
+    const add = createAddBot(() => props.platform, (platform, credential) => addOn(props.bots, platform, credential, runsOn()), props.onAdded);
     const fields = (only?: "app" | "bot") => (
         <CredentialFields platform={props.platform} credential={add.credential} error={add.error()} onInput={add.clearError} only={only} />
     );
     const tokenStep = (index: number, body: string, only?: "bot") => (
-        <PaperWizardStep index={index} canProceed={Boolean(add.credential.id()) && !add.busy()}>
+        <PaperWizardStep index={index} canProceed={Boolean(add.credential.id() && runsOn()) && !add.busy()}>
             <PaperCenteredInterface size="large">
                 <PaperFlex direction="column" gap="full" fullWidth>
                     <PaperFlex direction="column" gap="half" fullWidth>
@@ -103,6 +106,7 @@ export default function Setup(props: {
                         <PaperText preset="body">{body}</PaperText>
                     </PaperFlex>
                     {fields(only)}
+                    <PaperComputerSelect fullWidth label="Runs on" computers={props.bots.computers()} value={runsOn()} disabled={add.busy()} onValueChange={choose} />
                 </PaperFlex>
             </PaperCenteredInterface>
         </PaperWizardStep>

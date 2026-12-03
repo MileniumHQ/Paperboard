@@ -1,4 +1,4 @@
-_Last updated November 23, 2026_
+_Last updated December 1, 2026_
 
 Paperboard and Origami are run by Milenium. This page says what leaves your computers when you use them, and where it goes.
 
@@ -16,17 +16,21 @@ This website stores your light or dark theme choice in your browser and nothing 
 
 ## Backups
 
-Backups go only where you choose: the computer itself, an S3 bucket, or Google Drive. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in that computer's encrypted key store.
+Backups go only where you choose: any of your own computers, an S3 bucket, Google Drive, or Dropbox. They travel straight from your computer to that place and never pass through our servers. The keys and sign-ins for a backup location are kept in your computers' own secret stores. Computers you pair give them to each other over an encrypted connection, so each can reach the location.
 
 ## Google Drive
 
-When you connect Google Drive, Paperboard asks only for access to the files it creates. It keeps backups in a "Paperboard Backups" folder and cannot see your other files. The sign-in it receives stays on the computer that makes the backups and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+When you connect Google Drive, Paperboard asks only for access to the files it creates. It keeps backups in a "Paperboard Backups" folder and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
 Paperboard's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
+## Dropbox
+
+When you connect Dropbox, Paperboard asks only for a folder of its own there, under Apps. It keeps backups in a "Paperboard Backups" folder in it and cannot see your other files. The sign-in it receives stays on your own paired computers and is never sent to us. To disconnect, remove the location in Paperboard, or remove Paperboard at [dropbox.com/account/connected_apps](https://www.dropbox.com/account/connected_apps).
+
 ## Reporting an issue
 
-When you report an issue from App Settings, Paperboard sends what you typed to our issues service (issues.ariapis.com), with Paperboard's version, your operating system and its version, your processor type, and whether you used the app or a browser. Unless you turn it off, it also sends the panels on the computer you're looking at and their versions, and recent lines from Paperboard's log on your computer, with folder paths, user and computer names, network addresses, emails and keys replaced before they leave. The report shows you exactly what will be sent. Only the maintainer can read it. Like our other servers, the service sees your IP address; it uses it only to limit how many issues one computer can send, and does not keep it. Issues are stored with Cloudflare until we delete them, which we do once they are dealt with. Write to us to have one deleted sooner.
+When you report an issue from Settings, Paperboard sends what you typed to our issues service (issues.ariapis.com), with Paperboard's version, your operating system and its version, your processor type, and whether you used the app or a browser. Unless you turn it off, it also sends your computer's panels and their versions, and recent lines from Paperboard's log on your computer, with folder paths, user and computer names, network addresses, emails and keys replaced before they leave. The report shows you exactly what will be sent. Only the maintainer can read it. Like our other servers, the service sees your IP address; it uses it only to limit how many issues one computer can send, and does not keep it. Issues are stored with Cloudflare until we delete them, which we do once they are dealt with. Write to us to have one deleted sooner.
 
 ## Panels
 

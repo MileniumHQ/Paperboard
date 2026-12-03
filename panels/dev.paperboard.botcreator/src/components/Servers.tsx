@@ -22,6 +22,7 @@ import {
     PaperCopyButton,
     PaperPage,
     PaperSlidePage,
+    createHostBars,
     usePaperPanel,
     createLatest,
     createRead,
@@ -29,7 +30,7 @@ import {
     showToast,
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
-import { botCreator } from "../client";
+import { useBot } from "../client";
 import { PictureAvatar, pictureIcon } from "../picture";
 import {
     CHANNEL_KIND_LABELS,
@@ -72,6 +73,7 @@ function roleColor(color: number): string | undefined {
 }
 
 export default function Servers(props: { bot: () => BotSummary }) {
+    const service = useBot();
     const bot = () => props.bot().id;
     // the bot's servers and its connection are announced with it, kept live
     // in the panel's store and reconciled by server id: a server it joins,
@@ -83,6 +85,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
     // back to it; on a computer the page takes the list's place
     const panel = usePaperPanel();
     const compact = () => Boolean(panel?.compact?.());
+    const hostBars = createHostBars();
     // the server open now; null while the list is
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
     // the server the page shows: on a phone it keeps showing it while its
@@ -91,7 +94,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
     // what was read of the open server, reconciled by id on every reload so
     // its rows keep their place; only the newest look at a server lands, so a
     // slow answer for one server never shows on the page of the one chosen after it
-    const detailRead = createRead((guildId) => botCreator.calls.getGuildDetail({ bot: bot(), guildId }), { source: selectedId });
+    const detailRead = createRead((guildId) => service.calls.getGuildDetail({ bot: bot(), guildId }), { source: selectedId, changed: service.onChanged });
     const detail = () => detailRead.value();
     // the open server's name: as read, or as announced while it is read or couldn't be
     const serverName = () => detail()?.name ?? guilds().find((g) => g.id === shownId())?.name ?? "Loading server…";
@@ -99,7 +102,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
     const [memberQuery, setMemberQuery] = createSignal("");
     // a search is asked by pressing Search: each press is a new one
     const [search, setSearch] = createSignal<{ guildId: string; query: string } | null>(null);
-    const membersRead = createRead((asked) => botCreator.calls.searchGuildMembers({ bot: bot(), ...asked }), { source: search });
+    const membersRead = createRead((asked) => service.calls.searchGuildMembers({ bot: bot(), ...asked }), { source: search });
     const members = () => (membersRead.error() ? undefined : membersRead.value());
 
     // the channel picked to send to; the server's first until one is picked
@@ -188,7 +191,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
         }
         setSending(true);
         try {
-            await botCreator.calls.sendMessage({
+            await service.calls.sendMessage({
                 bot: bot(),
                 channel: channel.id,
                 content: content().trim(),
@@ -244,8 +247,8 @@ export default function Servers(props: { bot: () => BotSummary }) {
                 // a server's page is titled by the server, once: its card doesn't say the name again
                 title={serverName()}
             >
-                {/* on a phone the page's bar goes back to the list */}
-                <Show when={!compact()}>
+                {/* on a phone the page's bar goes back to the list, and so does the app's */}
+                <Show when={!compact() && !hostBars()}>
                     <PaperButton variant="text" onClick={closeServer}>
                         <PaperIcon>arrow_back</PaperIcon>
                         All servers

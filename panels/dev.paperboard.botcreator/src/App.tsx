@@ -2,8 +2,9 @@
 // shows its pages. A bot deleted while it is open returns here. On a phone
 // the bot's pages are another menu: they slide in over the list, and back
 // (the button, the swipe) returns to it.
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import {
+    PaperComputerAway,
     PaperFlex,
     PaperPanel,
     PaperMenu,
@@ -12,6 +13,9 @@ import {
     PaperInterfaceGroup,
     PaperInterfaceItem,
     PaperSlidePage,
+    computerAway,
+    sameData,
+    createHostBars,
     createPaperCompact,
 } from "@mileniumhq/paperui";
 import BotsHome from "./components/BotsHome";
@@ -21,7 +25,8 @@ import Servers from "./components/Servers";
 import Invite from "./components/Invite";
 import Configuration from "./components/Configuration";
 import Setup from "./components/Setup";
-import { createBots, type BotsState } from "./state";
+import { BotContext, botOn } from "./client";
+import { createBots, keyOf, PANEL_NAME, type BotRef, type BotsState, type PlacedBot } from "./state";
 import { BotAvatar } from "./picture";
 import type { Platform } from "./platforms";
 import "@mileniumhq/paperui/style.css";
@@ -30,12 +35,17 @@ import "@mileniumhq/paperui/panel.css";
 // the menu entry that leaves the bot for the home screen
 const HOME_ENTRY = "home";
 
-function BotView(props: { id: string; bots: BotsState; compact: boolean; onHome: () => void }) {
+function BotView(props: { opened: string; bots: BotsState; compact: boolean; onHome: () => void }) {
     const [activeTab, setActiveTab] = createSignal("overview");
+    const hostBars = createHostBars();
     // the bot as the service last announced it; the view closes before it is gone
-    const bot = () => props.bots.find(props.id)!;
+    const bot = createMemo<PlacedBot>((last) => props.bots.find(props.opened) ?? last!);
+    const service = botOn(untrack(bot).computer);
+    const away = createMemo(() => computerAway(props.bots.computer(bot().computer), PANEL_NAME), null, { equals: sameData });
 
     return (
+        <BotContext.Provider value={service}>
+        <PaperComputerAway why={away()} leave={props.compact || hostBars() ? undefined : { label: "All bots", onClick: () => props.onHome() }}>
         <PaperPanel>
             <PaperMenu
                 name="botMenu"
@@ -45,8 +55,8 @@ function BotView(props: { id: string; bots: BotsState; compact: boolean; onHome:
                     else setActiveTab(String(val));
                 }}
             >
-                {/* on a phone the page's own bar goes back, and says whose bot this is */}
-                <Show when={!props.compact}>
+                {/* on a phone the page's own bar goes back, and says whose bot this is, as the app's does */}
+                <Show when={!props.compact && !hostBars()}>
                     <PaperMenuItem value={HOME_ENTRY} icon="arrow_back">
                         All bots
                     </PaperMenuItem>
@@ -74,7 +84,7 @@ function BotView(props: { id: string; bots: BotsState; compact: boolean; onHome:
 
             <PaperInterfaceGroup value={activeTab()}>
                 <PaperInterfaceItem value="overview">
-                    <Overview bot={bot} onSetEnabled={(enabled) => props.bots.setEnabled(props.id, enabled)} />
+                    <Overview bot={bot} onSetEnabled={(enabled) => props.bots.setEnabled(bot(), enabled)} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value="commands">
                     <Commands bot={bot} />
@@ -92,6 +102,8 @@ function BotView(props: { id: string; bots: BotsState; compact: boolean; onHome:
                 </PaperInterfaceItem>
             </PaperInterfaceGroup>
         </PaperPanel>
+        </PaperComputerAway>
+        </BotContext.Provider>
     );
 }
 
@@ -103,9 +115,9 @@ export default function App() {
     // it was deleted rather than not announced yet: a bot just added is
     // opened before the service's list, a moment later, shows it
     let listed = false;
-    const open = (id: string) => {
+    const open = (bot: BotRef) => {
         listed = false;
-        setOpened(id);
+        setOpened(keyOf(bot));
     };
 
     createEffect(on(() => {
@@ -119,7 +131,7 @@ export default function App() {
     // the bot being shown: opened, and known to the service
     const shown = () => {
         const id = opened();
-        return bots.ready() && id && bots.find(id) ? id : null;
+        return id && bots.find(id) ? id : null;
     };
     // On a phone the page stays mounted while it slides away, so it needs a
     // bot to show until it has gone: the last one shown, for as long as it
@@ -139,14 +151,14 @@ export default function App() {
 
     return (
         <PaperFlex fullWidth fullHeight overflow="hidden">
-            <Show when={setting()} keyed fallback={<Show when={listShown()}><BotsHome bots={bots} onOpen={(bot) => open(bot.id)} onNew={setSetting} /></Show>}>
+            <Show when={setting()} keyed fallback={<Show when={listShown()}><BotsHome bots={bots} onOpen={open} onNew={setSetting} /></Show>}>
                 {(platform) => (
                     <Setup
                         platform={platform}
-                        onAdd={bots.add}
+                        bots={bots}
                         onAdded={(bot) => {
                             setSetting(null);
-                            open(bot.id);
+                            open(bot);
                         }}
                         onCancel={() => setSetting(null)}
                     />
@@ -160,7 +172,7 @@ export default function App() {
                 onBack={() => setOpened(null)}
             >
                 <Show when={pageBot()} keyed>
-                    {(id) => <BotView id={id} bots={bots} compact={compact()} onHome={() => setOpened(null)} />}
+                    {(key) => <BotView opened={key} bots={bots} compact={compact()} onHome={() => setOpened(null)} />}
                 </Show>
             </PaperSlidePage>
         </PaperFlex>

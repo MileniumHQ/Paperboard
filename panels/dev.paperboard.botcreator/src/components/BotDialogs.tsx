@@ -5,6 +5,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { DeleteBotResult } from "../bots";
+import { keyOf, type BotRef, type BotsState } from "../state";
 import { credentialId, isSlackBotToken, PLATFORM_INFO, slackAppId, slackCredential, type Platform } from "../platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
 
@@ -81,7 +82,7 @@ export function CredentialFields(props: { platform: Platform; credential: Creden
  * A bot added from a credential typed in: the add, whose refusal the fields
  * say. Every platform's setup adds its bot this way.
  */
-export function createAddBot(platform: () => Platform, onAdd: (platform: Platform, credential: string) => Promise<{ id: string }>, onAdded: (bot: { id: string }) => void) {
+export function createAddBot(platform: () => Platform, onAdd: (platform: Platform, credential: string) => Promise<BotRef>, onAdded: (bot: BotRef) => void) {
     const credential = createCredential(platform);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
@@ -100,10 +101,16 @@ export function createAddBot(platform: () => Platform, onAdd: (platform: Platfor
     return { credential, busy, error, clearError: () => setError(null), submit };
 }
 
+/** Adds a bot on the computer chosen for it. */
+export async function addOn(bots: BotsState, platform: Platform, credential: string, computer: string | undefined): Promise<BotRef> {
+    if (computer === undefined) throw new Error("No computer can run the bot right now");
+    return bots.add(platform, credential, computer);
+}
+
 export function ReplaceTokenModal(props: {
     /** the bot whose token is replaced; closed when null */
-    bot: { id: string; name: string; platform: Platform; applicationId: string } | null;
-    onReplace: (id: string, credential: string) => Promise<unknown>;
+    bot: (BotRef & { name: string; platform: Platform; applicationId: string }) | null;
+    onReplace: (bot: BotRef, credential: string) => Promise<unknown>;
     onClose: () => void;
 }) {
     const platform = () => props.bot?.platform ?? "discord";
@@ -117,7 +124,7 @@ export function ReplaceTokenModal(props: {
     // a token for another bot would quietly turn this bot into that one
     const fits = () => Boolean(credential.id()) && (!props.bot?.applicationId || credential.id() === props.bot.applicationId);
     // opened for a bot, it starts empty: a change to the bot while it is open keeps what was typed
-    createEffect(on(() => props.bot?.id, (id) => {
+    createEffect(on(() => props.bot && keyOf(props.bot), (id) => {
         if (!id) return;
         credential.reset();
         setError(null);
@@ -129,7 +136,7 @@ export function ReplaceTokenModal(props: {
         setBusy(true);
         setError(null);
         try {
-            await props.onReplace(bot.id, credential.value());
+            await props.onReplace({ id: bot.id, computer: bot.computer }, credential.value());
             props.onClose();
         } catch (err) {
             setError(errorMessage(err));
@@ -166,8 +173,8 @@ export function ReplaceTokenModal(props: {
 }
 
 export function DeleteBotModal(props: {
-    bot: { id: string; name: string; platform: Platform; hasToken: boolean; commands: readonly unknown[] } | null;
-    onDelete: (id: string, anyway: boolean) => Promise<DeleteBotResult>;
+    bot: (BotRef & { name: string; platform: Platform; hasToken: boolean; commands: readonly unknown[] }) | null;
+    onDelete: (bot: BotRef, anyway: boolean) => Promise<DeleteBotResult>;
     onClose: () => void;
 }) {
     const [busy, setBusy] = createSignal(false);
@@ -178,7 +185,7 @@ export function DeleteBotModal(props: {
     const close = () => {
         if (!busy()) props.onClose();
     };
-    createEffect(on(() => props.bot?.id, (id) => {
+    createEffect(on(() => props.bot && keyOf(props.bot), (id) => {
         if (!id) return;
         setRefused(false);
         setBusy(false);
@@ -189,7 +196,7 @@ export function DeleteBotModal(props: {
         const anyway = refused();
         setBusy(true);
         try {
-            const result = await props.onDelete(bot.id, anyway);
+            const result = await props.onDelete({ id: bot.id, computer: bot.computer }, anyway);
             if ("refused" in result) setRefused(true);
             else props.onClose();
         } catch (err) {

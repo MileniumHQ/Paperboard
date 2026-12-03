@@ -159,6 +159,12 @@ export function Example() {
                         <td>Opens the tree to a path and selects it. A file is also opened. A new object reveals again, so pass a fresh object to repeat the same path. A newer reveal replaces one still opening folders.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>changed</PaperCode></td>
+                        <td><PaperCode>(reload: () =&gt; void) =&gt; () =&gt; void</PaperCode></td>
+                        <td>No default</td>
+                        <td>What says the files may have changed by other hands, such as a service client's <PaperCode>onChanged</PaperCode>. The open folders are listed and the open file is read again. Unsaved edits stay, with word that the file changed elsewhere.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>highlight</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>true</PaperCode></td>

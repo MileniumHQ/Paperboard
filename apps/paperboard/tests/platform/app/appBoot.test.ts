@@ -3,10 +3,8 @@ import * as path from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { BUILD_TIMEOUT_MS, buildApp, buildCrane, type BuiltApp, type BuiltCrane } from "./support/build";
 import { CraneSocket, readHandshake, startCrane, WAIT_MS } from "./support/crane";
-import { domCondition, launchElectron } from "./support/electron";
+import { launchElectron, SHELL, shellReady } from "./support/electron";
 import { tempDir } from "./support/temp";
-
-const SHELL = "paperboard://shell/";
 
 let app: BuiltApp;
 let crane: BuiltCrane;
@@ -27,10 +25,9 @@ describe("desktop app boot", () => {
         });
 
         const electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
-        await electron.waitEvent("shell page", (e) => e.event === "loaded" && e.url === `${SHELL}index.html`);
         // the shell reached the daemon through its own connection: the
-        // local computer is listed from what the daemon answered
-        await electron.evalIn(SHELL, domCondition(`document.body.innerText.includes("This Computer")`));
+        // launcher shows once the daemon has answered for its panels
+        await shellReady(electron);
         expect(await electron.evalIn(SHELL, "location.origin")).toBe("paperboard://shell");
 
         // adopted, not replaced: the daemon's handshake is the one it wrote,
@@ -54,8 +51,7 @@ describe("desktop app boot", () => {
     test("with no daemon running, starts its own, proves it, and serves the shell from it", async () => {
         const dataDir = tempDir("app-boot-fresh");
         const electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
-        await electron.waitEvent("shell page", (e) => e.event === "loaded" && e.url === `${SHELL}index.html`);
-        await electron.evalIn(SHELL, domCondition(`document.body.innerText.includes("This Computer")`));
+        await shellReady(electron);
         const handshake = readHandshake(dataDir);
         // the daemon runs inside the app's own main process
         expect(handshake.pid).toBe(electron.child.pid!);
@@ -75,8 +71,7 @@ describe("desktop app boot", () => {
         fs.mkdirSync(dataDir, { recursive: true });
         expect(Buffer.byteLength(path.join(dataDir, "sockets", `${"0".repeat(32)}.sock`))).toBeGreaterThan(108);
         const electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
-        await electron.waitEvent("shell page", (e) => e.event === "loaded" && e.url === `${SHELL}index.html`);
-        await electron.evalIn(SHELL, domCondition(`document.body.innerText.includes("This Computer")`));
+        await shellReady(electron);
         const handshake = readHandshake(dataDir);
         expect(handshake.pid).toBe(electron.child.pid!);
         const socket = await CraneSocket.authed(handshake.port, handshake.token);

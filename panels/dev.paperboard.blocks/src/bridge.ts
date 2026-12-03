@@ -1,11 +1,12 @@
-// The page's line to its service: every window mirrors the service's state
-// and makes the calls of the panel's contract through one client.
-import { serviceClient } from "@mileniumhq/paperapi";
+// The page's line to the service on every paired computer. A project's calls
+// go to the computer it is on.
+import { everywhere, onComputer } from "@mileniumhq/paperapi";
 import { blocksContract } from "./panel";
 
-const client = serviceClient(blocksContract);
-export const service = client.calls;
-export const serviceState = client.state;
+/** The service on every paired computer, with its projects as this window mirrors them. */
+export const blocksEverywhere = () => everywhere(blocksContract);
+/** The service on one computer. */
+export const blocksOn = (computer: string) => onComputer(computer).service(blocksContract);
 
 /** What finished or failed: a title naming the operation, and what happened. */
 export interface Notice {

@@ -5,6 +5,7 @@ import * as crypto from "crypto";
 import { logger } from "../core/logger";
 import { getPaperboardDir } from "../core/paths";
 import { validatePanelManifest } from "./panelManifest";
+import { DisabledPanels } from "./disabledPanels";
 import { DEFAULT_LISTEN_PORT } from "../cli/cli";
 import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import type { PaperCraneAuth } from "../security/auth";
@@ -121,7 +122,11 @@ export class PanelServicesManager {
     private allHeldBack: string | null = null;
     // each panel's open pages: the connection each says it is open on, until it closes
     private pages = new Map<string, Set<PageConnection>>();
-    constructor(private baseDir = getPaperboardDir()) {}
+    /** the panels this computer doesn't run */
+    public readonly disabled: DisabledPanels;
+    constructor(private baseDir = getPaperboardDir()) {
+        this.disabled = new DisabledPanels(baseDir);
+    }
 
     /** Hears every service state change from now on; returns the unsubscribe. */
     public onLifecycle(listener: (change: MonitorLifecycle) => void): () => void {
@@ -190,6 +195,7 @@ export class PanelServicesManager {
         if (existing && !existing.stopped && existing.process.exitCode === null && existing.process.signalCode === null) {
             throw new Error(`Service ${id} must finish stopping before it can restart`);
         }
+        if (this.disabled.has(id)) return false;
         const manifest = this.manifest(id);
         if (!manifest?.service) return false;
         const cwd = path.join(this.baseDir, "panels", id);
@@ -311,7 +317,7 @@ export class PanelServicesManager {
      * update. Resolves false when the service does not take part, rejects
      * when it refused or did not answer in time.
      */
-    public async prepareForUpdate(id: string, processes: string[], timeoutMs = 120_000): Promise<boolean> {
+    public async prepareForUpdate(id: string, processes: string[], timeoutMs = 300_000): Promise<boolean> {
         const entry = this.services.get(requirePanelId(id));
         if (!entry || entry.stopped || entry.state !== "ready" || !entry.beforeUpdate) return false;
         await this.ask(id, entry, "before-update", { processes }, timeoutMs);

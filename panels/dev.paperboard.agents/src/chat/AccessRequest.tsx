@@ -40,7 +40,7 @@ export default function AccessRequest(props: { agent: Agent; entry: AccessEntry;
                     </PaperFlex>
                 </PaperFlex>
 
-                <PaperCollapsible title={`${countText(e().items)} on your computer`}>
+                <PaperCollapsible title={`${countText(e().items)} on ${props.agent.yours()}`}>
                     <PaperFlex gap="half">
                         <For each={e().items}>
                             {(item) => {

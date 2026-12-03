@@ -17,8 +17,8 @@ import {
     dismissToast,
     showError,
 } from "@mileniumhq/paperui";
-import type { BotSummary } from "../bots";
-import { botCreator } from "../client";
+import type { PlacedBot } from "../state";
+import { useBot } from "../client";
 import {
     appendCapped,
     formatDuration,
@@ -31,12 +31,13 @@ import { PLATFORM_INFO } from "../platforms";
 const HEALTH_POLL_MS = 10000;
 
 interface OverviewProps {
-    bot: () => BotSummary;
+    bot: () => PlacedBot;
     /** turns the bot on or off; rejects with the reason it couldn't */
     onSetEnabled: (enabled: boolean) => Promise<unknown>;
 }
 
 export default function Overview(props: OverviewProps) {
+    const service = useBot();
     // the bot's name, avatar and connection are the service's, kept live
     const connected = () => props.bot().connected;
     // the bot's tag and the messages its session last received, oldest
@@ -44,11 +45,13 @@ export default function Overview(props: OverviewProps) {
     // shown. Each message the service emits shows at once, and joins a read
     // still out too: its snapshot may have been taken before it
     const info = createRead(
-        () => botCreator.calls.getBotInfo({ bot: props.bot().id }).then(({ tag, recentMessages }) => ({ tag, recentMessages })),
+        () => service.calls.getBotInfo({ bot: props.bot().id }).then(({ tag, recentMessages }) => ({ tag, recentMessages })),
         {
             key: "messageId",
+            // what was heard while the bot's computer was away was not heard here
+            changed: service.onChanged,
             follow: (land) =>
-                botCreator.events.message(({ bot, ...heard }) => {
+                service.events.message(({ bot, ...heard }) => {
                     if (bot !== props.bot().id) return;
                     // heard before the first read answered: no tag is known yet
                     land(({ tag, recentMessages } = { tag: "", recentMessages: [] }) =>
@@ -63,8 +66,9 @@ export default function Overview(props: OverviewProps) {
     const recent = () => info.value()?.recentMessages ?? [];
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
-    const health = createRead(() => botCreator.calls.getHealth({ bot: props.bot().id }));
-    createPolling(health.reload, HEALTH_POLL_MS);
+    const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
+    // a computer that's away has nothing to say; once it's back it is read again
+    createPolling(() => (props.bot().away ? undefined : health.reload()), HEALTH_POLL_MS);
 
     // a bot that comes online has a tag and a fresh session to show
     createEffect(on(connected, (now, before) => {

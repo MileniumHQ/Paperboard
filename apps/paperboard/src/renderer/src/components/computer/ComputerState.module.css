@@ -1,0 +1,28 @@
+.state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+
+.dot {
+    flex-shrink: 0;
+    width: var(--paper-uigap-half);
+    height: var(--paper-uigap-half);
+    border-radius: 50%;
+    background: var(--paper-warning);
+}
+
+.connected {
+    background: var(--paper-success);
+}
+
+.unavailable {
+    background: var(--paper-danger);
+}
+
+.text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

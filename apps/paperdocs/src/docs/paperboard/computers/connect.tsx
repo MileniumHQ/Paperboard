@@ -12,8 +12,8 @@ export default function ConnectDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Connect a computer</PaperText>
             <PaperText preset="body" as="p">
-                Pair a computer running the Paperboard server daemon with your Paperboard app, using a 6-digit code the daemon shows.
-                You pair each computer once. After that it stays in the rail and Paperboard reconnects to it on its own.
+                Pair another computer with your Paperboard app, using a 6-digit code the other computer shows.
+                You pair each computer once. After that it stays in your list, and the two reconnect on their own.
             </PaperText>
             <PaperText preset="body" as="p">
                 If you can sign in to the computer over SSH, Paperboard does all of it for you, and installs the daemon there first if it isn&apos;t yet. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
@@ -21,7 +21,7 @@ export default function ConnectDoc() {
 
             <PaperText preset="subheader" as="h2" id="over-ssh">Set it up over SSH</PaperText>
             <PaperText preset="body" as="p">
-                Select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
+                In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
                 When SSH answers there, <b>Setting Up</b> shows each step as it goes:
             </PaperText>
             <PaperTextList ordered>
@@ -42,15 +42,16 @@ export default function ConnectDoc() {
 
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
             <PaperTextList>
-                <li>The server daemon is running on the other computer. See <PaperLink href="/docs/paperboard/server-daemon/">Install the server daemon</PaperLink>.</li>
-                <li>Both computers are on a network you trust. The pairing step itself is not encrypted.</li>
+                <li>The desktop app or the server daemon is running on the other computer. See <PaperLink href="/docs/paperboard/server-daemon/">Install the server daemon</PaperLink>.</li>
+                <li>Paperboard is up to date on both computers.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="show-a-pairing-code">1. Show a pairing code</PaperText>
             <PaperText preset="body" as="p">
-                On the computer running the daemon, do one of these:
+                On the computer you are adding, do one of these:
             </PaperText>
             <PaperTextList>
+                <li>In the desktop app, open <b>Settings</b>, then <b>Computers</b>, and select <b>Show Code</b>. The code waits for 10 minutes or until you close it.</li>
                 <li>If the daemon's own screen is open in a terminal, press <PaperKbd>p</PaperKbd>. The screen shows <PaperCode>Pairing Code: 123 456</PaperCode>.</li>
                 <li>If it runs as a service, or in another terminal, run <PaperCode>papercrane pair</PaperCode>.</li>
             </PaperTextList>
@@ -60,7 +61,6 @@ Pairing code: 821 480
 
 In Paperboard on the other computer, press Add Computer and pick this computer,
 or choose Custom IP and type 192.168.1.50:45464. Then enter the code.
-Pair only on a network you trust; once paired, the connection is encrypted.
 
 Waiting for a computer to pair... (Ctrl+C cancels)`}
             </PaperCode>
@@ -71,15 +71,15 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
 
             <PaperText preset="subheader" as="h2" id="add-the-computer">2. Add the computer in Paperboard</PaperText>
             <PaperTextList ordered>
-                <li>In Paperboard, select <b>Add Computer</b>, the plus button in the rail.</li>
+                <li>In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>.</li>
                 <li>On <b>Connect a Computer</b>, the computers Paperboard finds on your network are listed by name, with the address they were found at, such as <PaperCode>192.168.1.50:45464</PaperCode>. Once paired, Paperboard switches to the computer&apos;s <PaperCode>.local</PaperCode> name if it answers there. Select yours and then <b>Next</b>.</li>
                 <li>If it is not listed, select <b>Custom IP</b>. On <b>Computer Details</b>, type its address in <b>Computer address</b>, and its port in <b>Server port</b> if it is not <PaperCode>45464</PaperCode>. The address and port as <PaperCode>papercrane pair</PaperCode> prints them, such as <PaperCode>192.168.1.50:45464</PaperCode>, also go in <b>Computer address</b> whole. <b>Next</b> turns on once Paperboard reaches the computer.</li>
                 <li>On <b>Pairing Verification</b>, type the code into <b>Pairing code</b>, with or without the space.</li>
                 <li>Select <b>Add Computer</b>.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                The computer appears in the rail under its own computer name, and Paperboard opens it.
-                Install panels on it from its <b>Panel Library</b>. See <PaperLink href="/docs/paperboard/panels/">Install and manage panels</PaperLink>.
+                The computer appears in <b>Settings</b>, under <b>Computers</b>, by its own computer name.
+                It gets the panels you have, and you get the ones it had. See <PaperLink href="/docs/paperboard/panels/">Add and manage panels</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="addresses">How Paperboard finds the computer later</PaperText>
@@ -97,24 +97,24 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
 
             <PaperText preset="subheader" as="h2" id="pairing-rules">How pairing is protected</PaperText>
             <PaperTextList>
-                <li>A code works for one pairing. It stays valid until a computer pairs with it, or until pairing is cancelled.</li>
+                <li>A code works for one pairing. It stays valid until a computer pairs with it, until pairing is cancelled, or in the desktop app for 10 minutes.</li>
                 <li>After a wrong code, that address must wait 5 seconds before the next try. From the third wrong code on, it waits 30 seconds.</li>
                 <li>After 10 wrong codes, that address cannot pair until you start pairing again on the daemon.</li>
                 <li>After 100 wrong codes in total, the daemon ends pairing. Start it again for a new code.</li>
-                <li>While pairing, Paperboard saves the daemon's certificate. From then on it connects only to a daemon that shows that same certificate, and the connection is encrypted.</li>
+                <li>While pairing, each computer saves the other's certificate. From then on it connects only to a computer that shows that same certificate, and the connection is encrypted.</li>
                 <li>A daemon that listens only on <PaperCode>127.0.0.1</PaperCode> serves no encryption, so Paperboard can't pair with it, and <PaperCode>papercrane pair</PaperCode> says so. Start it with <PaperCode>--host 0.0.0.0</PaperCode> to pair it over your network.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 A daemon holds at most 200 paired computers.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="computer-info">The Computer Info page</PaperText>
+            <PaperText preset="subheader" as="h2" id="computer-info">Computer info</PaperText>
             <PaperText preset="body" as="p">
-                Select a computer in the rail, then the top entry of its sidebar, which shows its name and operating system.
-                Its Computer Info page shows its address, what the computer is, its backup locations, the network ports its panels hold, and for a paired computer, <b>Forget Computer</b>.
+                In <b>Settings</b>, open <b>Computers</b> and select <b>Info</b> beside a computer.
+                It shows whether the computer can be reached, what it is and the addresses it answers at. While the computer is connected, it also shows the network ports its panels hold. <b>Change Name</b> renames it for all of your computers. A paired computer has <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                The <b>System</b> section lists what Paperboard detected about the computer, and the sidebar entry is tinted in that system's color:
+                The <b>System</b> section lists what Paperboard detected about the computer:
             </PaperText>
             <PaperTextList>
                 <li><b>Operated by</b>: an autonomous agent working on the computer, such as Claude Duet, Claude Code on the web or Grok Bot.</li>
@@ -128,12 +128,12 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 A paired computer's details are read again each time Paperboard connects to it. Run <PaperCode>papercrane identify</PaperCode> on a computer to see what it reports.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="forget-a-computer">Forget a computer</PaperText>
+            <PaperText preset="subheader" as="h2" id="forget-a-computer">Remove a computer</PaperText>
             <PaperText preset="body" as="p">
-                Right-click the computer in the rail and choose <b>Forget Computer</b>, or select <b>Forget Computer</b> on its Computer Info page. Confirm with <b>Forget Computer</b>.
+                In <b>Settings</b>, open <b>Computers</b> and select <b>Remove</b> beside the computer. Confirm with <b>Remove Computer</b>.
             </PaperText>
             <PaperText preset="body" as="p">
-                Paperboard removes the computer from the rail and, if it can reach it, tells the daemon to drop this pairing.
+                It and all of your other computers stop reaching each other. One that's off hears it when it's back on.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 
@@ -141,7 +141,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
             <PaperText preset="body" as="p">
                 To cut off a computer you no longer have, remove it on the daemon's screen: press <PaperKbd>r</PaperKbd>.
                 With one paired computer, it is removed straight away. With more, type the number the screen lists it under.
-                The daemon closes that computer's connection at once.
+                The daemon closes that computer's connection at once, and your other computers remove it as they hear of it.
             </PaperText>
             <PaperText preset="body" as="p">
                 A daemon running as a service has no screen. Stop the service, run <PaperCode>papercrane</PaperCode> in a terminal to remove the computer, press <PaperKbd>s</PaperKbd> to stop it, and start the service again.
@@ -150,11 +150,11 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
 
             <PaperText preset="subheader" as="h2" id="when-a-computer-is-offline">When a computer is offline</PaperText>
             <PaperText preset="body" as="p">
-                When a paired computer stops answering, its page shows <b>Connection Lost</b>. Paperboard looks for it on your network and keeps trying to reconnect, waiting up to 15 seconds between tries.
+                When a paired computer stops answering, a panel opened from it shows <b>Connection Lost</b>. Paperboard looks for it on your network and keeps trying to reconnect, waiting up to 15 seconds between tries.
                 Select <b>Attempt Reconnect</b> to try at once. The line under it gives the last error.
             </PaperText>
             <PaperText preset="body" as="p">
-                Selecting a computer that does not answer at all opens <b>Can't reach</b> with the computer's name. Select <b>Try Again</b> once the daemon is running again.
+                Opening a panel whose only computer doesn't answer shows <b>Can't reach</b> with the computer's name. Select <b>Try Again</b> once the daemon is running again.
                 The errors are listed in <PaperLink href="/docs/paperboard/troubleshooting/#connecting">Troubleshooting</PaperLink>.
             </PaperText>
 

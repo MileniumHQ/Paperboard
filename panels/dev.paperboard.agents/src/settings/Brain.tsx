@@ -34,12 +34,12 @@ export function signedInLine(b: BrainState): string {
 }
 
 /** The brain's one line: where it stands. */
-export function brainLine(harness: Harness, b: BrainState): string {
+export function brainLine(harness: Harness, b: BrainState, where: string): string {
     switch (b.phase) {
         case "none":
-            return b.found ? "Already on this computer." : "Not installed.";
+            return b.found ? `Already on ${where}.` : "Not installed.";
         case "unsupported":
-            return "Can't run on this computer.";
+            return `Can't run on ${where}.`;
         case "installing":
             return b.percent === null ? "Installing…" : `Installing… ${b.percent}%`;
         case "signing-in":
@@ -47,12 +47,12 @@ export function brainLine(harness: Harness, b: BrainState): string {
         case "failed":
             return "Stopped with a problem.";
         case "installed":
-            return `${b.existing ? "Found on this computer" : "Installed"}${b.version ? ` (${b.version})` : ""}. Sign in to use it.`;
+            return `${b.existing ? `Found on ${where}` : "Installed"}${b.version ? ` (${b.version})` : ""}. Sign in to use it.`;
         case "ready":
             return [
                 b.signedIn ? signedInLine(b) : SIGN_IN_REQUIRED[harness] ? "Ready." : "Ready, with its free models.",
                 b.version ? `Version ${b.version}.` : "",
-                b.existing ? "Using the one already on this computer." : "",
+                b.existing ? `Using the one already on ${where}.` : "",
                 b.updateWaiting ? "An update installs when the agent next stops." : "",
             ]
                 .filter(Boolean)
@@ -123,7 +123,7 @@ export function BrainStatus(props: { agent: Agent; harness: Harness; actions: Br
                     <PaperError title={`Couldn't get ${name()} ready`} error={b().error} />
                 </Match>
                 <Match when={b().phase === "unsupported"}>
-                    <PaperQuote variant="warning" icon="warning" title={`${name()} can't run on this computer`}>
+                    <PaperQuote variant="warning" icon="warning" title={`${name()} can't run on ${props.agent.where()}`}>
                         {b().error}
                     </PaperQuote>
                 </Match>
@@ -205,7 +205,7 @@ export function SignInSteps(props: { agent: Agent; harness: Harness; actions: Br
                             <>
                                 <PaperText preset="body">
                                     Sign in to {name()} with your account.{login().code ? " The page asks for this code." : ""}
-                                    {SHARED_SIGN_IN[props.harness] ? ` This signs in ${BRAINS[props.harness].program} on this computer too.` : ""}
+                                    {SHARED_SIGN_IN[props.harness] ? ` This signs in ${BRAINS[props.harness].program} on ${props.agent.where()} too.` : ""}
                                 </PaperText>
                                 <Show when={login().code}>
                                     {(shown) => (

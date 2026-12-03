@@ -15,6 +15,7 @@ export default function WidgetsDoc() {
                 defineWidgets mounts a panel's Home widgets from its widget page, dist/widget.html, one placed widget per frame.
                 The manifest declares each widget's id, name and sizes, and the service can supply the choices made when someone places it.
                 Reach for a widget to show one live fact or one action of the panel without opening it.
+                Paperboard doesn't show Home, so no widget is placed and no widget page is loaded.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>

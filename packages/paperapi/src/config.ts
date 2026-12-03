@@ -12,12 +12,6 @@ export const REGISTRY_URL: string =
     (typeof process !== "undefined" && process.env?.ORIGAMI_REGISTRY_URL) ||
     "https://origami.ariapis.com";
 
-// The panel library is a division of the registry origin: Origami serves
-// the same /panels/index.json it documents at /library/. Deriving the URL
-// from REGISTRY_URL keeps the shell pointed at the same authority the
-// daemon installs from.
-export const PANEL_LIBRARY_URL: string = `${REGISTRY_URL.replace(/\/+$/, "")}/library/`;
-
 export async function fetchRegistryIndex(
     timeoutMs: number = REGISTRY_INDEX_TIMEOUT_MS,
     maxBytes: number = REGISTRY_INDEX_MAX_BYTES,

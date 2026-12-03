@@ -57,7 +57,7 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 The daemon could not read its certificate, <PaperCode>local/tls_identity.json</PaperCode>. The start of the message says what is wrong with it.
                 The daemon does not start, rather than make a new certificate behind your back.
-                Restore the file from a copy if you have one. Otherwise move it aside: the daemon makes a new one, and every paired computer has to be forgotten and paired again.
+                Restore the file from a copy if you have one. Otherwise move it aside: the daemon makes a new one, and every paired computer has to be removed and paired again.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="service">Running as a service</PaperText>
@@ -126,12 +126,12 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="title" as="h3" id="too-many-codes">Too many wrong pairing codes</PaperText>
             <PaperText preset="body" as="p">
-                After 10 wrong codes from one address, or 100 in total, the daemon stops accepting codes. Start pairing again on the daemon for a new code.
+                After 10 wrong codes from one address, or 100 in total, the daemon stops accepting codes. Show a new code there to pair.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="pairing-not-active">Pairing is not currently active on this computer</PaperText>
+            <PaperText preset="title" as="h3" id="pairing-not-active">No pairing code is open on the computer you're adding</PaperText>
             <PaperText preset="body" as="p">
-                No code is open on the daemon. It was cancelled, or used by another computer. Press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
+                The code ended, was cancelled, or was used by another computer. On that computer, open <b>Settings</b>, then <b>Computers</b>, and select <b>Show Code</b>, press <PaperCode>p</PaperCode> on the daemon's screen, or run <PaperCode>papercrane pair</PaperCode>, and use the new code.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="vault-full">Token vault is full (200 paired clients)</PaperText>
@@ -156,12 +156,12 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 The daemon at that address shows a different certificate from the one saved at pairing.
                 Either its <PaperCode>local/tls_identity.json</PaperCode> was replaced, or another program answers at that address.
-                If you replaced the identity or reinstalled the computer, forget the computer in Paperboard and pair it again. If you did not, find out what answers at that address before you pair.
+                If you replaced the identity or reinstalled the computer, remove the computer in Paperboard and pair it again. If you did not, find out what answers at that address before you pair.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="pair-it-again">Remove this computer and pair it again</PaperText>
             <PaperText preset="body" as="p">
-                The daemon no longer accepts this app's token: the computer was removed on the daemon, or its data directory was replaced. Select <b>Forget Computer</b>, then add it again.
+                The daemon no longer accepts this app's token: the computer was removed on the daemon, or its data directory was replaced. Select <b>Remove Computer</b>, then add it again.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="panels">Panels</PaperText>
@@ -173,14 +173,14 @@ export default function TroubleshootingDoc() {
                 <PaperCode>An operation on</PaperCode> the panel <PaperCode>is already running</PaperCode> means it is being installed or removed already. Wait for that to finish.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="library-unreachable">Couldn't reach the panel library</PaperText>
+            <PaperText preset="title" as="h3" id="library-unreachable">Couldn't load the Panel Library</PaperText>
             <PaperText preset="body" as="p">
-                This computer has no connection to the Panel Library. Check the internet connection, then select <b>Reload library</b>.
+                Paperboard couldn't reach the Panel Library. Check the internet connection, then select <b>Try again</b>.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="updates-waiting">1 update waiting</PaperText>
+            <PaperText preset="title" as="h3" id="updates-waiting">1 update is waiting</PaperText>
             <PaperText preset="body" as="p">
-                A package update is ready, but a running panel is using the package. Select the button to see which panel. Stop that panel's processes, and the update installs.
+                A package update is ready, but a running panel is using the package. Select the button to see which panel, then <b>Stop and update</b>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="backups">Backups</PaperText>
@@ -195,14 +195,14 @@ export default function TroubleshootingDoc() {
                 The backup comes from a newer version of the panel than the one installed. Update the panel with <b>Update everything now</b> in <b>Settings</b>, then restore.
             </PaperText>
 
-            <PaperText preset="title" as="h3" id="backup-mismatch">The downloaded backup does not match its record; it was not restored</PaperText>
+            <PaperText preset="title" as="h3" id="backup-mismatch">The backup's copy of a file is damaged</PaperText>
             <PaperText preset="body" as="p">
-                The archive changed after it was made, or its download broke. Nothing was changed. Restore a different backup.
+                An archive changed after it was made, or its download broke. Nothing was changed. Restore a different backup.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="destinations-damaged">The backup locations file destinations.json could not be read</PaperText>
             <PaperText preset="body" as="p">
-                The computer's list of backup locations is damaged. On its Computer Info page, under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
+                The computer's list of backup locations is damaged. In <b>Settings</b>, under <b>Backups</b>, select <b>Set Aside and Start Fresh</b>.
                 The damaged file is kept beside the new one, and backups already at your locations are not deleted. Panels ask for a location again.
             </PaperText>
 
@@ -228,13 +228,13 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="subheader" as="h2" id="report-an-issue">Report an issue</PaperText>
             <PaperText preset="body" as="p">
-                In <b>App Settings</b>, under <b>Help</b>, select <b>Report an Issue</b>. Say what went wrong and what you expected, then select <b>Send</b>.
+                In <b>Settings</b>, under <b>Help</b>, select <b>Report an Issue</b>. Say what went wrong and what you expected, then select <b>Send</b>.
                 It goes straight to Paperboard's maintainer.
             </PaperText>
             <PaperTextList>
                 <li>Paperboard sends what you typed, its version, your operating system and its version, and whether you used the app or a browser.</li>
                 <li>
-                    With <b>Include logs and panel versions</b> on, it also sends the panels on the computer you're looking at and their versions, and recent warnings, errors and lines from
+                    With <b>Include logs and panel versions</b> on, it also sends this computer's panels and their versions, and recent warnings, errors and lines from
                     this computer's log. Paths, user and computer names, network addresses, emails and keys are replaced first. <b>See what's sent</b> shows exactly that text. Turn it off to send only what you typed.
                 </li>
                 <li>

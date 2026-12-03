@@ -61,6 +61,9 @@ export type SessionErrorKind = keyof SessionErrors[string];
 
 const savedCommand = shape.object({ id: shape.text(), label: shape.text(), command: shape.text() });
 export type SavedCommand = Infer<typeof savedCommand>;
+/** a saved command as every computer holds it, by its id; `place` is its order */
+const sharedCommand = shape.object({ label: shape.text(), command: shape.text(), place: shape.number() });
+export type SharedCommand = Infer<typeof sharedCommand>;
 
 // output: the last lines it printed (stdout and stderr together), when it printed any
 const ended = { startedAt: shape.number(), endedAt: shape.number(), output: shape.optional(shape.text()) };
@@ -88,7 +91,7 @@ const state = shape.object({
     // Show Tab's request that every open window switch to a tab; each request
     // has its own token, so a window follows it once
     showTab: shape.object({ id: shape.text(), request: shape.text() }),
-    // saved commands (run from Home's "Pinned command" widget) and the last
+    // the shared saved commands in their order (run from Home's "Pinned command" widget) and the last
     // observed outcome of each
     savedCommands: shape.list(savedCommand),
     commandRuns: shape.record(commandRun),
@@ -134,8 +137,7 @@ export const terminalContract = defineContract(PANEL_ID, {
         resizeTab: { input: shape.object({ id: shape.text(), cols: shape.number(), rows: shape.number() }), output: shape.nothing() },
         renameTab: { input: shape.object({ id: shape.text(), label: shape.text() }), output: shape.nothing() },
         closeTab: { input: byId, output: shape.nothing() },
-        reorderTabs: { input: shape.object({ orderedIds: shape.list(shape.text()) }), output: shape.nothing() },
-        /** the tab the page last showed is the one a new window opens on; false for a tab gone by now */
+        /** the tab the page last showed is the one a new window opens on, on every computer; false for a tab gone by now */
         touchTab: { input: byId, output: shape.boolean() },
         /** saves a command; its id */
         saveCommand: { input: shape.object({ label: shape.text(), command: shape.text() }), output: shape.text() },
@@ -144,6 +146,13 @@ export const terminalContract = defineContract(PANEL_ID, {
         reloadSavedCommands: { output: shape.nothing() },
         /** starts a saved command; its exit arrives through the state */
         runSavedCommand: { input: byId, output: shape.object({ startedAt: shape.number() }) },
+    },
+    shared: {
+        commands: sharedCommand,
+        /** the tab bar's order, as session keys (lib/placed.ts), under ORDER; a tab it doesn't name comes after those it does */
+        tabOrder: shape.list(shape.text()),
+        /** the tab last shown on any computer, as its session key, under LAST */
+        lastTab: shape.text(),
     },
     state: {
         shape: state,

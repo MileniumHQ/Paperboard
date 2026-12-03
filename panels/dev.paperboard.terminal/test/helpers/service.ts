@@ -41,6 +41,11 @@ export async function stopServices(): Promise<void> {
 export async function panelFiles(files: Record<string, unknown> = {}): Promise<string> {
     if (running.size > 0) throw new Error("Stop the terminal service before replacing its files");
     const daemon = await testDaemon();
+    // and what it shares
+    const { values } = await getTransport().call("shared:list", { panelId: PANEL_ID });
+    for (const [field, names] of Object.entries(values)) {
+        for (const name of Object.keys(names)) await getTransport().call("shared:set", { panelId: PANEL_ID, field, name, value: null });
+    }
     const dir = path.join(daemon.dataDir, "files", PANEL_ID);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });

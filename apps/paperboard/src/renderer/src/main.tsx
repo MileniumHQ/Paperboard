@@ -10,8 +10,8 @@ import { logToMain, shellApi } from "./lib/shell";
 // phone (mobileMock.ts): the phone layout with touch, listing only paired
 // computers, on a welcome until one is. A window or browser tab narrower than
 // a panel's phone line takes the phone layout too, with a mouse's behavior.
-// The shell waits for the launch options: a phone keeps its own Home, and a
-// frame is told mobile mode as it loads.
+// The shell waits for the launch options: a frame is told mobile mode as it
+// loads.
 function DesktopShell() {
     const [phone, setPhone] = createSignal<boolean | null>(null);
     const narrow = createPaperCompact();

@@ -3,29 +3,34 @@
 // shows once the registry is read, and says what it needs while it can't be
 // made. What fails is a toast over the dialog, which stays open to try again.
 import { createEffect, createMemo, createSignal, Index, on, Show } from "solid-js";
-import { PaperButton, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, createRead, showError } from "@mileniumhq/paperui";
-import { blocksApi, panelsApi } from "@mileniumhq/paperapi";
+import { PaperButton, PaperComputerSelect, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, createRead, showError } from "@mileniumhq/paperui";
+import { onComputer, panelsApi } from "@mileniumhq/paperapi";
 import { OWN_TEMPLATES, readChoices, registeredTemplate, type Template } from "../templates";
 import type { SavedFlows } from "../panel";
+import type { createRunsOn, ProjectsState } from "./state";
 
 const EMPTY = "empty";
 
 export function NewProjectModal(props: {
     open: boolean;
-    /** makes the project: a template's name and flows, or none for an empty one */
-    onCreate: (made: { name?: string; flows?: SavedFlows }) => Promise<unknown>;
+    projects: ProjectsState;
+    /** the computer it runs on */
+    runsOn: ReturnType<typeof createRunsOn>;
+    /** makes the project there: a template's name and flows, or none for an empty one */
+    onCreate: (computer: string, made: { name?: string; flows?: SavedFlows }) => Promise<unknown>;
     onClose: () => void;
 }) {
     const [chosen, setChosen] = createSignal(EMPTY);
     const [busy, setBusy] = createSignal(false);
-    // what the registry offers, read each time the dialog opens
+    // what the computer's registry offers, read each time the dialog opens or another is chosen: a template needs its panels there
     const registry = createRead(
-        async () => {
-            const [entries, projects, templates, panels] = await Promise.all([blocksApi.list(), blocksApi.projects(), blocksApi.templates(), panelsApi.list()]);
+        async (computer: string) => {
+            const { blocks } = onComputer(computer);
+            const [entries, projects, templates, panels] = await Promise.all([blocks.list(), blocks.projects(), blocks.templates(), panelsApi.list(computer)]);
             const panelNames = Object.fromEntries(panels.map((p) => [p.id, p.name]));
-            return { entries, projects, templates, panelNames, choices: await readChoices(templates, (typeRef) => blocksApi.typeChoices(typeRef)) };
+            return { entries, projects, templates, panelNames, choices: await readChoices(templates, (typeRef) => blocks.typeChoices(typeRef)) };
         },
-        { source: () => props.open },
+        { source: () => (props.open ? props.runsOn.runsOn() : undefined) },
     );
     const templates = createMemo((): Template[] => {
         const answer = registry.value();
@@ -34,7 +39,12 @@ export function NewProjectModal(props: {
     createEffect(on(() => props.open, (open) => {
         if (!open) return;
         setChosen(EMPTY);
+        props.runsOn.choose(null);
         setBusy(false);
+    }));
+    // a template of a panel the chosen computer doesn't have can't stay chosen
+    createEffect(on(templates, (offered) => {
+        if (!offered.some((template) => template.key === chosen())) setChosen(EMPTY);
     }));
 
     const submit = async () => {
@@ -42,13 +52,15 @@ export function NewProjectModal(props: {
         setBusy(true);
         try {
             const id = chosen();
-            if (id === EMPTY) await props.onCreate({});
+            const computer = props.runsOn.runsOn();
+            if (computer === undefined) throw new Error("No computer can run the project right now");
+            if (id === EMPTY) await props.onCreate(computer, {});
             else {
                 const template = templates().find((t) => t.key === id);
                 if (!template) throw new Error("That template isn't offered anymore");
                 const made = template.build();
                 if ("unavailable" in made) throw new Error(made.unavailable);
-                await props.onCreate({ name: template.name, flows: made.flows });
+                await props.onCreate(computer, { name: template.name, flows: made.flows });
             }
             props.onClose();
         } catch (err) {
@@ -67,11 +79,12 @@ export function NewProjectModal(props: {
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
                     <PaperButton variant="text" onClick={props.onClose}>Cancel</PaperButton>
-                    <PaperButton variant="success" disabled={busy()} onClick={() => void submit()}>Create</PaperButton>
+                    <PaperButton variant="success" disabled={busy() || props.runsOn.runsOn() === undefined} onClick={() => void submit()}>Create</PaperButton>
                 </PaperFlex>
             }
         >
-            <PaperFlex direction="column" gap="half">
+            <PaperFlex direction="column" gap="full">
+                <PaperComputerSelect fullWidth label="Runs on" computers={props.projects.computers()} value={props.runsOn.runsOn()} disabled={busy()} onValueChange={props.runsOn.choose} />
                 <PaperSelector name="blocks-new-project" value={chosen()} onValueChange={(value) => setChosen(String(value))}>
                     <PaperSelectorItem value={EMPTY} icon="extension" description="An empty canvas to build on">Empty project</PaperSelectorItem>
                     <Index each={templates()}>

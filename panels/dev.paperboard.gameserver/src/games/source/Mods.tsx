@@ -28,12 +28,13 @@ const SOURCEMOD = "sourcemod";
 // turned on or off where SourceMod keeps them. There is no catalog that
 // checks what it lists, so plugins come as .smx files the user uploads.
 export default function SourceMods(props: { spec: SourceGameSpec; active: boolean }) {
-    const { calls, files, serverStatus } = useServer();
+    const { calls, files, serverStatus, onChanged } = useServer();
     const upload = pickFiles(files, "Upload plugins", ["smx"]);
     const discard = discardUpload(calls);
     // read while the tab is open, and again as the server starts or stops; a save's answer wins over a read sent before it
     const mods = createRead((): Promise<SourceModView> => calls.sourceSourcemod(), {
         source: () => props.active && serverStatus(),
+        changed: onChanged,
         message: errorMessage,
     });
     const view = mods.value;

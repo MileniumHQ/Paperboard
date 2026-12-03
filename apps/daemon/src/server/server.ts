@@ -1,6 +1,7 @@
 // The daemon's servers: what one start builds (engine, auth, HTTP and
 // WebSocket listeners), how it ends (daemonLifecycle), and the port retry
 // that reclaims a port from this computer's own stale daemon.
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 import * as http from "http";
 import * as https from "https";
 import * as path from "path";
@@ -14,6 +15,7 @@ import { davMaxUploadBytes } from "./dav";
 import { DavSessionStore } from "./davAuth";
 import { setupWebSocketServer } from "./ws";
 import { PaperCraneTui } from "../cli/tui";
+import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
 import { writeFileAtomicSync } from "../core/storage";
 import { getDisplayHost } from "../core/util";
@@ -26,6 +28,10 @@ import {
 import { loadOrCreateTlsIdentity, type TlsIdentity } from "../security/tlsIdentity";
 import { certFingerprint } from "../security/pinnedTls";
 import { logger } from "../core/logger";
+import { NetworkPort, NETWORK_HOST } from "../peers/networkPort";
+import { PanelSync } from "../peers/panelSync";
+import { PanelKeeper } from "../peers/panelKeeper";
+import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
 import { problemsFor } from "../rpc/problems";
@@ -66,6 +72,8 @@ export interface ServerInstance {
     // panel services). Equals port when the daemon is loopback-only.
     localPort: number;
     host: string;
+    /** other computers can reach this daemon */
+    isOpenToNetwork: () => boolean;
     stop: () => void;
 }
 
@@ -79,6 +87,7 @@ interface DaemonConfig {
     // set off loopback: reachable from other computers = TLS with this
     // computer's pinned identity. Plaintext exists only on loopback.
     tlsIdentity: TlsIdentity | null;
+    icon: ComputerIcon;
 }
 
 // handshake file for local clients, written on every listen. Throws: a
@@ -143,6 +152,7 @@ export async function startPaperCraneServer(
         headless: options.headless ?? false,
         staticToken: options.staticToken ?? (noAuth ? null : crypto.randomBytes(24).toString("hex")),
         tlsIdentity: isLoopbackHost(host) ? null : loadOrCreateTlsIdentity(getLocalDir()),
+        icon: (await getDetailedOsInfo()).icon,
     };
 
     const port = options.port ?? DEFAULT_PORT;
@@ -170,19 +180,13 @@ export async function startPaperCraneServer(
 // The listeners of one attempt: the main server (TLS off loopback), the
 // plaintext loopback server beside a TLS one, and the WebSocket server both
 // upgrade into.
-function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth) {
+// A network port opened later (NetworkPort) is served the same way.
+function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void) {
     const { tlsIdentity, staticToken } = config;
     const sessions = new DavSessionStore();
-    const allowsHost = createHostAuthorityCheck(config.host);
-    const allowsLocalHost = createHostAuthorityCheck();
-    const onRequest = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const onRequest = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
         try {
-            const encrypted = (req.socket as import("tls").TLSSocket).encrypted;
-            handleHttpRequest(engine, req, res, {
-                auth,
-                sessions,
-                allowsHost: tlsIdentity && !encrypted ? allowsLocalHost : allowsHost,
-            });
+            handleHttpRequest(engine, req, res, { auth, sessions, allowsHost });
         } catch (err) {
             logger.error(`[Paperboard Server] ${req.method} ${req.url} failed (staying up):`, err);
             try {
@@ -192,15 +196,15 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         }
     };
     const server = tlsIdentity
-        ? https.createServer({ key: tlsIdentity.key, cert: tlsIdentity.cert }, onRequest)
-        : http.createServer(onRequest);
-    const localServer = tlsIdentity ? http.createServer(onRequest) : null;
+        ? https.createServer({ key: tlsIdentity.key, cert: tlsIdentity.cert })
+        : http.createServer();
+    const localServer = tlsIdentity ? http.createServer() : null;
     // An upload that waits for a go-ahead (Expect: 100-continue) and
     // declares more than the upload cap is refused before its body
     // is sent. Refused while the body is still arriving, the
     // closing connection resets on Windows and the client loses the
     // 413 for "ECONNRESET". Every other request goes on as usual.
-    const onCheckContinue = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const onCheckContinue = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
         const declared = Number(req.headers["content-length"]);
         const cap = davMaxUploadBytes();
         if ((req.method || "").toUpperCase() === "PUT" && Number.isFinite(declared) && declared > cap) {
@@ -209,16 +213,15 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
             return;
         }
         res.writeContinue();
-        onRequest(req, res);
+        onRequest(req, res, allowsHost);
     };
 
     const wss = new WebSocketServer({ noServer: true });
-    for (const listener of [server, localServer]) {
-        if (!listener) continue;
-        listener.on("checkContinue", onCheckContinue);
+    const serve = (listener: http.Server | https.Server, allowsHost: (authority: string | undefined) => boolean) => {
+        listener.on("request", (req, res) => onRequest(req, res, allowsHost));
+        listener.on("checkContinue", (req, res) => onCheckContinue(req, res, allowsHost));
         listener.on("upgrade", (req, socket, head) => {
-            const check = listener === localServer ? allowsLocalHost : allowsHost;
-            if (!check(req.headers.host)) {
+            if (!allowsHost(req.headers.host)) {
                 socket.end("HTTP/1.1 421 Misdirected Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
                 return;
             }
@@ -230,12 +233,33 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
                 wss.emit("connection", ws, req);
             });
         });
-    }
+    };
+    serve(server, createHostAuthorityCheck(config.host));
+    if (localServer) serve(localServer, createHostAuthorityCheck());
+
+    const network = new NetworkPort({
+        dir: getLocalDir(),
+        preferredPort: DEFAULT_PORT,
+        serve,
+        own: () => {
+            const address = server.address();
+            return tlsIdentity && address && typeof address === "object" ? { port: address.port, cert: tlsIdentity.cert } : null;
+        },
+        refusal: config.noAuth ? "This daemon runs with --no-auth, so other computers can't be paired with it" : null,
+        advertise: config.options.advertise !== false,
+        onChange: networkChanged,
+    });
+    const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
+    backupServiceFor(engine).usePeers(peers);
+    const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,
+        peers,
+        keeper,
+        networkOpen: () => network.current() !== null,
     });
-    return { server, localServer, wss };
+    return { server, localServer, wss, network, peers, keeper };
 }
 
 interface DaemonParts {
@@ -246,6 +270,8 @@ interface DaemonParts {
     server: http.Server | https.Server;
     localServer: http.Server | null;
     wss: WebSocketServer;
+    peers: Peers;
+    keeper: PanelKeeper;
     removeHandshake: () => void;
 }
 
@@ -260,7 +286,7 @@ interface DaemonParts {
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
 function daemonLifecycle(parts: DaemonParts) {
-    const { config, engine, auth, panelServices, server, localServer, wss, removeHandshake } = parts;
+    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
     let stopped = false;
@@ -282,7 +308,9 @@ function daemonLifecycle(parts: DaemonParts) {
         try {
             advertisement?.stop();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
+        keeper.stop();
         await panelServices.stopAllServices();
+        peers.stop();
         removePidFile();
         process.exit(0);
     };
@@ -310,6 +338,9 @@ function daemonLifecycle(parts: DaemonParts) {
             advertisement = null;
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
+        step("leaving the panels as they are", () => keeper.stop());
+        step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
+        step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
             // ws 8 leaves connected sockets open on close(); a
             // stopped daemon must not keep serving them
@@ -368,17 +399,28 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         const engine = new PaperCraneEngine(undefined, panelServices);
         const auth = new PaperCraneAuth(noAuth, undefined, undefined);
         if (staticToken && !noAuth) auth.injectToken(staticToken, "host");
-        const { server, localServer, wss } = createListeners(config, engine, auth);
+        // the address other computers use, for `papercrane status` and `pair`
+        const networkChanged = () => {
+            const open = network.current();
+            const local = (localServer ?? server).address();
+            if (!local || typeof local !== "object") return;
+            writeCraneJson(handshakeFile, local.port, staticToken, startId, open && !tlsIdentity
+                ? { host: NETWORK_HOST, port: open.port, secure: true }
+                : { host, port: (server.address() as { port: number }).port, secure: tlsIdentity !== null });
+        };
+        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged);
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
         const lifecycle = daemonLifecycle({
-            config, engine, auth, panelServices, server, localServer, wss,
+            config, engine, auth, panelServices, server, localServer, wss, peers, keeper,
             removeHandshake: () => removeCraneHandshake(handshakeFile, startId),
         });
 
         // this attempt is over: nothing it built stays open
         const abandon = (err: unknown) => {
             try {
+                keeper.stop();
+                peers.stop();
                 for (const client of wss.clients) client.terminate();
                 wss.close();
                 localServer?.close();
@@ -462,6 +504,10 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert) }));
             }
 
+            backupServiceFor(engine).locations.start();
+            peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
+            keeper.start();
+
             if (!headless) {
                 writePidFile();
             }
@@ -493,7 +539,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 }).start();
             }
 
-            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, stop: lifecycle.stop });
+            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, stop: lifecycle.stop });
         };
 
         const onListening = () => {

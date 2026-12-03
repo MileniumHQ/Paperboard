@@ -1,0 +1,13 @@
+/* a panel's problem count, on its icon's corner as an app's badge. The badge
+ * is the whole control, with no button padding around it (doubled to outweigh
+ * the tiny button's padding), on the launcher's own surface so the icon never
+ * shows through its tint */
+.problems.problems {
+    padding: 0;
+    background: var(--paper-surface-app);
+    border-radius: var(--paper-border-radius-half);
+}
+
+.problems.problems > * {
+    margin: 0;
+}

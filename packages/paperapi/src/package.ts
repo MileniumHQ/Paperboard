@@ -28,15 +28,15 @@ export interface PendingPackageUpdate {
 }
 
 // system tool and runtime packages
-export const packageApi = {
+export const createPackageApi = (scope?: string) => ({
     download: async (
         packageName: string,
         onProgress?: (progress: PackageProgress) => void,
     ): Promise<string> => {
         const downloadId = newClientId(packageName);
-        const off = onProgress ? followProgress(`package-progress:${downloadId}`, onProgress) : undefined;
+        const off = onProgress ? followProgress(`package-progress:${downloadId}`, onProgress, scope) : undefined;
         try {
-            return await RPC_ROUTES["package-download"].call(undefined, { packageName, downloadId });
+            return await RPC_ROUTES["package-download"].call(scope, { packageName, downloadId });
         } catch (err) {
             off?.();
             throw err;
@@ -44,20 +44,22 @@ export const packageApi = {
     },
 
     isInstalled: (packageName: string, version?: string): Promise<boolean> =>
-        RPC_ROUTES["package-is-installed"].call(undefined, { packageName, version }),
+        RPC_ROUTES["package-is-installed"].call(scope, { packageName, version }),
 
     getIndex: (): Promise<Record<string, InstalledPackageRecord | string>> =>
-        RPC_ROUTES["package-get-index"].call(undefined, {}),
+        RPC_ROUTES["package-get-index"].call(scope, {}),
 
     getPath: (packageName: string): Promise<string> =>
-        RPC_ROUTES["package-get-path"].call(undefined, { packageName }),
+        RPC_ROUTES["package-get-path"].call(scope, { packageName }),
 
     /**
      * Updates the caller's own processes hold back. Stop those processes and
      * the daemon installs the update; starting one again picks it up.
      */
     pendingUpdates: (): Promise<PendingPackageUpdate[]> =>
-        RPC_ROUTES["package-pending"].call(undefined, {}),
-};
+        RPC_ROUTES["package-pending"].call(scope, {}),
+});
+
+export const packageApi = createPackageApi();
 
 export const packages = packageApi;

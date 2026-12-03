@@ -1,0 +1,50 @@
+.PaperStagger > * {
+    animation-duration: var(--paper-long-transition);
+    animation-timing-function: var(--paper-ease-emphasized);
+    animation-delay: calc(var(--paper-stagger-delay) + var(--paper-stagger-index, 0) * var(--paper-stagger-step));
+    animation-fill-mode: backwards;
+}
+
+.rise > * {
+    animation-name: PaperStaggerRise;
+}
+
+.pop > * {
+    animation-name: PaperStaggerPop;
+}
+
+.fade > * {
+    animation-name: PaperStaggerFade;
+    animation-timing-function: var(--paper-ease-standard);
+}
+
+/* the wait goes too, not only the motion */
+[data-paperui-motion="reduced"] .PaperStagger > * {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .PaperStagger > * {
+        animation: none;
+    }
+}
+
+@keyframes PaperStaggerRise {
+    from {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap-quadruple), 0);
+    }
+}
+
+@keyframes PaperStaggerPop {
+    from {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+}
+
+@keyframes PaperStaggerFade {
+    from {
+        opacity: 0;
+    }
+}

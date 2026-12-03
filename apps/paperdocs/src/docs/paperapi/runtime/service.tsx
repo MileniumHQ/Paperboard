@@ -134,7 +134,7 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                         <td><PaperCode>beforeBackup</PaperCode></td>
                         <td><PaperCode>(ctx, options: {"{ target: string | null }"}) =&gt; BackupContents | Promise&lt;BackupContents&gt;</PaperCode></td>
                         <td>No default (a panel without it can't be backed up)</td>
-                        <td>Called before a backup copies the panel's data. Stop what would write over the copy, then return <PaperCode>{"{ paths, exclude?, skip?, data? }"}</PaperCode>: the files in the panel's files folder to keep, and JSON to hand back on a restore. The service keeps running. Throwing refuses the backup; undo what you began first. <PaperCode>target</PaperCode> is the part of the panel being backed up, and null for the whole. See <PaperLink href="/docs/paperapi/backups/#hooks">backupApi</PaperLink>.</td>
+                        <td>Called before a backup copies the panel's data. Stop what would write over the copy, then return <PaperCode>{"{ paths, exclude?, skip?, data?, name?, root? }"}</PaperCode>: the files in the panel's files folder to keep, and JSON to hand back on a restore. The service keeps running. Throwing refuses the backup; undo what you began first. <PaperCode>target</PaperCode> is the part of the panel being backed up, and null for the whole. See <PaperLink href="/docs/paperapi/backups/#hooks">backupApi</PaperLink>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterBackup</PaperCode></td>
@@ -144,9 +144,9 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                     </tr>
                     <tr>
                         <td><PaperCode>beforeRestore</PaperCode></td>
-                        <td><PaperCode>(ctx, options: {"{ target, backup }"}) =&gt; void | Promise&lt;void&gt;</PaperCode></td>
+                        <td><PaperCode>(ctx, options: {"{ target, backup }"}) =&gt; RestorePlace | void | Promise&lt;RestorePlace | void&gt;</PaperCode></td>
                         <td>No default</td>
-                        <td>Called before a restore replaces the files. Stop the programs that hold them open. Throwing refuses the restore with the thrown message.</td>
+                        <td>Called before a restore replaces the files. Stop the programs that hold them open. Return <PaperCode>{"{ paths }"}</PaperCode> when the files go somewhere other than where they were backed up from. Throwing refuses the restore with the thrown message.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterRestore</PaperCode></td>
@@ -158,7 +158,7 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
                         <td><PaperCode>beforeUpdate</PaperCode></td>
                         <td><PaperCode>(ctx, options: {"{ processes: string[] }"}) =&gt; void | Promise&lt;void&gt;</PaperCode></td>
                         <td>No default (each process is sent a terminate signal)</td>
-                        <td>Called before an update stops your processes: a new release of your panel, or a runtime package such as Java they run from. Processes that just started are stopped without asking; an <PaperCode>important</PaperCode> one, or one that has run for ten minutes, waits until someone chooses Stop and update. Stop the listed processes your own way, such as a game server saving its world. Any still running when it resolves is sent a terminate signal and given 30 seconds. Throwing refuses the update.</td>
+                        <td>Called before an update stops your processes: a new release of your panel, or a runtime package such as Java they run from. Also called before your panel is disabled on this computer, where no update follows. Processes that just started are stopped without asking; an <PaperCode>important</PaperCode> one, or one that has run for ten minutes, waits until someone chooses Stop and update. Stop the listed processes your own way, such as a game server saving its world. Any still running when it resolves is sent a terminate signal and given 30 seconds. Throwing refuses the update.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>afterUpdate</PaperCode></td>
@@ -185,6 +185,8 @@ type ContractContext<C, TState = Record<string, any>> = ServiceContext<State, Ev
     emit<E extends keyof TEvents>(event: E, payload: Infer<TEvents[E]>): void;
     /** the contract's keyed state, by field */
     readonly keyed: { [field]: KeyedEntries<Value> };
+    /** every page of the scope (or all of them) reads again what it shows */
+    changed(scope?: ScopeValues): void;
 }
 
 interface KeyedEntries<Value> {
@@ -216,6 +218,10 @@ interface KeyedEntries<Value> {
                     <tr>
                         <td><PaperCode>keyed</PaperCode></td>
                         <td>The contract's <PaperLink href="/docs/paperapi/bridge/#keyed-state">keyed state</PaperLink>. <PaperCode>set</PaperCode> checks the value against the field's shape, keeps it and sends that one key to every window; a value the shape refuses throws <PaperCode>{"[Service:<id>] The keyed state \"<field>\" was not changed: <problem>"}</PaperCode> and changes nothing. <PaperCode>delete</PaperCode> removes a key, and a window following it hears <PaperCode>undefined</PaperCode>. Sends are merged as <PaperCode>setState</PaperCode>'s are, each key once.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>changed</PaperCode></td>
+                        <td>Tells the panel's pages that what its calls answer may be another. A call marked <PaperCode>changes</PaperCode> does it by itself; this is for what changed another way, such as a block, a schedule or a file.</td>
                     </tr>
                 </tbody>
             </PaperTable>
@@ -326,8 +332,8 @@ const calls = {
                 <li>A contract whose <PaperCode>calls</PaperCode> don't match the handlers throws when the service is defined: <PaperCode>{"[Service:<id>] the call \"<name>\" has no handler"}</PaperCode>, or <PaperCode>{"[Service:<id>] \"<name>\" is not a call of its contract"}</PaperCode>.</li>
                 <li>A <PaperCode>beforeBackup</PaperCode> or <PaperCode>beforeRestore</PaperCode> that throws refuses the backup or restore with its message. An <PaperCode>afterBackup</PaperCode> that throws fails the backup, and an <PaperCode>afterRestore</PaperCode> that throws on <PaperCode>ok: true</PaperCode> puts the original files back and is called again with <PaperCode>ok: false</PaperCode>.</li>
                 <li>A panel whose service is not running, or has no <PaperCode>beforeBackup</PaperCode> or <PaperCode>afterRestore</PaperCode>, is refused a backup or restore. The service keeps running through both.</li>
-                <li>Paperboard never stops your processes for an update on its own. While they run, the update waits in the top bar's list until someone chooses Stop and update, or they stop.</li>
-                <li>A <PaperCode>beforeUpdate</PaperCode> that throws refuses the update with <PaperCode>&lt;panel id&gt; could not stop its processes for the update: &lt;message&gt;</PaperCode>. The daemon waits at most 2 minutes for it. An error <PaperCode>afterUpdate</PaperCode> throws is reported as the panel's problem, <PaperCode>Finishing up after an update failed</PaperCode>, with its message.</li>
+                <li>Paperboard never stops your processes for an update on its own. While they run, the update waits in Paperboard's update list until someone chooses Stop and update, or they stop.</li>
+                <li>A <PaperCode>beforeUpdate</PaperCode> that throws refuses the update with <PaperCode>&lt;panel id&gt; could not stop its processes: &lt;message&gt;</PaperCode>. The daemon waits at most 5 minutes for it. An error <PaperCode>afterUpdate</PaperCode> throws is reported as the panel's problem, <PaperCode>Finishing up after an update failed</PaperCode>, with its message.</li>
                 <li>Each page counts from the moment it is ready until its connection closes, so a page that loses its connection counts again when it is back. An error <PaperCode>onPagesChanged</PaperCode> throws is reported as the panel's problem, <PaperCode>The panel's service couldn't follow its pages opening and closing</PaperCode>, with its message.</li>
                 <li>A state sync that fails is logged as <PaperCode>{"[Service:<id>] Failed to sync state, trying again in <n> ms:"}</PaperCode>. The patch is kept and sent again, merged under any newer one, starting half a second later and doubling up to 30 seconds, until it arrives.</li>
             </PaperTextList>

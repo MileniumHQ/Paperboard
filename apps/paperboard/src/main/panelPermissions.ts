@@ -2,7 +2,7 @@
 // first-party and trusted, so this isn't a sandbox: any panel may ask, and
 // you're asked once per panel before it gets your microphone, camera or
 // screen. The answer is kept (local/panel-permissions.json) and can be
-// changed in App Settings. Grants never reach the shell, a sign-in page or
+// changed in Settings. Grants never reach the shell, a sign-in page or
 // anything else that isn't a panel.
 //
 // The clipboard isn't a permission: every panel has it. writeText may check

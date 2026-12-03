@@ -27,6 +27,8 @@ export interface RuntimeDeps {
 }
 
 type SetState = ServiceContext<PanelState>["setState"];
+/** Tells every window that a project's flows are others now, and which window saved them. */
+type OnSaved = (saved: { project: string; by: string | null }) => void;
 
 /** The stacks that run: a switched-off stack starts from nothing. */
 const enabledStacks = (flows: SavedFlows) => (flows.workspace.blocks?.blocks ?? []).filter((b) => b.enabled !== false);
@@ -38,7 +40,9 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     const data = new DataStore(storage);
     const announcer = new BlocksAnnouncer(handle);
     let setState!: SetState;
-    let nextLogId = 1;
+    let onSaved!: OnSaved;
+    // past every id of the service before this one, so an open window knows its lines are new
+    let nextLogId = Date.now();
     // every run in progress and its project, so Stop ends a project's runs
     const runs = new Map<AbortController, string>();
     // one subscription per event or value the flows start from
@@ -273,7 +277,11 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
 
     const calls = {
         loadFlows: call(({ project }) => store.flows(project)),
-        saveFlows: call(({ project, flows, preview }) => changing(store.save(project, flows, readPreview(preview)))),
+        saveFlows: call(async ({ project, flows, preview, by }) => {
+            const saved = await changing(store.save(project, flows, readPreview(preview)));
+            onSaved({ project, by });
+            return saved;
+        }),
         runFlows: call(({ project }) => runProject(project)),
         stopFlows: call(({ project }) => stop(project)),
         clearLog: call(({ project }) => {
@@ -324,8 +332,9 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     }
 
     /** Reads the projects, starts listening, and adds the Projects blocks; every failure ends up in the state. */
-    async function init(state: SetState): Promise<void> {
+    async function init(state: SetState, saved: OnSaved): Promise<void> {
         setState = state;
+        onSaved = saved;
         const failure = await open();
         settle(failure);
         if (failure === null) await addBlocks();
@@ -399,6 +408,7 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
             await scheduler.resume(true);
             setState({ projects: store.list(), projectsError: null, loaded: true });
             publishProjects();
+            for (const { id } of store.list()) onSaved({ project: id, by: null });
         },
     };
 

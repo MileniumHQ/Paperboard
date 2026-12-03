@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPageHeader, PaperQuote, PaperSectionHeader, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperText, PaperToggle, createRead, formatBytes, showError } from "@mileniumhq/paperui";
-import { backupApi, backupProgressText, type BackupRecord } from "../lib/api";
+import { backupProgressText, type BackupRecord } from "@mileniumhq/paperapi";
 import { ROUTINE_BACKUP_HOURS, ROUTINE_BACKUP_LABEL, type BackupScheduleChoice } from "../backupSchedule";
 import { useServer } from "../lib/server";
 import { PANEL_ID } from "../service/contract";
@@ -8,8 +8,8 @@ import { errorMessage, type Outcome } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 
 // Backups of the whole server folder (worlds, settings, plugins, mods),
-// made now or routinely by the panel's service on this computer's Paperboard
-// Server, whether Paperboard is open or not. A running server keeps running
+// made now or routinely by the panel's service on the server's computer's
+// Paperboard Server, whether Paperboard is open or not. A running server keeps running
 // with its saving paused while the folder is copied, or, for a game that
 // can't be copied while it runs, is saved, stopped and started again.
 
@@ -23,11 +23,16 @@ const everyText = (hours: number) =>
     : hours % 24 === 0 ? `Every ${hours / 24} days`
     : `Every ${hours} hours`;
 
+/** all its files, and how much of them earlier backups didn't have */
+const sizeText = (record: BackupRecord) =>
+    record.needs.length === 0 ? formatBytes(record.size) : `${formatBytes(record.size)}, ${record.added === 0 ? "nothing" : formatBytes(record.added)} new`;
+
 const dateText = (iso: string) => new Date(iso).toLocaleString();
 
 export default function Backups(props: { active: boolean; whileRunning: "quiesce" | "offline" }) {
     const server = useServer();
     const ofServer = { target: server.id };
+    const { backups: backupApi } = server.computer;
     // why the running backup's progress can't be heard; once it can again, what it missed is read again
     const [lost, setLost] = createSignal<string | null>(null);
     // The backups are looked up again each time the tab is shown: routine
@@ -43,6 +48,11 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         },
         {
             source: () => props.active,
+            // made, deleted or kept elsewhere from another window, Drive or Settings too
+            changed: (reload) => {
+                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload)];
+                return () => offs.forEach((off) => off());
+            },
             follow: (land) =>
                 backupApi.onProgress(
                     PANEL_ID,
@@ -97,15 +107,15 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     // location it chose is on screen (Kept in, Saved Backups) at once
     const ensureLocation = async (): Promise<boolean> => {
         if (status()?.location) return true;
-        if ((await backupApi.chooseLocation(PANEL_ID)).status !== "chosen") return false;
+        if ((await backupApi.chooseLocation(PANEL_ID, ofServer)).status !== "chosen") return false;
         await load();
         return true;
     };
 
     const changeLocation = () => act("location", "Couldn't change the location", async () => {
-        const result = await backupApi.chooseLocation(PANEL_ID);
+        const result = await backupApi.chooseLocation(PANEL_ID, ofServer);
         return result.status === "chosen"
-            ? { title: "Location changed", message: `Game Server's backups now go to ${result.location.label}.` }
+            ? { title: "Location changed", message: `New backups of this server go to ${result.location.label}. Earlier ones stay where they are.` }
             : null;
     });
 
@@ -114,7 +124,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         if (!(await ensureLocation())) return null;
         setBusy("create");
         const record = await server.calls.backUp({});
-        return { title: "Backed up", message: `Backed up the server (${formatBytes(record.size)}).` };
+        return { title: "Backed up", message: `Backed up the server (${sizeText(record)}).` };
     });
 
     const schedule = () => read.value()?.schedule ?? null;
@@ -127,7 +137,13 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         async (next) => {
             // a first routine backup needs somewhere to go; closing the picker calls it off
             if (next && !(await ensureLocation())) return false;
-            const saved = await server.calls.writeBackupSchedule({ schedule: next });
+            // only what was changed: another window may have changed the other
+            const was = schedule();
+            const saved = await server.calls.writeBackupSchedule({
+                schedule: next && was
+                    ? { ...(next.everyHours === was.everyHours ? {} : { everyHours: next.everyHours }), ...(next.keep === was.keep ? {} : { keep: next.keep }) }
+                    : next,
+            });
             read.set((prev) => prev && { ...prev, schedule: saved });
         },
     );
@@ -155,7 +171,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         let done = false;
         try {
             if (asked.kind === "restore") await server.calls.restoreBackup({ backupId: asked.record.id });
-            else await backupApi.delete(PANEL_ID, asked.record.id, ofServer);
+            else await server.calls.deleteBackup({ backupId: asked.record.id });
             done = true;
         } catch (err) {
             showError(asked.kind === "restore" ? "Couldn't restore the backup" : "Couldn't delete the backup", errorMessage(err));
@@ -177,7 +193,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         record.label === ROUTINE_BACKUP_LABEL || !record.label ? `the backup from ${dateText(record.createdAt)}` : `“${record.label}”`;
     const recordTitle = (record: BackupRecord) => record.label === ROUTINE_BACKUP_LABEL || !record.label ? dateText(record.createdAt) : record.label;
     const recordDetail = (record: BackupRecord) =>
-        [record.label === ROUTINE_BACKUP_LABEL ? "Routine" : record.label ? dateText(record.createdAt) : "Made by hand", formatBytes(record.size)].join(" · ");
+        [record.label === ROUTINE_BACKUP_LABEL ? "Routine" : record.label ? dateText(record.createdAt) : "Made by hand", sizeText(record)].join(" · ");
 
     return (
         <>
@@ -202,7 +218,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             <PaperSettingList autoHeight>
                 <PaperSettingItem
                     title="Kept in"
-                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where backups go. Every server's go to the same place."}
+                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where this server's backups go."}
                 >
                     <PaperButton size="small" disabled={busy() !== null || status() === null} onClick={() => void changeLocation()}>
                         {status()?.location ? "Change" : "Choose"}

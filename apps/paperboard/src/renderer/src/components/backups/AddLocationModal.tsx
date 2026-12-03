@@ -7,11 +7,11 @@ import { systemErrorWords } from "../../lib/systemErrorWords";
 import { errorMessage } from "@mileniumhq/paperapi";
 
 // Adding a backup location: pick a provider from the dropdown, then fill in
-// that provider's form. The location is added on the computer, which checks
-// it can reach it before keeping it.
+// that provider's form. One computer adds it for all of them, once it has
+// checked it can reach it.
 const AddLocationModal: Component<{
     computerId: string;
-    /** the computer's location names, so an unnamed one gets a name of its own */
+    /** the names there are, so an unnamed one gets a name of its own */
     takenLabels: readonly string[];
     open: boolean;
     onClose: () => void;

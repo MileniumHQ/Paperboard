@@ -1,6 +1,6 @@
 // How the shell's frames look, as the shell knows it: mobile mode, the host's
 // to say (App's `mobileMode`), and the theme, motion and blur the person
-// chose (App Settings). App sets both before it draws anything. The shell's
+// chose (Settings). App sets both before it draws anything. The shell's
 // own document carries mobile mode as PaperUI's data-paper-mobile (so its CSS
 // and paperMobile() agree with every panel), and each panel and widget frame
 // is told, when it is challenged and whenever they change. Null only before

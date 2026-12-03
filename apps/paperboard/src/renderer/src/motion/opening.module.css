@@ -1,0 +1,54 @@
+/* A panel opening: its icon holds the middle over a bar, the panel zooms in as
+   they leave, and a failure moves the icon up to say why under it. */
+.frame {
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard), scale var(--paper-medium-transition) var(--paper-ease-emphasized);
+}
+
+.frame.waiting {
+    scale: 0.94;
+}
+
+.stage {
+    transition: translate var(--paper-medium-transition) var(--paper-ease-emphasized);
+}
+
+.stage.failed {
+    translate: 0 calc(var(--paper-uigap) * -7);
+}
+
+.progress,
+.error {
+    animation: arrive var(--paper-medium-transition) var(--paper-ease-emphasized) backwards;
+}
+
+/* once the icon is nearly there */
+.progress {
+    animation-delay: var(--paper-short-transition);
+}
+
+.leave {
+    animation: leave var(--paper-short-transition) var(--paper-ease-standard) forwards;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress,
+    .error,
+    .leave {
+        animation: none;
+    }
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap), 0);
+    }
+}
+
+@keyframes leave {
+    to {
+        opacity: 0;
+        transform: scale(var(--paper-scale-hover));
+    }
+}

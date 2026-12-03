@@ -85,6 +85,8 @@ interface Pending {
 
 const RECONNECT_BASE_MS = 400;
 const RECONNECT_MAX_MS = 5_000;
+/** said of a paired computer, by whoever was asking it something */
+const TUNNEL_CLOSED = "The other computer was disconnected";
 
 export class CraneTransport {
     public readonly computerId: string;
@@ -307,12 +309,13 @@ export class CraneTransport {
      * Connects now if it isn't connected, for what no caller waits on (an
      * event subscription): a failure is recorded, told to the status
      * listeners with why, and tried again until it connects or is closed.
-     * debugErr is always visible, the debug trace is not.
      */
     public keepConnected(): void {
         if (this.closedByUser) return;
         this.ensureConnected().catch((err) => {
-            debugErr(`reconnect to ${this.computerId} failed`, err);
+            // a paired computer that is off is not an error: its status says so
+            if (this.computerId === "local") debugErr(`reconnect to ${this.computerId} failed`, err);
+            else console.warn("[transport] %s:", `reconnect to ${this.computerId} failed`, errorMessage(err));
             this.emitStatus(false, errorMessage(err));
             this.scheduleReconnect();
         });
@@ -429,7 +432,9 @@ export class CraneTransport {
                 // only rebuilds the tunnel and replays subscriptions through it
                 if (frame.id !== this.tunnelId) return;
                 this.tunnelId = null;
-                this.emitStatus(false, `The tunnel to ${this.computerId} closed`);
+                this.emitStatus(false, TUNNEL_CLOSED);
+                // what was asked through it is answered by nothing anymore
+                this.rejectAllPending(TUNNEL_CLOSED);
                 this.keepConnected();
                 return;
             case "action_call":

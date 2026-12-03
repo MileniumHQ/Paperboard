@@ -1,0 +1,26 @@
+/* PaperEffect's motion for two stacked tiles: on hover the front one lifts a
+   third of their depth (--depth) off the back one, and a press takes it all
+   the way down. Driven by the button or link the stack is a direct child of. */
+.front {
+    transition: transform var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+@media (hover: hover) {
+    :is(button, a):hover:not(:active, :disabled) > * > .front {
+        transform: translate3d(calc(var(--depth) / -3), calc(var(--depth) / -3), 0);
+    }
+}
+
+:is(button, a):active:not(:disabled) > * > .front {
+    transform: translate3d(var(--depth), var(--depth), 0);
+}
+
+[data-paperui-motion="reduced"] .front.front {
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .front.front {
+        transform: none;
+    }
+}

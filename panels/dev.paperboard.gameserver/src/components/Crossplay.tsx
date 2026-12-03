@@ -24,11 +24,12 @@ import { BEDROCK_PORT_SETTING_ID } from "../software/crossplay";
 // turning it back on picks up where it left off.
 export default function Crossplay(props: { active: boolean }) {
     const server = useServer();
-    const { calls, localIp, serverSoftware, serverStatus } = server;
+    const { calls, localIp, serverSoftware, serverStatus, onChanged } = server;
     // read whenever the tab opens or the software changes; a view read
     // again, or answered by a save, keeps the rows it did not change
     const read = createRead(() => calls.readCrossplay(), {
         source: () => props.active && crossplayPlatform(serverSoftware()) !== null && serverSoftware(),
+        changed: onChanged,
         message: errorMessage,
     });
     const view = read.value;

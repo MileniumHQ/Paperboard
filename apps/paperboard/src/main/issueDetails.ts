@@ -1,5 +1,5 @@
-// What Report an Issue attaches when the person leaves it on: the computer
-// they're looking at, its panels and versions, and recent log lines, so the
+// What Report an Issue attaches when the person leaves it on: the app's
+// computer, its panels and versions, and recent log lines, so the
 // maintainer (and the agent the maintainer hands it to) has more than a
 // sentence to go on. Everything that could name the person, the computer or
 // a network, or hold a secret, is replaced before the person even sees it.
@@ -162,11 +162,11 @@ export function readLogTail(logsDir: string, name = "paperboard"): string {
 }
 
 export interface DetailsInput {
-    /** which computer the person is looking at */
-    computer: { kind: "this" | "paired"; os?: string; osVersion?: string; connected: boolean };
+    /** the app's own computer */
+    computer: { os?: string; osVersion?: string; connected: boolean };
     /** how many computers are paired, besides this one */
     pairedCount: number;
-    /** the panels on that computer, or why they couldn't be read */
+    /** its panels, or why they couldn't be read */
     panels: { id: string; version?: string }[] | { error: string };
     /** the end of the app's log */
     log: string;
@@ -175,10 +175,6 @@ export interface DetailsInput {
 /** The diagnostics as the person sees and sends them, scrubbed and within the service's limit. */
 export function buildDetails(input: DetailsInput, who: Scrubber): string {
     const { computer } = input;
-    const where =
-        computer.kind === "this"
-            ? "this computer"
-            : `a paired computer${computer.os ? ` (${[computer.os, computer.osVersion].filter(Boolean).join(" ")})` : ""}`;
     const panels =
         "error" in input.panels
             ? [`Panels: couldn't be read: ${input.panels.error}`]
@@ -189,7 +185,7 @@ export function buildDetails(input: DetailsInput, who: Scrubber): string {
                       : ["(none)"]),
               ];
     const head = [
-        `Looking at: ${where}, ${computer.connected ? "connected" : "not connected"}`,
+        `This computer: ${[computer.os, computer.osVersion].filter(Boolean).join(" ") || "unknown system"}, ${computer.connected ? "connected" : "not connected"}`,
         `Paired computers: ${input.pairedCount}`,
         ...panels,
         "",

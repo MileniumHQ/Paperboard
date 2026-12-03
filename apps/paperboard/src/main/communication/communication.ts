@@ -30,9 +30,10 @@ export function startCommunicator(ipcMain: IpcMain) {
 
     // mirror pool changes; payload matches computers-list
     const onPoolChange = () => {
+        // one added while a shell shows them
+        connectionPool.connectAll();
         pushToShells("computers-changed", {
             computers: connectionPool.listComputers(),
-            activeId: connectionPool.getActiveId(),
         });
     };
     connectionPool.on("change", onPoolChange);

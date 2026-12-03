@@ -17,8 +17,7 @@
 }
 
 /* A monogram takes the room of the glyph it stands in for: two capitals,
-   even wide ones like MW, fit in about one em of the icon's size, so a
-   computer's initials fit the rail item a glyph would. */
+   even wide ones like MW, fit in about one em of the icon's size. */
 .monogram {
     font-family: var(--paper-font-family-rounded);
     font-weight: 700;
@@ -28,7 +27,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    aspect-ratio: 1;
+    width: var(--paper-icon-monogram-width);
+    flex-shrink: 0;
     line-height: 1;
     text-align: center;
 }

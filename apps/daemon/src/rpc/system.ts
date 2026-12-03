@@ -51,11 +51,11 @@ function usageRoots(ctx: RpcContext): UsageRoots {
 }
 
 // pairing a new computer, for `papercrane pair` on a daemon that has no
-// interactive screen. Minting a host credential is host equipment: a panel
-// token never opens it.
+// interactive screen. A code makes a token that stands on its own, so only
+// this computer makes one: a paired computer's would outlive its removal.
 function pairing(ctx: RpcContext, action: string): RpcContext["auth"] {
-    if (ctx.callerPanelId()) throw forbidden(`${action} is host-only`);
     if (ctx.auth.noAuth) throw forbidden("Pairing is off: this daemon runs with --no-auth");
+    if (!ctx.isOwnHost()) throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);
     return ctx.auth;
 }
 
@@ -68,6 +68,7 @@ export const systemRpc = rpcModule({
             service: "papercrane",
             version: PAPERCRANE_VERSION,
             hostname: computerHostname(),
+            icon: osInfo.icon,
             os: osInfo.os,
             osVersion: osInfo.osVersion,
             distroId: osInfo.distroId,

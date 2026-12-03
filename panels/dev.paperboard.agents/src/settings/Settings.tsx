@@ -185,7 +185,7 @@ function AgentSettings(props: { agent: Agent }) {
     );
 }
 
-/** ChatGPT (Codex CLI), Gemini (Antigravity CLI), Claude (Claude CLI) and Other provider (OpenCode CLI): each is installed here from its maker and signed in with its own login, except Gemini, which shares this computer's Antigravity sign-in (SHARED_SIGN_IN). */
+/** ChatGPT (Codex CLI), Gemini (Antigravity CLI), Claude (Claude CLI) and Other provider (OpenCode CLI): each is installed here from its maker and signed in with its own login, except Gemini, which shares its computer's Antigravity sign-in (SHARED_SIGN_IN). */
 function BrainsSettings(props: { agent: Agent }) {
     const actions = createBrainActions(props.agent);
     const [providers, setProviders] = createSignal(false);
@@ -201,7 +201,7 @@ function BrainsSettings(props: { agent: Agent }) {
                     {(h) => (
                         <PaperSettingItem
                             title={BRAINS[h].name}
-                            description={`${brainLine(h, props.agent.state.brains[h])} · ${brainCli(h)}`}
+                            description={`${brainLine(h, props.agent.state.brains[h], props.agent.where())} · ${brainCli(h)}`}
                         >
                             <BrainButtons agent={props.agent} harness={h} actions={actions} onProviders={() => setProviders(true)} onSignIn={setSigningIn} />
                         </PaperSettingItem>

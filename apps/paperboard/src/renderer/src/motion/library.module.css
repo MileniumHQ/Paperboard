@@ -1,0 +1,52 @@
+/* The Panel Library: its wait comes in once a fast load would have ended, and
+   a panel's page rises over the list as the list steps back. */
+.arrive {
+    animation: arrive var(--paper-medium-transition) var(--paper-ease-emphasized) var(--paper-short-transition) backwards;
+}
+
+.under {
+    opacity: 0;
+    transform: scale(var(--paper-scale-press));
+    pointer-events: none;
+}
+
+.list {
+    transition: opacity var(--paper-short-transition) var(--paper-ease-standard), transform var(--paper-mid-transition) var(--paper-ease-emphasized);
+}
+
+.listingIn {
+    animation: fade var(--paper-short-transition) var(--paper-ease-standard) backwards;
+}
+
+.listingOut {
+    animation: leave var(--paper-short-transition) var(--paper-ease-standard) forwards;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arrive,
+    .listingIn,
+    .listingOut {
+        animation: none;
+    }
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap), 0);
+    }
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes leave {
+    to {
+        opacity: 0;
+        transform: translate3d(0, var(--paper-uigap), 0);
+    }
+}

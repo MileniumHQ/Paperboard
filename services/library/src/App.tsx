@@ -20,7 +20,7 @@ import {
     PaperText,
     createRead,
 } from "@mileniumhq/paperui";
-import bannerImg from "../banners/beta-5/banner.webp";
+import bannerImg from "../../../branding/library-banners/beta-5/banner.webp";
 import styles from "./Library.module.css";
 import type { LibraryBridge } from "./bridge";
 import PanelPage, { iconGlyph, publisherLabel } from "./PanelPage";

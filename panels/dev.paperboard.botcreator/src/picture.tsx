@@ -10,17 +10,33 @@ import { PLATFORM_ART } from "./components/platformArt";
 import type { BotSummary } from "./bots";
 
 // by address, for every view of the page: each is asked for once, and its
-// one answer (the picture, or why there is none) stands until the page
-// opens again
+// picture stands until the page opens again. One that couldn't be fetched is
+// asked for again once the service's connection is back
 const [shown, setShown] = createStore<Record<string, { data?: string; problem?: string }>>({});
 const asked = new Set<string>();
+
+const failed = new Set<string>();
+let hearBack: (() => void) | undefined;
+function retry(): void {
+    const urls = [...failed];
+    failed.clear();
+    for (const url of urls) {
+        asked.delete(url);
+        ask(url);
+    }
+}
 
 function ask(url: string): void {
     if (asked.has(url)) return;
     asked.add(url);
+    // before anything can fail: a connection already lost is not heard coming back
+    hearBack ??= botCreator.onChanged(retry);
     botCreator.calls.getPicture({ url }).then(
-        (data) => setShown(url, { data }),
-        (err) => setShown(url, { problem: `The picture couldn't be shown: ${errorMessage(err)}` }),
+        (data) => setShown(url, { data, problem: undefined }),
+        (err) => {
+            setShown(url, { problem: `The picture couldn't be shown: ${errorMessage(err)}` });
+            failed.add(url);
+        },
     );
 }
 

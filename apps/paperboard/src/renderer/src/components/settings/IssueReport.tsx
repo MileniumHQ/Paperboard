@@ -89,7 +89,7 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
                         onChange={setIncludeDetails}
                         disabled={send.busy()}
                         label="Include logs and panel versions"
-                        description="Recent warnings, errors and log lines, and the panels on the computer you're looking at. Paths, names, addresses and keys are removed."
+                        description="Recent warnings, errors and log lines, and this computer's panels. Paths, names, addresses and keys are removed."
                     />
                     <Show when={includeDetails() && details.error()}>
                         <PaperError

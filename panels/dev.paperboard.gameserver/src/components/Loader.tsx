@@ -10,12 +10,13 @@ import { errorMessage } from "../lib/failure";
 // NeoForge/Forge TOML). The service owns reading and writing; this tab
 // only shows what the files hold and sends one validated edit at a time.
 export default function Loader(props: { active: boolean }) {
-    const { calls, serverSoftware, serverStatus } = useServer();
+    const { calls, serverSoftware, serverStatus, onChanged } = useServer();
     // read whenever the tab opens or the software changes: the files
     // appear on the server's first start and differ per software. A
     // setting read again unchanged keeps its row
     const read = createRead(() => calls.readLoaderSettings(), {
         source: () => props.active && serverSoftware(),
+        changed: onChanged,
         message: errorMessage,
     });
     const settings = read.value;

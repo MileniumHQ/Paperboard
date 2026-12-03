@@ -7,8 +7,8 @@ import type { useUpdateQueue } from "./useUpdateQueue";
 export interface PanelRestartsOptions {
     updateQueue: ReturnType<typeof useUpdateQueue>;
     setReloadTokens: Setter<Record<string, number>>;
-    /** shows the panel's tab, as a restart does */
-    setComputerTab: (computerId: string, panelId: string) => void;
+    /** opens the panel, as a restart does */
+    showPanel: (computerId: string, panelId: string) => void;
     /** a panel holding unsaved work has its say first; false when it chose to stay */
     mayClosePanels: (keys: string[]) => Promise<boolean>;
     refreshPanelsForComputer: (computerId: string) => Promise<void>;
@@ -34,11 +34,11 @@ export function usePanelRestarts(options: PanelRestartsOptions) {
             return next;
         });
 
-    const restartPanel = async (compId: string, panelId: string, name: string) => {
+    const restartPanel = async (compId: string, panelId: string) => {
         const key = `${compId}::${panelId}`;
         if (restartStates()[key]?.kind === "restarting") return;
         if (!(await options.mayClosePanels([key]))) return;
-        options.setComputerTab(compId, panelId);
+        options.showPanel(compId, panelId);
         setRestartState(key, { kind: "restarting" });
         try {
             // false = no service declared; reloading the view is the restart
@@ -47,10 +47,7 @@ export function usePanelRestarts(options: PanelRestartsOptions) {
             bumpReloadToken(key);
         } catch (err) {
             logToMain("error", "Failed to restart panel:", err);
-            setRestartState(key, {
-                kind: "failed",
-                message: `Couldn't restart ${name}: ${errorMessage(err)}`,
-            });
+            setRestartState(key, { kind: "failed", message: errorMessage(err) });
         }
     };
 

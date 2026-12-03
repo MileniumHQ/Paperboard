@@ -91,9 +91,10 @@ function ask<T>(kind: "export" | "import", fields: Record<string, unknown>): Pro
  * or, with onComputer, of a file anywhere on its computer. Resolves with
  * what the user chose; throws FileTransferError when the copy failed.
  */
-export function exportFile(sourcePath: string, appId: string, options: ExportFileOptions = {}): Promise<ExportFileResult> {
+export function exportFile(sourcePath: string, appId: string, options: ExportFileOptions = {}, computerId?: string): Promise<ExportFileResult> {
     return ask<ExportFileResult>("export", {
         panelId: requirePanelId(appId),
+        computerId,
         path: sourcePath,
         suggestedName: options.suggestedName,
         filters: options.filters,
@@ -105,9 +106,10 @@ export function exportFile(sourcePath: string, appId: string, options: ExportFil
  * Asks the user for a file and copies it to targetPath in the panel's
  * storage, replacing what was there only once it fully arrived.
  */
-export function importFile(targetPath: string, appId: string, options: ImportFileOptions = {}): Promise<ImportFileResult> {
+export function importFile(targetPath: string, appId: string, options: ImportFileOptions = {}, computerId?: string): Promise<ImportFileResult> {
     return ask<ImportFileResult>("import", {
         panelId: requirePanelId(appId),
+        computerId,
         path: targetPath,
         filters: options.filters,
     });
@@ -119,9 +121,10 @@ export function importFile(targetPath: string, appId: string, options: ImportFil
  * the same name only once the new one fully arrived. Files already copied
  * stay if a later one fails.
  */
-export function importFiles(targetDir: string, appId: string, options: ImportFileOptions = {}): Promise<ImportFilesResult> {
+export function importFiles(targetDir: string, appId: string, options: ImportFileOptions = {}, computerId?: string): Promise<ImportFilesResult> {
     return ask<ImportFilesResult>("import", {
         panelId: requirePanelId(appId),
+        computerId,
         path: targetDir,
         selection: "files",
         filters: options.filters,
@@ -133,9 +136,10 @@ export function importFiles(targetDir: string, appId: string, options: ImportFil
  * targetDir/<folder name> in the panel's storage. A link, or a folder over
  * the file or size limit, is refused before anything is copied.
  */
-export function importFolder(targetDir: string, appId: string): Promise<ImportFolderResult> {
+export function importFolder(targetDir: string, appId: string, computerId?: string): Promise<ImportFolderResult> {
     return ask<ImportFolderResult>("import", {
         panelId: requirePanelId(appId),
+        computerId,
         path: targetDir,
         selection: "folder",
     });

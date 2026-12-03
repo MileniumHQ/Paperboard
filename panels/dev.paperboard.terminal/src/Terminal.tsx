@@ -1,15 +1,16 @@
-import { onMount, onCleanup, createEffect, on } from "solid-js";
+import { onMount, onCleanup, createEffect, createMemo, on } from "solid-js";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { copyText, createLatest, pasteText, showError } from "@mileniumhq/paperui";
-import { terminalApi, errorMessage } from "@mileniumhq/paperapi";
-import { terminal } from "./client";
+import { errorMessage } from "@mileniumhq/paperapi";
+import { shellsOn, terminalOn } from "./client";
+import { placeOf } from "./lib/placed";
 import { terminalKeyAction, type TerminalKeyAction } from "./keys";
 import { keyBytes, withModifiers, type Modifiers, type NamedKey } from "./lib/softKeys";
 import { outputAfter, scrollbackText, type Scrollback } from "./lib/scrollback";
-import { linkOpens, outputText, pasteRunsAtOnce, promptTarget, type ScreenLine } from "./lib/screen";
+import { linkOpens, outputText, pasteRunsAtOnce, safePaste, promptTarget, type ScreenLine } from "./lib/screen";
 import { onThemeChange, screenColors, token } from "./lib/theme";
 import { writeRefusal, writeTerminal } from "./lib/terminalWrite";
 import styles from "./Terminal.module.css";
@@ -72,7 +73,10 @@ export async function pasteClipboard(id: string) {
 }
 
 export interface TerminalComponentProps {
+    /** the session's key: which computer it is on, and its id there */
     id: string;
+    /** its computer answers; while it doesn't, the screen stays as it was and types nothing */
+    connected: boolean;
     onContextMenu?: (e: MouseEvent | PointerEvent) => void;
     /** the screen took the keyboard */
     onFocus?: () => void;
@@ -193,11 +197,12 @@ export function TerminalComponent(props: TerminalComponentProps) {
             // a hidden tab has no size to fit to; it fits when it is shown
             if (replaying || !shown()) return;
             fitAddon.fit();
-            if (!opened) return;
+            if (!opened || !props.connected) return;
             const { cols, rows } = term;
             if (cols === sentCols && rows === sentRows) return;
-            terminal.calls
-                .resizeTab({ id: props.id, cols, rows })
+            const { computer, session } = placeOf(props.id);
+            terminalOn(computer).calls
+                .resizeTab({ id: session, cols, rows })
                 .then(() => {
                     sentCols = cols;
                     sentRows = rows;
@@ -209,6 +214,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                     showError("Couldn't send the screen size", `The shell didn't take this screen's size, so long lines may wrap wrong: ${errorMessage(err)}`);
                 });
         };
+        let disposed = false;
         // fit before attach so the pty starts at its real size
         fit();
         // The code font loads when something first draws with it, so the cells were measured with the fallback
@@ -217,13 +223,16 @@ export function TerminalComponent(props: TerminalComponentProps) {
         if (!document.fonts.check(codeFont)) {
             document.fonts.load(codeFont).then(
                 () => {
+                    if (disposed) return;
                     // xterm measures a cell when its font option changes, so the option is set again
                     const family = term.options.fontFamily;
                     term.options.fontFamily = "monospace";
                     term.options.fontFamily = family;
                     fit();
                 },
-                (err) => showError("Couldn't load the code font", err),
+                (err) => {
+                    if (!disposed) showError("Couldn't load the code font", err);
+                },
             );
         }
         const resizeObserver = new ResizeObserver(fit);
@@ -257,7 +266,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
         };
         const hidden = () => containerRef.getClientRects().length === 0;
         const connect = () => {
-            const id = props.id;
+            const { computer, session } = placeOf(props.id);
+            const shells = shellsOn(computer);
             const current = attempt();
             stopped = false;
             opened = false;
@@ -271,12 +281,12 @@ export function TerminalComponent(props: TerminalComponentProps) {
             // output that arrives while the scrollback is on its way waits
             // here, then joins it without repeating what the scrollback holds
             let pending: string[] | null = [];
-            const offData = terminalApi.onData(id, (data) => {
+            const offData = shells.onData(session, (data) => {
                 if (pending) pending.push(data);
                 else term.write(data);
                 if (hidden()) props.onActivity?.();
             });
-            const offExit = terminalApi.onExit(id, (code) => {
+            const offExit = shells.onExit(session, (code) => {
                 // nothing runs in a shell that is gone
                 running = null;
                 props.onRunning?.(null);
@@ -288,8 +298,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
             };
             // a hidden screen has no size of its own to give the shell; it gives one when it is shown
             const size = shown() ? { cols: term.cols, rows: term.rows } : {};
-            terminal.calls
-                .openTab({ id, ...size })
+            terminalOn(computer).calls
+                .openTab({ id: session, ...size })
                 .then((scrollback) => {
                     if (!current()) return;
                     opened = true;
@@ -334,6 +344,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
         // a keystroke the daemon refused means the session is gone: say so,
         // and let the next key reconnect instead of typing into nothing
         const send = (data: string) => {
+            // nothing is kept for a computer that isn't there: the panel says it's away
+            if (!props.connected) return;
             if (stopped) {
                 connect();
                 return;
@@ -344,7 +356,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
                 showError("Couldn't paste", refusal);
                 return;
             }
-            writeTerminal(props.id, data).catch((err) => {
+            const { computer, session } = placeOf(props.id);
+            writeTerminal(shellsOn(computer), session, data).catch((err) => {
                 console.error("[terminal] write failed:", err);
                 stop(`Lost this terminal: ${errorMessage(err)}`, "Press any key to try again.");
             });
@@ -365,7 +378,8 @@ export function TerminalComponent(props: TerminalComponentProps) {
                 props.onModifiersUsed?.();
             },
             type: (text) => term.input(text, true),
-            paste: async (text) => {
+            paste: async (copied) => {
+                const text = safePaste(copied);
                 if (pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode }) && !(await props.confirmPaste(text))) return;
                 // as the keyboard pastes: bracketed when the shell asked for it
                 term.paste(text);
@@ -402,12 +416,13 @@ export function TerminalComponent(props: TerminalComponentProps) {
         };
         activeTerminals.set(props.id, handle);
 
-        // A paste that would run commands as it lands is asked about first.
+        // A paste that would run commands as it lands is asked about first,
+        // and one with control characters loses them.
         // Taken before xterm's own listener (on its textarea, inside this
         // element) can see it.
         const onPasteHere = (ev: ClipboardEvent) => {
             const text = ev.clipboardData?.getData("text/plain");
-            if (!text || !pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode })) return;
+            if (!text || (safePaste(text) === text && !pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode }))) return;
             ev.preventDefault();
             ev.stopPropagation();
             handle.paste(text).catch((err) => showError("Couldn't paste", err));
@@ -433,9 +448,22 @@ export function TerminalComponent(props: TerminalComponentProps) {
         const onFocusIn = () => props.onFocus?.();
         containerRef.addEventListener("focusin", onFocusIn);
 
-        createEffect(on(() => props.id, connect));
+        // opened once its computer answers, and again each time it is back
+        const connected = createMemo(() => props.connected);
+        createEffect(
+            on([() => props.id, connected], ([, now]) => {
+                if (now) connect();
+                // what an open still out answers now says nothing: the panel says the computer is away
+                else {
+                    if (!opened) attempt();
+                    disconnect?.();
+                    disconnect = null;
+                }
+            }),
+        );
 
         onCleanup(() => {
+            disposed = true;
             document.removeEventListener("paste", onPaste);
             containerRef.removeEventListener("paste", onPasteHere, true);
             containerRef.removeEventListener("focusin", onFocusIn);

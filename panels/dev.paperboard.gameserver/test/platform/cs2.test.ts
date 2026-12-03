@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { secretsApi } from "@mileniumhq/paperapi";
+import { secretsApi, type BackupRecord } from "@mileniumhq/paperapi";
 import { startTestDaemon, type TestDaemon } from "../helpers/crane";
 import type { GameServer } from "../helpers/game";
 import { cs2Call as call, cs2Server } from "../helpers/cs2";
@@ -44,12 +44,15 @@ describe("Counter-Strike 2", () => {
             saveSchedule: () => Promise.reject(new Error("no schedules here")),
             replaceSettings: async (s, settings) => void (await s.updateSettings(() => settings)),
             reload: (s) => s.game.initialize(false),
+            newServerFolder: () => "unused",
+            adopt: () => Promise.reject(new Error("no new servers here")),
         });
         await startServerInstance(server.server);
         await server.server.waitFor((s) => s.serverStatus === "online", "Counter-Strike 2 to say its map is running");
         // a line of the game's still held in the console's batch
         server.server.console.push("Saved 412 entities", false);
-        await hooks.beforeRestore(server.server.id);
+        const record: BackupRecord = { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, root: null, paths: [], exclude: [], added: 0, needs: [], computer: null, name: null };
+        await hooks.beforeRestore(server.server.id, record);
         const lines = consoleOf(server);
         const stopping = lines.lastIndexOf("[Server] Stopping to restore a backup...");
         expect(stopping).toBeGreaterThan(0);
@@ -57,7 +60,7 @@ describe("Counter-Strike 2", () => {
         expect(saved).toBeGreaterThanOrEqual(0);
         expect(saved).toBeLessThan(stopping);
         expect(lines.indexOf("[Server] Process stopped.", stopping)).toBeGreaterThan(stopping);
-        await hooks.afterRestore({ target: server.server.id, backup: { format: 2, id: "b", panelId: PANEL_ID, target: server.server.id, createdAt: new Date().toISOString(), size: 0, sha256: "", panelVersion: null, label: null, paths: [], exclude: [] }, ok: false, error: "the swap failed" });
+        await hooks.afterRestore({ target: server.server.id, backup: record, ok: false, error: "the swap failed" });
         await server.server.waitFor((s) => s.serverStatus === "online", "Counter-Strike 2 to start again after the restore that failed");
         await stopServerInstance(server.server);
         await server.server.waitFor((s) => s.serverStatus === "offline", "Counter-Strike 2 to stop");

@@ -240,7 +240,7 @@ export function AddonDetail<Meta>(props: {
                     </Show>
                 </PaperModal>
             </Show>
-            <PaperSlidePage position="fixed" enabled={compact()} open={props.target !== null} title={kept()?.title ?? ""} onBack={props.onClose}>
+            <PaperSlidePage position="fixed" enabled={compact()} open={compact() && props.target !== null} title={kept()?.title ?? ""} onBack={props.onClose}>
                 <Show when={compact() && kept()} keyed>
                     {(target) => (
                         <PaperFlex direction="column" padding="full" scrollable="y" fullHeight>

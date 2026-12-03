@@ -17,7 +17,7 @@ import {
     buildPanelCsp,
     remotePanelHtmlCsp,
 } from "./panelAssets";
-import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable } from "../shared/panelDocument";
+import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
 import { launchOptionsFromArgv } from "../shared/launchOptions";
 import type { FrameLook } from "@mileniumhq/paperapi/frameLook";
 
@@ -29,16 +29,18 @@ const headerValue = (value: string | string[] | undefined): string | undefined =
 // inject computer-scoped creds; scope comes from serving URL.
 // panelId travels with the credentials: identity is a granted fact,
 // never parsed from a URL after the fact. The token is issued by the
-// authenticated local daemon: a local panel gets its own scoped credential,
-// a panel served by another computer gets a relay-only credential that can
-// tunnel to that computer and touch nothing on this one. An unavailable
+// authenticated local daemon, and is the panel's own: paired computers trust
+// each other, so it reaches the panel on any of them. A panel served by a
+// computer paired one way, from before Unity, gets a relay-only credential
+// that can tunnel to that computer and touch nothing on this one. An unavailable
 // issuer refuses the document rather than substituting a master token.
 async function injectCraneCreds(html: string, comp: string, panelId: string): Promise<string> {
     const client = connectionPool.getClient("local");
-    const { token: scoped } = await client.call("auth:panel-token", comp === "local" ? { panelId } : { panelId, relayTo: comp });
+    const own = comp === "local" || connectionPool.getComputer(comp)?.peer;
+    const { token: scoped, computerId } = await client.call("auth:panel-token", own ? { panelId } : { panelId, relayTo: comp });
     const creds = client.getLocalCredentials();
     if (!creds) throw new Error("Paperboard Server on this computer isn't connected yet");
-    return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped));
+    return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped, computerId));
 }
 
 // a panel document gets its credential, how it looks and the CSP nonce, in
@@ -75,8 +77,24 @@ export async function servePanelAsset(
     pathname: string,
     look: () => FrameLook | null,
 ): Promise<Response> {
+    const answer = await serve(urlComp, panelId, pathname, look);
+    if (answer.ok || !/^\/*(index\.html)?$/.test(pathname)) return answer;
+    // the page itself: the shell waiting on its frame is told why at once
+    const nonce = panelCspNonce();
+    return new Response(refusedPanelDocument(await answer.text(), nonce), {
+        status: answer.status,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": buildPanelCsp(nonce) },
+    });
+}
+
+async function serve(
+    urlComp: string,
+    panelId: string,
+    pathname: string,
+    look: () => FrameLook | null,
+): Promise<Response> {
     try {
-        // deliberately no fallback to active computer
+        // deliberately no fallback to another computer
         const comp = urlComp === "local" || connectionPool.getComputer(urlComp) ? urlComp : null;
         if (!comp) {
             return new Response(`Unknown computer: ${urlComp}`, {
@@ -144,7 +162,7 @@ export async function servePanelAsset(
             logger.warn(`[PanelProtocol] ${name} did not serve ${cleanPanelId}/${subpath}:`, err);
             return new Response(`${name} could not be reached: ${classifyProbeError(err)}`, { status: 502 });
         }
-        // the daemon's own reason, which the panel frame shows
+        // the daemon's own reason, which the shell shows
         if (!res.ok) {
             const reason = new TextDecoder().decode(res.body).trim().slice(0, 2000) || (STATUS_CODES[res.status] ?? "Error");
             return new Response(`${connectionPool.getComputer(comp)?.name ?? comp} refused ${cleanPanelId}/${subpath}: ${reason}`, { status: res.status });

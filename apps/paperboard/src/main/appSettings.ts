@@ -9,6 +9,7 @@ import { effectiveLook, graphicsFrom, type Graphics } from "../shared/graphics";
 import { pushToShells } from "./communication/shellPush";
 import { getLocalDir } from "daemon/core/paths";
 import {
+    TITLEBAR_HEIGHT,
     TITLEBAR_OVERLAY_COLORS,
     TITLEBAR_SYMBOL_COLORS,
 } from "daemon/core/themeConstants";
@@ -96,19 +97,17 @@ export function servedFrameLook(): FrameLook | null {
     return { theme: settings.darkMode, reducedMotion: look.disableAnimations, blurOff: look.disableBlur };
 }
 
-// shouldUseDarkColors is authoritative after themeSource applies
+/** The caption buttons of Windows and Linux. shouldUseDarkColors is authoritative after themeSource applies. */
+export function titleBarOverlay() {
+    const theme = nativeTheme.shouldUseDarkColors ? "dark" : "light";
+    return { color: TITLEBAR_OVERLAY_COLORS[theme], symbolColor: TITLEBAR_SYMBOL_COLORS[theme], height: TITLEBAR_HEIGHT };
+}
+
 export function syncTitleBarOverlays(): void {
-    const isDark = nativeTheme.shouldUseDarkColors;
+    const overlay = titleBarOverlay();
     for (const win of BrowserWindow.getAllWindows()) {
         try {
-            win.setTitleBarOverlay({
-                color: isDark
-                    ? TITLEBAR_OVERLAY_COLORS.dark
-                    : TITLEBAR_OVERLAY_COLORS.light,
-                symbolColor: isDark
-                    ? TITLEBAR_SYMBOL_COLORS.dark
-                    : TITLEBAR_SYMBOL_COLORS.light,
-            });
+            win.setTitleBarOverlay(overlay);
         } catch (err) {
             // windows drawn without the overlay (macOS, the screenshot tool) have none to set
             logger.debug("[AppSettings] title bar overlay not set:", err);

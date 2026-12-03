@@ -22,8 +22,8 @@ const hourLabel = (hour: string) => new Date(2000, 0, 1, Number(hour.slice(0, 2)
 
 /** What the server does on its own, for every game: restart after a crash and once a day. */
 export default function Automation() {
-    const { calls } = useServer();
-    const read = createRead(() => calls.readAutomation(), { message: errorMessage });
+    const { calls, summary, onChanged } = useServer();
+    const read = createRead(() => calls.readAutomation(), { changed: onChanged, message: errorMessage });
     const view = read.value;
 
     const saves = createSaves({ failed: (err) => showError("Couldn't save the automation settings", errorMessage(err)) });
@@ -65,7 +65,7 @@ export default function Automation() {
                             </PaperSettingItem>
                             <PaperSettingItem
                                 title="Daily restart"
-                                description={`Restarts the running server once a day, on this computer's clock (${current().timeZone}). Players are warned 5 minutes and 1 minute before.`}
+                                description={`Restarts the running server once a day, on ${summary().computerName}'s clock (${current().timeZone}). Players are warned 5 minutes and 1 minute before.`}
                             >
                                 <PaperSelectMenu
                                     name="dailyRestart"

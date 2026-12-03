@@ -3,7 +3,7 @@
 // OpenCode itself (service/providers.ts); nothing here names a provider.
 // A key goes from its field to OpenCode and is kept nowhere else.
 
-import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { createPolling, PaperButton, PaperCopyButton, PaperEmptyState, PaperFlex, PaperIcon, PaperInput, PaperLoader, PaperModal, PaperError, PaperSelectMenu, PaperSelectMenuItem, PaperText, createAction, createRead, showError } from "@mileniumhq/paperui";
 import type { ProviderAttempt, ProviderField, ProviderInfo, ProviderMethod } from "../contract";
 import type { Agent } from "../lib/agent";
@@ -18,6 +18,8 @@ export default function Providers(props: { agent: Agent; open: boolean; onClose:
     // read afresh each time it opens, with nothing refused yet; a re-read (after a connect or a sign-in) changes what differs, and every row and form stays the one it was
     const providers = createRead(() => props.agent.calls.providers(), { source: () => props.open });
     const refetch = providers.reload;
+    // another window connected one, or took one back
+    createEffect(on(() => props.agent.events, (events) => onCleanup(events.providers(() => props.open && void refetch()))));
     // a refusal is a toast over the dialog, which stays open to try again
     const action = createAction();
     const busy = action.busy;

@@ -1,7 +1,7 @@
-// A host without This Computer (bun test): its rail and Home never draw from
+// A host without This Computer (bun test): its launcher never draws from
 // the placeholder list that holds This Computer.
 import { describe, expect, it } from "bun:test";
-import { computerAfterRemoval, showsNoComputers } from "../../src/renderer/src/lib/hostComputers";
+import { showsNoComputers } from "../../src/renderer/src/lib/hostComputers";
 import { glanceComputerId } from "../../src/renderer/src/lib/homeLayout";
 
 describe("a host's empty state", () => {
@@ -14,17 +14,6 @@ describe("a host's empty state", () => {
     it("never shows on the desktop, which has This Computer", () => {
         expect(showsNoComputers(false, false, 1)).toBe(false);
         expect(showsNoComputers(false, true, 0)).toBe(false);
-    });
-});
-
-describe("after removing a computer", () => {
-    it("shows This Computer when the host has one", () => {
-        expect(computerAfterRemoval([{ id: "a" }, { id: "local", isLocal: true }])?.id).toBe("local");
-    });
-
-    it("shows a computer that exists on a host without This Computer", () => {
-        expect(computerAfterRemoval([{ id: "b" }, { id: "c" }])?.id).toBe("b");
-        expect(computerAfterRemoval([])).toBeUndefined();
     });
 });
 

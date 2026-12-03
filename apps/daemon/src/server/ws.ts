@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { PaperCraneEngine } from "../engine/index";
 import { PaperCraneAuth } from "../security/auth";
 import { logger } from "../core/logger";
+import { unrefTimer } from "../core/storage";
 import { blocksRegistry } from "./actions";
 import type { RpcContext } from "../rpc/context";
 import { rpcDispatcher } from "../rpc/dispatch";
@@ -16,22 +17,37 @@ import { secretsRpc } from "../rpc/secrets";
 import { backupServiceFor, backupsRpc } from "../rpc/backups";
 import { portsRpc } from "../rpc/ports";
 import { problemsFor, problemsRpc } from "../rpc/problems";
+import { peersRpc } from "../rpc/peers";
+import type { PanelKeeper } from "../peers/panelKeeper";
+import type { Peers } from "../peers/peers";
+import { PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniumhq/paperapi/channels";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
-import { rpcErrorCode } from "../rpc/errors";
+import { invalidParams, rpcErrorCode } from "../rpc/errors";
 import { TrafficMonitor } from "./monitor";
 import { secretsMatch } from "../security/secretCompare";
 import { MONITOR_PROTOCOL, MONITOR_SUBSCRIBE, MONITOR_UNSUBSCRIBE } from "@mileniumhq/paperapi/monitorProtocol";
-import { BACKUP_PROGRESS_EVENT } from "@mileniumhq/paperapi/channels";
+import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "@mileniumhq/paperapi/channels";
 import { PROBLEMS_EVENT } from "@mileniumhq/paperapi/problemShape";
 import { HANDSHAKE_TIMEOUT_MS, MAX_WS_PAYLOAD, sendBounded } from "./wsFrames";
 import { EventSubscriptions } from "./wsEvents";
 import { SocketIdentities, SocketIdentity } from "./wsIdentity";
+import { getLocalDir } from "../core/paths";
+import { readTlsCert } from "../security/tlsIdentity";
+import { certFingerprint } from "../security/pinnedTls";
 import { handleAuth } from "./wsAuth";
 import { socketTunnels, type TunnelOptions } from "./wsTunnels";
 
 export { MAX_WS_PAYLOAD };
+
+// the fingerprint of the certificate the socket was served with, "" on a plain one
+function servedCertificate(req: any): string {
+    if (!req?.socket?.encrypted) return "";
+    const cert = readTlsCert(getLocalDir());
+    if (!cert) throw new Error("This computer's certificate is missing");
+    return certFingerprint(cert);
+}
 
 // strict origin allowlist, exact hostname match
 export function isAllowedOrigin(origin: string): boolean {
@@ -74,14 +90,22 @@ export function isAllowedOrigin(origin: string): boolean {
 // to rpc/*.
 interface ServerOptions extends TunnelOptions {
     staticToken?: string | null;
+    peers?: Peers;
+    keeper?: PanelKeeper;
+    networkOpen?: () => boolean;
 }
 
+const MAX_LOGGED_TEXT = 500;
+// what a socket sent, paired or not, stays a short part of one log line
+const logText = (text: string) => text.slice(0, MAX_LOGGED_TEXT).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
+
 const MAX_CONNECTIONS = 4096;
+const PANELS_SAID_AFTER_MS = 50;
 
 // every action PaperAPI's protocol/rpc.ts declares, past the auth gate
 const dispatch = rpcDispatcher([
     terminalRpc, processRpc, filesRpc, packagesRpc, panelsRpc, blocksRpc,
-    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc,
+    systemRpc, secretsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc,
 ]);
 const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 
@@ -98,8 +122,23 @@ export function setupWebSocketServer(
     const events = new EventSubscriptions(monitor);
     // a running backup's steps reach its panel and the shell
     const offBackupProgress = backupServiceFor(engine).onProgress((change) => events.deliver(BACKUP_PROGRESS_EVENT, change, null));
+    const offBackups = backupServiceFor(engine).onChanged((panelId, target) => events.deliver(BACKUPS_EVENT, { panelId, target }, null));
     // a panel's problems changed: the shell shows them by its name, and its page may follow its own
     const offProblems = problemsFor(engine).onChange((panelId, problems) => events.deliver(PROBLEMS_EVENT, { panelId, problems }, panelId));
+    const onPeers = () => events.deliver(PEERS_EVENT, {}, null);
+    options.peers?.on("change", onPeers);
+    const onShared = (panelId: string) => events.deliver(SHARED_EVENT, { panelId }, null);
+    options.peers?.on("shared", onShared);
+    const offDataDeleted = engine.onPanelDataDeleted((panelId) => options.peers?.clearShared(panelId));
+    // several at once (every service starting) are said once
+    let panelsTimer: ReturnType<typeof setTimeout> | null = null;
+    const offPanels = engine.onPanelsChanged(() => {
+        panelsTimer ??= setTimeout(() => {
+            panelsTimer = null;
+            events.deliver(PANELS_EVENT, {}, null);
+        }, PANELS_SAID_AFTER_MS);
+        unrefTimer(panelsTimer);
+    });
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {
@@ -111,7 +150,13 @@ export function setupWebSocketServer(
     wss.once("close", () => {
         offRevocations();
         offBackupProgress();
+        offBackups();
         offProblems();
+        options.peers?.off("change", onPeers);
+        options.peers?.off("shared", onShared);
+        offDataDeleted();
+        offPanels();
+        if (panelsTimer) clearTimeout(panelsTimer);
         identities.clear();
         events.clear();
         monitor.clear();
@@ -151,12 +196,18 @@ export function setupWebSocketServer(
             if (!identity.authenticated) ws.close(4401, "Authentication timed out");
         }, HANDSHAKE_TIMEOUT_MS);
         handshakeTimer.unref?.();
-        const tunnels = socketTunnels(ws, identity, options);
+        const tunnels = socketTunnels(ws, identity, { ...options, listed: (id) => options.peers?.remote(id) });
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
                 ws.close(4429, "Slow event consumer");
             }
+        };
+
+        const isOwnHost = () => {
+            const hostToken = options.staticToken;
+            return !!hostToken && !!identity.token && identity.panelId === null &&
+                identity.relayTo === null && secretsMatch(identity.token, hostToken);
         };
 
         const broadcastEvent: RpcContext["broadcastEvent"] = (event, payload) => events.deliver(event, payload, identity.panelId);
@@ -210,9 +261,9 @@ export function setupWebSocketServer(
 
                 if (tunnels.handleFrame(maybe)) return;
 
-                const msg = maybe;
-                failedId = (msg as any)?.id ?? null;
-                const { id, action, params } = msg;
+                if (!maybe || typeof maybe !== "object") throw invalidParams("a frame is an object");
+                failedId = maybe.id ?? null;
+                const { id, action, params } = maybe;
                 failedAction = typeof action === "string" ? action : null;
                 if (monitor.active) {
                     const at = Date.now();
@@ -237,6 +288,12 @@ export function setupWebSocketServer(
                     engine,
                     auth,
                     callerPanelId: () => identity.panelId,
+                    callerToken: () => identity.token,
+                    isOwnHost,
+                    remoteAddress: String(req?.socket?.remoteAddress ?? ""),
+                    peers: options.peers ?? null,
+                    keeper: options.keeper ?? null,
+                    networkOpen: () => options.networkOpen?.() ?? false,
                     sendEvent,
                     broadcastEvent,
                     reply: send,
@@ -253,7 +310,7 @@ export function setupWebSocketServer(
                     return;
                 }
 
-                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, reply, revokeSockets })) return;
+                if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, certificate: () => servedCertificate(req), reply, revokeSockets, peers: options.peers })) return;
 
                 if (action === "events:subscribe") {
                     reply({ success: true, count: events.subscribe(ws, readParams(action, params).events) });
@@ -264,10 +321,7 @@ export function setupWebSocketServer(
                 // this computer's own host credential (local/crane.json)
                 // only: never a panel, a relay, or a paired computer's token
                 if (action === MONITOR_SUBSCRIBE) {
-                    const hostToken = options.staticToken;
-                    const local = !!hostToken && !!identity.token && identity.panelId === null &&
-                        identity.relayTo === null && secretsMatch(identity.token, hostToken);
-                    if (!local) {
+                    if (!isOwnHost()) {
                         reply(null, `${MONITOR_SUBSCRIBE} needs this computer's own host credential (local/crane.json)`, ErrorCode.FORBIDDEN);
                         return;
                     }
@@ -306,7 +360,7 @@ export function setupWebSocketServer(
                 } catch (replyErr) {
                     logger.debug("[Paperboard Server:RPC] error reply failed:", replyErr);
                 }
-                logger.error(`[Paperboard Server:RPC] ${failedAction ?? "a frame"} failed:`, err?.message || err);
+                logger.error(`[Paperboard Server:RPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`, logText(String(err?.message || err)));
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {
                 inFlight--;

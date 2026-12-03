@@ -24,14 +24,14 @@ import { createSteamInstall, type SteamInstallInfo, type SteamUpdateStatus } fro
  * updates it in place.
  */
 export default function SteamVersions(props: { name: string }) {
-    const { calls, serverStatus } = useServer();
+    const { calls, serverStatus, serverVersion, onChanged } = useServer();
     const [installOpen, setInstallOpen] = createSignal(false);
     const install = createSteamInstall();
-    const read = createRead((): Promise<SteamInstallInfo> => calls.steamInfo(), { message: errorMessage });
+    const read = createRead((): Promise<SteamInstallInfo> => calls.steamInfo(), { changed: onChanged, message: errorMessage });
     const info = read.value;
     const loadFailed = () => !read.loading() && !!read.error();
-    // a check waits behind a download in progress, and asks Steam over the network
-    const latest = createRead((): Promise<SteamUpdateStatus> => calls.steamLatest(), { message: errorMessage });
+    // asked again once another version is installed; a check waits behind a download in progress, and asks Steam over the network
+    const latest = createRead((): Promise<SteamUpdateStatus> => calls.steamLatest(), { source: () => [serverVersion()], message: errorMessage });
     const checking = latest.loading;
     // a failed check knows nothing of the newest build
     const status = () => (latest.error() ? undefined : latest.value());

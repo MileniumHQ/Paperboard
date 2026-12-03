@@ -90,10 +90,13 @@ describe("run outcome is only the exit the daemon reported, across restarts", ()
         await testDaemon();
         let settled!: (view: SavedCommandsView) => void;
         const outcome = new Promise<SavedCommandsView>((resolve) => (settled = resolve));
-        let doc: unknown = { version: 1, commands: [{ id: "cmd_deadline", label: "Slow", command: "trap 'exit 0' TERM; while :; do sleep 0.05; done" }], lastRuns: {}, running: [] };
+        let doc: unknown = { version: 1, lastRuns: {}, running: [] };
+        const list = { cmd_deadline: { label: "Slow", command: "trap 'exit 0' TERM; while :; do sleep 0.05; done", place: 1 } };
         const reported: number[] = [];
         // wired to the real daemon exactly as src/service.ts wires it, with a short deadline
         const saved = new SavedCommands({
+            list: { all: () => list, set: async () => undefined, delete: async () => undefined },
+            listReady: async () => undefined,
             load: async () => doc,
             save: async (next) => {
                 doc = next;
@@ -127,7 +130,7 @@ describe("run outcome is only the exit the daemon reported, across restarts", ()
     });
 
     test("a run that can't be put on record is stopped and never counts as started", async () => {
-        const dir = await panelFiles();
+        const dir = await panelFiles({ [FILE]: { version: 1, lastRuns: {}, running: [] } });
         await startService();
         const held = heldCommand("unrecorded", 0);
         const id = await call.saveCommand({ label: "Unrecorded", command: held.command });

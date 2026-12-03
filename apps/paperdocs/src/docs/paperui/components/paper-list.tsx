@@ -3,6 +3,7 @@ import {
     PaperCard,
     PaperCode,
     PaperFlex,
+    PaperKbd,
     PaperLink,
     PaperList,
     PaperListItem,
@@ -363,7 +364,7 @@ onClosed(value: string | number): void;`}
             <PaperTextList>
                 <li>Each item is a <PaperCode>label</PaperCode> around a visually hidden native radio input (a checkbox with <PaperCode>multiple</PaperCode>) that shares the list's <PaperCode>name</PaperCode>. Selection, focus, and form semantics are the browser's.</li>
                 <li>A controlled list changes only when you change <PaperCode>value</PaperCode>. <PaperCode>onValueChange</PaperCode> reports the request, and a refused one leaves the inputs on the selected item.</li>
-                <li>With <PaperCode>buttons</PaperCode>, pressing the selected item calls <PaperCode>onValueChange</PaperCode> again with its value.</li>
+                <li>With <PaperCode>buttons</PaperCode>, each item holds a native button instead of a radio input, and pressing the selected item calls <PaperCode>onValueChange</PaperCode> again with its value. The arrow keys move focus between the items without choosing, past disabled ones and around the ends. <PaperKbd>Enter</PaperKbd> or <PaperKbd>Space</PaperKbd> chooses the focused item.</li>
                 <li>The selected item is marked with an accent bar. In a horizontal list the bar is along the bottom edge.</li>
             </PaperTextList>
 
@@ -444,7 +445,7 @@ onClosed(value: string | number): void;`}
 
             <PaperText preset="subheader" as="h3" id="static">A list that only shows things</PaperText>
             <PaperText preset="body" as="p">
-                The top bar's update list is a list that can't be selected, with a loader on each row and a button on the row that needs one.
+                Paperboard's update list is a list that can't be selected, with a loader on each row and a button on the row that needs one.
             </PaperText>
             <PaperCard data-docs-demo surface="front">
                 <PaperList selectable={false} fullWidth borderless scrollable={false}>

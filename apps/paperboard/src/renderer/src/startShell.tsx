@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { configureHostConnection, initPaperApi, errorMessage } from "@mileniumhq/paperapi";
 import { PaperButton, PaperEmptyState, PaperFlex, PaperProvider } from "@mileniumhq/paperui";
 import { logToMain, shellIpc } from "./lib/shell";
+import { systemErrorWords } from "./lib/systemErrorWords";
 
 // drawn with PaperUI, which needs no server, so it follows the system theme
 function NoServer(props: { message: string }) {
@@ -41,7 +42,7 @@ export function startShell(view: () => JSX.Element): void {
         logToMain("error", "The shell couldn't connect to its local server:", err);
         const root = document.getElementById("root")!;
         root.replaceChildren();
-        const message = errorMessage(err);
+        const message = systemErrorWords(errorMessage(err));
         render(() => <NoServer message={message} />, root);
     });
 }

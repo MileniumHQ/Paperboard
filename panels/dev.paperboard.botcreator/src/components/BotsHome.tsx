@@ -1,15 +1,15 @@
 // The first thing Bot Creator shows: every bot as a card, whether it is
 // online and where it is, and a way to add another. Each bot runs on its
 // own, with its own platform, token, commands and Blocks project.
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import {
     PaperBadge,
     PaperButton,
+    PaperComputerNotes,
     PaperContextMenu,
     PaperContextMenuItem,
     PaperEffect,
     PaperEmptyState,
-    PaperError,
     PaperFlex,
     PaperIcon,
     PaperLoader,
@@ -19,27 +19,29 @@ import {
     PaperPageHeader,
     PaperSeparator,
     PaperToggle,
+    computerAway,
+    computerNotes,
     createAction,
     dismissToast,
     showError,
     useContextMenuState,
+    type PaperComputerNotesProps,
 } from "@mileniumhq/paperui";
 import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
 import { PlatformPicker } from "./Setup";
-import type { BotsState } from "../state";
-import type { BotSummary } from "../bots";
+import { PANEL_NAME, type BotRef, type BotsComputer, type BotsState, type PlacedBot } from "../state";
 import { count } from "../types";
 import { botImage } from "../picture";
 import { PLATFORM_INFO, type Platform } from "../platforms";
 
 /** "Discord · 3 servers" for a bot online, or why it isn't, as its card says it. */
-function botStatusText(bot: BotSummary): string {
+function botStatusText(bot: PlacedBot): string {
     const state = botState(bot);
     return state ? `${PLATFORM_INFO[bot.platform].name} · ${state}` : PLATFORM_INFO[bot.platform].name;
 }
 
 // null for a bot online on a platform that can't list where it is: the badge says Online
-function botState(bot: BotSummary): string | null {
+function botState(bot: PlacedBot): string | null {
     const place = PLATFORM_INFO[bot.platform].place;
     if (bot.connected) return place ? count(bot.guildCount, place.one) : null;
     if (!bot.hasToken) return "Needs a token";
@@ -47,39 +49,55 @@ function botState(bot: BotSummary): string | null {
     return bot.enabled ? "Offline" : "Off";
 }
 
-export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: string }) => void; onNew: (platform: Platform) => void }) {
+export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef) => void; onNew: (platform: Platform) => void }) {
     const [picking, setPicking] = createSignal(false);
-    // the service reading its saved bots again: the list's failure says why it still can't
-    const reading = createAction({ toast: false });
+    const reading = createAction();
+    const several = () => props.bots.computers().length > 1;
+    const unlisted = (): PaperComputerNotesProps<BotsComputer> => ({
+        computers: props.bots.computers(),
+        panel: PANEL_NAME,
+        what: "bots",
+        problem: (computer) => computer.state?.botsError,
+        onRetry: ({ id }) => void reading.run("Couldn't read the saved bots", () => props.bots.readAgain(id)),
+        listed: (computer) => Boolean(computer.state?.bots.length),
+    });
     // a switch flips once saved; its thump waits for the bot to be on or off.
     // Only the newest flip of a bot may say it failed, and the next flip
     // takes back what the last one said
     const flips = new Map<string, { flip: number; toast?: string }>();
-    const setEnabled = async (bot: BotSummary, enabled: boolean) => {
-        const before = flips.get(bot.id);
+    const setEnabled = async (bot: PlacedBot, enabled: boolean) => {
+        const before = flips.get(bot.key);
         if (before?.toast) dismissToast(before.toast);
         const mine = { flip: (before?.flip ?? 0) + 1 } as { flip: number; toast?: string };
-        flips.set(bot.id, mine);
+        flips.set(bot.key, mine);
         try {
-            await props.bots.setEnabled(bot.id, enabled);
+            await props.bots.setEnabled(bot, enabled);
         } catch (err) {
-            if (flips.get(bot.id) === mine) mine.toast = showError(enabled ? `${bot.name} didn't come online` : `${bot.name} didn't go offline`, err);
+            if (flips.get(bot.key) === mine) mine.toast = showError(enabled ? `${bot.name} didn't come online` : `${bot.name} didn't go offline`, err);
         }
     };
 
     const menu = useContextMenuState("below-right");
-    const [menuFor, setMenuFor] = createSignal<BotSummary | null>(null);
-    const [replacing, setReplacing] = createSignal<BotSummary | null>(null);
-    const [deleting, setDeleting] = createSignal<BotSummary | null>(null);
-    const fromMenu = (act: (bot: BotSummary) => void) => () => {
+    const [menuFor, setMenuFor] = createSignal<PlacedBot | null>(null);
+    const [replacing, setReplacing] = createSignal<PlacedBot | null>(null);
+    const [deleting, setDeleting] = createSignal<PlacedBot | null>(null);
+    // a dialog about a bot that is gone (deleted in another window, its computer unpaired) goes with it
+    const isGone = (bot: PlacedBot | null) => bot !== null && !props.bots.find(bot.key);
+    createEffect(on(() => isGone(replacing()), (gone) => gone && setReplacing(null)));
+    createEffect(on(() => isGone(deleting()), (gone) => gone && setDeleting(null)));
+    const fromMenu = (act: (bot: PlacedBot) => void) => () => {
         const bot = menuFor();
         menu.close();
         if (bot) act(bot);
     };
 
+    // a computer that hasn't answered yet may have some
+    const asking = () => props.bots.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
+    const emptyShown = () => props.bots.list().length === 0 && props.bots.answered() && !asking() && !computerNotes(unlisted()).some((note) => note.failed);
+
     const newBot = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={!props.bots.ready() || Boolean(props.bots.state().botsError)} onClick={() => setPicking(true)}>
+            <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setPicking(true)}>
                 <PaperIcon>add</PaperIcon>
                 New bot
             </PaperButton>
@@ -91,38 +109,19 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
             <PaperPage width="wide">
                 <PaperPageHeader icon="smart_toy" title="Bots">
                     {/* an empty page offers this in its empty state instead */}
-                    <Show when={props.bots.list().length > 0}>{newBot()}</Show>
+                    <Show when={!emptyShown()}>{newBot()}</Show>
                 </PaperPageHeader>
-                <Show
-                    when={props.bots.ready() && !props.bots.state().botsError}
-                    fallback={
-                        <Switch fallback={<PaperLoader loaderStatus="indeterminate" label="Loading bots" />}>
-                            {/* this window couldn't ask the service */}
-                            <Match when={props.bots.loadError()}>
-                                {(why) => (
-                                    <PaperError fill title="Couldn't load the bots" error={why()} action={{ label: "Try again", onClick: () => void props.bots.load() }} />
-                                )}
-                            </Match>
-                            {/* the service couldn't read its saved bots */}
-                            <Match when={props.bots.state().botsError}>
-                                {(why) => (
-                                    <PaperError
-                                        fill
-                                        title="Couldn't read the saved bots"
-                                        error={reading.error()?.message ?? why()}
-                                        action={{ label: "Try again", disabled: reading.busy(), onClick: () => void reading.run("Couldn't read the saved bots", props.bots.readAgain) }}
-                                    />
-                                )}
-                            </Match>
-                        </Switch>
-                    }
-                >
+                <PaperComputerNotes {...unlisted()} />
+                <Show when={props.bots.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading bots" />}>
                     <Show
                         when={props.bots.list().length > 0}
                         fallback={
-                            <PaperEmptyState icon="smart_toy" title="No bots yet" description="Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks.">
-                                {newBot()}
-                            </PaperEmptyState>
+                            // a list that couldn't be read, or wasn't yet, is not an empty one
+                            <Show when={emptyShown()}>
+                                <PaperEmptyState icon="smart_toy" title="No bots yet" description="Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks.">
+                                    {newBot()}
+                                </PaperEmptyState>
+                            </Show>
                         }
                     >
                         <PaperMediaCardGroup minCardWidth="card-min">
@@ -131,11 +130,18 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                                     <PaperMediaCard
                                         effect={false}
                                         icon={botImage(bot)}
+                                        // with one computer, nothing says which one anything is on
+                                        overline={several() ? bot.computerName : undefined}
+                                        overlineIcon={bot.computerIcon}
+                                        // as it was last seen: nothing can be asked of it until its computer is back
+                                        disabled={bot.away}
                                         title={bot.name}
                                         subtitle={botStatusText(bot)}
-                                        description={bot.connected ? undefined : bot.lastError ?? undefined}
+                                        description={bot.away ? computerAway(props.bots.computer(bot.computer), PANEL_NAME)?.title : bot.connected ? undefined : bot.lastError ?? undefined}
                                         badge={
-                                            bot.connected
+                                            bot.away
+                                                ? <PaperBadge>Unreachable</PaperBadge>
+                                                : bot.connected
                                                 ? <PaperBadge variant="success">Online</PaperBadge>
                                                 : bot.enabled && bot.lastError ? <PaperBadge variant="danger">Error</PaperBadge> : undefined
                                         }
@@ -143,7 +149,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                                         footerLeft={
                                             <PaperToggle
                                                 checked={bot.enabled}
-                                                disabled={!bot.hasToken}
+                                                disabled={!bot.hasToken || bot.away}
                                                 aria-label={`${bot.name} is on`}
                                                 title={bot.enabled ? "On: runs while Paperboard does" : "Off"}
                                                 onChange={(enabled) => setEnabled(bot, enabled)}
@@ -153,6 +159,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: { id: s
                                             <PaperButton
                                                 icon
                                                 variant="text"
+                                                disabled={bot.away}
                                                 title="More"
                                                 aria-label={`More for ${bot.name}`}
                                                 onClick={(e) => {

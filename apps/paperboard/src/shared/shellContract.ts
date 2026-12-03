@@ -6,13 +6,15 @@
 //
 // `browser` marks what browser mode serves too. Everything else needs a
 // window: updates, native dialogs, permissions and quitting.
-import type { IdentityPart } from "@mileniumhq/paperapi";
+import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { AppUpdateState } from "./appUpdate";
+import type { CloudKind } from "./cloudLocations";
 import type { Graphics } from "./graphics";
 import type { LaunchOptions } from "./launchOptions";
 import type { PanelFileTransferResult } from "./fileTransfer";
 import type { PanelLoopbackRedirectResult } from "./loopbackRedirect";
 import type { PanelPermission, PanelPermissionEntry, PermissionAnswer, PermissionAsk, PermissionFailure, ScreenPick, SystemBlock } from "./panelPermissions";
+import type { Question } from "./question";
 import type { UpdateCheckOutcome, UpdateQueueState } from "./updateQueue";
 
 // ─── What crosses ───────────────────────────────────────────────────────────
@@ -29,6 +31,8 @@ export interface ComputerStatus {
 export interface ComputerInfo {
     id: string;
     name: string;
+    /** what every paired computer knows it by; absent for one paired one way */
+    sharedId?: string;
     /** the address it is dialed at first: its .local name when it answers to one */
     host: string;
     /** the IP it last answered at, dialed alongside a .local host */
@@ -47,14 +51,34 @@ export interface ComputerInfo {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
+    icon: ComputerIcon;
     arch?: string;
     isLocal?: boolean;
     status: ComputerStatus;
 }
 
+/** A pairing that's done, or that asks first: the computer has others, which it adds too. */
+export type PairingOutcome = { id: string; notice?: string } | { ask: string; alsoAdds: string[] };
+
+/** Whether a paired computer knows this one yet. */
+export interface PairingState {
+    id: string;
+    name: string;
+    state: "pairing" | "paired" | "waiting";
+    /** why it's waited for */
+    error?: string;
+}
+
+/** A code this computer shows, for another to enter. */
+export interface PairingCode {
+    code: string;
+    name: string;
+    address: string;
+    until: number;
+}
+
 export interface ComputerListResult {
     computers: ComputerInfo[];
-    activeId: string;
 }
 
 export interface ComputerProbeResult {
@@ -91,6 +115,8 @@ export interface ComputerSetupState {
     steps: SetupStep[];
     // keys and the agent didn't sign in: the account and password are asked
     signIn: { username: string; error?: string } | null;
+    /** the other computers pairing adds, while the person is asked */
+    alsoAdds: string[] | null;
     // paired (the computer's id, and what to know about it now: "stops when
     // you sign out"), the pairing code is the way left (why), or what stopped it
     result: { paired: { id: string; notice?: string } } | { useCode: string } | { failed: string } | null;
@@ -110,15 +136,6 @@ export interface DiscoveredComputer {
     os?: string;
     /** its TLS certificate's SHA-256 fingerprint: who it is, whatever its address */
     fingerprint?: string;
-}
-
-/** A backup location as people see it: where it is, never its keys or sign-in. */
-export interface ShellBackupLocation {
-    id: string;
-    kind: "local" | "s3" | "gdrive";
-    label: string;
-    detail: string;
-    removable: boolean;
 }
 
 // a panel's save or open dialog: the shell names the computer and the
@@ -141,14 +158,19 @@ export const SHELL_CALLS = {
     "computer-probe": { browser: true },
     "computer-reach": { browser: true },
     "computer-pair": { browser: true },
+    "computer-pair-answer": { browser: true },
+    "computer-network": { browser: true },
+    "computer-pairing-states": { browser: true },
+    "computer-code-show": { browser: true },
+    "computer-code-status": { browser: true },
+    "computer-code-hide": { browser: true },
     "computer-update": { browser: true },
     "computer-remove": { browser: true },
-    "computer-switch": { browser: true },
-    "computer-reorder": { browser: true },
     "discovery-list": { browser: true },
     "computer-ssh-check": { browser: true },
     "computer-setup-start": { browser: true },
     "computer-setup-sign-in": { browser: true },
+    "computer-setup-answer": { browser: true },
     "computer-setup-cancel": { browser: true },
     "open-panel-folder": { browser: true },
     "panel-listing-file": { browser: true },
@@ -169,14 +191,16 @@ export const SHELL_CALLS = {
     "panel-file-import": {},
     "panel-loopback-redirect": {},
     "panel-loopback-redirect-cancel": {},
-    "backup-gdrive-connect": {},
-    "backup-gdrive-cancel": {},
+    "backup-cloud-connect": {},
+    "backup-cloud-cancel": {},
     "panel-permission-answer": {},
     "panel-permissions-list": {},
     "panel-permission-set": {},
     "open-system-privacy": {},
     "panels-unsaved": {},
     "quit-answer": {},
+    "question-take": {},
+    "question-answer": {},
 } as const satisfies Record<string, { readonly browser?: true }>;
 
 export const SHELL_SENDS = {
@@ -199,6 +223,7 @@ export const SHELL_PUSHES = {
     "panel-permission-failed": true,
     "panel-permissions-changed": true,
     "quit-ask": true,
+    "question-ask": true,
 } as const satisfies Record<string, true>;
 
 export type ShellCall = keyof typeof SHELL_CALLS;
@@ -221,24 +246,33 @@ export interface ShellCallContract {
     "computer-probe": { args: { host: string; port?: number | string }; answer: ComputerProbeResult };
     "computer-reach": { args: { id: string }; answer: ComputerReachResult };
     "computer-pair": {
-        args: { host: string; port?: number | string; code: string; name?: string };
-        // the id of the computer it paired, which the shell goes to, and
-        // nothing more: the pairing's token stays in main
-        answer: { id?: string };
+        args: { host: string; port?: number | string; code: string };
+        // the id of the computer it paired, and nothing more: the
+        // pairing's token stays in main
+        answer: PairingOutcome;
     };
+    // whether to add the other computers too; null once nothing was added
+    "computer-pair-answer": { args: { ask: string; yes: boolean }; answer: { id: string; notice?: string } | null };
+    // whether other computers can already reach this one
+    "computer-network": { args: void; answer: boolean };
+    // every paired computer, and whether it knows this one yet
+    "computer-pairing-states": { args: void; answer: PairingState[] };
+    // the code another computer enters to be added; until is when it ends
+    "computer-code-show": { args: void; answer: PairingCode };
+    "computer-code-status": { args: void; answer: { waiting: boolean; paired: string | null } };
+    "computer-code-hide": { args: void; answer: void };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
-    // null once forgotten; otherwise why the computer couldn't be told, and
-    // nothing was forgotten unless evenIfUntold
-    "computer-remove": { args: { id: string; evenIfUntold?: boolean }; answer: string | null };
-    "computer-switch": { args: { id: string }; answer: boolean };
-    "computer-reorder": { args: { ids: string[] }; answer: void };
+    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in
+    "computer-remove": { args: { id: string }; answer: { untold: string | null } };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };
     // whether an SSH server answers for host (an address or ~/.ssh/config alias)
     "computer-ssh-check": { args: { host: string }; answer: { ssh: boolean } };
     // sets the computer up over SSH; progress comes as computer-setup-changed.
     // A new setup cancels the one before it.
     // answers with the setup as it stands, so what it pushed before the answer isn't missed
-    "computer-setup-start": { args: { host: string; name?: string }; answer: ComputerSetupState };
+    "computer-setup-start": { args: { host: string }; answer: ComputerSetupState };
+    // adds the other computers the setup asked about; leaving it is a no
+    "computer-setup-answer": { args: { jobId: string }; answer: void };
     // the password is used for this setup alone, and never stored
     "computer-setup-sign-in": { args: { jobId: string; username: string; password: string }; answer: void };
     "computer-setup-cancel": { args: { jobId: string }; answer: void };
@@ -273,17 +307,20 @@ export interface ShellCallContract {
     "panel-file-import": { args: PanelFileTransferArgs; answer: PanelFileTransferResult };
     "panel-loopback-redirect": { args: { requestId: string; redirectUri: unknown }; answer: PanelLoopbackRedirectResult };
     "panel-loopback-redirect-cancel": { args: { requestId: string }; answer: void };
-    "backup-gdrive-connect": {
-        args: { computerId: string; label: string } | { computerId: string; locationId: string };
-        answer: ShellBackupLocation;
+    "backup-cloud-connect": {
+        args: { kind: CloudKind; computerId: string; label: string } | { kind: CloudKind; computerId: string; locationId: string };
+        answer: BackupLocation;
     };
-    "backup-gdrive-cancel": { args: void; answer: void };
+    "backup-cloud-cancel": { args: void; answer: void };
     "panel-permission-answer": { args: { askId: string; answer: string | null }; answer: void };
     "panel-permissions-list": { args: void; answer: PanelPermissionEntry[] };
     "panel-permission-set": { args: { panelId: string; permission: PanelPermission; answer: PermissionAnswer }; answer: void };
     "open-system-privacy": { args: { permission: PanelPermission }; answer: void };
     "panels-unsaved": { args: { unsaved: boolean }; answer: void };
     "quit-answer": { args: { askId: string; answer: boolean }; answer: void };
+    // false when the question is no longer asked in this window
+    "question-take": { args: { askId: string }; answer: boolean };
+    "question-answer": { args: { askId: string; answer: boolean }; answer: void };
 }
 
 export interface ShellSendContract {
@@ -304,6 +341,7 @@ export interface ShellPushContract {
     "panel-permission-failed": PermissionFailure;
     "panel-permissions-changed": void;
     "quit-ask": { askId: string };
+    "question-ask": { askId: string; question: Question };
 }
 
 export type CallArgs<K extends ShellCall> = ShellCallContract[K]["args"];

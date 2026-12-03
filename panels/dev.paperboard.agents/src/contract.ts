@@ -44,7 +44,7 @@ export const BRAINS: Record<Harness, BrainInfo> = {
     antigravity: {
         name: "Gemini",
         program: "Antigravity",
-        description: "Your Google account, shared with this computer's Antigravity",
+        description: "Your Google account, shared with its computer's Antigravity",
     },
     "claude-code": {
         name: "Claude",
@@ -553,7 +553,7 @@ const chatState = object({
 export type ChatState = Infer<typeof chatState>;
 
 /** The first meeting's steps; the last is the answer to the computer: setting it up, or not yet. */
-export const ONBOARDING_STEP = { name: 0, brain: 1, signIn: 2, model: 3, computer: 4, last: 5 } as const;
+export const ONBOARDING_STEP = { name: 0, place: 1, brain: 2, signIn: 3, model: 4, computer: 5, last: 6 } as const;
 
 /**
  * How far the first meeting got before its settings were saved: the step and
@@ -928,6 +928,10 @@ export const agentsContract = defineContract(PANEL_ID, {
         cleared: nothing(),
         /** another conversation is the current one now: read its history again */
         switched: nothing(),
+        /** a past conversation was deleted */
+        conversations: nothing(),
+        /** one of OpenCode's providers was connected or taken back */
+        providers: nothing(),
         /** what the agent may do on the user's computer changed */
         access: accessView,
         /** a tool server's status changed */

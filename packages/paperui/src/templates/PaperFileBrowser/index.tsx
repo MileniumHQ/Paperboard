@@ -79,6 +79,12 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
 
     onMount(() => void loadFolder(""));
 
+    if (props.changed) {
+        onCleanup(props.changed(() => {
+            tree.refresh();
+            void file.refresh();
+        }));
+    }
     props.ref?.({ dirty, confirmLeave: file.confirmLeave });
     // taken away while it asks: whoever asked stays where they are
     onCleanup(() => file.pending()?.settle(false));

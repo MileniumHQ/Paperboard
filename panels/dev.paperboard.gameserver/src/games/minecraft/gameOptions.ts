@@ -1,23 +1,16 @@
 import type { Server } from "../../service/server";
 
-import { PANEL_ID } from "../../service/types";
-import { parseProperties, stringifyServerProperties } from "../../core/properties";
 import { applyRuntimeProperties } from "../../service/runtimeProperties";
+import { readServerProperties, writeServerProperties } from "../../service/serverProperties";
 import { validateOptions } from "../options";
 import { fromProperty, minecraftOptions, RAM_OPTION, toProperty } from "./options";
 import { loadConfigAndProperties } from "./config";
 import { chosenJavaPort } from "./ports";
 
-// a missing file is empty; a failed read throws, so an unreadable file is never shown as defaults and saved over
-async function readProperties(ctx: Server): Promise<Record<string, string>> {
-    const content = await ctx.files.read("server.properties", PANEL_ID);
-    return content ? parseProperties(content) : {};
-}
-
 /** Every option this version has, from server.properties and the server's settings; a key not in the file reads as its default. */
 export async function readGameOptions(ctx: Server): Promise<Record<string, unknown>> {
     await ctx.lifecycle.released;
-    const read = await readProperties(ctx);
+    const read = await readServerProperties(ctx);
     // a run on a moved port may have saved that port into the file
     const properties: Record<string, string | undefined> = { ...read, "server-port": chosenJavaPort(read["server-port"], ctx.state.portMoves) };
     const saved = ctx.settings;
@@ -42,11 +35,10 @@ export async function writeGameOptions(ctx: Server, patch: unknown): Promise<Rec
     const { [RAM_OPTION]: ram, ...properties } = checked;
     if (ram !== undefined) await ctx.updateSettings({ ramGB: ram });
     if (Object.keys(properties).length > 0) {
-        const current = await readProperties(ctx);
         const changed = Object.fromEntries(Object.entries(properties).map(([key, value]) => [key, toProperty(value)]));
-        await ctx.files.write("server.properties", stringifyServerProperties({ ...current, ...changed }), PANEL_ID);
+        const saved = await writeServerProperties(ctx, changed);
         // a game mode change needs force-gamemode to decide whether online players change too
-        if (changed.gamemode !== undefined) changed["force-gamemode"] = changed["force-gamemode"] ?? current["force-gamemode"] ?? "false";
+        if (changed.gamemode !== undefined) changed["force-gamemode"] = saved["force-gamemode"] ?? "false";
         await applyRuntimeProperties(ctx, changed);
     }
     await loadConfigAndProperties(ctx);

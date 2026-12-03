@@ -230,8 +230,8 @@ export default function SettingsAndSecretsDoc() {
 
             <PaperText preset="subheader" as="h2" id="removal">When the panel is removed</PaperText>
             <PaperText preset="body" as="p">
-                Uninstalling a panel keeps its config, files and secrets, so installing it again picks up where the person left off.
-                They are deleted only when the person turns on <b>Delete its settings and files too</b> as they uninstall it. Never delete them yourself when the panel stops or updates.
+                Removing a panel keeps its config, files and secrets, so adding it again picks up where the person left off.
+                They are deleted only when the person chooses to delete its data as they remove it. Never delete them yourself when the panel stops or updates.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="check-it">Check it</PaperText>

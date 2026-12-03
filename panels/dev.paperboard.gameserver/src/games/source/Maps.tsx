@@ -31,10 +31,11 @@ import { canonicalMap, workshopId, workshopName, type SourceWorkshopHit, type So
 // rotation Paperboard's, written to a file of its own that the server is
 // pointed at (games/source/mapcycle.ts).
 export default function SourceMaps(props: { spec: SourceGameSpec; active: boolean }) {
-    const { calls, serverLevel, serverStatus } = useServer();
+    const { calls, serverLevel, serverStatus, onChanged } = useServer();
     // read while the tab is open, and again as the server starts or stops
     const cycle = createRead((): Promise<SourceMapCycle> => calls.sourceMapCycle(), {
         source: () => props.active && serverStatus(),
+        changed: onChanged,
         message: errorMessage,
     });
     const view = cycle.value;
@@ -55,7 +56,8 @@ export default function SourceMaps(props: { spec: SourceGameSpec; active: boolea
         setNotice("");
         try {
             // a save's answer wins over a read sent before it
-            cycle.set(await calls.sourceMapCycleSet({ maps }));
+            // a list changed in another window meanwhile isn't written over
+            cycle.set(await calls.sourceMapCycleSet({ maps, ...(maps ? { from: view()!.custom ? [...view()!.maps] : null } : {}) }));
             return true;
         } catch (err) {
             showError(title, errorMessage(err));

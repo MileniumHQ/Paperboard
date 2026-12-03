@@ -134,7 +134,7 @@ export function createEntry(stored: StoredBot, hasToken: boolean): BotEntry {
     let entry: BotEntry | null = null;
     const session = createSession(stored.platform, stored, sessionHost(stored.id, () => entry!));
     session.commands = stored.commands;
-    entry = { stored, session, hasToken, blocksError: null, blocks: null, blocksChanged: null, online: false };
+    entry = { stored, session, hasToken, deleting: false, blocksError: null, blocks: null, blocksChanged: null, online: false };
     return entry;
 }
 

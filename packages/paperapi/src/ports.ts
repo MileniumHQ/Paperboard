@@ -38,25 +38,27 @@ export interface PortRequest {
     count?: number;
 }
 
-export const portApi = {
+export const createPortApi = (scope?: string) => ({
     /** gives the port a number, or keeps the one it has when `preferred`
      * matches it. Throws when the port is taken and the policy refuses. */
-    claim: (appId: string, request: PortRequest, scope?: string): Promise<PortClaim> =>
+    claim: (appId: string, request: PortRequest): Promise<PortClaim> =>
         RPC_ROUTES["ports-claim"].call(scope, { panelId: requirePanelId(appId), ...request }),
 
     /** call right before your program opens the port: checks the computer
      * again and, as the policy says, refuses or moves it. Write the number
      * it returns into your program's config before starting it. */
-    prepare: (appId: string, name: string, scope?: string): Promise<PortClaim> =>
+    prepare: (appId: string, name: string): Promise<PortClaim> =>
         RPC_ROUTES["ports-prepare"].call(scope, { panelId: requirePanelId(appId), name }),
 
     /** gives the port back; releasing one not held does nothing */
-    release: (appId: string, name: string, scope?: string): Promise<void> =>
+    release: (appId: string, name: string): Promise<void> =>
         RPC_ROUTES["ports-release"].call(scope, { panelId: requirePanelId(appId), name }),
 
-    list: (appId: string, scope?: string): Promise<PortClaim[]> =>
+    list: (appId: string): Promise<PortClaim[]> =>
         RPC_ROUTES["ports-list"].call(scope, { panelId: requirePanelId(appId) }),
-};
+});
+
+export const portApi = createPortApi();
 
 /** Paperboard's own settings: every claim on the computer and the policy.
  * These need the host's credential; a panel's is refused. */

@@ -6,10 +6,9 @@ import { readShellFile } from "../../src/main/shellAssets";
 import { isListingFilePath } from "../../src/shared/listingFile";
 import { buildCraneCredentialPayload, buildPanelCsp, remotePanelHtmlCsp, resolveLocalPanelFile, PANEL_TRAVERSAL_VECTORS } from "../../src/main/panelAssets";
 import { buildPanelCsp as daemonPanelCsp } from "daemon/panels/panelNet";
-import { type LibraryToShellMessage, parseLibraryMessage } from "../../src/renderer/src/lib/libraryFrame";
 import { BUILD_TIMEOUT_MS, buildApp, buildCrane, installBuiltPanel, type BuiltApp } from "../platform/app/support/build";
 import { CraneSocket, startCrane, WAIT_MS, type RunningCrane } from "../platform/app/support/crane";
-import { domCondition, launchElectron, SHELL, shellReady, type ElectronApp } from "../platform/app/support/electron";
+import { domCondition, launchElectron, SHELL, openPanel, shellReady, type ElectronApp } from "../platform/app/support/electron";
 import { tempDataDir, tempDir } from "../platform/app/support/temp";
 
 const PANEL = "dev.paperboard.terminal";
@@ -29,10 +28,7 @@ beforeAll(async () => {
     electron = await launchElectron({ appDir: app.dir, dataDir, args: ["--skip-update"] });
     await shellReady(electron);
     // open the panel the way a person does
-    await electron.evalIn(SHELL, `document.querySelector('[role=radio][aria-label^="This Computer"]').click()`);
-    const item = `document.querySelector('[class*=panelList] label[data-value="${PANEL}"]')`;
-    await electron.evalIn(SHELL, domCondition(item));
-    await electron.evalIn(SHELL, `${item}.click()`);
+    await openPanel(electron, "Terminal");
     await electron.evalIn(SHELL, domCondition(`document.querySelector('iframe[src^="${FRAME}"]')`));
     await electron.evalInFrame(FRAME, domCondition("window.__PAPERBOARD_CRANE"));
 }, BUILD_TIMEOUT_MS);
@@ -159,21 +155,6 @@ describe("panel frames", () => {
         const html = await electron.evalIn(SHELL, `window.paperboardShell.invoke("panel-listing-file", { computerId: "local", panelId: "${PANEL}", path: "index.html" }).then(() => "served", (e) => e.message)`);
         expect(html).toContain("Not a listing file: index.html");
     }, WAIT_MS);
-
-    test("the library frame's messages count only from its own window and origin, with valid panel ids", () => {
-        const frame = {};
-        const identity = { sourceWindow: frame as Window, origin: "https://origami.ariapis.com" };
-        const install = { type: "paperboard:library-install", requestId: "r1", panelId: "dev.paperboard.terminal" } satisfies LibraryToShellMessage;
-        expect(parseLibraryMessage({ source: frame, origin: identity.origin, data: install }, identity)).toEqual(install);
-        expect(parseLibraryMessage({ source: {}, origin: identity.origin, data: install }, identity)).toBeNull();
-        expect(parseLibraryMessage({ source: frame, origin: "https://evil.example", data: install }, identity)).toBeNull();
-        expect(parseLibraryMessage({ source: frame, origin: identity.origin, data: install }, { sourceWindow: null, origin: identity.origin })).toBeNull();
-        for (const panelId of ["../escape", "UPPER", "", "settings", "library", "shell-home", "app-settings", 7]) {
-            for (const type of ["paperboard:library-install", "paperboard:library-media", "paperboard:library-open"]) {
-                expect(parseLibraryMessage({ source: frame, origin: identity.origin, data: { type, requestId: "r", panelId } }, identity)).toBeNull();
-            }
-        }
-    });
 });
 
 // Panel CSP.
