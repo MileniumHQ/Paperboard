@@ -13,6 +13,10 @@
     flex: 1 0 auto;
 }
 
+.text {
+    max-width: var(--paper-empty-text-width);
+}
+
 .icon {
     font-size: var(--paper-icon-size-huge);
     color: var(--paper-text-faint);
