@@ -30,6 +30,8 @@ export interface Disk {
     mount: string;
     /** what people call it */
     name: string;
+    /** the volume's own id (its filesystem UUID, or serial on Windows), when it has one */
+    volume?: string;
 }
 
 // filesystems a system mounts for itself, never someone's files
@@ -66,6 +68,50 @@ export function parseMountInfo(text: string): LinuxMount[] {
     return mounts;
 }
 
+/**
+ * The filesystem UUID of each volume this computer sees, by the device it's
+ * on (its real path, such as /dev/sdb1), as udev links them in /dev/disk/by-uuid.
+ */
+async function linuxVolumes(): Promise<Map<string, string>> {
+    const dir = "/dev/disk/by-uuid";
+    let names: string[];
+    try {
+        names = await fs.promises.readdir(dir);
+    } catch (err) {
+        // a computer without udev (a container) names no volumes: its disks are known by where they're mounted
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+        throw err;
+    }
+    const linked = await Promise.all(
+        names.map((uuid) =>
+            fs.promises.realpath(path.join(dir, uuid)).then(
+                (device) => [device, uuid] as const,
+                () => null, // quiet: a link to a device that left between listing and following
+            ),
+        ),
+    );
+    return new Map(linked.filter((l) => l !== null));
+}
+
+async function linuxRead(): Promise<Disk[]> {
+    const [disks, volumes] = await Promise.all([
+        fs.promises.readFile("/proc/self/mountinfo", "utf8").then((text) => linuxDisks(parseMountInfo(text))),
+        linuxVolumes(),
+    ]);
+    return Promise.all(
+        disks.map(async ({ mount, name, source }) => {
+            const device = await fs.promises.realpath(source).catch(() => source); // quiet: a source that isn't a path (a FUSE name) is itself
+            const volume = volumes.get(device);
+            return volume ? { mount, name, volume } : { mount, name };
+        }),
+    );
+}
+
+/** A Mac volume's UUID, as diskutil says it; undefined for one without (a disc image some tools make). */
+export function macVolumeUuid(plist: string): string | undefined {
+    return /<key>VolumeUUID<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
+}
+
 /** The mounts that are someone's disks. */
 export function linuxDisks(mounts: LinuxMount[]): (Disk & { source: string })[] {
     const disks = mounts.filter(
@@ -82,13 +128,14 @@ const WINDOWS_DISK_TYPES = new Set([2, 3, 5]);
 interface WindowsVolume {
     disk: boolean;
     label: string;
+    serial?: string;
 }
 
 async function windowsVolume(letter: string): Promise<WindowsVolume> {
-    const query = `Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'" | Select-Object DriveType, VolumeName | ConvertTo-Json -Compress`;
+    const query = `Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'" | Select-Object DriveType, VolumeName, VolumeSerialNumber | ConvertTo-Json -Compress`;
     const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", query], { timeout: 10_000, windowsHide: true });
-    const found = JSON.parse(stdout) as { DriveType?: number; VolumeName?: string | null } | null;
-    return { disk: WINDOWS_DISK_TYPES.has(found?.DriveType ?? 0), label: found?.VolumeName ?? "" };
+    const found = JSON.parse(stdout) as { DriveType?: number; VolumeName?: string | null; VolumeSerialNumber?: string | null } | null;
+    return { disk: WINDOWS_DISK_TYPES.has(found?.DriveType ?? 0), label: found?.VolumeName ?? "", ...(found?.VolumeSerialNumber ? { serial: found.VolumeSerialNumber } : {}) };
 }
 
 /** The drive letters that hold something now, with what that is: a letter's device changes with what's put in it. */
@@ -115,9 +162,11 @@ export function windowsDiskName(letter: string, label: string): string {
 export class DiskReader {
     // a volume is read once per letter and disk: PowerShell is slow to start
     private volumes = new Map<string, WindowsVolume>();
+    // a Mac volume's UUID, once per mount and disk: diskutil is slow too
+    private uuids = new Map<string, string | undefined>();
 
     async read(): Promise<Disk[]> {
-        if (process.platform === "linux") return linuxDisks(parseMountInfo(await fs.promises.readFile("/proc/self/mountinfo", "utf8")));
+        if (process.platform === "linux") return linuxRead();
         if (process.platform === "darwin") return this.mac();
         if (process.platform === "win32") return this.windows();
         return [];
@@ -136,7 +185,20 @@ export class DiskReader {
                     throw err;
                 });
                 if (!st?.isDirectory() || st.dev === system) return null;
-                return { mount, name };
+                const key = `${mount}:${st.dev}`;
+                if (!this.uuids.has(key)) {
+                    const info = await run("diskutil", ["info", "-plist", mount], { timeout: 10_000 }).then(
+                        ({ stdout }) => macVolumeUuid(stdout),
+                        (err: unknown) => {
+                            // quiet: a volume diskutil can't describe is still a disk with files on it, known by where it's mounted
+                            logger.warn(`[devices] diskutil couldn't describe ${mount}:`, err);
+                            return undefined;
+                        },
+                    );
+                    this.uuids.set(key, info);
+                }
+                const volume = this.uuids.get(key);
+                return volume ? { mount, name, volume } : { mount, name };
             }),
         );
         return disks.filter((d): d is Disk => d !== null);
@@ -157,7 +219,7 @@ export class DiskReader {
                 });
                 this.volumes.set(key, volume);
             }
-            if (volume.disk) disks.push({ mount: `${letter}:\\`, name: windowsDiskName(letter, volume.label) });
+            if (volume.disk) disks.push({ mount: `${letter}:\\`, name: windowsDiskName(letter, volume.label), ...(volume.serial ? { volume: volume.serial } : {}) });
         }
         return disks;
     }
@@ -206,8 +268,13 @@ async function ejectDisk(mount: string): Promise<void> {
 /** How often the devices plugged in are looked at again while anyone listens. */
 export const DEVICES_POLL_MS = 2_000;
 
-/** A device's id: from where it's mounted, which stays the same each time it's plugged in there. */
-export const deviceId = (mount: string) => `storage-${createHash("sha256").update(mount).digest("hex").slice(0, 16)}`;
+/**
+ * A device's id: from its volume's own id, so it follows the volume wherever
+ * it's mounted and two sticks in one slot are two devices. A volume without
+ * one (a filesystem some tools make without a UUID) is known by where it's mounted.
+ */
+export const deviceId = (disk: Pick<Disk, "mount" | "volume">) =>
+    `storage-${createHash("sha256").update(disk.volume ? `volume:${disk.volume}` : `mount:${disk.mount}`).digest("hex").slice(0, 16)}`;
 
 type Found = Omit<Device, "computer" | "space">;
 
@@ -242,6 +309,11 @@ export class DeviceWatch {
         await this.read();
     }
 
+    /** whether anyone listens, and so whether it looks every couple of seconds */
+    get listening(): boolean {
+        return this.listeners.size > 0;
+    }
+
     /** Hears that a device was plugged in, pulled out or renamed; looks every couple of seconds while anyone listens. */
     onChanged(listener: () => void): () => void {
         this.listeners.add(listener);
@@ -268,9 +340,11 @@ export class DeviceWatch {
     }
 
     private async readNow(): Promise<Found[]> {
-        const now = (await this.reader.read())
-            .map((disk): Found => ({ id: deviceId(disk.mount), kind: "storage", name: disk.name, mount: disk.mount }))
+        const sorted = (await this.reader.read())
+            .map((disk): Found => ({ id: deviceId(disk), kind: "storage", name: disk.name, mount: disk.mount }))
             .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.mount.localeCompare(b.mount));
+        // a volume mounted in two places is one device, at the first of them
+        const now = sorted.filter((device, i) => sorted.findIndex((d) => d.id === device.id) === i);
         const changed = JSON.stringify(now) !== JSON.stringify(this.found);
         const told = this.seen;
         this.found = now;

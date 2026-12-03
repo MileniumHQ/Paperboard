@@ -16,7 +16,16 @@ export class EventSubscriptions {
     // connection set: filtering after a broad scan is not scoping.
     private byEvent = new Map<string, Set<WebSocket>>();
 
-    constructor(private monitor: TrafficMonitor) {}
+    /** onInterest hears that which events are wanted may have changed */
+    constructor(
+        private monitor: TrafficMonitor,
+        private onInterest: () => void,
+    ) {}
+
+    /** whether any socket would hear the event */
+    wants(event: string): boolean {
+        return this.byEvent.has(event) || this.byEvent.has("*");
+    }
 
     // sends an event to the sockets that declared it; fromPanel is who raised it
     deliver<E extends string>(event: E, payload: EventPayload<E>, fromPanel: string | null): void {
@@ -34,6 +43,11 @@ export class EventSubscriptions {
 
     /** a socket that closed or lost its credential hears nothing more */
     forget(socket: WebSocket): void {
+        this.drop(socket);
+        this.onInterest();
+    }
+
+    private drop(socket: WebSocket): void {
         const names = this.bySocket.get(socket);
         if (names) {
             for (const name of names) {
@@ -49,6 +63,7 @@ export class EventSubscriptions {
     clear(): void {
         this.bySocket.clear();
         this.byEvent.clear();
+        this.onInterest();
     }
 
     // broadcast interest: full-replace declaration of the event names this
@@ -59,7 +74,7 @@ export class EventSubscriptions {
         const declared = new Set(events);
         // full-replace: drop the old interest before indexing the new
         // declaration so the event index never holds a stale membership
-        this.forget(socket);
+        this.drop(socket);
         this.bySocket.set(socket, declared);
         for (const name of declared) {
             let set = this.byEvent.get(name);
@@ -69,6 +84,7 @@ export class EventSubscriptions {
             }
             set.add(socket);
         }
+        this.onInterest();
         return declared.size;
     }
 }

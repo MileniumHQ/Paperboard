@@ -15,7 +15,7 @@ import { whenChanged } from "./transport/whenChanged";
 export interface Device {
     /** the computer it's in, by the id onComputer takes */
     computer: string;
-    /** its id on that computer: the same each time it's mounted where it is */
+    /** its id on that computer, from its volume's UUID or serial: the same wherever it's mounted, and another stick in the same slot is another device */
     id: string;
     /** "storage": a disk with files on it */
     kind: "storage";
