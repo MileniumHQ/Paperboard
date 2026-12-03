@@ -22,20 +22,6 @@ import { SLACK_APP_NAME_MAX, slackCreateAppUrl } from "../slackManifest";
 import { CredentialFields, addOn, createAddBot } from "./BotDialogs";
 import { createRunsOn, type BotRef, type BotsState } from "../state";
 import { PLATFORM_ART } from "./platformArt";
-import createApplication from "../assets/portal/1-create-application.webp";
-import botTab from "../assets/portal/2-bot-tab.webp";
-import resetToken from "../assets/portal/3-reset-token.webp";
-import intents from "../assets/portal/4-privileged-intents.webp";
-import tgNewbotLight from "../assets/setup/telegram/1-newbot-light.webp";
-import tgNewbotDark from "../assets/setup/telegram/1-newbot-dark.webp";
-import tgNameLight from "../assets/setup/telegram/2-name-light.webp";
-import tgNameDark from "../assets/setup/telegram/2-name-dark.webp";
-import tgUsernameLight from "../assets/setup/telegram/3-username-light.webp";
-import tgUsernameDark from "../assets/setup/telegram/3-username-dark.webp";
-import tgTokenLight from "../assets/setup/telegram/4-token-light.webp";
-import tgTokenDark from "../assets/setup/telegram/4-token-dark.webp";
-import tgPrivacyLight from "../assets/setup/telegram/5-privacy-light.webp";
-import tgPrivacyDark from "../assets/setup/telegram/5-privacy-dark.webp";
 import styles from "./Setup.module.css";
 
 /** A step's screenshot, taken in each theme, with what it's outlined on. */
@@ -44,6 +30,36 @@ interface Shot {
     dark: string;
     alt: string;
 }
+
+// every setup screenshot, as assets/setup/<platform>/<step>-<theme>.webp
+const SHOT_FILES = import.meta.glob<string>("../assets/setup/*/*.webp", { eager: true, import: "default" });
+
+/** A step's screenshot in both themes; one that's missing fails when the panel loads. */
+function shot(step: string, alt: string): Shot {
+    const light = SHOT_FILES[`../assets/setup/${step}-light.webp`];
+    const dark = SHOT_FILES[`../assets/setup/${step}-dark.webp`];
+    if (!light || !dark) throw new Error(`The setup screenshot ${step} is missing a theme`);
+    return { light, dark, alt };
+}
+
+const DISCORD_SHOTS = {
+    newApplication: shot("discord/1-new-application", "The Developer Portal's Applications page with New Application outlined"),
+    create: shot("discord/2-create", "The Create a new app dialog named Infinibot, with Create outlined"),
+    botTab: shot("discord/3-bot-tab", "The application's sidebar with Bot outlined"),
+    resetToken: shot("discord/4-reset-token", "The Bot page's token section with Reset Token outlined"),
+    confirm: shot("discord/5-confirm", "The Reset Bot's Token dialog with Yes, do it! outlined"),
+    copyToken: shot("discord/6-copy-token", "The new token with Copy outlined"),
+    intents: shot("discord/7-intents", "The Privileged Gateway Intents with Server Members and Message Content outlined"),
+    save: shot("discord/8-save", "Both intents switched on, with Save Changes outlined"),
+};
+
+const TELEGRAM_SHOTS = {
+    newbot: shot("telegram/1-newbot", "BotFather's chat with /newbot typed and the send button outlined"),
+    name: shot("telegram/2-name", "BotFather asking for a name, with Infinibot typed"),
+    username: shot("telegram/3-username", "BotFather asking for a username, with infinibot_fans_bot typed"),
+    token: shot("telegram/4-token", "BotFather's Done message with the bot's token outlined"),
+    privacy: shot("telegram/5-privacy", "BotFather's /setprivacy flow with Disable typed"),
+};
 
 const PORTAL_URL = "https://discord.com/developers/applications";
 const BOTFATHER_URL = "https://t.me/BotFather";
@@ -146,58 +162,74 @@ export default function Setup(props: {
                     <Switch>
                         <Match when={props.platform === "discord"}>
                             <PaperWizardStep index={0}>
-                                <Step
-                                    title="Make an application"
-                                    shot={{ light: createApplication, dark: createApplication, alt: "The Discord Developer Portal's Create an Application dialog" }}
-                                    action={<OpenButton href={PORTAL_URL}>Open the Developer Portal</OpenButton>}
-                                >
-                                    Each bot is its own Discord application. In the Developer Portal, choose New Application, name it and press Create.
+                                <Step title="Make an application" shot={DISCORD_SHOTS.newApplication} action={<OpenButton href={PORTAL_URL}>Open the Developer Portal</OpenButton>}>
+                                    Each bot is its own Discord application. In the Developer Portal, choose New Application.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={1}>
-                                <Step title="Open the Bot tab" shot={{ light: botTab, dark: botTab, alt: "The Developer Portal's sidebar with Bot below OAuth2" }}>
-                                    Choose Bot in the sidebar of your application's settings.
+                                <Step title="Name it" shot={DISCORD_SHOTS.create}>
+                                    Give it the name people will see, agree to the terms and press Create.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={2}>
-                                <Step title="Reset the token" shot={{ light: resetToken, dark: resetToken, alt: "The Bot tab's token section with the Reset Token button" }}>
-                                    Press Reset Token, confirm, and copy the token. Discord shows it only once.
+                                <Step title="Open the Bot tab" shot={DISCORD_SHOTS.botTab}>
+                                    Choose Bot in the application's sidebar.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={3}>
-                                <Step title="Turn on the intents" shot={{ light: intents, dark: intents, alt: "The Privileged Gateway Intents switches for server members and message content" }}>
+                                <Step title="Reset the token" shot={DISCORD_SHOTS.resetToken}>
+                                    Under Token, press Reset Token.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={4}>
+                                <Step title="Confirm" shot={DISCORD_SHOTS.confirm}>
+                                    Press Yes, do it! If Discord asks, enter your password.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={5}>
+                                <Step title="Copy the token" shot={DISCORD_SHOTS.copyToken}>
+                                    Press Copy. Discord shows the token only once, so keep it until the last step.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={6}>
+                                <Step title="Turn on the intents" shot={DISCORD_SHOTS.intents}>
                                     Under Privileged Gateway Intents, switch on Server Members and Message Content, so message and member flows get their events.
                                 </Step>
                             </PaperWizardStep>
-                            {tokenStep(4, "It's kept in Paperboard's vault, not in the bot's files.")}
+                            <PaperWizardStep index={7}>
+                                <Step title="Save" shot={DISCORD_SHOTS.save}>
+                                    Press Save Changes.
+                                </Step>
+                            </PaperWizardStep>
+                            {tokenStep(8, "It's kept in Paperboard's vault, not in the bot's files.")}
                         </Match>
                         <Match when={props.platform === "telegram"}>
                             <PaperWizardStep index={0}>
                                 <Step
                                     title="Message BotFather"
-                                    shot={{ light: tgNewbotLight, dark: tgNewbotDark, alt: "BotFather's chat with /newbot typed and the send button outlined" }}
+                                    shot={TELEGRAM_SHOTS.newbot}
                                     action={<OpenButton href={BOTFATHER_URL}>Open BotFather</OpenButton>}
                                 >
                                     BotFather is Telegram's bot for making bots. Send it /newbot.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={1}>
-                                <Step title="Name the bot" shot={{ light: tgNameLight, dark: tgNameDark, alt: "BotFather asking for a name, with Infinibot typed" }}>
+                                <Step title="Name the bot" shot={TELEGRAM_SHOTS.name}>
                                     Send BotFather the name people will see, like Infinibot.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={2}>
-                                <Step title="Pick a username" shot={{ light: tgUsernameLight, dark: tgUsernameDark, alt: "BotFather asking for a username, with infinibot_fans_bot typed" }}>
+                                <Step title="Pick a username" shot={TELEGRAM_SHOTS.username}>
                                     Send it a username that ends in "bot". It has to be one nobody else has taken.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={3}>
-                                <Step title="Copy the token" shot={{ light: tgTokenLight, dark: tgTokenDark, alt: "BotFather's Done message with the bot's token outlined" }}>
+                                <Step title="Copy the token" shot={TELEGRAM_SHOTS.token}>
                                     BotFather answers with the bot's token. Click it to copy it.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={4}>
-                                <Step title="Let it hear groups" shot={{ light: tgPrivacyLight, dark: tgPrivacyDark, alt: "BotFather's /setprivacy flow with Disable typed" }}>
+                                <Step title="Let it hear groups" shot={TELEGRAM_SHOTS.privacy}>
                                     In groups, a bot only hears commands and replies to it. To let it hear every message, send BotFather /setprivacy, choose the bot, then send Disable. You can skip this.
                                 </Step>
                             </PaperWizardStep>
