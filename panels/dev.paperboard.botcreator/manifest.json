@@ -98,10 +98,6 @@
             {
                 "name": "Slack SDK for Node",
                 "detail": "Connecting Slack apps over Socket Mode"
-            },
-            {
-                "name": "discord.py",
-                "detail": "Developer Portal screenshots in the setup guide (MIT)"
             }
         ]
     }

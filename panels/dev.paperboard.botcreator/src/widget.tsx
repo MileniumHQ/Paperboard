@@ -128,7 +128,7 @@ function BotStatus(props: { widget: WidgetContext }) {
     const icon = createMemo((): JSX.Element | string => {
         // a 1x1 gives the room to the bot's name instead
         if (!wide()) return undefined;
-        return hasStatus() ? <BotAvatar class="bc-header-avatar" bot={ready() ?? undefined} /> : "smart_toy";
+        return hasStatus() ? <BotAvatar class="bc-header-avatar" bot={ready() ?? undefined} alt="" /> : "smart_toy";
     });
 
     return (

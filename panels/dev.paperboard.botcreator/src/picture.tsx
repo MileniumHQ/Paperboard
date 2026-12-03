@@ -60,13 +60,13 @@ export function botImage(bot: Pick<BotSummary, "avatar" | "platform">): string {
 }
 
 /** A bot's picture as an avatar: its own, which says why when it couldn't be fetched, or its platform's logo when it has none. */
-export function BotAvatar(props: { bot: Pick<BotSummary, "avatar" | "platform" | "name"> | undefined; size?: PaperAvatarSize; class?: string }) {
+export function BotAvatar(props: { bot: Pick<BotSummary, "avatar" | "platform" | "name"> | undefined; size?: PaperAvatarSize; class?: string; alt?: string }) {
     return (
         <Show
             when={props.bot?.avatar}
-            fallback={<PaperAvatar class={props.class} src={props.bot ? PLATFORM_LOGO[props.bot.platform] : undefined} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />}
+            fallback={<PaperAvatar class={props.class} src={props.bot ? PLATFORM_LOGO[props.bot.platform] : undefined} fallbackIcon="smart_toy" size={props.size} alt={props.alt ?? props.bot?.name} />}
         >
-            {(url) => <PictureAvatar class={props.class} url={url()} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />}
+            {(url) => <PictureAvatar class={props.class} url={url()} fallbackIcon="smart_toy" size={props.size} alt={props.alt ?? props.bot?.name} />}
         </Show>
     );
 }

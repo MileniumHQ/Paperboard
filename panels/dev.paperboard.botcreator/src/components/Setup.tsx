@@ -31,17 +31,13 @@ interface Shot {
     alt: string;
 }
 
-// every setup screenshot, as assets/setup/<platform>/<step>-<theme>.webp, or
-// <step>.webp for a site that looks the same in both themes
+// every setup screenshot, as assets/setup/<platform>/<step>-<theme>.webp
 const SHOT_FILES = import.meta.glob<string>("../assets/setup/*/*.webp", { eager: true, import: "default" });
 
 /** A step's screenshot; one that's missing fails when the panel loads. */
 function shot(step: string, alt: string): Shot {
-    const file = (name: string) => SHOT_FILES[`../assets/setup/${name}.webp`];
-    const both = file(step);
-    if (both) return { light: both, dark: both, alt };
-    const light = file(`${step}-light`);
-    const dark = file(`${step}-dark`);
+    const light = SHOT_FILES[`../assets/setup/${step}-light.webp`];
+    const dark = SHOT_FILES[`../assets/setup/${step}-dark.webp`];
     if (!light || !dark) throw new Error(`The setup screenshot ${step} is missing`);
     return { light, dark, alt };
 }
