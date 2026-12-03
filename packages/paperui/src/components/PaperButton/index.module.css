@@ -41,6 +41,33 @@
     height: var(--paper-button-line);
 }
 
+/* a loader on a filled button is drawn in the button's own text color: the
+   primary arc would vanish on a primary fill */
+.PaperButton:not(.text, .outline, .size-tiny) {
+    --paper-loader-arc: currentColor;
+    --paper-loader-track: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+/* busy or done: the loader or check stands in for the button's own icons */
+.PaperButton.marked > [class*="PaperIcon"] {
+    display: none;
+}
+
+.PaperButton > .mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.PaperButton:not(.icon) > .mark {
+    height: var(--paper-button-line);
+}
+
+/* a button with no fill of its own shows done in its check's color */
+.PaperButton.done:is(.text, .outline, .size-tiny) > .mark {
+    color: var(--paper-success);
+}
+
 .PaperButton.fullWidth {
     width: 100%;
 }

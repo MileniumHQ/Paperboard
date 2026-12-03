@@ -171,6 +171,7 @@ type PaperLoaderSize = "small" | "medium" | "large";`}
                 <li>The loader fades in when it appears, with or without a delay, so it never pops onto an empty page. Under reduced motion it appears at once.</li>
                 <li>To show that a whole page or area is loading, give the loader <PaperCode>centered</PaperCode>: it fills its container and sits in the middle, never against an edge, on a phone as on a desktop. Without it, the loader sits inline where it's placed.</li>
                 <li>A <PaperCode>PaperLoaderGroup</PaperCode> is never wider than the room it has.</li>
+                <li>A loader inside a filled <PaperLink href="/docs/paperui/paperbutton/">PaperButton</PaperLink> is drawn in the button's text color, so a button can show its own wait. PaperButton's <PaperCode>busy</PaperCode> puts one in place of its icon. On a text, outline or tiny button it keeps its own colors.</li>
                 <li>A loader that finishes in front of the person is felt where the device supports it: the <PaperCode>loaded</PaperCode> haptic with the check's pop and ripple, or <PaperCode>failed</PaperCode>'s two knocks. Loaders finishing together are felt once.</li>
             </PaperTextList>
 

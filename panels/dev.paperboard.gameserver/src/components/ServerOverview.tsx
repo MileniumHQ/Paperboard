@@ -125,20 +125,18 @@ export default function ServerOverview(props: {
                             </PaperEffect>
                         </Show>
                         <Show when={serverStatus() !== "offline"}>
-                            <PaperButton variant="danger" onClick={stop} disabled={serverStatus() === "stopping"}>
+                            <PaperButton variant="danger" onClick={stop} busy={serverStatus() === "stopping"}>
                                 <PaperIcon>stop</PaperIcon>
-                                Stop
+                                {serverStatus() === "stopping" ? "Stopping" : "Stop"}
                             </PaperButton>
                         </Show>
                         <Show when={serverStatus() === "online"}>
-                            <PaperButton variant="warning" onClick={restartServer}>
-                                <PaperIcon>restart_alt</PaperIcon>
-                                Restart
+                            <PaperButton variant="warning" icon title="Restart" onClick={restartServer}>
+                                restart_alt
                             </PaperButton>
                             <Show when={props.world !== false}>
-                                <PaperButton onClick={() => void save()} disabled={saving.busy()}>
-                                    <PaperIcon>save</PaperIcon>
-                                    {saving.busy() ? "Saving..." : "Save"}
+                                <PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void save()}>
+                                    save
                                 </PaperButton>
                             </Show>
                             {props.actions}

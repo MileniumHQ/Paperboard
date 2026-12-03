@@ -28,11 +28,11 @@
 }
 
 .loaderTrack {
-    stroke: var(--paper-surface-inset);
+    stroke: var(--paper-loader-track, var(--paper-surface-inset));
 }
 
 .loaderProgress {
-    stroke: var(--paper-primary);
+    stroke: var(--paper-loader-arc, var(--paper-primary));
     transition:
         stroke-dashoffset 0.35s var(--paper-ease-symmetric),
         stroke var(--paper-short-transition),
