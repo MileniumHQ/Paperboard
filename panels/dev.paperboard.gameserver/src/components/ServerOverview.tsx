@@ -1,9 +1,10 @@
-import { createEffect, createSignal, For, Index, on, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, Index, on, onCleanup, Show, type JSX } from "solid-js";
 import {
     PaperFlex,
     PaperText,
     PaperButton,
     PaperIcon,
+    PaperLoader,
     PaperConsole,
     PaperEmptyState,
     PaperCopyButton,
@@ -24,6 +25,11 @@ import { errorMessage } from "../lib/failure";
 import type { Control } from "../games/types";
 import type { OverviewStats } from "./overviewStats";
 import { joinPort, portMoveText, portSpan } from "../core/portNames";
+
+/** how long Save stays green after the world is written */
+const SAVED_FOR = 1500;
+/** the shortest the Save loader shows, so a fast save doesn't flash it */
+const SAVING_AT_LEAST = 600;
 
 /** What a game's Overview says under the address, beside the button that edits it. */
 export function EditableDetail(props: { edit: string; onEdit(): void; children: JSX.Element }) {
@@ -78,8 +84,20 @@ export default function ServerOverview(props: {
     );
 
     const saving = createAction({ message: errorMessage });
+    // a save that went through turns the button green with a check for a moment
+    const [saved, setSaved] = createSignal(false);
+    let savedTimer: ReturnType<typeof setTimeout> | undefined;
+    onCleanup(() => clearTimeout(savedTimer));
     // resolves once the game confirms it wrote its world to disk
-    const save = () => saving.run("Couldn't save the world", () => calls.saveWorld());
+    const save = async () => {
+        clearTimeout(savedTimer);
+        setSaved(false);
+        // a save takes a few frames: the loader stays long enough to be seen, a failure says so at once
+        const saveSeen = () => Promise.all([calls.saveWorld(), new Promise((resolve) => setTimeout(resolve, SAVING_AT_LEAST))]);
+        if (!(await saving.run("Couldn't save the world", saveSeen))) return;
+        setSaved(true);
+        savedTimer = setTimeout(() => setSaved(false), SAVED_FOR);
+    };
     const control = () => props.control?.kind ?? "stdin";
     // a line typed that didn't go out says why, once
     const runCommand = (line: string) => {
@@ -126,19 +144,27 @@ export default function ServerOverview(props: {
                         </Show>
                         <Show when={serverStatus() !== "offline"}>
                             <PaperButton variant="danger" onClick={stop} disabled={serverStatus() === "stopping"}>
-                                <PaperIcon>stop</PaperIcon>
-                                Stop
+                                <Show when={serverStatus() === "stopping"} fallback={<PaperIcon>stop</PaperIcon>}>
+                                    <PaperLoader size="small" loaderStatus="indeterminate" />
+                                </Show>
+                                {serverStatus() === "stopping" ? "Stopping" : "Stop"}
                             </PaperButton>
                         </Show>
                         <Show when={serverStatus() === "online"}>
-                            <PaperButton variant="warning" onClick={restartServer}>
-                                <PaperIcon>restart_alt</PaperIcon>
-                                Restart
+                            <PaperButton variant="warning" icon title="Restart" onClick={restartServer}>
+                                restart_alt
                             </PaperButton>
                             <Show when={props.world !== false}>
-                                <PaperButton onClick={() => void save()} disabled={saving.busy()}>
-                                    <PaperIcon>save</PaperIcon>
-                                    {saving.busy() ? "Saving..." : "Save"}
+                                <PaperButton
+                                    icon
+                                    variant={saved() ? "success" : undefined}
+                                    title={saving.busy() ? "Saving" : saved() ? "Saved" : "Save"}
+                                    onClick={() => void save()}
+                                    disabled={saving.busy()}
+                                >
+                                    <Show when={saving.busy()} fallback={<PaperIcon>{saved() ? "check" : "save"}</PaperIcon>}>
+                                        <PaperLoader size="small" loaderStatus="indeterminate" />
+                                    </Show>
                                 </PaperButton>
                             </Show>
                             {props.actions}
