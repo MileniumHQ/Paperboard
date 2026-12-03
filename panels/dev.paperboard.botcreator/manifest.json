@@ -100,8 +100,8 @@
                 "detail": "Connecting Slack apps over Socket Mode"
             },
             {
-                "name": "Simple Icons",
-                "detail": "The Discord, Telegram and Slack logos (CC0)"
+                "name": "Discord, Telegram and Slack",
+                "detail": "Their logos, trademarks of their owners, used under each brand's guidelines"
             },
             {
                 "name": "discord.py",

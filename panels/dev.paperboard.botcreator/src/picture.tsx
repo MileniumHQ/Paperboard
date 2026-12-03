@@ -2,6 +2,7 @@
 // never loads one by its address: the service fetches it from the
 // platform's picture host (pictures.ts) and the page shows the bytes it
 // hands over. A Telegram bot's picture comes as bytes already.
+import { Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -53,21 +54,29 @@ export function pictureIcon(url: string | null | undefined, glyph: string): stri
     return picture(url) ?? (url && shown[url]?.problem ? "broken_image" : glyph);
 }
 
-/** A bot's own picture: its avatar, or its platform's logo while it has none. */
+/** A bot's card icon: its avatar (a broken picture when it couldn't be fetched), or its platform's logo when it has none. */
 export function botImage(bot: Pick<BotSummary, "avatar" | "platform">): string {
-    return picture(bot.avatar) ?? PLATFORM_LOGO[bot.platform];
+    return bot.avatar ? pictureIcon(bot.avatar, "smart_toy") : PLATFORM_LOGO[bot.platform];
 }
 
-/** A bot's picture as an avatar. */
-export function BotAvatar(props: { bot: Pick<BotSummary, "avatar" | "platform" | "name"> | undefined; size?: PaperAvatarSize }) {
-    return <PaperAvatar src={props.bot ? botImage(props.bot) : undefined} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />;
+/** A bot's picture as an avatar: its own, which says why when it couldn't be fetched, or its platform's logo when it has none. */
+export function BotAvatar(props: { bot: Pick<BotSummary, "avatar" | "platform" | "name"> | undefined; size?: PaperAvatarSize; class?: string }) {
+    return (
+        <Show
+            when={props.bot?.avatar}
+            fallback={<PaperAvatar class={props.class} src={props.bot ? PLATFORM_LOGO[props.bot.platform] : undefined} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />}
+        >
+            {(url) => <PictureAvatar class={props.class} url={url()} fallbackIcon="smart_toy" size={props.size} alt={props.bot?.name} />}
+        </Show>
+    );
 }
 
 /** The picture at `url` as an avatar, which says why when it couldn't be fetched. */
-export function PictureAvatar(props: { url: string | null | undefined; fallbackIcon: string; size?: PaperAvatarSize; alt?: string }) {
+export function PictureAvatar(props: { url: string | null | undefined; fallbackIcon: string; size?: PaperAvatarSize; alt?: string; class?: string }) {
     const problem = () => (props.url ? shown[props.url]?.problem : undefined);
     return (
         <PaperAvatar
+            class={props.class}
             src={picture(props.url)}
             title={problem()}
             accent={problem() ? "danger" : undefined}

@@ -23,7 +23,6 @@ import { telegramBlocks, telegramValueChanges, type TelegramBlocksHost } from ".
 
 /** what the bot asks Telegram for: chat_member, message_reaction and the like only come when named */
 export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "poll_answer", "my_chat_member", "chat_join_request", "message_reaction"] as const;
-/** how long one poll waits for an update before asking again */
 /** a failed poll is tried again after 1 s, doubling to this */
 const MAX_RETRY_MS = 30_000;
 /** a press no flow answered is answered for it after this, so the button stops spinning */

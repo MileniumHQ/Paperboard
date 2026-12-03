@@ -315,12 +315,12 @@ export const CHANNEL_KIND_LABELS: Record<DiscordChannelKind, string> = {
     other: "Other",
 };
 
-// compact, honest durations: "4d 3h", "12m 30s", "0s"
 /** a round trip to the platform, for a health tile; a dash before one is measured (-1) */
 export function latency(ms: number): string {
     return ms < 0 ? "—" : `${Math.round(ms)} ms`;
 }
 
+// compact, honest durations: "4d 3h", "12m 30s", "0s"
 export function formatDuration(ms: number): string {
     if (!Number.isFinite(ms) || ms <= 0) return "0s";
     const seconds = Math.floor(ms / 1000);

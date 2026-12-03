@@ -69,12 +69,12 @@ export default function Overview(props: OverviewProps) {
     );
     const tag = () => info.value()?.tag ?? "";
     const recent = () => info.value()?.recentMessages ?? [];
-    // the last good reading stays on screen under the newest failure, which
-    // stands through the polls that fail the same way
     // asked of the bot's computer while it can be reached
     const hasBlocks = createHasBlocks(() => (props.bot().away ? undefined : props.bot().computer));
     // three tiles across, two on a phone
     const compact = createPaperCompact();
+    // the last good reading stays on screen under the newest failure, which
+    // stands through the polls that fail the same way
     const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
     // a computer that's away has nothing to say; once it's back it is read again
     createPolling(() => (props.bot().away ? undefined : health.reload()), HEALTH_POLL_MS);
