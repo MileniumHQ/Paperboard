@@ -49,6 +49,8 @@ const unescape = (field: string) => field.replace(/\\([0-7]{3})/g, (_, oct: stri
 /** A Linux mount, as /proc/self/mountinfo lists it. */
 export interface LinuxMount {
     mount: string;
+    /** the folder of its filesystem that's mounted: "/" for all of it, another for a btrfs subvolume or a bind mount */
+    root: string;
     type: string;
     /** the device, such as /dev/sdb1 */
     source: string;
@@ -63,7 +65,7 @@ export function parseMountInfo(text: string): LinuxMount[] {
         const head = line.slice(0, dash).split(" ");
         const tail = line.slice(dash + 3).split(" ");
         if (head.length < 5 || tail.length < 2) continue;
-        mounts.push({ mount: unescape(head[4]), type: tail[0], source: unescape(tail[1]) });
+        mounts.push({ mount: unescape(head[4]), root: unescape(head[3]), type: tail[0], source: unescape(tail[1]) });
     }
     return mounts;
 }
@@ -93,16 +95,20 @@ async function linuxVolumes(): Promise<Map<string, string>> {
     return new Map(linked.filter((l) => l !== null));
 }
 
+/** A Linux volume's id: its UUID, and the folder of it that's mounted, so two subvolumes or a bind-mounted folder are two devices. */
+export const linuxVolume = (uuid: string, root: string) => (root === "/" ? uuid : `${uuid}:${root}`);
+
 async function linuxRead(): Promise<Disk[]> {
     const [disks, volumes] = await Promise.all([
         fs.promises.readFile("/proc/self/mountinfo", "utf8").then((text) => linuxDisks(parseMountInfo(text))),
         linuxVolumes(),
     ]);
     return Promise.all(
-        disks.map(async ({ mount, name, source }) => {
+        disks.map(async ({ mount, name, source, root }) => {
             const device = await fs.promises.realpath(source).catch(() => source); // quiet: a source that isn't a path (a FUSE name) is itself
-            const volume = volumes.get(device);
-            return volume ? { mount, name, volume } : { mount, name };
+            const uuid = volumes.get(device);
+            if (!uuid) return { mount, name };
+            return { mount, name, volume: linuxVolume(uuid, root) };
         }),
     );
 }
@@ -113,13 +119,13 @@ export function macVolumeUuid(plist: string): string | undefined {
 }
 
 /** The mounts that are someone's disks. */
-export function linuxDisks(mounts: LinuxMount[]): (Disk & { source: string })[] {
+export function linuxDisks(mounts: LinuxMount[]): (Disk & { source: string; root: string })[] {
     const disks = mounts.filter(
         (m) => !SYSTEM_TYPES.has(m.type) && LINUX_DISK_ROOTS.some((root) => m.mount.startsWith(root) && m.mount.length > root.length),
     );
     // a disk mounted twice, or over another, shows once: the last mount at a path is the one there
     const byMount = new Map(disks.map((d) => [d.mount, d]));
-    return [...byMount.values()].map((d) => ({ mount: d.mount, name: path.basename(d.mount), source: d.source }));
+    return [...byMount.values()].map((d) => ({ mount: d.mount, name: path.basename(d.mount), source: d.source, root: d.root }));
 }
 
 // Win32_LogicalDisk's DriveType: removable (a USB stick, an SD card), local (a second disk) and a disc
@@ -162,8 +168,10 @@ export function windowsDiskName(letter: string, label: string): string {
 export class DiskReader {
     // a volume is read once per letter and disk: PowerShell is slow to start
     private volumes = new Map<string, WindowsVolume>();
-    // a Mac volume's UUID, once per mount and disk: diskutil is slow too
-    private uuids = new Map<string, string | undefined>();
+    // a Mac volume's UUID (null when it has none), once per volume: diskutil is slow too
+    private uuids = new Map<string, string | null>();
+    // a volume whose id couldn't be read is left out, and said once until it can be
+    private unreadable = new Set<string>();
 
     async read(): Promise<Disk[]> {
         if (process.platform === "linux") return linuxRead();
@@ -173,6 +181,7 @@ export class DiskReader {
     }
 
     private async mac(): Promise<Disk[]> {
+        const seen = new Set<string>();
         const system = (await fs.promises.stat("/")).dev;
         const names = await fs.promises.readdir("/Volumes");
         const disks = await Promise.all(
@@ -185,43 +194,71 @@ export class DiskReader {
                     throw err;
                 });
                 if (!st?.isDirectory() || st.dev === system) return null;
-                const key = `${mount}:${st.dev}`;
+                // the device number comes back for the next stick, so the folder's birth says which volume it is
+                const key = `${mount}:${st.dev}:${st.birthtimeMs}`;
+                seen.add(key);
                 if (!this.uuids.has(key)) {
-                    const info = await run("diskutil", ["info", "-plist", mount], { timeout: 10_000 }).then(
-                        ({ stdout }) => macVolumeUuid(stdout),
+                    const read = await run("diskutil", ["info", "-plist", mount], { timeout: 10_000 }).then(
+                        ({ stdout }) => macVolumeUuid(stdout) ?? null,
                         (err: unknown) => {
-                            // quiet: a volume diskutil can't describe is still a disk with files on it, known by where it's mounted
-                            logger.warn(`[devices] diskutil couldn't describe ${mount}:`, err);
+                            this.cannotRead(key, `diskutil couldn't describe ${mount}`, err);
                             return undefined;
                         },
                     );
-                    this.uuids.set(key, info);
+                    // not kept when it failed: the next look asks again
+                    if (read === undefined) return null;
+                    this.readable(key);
+                    this.uuids.set(key, read);
                 }
                 const volume = this.uuids.get(key);
                 return volume ? { mount, name, volume } : { mount, name };
             }),
         );
+        this.forgetOthers(this.uuids, seen);
         return disks.filter((d): d is Disk => d !== null);
     }
 
     private async windows(): Promise<Disk[]> {
         const system = (process.env.SystemDrive ?? "C:").slice(0, 1).toUpperCase();
         const disks: Disk[] = [];
+        const seen = new Set<string>();
         for (const { letter, dev } of await windowsLetters()) {
             if (letter === system) continue;
             const key = `${letter}:${dev}`;
+            seen.add(key);
             let volume = this.volumes.get(key);
             if (!volume) {
-                volume = await windowsVolume(letter).catch((err: unknown) => {
-                    // quiet: a volume Windows can't describe is still a disk with files on it, named by its letter
-                    void err;
-                    return { disk: true, label: "" };
-                });
+                try {
+                    volume = await windowsVolume(letter);
+                } catch (err) {
+                    // not kept: the next look asks again
+                    this.cannotRead(key, `Windows couldn't describe ${letter}:`, err);
+                    continue;
+                }
+                this.readable(key);
                 this.volumes.set(key, volume);
             }
             if (volume.disk) disks.push({ mount: `${letter}:\\`, name: windowsDiskName(letter, volume.label), ...(volume.serial ? { volume: volume.serial } : {}) });
         }
+        this.forgetOthers(this.volumes, seen);
         return disks;
+    }
+
+    /** A volume whose id can't be read isn't listed: an id that changed later would point a backup elsewhere. Said once until it can be read. */
+    private cannotRead(key: string, what: string, err: unknown): void {
+        if (this.unreadable.has(key)) return;
+        this.unreadable.add(key);
+        logger.warn(`[devices] ${what}, so it isn't listed until it can be:`, err);
+    }
+
+    private readable(key: string): void {
+        this.unreadable.delete(key);
+    }
+
+    /** Lets go of what was kept of volumes that aren't there anymore. */
+    private forgetOthers<V>(kept: Map<string, V>, seen: Set<string>): void {
+        for (const key of kept.keys()) if (!seen.has(key)) kept.delete(key);
+        for (const key of this.unreadable) if (!seen.has(key)) this.unreadable.delete(key);
     }
 }
 

@@ -270,6 +270,25 @@ describe("places", () => {
         expect(unplugged).toEqual([]);
     });
 
+    test("a disk mounted somewhere else is opened there, and isn't said to be unplugged", async () => {
+        const { places, plugged, unplugged, folder } = await openPlaces();
+        const first = folder("media/E");
+        fs.writeFileSync(path.join(first, "a.txt"), "a");
+        plugged.push({ mount: first, name: "Samsung T7" });
+        await places.refresh();
+        const disk = places.list().find((p) => p.kind === "disk")!;
+        expect((await (await places.drive(disk.id)).list("")).map((e) => e.name)).toEqual(["a.txt"]);
+
+        // the same volume, now at another letter: same id, its files where they are now
+        const second = folder("media/F");
+        fs.writeFileSync(path.join(second, "b.txt"), "b");
+        plugged[0] = { mount: second, name: "Samsung T7" };
+        await places.refresh();
+        expect(places.list().find((p) => p.id === disk.id)).toMatchObject({ location: second });
+        expect((await (await places.drive(disk.id)).list("")).map((e) => e.name)).toEqual(["b.txt"]);
+        expect(unplugged).toEqual([]);
+    });
+
     test("picking a folder lists the folders in one, hidden ones and files left out", async () => {
         const { dir, places, folder } = await openPlaces();
         const home = folder("home");

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { deviceId, devices, DeviceWatch, linuxDisks, macVolumeUuid, parseMountInfo, windowsDiskName, type Disk } from "../src/system/devices";
+import { deviceId, devices, DeviceWatch, linuxDisks, linuxVolume, macVolumeUuid, parseMountInfo, windowsDiskName, type Disk } from "../src/system/devices";
 import { startDaemon } from "testkit/inproc";
 
 const MOUNTINFO = [
@@ -25,15 +25,28 @@ const MOUNTINFO = [
 describe("disks", () => {
     test("Linux: the mounts under /media, /run/media and /mnt that are disks, named by their folder", () => {
         expect(linuxDisks(parseMountInfo(MOUNTINFO))).toEqual([
-            { mount: "/run/media/pxl/Samsung T7", name: "Samsung T7", source: "/dev/sdb1" },
-            { mount: "/media/dev/SD CARD", name: "SD CARD", source: "/dev/sdc1" },
-            { mount: "/mnt/data", name: "data", source: "/dev/sdd1" },
+            { mount: "/run/media/pxl/Samsung T7", name: "Samsung T7", source: "/dev/sdb1", root: "/" },
+            { mount: "/media/dev/SD CARD", name: "SD CARD", source: "/dev/sdc1", root: "/" },
+            { mount: "/mnt/data", name: "data", source: "/dev/sdd1", root: "/" },
         ]);
     });
 
     test("Linux: a path mounted twice shows once, as the mount on top", () => {
         const twice = ["90 22 8:17 / /mnt/x rw - ext4 /dev/sdb1 rw", "91 90 8:33 / /mnt/x rw - ext4 /dev/sdc1 rw"].join("\n");
-        expect(linuxDisks(parseMountInfo(twice))).toEqual([{ mount: "/mnt/x", name: "x", source: "/dev/sdc1" }]);
+        expect(linuxDisks(parseMountInfo(twice))).toEqual([{ mount: "/mnt/x", name: "x", source: "/dev/sdc1", root: "/" }]);
+    });
+
+    test("Linux: two subvolumes of one disk, or a folder bind-mounted elsewhere, are two devices", () => {
+        const sub = [
+            "90 22 0:40 /@storage /mnt/storage rw - btrfs /dev/sdb1 rw,subvol=/@storage",
+            "91 22 0:40 /@backups /mnt/backups rw - btrfs /dev/sdb1 rw,subvol=/@backups",
+            "92 22 8:17 /photos /mnt/photos rw - ext4 /dev/sdc1 rw",
+        ].join("\n");
+        const disks = linuxDisks(parseMountInfo(sub));
+        expect(disks.map((d) => d.root)).toEqual(["/@storage", "/@backups", "/photos"]);
+        const ids = disks.map((d) => deviceId({ mount: d.mount, volume: linuxVolume("uuid-b", d.root) }));
+        expect(new Set(ids).size).toBe(3);
+        expect(linuxVolume("uuid-b", "/")).toBe("uuid-b");
     });
 
     test("Windows: a disk is its label and letter, or Disk when it has no label", () => {
@@ -49,7 +62,7 @@ describe("the device watch", () => {
         return { devices, reads: () => reads };
     }
 
-    test("lists each device by an id from where it's mounted, sorted by name, with the space on it", async () => {
+    test("lists each device, sorted by name, by an id from where it's mounted when its volume has none, with the space on it", async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pb-devices-"));
         try {
             const { devices } = watch([

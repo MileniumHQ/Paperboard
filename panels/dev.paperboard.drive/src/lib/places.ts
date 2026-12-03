@@ -426,12 +426,14 @@ export class Places {
         const now = (await this.options.disks.list()).filter((d) => d.kind === "storage").map(({ id, name, mount }) => ({ id, name, mount }));
         const gone = this.disks.filter((d) => !now.some((n) => n.id === d.id));
         const fresh = now.filter((n) => !this.disks.some((d) => d.id === n.id));
+        // one mounted somewhere else (a new drive letter) is let go and opened again there; it wasn't pulled out
+        const moved = now.filter((n) => this.disks.some((d) => d.id === n.id && d.mount !== n.mount));
         this.disks = now;
         for (const d of gone) {
             const id = diskId(d);
             if (!this.ejecting.delete(id)) this.options.onUnplugged({ id, name: d.name });
         }
-        await this.settle(fresh.map(diskId), gone.map(diskId));
+        await this.settle([...fresh, ...moved].map(diskId), [...gone, ...moved].map(diskId));
     }
 
     /** Lets go of the places that left, tells the windows, then reads the space on the ones that came. */
@@ -518,5 +520,5 @@ export class Places {
     }
 }
 
-/** A disk's place id: its device's, which stays the same each time it's plugged in where it was. */
+/** A disk's place id: its device's, which follows its volume wherever it's mounted. */
 export const diskId = (disk: Pick<Disk, "id">) => `disk:${disk.id}`;
