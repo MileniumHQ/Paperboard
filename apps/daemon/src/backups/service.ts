@@ -36,6 +36,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { problemsFor } from "../rpc/problems";
 import type { Peers } from "../peers/peers";
+import { devices, type DeviceWatch } from "../system/devices";
 import type { BackupFolder, BackupLocation, BackupsAtLocation } from "@mileniumhq/paperapi/backups";
 
 /** byte counts reach listeners at most this often; a new step at once */
@@ -115,11 +116,12 @@ export class BackupService {
     constructor(
         private readonly engine: PaperCraneEngine,
         endpoints: Partial<CloudEndpoints> = {},
+        watch: DeviceWatch = devices,
     ) {
         const root = path.join(engine.getAppDataDir(), "backups");
         // beside the data, so restored files move in with a rename
         this.workDir = path.join(root, ".work");
-        this.locations = new BackupLocations(engine, root, this.workDir, endpoints);
+        this.locations = new BackupLocations(engine, root, this.workDir, endpoints, watch);
     }
 
     /** the daemon's peers, which a service on its own (a test's) has none of */
@@ -186,7 +188,7 @@ export class BackupService {
     }
 
     /** runs one backup or restore of a target, reporting its steps; one at a time per target */
-    private async job<T>(panelId: string, target: string | null, kind: BackupProgress["kind"], first: BackupStep, run: (report: Report) => Promise<T>): Promise<T> {
+    private async job<T>(panelId: string, target: string | null, kind: BackupProgress["kind"], first: BackupStep, shelf: Shelf, run: (report: Report) => Promise<T>): Promise<T> {
         const id = key(panelId, target);
         const current = this.running.get(id);
         if (current) throw conflict(`${DOING[current.kind]} for this ${target === null ? "panel" : "target"}`);
@@ -200,10 +202,13 @@ export class BackupService {
             if (due) this.emit({ panelId, target, progress });
         };
         report(first);
+        // a drive isn't ejected from under it
+        const release = shelf.store.hold?.(DOING[kind]);
         try {
             fs.mkdirSync(this.workDir, { recursive: true });
             return await run(report);
         } finally {
+            release?.();
             this.running.delete(id);
             this.emit({ panelId, target, progress: null });
         }
@@ -219,7 +224,7 @@ export class BackupService {
         if (!hooks?.has("before-backup")) throw conflict(hooks ? "This panel's service has no beforeBackup, so it can't be backed up" : "The panel's service is not running, so it can't be backed up");
         const shelf = await this.locations.shelfFor(panelId, target);
         const computer = this.identify();
-        return this.job(panelId, target, "create", "preparing", async (report) => {
+        return this.job(panelId, target, "create", "preparing", shelf, async (report) => {
             const id = newBackupId();
             const archive = path.join(this.workDir, `${id}.pbbackup`);
             const listFile = path.join(this.workDir, `${id}.pblist`);
@@ -370,7 +375,7 @@ export class BackupService {
         if (options.paths?.some((chosen) => !isBackupPath(chosen))) throw invalidParams("paths must name files in the backup");
         if (options.name !== null && /[/\\:*?"<>|\u0000-\u001f]|^\.+$/.test(options.name)) throw invalidParams("name can't be a file's name");
         const shelf = await this.shelf(which.panelId, which.target, which.locationId);
-        return this.job(which.panelId, which.target, "copy", "downloading", async (report) => {
+        return this.job(which.panelId, which.target, "copy", "downloading", shelf, async (report) => {
             const record = await this.find(shelf, which.panelId, which.target, which.backupId);
             return this.withStaging(async (staging) => {
                 const { filesDir, data } = await stageBackup(shelf, record, staging, report, options.paths);
@@ -411,7 +416,7 @@ export class BackupService {
         const hooks = this.engine.backupHooks(panelId);
         if (!hooks?.has("after-restore")) throw conflict(hooks ? "This panel's service has no afterRestore, so it can't restore its backups" : "The panel's service is not running, so it can't restore its backups");
         const shelf = await this.shelf(panelId, target, from?.locationId ?? null);
-        return this.job(panelId, target, "restore", "downloading", async (report) => {
+        return this.job(panelId, target, "restore", "downloading", shelf, async (report) => {
             const record = await this.find(shelf, panelId, from ? from.target : target, backupId);
             if (record.root !== null) throw conflict("This backup is of a folder outside the panel's storage, so its files are copied where they are wanted instead");
             const installed = this.engine.installedPanelVersion(panelId);
@@ -484,7 +489,12 @@ export class BackupService {
         return this.removals.run(async () => {
             idle();
             const shelf = await this.shelf(panelId, target, locationId);
-            await removeBackup(shelf, await this.find(shelf, panelId, target, backupId));
+            const release = shelf.store.hold?.("A backup is being deleted from it");
+            try {
+                await removeBackup(shelf, await this.find(shelf, panelId, target, backupId));
+            } finally {
+                release?.();
+            }
             this.changed(panelId, target);
         });
     }

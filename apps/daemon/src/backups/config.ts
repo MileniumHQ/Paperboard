@@ -3,7 +3,8 @@
 // when the file was first written), and what a location is. The locations
 // themselves are every paired computer's, in the shared list (peers). What
 // signs in to one (S3 secret keys, Google sign-ins) lives in each computer's
-// vault under the reserved "shell-backups" owner, never in the list.
+// vault under the reserved "shell-backups" owner, never in the list. A
+// storage device needs no sign-in: it's used by the computer it's in.
 import * as fs from "fs";
 import * as path from "path";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
@@ -15,6 +16,7 @@ import type { S3Settings } from "./s3Store";
 import type { DriveSettings } from "./driveStore";
 import type { DropboxSettings } from "./dropboxStore";
 import type { OneDriveSettings } from "./oneDriveStore";
+import { isDriveId } from "./deviceStore";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import { LOCAL_LOCATION_ID, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
 
@@ -31,8 +33,15 @@ interface Added {
     rev: string;
 }
 
+/** a storage device: the computer it's used from, and the id it was given (deviceStore.ts) */
+export interface DeviceSettings {
+    computer: string;
+    driveId: string;
+}
+
 /** a location that was added; computers are locations by being paired */
 export type StoredLocation = Added & (
+    | { kind: "device"; device: DeviceSettings }
     | { kind: "s3"; s3: S3Settings }
     | { kind: "gdrive"; drive: DriveSettings }
     | { kind: "onedrive"; oneDrive: OneDriveSettings }
@@ -65,6 +74,11 @@ export function parseLocation(value: unknown): StoredLocation | null {
     const { label, rev = "" } = raw;
     if (!str(label, LOCATION_LABEL_MAX) || !str(rev, 64)) return null;
     const added = { id: raw.id as string, label, rev };
+    if (raw.kind === "device") {
+        const d = raw.device;
+        if (!d || !str(d.computer, 64) || !d.computer || !isDriveId(d.driveId)) return null;
+        return { ...added, kind: "device", device: { computer: d.computer, driveId: d.driveId } };
+    }
     if (raw.kind === "s3") {
         const s = raw.s3;
         if (!s || ![s.endpoint, s.region, s.bucket, s.prefix, s.accessKeyId].every((v) => str(v, 512)) || typeof s.pathStyle !== "boolean") return null;

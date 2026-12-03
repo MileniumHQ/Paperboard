@@ -2,7 +2,8 @@
 // computer's, and those someone added, which all paired computers share
 // (peers). Which one a panel's backups go to is each computer's own. What
 // signs in to an added location is in this computer's vault: one added
-// elsewhere is asked for there, computer to computer, and kept.
+// elsewhere is asked for there, computer to computer, and kept. A storage
+// device is used only by the computer it was added on, while it's plugged in.
 // Every change is the user's, made in the shell (the RPC needs host authority).
 import * as crypto from "crypto";
 import * as path from "path";
@@ -34,6 +35,8 @@ import type { Shelf } from "./catalog";
 import { forgetAccessToken } from "./cloudToken";
 import { DriveBackupStore, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { DROPBOX_ENDPOINTS, DropboxBackupStore, type DropboxEndpoints } from "./dropboxStore";
+import { DeviceBackupStore, driveAway, findDrive, markDrive } from "./deviceStore";
+import { devices, type DeviceWatch } from "../system/devices";
 import { LocalBackupStore } from "./localStore";
 import { MICROSOFT_ENDPOINTS, OneDriveBackupStore, type OneDriveEndpoints } from "./oneDriveStore";
 import { PeerBackupStore } from "./peerStore";
@@ -43,7 +46,7 @@ import type { BackupStore, BackupUsage } from "./types";
 const ASK_AGAIN_MS = 60_000;
 
 /** what signs in to each kind of location */
-const SECRETS = { s3: ["secret-key"], gdrive: ["client-secret", "refresh-token"], onedrive: ["refresh-token"], dropbox: ["refresh-token"] } as const satisfies Record<StoredLocation["kind"], readonly string[]>;
+const SECRETS = { device: [], s3: ["secret-key"], gdrive: ["client-secret", "refresh-token"], onedrive: ["refresh-token"], dropbox: ["refresh-token"] } as const satisfies Record<StoredLocation["kind"], readonly string[]>;
 
 /** where the cloud services answer; a test's are its own */
 export interface CloudEndpoints {
@@ -57,6 +60,10 @@ const newRev = () => crypto.randomBytes(8).toString("hex");
 
 /** what the locations need of the paired computers */
 export type LocationPeers = Pick<Peers, "locations" | "knowsLocation" | "putLocation" | "removeLocation" | "askComputer" | "computers" | "group" | "on">;
+
+/** an added location that's signed in to */
+type SignedInLocation = Exclude<StoredLocation, { kind: "device" }>;
+type DeviceLocation = Extract<StoredLocation, { kind: "device" }>;
 
 type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; icon: ComputerIcon | undefined } | { id: string; kind: "computer"; label: string; icon: ComputerIcon } | StoredLocation;
 
@@ -82,6 +89,7 @@ export class BackupLocations {
     private peers: LocationPeers | null = null;
     private asking: ReturnType<typeof setTimeout> | null = null;
     private readonly listeners = new Set<(panelId: string | null) => void>();
+    private offDevices: (() => void) | null = null;
 
     constructor(
         private readonly engine: PaperCraneEngine,
@@ -89,6 +97,7 @@ export class BackupLocations {
         private readonly root: string,
         private readonly workDir: string,
         endpoints: Partial<CloudEndpoints> = {},
+        private readonly watch: DeviceWatch = devices,
     ) {
         this.endpoints = { ...CLOUD_ENDPOINTS, ...endpoints };
         this.configFile = path.join(root, "destinations.json");
@@ -110,11 +119,17 @@ export class BackupLocations {
     /** the daemon runs: what was missed while it didn't is caught up on */
     start(): void {
         void this.catchUp();
+        // a drive plugged in or pulled out: what waits for one hears it
+        this.offDevices ??= this.watch.onChanged(() => {
+            if (this.peers && this.shared().locations().some((location) => location.kind === "device" && this.isHere(location))) this.changed(null);
+        });
     }
 
     stop(): void {
         if (this.asking) clearTimeout(this.asking);
         this.asking = null;
+        this.offDevices?.();
+        this.offDevices = null;
     }
 
     /** hears that the locations changed (null), or where one panel's backups go */
@@ -196,7 +211,9 @@ export class BackupLocations {
                 const gone = Object.keys(config.held).filter((id) => !listed.some((location) => location.id === id));
                 for (const id of gone) this.forgetSecrets(id);
                 if (gone.length > 0) await this.mutate((current) => { for (const id of gone) delete current.held[id]; });
-                for (const location of listed) if (config.held[location.id] !== location.rev && !(await this.receiveSecrets(location))) missing = true;
+                for (const location of listed) {
+                    if (location.kind !== "device" && config.held[location.id] !== location.rev && !(await this.receiveSecrets(location))) missing = true;
+                }
             } catch (err) {
                 // quiet: an unreadable file is shown in Settings, and the rest is tried again below
                 logger.warn("[backups] the shared locations weren't brought up to date:", errorMessage(err));
@@ -209,7 +226,7 @@ export class BackupLocations {
     }
 
     /** asks the other computers for what signs in to a location; false when none that has it answered */
-    private async receiveSecrets(location: StoredLocation): Promise<boolean> {
+    private async receiveSecrets(location: SignedInLocation): Promise<boolean> {
         const peers = this.shared();
         for (const computer of peers.group()) {
             try {
@@ -233,7 +250,7 @@ export class BackupLocations {
     secretsFor(locationId: string): { rev: string; secrets: Record<string, string> } {
         const location = this.shared().locations().find((l) => l.id === locationId);
         const rev = this.config().held[locationId];
-        if (!location || rev === undefined) throw notFound("This computer doesn't have that backup location's sign-in");
+        if (!location || location.kind === "device" || rev === undefined) throw notFound("This computer doesn't have that backup location's sign-in");
         return { rev, secrets: Object.fromEntries(SECRETS[location.kind].map((name) => [name, this.secret(location, name)])) };
     }
 
@@ -258,7 +275,7 @@ export class BackupLocations {
         return found;
     }
 
-    private secret(location: StoredLocation, name: string): string {
+    private secret(location: SignedInLocation, name: string): string {
         const { found, value } = this.engine.getSecret(`${location.id}.${name}`, BACKUP_VAULT_OWNER);
         if (!found || !value) throw new Error(`This computer is missing what signs in to ${location.label}. Remove the location and add it again`);
         return value;
@@ -267,6 +284,7 @@ export class BackupLocations {
     private async store(location: Location): Promise<BackupStore> {
         if (location.kind === "local") return new LocalBackupStore(path.join(this.root, "panels"));
         if (location.kind === "computer") return new PeerBackupStore(this.shared(), location.id, location.label);
+        if (location.kind === "device") return this.driveStore(location);
         if (this.config().held[location.id] !== location.rev) {
             await this.catchUp();
             if (this.config().held[location.id] !== location.rev) throw new Error(`This computer hasn't been given what signs in to ${location.label}. Turn on the computer it was added on`);
@@ -274,7 +292,32 @@ export class BackupLocations {
         return this.open(location);
     }
 
-    private open(location: StoredLocation, secrets: { read(name: string): string; keep(name: string, value: string): void } = this.vaultOf(location)): BackupStore {
+    /** this computer's id, as the paired computers know it */
+    private ownId(): string {
+        return this.shared().computers().find((computer) => computer.isThis)!.id;
+    }
+
+    private isHere(location: DeviceLocation): boolean {
+        return location.device.computer === this.ownId();
+    }
+
+    /** a drive this computer doesn't use, said as where it is */
+    private elsewhere(location: DeviceLocation): RpcError {
+        const computer = this.shared().group().find((c) => c.id === location.device.computer);
+        return conflict(computer
+            ? `${location.label} is ${computer.name}'s, so only ${computer.name} backs up to it`
+            : `${location.label} was added on a computer that isn't paired anymore. Remove it and add it again where it's plugged in`);
+    }
+
+    /** the drive's store, where it's plugged in now */
+    private async driveStore(location: DeviceLocation): Promise<DeviceBackupStore> {
+        if (!this.isHere(location)) throw this.elsewhere(location);
+        const mount = await findDrive(this.watch, location.device.driveId);
+        if (!mount) throw driveAway(location.label);
+        return new DeviceBackupStore(this.watch, location.label, location.device.driveId, mount);
+    }
+
+    private open(location: SignedInLocation, secrets: { read(name: string): string; keep(name: string, value: string): void } = this.vaultOf(location)): BackupStore {
         const { read, keep } = secrets;
         switch (location.kind) {
             case "s3":
@@ -289,7 +332,7 @@ export class BackupLocations {
         }
     }
 
-    private vaultOf(location: StoredLocation) {
+    private vaultOf(location: SignedInLocation) {
         return {
             read: (name: string) => this.secret(location, name),
             keep: (name: string, value: string) => this.engine.setSecret(`${location.id}.${name}`, value, BACKUP_VAULT_OWNER),
@@ -303,6 +346,10 @@ export class BackupLocations {
                 return { id, kind, label: location.label, icon: location.icon, detail: path.join(this.root, "panels"), removable: false };
             case "computer":
                 return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false };
+            case "device": {
+                const computer = this.isHere(location) ? "This computer" : (this.shared().group().find((c) => c.id === location.device.computer)?.name ?? "A computer that isn't paired anymore");
+                return { id, kind, label: location.label, detail: `${computer}'s storage device`, removable: true };
+            }
             case "s3":
                 return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true };
             case "gdrive":
@@ -333,7 +380,8 @@ export class BackupLocations {
     async add(input: NewBackupLocation): Promise<BackupLocation> {
         const label = field(input, "label", LOCATION_LABEL_MAX);
         const common = { id: `d-${crypto.randomBytes(6).toString("hex")}`, label, rev: newRev() };
-        let location: StoredLocation;
+        if (input?.kind === "device") return this.addDrive(common, field(input, "deviceId", 64));
+        let location: SignedInLocation;
         const secrets: Array<[string, string]> = [];
         if (input?.kind === "s3") {
             location = {
@@ -359,7 +407,7 @@ export class BackupLocations {
             location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512), accountId: "" } };
             secrets.push(["refresh-token", field(input, "refreshToken", 8192)]);
         } else {
-            throw invalidParams('kind must be "s3", "gdrive", "onedrive" or "dropbox"');
+            throw invalidParams('kind must be "device", "s3", "gdrive", "onedrive" or "dropbox"');
         }
         const room = () => {
             if (this.shared().locations().length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
@@ -385,6 +433,25 @@ export class BackupLocations {
         }
     }
 
+    /** a storage device of this computer: it's given an id, kept on it, by which it's known from then on */
+    private async addDrive(common: { id: string; label: string; rev: string }, deviceId: string): Promise<BackupLocation> {
+        const device = (await this.watch.present()).find((d) => d.id === deviceId);
+        if (!device) throw notFound("That device isn't plugged in anymore");
+        const driveId = await markDrive(device.mount);
+        const added = () => {
+            const locations = this.shared().locations();
+            if (locations.length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
+            const same = locations.find((l) => l.kind === "device" && l.device.driveId === driveId);
+            if (same) throw conflict(`${device.name} is a backup location already, as ${same.label}`);
+        };
+        added();
+        const location: DeviceLocation = { ...common, kind: "device", device: { computer: this.ownId(), driveId } };
+        await new DeviceBackupStore(this.watch, location.label, driveId, device.mount).check();
+        added();
+        this.shared().putLocation(location);
+        return this.summary(location);
+    }
+
     /**
      * Signs an existing cloud location in again (its sign-in expired or was
      * revoked). The location keeps its id and its folder, so the backups
@@ -395,10 +462,11 @@ export class BackupLocations {
     async reconnect(locationId: string, input: unknown): Promise<BackupLocation> {
         const location = this.added(locationId);
         if (location.kind === "s3") throw invalidParams("A bucket has no sign-in. Remove it and add it again with its new key");
+        if (location.kind === "device") throw invalidParams("A storage device has no sign-in");
         const clientId = field(input, "clientId", 512);
         const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192) };
         if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024);
-        const signedIn = (was: StoredLocation): StoredLocation => {
+        const signedIn = (was: SignedInLocation): SignedInLocation => {
             switch (was.kind) {
                 case "s3": return was;
                 case "gdrive": return { ...was, drive: { ...was.drive, clientId } };
@@ -419,7 +487,9 @@ export class BackupLocations {
         const before = this.config().held[location.id];
         try {
             await this.mutate((config) => { config.held[location.id] = rev; });
-            this.shared().putLocation({ ...signedIn(this.added(locationId)), rev });
+            const now = this.added(locationId);
+            if (now.kind === "device") throw conflict("That location changed meanwhile");
+            this.shared().putLocation({ ...signedIn(now), rev });
         } catch (err) {
             // the vault goes back to what it held: the old value, or nothing
             for (const [name, { found, value }] of previous) {
@@ -456,7 +526,10 @@ export class BackupLocations {
     /** where the panel's backups go, or one target's; null clears the choice */
     async setForPanel(panelId: string, target: string | null, locationId: string | null): Promise<void> {
         this.engine.installedPanelVersion(panelId); // refuses a panel that is not installed
-        if (locationId !== null) this.find(locationId);
+        if (locationId !== null) {
+            const location = this.find(locationId);
+            if (location.kind === "device" && !this.isHere(location)) throw this.elsewhere(location);
+        }
         await this.mutate((config) => {
             const targets = (config.targets[panelId] ??= {});
             if (locationId === null) {

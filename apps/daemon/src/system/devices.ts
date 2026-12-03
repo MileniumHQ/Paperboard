@@ -13,7 +13,8 @@
 // They're looked at every couple of seconds while anyone listens, and a
 // change (one plugged in, pulled out, renamed) is said to each listener.
 // Ejecting asks the system to let the disk go (udisksctl, diskutil, the
-// Windows shell), so it's safe to pull.
+// Windows shell), so it's safe to pull. A device something is writing to
+// (a backup) is held, and isn't ejected until that's done.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -222,6 +223,8 @@ export class DeviceWatch {
     private reading: Promise<Found[]> | null = null;
     // what was there before the first read is no news to anyone
     private seen = false;
+    /** what's being done on each mount that holds it, the first held first */
+    private holds = new Map<string, string[]>();
 
     constructor(
         private readonly reader: { read(): Promise<Disk[]> } = new DiskReader(),
@@ -234,10 +237,31 @@ export class DeviceWatch {
         return Promise.all(found.map(async (device) => ({ ...device, space: await spaceOn(device.mount) })));
     }
 
+    /** What's plugged in now, without reading the space on each. */
+    present(): Promise<Found[]> {
+        return this.read();
+    }
+
+    /** Keeps the device at a mount from being ejected while `doing` goes on; call what it gives back once that's done. */
+    hold(mount: string, doing: string): () => void {
+        const held = this.holds.get(mount) ?? [];
+        held.push(doing);
+        this.holds.set(mount, held);
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            held.splice(held.indexOf(doing), 1);
+            if (held.length === 0) this.holds.delete(mount);
+        };
+    }
+
     /** Lets a device go so it can be pulled out; its leaving is said as any other change. */
     async eject(id: string): Promise<void> {
         const device = (await this.read()).find((d) => d.id === id);
         if (!device) throw new Error("That device isn't plugged in.");
+        const doing = this.holds.get(device.mount)?.[0];
+        if (doing) throw new Error(`${doing}. Eject it once that's done.`);
         await ejectDisk(device.mount);
         await this.read();
     }
