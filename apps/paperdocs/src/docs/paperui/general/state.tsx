@@ -145,6 +145,7 @@ const openServer = (id: string) => {
 
 interface Action {
     busy: Accessor<boolean>;
+    done: Accessor<boolean>;
     error: Accessor<ActionFailure | null>;
     setError: (failure: ActionFailure | null) => void;
     run(title: string, fn: () => Promise<unknown>): Promise<boolean>;
@@ -172,6 +173,7 @@ const remove = createAction();
             <PaperTextList>
                 <li><PaperCode>busy</PaperCode> is true while any run is going.</li>
                 <li>A failure is a danger toast titled <PaperCode>title</PaperCode>, saying why (see <PaperLink href="/docs/paperui/papertoast/#show-error">showError</PaperLink>). It closes once a run of the same title goes through, so a save that works after one that didn't leaves no word that it failed. A run of another title leaves it standing.</li>
+                <li><PaperCode>done</PaperCode> is true when the last run to end went through, until the next one starts. Give it to the button's <PaperLink href="/docs/paperui/paperbutton/#busy-and-done">done</PaperLink>, with <PaperCode>busy</PaperCode> to its <PaperCode>busy</PaperCode>.</li>
                 <li><PaperCode>error</PaperCode> holds the last run's failure, as its title and its own words, until the next run starts.</li>
                 <li>Pass <PaperCode>message</PaperCode> when a failure's own words aren't what the person should read, such as a system code like <PaperCode>EACCES</PaperCode> said as a sentence about the file. Give one formatter to every action of a panel.</li>
                 <li>Pass <PaperCode>toast: false</PaperCode> for a view that says the failure in place from <PaperCode>error</PaperCode>: a field's <PaperLink href="/docs/paperui/paperinput/#validation">error</PaperLink>, or a widget's own message.</li>

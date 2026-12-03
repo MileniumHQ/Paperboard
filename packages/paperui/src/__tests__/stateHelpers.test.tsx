@@ -63,7 +63,7 @@ describe("createLatest", () => {
 });
 
 describe("createAction", () => {
-    test("busy while any run is going; a failure is its title and own words, cleared when the next run starts", async () => {
+    test("busy while any run is going; done or a failure, as its title and own words, until the next run starts", async () => {
         const action = inRoot(() => createAction({ toast: false }));
         const slow = deferred();
         const quick = deferred();
@@ -78,9 +78,17 @@ describe("createAction", () => {
         expect(await first).toBe(false);
         expect(action.busy()).toBe(false);
         expect(action.error()).toEqual({ title: "Server not removed", message: "The server is running" });
+        expect(action.done()).toBe(false);
         const again = action.run("Server not removed", async () => {});
         expect(action.error()).toBeNull();
         expect(await again).toBe(true);
+        expect(action.done()).toBe(true);
+        // done lasts until the next run starts
+        const last = deferred();
+        const third = action.run("Server not removed", () => last.promise);
+        expect(action.done()).toBe(false);
+        last.resolve();
+        await third;
     });
 });
 

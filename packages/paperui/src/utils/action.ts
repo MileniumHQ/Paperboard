@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { batch, createSignal, type Accessor } from "solid-js";
 import { errorMessage } from "./errorMessage";
 import { dismissToast, showError } from "./toasts";
 
@@ -13,6 +13,8 @@ export interface ActionFailure {
 export interface Action {
     /** a run is going */
     busy: Accessor<boolean>;
+    /** the last run to end went through, until the next one starts: a PaperButton's `done` */
+    done: Accessor<boolean>;
     /** why the last run failed, until the next one starts */
     error: Accessor<ActionFailure | null>;
     setError: (failure: ActionFailure | null) => void;
@@ -44,25 +46,38 @@ export function createAction(options: ActionOptions = {}): Action {
     const message = options.message ?? errorMessage;
     const [running, setRunning] = createSignal(0);
     const [error, setError] = createSignal<ActionFailure | null>(null);
+    const [done, setDone] = createSignal(false);
     // the toast of each title's last failure
     const failed = new Map<string, string>();
     const run: Action["run"] = async (title, fn) => {
-        setRunning((n) => n + 1);
-        setError(null);
+        batch(() => {
+            setRunning((n) => n + 1);
+            setError(null);
+            setDone(false);
+        });
+        // a run settles in one update: busy, done and error change together
+        let went = false;
+        let failure: ActionFailure | null = null;
         try {
             await fn();
-            const toast = failed.get(title);
-            failed.delete(title);
-            if (toast) dismissToast(toast);
-            return true;
+            went = true;
         } catch (err) {
-            const words = message(err);
-            setError({ title, message: words });
-            if (options.toast ?? true) failed.set(title, showError(title, words));
-            return false;
+            failure = { title, message: message(err) };
         } finally {
-            setRunning((n) => n - 1);
+            batch(() => {
+                setDone(went);
+                if (failure) setError(failure);
+                setRunning((n) => n - 1);
+            });
         }
+        if (failure) {
+            if (options.toast ?? true) failed.set(title, showError(title, failure.message));
+            return false;
+        }
+        const toast = failed.get(title);
+        failed.delete(title);
+        if (toast) dismissToast(toast);
+        return true;
     };
-    return { busy: () => running() > 0, error, setError, run };
+    return { busy: () => running() > 0, done, error, setError, run };
 }

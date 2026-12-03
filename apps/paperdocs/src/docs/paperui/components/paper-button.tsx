@@ -100,6 +100,24 @@ export function Example() {
                         <td>Disables the button and dims it. See Behavior for anchors.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>busy</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>The button's own action is running. A loader takes the place of its icon and it can't be pressed. See Busy and done.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>done</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>The button's action went through. Turning true, the button turns green with a check for a moment, then goes back. See Busy and done.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>doneLabel</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td><PaperCode>"Done"</PaperCode></td>
+                        <td>What a screen reader hears while <PaperCode>done</PaperCode> shows, such as <PaperCode>"Saved"</PaperCode>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>href</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
@@ -164,6 +182,24 @@ export function Example() {
                 <li>Keyboard focus shows a focus ring on devices with hover.</li>
                 <li>A <PaperCode>tiny</PaperCode> button with <PaperCode>aria-pressed="true"</PaperCode> draws its role fill, so a tiny button can act as a toggle.</li>
                 <li>Handlers are your own: PaperButton does not catch errors thrown by <PaperCode>onClick</PaperCode>. Show a failed action to the user in the handler.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="busy-and-done">Busy and done</PaperText>
+            <PaperText preset="body" as="p">
+                A button shows its own action with <PaperCode>busy</PaperCode> and <PaperCode>done</PaperCode>, which <PaperLink href="/docs/paperui/state/#create-action">createAction</PaperLink> gives as <PaperCode>busy()</PaperCode> and <PaperCode>done()</PaperCode>.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`const saving = createAction();
+
+<PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void saving.run("Couldn't save the world", save)}>
+    save
+</PaperButton>`}
+            </PaperCode>
+            <PaperTextList>
+                <li>While <PaperCode>busy</PaperCode>, a loader in the button's text color takes the place of its icons, and the button is disabled. A busy link can't be followed. A labelled button keeps its label, so give it one that doesn't change.</li>
+                <li>The loader stays at least 0.6 seconds, so a quick action never flashes it.</li>
+                <li>When <PaperCode>done</PaperCode> turns true, after the loader, the button turns green with a check for 1.5 seconds, with the <PaperCode>success</PaperCode> haptic, then goes back on its own. A text, outline or tiny button has no fill to turn, so its check is green instead. A screen reader hears <PaperCode>doneLabel</PaperCode>. A <PaperCode>done</PaperCode> that is already true when the button is made doesn't show.</li>
+                <li>A failure shows nothing on the button: the action's toast says it.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
