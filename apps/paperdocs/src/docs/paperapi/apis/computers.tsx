@@ -82,6 +82,8 @@ interface ComputerApis {
     readonly id: string;
     service(contract: PanelContract, scope?: ScopeValues): ServiceClient;
     readonly files: typeof fileApi;
+    /** the devices plugged into it: DeviceApi, on the Devices API page */
+    readonly devices: DeviceApi;
     readonly ports: typeof portApi;
     readonly backups: typeof backupApi;
     readonly blocks: Pick<typeof blocksApi, "list" | "projects" | "templates" | "choices" | "typeChoices" | "onRegistryChange">;
@@ -168,6 +170,7 @@ interface SharedField {
                 <li>Say which computer only when there are several. A <PaperLink href="/docs/paperui/papermediacard/">PaperMediaCard</PaperLink> says it in its <PaperCode>overline</PaperCode>. <PaperLink href="/docs/paperui/papercomputerselect/">PaperComputerSelect</PaperLink> goes below a new project's name, and shows nothing with one computer.</li>
                 <li>What a list and an open page say while a computer is away is <PaperLink href="/docs/paperui/papercomputeraway/">PaperComputerAway</PaperLink> and PaperComputerNotes.</li>
                 <li>A call to a computer that is off rejects. Nothing is queued.</li>
+                <li><PaperCode>devices</PaperCode> is the <PaperLink href="/docs/paperapi/devices/">Devices API</PaperLink> for one computer; <PaperCode>devicesApi</PaperCode> lists every computer's at once.</li>
                 <li>The plain <PaperCode>fileApi</PaperCode>, <PaperCode>portApi</PaperCode> and the others act on the computer the page was served for. Anything about one computer's project goes through <PaperCode>onComputer</PaperCode>.</li>
             </PaperTextList>
         </PaperFlex>

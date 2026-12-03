@@ -39,6 +39,7 @@ export * from "./serviceCalls";
 export * from "./shape";
 export * from "./contract";
 export * from "./computers";
+export * from "./devices";
 export * from "./everywhere";
 export * from "./shared";
 export * from "./bridge";

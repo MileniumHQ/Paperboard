@@ -1,11 +1,12 @@
 // The paired computers, and a panel's APIs on one of them. Everything that
-// touches a computer's files, ports or backups goes through onComputer(), so
+// touches a computer's files, devices, ports or backups goes through onComputer(), so
 // which computer it means is said once, where the page opens, and never left
 // to a default.
 import { createBackupApi } from "./backups";
 import { createBlocksReader } from "./blocks";
 import { PEERS_EVENT } from "./channels";
 import { clientOn, type PanelContract, type ScopeArgs, type ServiceClient } from "./contract";
+import { createDeviceApi } from "./devices";
 import { createFileApi } from "./file";
 import { learnThisComputer } from "./identity";
 import { getTransport } from "./ipc";
@@ -48,6 +49,8 @@ export interface ComputerApis {
     service<C extends PanelContract<any>>(contract: C, ...scope: ScopeArgs<C>): ServiceClient<C>;
     service<C extends PanelContract<any>>(contract: C): ServiceClient<C, "unscoped">;
     readonly files: ReturnType<typeof createFileApi>;
+    /** the devices plugged into it */
+    readonly devices: ReturnType<typeof createDeviceApi>;
     readonly ports: ReturnType<typeof createPortApi>;
     readonly backups: ReturnType<typeof createBackupApi>;
     /** what its Blocks registry offers */
@@ -69,6 +72,7 @@ export function onComputer(id: string): ComputerApis {
             id,
             service: (contract: PanelContract<any>, scope?: Record<string, unknown>) => clientOn(contract, scope, id),
             files: createFileApi(id),
+            devices: createDeviceApi(id),
             ports: createPortApi(id),
             backups: createBackupApi(id),
             blocks: createBlocksReader(id),

@@ -285,6 +285,9 @@ export const RPC_ROUTES = {
     }),
     "system-gpus": route("system:gpus", (r) => r),
     "system-usage": route("system:usage", (r) => r, { timeoutMs: 15_000 }),
+    "devices-list": route("devices:list", (r) => r.devices, { timeoutMs: 15_000 }),
+    // the system may wait for what still writes to it
+    "devices-eject": route("devices:eject", done, { timeoutMs: 90_000 }),
 };
 
 type Channel = keyof typeof RPC_ROUTES;

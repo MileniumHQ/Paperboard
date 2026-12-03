@@ -6,6 +6,7 @@ import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocati
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
 import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { Device } from "../devices";
 import type { ListedFileEntry } from "../file";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
@@ -356,6 +357,8 @@ export const RPC = {
     "system:pairing-start": { params: nothing },
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
+    "devices:list": { params: nothing },
+    "devices:eject": { params: object({ id: id() }) },
 
     // the paired computers, as any panel sees them
     "computers:list": { params: nothing },
@@ -529,6 +532,8 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
+    "devices:list": { devices: Device[] };
+    "devices:eject": Ack;
     "shared:list": { values: SharedValues };
     "shared:set": Success;
     "computers:list": { computers: { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] };
