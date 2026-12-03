@@ -35,7 +35,7 @@ export default function Datapacks(props: { active: boolean }) {
             actions={
                 <Show when={serverStatus() === "online"}>
                     <PaperEffect variant="primary">
-                        <PaperButton disabled={reloading()} onClick={() => void reload()}>
+                        <PaperButton busy={reloading()} onClick={() => void reload()}>
                             <PaperIcon aria-hidden="true">refresh</PaperIcon>
                             {reloading() ? "Reloading…" : "Reload datapacks"}
                         </PaperButton>
