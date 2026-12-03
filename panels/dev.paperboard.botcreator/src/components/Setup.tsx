@@ -24,21 +24,25 @@ import { createRunsOn, type BotRef, type BotsState } from "../state";
 import { PLATFORM_ART } from "./platformArt";
 import styles from "./Setup.module.css";
 
-/** A step's screenshot, taken in each theme, with what it's outlined on. */
+/** A step's screenshot, taken at 2x in each theme, with what it's outlined on. */
 interface Shot {
     light: string;
     dark: string;
     alt: string;
 }
 
-// every setup screenshot, as assets/setup/<platform>/<step>-<theme>.webp
+// every setup screenshot, as assets/setup/<platform>/<step>-<theme>.webp, or
+// <step>.webp for a site that looks the same in both themes
 const SHOT_FILES = import.meta.glob<string>("../assets/setup/*/*.webp", { eager: true, import: "default" });
 
-/** A step's screenshot in both themes; one that's missing fails when the panel loads. */
+/** A step's screenshot; one that's missing fails when the panel loads. */
 function shot(step: string, alt: string): Shot {
-    const light = SHOT_FILES[`../assets/setup/${step}-light.webp`];
-    const dark = SHOT_FILES[`../assets/setup/${step}-dark.webp`];
-    if (!light || !dark) throw new Error(`The setup screenshot ${step} is missing a theme`);
+    const file = (name: string) => SHOT_FILES[`../assets/setup/${name}.webp`];
+    const both = file(step);
+    if (both) return { light: both, dark: both, alt };
+    const light = file(`${step}-light`);
+    const dark = file(`${step}-dark`);
+    if (!light || !dark) throw new Error(`The setup screenshot ${step} is missing`);
     return { light, dark, alt };
 }
 
@@ -51,6 +55,17 @@ const DISCORD_SHOTS = {
     copyToken: shot("discord/6-copy-token", "The new token with Copy outlined"),
     intents: shot("discord/7-intents", "The Privileged Gateway Intents with Server Members and Message Content outlined"),
     save: shot("discord/8-save", "Both intents switched on, with Save Changes outlined"),
+};
+
+const SLACK_SHOTS = {
+    workspace: shot("slack/1-workspace", "Slack's Create from a manifest dialog with the workspace and Next outlined"),
+    create: shot("slack/2-create", "Slack's Review your app step with Create outlined"),
+    appToken: shot("slack/3-app-token", "Basic Information's App-Level Tokens with Generate Token and Scopes outlined"),
+    generate: shot("slack/4-generate", "The Generate an app-level token dialog with its name, the connections:write scope and Generate outlined"),
+    copyAppToken: shot("slack/5-copy-app-token", "The new app-level token with Copy outlined"),
+    install: shot("slack/6-install", "Install App in the sidebar with Install to the workspace outlined"),
+    allow: shot("slack/7-allow", "Slack asking to allow Infinibot, with Allow outlined"),
+    botToken: shot("slack/8-bot-token", "The Bot User OAuth Token with Copy outlined"),
 };
 
 const TELEGRAM_SHOTS = {
@@ -93,9 +108,14 @@ export function PlatformPicker(props: { open: boolean; onPick: (platform: Platfo
     );
 }
 
-function Step(props: { title: string; shot?: Shot; children: JSX.Element; action?: JSX.Element }) {
+/** A screenshot in the app's theme, drawn at the size it was taken. */
+function ShotImage(props: { shot: Shot }) {
     const paper = usePaper();
     if (!paper) throw new Error("Setup isn't inside a PaperProvider, so its theme isn't known");
+    return <img class={styles.shot} srcset={`${props.shot[paper.resolvedTheme()]} 2x`} alt={props.shot.alt} />;
+}
+
+function Step(props: { title: string; shot?: Shot; children: JSX.Element; action?: JSX.Element }) {
     return (
         <PaperCenteredInterface size="large">
             <PaperFlex direction="column" gap="full" fullWidth align="center">
@@ -104,9 +124,7 @@ function Step(props: { title: string; shot?: Shot; children: JSX.Element; action
                     <PaperText preset="body">{props.children}</PaperText>
                     {props.action}
                 </PaperFlex>
-                <Show when={props.shot}>
-                    {(shot) => <img class={styles.shot} src={shot()[paper.resolvedTheme()]} alt={shot().alt} />}
-                </Show>
+                <Show when={props.shot}>{(shot) => <ShotImage shot={shot()} />}</Show>
             </PaperFlex>
         </PaperCenteredInterface>
     );
@@ -135,7 +153,7 @@ export default function Setup(props: {
     const fields = (only?: "app" | "bot") => (
         <CredentialFields platform={props.platform} credential={add.credential} error={add.error()} onInput={add.clearError} only={only} />
     );
-    const tokenStep = (index: number, body: string, only?: "bot") => (
+    const tokenStep = (index: number, body: string, only?: "bot", shot?: Shot) => (
         <PaperWizardStep index={index} canProceed={Boolean(add.credential.id() && runsOn()) && !add.busy()}>
             <PaperCenteredInterface size="large">
                 <PaperFlex direction="column" gap="full" fullWidth>
@@ -145,6 +163,7 @@ export default function Setup(props: {
                     </PaperFlex>
                     {fields(only)}
                     <PaperComputerSelect fullWidth label="Runs on" computers={props.bots.computers()} value={runsOn()} disabled={add.busy()} onValueChange={choose} />
+                    {shot && <ShotImage shot={shot} />}
                 </PaperFlex>
             </PaperCenteredInterface>
         </PaperWizardStep>
@@ -251,15 +270,45 @@ export default function Setup(props: {
                                         </PaperFlex>
                                     }
                                 >
-                                    Each bot is its own Slack app. Name it, then Slack opens with everything it needs filled in: pick your workspace, choose Next, then Create.
+                                    Each bot is its own Slack app. Name it, and Slack opens with everything it needs filled in.
                                 </Step>
                             </PaperWizardStep>
-                            <PaperWizardStep index={1} canProceed={Boolean(slackAppId(add.credential.appToken())) && !add.busy()}>
-                                <Step title="Make an app-level token" action={fields("app")}>
-                                    In the app's Basic Information, under App-Level Tokens, choose Generate Token and Scopes. Name it, add the connections:write scope and Generate, then copy the token.
+                            <PaperWizardStep index={1}>
+                                <Step title="Pick the workspace" shot={SLACK_SHOTS.workspace}>
+                                    Choose the workspace the bot joins, then press Next.
                                 </Step>
                             </PaperWizardStep>
-                            {tokenStep(2, "Open Install App in the sidebar, choose Install to Workspace and Allow, then copy the Bot User OAuth Token. Both are kept in Paperboard's vault.", "bot")}
+                            <PaperWizardStep index={2}>
+                                <Step title="Create it" shot={SLACK_SHOTS.create}>
+                                    Press Create.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={3}>
+                                <Step title="Make an app-level token" shot={SLACK_SHOTS.appToken}>
+                                    In Basic Information, under App-Level Tokens, press Generate Token and Scopes.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={4}>
+                                <Step title="Name the token" shot={SLACK_SHOTS.generate}>
+                                    Name it, press Add Scope and choose connections:write, then press Generate.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={5} canProceed={Boolean(slackAppId(add.credential.appToken())) && !add.busy()}>
+                                <Step title="Paste the app-level token" shot={SLACK_SHOTS.copyAppToken} action={fields("app")}>
+                                    Press Copy and paste it here. It's kept in Paperboard's vault.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={6}>
+                                <Step title="Install the app" shot={SLACK_SHOTS.install}>
+                                    Choose Install App in the sidebar, then press Install to your workspace.
+                                </Step>
+                            </PaperWizardStep>
+                            <PaperWizardStep index={7}>
+                                <Step title="Allow it" shot={SLACK_SHOTS.allow}>
+                                    Press Allow.
+                                </Step>
+                            </PaperWizardStep>
+                            {tokenStep(8, "Copy the Bot User OAuth Token and paste it here. It's kept in Paperboard's vault too.", "bot", SLACK_SHOTS.botToken)}
                         </Match>
                     </Switch>
                 </PaperWizard>
