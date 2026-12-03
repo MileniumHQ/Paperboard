@@ -48,6 +48,21 @@
     --paper-loader-track: color-mix(in srgb, currentColor 30%, transparent);
 }
 
+/* busy or done: the loader or check stands in for the button's own icons */
+.PaperButton.marked > [class*="PaperIcon"] {
+    display: none;
+}
+
+.PaperButton > .mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.PaperButton:not(.icon) > .mark {
+    height: var(--paper-button-line);
+}
+
 .PaperButton.fullWidth {
     width: 100%;
 }

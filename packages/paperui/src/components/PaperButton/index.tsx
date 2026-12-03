@@ -1,8 +1,10 @@
 import styles from "./index.module.css";
-import { children, splitProps, type JSX } from "solid-js";
+import { children, createEffect, createSignal, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { roleVars, isPaperRole } from "../../utils/colors";
 import { PaperIcon } from "../PaperIcon";
+import { PaperLoader } from "../PaperLoader";
+import { haptic } from "../../utils/haptics";
 import type { PaperButtonVariant } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
@@ -21,7 +23,24 @@ export interface PaperButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonEle
     href?: string;
     target?: JSX.AnchorHTMLAttributes<HTMLAnchorElement>["target"];
     rel?: string;
+    /**
+     * Its own action is running: a loader takes the place of its icon and it
+     * can't be pressed. The loader stays at least a moment, so a quick
+     * action never flashes it.
+     */
+    busy?: boolean;
+    /**
+     * Its action went through. Turning true, after any loader, the button
+     * turns green with a check for a moment, then goes back on its own.
+     * createAction's `done` is this.
+     */
+    done?: boolean;
 }
+
+/** the shortest a busy button's loader shows */
+const BUSY_AT_LEAST = 600;
+/** how long a done button stays green */
+const DONE_FOR = 1500;
 
 export function PaperButton(props: PaperButtonProps) {
     const [local, rest] = splitProps(props, [
@@ -40,9 +59,76 @@ export function PaperButton(props: PaperButtonProps) {
         "target",
         "rel",
         "onClick",
+        "busy",
+        "done",
     ]);
 
+    // busy holds its loader a moment past the end of the work, and a done
+    // that arrives meanwhile waits for it, so the check follows the loader
+    const [spinning, setSpinning] = createSignal(false);
+    const [flashing, setFlashing] = createSignal(false);
+    let spinStart = 0;
+    let doneWaiting = false;
+    let spinTimer: ReturnType<typeof setTimeout> | undefined;
+    let flashTimer: ReturnType<typeof setTimeout> | undefined;
+    onCleanup(() => {
+        clearTimeout(spinTimer);
+        clearTimeout(flashTimer);
+    });
+    const flash = () => {
+        doneWaiting = false;
+        haptic("success");
+        setFlashing(true);
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => setFlashing(false), DONE_FOR);
+    };
+    createEffect(
+        on(
+            () => Boolean(local.busy),
+            (busy) => {
+                clearTimeout(spinTimer);
+                if (busy) {
+                    clearTimeout(flashTimer);
+                    setFlashing(false);
+                    spinStart = Date.now();
+                    setSpinning(true);
+                    return;
+                }
+                const stop = () => {
+                    setSpinning(false);
+                    if (doneWaiting) flash();
+                };
+                const left = BUSY_AT_LEAST - (Date.now() - spinStart);
+                if (left > 0) spinTimer = setTimeout(stop, left);
+                else stop();
+            },
+        ),
+    );
+    createEffect(
+        on(
+            () => Boolean(local.done),
+            (done) => {
+                if (!done) return;
+                if (spinning()) doneWaiting = true;
+                else flash();
+            },
+            { defer: true },
+        ),
+    );
+    // what stands in for the icon: the loader while busy, then the check
+    const marked = () => spinning() || flashing();
+    const mark = () => (
+        <Show when={spinning()} fallback={<PaperIcon>check</PaperIcon>}>
+            <PaperLoader size="small" loaderStatus="indeterminate" />
+        </Show>
+    );
+
     const content = children(() => local.children);
+    // an icon button given its glyph's name as text
+    const glyph = () => {
+        const c = content();
+        return local.icon && typeof c === "string" ? c : null;
+    };
 
     // a disabled anchor drops its href: without one it is not a link, so it
     // cannot be followed, focused, or clicked into its handler
@@ -54,16 +140,19 @@ export function PaperButton(props: PaperButtonProps) {
             styles[`size-${local.size ?? "medium"}`],
             local.variant === "text" ? styles.text : "",
             local.variant === "outline" ? styles.outline : "",
-            local.disabled ? styles.disabled : "",
+            local.disabled || spinning() ? styles.disabled : "",
+            marked() ? styles.marked : "",
             local.icon ? styles.icon : "",
             local.fullWidth ? styles.fullWidth : "",
             local.class,
         );
 
     const roleStyle = () =>
-        local.variant && isPaperRole(local.variant)
-            ? roleVars(local.variant)
-            : {};
+        flashing()
+            ? roleVars("success")
+            : local.variant && isPaperRole(local.variant)
+              ? roleVars(local.variant)
+              : {};
 
     // an icon button's glyph is ligature text, never its name: the name is
     // aria-label, or the title the button already shows on hover
@@ -81,12 +170,26 @@ export function PaperButton(props: PaperButtonProps) {
             class={className()}
             classList={local.classList}
             style={mergeStyle(roleStyle(), local.style)}
-            disabled={local.href ? undefined : local.disabled}
+            disabled={local.href ? undefined : local.disabled || spinning()}
+            aria-busy={spinning() || undefined}
             aria-disabled={inertLink() ? "true" : undefined}
             onClick={inertLink() ? undefined : local.onClick}
             aria-label={ariaLabel()}
         >
-            {local.icon && typeof content() === "string" ? <PaperIcon>{content()}</PaperIcon> : content()}
+            <Show when={glyph()} fallback={
+                <>
+                    <Show when={marked()}>
+                        <span class={styles.mark}>{mark()}</span>
+                    </Show>
+                    {content()}
+                </>
+            }>
+                {(name) => (
+                    <Show when={marked()} fallback={<PaperIcon>{name()}</PaperIcon>}>
+                        {mark()}
+                    </Show>
+                )}
+            </Show>
         </Dynamic>
     );
 }

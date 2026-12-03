@@ -13,6 +13,8 @@ export interface ActionFailure {
 export interface Action {
     /** a run is going */
     busy: Accessor<boolean>;
+    /** the last run to end went through, until the next one starts: a PaperButton's `done` */
+    done: Accessor<boolean>;
     /** why the last run failed, until the next one starts */
     error: Accessor<ActionFailure | null>;
     setError: (failure: ActionFailure | null) => void;
@@ -44,18 +46,22 @@ export function createAction(options: ActionOptions = {}): Action {
     const message = options.message ?? errorMessage;
     const [running, setRunning] = createSignal(0);
     const [error, setError] = createSignal<ActionFailure | null>(null);
+    const [done, setDone] = createSignal(false);
     // the toast of each title's last failure
     const failed = new Map<string, string>();
     const run: Action["run"] = async (title, fn) => {
         setRunning((n) => n + 1);
         setError(null);
+        setDone(false);
         try {
             await fn();
+            setDone(true);
             const toast = failed.get(title);
             failed.delete(title);
             if (toast) dismissToast(toast);
             return true;
         } catch (err) {
+            setDone(false);
             const words = message(err);
             setError({ title, message: words });
             if (options.toast ?? true) failed.set(title, showError(title, words));
@@ -64,5 +70,5 @@ export function createAction(options: ActionOptions = {}): Action {
             setRunning((n) => n - 1);
         }
     };
-    return { busy: () => running() > 0, error, setError, run };
+    return { busy: () => running() > 0, done, error, setError, run };
 }
