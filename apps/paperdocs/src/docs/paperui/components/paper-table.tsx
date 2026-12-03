@@ -79,14 +79,34 @@ export function Example() {
 
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="body" as="p">
-                PaperTableProps extends <PaperCode>JSX.HTMLAttributes&lt;HTMLTableElement&gt;</PaperCode> and adds none of its own.
+                PaperTableProps extends <PaperCode>JSX.HTMLAttributes&lt;HTMLTableElement&gt;</PaperCode>.
+            </PaperText>
+            <PaperTable>
+                <thead>
+                    <tr>
+                        <th>Prop</th>
+                        <th>Type</th>
+                        <th>Default</th>
+                        <th>Effect</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><PaperCode>borderless</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Drops the outer border and the background, so the table sits on what holds it, such as a card. Its text lines up with the holder's edges.</td>
+                    </tr>
+                </tbody>
+            </PaperTable>
+            <PaperText preset="body" as="p">
                 Other props land on the <PaperCode>table</PaperCode>. <PaperCode>class</PaperCode> and <PaperCode>classList</PaperCode> go on the <PaperCode>table</PaperCode> too, not on the wrapper. Children are the table's content.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperText preset="subheader" as="h3" id="layout">Layout</PaperText>
             <PaperTextList>
-                <li>The table sits in a wrapper that has the border, the rounded corners, and the raised surface. The wrapper scrolls sideways when the table is wider than its container.</li>
+                <li>The table sits in a wrapper that has the border, the rounded corners, and the raised surface. The wrapper scrolls sideways when the table is wider than its container. With <PaperCode>borderless</PaperCode>, the wrapper has no border or surface, headers have no surface of their own, rows don't tint, and the first and last columns have no outer padding.</li>
                 <li>Header cells (<PaperCode>th</PaperCode>) are bold, muted, on a darker surface, and never wrap.</li>
                 <li>Data cells (<PaperCode>td</PaperCode>) in every column but the last never wrap. The last column wraps its text and is at least as wide as a sidebar. Put the longest text in the last column, and keep short values, badges, and buttons in the earlier ones.</li>
                 <li>Cells are vertically centered. Rows have a divider between them, and the last row has none. A row tints slightly under the pointer.</li>
@@ -101,6 +121,52 @@ export function Example() {
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
+            <PaperText preset="subheader" as="h3" id="borderless">On a card</PaperText>
+            <PaperText preset="body" as="p">
+                Inside something that already has a surface, such as a card or a side panel, add <PaperCode>borderless</PaperCode>.
+                Rows of labels use <PaperCode>th</PaperCode> with <PaperCode>scope="row"</PaperCode>.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperTable borderless aria-label="Details">
+                    <tbody>
+                        <tr>
+                            <th scope="row">Kind</th>
+                            <td>Image</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Size</th>
+                            <td>2.2 MB</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Where</th>
+                            <td>Photos › Iceland</td>
+                        </tr>
+                    </tbody>
+                </PaperTable>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`import { PaperCard, PaperTable } from "@mileniumhq/paperui";
+
+export function Details() {
+    return (
+        <PaperCard padding="double">
+            <PaperTable borderless aria-label="Details">
+                <tbody>
+                    <tr>
+                        <th scope="row">Kind</th>
+                        <td>Image</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Size</th>
+                        <td>2.2 MB</td>
+                    </tr>
+                </tbody>
+            </PaperTable>
+        </PaperCard>
+    );
+}`}
+            </PaperCode>
+
             <PaperText preset="subheader" as="h3" id="data-rows">Rows from data</PaperText>
             <PaperText preset="body" as="p">
                 Render the body with <PaperCode>For</PaperCode>.
