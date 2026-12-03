@@ -70,6 +70,8 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
     });
 }
 
+// Slack's own notices (Slackbot, "You have been removed from #…") aren't a person's
+const SLACK_SYSTEM_USERS = new Set(["USLACKBOT", "USLACK"]);
 const str = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
 export class SlackSession implements BotSession {
@@ -637,7 +639,12 @@ export class SlackSession implements BotSession {
     }
 
     private isSelfOrBot(message: { user?: unknown; bot_id?: unknown; subtype?: unknown }): boolean {
-        return Boolean(message.bot_id) || message.subtype === "bot_message" || (this.self !== null && message.user === this.self.userId);
+        return (
+            Boolean(message.bot_id) ||
+            message.subtype === "bot_message" ||
+            SLACK_SYSTEM_USERS.has(String(message.user)) ||
+            (this.self !== null && message.user === this.self.userId)
+        );
     }
 
     private messagePayload(message: any, channel: string) {
@@ -664,7 +671,7 @@ export class SlackSession implements BotSession {
                     return;
                 }
                 if (event.subtype === "message_deleted") {
-                    if (!str(event.deleted_ts)) return;
+                    if (!str(event.deleted_ts) || this.isSelfOrBot(event.previous_message ?? {})) return;
                     this.emit("message-deleted", { message: { id: event.deleted_ts, channel }, channel });
                     return;
                 }
@@ -701,7 +708,8 @@ export class SlackSession implements BotSession {
             case "reaction_added":
             case "reaction_removed": {
                 const item = event.item ?? {};
-                if (item.type !== "message") return;
+                // like its messages, the bot's own reactions aren't heard
+                if (item.type !== "message" || (this.self && event.user === this.self.userId)) return;
                 this.emit(event.type === "reaction_added" ? "reaction-added" : "reaction-removed", {
                     emoji: String(event.reaction ?? ""),
                     user: String(event.user ?? ""),
@@ -712,10 +720,21 @@ export class SlackSession implements BotSession {
             }
             case "member_joined_channel":
             case "member_left_channel": {
+                const joined = event.type === "member_joined_channel";
                 const payload = { user: String(event.user ?? ""), channel: String(event.channel ?? "") };
-                this.emit(event.type === "member_joined_channel" ? "member-joined" : "member-left", payload);
-                // the bot's own join or leave changes the channels it's in
-                if (this.self && payload.user === this.self.userId && this.web) void this.refreshChannels(this.web);
+                if (!this.self || payload.user !== this.self.userId) {
+                    this.emit(joined ? "member-joined" : "member-left", payload);
+                    return;
+                }
+                // the bot's own join is its own event; its leave arrives as channel_left
+                if (joined) this.emit("bot-added", { channel: payload.channel, by: str(event.inviter) ?? null });
+                if (this.web) void this.refreshChannels(this.web);
+                return;
+            }
+            case "channel_left":
+            case "group_left": {
+                this.emit("bot-removed", { channel: String(event.channel ?? "") });
+                if (this.web) void this.refreshChannels(this.web);
                 return;
             }
             case "channel_created": {

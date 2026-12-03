@@ -156,6 +156,14 @@ export const staticEvents: BlockEventDefinition[] = [
         filters: { "callback-id": "callback-id" },
         values: { "callback-id": { type: "text", name: "Callback ID" }, interaction, user, message, channel },
     },
+    {
+        id: "bot-added",
+        name: "When the Bot Is Added to a Channel",
+        category: "Bot",
+        icon: "group_add",
+        values: { channel, by: { type: "slack-user", name: "Added By", description: "None when it joined by itself", optional: true } },
+    },
+    { id: "bot-removed", name: "When the Bot Is Removed From a Channel", category: "Bot", icon: "group_remove", description: "It left, or was removed", values: { channel } },
     { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot logs in to Slack", values: { bot: { type: "slack-user", name: "Bot User" } } },
     { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Error" } } },
 ];

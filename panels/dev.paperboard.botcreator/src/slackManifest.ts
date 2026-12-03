@@ -34,6 +34,8 @@ export const SLACK_BOT_EVENTS = [
     "app_mention",
     "app_uninstalled",
     "channel_created",
+    "channel_left",
+    "group_left",
     "member_joined_channel",
     "member_left_channel",
     "message.channels",

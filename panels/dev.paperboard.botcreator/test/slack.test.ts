@@ -81,6 +81,29 @@ describe("a Slack bot's blocks, used through the daemon", () => {
         expect(await received.payload).toEqual({ message: { id: "1700000123.000200", channel }, text: "hello bot", author: "U0SOMEONE1", channel, thread: null });
     });
 
+    test("the bot's own join, leave and reactions are its own events, never a member's", async () => {
+        const channel = app.channels[0]!.id;
+        const joined = nextEvent(PANEL_ID, "member-joined", BOT);
+        const added = nextEvent(PANEL_ID, "bot-added", BOT);
+        const reacted = nextEvent(PANEL_ID, "reaction-added", BOT);
+        const removed = nextEvent(PANEL_ID, "bot-removed", BOT);
+        await Promise.all([joined.ready, added.ready, reacted.ready, removed.ready]);
+        const event = (body: Record<string, unknown>) => slack.acked(slack.send(app, "events_api", { team_id: app.teamId, event: body }));
+
+        await event({ type: "member_joined_channel", user: app.botUserId, channel, inviter: "U0SOMEONE1" });
+        await event({ type: "member_joined_channel", user: "U0SOMEONE2", channel });
+        expect(await added.payload).toEqual({ channel, by: "U0SOMEONE1" });
+        expect(await joined.payload).toEqual({ user: "U0SOMEONE2", channel });
+
+        const item = { type: "message", channel, ts: "1700000123.000200" };
+        await event({ type: "reaction_added", user: app.botUserId, reaction: "tada", item });
+        await event({ type: "reaction_added", user: "U0SOMEONE2", reaction: "eyes", item });
+        expect(await reacted.payload).toMatchObject({ emoji: "eyes", user: "U0SOMEONE2" });
+
+        await event({ type: "channel_left", channel });
+        expect(await removed.payload).toEqual({ channel });
+    });
+
     test("a command fires its event with what followed it, and Respond to Interaction answers at its response_url", async () => {
         const created = await call.createCommand({ bot: BOT, name: "standup", description: "Start the standup", options: [] });
         // Slack's API can't register commands: they're added in the app's settings
