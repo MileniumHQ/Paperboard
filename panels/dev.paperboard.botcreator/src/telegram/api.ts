@@ -83,7 +83,12 @@ export function telegramError(err: unknown): string {
     const fatal = fatalReason(err);
     if (fatal) return fatal;
     const refusal = apiRefusal(err);
-    if (refusal) return withoutToken(refusal.description.replace(/^(Bad Request|Forbidden|Conflict|Too Many Requests): /, "") || `Telegram refused it (${refusal.code})`);
+    if (refusal) {
+        let said = refusal.description.replace(/^(Bad Request|Forbidden|Conflict|Too Many Requests): /, "");
+        // some refusals are a bare code (TOPIC_ID_INVALID): read it as words
+        if (/^[A-Z][A-Z_]+$/.test(said)) said = said.replaceAll("_", " ").toLowerCase().replace(/\bid\b/g, "ID");
+        return withoutToken(said ? said[0].toUpperCase() + said.slice(1) : `Telegram refused it (${refusal.code})`);
+    }
     if (err && typeof err === "object" && (err as { name?: unknown }).name === "HttpError") {
         return withoutToken(`Telegram couldn't be reached: ${errorMessage((err as { error?: unknown }).error ?? err)}`);
     }

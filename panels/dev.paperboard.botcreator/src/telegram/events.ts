@@ -63,7 +63,7 @@ export const staticEvents: BlockEventDefinition[] = [
         name: "When a Poll Is Answered",
         category: "Messages",
         icon: "how_to_vote",
-        description: "Only polls that aren't anonymous say who answered. Choices count from 1; none when the answer was taken back",
+        description: "Telegram only tells the bot about polls that aren't anonymous. Choices count from 1; none when the answer was taken back",
         values: {
             user,
             poll: { type: "telegram-message", name: "Poll", description: "None for a poll the bot didn't send since Bot Creator started", optional: true },

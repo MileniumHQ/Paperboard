@@ -44,10 +44,11 @@ const SERVICE_KEYS = [
     "message_auto_delete_timer_changed", "users_shared", "chat_shared", "write_access_allowed", "boost_added", "chat_background_set",
 ];
 
-/** the bot as getMe says: every bot has a username, which its links and commands use */
+/** the bot as getMe says: every bot has a username, which its links and commands use, and the name BotFather gave it */
 interface BotUser {
     id: number;
     username: string;
+    name: string;
 }
 // grammY names the AbortSignal of its Node build's polyfill; the runtime's own is the same thing
 type ApiSignal = Parameters<Api["getUpdates"]>[1];
@@ -148,7 +149,7 @@ export class TelegramSession implements BotSession {
     // ---------------------------------------------------------------------
 
     identity(): BotIdentity | null {
-        return this.me && this.api ? { id: String(this.me.id), name: this.me.username, avatar: this.avatar } : null;
+        return this.me && this.api ? { id: String(this.me.id), name: this.me.name, avatar: this.avatar } : null;
     }
 
     /** Telegram's Bot API can't list the chats a bot is in. */
@@ -173,7 +174,7 @@ export class TelegramSession implements BotSession {
 
     info() {
         return {
-            name: this.me?.username ?? "Telegram Bot",
+            name: this.me?.name ?? "Telegram Bot",
             avatar: this.avatar,
             tag: this.me ? `@${this.me.username}` : "",
             guildCount: 0,
@@ -204,7 +205,7 @@ export class TelegramSession implements BotSession {
             configured,
             connected: this.connected(),
             lastError: this.connectionStatus.error ?? null,
-            name: this.me?.username || saved.name,
+            name: this.me?.name || saved.name,
             avatar: this.avatar || saved.avatar,
             guildCount: 0,
         };
@@ -393,7 +394,7 @@ export class TelegramSession implements BotSession {
             try {
                 const user = await api.getMe();
                 if (!user.username) throw new Error("Telegram didn't say the bot's username");
-                me = { id: user.id, username: user.username };
+                me = { id: user.id, username: user.username, name: fullName(user) || user.username };
                 // a newer start's poll would be ended by this attempt's
                 if (this.api !== api) throw new Error("a newer start or a stop took over");
                 // the first poll, at once: another program polling the same

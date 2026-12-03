@@ -79,6 +79,8 @@ const format: BlockInputDefinition = {
     choices: [choice("as plain text", "plain"), choice("as Markdown", "Markdown"), choice("as HTML", "HTML")],
 };
 const buttons = { type: "list<telegram-button>", name: "Buttons", optional: true } as const;
+// Telegram tells a bot who answered only a poll that isn't anonymous
+const anonymous: BlockInputDefinition = { type: "boolean", name: "Anonymous", choices: [choice("anonymous", true), choice("showing who answered", false)] };
 const topic = { type: "number", name: "Topic", description: "A forum topic's ID; none for the chat itself", optional: true, integer: true, min: 0 } as const;
 
 function parseMode(value: unknown): { parse_mode?: "Markdown" | "HTML" } {
@@ -281,7 +283,7 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
                 question: { type: "text", name: "Question", maxLength: 300 },
                 chat,
                 answers: { type: "list<text>", name: "Answers", description: "2 to 10" },
-                anonymous: { type: "boolean", name: "Anonymous", choices: [choice("anonymous", true), choice("showing who answered", false)] },
+                anonymous,
                 multiple: { type: "boolean", name: "Answers Each", choices: [choice("one answer each", false), choice("several answers each", true)] },
             },
             output: "telegram-message",
@@ -298,20 +300,21 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
             category: "Messages",
             icon: "quiz",
             description: "A poll with one right answer, counted from 1. The explanation shows to whoever picks a wrong one",
-            text: "Send quiz {question} to {chat} with {answers}, the right one {correct}, explaining {explanation}",
+            text: "Send quiz {question} to {chat} with {answers}, the right one {correct}, explaining {explanation}, {anonymous}",
             inputs: {
                 question: { type: "text", name: "Question", maxLength: 300 },
                 chat,
                 answers: { type: "list<text>", name: "Answers", description: "2 to 10" },
                 correct: { type: "number", name: "Right Answer", integer: true, min: 1, max: 10 },
                 explanation: { type: "text", name: "Explanation", optional: true, maxLength: 200 },
+                anonymous,
             },
             output: "telegram-message",
             run: async (i) => {
                 const answers = pollAnswers(i.answers);
                 if (i.correct > answers.length) throw new Error(`The right answer is ${i.correct}, but the quiz has ${answers.length} answers`);
                 const sent = await call((a) =>
-                    a.sendPoll(chatId(i.chat), i.question, answers, { type: "quiz", correct_option_ids: [i.correct - 1], ...(optionalText(i.explanation) ? { explanation: i.explanation } : {}) }),
+                    a.sendPoll(chatId(i.chat), i.question, answers, { type: "quiz", is_anonymous: i.anonymous, correct_option_ids: [i.correct - 1], ...(optionalText(i.explanation) ? { explanation: i.explanation } : {}) }),
                 );
                 bot.rememberPoll(sent.poll.id, ref(sent), answers);
                 return ref(sent);
@@ -328,7 +331,9 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
             inputs: { message, emoji: { type: "text", name: "Emoji" } },
             run: async (i) => {
                 const at = messageRef(i.message);
-                await call((a) => a.setMessageReaction(at.chat, at.id, [{ type: "emoji", emoji: i.emoji }]));
+                await call((a) => a.setMessageReaction(at.chat, at.id, [{ type: "emoji", emoji: i.emoji }])).catch((err: unknown) => {
+                    throw new Error(/^Reaction invalid$/.test(errorMessage(err)) ? `${i.emoji} isn't one of the reactions Telegram allows, or this chat turned it off` : errorMessage(err));
+                });
             },
         },
         // buttons and keyboards
