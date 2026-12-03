@@ -22,9 +22,9 @@ function drives() {
 }
 
 function service(watch: DeviceWatch, peers = peersAlone()) {
-    const { locations } = new BackupService(new PaperCraneEngine(dataDir()), {}, watch);
-    locations.usePeers(peers);
-    return { locations, peers };
+    const backups = new BackupService(new PaperCraneEngine(dataDir()), {}, watch);
+    backups.locations.usePeers(peers);
+    return { backups, locations: backups.locations, peers };
 }
 
 const slice = (content: string) => {
@@ -106,6 +106,9 @@ describe("a storage device as a backup location", () => {
         // listed there with whose it is, and not offered to back up to
         expect(there.locations.list().find((l) => l.id === added.id)).toMatchObject({ detail: "Desktop's storage device", usable: false });
         await expect(there.locations.shelfAt(added.id)).rejects.toThrow("USB is Desktop's, so only Desktop backs up to it");
+        // nor is it read there for backups to restore
+        expect((await there.backups.everywhere(null)).map(({ location }) => location.id)).not.toContain(added.id);
+        expect((await here.backups.everywhere(null)).map(({ location }) => location.id)).toContain(added.id);
     });
 
     test("a backup, restore and delete through the service keep the drive from being ejected, and let it go after", async () => {

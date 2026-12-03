@@ -65,7 +65,8 @@ backupApi.onProgress(
 /** 0 to 1; null when the step can't be measured */
 backupProgressFraction(progress: BackupProgress): number | null;
 /** "Compressing 42%", or "Getting ready…" */
-backupProgressText(progress: BackupProgress): string;`}
+backupProgressText(progress: BackupProgress): string;
+isLocationAway(err: unknown): boolean;`}
             </PaperCode>
             <PaperCode block language="tsx">
 {`interface BackupStatus {
@@ -177,7 +178,7 @@ interface BackupProgressChange {
             <PaperTextList>
                 <li>A panel has no backup location until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where they pick any of their computers, a cloud drive or an S3 bucket.</li>
                 <li>Pass a <PaperCode>target</PaperCode> to let each have a location of its own. The first choice is the panel's: a target with none of its own uses it.</li>
-                <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
+                <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. Another computer's storage device is left out of it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
                 <li>A panel can't pick, add or read locations itself: those calls belong to Paperboard and are refused to panels.</li>
                 <li>Making, listing, restoring and deleting backups fail until a location is chosen. Check <PaperCode>status().location</PaperCode> first, as the sample does.</li>
             </PaperTextList>

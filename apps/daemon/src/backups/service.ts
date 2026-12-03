@@ -306,10 +306,14 @@ export class BackupService {
         return records.filter((record) => record.computer === null || record.computer.id === own);
     }
 
-    /** every backup at every location, one panel's or all of them; a location that can't be read says why */
+    /**
+     * every backup at every location this computer backs up to, one panel's or
+     * all of them; a location that can't be read says why. Another computer's
+     * storage device is left out: only that computer reads it.
+     */
     async everywhere(panelId: string | null): Promise<BackupsAtLocation[]> {
         return Promise.all(
-            this.locations.list().map(async (location): Promise<BackupsAtLocation> => {
+            this.locations.list().filter((location) => location.usable).map(async (location): Promise<BackupsAtLocation> => {
                 try {
                     return { location, backups: await listAllBackups(await this.locations.shelfAt(location.id), panelId), error: null };
                 } catch (err) {
