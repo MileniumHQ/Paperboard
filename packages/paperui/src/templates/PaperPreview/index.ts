@@ -1,6 +1,6 @@
 export * from "./kinds";
 export { PaperPreview, type PaperPreviewFile, type PaperPreviewProps } from "./PaperPreview";
-export { PaperPreviewModal, type PaperPreviewModalProps } from "./PaperPreviewModal";
+export { PaperPreviewModal, type PaperPreviewDetail, type PaperPreviewModalProps } from "./PaperPreviewModal";
 export { PaperPreviewThumbnail, type PaperPreviewThumbnailProps } from "./PaperPreviewThumbnail";
 export {
     paperPreviewThumbnail,

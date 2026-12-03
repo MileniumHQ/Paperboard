@@ -135,6 +135,11 @@ export function Example() {
                     name={sample().name}
                     type={sample().type}
                     actions={<PaperButton size="small" onClick={() => save(sample().src, sample().name)}>Save</PaperButton>}
+                    details={[
+                        { label: "Kind", value: "Markdown document" },
+                        { label: "Size", value: "2 KB" },
+                        { label: "Where", value: "Documents › Releases" },
+                    ]}
                 />
             </PaperCard>
             <PaperCode block language="tsx">
@@ -161,6 +166,11 @@ export function Example(props: { src: string }) {
                 src={props.src}
                 name="release-notes.md"
                 actions={<PaperButton size="small" onClick={() => save(props.src, "release-notes.md")}>Save</PaperButton>}
+                details={[
+                    { label: "Kind", value: "Markdown document" },
+                    { label: "Size", value: "2 KB" },
+                    { label: "Where", value: "Documents › Releases" },
+                ]}
             />
         </>
     );
@@ -391,6 +401,12 @@ export function Example(props: { src: string }) {
                         <td>More buttons, such as a Save, beside Close.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>details</PaperCode></td>
+                        <td><PaperCode>readonly PaperPreviewDetail[]</PaperCode></td>
+                        <td>No default</td>
+                        <td>Facts about the file, each a <PaperCode>label</PaperCode> and a <PaperCode>value</PaperCode>, such as its size and the folder it is in. They show in a table beside the file.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>onStep</PaperCode></td>
                         <td><PaperCode>(delta: 1 | -1) =&gt; void</PaperCode></td>
                         <td>No default</td>
@@ -570,6 +586,7 @@ const blob = await paperPreviewThumbnail(
             <PaperTextList>
                 <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
+                <li>With <PaperCode>details</PaperCode>, a table of them sits at the file's right, as tall as the file. On a narrow screen it goes under the file.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>
 

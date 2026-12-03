@@ -11,23 +11,74 @@
     min-height: 0;
 }
 
-/* as tall as the file is, up to the screen */
+/* the file, and its details at its side: as tall as the file is, up to the screen */
+.body {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: stretch;
+    justify-content: center;
+    gap: var(--paper-uigap);
+    width: 100%;
+    min-height: 0;
+}
+
 .group {
     display: flex;
     flex-direction: column;
     flex: 0 1 auto;
+    justify-content: center;
     gap: var(--paper-uigap-half);
     width: 100%;
     max-width: var(--paper-size-panel-wide);
+    min-width: 0;
     min-height: 0;
 }
 
 /* pictures, pages and models get the whole screen */
+.PaperPreviewModal[data-kind="image"] .body,
+.PaperPreviewModal[data-kind="pdf"] .body,
+.PaperPreviewModal[data-kind="model"] .body,
 .PaperPreviewModal[data-kind="image"] .group,
 .PaperPreviewModal[data-kind="pdf"] .group,
 .PaperPreviewModal[data-kind="model"] .group {
     flex: 1 1 auto;
     max-width: 100%;
+}
+
+/* as tall as its rows, level with the top of the file under the bar */
+.details {
+    flex: 0 0 auto;
+    align-self: flex-start;
+    box-sizing: border-box;
+    max-height: calc(100% - var(--paper-field-size-small) - var(--paper-uigap-half));
+    margin-top: calc(var(--paper-field-size-small) + var(--paper-uigap-half));
+    width: calc(var(--paper-size-sidebar) * 2);
+    max-width: 100%;
+    overflow: auto;
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-raised);
+    box-shadow: var(--paper-element-shadow);
+    transform: translateY(var(--picture-top, 0));
+}
+
+/* on a narrow screen they go under it */
+@container (max-width: 720px) {
+    .body {
+        flex-direction: column;
+    }
+
+    .group {
+        align-self: center;
+    }
+
+    .details {
+        align-self: stretch;
+        width: 100%;
+        max-height: 40cqh;
+        margin-top: 0;
+        transform: none;
+    }
 }
 
 /* a film is as wide as it is */

@@ -1,13 +1,20 @@
 import styles from "./PaperPreviewModal.module.css";
-import { createEffect, createMemo, createSignal, on, onCleanup, splitProps, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
 import { PictureFitContext, type PictureFit } from "./fit";
 import { ModalLayer } from "../../components/PaperModal/layer";
 import { PaperButton } from "../../components/PaperButton";
 import { PaperIcon } from "../../components/PaperIcon";
+import { PaperTable } from "../../components/PaperTable";
 import { prefersNativeVideo } from "../../components/PaperVideo";
 import { cx } from "../../utils/cx";
 import { previewKind } from "./kinds";
 import { PaperPreview, type PaperPreviewFile } from "./PaperPreview";
+
+/** A row of a preview's details: what it is, and its value for this file. */
+export interface PaperPreviewDetail {
+    label: string;
+    value: JSX.Element;
+}
 
 export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLAttributes<HTMLDivElement>, "title" | "onError"> {
     open?: boolean;
@@ -18,6 +25,8 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
     onError?: (message: string) => void;
     /** Called with an arrow key while it is open: the host shows the file before or after. With it, Space closes the preview. */
     onStep?: (delta: 1 | -1) => void;
+    /** Facts about the file, such as its size and where it is: a table beside it, or under it on a narrow screen. */
+    details?: readonly PaperPreviewDetail[];
     /** Called once a closed preview has left the screen: what it showed may go now (a blob: URL revoked). */
     onExited?: () => void;
 }
@@ -26,21 +35,21 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
  * A file, shown over the page the way PaperModal shows a dialog, rising in
  * as one does: PaperPreview picks its viewer, and its name, its actions and
  * Close sit above it. A press on the space around the file closes it, as the
- * scrim's does. On a phone or tablet, a video goes straight to the system's
+ * scrim's does. Its details, when it has some, are a table at its side. On a phone or tablet, a video goes straight to the system's
  * own player, and leaving that closes the preview.
  */
 export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const [local, file, rest] = splitProps(
         props,
-        ["open", "onClose", "actions", "onError", "onStep", "onExited", "class"],
+        ["open", "onClose", "actions", "details", "onError", "onStep", "onExited", "class"],
         ["src", "name", "type", "kind", "language", "size", "error"],
     );
     // the file as it was while open: a host that clears it as the preview
     // closes would otherwise swap the viewer for an empty card during the fade
-    const shown = createMemo<PaperPreviewFile>(
+    const shown = createMemo<PaperPreviewFile & { details?: readonly PaperPreviewDetail[] }>(
         (last) =>
             local.open
-                ? { src: file.src, name: file.name, type: file.type, kind: file.kind, language: file.language, size: file.size, error: file.error }
+                ? { src: file.src, name: file.name, type: file.type, kind: file.kind, language: file.language, size: file.size, error: file.error, details: local.details }
                 : last,
         { name: "" },
     );
@@ -54,6 +63,11 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const overPicture = (): JSX.CSSProperties => {
         const picture = fit();
         return picture ? { width: `${picture.width}px`, transform: `translateY(${(picture.frame - picture.height) / 2}px)` } : {};
+    };
+    // and the details are level with its top
+    const besidePicture = (): JSX.CSSProperties => {
+        const picture = fit();
+        return picture ? { "--picture-top": `${(picture.frame - picture.height) / 2}px` } : {};
     };
 
     const onKeys = (e: KeyboardEvent) => {
@@ -101,35 +115,53 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
             onPointerDown={notePress}
             onClick={closeOnSpace}
             content={() => (
-                <div class={styles.group} onClick={closeOnSpace}>
-                    <div class={styles.top} classList={{ [styles.eased]: fit()?.eased }} style={overPicture()} onClick={closeOnSpace}>
-                        <span class={styles.name} title={shown().name}>
-                            {shown().name}
-                        </span>
-                        <div class={styles.actions}>
-                            {local.actions}
-                            <PaperButton size="small" onClick={() => local.onClose?.()}>
-                                <PaperIcon zeroHeight>close</PaperIcon>
-                                Close
-                            </PaperButton>
+                <div class={styles.body} onClick={closeOnSpace}>
+                    <div class={styles.group} onClick={closeOnSpace}>
+                        <div class={styles.top} classList={{ [styles.eased]: fit()?.eased }} style={overPicture()} onClick={closeOnSpace}>
+                            <span class={styles.name} title={shown().name}>
+                                {shown().name}
+                            </span>
+                            <div class={styles.actions}>
+                                {local.actions}
+                                <PaperButton size="small" onClick={() => local.onClose?.()}>
+                                    <PaperIcon zeroHeight>close</PaperIcon>
+                                    Close
+                                </PaperButton>
+                            </div>
                         </div>
+                        <PictureFitContext.Provider value={setFit}>
+                            <PaperPreview
+                                class={styles.preview}
+                                src={shown().src}
+                                name={shown().name}
+                                type={shown().type}
+                                kind={shown().kind}
+                                language={shown().language}
+                                size={shown().size}
+                                error={shown().error}
+                                onError={(message) => local.onError?.(message)}
+                                nativeVideo={prefersNativeVideo()}
+                                onNativeVideoClose={() => local.onClose?.()}
+                                onClick={closeOnSpace}
+                            />
+                        </PictureFitContext.Provider>
                     </div>
-                    <PictureFitContext.Provider value={setFit}>
-                        <PaperPreview
-                            class={styles.preview}
-                            src={shown().src}
-                            name={shown().name}
-                            type={shown().type}
-                            kind={shown().kind}
-                            language={shown().language}
-                            size={shown().size}
-                            error={shown().error}
-                            onError={(message) => local.onError?.(message)}
-                            nativeVideo={prefersNativeVideo()}
-                            onNativeVideoClose={() => local.onClose?.()}
-                            onClick={closeOnSpace}
-                        />
-                    </PictureFitContext.Provider>
+                    <Show when={shown().details?.length}>
+                        <aside class={styles.details} classList={{ [styles.eased]: fit()?.eased }} style={besidePicture()} aria-label="Details">
+                            <PaperTable borderless>
+                                <tbody>
+                                    <Index each={shown().details}>
+                                        {(detail) => (
+                                            <tr>
+                                                <th scope="row">{detail().label}</th>
+                                                <td>{detail().value}</td>
+                                            </tr>
+                                        )}
+                                    </Index>
+                                </tbody>
+                            </PaperTable>
+                        </aside>
+                    </Show>
                 </div>
             )}
         />
