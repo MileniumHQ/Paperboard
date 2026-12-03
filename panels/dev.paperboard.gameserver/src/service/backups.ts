@@ -19,7 +19,7 @@
 // page, a block or the routine schedule asked, so its Blocks events fire
 // for each. The routine schedule is each server's own (backupSchedule.ts),
 // run from one timer in this service.
-import { backupApi, errorMessage, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
+import { backupApi, errorMessage, isLocationAway, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
 import type { Server, Settings } from "./server";
 import { gameFor } from "../games";
 import { assertHost } from "../games/serviceKit";
@@ -214,7 +214,8 @@ async function makeBackup(server: Server, label: string | null): Promise<BackupR
     try {
         record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}) });
     } catch (err) {
-        fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
+        // one whose location isn't there never started, so it didn't end
+        if (!isLocationAway(err)) fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
         throw err;
     }
     fireBackupEnded(server.blocks, { ok: true, backup: record }, failed);
@@ -312,33 +313,50 @@ const MAX_SLEEP_MS = 60 * 60 * 1000;
 const hours = (n: number) => n * 60 * 60 * 1000;
 const ROUTINE_FAILED = "The routine backup failed";
 
-/** Each server's routine backups, run from one timer, one server at a time. */
+/**
+ * Each server's routine backups, run from one timer, one server at a time.
+ * One whose location isn't there (a drive that isn't plugged in) waits, and
+ * runs when the backups say something changed.
+ */
 export function routineBackups(host: BackupsHost, now = () => Date.now()) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let running: Promise<void> | null = null;
     let stopped = false;
     let backoffUntil = 0;
+    /** the waiting ones are tried on the next run */
+    let woken = false;
+    let offChanged: (() => void) | null = null;
 
     const scheduleOf = (server: Server) => server.stored.backupSchedule ?? null;
+    const waits = (server: Server) => scheduleOf(server)?.waiting !== undefined;
 
     function arm(): void {
         if (stopped || running) return;
         if (timer) clearTimeout(timer);
-        const next = Math.min(...host.servers().map((server) => Date.parse(scheduleOf(server)?.nextRunAt ?? "")).filter(Number.isFinite));
+        const next = Math.min(...host.servers().filter((server) => woken || !waits(server)).map((server) => Date.parse(scheduleOf(server)?.nextRunAt ?? "")).filter(Number.isFinite));
         const due = Number.isFinite(next) ? next - now() : MAX_SLEEP_MS;
         const delay = Math.min(MAX_SLEEP_MS, Math.max(1000, due, backoffUntil - now()));
         timer = setTimeout(() => {
             timer = null;
-            running = runDue().finally(() => {
+            const waitingToo = woken;
+            woken = false;
+            running = runDue(waitingToo).finally(() => {
                 running = null;
                 arm();
             });
         }, delay);
     }
 
-    async function runDue(): Promise<void> {
+    /** something changed where backups go: the ones waiting are tried again */
+    function wake(): void {
+        if (!host.servers().some(waits)) return;
+        woken = true;
+        arm();
+    }
+
+    async function runDue(waitingToo: boolean): Promise<void> {
         const due = host.servers()
-            .filter((server) => Date.parse(scheduleOf(server)?.nextRunAt ?? "") <= now())
+            .filter((server) => (waitingToo || !waits(server)) && Date.parse(scheduleOf(server)?.nextRunAt ?? "") <= now())
             .sort((a, b) => Date.parse(scheduleOf(a)!.nextRunAt) - Date.parse(scheduleOf(b)!.nextRunAt));
         for (const server of due) {
             if (stopped) return;
@@ -364,6 +382,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
         if (!schedule || server.removing) return;
         let result: BackupSchedule["last"];
         let retrySoon = false;
+        let waiting: string | null = null;
         try {
             // the pruning too: a server removed meanwhile keeps its backups
             const message = await serverOperation(server, async () => {
@@ -376,18 +395,28 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             if (message === null) settle(server, ROUTINE_FAILED);
             else report(server, ROUTINE_FAILED, new Error(message));
         } catch (err) {
-            retrySoon = true;
-            result = { at: new Date(now()).toISOString(), ok: false, message: errorMessage(err).slice(0, 500) };
-            report(server, ROUTINE_FAILED, err);
+            if (isLocationAway(err)) {
+                // not a failure: it stays due, and runs once the location is back
+                waiting = errorMessage(err).slice(0, 500);
+            } else {
+                retrySoon = true;
+                result = { at: new Date(now()).toISOString(), ok: false, message: errorMessage(err).slice(0, 500) };
+                report(server, ROUTINE_FAILED, err);
+            }
         }
         try {
-            await host.saveSchedule(server, (current) => current && {
-                ...current,
-                last: result,
-                // a schedule changed meanwhile keeps the time it was given
-                nextRunAt: current.nextRunAt === schedule.nextRunAt
-                    ? new Date(now() + (retrySoon ? Math.min(RETRY_MS, hours(current.everyHours)) : hours(current.everyHours))).toISOString()
-                    : current.nextRunAt,
+            await host.saveSchedule(server, (current) => {
+                if (!current) return current;
+                const { waiting: _was, ...rest } = current;
+                if (waiting !== null) return { ...rest, waiting };
+                return {
+                    ...rest,
+                    last: result,
+                    // a schedule changed meanwhile keeps the time it was given
+                    nextRunAt: current.nextRunAt === schedule.nextRunAt
+                        ? new Date(now() + (retrySoon ? Math.min(RETRY_MS, hours(current.everyHours)) : hours(current.everyHours))).toISOString()
+                        : current.nextRunAt,
+                };
             });
         } catch (err) {
             // the backup stays due in the saved servers; waiting keeps it from running again at once
@@ -398,9 +427,14 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
 
     return {
         /** starts the timer; the service calls it once its servers are set up */
-        start: arm,
+        start(): void {
+            offChanged ??= backupApi.onChanged(PANEL_ID, wake);
+            arm();
+        },
         stop(): void {
             stopped = true;
+            offChanged?.();
+            offChanged = null;
             if (timer) clearTimeout(timer);
             timer = null;
         },

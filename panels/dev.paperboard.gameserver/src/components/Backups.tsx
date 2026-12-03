@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPageHeader, PaperQuote, PaperSectionHeader, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperText, PaperToggle, createRead, formatBytes, showError } from "@mileniumhq/paperui";
-import { backupProgressText, type BackupRecord } from "@mileniumhq/paperapi";
+import { backupProgressText, isLocationAway, type BackupRecord } from "@mileniumhq/paperapi";
 import { ROUTINE_BACKUP_HOURS, ROUTINE_BACKUP_LABEL, type BackupScheduleChoice } from "../backupSchedule";
 import { useServer } from "../lib/server";
 import { PANEL_ID } from "../service/contract";
@@ -44,7 +44,13 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     const read = createRead(
         async () => {
             const [status, schedule] = await Promise.all([backupApi.status(PANEL_ID, ofServer), server.calls.readBackupSchedule()]);
-            return { status, schedule, backups: status.location ? await backupApi.list(PANEL_ID, ofServer) : [] };
+            try {
+                return { status, schedule, backups: status.location ? await backupApi.list(PANEL_ID, ofServer) : [], away: null };
+            } catch (err) {
+                // a drive that isn't plugged in has its backups on it: where they go, and the schedule, still show
+                if (!isLocationAway(err)) throw err;
+                return { status, schedule, backups: null, away: errorMessage(err) };
+            }
         },
         {
             source: () => props.active,
@@ -74,6 +80,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     );
     const status = () => read.value()?.status ?? null;
     const backups = () => read.value()?.backups ?? null;
+    const away = () => read.value()?.away ?? null;
     const progress = () => status()?.progress ?? null;
     const load = read.reload;
     const [notice, setNotice] = createSignal<Outcome | null>(null);
@@ -267,7 +274,11 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <Show when={schedule()}>
                     {(stored) => (
                         <PaperFlex direction="column" gap="half" padding="full">
-                            <PaperText size={2} color="text-subtle">Next routine backup: {dateText(stored().nextRunAt)}</PaperText>
+                            <PaperText size={2} color="text-subtle">
+                                {stored().waiting === undefined
+                                    ? `Next routine backup: ${dateText(stored().nextRunAt)}`
+                                    : `${stored().waiting}. The routine backup that's due runs once it is.`}
+                            </PaperText>
                             <Show when={stored().last}>
                                 {(last) => (
                                     <PaperText size={2} color={last().ok ? "text-subtle" : "danger"}>
@@ -285,6 +296,13 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             <PaperFlex direction="column" gap="half" fullWidth>
                 <PaperSectionHeader icon="history" title="Saved Backups" count={backups()?.length || undefined} />
                 {/* above the backups read before, which stay on screen */}
+                <Show when={!read.error() && away()}>
+                    {(why) => (
+                        <PaperFlex paddingX="full">
+                            <PaperText size={2} color="text-subtle">{why()}. Its backups show here once it is.</PaperText>
+                        </PaperFlex>
+                    )}
+                </Show>
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
@@ -297,7 +315,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <Show
                     when={backups()}
                     fallback={
-                        <Show when={read.error() === null}>
+                        <Show when={read.error() === null && !away()}>
                             <PaperFlex paddingX="full"><PaperText size={2} color="text-subtle">Loading backups…</PaperText></PaperFlex>
                         </Show>
                     }
