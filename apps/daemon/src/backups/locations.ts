@@ -89,7 +89,6 @@ export class BackupLocations {
     private peers: LocationPeers | null = null;
     private asking: ReturnType<typeof setTimeout> | null = null;
     private readonly listeners = new Set<(panelId: string | null) => void>();
-    private offDevices: (() => void) | null = null;
 
     constructor(
         private readonly engine: PaperCraneEngine,
@@ -119,17 +118,11 @@ export class BackupLocations {
     /** the daemon runs: what was missed while it didn't is caught up on */
     start(): void {
         void this.catchUp();
-        // a drive plugged in or pulled out: what waits for one hears it
-        this.offDevices ??= this.watch.onChanged(() => {
-            if (this.peers && this.shared().locations().some((location) => location.kind === "device" && this.isHere(location))) this.changed(null);
-        });
     }
 
     stop(): void {
         if (this.asking) clearTimeout(this.asking);
         this.asking = null;
-        this.offDevices?.();
-        this.offDevices = null;
     }
 
     /** hears that the locations changed (null), or where one panel's backups go */

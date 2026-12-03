@@ -39,12 +39,12 @@ describe("a storage device as a backup location", () => {
         plugged.push({ mount: first, name: "Samsung T7" });
         const { locations, peers } = service(watch);
 
-        const added = await locations.add({ kind: "device", label: "Samsung T7", deviceId: deviceId(first) });
+        const added = await locations.add({ kind: "device", label: "Samsung T7", deviceId: deviceId({ mount: first }) });
         expect(added).toMatchObject({ kind: "device", label: "Samsung T7", detail: "This computer's storage device", removable: true });
         const id = fs.readFileSync(path.join(first, DRIVE_FOLDER, "id"), "utf8");
         expect(peers.locations()).toEqual([expect.objectContaining({ kind: "device", device: { computer: "c-own", driveId: id } })]);
         // the same drive, under another name, is the same location
-        await expect(locations.add({ kind: "device", label: "Backups", deviceId: deviceId(first) })).rejects.toThrow("is a backup location already, as Samsung T7");
+        await expect(locations.add({ kind: "device", label: "Backups", deviceId: deviceId({ mount: first }) })).rejects.toThrow("is a backup location already, as Samsung T7");
 
         await (await locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
         expect(fs.readFileSync(path.join(first, DRIVE_FOLDER, "backups", "p", "_panel", "a.json"), "utf8")).toBe("one");
@@ -68,7 +68,7 @@ describe("a storage device as a backup location", () => {
         fs.mkdirSync(mount);
         plugged.push({ mount, name: "USB" });
         const { locations } = service(watch);
-        const added = await locations.add({ kind: "device", label: "USB", deviceId: deviceId(mount) });
+        const added = await locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
         const { store } = await locations.shelfAt(added.id);
 
         // pulled out: the system unmounts it, and its empty folder stays behind
@@ -87,33 +87,13 @@ describe("a storage device as a backup location", () => {
         expect(fs.readdirSync(path.join(mount, DRIVE_FOLDER))).toEqual(["id"]);
     });
 
-    test("plugging a drive in or pulling it out tells what waits for one", async () => {
-        const { plugged, watch } = drives();
-        const mount = path.join(tempDir(), "USB");
-        fs.mkdirSync(mount);
-        plugged.push({ mount, name: "USB" });
-        const { locations } = service(watch);
-        await locations.add({ kind: "device", label: "USB", deviceId: deviceId(mount) });
-        locations.start();
-        try {
-            let heard = 0;
-            locations.onChanged((panelId) => panelId === null && heard++);
-            await watch.list();
-            plugged.length = 0;
-            await watch.list();
-            expect(heard).toBe(1);
-        } finally {
-            locations.stop();
-        }
-    });
-
     test("only the computer it was added on uses it; the others say whose it is", async () => {
         const { plugged, watch } = drives();
         const mount = path.join(tempDir(), "USB");
         fs.mkdirSync(mount);
         plugged.push({ mount, name: "USB" });
         const here = service(watch);
-        const added = await here.locations.add({ kind: "device", label: "USB", deviceId: deviceId(mount) });
+        const added = await here.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
 
         const other = peersAlone();
         other.putLocation(here.peers.locations()[0]!);
@@ -129,11 +109,11 @@ describe("a storage device as a backup location", () => {
         plugged.push({ mount: "/media/usb", name: "USB" });
         const backup = watch.hold("/media/usb", "A backup is being made");
         const restore = watch.hold("/media/usb", "A backup is being restored");
-        await expect(watch.eject(deviceId("/media/usb"))).rejects.toThrow("A backup is being made. Eject it once that's done.");
+        await expect(watch.eject(deviceId({ mount: "/media/usb" }))).rejects.toThrow("A backup is being made. Eject it once that's done.");
         // letting go twice lets go of its own hold only
         backup();
         backup();
-        await expect(watch.eject(deviceId("/media/usb"))).rejects.toThrow("A backup is being restored. Eject it once that's done.");
+        await expect(watch.eject(deviceId({ mount: "/media/usb" }))).rejects.toThrow("A backup is being restored. Eject it once that's done.");
         restore();
     });
 });

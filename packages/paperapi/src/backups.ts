@@ -381,7 +381,7 @@ export type NewBackupLocation =
 /**
  * Whether a backup failed because its location isn't there right now: a
  * storage device that isn't plugged in. It isn't a failure: try again once
- * backupApi.onChanged says something changed.
+ * createDeviceApi().onChanged says a device was plugged in.
  */
 export const isLocationAway = (err: unknown): boolean => errorCode(err) === "UNAVAILABLE";
 

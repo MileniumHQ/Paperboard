@@ -19,7 +19,7 @@
 // page, a block or the routine schedule asked, so its Blocks events fire
 // for each. The routine schedule is each server's own (backupSchedule.ts),
 // run from one timer in this service.
-import { backupApi, errorMessage, isLocationAway, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
+import { backupApi, createDeviceApi, errorMessage, isLocationAway, type BackupContents, type BackupRecord, type RestoreEnded, type RestorePlace } from "@mileniumhq/paperapi";
 import type { Server, Settings } from "./server";
 import { gameFor } from "../games";
 import { assertHost } from "../games/serviceKit";
@@ -316,7 +316,7 @@ const ROUTINE_FAILED = "The routine backup failed";
 /**
  * Each server's routine backups, run from one timer, one server at a time.
  * One whose location isn't there (a drive that isn't plugged in) waits, and
- * runs when the backups say something changed.
+ * runs when a device is plugged in or the backups say something changed.
  */
 export function routineBackups(host: BackupsHost, now = () => Date.now()) {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -326,6 +326,8 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
     /** the waiting ones are tried on the next run */
     let woken = false;
     let offChanged: (() => void) | null = null;
+    /** devices are only looked at while someone listens: only while a backup waits for one */
+    let offDevices: (() => void) | null = null;
 
     const scheduleOf = (server: Server) => server.stored.backupSchedule ?? null;
     const waits = (server: Server) => scheduleOf(server)?.waiting !== undefined;
@@ -333,6 +335,12 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
     function arm(): void {
         if (stopped || running) return;
         if (timer) clearTimeout(timer);
+        const waiting = host.servers().some(waits);
+        if (waiting) offDevices ??= createDeviceApi().onChanged(wake);
+        else {
+            offDevices?.();
+            offDevices = null;
+        }
         const next = Math.min(...host.servers().filter((server) => woken || !waits(server)).map((server) => Date.parse(scheduleOf(server)?.nextRunAt ?? "")).filter(Number.isFinite));
         const due = Number.isFinite(next) ? next - now() : MAX_SLEEP_MS;
         const delay = Math.min(MAX_SLEEP_MS, Math.max(1000, due, backoffUntil - now()));
@@ -435,6 +443,8 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             stopped = true;
             offChanged?.();
             offChanged = null;
+            offDevices?.();
+            offDevices = null;
             if (timer) clearTimeout(timer);
             timer = null;
         },

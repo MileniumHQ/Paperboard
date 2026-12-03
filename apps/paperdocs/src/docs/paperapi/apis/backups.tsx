@@ -339,7 +339,7 @@ onCleanup(backupApi.onProgress(PANEL_ID, (change) => setProgress(change.progress
             </PaperText>
             <PaperText preset="body" as="p">
                 A backup whose location isn't there right now, such as a storage device that isn't plugged in, fails with <PaperCode>UNAVAILABLE</PaperCode>; <PaperCode>isLocationAway(err)</PaperCode> says so.
-                That isn't a failure: say so quietly, keep the backup due, and try again when <PaperCode>backupApi.onChanged</PaperCode> fires, which it does when a drive is plugged in.
+                That isn't a failure: say so quietly, keep the backup due, and try again when a device is plugged in. Listen with <PaperCode>createDeviceApi().onChanged</PaperCode> only while a backup waits: devices are looked at only while something listens.
             </PaperText>
             <PaperCode block language="tsx">
 {`const ROUTINE = "Routine backup";
@@ -348,7 +348,7 @@ async function runRoutineBackup(keep: number) {
     try {
         await backupApi.create(PANEL_ID, { label: ROUTINE });
     } catch (err) {
-        // the drive isn't plugged in: still due, tried again once backupApi.onChanged fires
+        // the drive isn't plugged in: still due, tried again once createDeviceApi().onChanged fires
         if (isLocationAway(err)) return;
         throw err;
     }

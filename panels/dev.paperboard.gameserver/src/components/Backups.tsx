@@ -54,9 +54,9 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         },
         {
             source: () => props.active,
-            // made, deleted or kept elsewhere from another window, Drive or Settings too
+            // made, deleted or kept elsewhere from another window, Drive or Settings too, or a drive plugged in
             changed: (reload) => {
-                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload)];
+                const offs = [server.onChanged(reload), backupApi.onChanged(PANEL_ID, reload), server.computer.devices.onChanged(reload)];
                 return () => offs.forEach((off) => off());
             },
             follow: (land) =>
