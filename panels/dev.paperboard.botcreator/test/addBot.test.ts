@@ -23,7 +23,7 @@ afterEach(stopServices);
 /** What the page does to add a bot: the token in the vault, then the call. */
 async function add(id: string, token: string) {
     await secretsApi.set(tokenName(id), token, PANEL_ID);
-    return call.addBot({ bot: id });
+    return call.addBot({ bot: id, platform: "discord" });
 }
 
 /** Nothing is left of a bot that wasn't added: no token and no Blocks project. */

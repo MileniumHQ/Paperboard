@@ -31,7 +31,7 @@ import {
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
 import { useBot } from "../client";
-import { DiscordAvatar, pictureIcon } from "../picture";
+import { PictureAvatar, pictureIcon } from "../picture";
 import {
     CHANNEL_KIND_LABELS,
     count,
@@ -289,7 +289,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                     <>
                         <PaperCard>
                             <PaperFlex direction="row" padding="full" gap="full" align="center">
-                                <DiscordAvatar url={guild().icon} fallbackIcon="dns" size="xlarge" />
+                                <PictureAvatar url={guild().icon} fallbackIcon="dns" size="xlarge" />
 
                                 <PaperFlex direction="column" gap="half" flex minWidth={0}>
                                     <PaperFlex direction="row" gap="half" align="center" wrap>
@@ -408,7 +408,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                                                 {(member) => (
                                                     <PaperListItem
                                                         value={member.id}
-                                                        icon={<DiscordAvatar url={member.avatar} size="medium" fallbackIcon="person" />}
+                                                        icon={<PictureAvatar url={member.avatar} size="medium" fallbackIcon="person" />}
                                                         description={`@${member.username} · ${formatJoined(member.joinedAt)}`}
                                                         actions={
                                                             <Show when={member.bot}>
@@ -524,7 +524,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                 position="fixed"
                 open={selectedId() !== null}
                 title={serverName()}
-                icon={<DiscordAvatar size="small" url={detail()?.icon} fallbackIcon="dns" />}
+                icon={<PictureAvatar size="small" url={detail()?.icon} fallbackIcon="dns" />}
                 onBack={closeServer}
                 onClosed={clearServer}
             >

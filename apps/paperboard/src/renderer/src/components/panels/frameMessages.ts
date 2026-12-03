@@ -4,9 +4,10 @@
 // generation, and every answer carries it. PanelView's frame keeps the
 // document's lifecycle (loading it, its timeout, its overlays); this keeps
 // the protocols: ready and failed, the swipe back, unsaved work and the
-// question whether to leave it, haptics, the places open in it, the backup location window, a
+// question whether to leave it, haptics, the places open in it, a panel's
+// page in the Panel Library, the backup location window, a
 // sign-in redirect to catch, and save and open dialogs.
-import { errorMessage, FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+import { errorMessage, FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, isPanelId, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, OPEN_LIBRARY_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
@@ -41,6 +42,8 @@ export interface FrameDocumentOptions {
     /** whether a backup location window is already open for this frame */
     choosing: () => boolean;
     onChooseLocation: (request: ChooserRequest) => void;
+    /** the Panel Library, open on this panel's page */
+    onOpenLibrary: (panelId: string) => void;
 }
 
 /** one document's messages; `close` lets go of what it asked when the document goes */
@@ -94,6 +97,9 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 if (places) options.onPlaces(places);
                 return;
             }
+            case OPEN_LIBRARY_MESSAGE:
+                if (isPanelId(data.panelId)) options.onOpenLibrary(data.panelId);
+                return;
             case FRAME_BACKGROUND_MESSAGE:
                 if (isFrameBackgroundColor(data.color)) options.onFootColor?.(data.color);
                 return;

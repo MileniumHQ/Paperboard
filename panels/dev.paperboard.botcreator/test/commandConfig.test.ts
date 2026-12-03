@@ -24,8 +24,8 @@ describe("saved commands are never trusted, and never quietly dropped", () => {
             [stored("twice", { options: [option("dupe"), option("dupe")] }), "(dupe): Parameter names must be unique"],
             [stored("big", { options: Array.from({ length: MAX_COMMAND_OPTIONS + 1 }, (_, i) => option(`o${i}`)) }), `more than Discord's ${MAX_COMMAND_OPTIONS} options`],
         ];
-        for (const [bad, why] of damaged) expect(() => readStoredCommands([stored("ok"), bad])).toThrow(why);
-        expect(() => readStoredCommands({ ping: true })).toThrow("its commands are not a list");
+        for (const [bad, why] of damaged) expect(() => readStoredCommands([stored("ok"), bad], "discord")).toThrow(why);
+        expect(() => readStoredCommands({ ping: true }, "discord")).toThrow("its commands are not a list");
     });
 
     test("a bot whose saved commands are damaged refuses the saved bots, naming the bot", () => {

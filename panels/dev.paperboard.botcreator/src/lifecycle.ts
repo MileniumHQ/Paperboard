@@ -1,11 +1,10 @@
 // A bot's life in the service: added from a token, started, turned on and
 // off, given a new token, and deleted with everything it had.
 import { secretsApi, errorMessage, problemsApi } from "@mileniumhq/paperapi";
-import { extractApplicationIdFromToken } from "./types";
+import { credentialId, isPlatform, PLATFORM_INFO } from "./platforms";
 import { MAX_BOTS, PANEL_ID, isBotId, tokenName, type BotSummary, type DeleteBotResult } from "./bots";
 import { adding, bots, logFailure, publish, requireReadable, summary, type BotEntry } from "./registry";
 import { changing, readToken, saveBots, takeNewToken } from "./persistence";
-import { tokenUser } from "./discord";
 import { botsChanged, createEntry, firePanelEvent, noteIdentity, noteOnline, registerBlocks } from "./blocksBridge";
 
 /**
@@ -66,40 +65,43 @@ export async function registerEntry(entry: BotEntry): Promise<void> {
         await registerBlocks(entry);
     } catch (err) {
         entry.blocksError = `Its blocks couldn't be added to Blocks: ${errorMessage(err)}`;
-        console.error(`[DiscordService] ${entry.stored.name}:`, entry.blocksError);
+        console.error(`[BotCreator] ${entry.stored.name}:`, entry.blocksError);
     }
 }
 
-/** Logs a saved bot in to Discord, which can stall on a rate limit, so it runs after the service is ready. */
+/** Logs a saved bot in, which can stall on a rate limit, so it runs after the service is ready. */
 export async function connectEntry(entry: BotEntry): Promise<void> {
     try {
         if (entry.stored.enabled) await connect(entry);
         else await savedToken(entry);
     } catch (err) {
         // quiet: the reason is the bot's error, on its card and in its Overview
-        console.error(`[DiscordService] ${entry.stored.name} didn't connect:`, errorMessage(err));
+        console.error(`[BotCreator] ${entry.stored.name} didn't connect:`, errorMessage(err));
     }
     publish();
 }
 
 /**
- * Adds a bot whose token the panel saved in the vault under its id, once it
- * logs in. A bot that doesn't log in is forgotten, token and all.
+ * Adds a bot for `platform` whose token the panel saved in the vault under
+ * its id, once it logs in. A bot that doesn't log in is forgotten, token and all.
  */
-export async function addBot(id: unknown): Promise<BotSummary> {
+export async function addBot(id: unknown, platform: unknown): Promise<BotSummary> {
     requireReadable();
     if (!isBotId(id)) throw new Error("A bot id is required.");
+    if (!isPlatform(platform)) throw new Error(`"${String(platform)}" isn't a platform Bot Creator makes bots for.`);
     if (bots.has(id)) throw new Error("This bot is already added.");
     const saved = await readToken(id);
     if (!saved) throw new Error("No token was saved for the new bot.");
     const forget = () => secretsApi.delete(tokenName(id), PANEL_ID).catch(logFailure("forgetting the refused token failed"));
-    const applicationId = extractApplicationIdFromToken(saved);
+    const applicationId = credentialId(platform, saved);
     if (!applicationId) {
         await forget();
-        throw new Error("That isn't a Discord bot token.");
+        throw new Error(`That isn't a ${PLATFORM_INFO[platform].name} bot token.`);
     }
-    const twin = [...bots.values()].find((entry) => entry.stored.applicationId === applicationId);
-    if (twin || adding.has(applicationId)) {
+    // the twin key names the platform: a Telegram and a Discord bot can share digits
+    const key = `${platform}:${applicationId}`;
+    const twin = [...bots.values()].find((entry) => entry.stored.platform === platform && entry.stored.applicationId === applicationId);
+    if (twin || adding.has(key)) {
         await forget();
         throw new Error(`${twin ? twin.stored.name : "Another bot being added"} already uses this bot. One bot can only run once.`);
     }
@@ -107,10 +109,11 @@ export async function addBot(id: unknown): Promise<BotSummary> {
         await forget();
         throw new Error(`Bot Creator runs at most ${MAX_BOTS} bots.`);
     }
-    adding.add(applicationId);
+    adding.add(key);
     const entry = createEntry({
         id,
-        name: "Discord bot",
+        platform,
+        name: PLATFORM_INFO[platform].botName,
         avatar: "",
         applicationId,
         enabled: true,
@@ -131,7 +134,7 @@ export async function addBot(id: unknown): Promise<BotSummary> {
         await forget();
         throw err;
     } finally {
-        adding.delete(applicationId);
+        adding.delete(key);
     }
     publish();
     botsChanged();
@@ -142,27 +145,29 @@ export async function addBot(id: unknown): Promise<BotSummary> {
 
 /**
  * Replaces a bot's token with the new one the panel left in the vault, once
- * Discord takes it as this bot's, then logs the bot in with it if it's on
- * (one that's off drops the error its old token left). A token Discord
- * refuses, or one for another bot, leaves the saved token as it was.
+ * its platform takes it as this bot's, then logs the bot in with it if it's
+ * on (one that's off drops the error its old token left). A token the
+ * platform refuses, or one for another bot, leaves the saved token as it was.
  */
 export async function replaceToken(entry: BotEntry): Promise<void> {
     requireReadable();
     const token = await takeNewToken(entry.stored.id);
     if (!token) throw new Error("No new token was given for this bot.");
-    // a token for another application would quietly turn this bot into that one
-    const expected = entry.stored.applicationId;
+    // a token for another bot would quietly turn this bot into that one
+    const { platform, applicationId: expected } = entry.stored;
     const other = "That token is for a different bot. Add it as a new bot instead.";
-    if (expected && extractApplicationIdFromToken(token) !== expected) throw new Error(other);
+    const named = credentialId(platform, token);
+    if (!named) throw new Error(`That isn't a ${PLATFORM_INFO[platform].name} bot token.`);
+    if (expected && named !== expected) throw new Error(other);
     let user: string;
     try {
-        user = await tokenUser(token);
+        user = await entry.session.checkCredential(token);
     } catch (err) {
-        throw new Error(`Discord refused the new token, so the saved one is kept: ${errorMessage(err)}`);
+        throw new Error(`${PLATFORM_INFO[platform].name} refused the new token, so the saved one is kept: ${errorMessage(err)}`);
     }
     if (expected && user !== expected) throw new Error(other);
     await changing.run(async () => {
-        // deleted while Discord was asked: its token isn't kept, and it doesn't come back online
+        // deleted while its platform was asked: its token isn't kept, and it doesn't come back online
         if (bots.get(entry.stored.id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
         await secretsApi.set(tokenName(entry.stored.id), token, PANEL_ID);
         entry.hasToken = true;
@@ -213,16 +218,16 @@ async function removeBot(entry: BotEntry): Promise<void> {
 }
 
 /**
- * Clears a bot's commands on Discord, stops it and removes it, its token and
- * its Blocks project. When Discord refuses the clear (a reset token, a
- * deleted application) the bot stays and the refusal is given, unless
- * `anyway`: then the clear is skipped and its commands stay on Discord.
+ * Clears a bot's commands on its platform, stops it and removes it, its
+ * token and its Blocks project. When the platform refuses the clear (a reset
+ * token, a deleted application) the bot stays and the refusal is given,
+ * unless `anyway`: then the clear is skipped and its commands stay there.
  */
 export async function deleteBot(entry: BotEntry, anyway = false): Promise<DeleteBotResult> {
     requireReadable();
     const id = entry.stored.id;
     // with its saved token, online or off; a bot with no token has nothing
-    // left to reach Discord with
+    // left to reach its platform with
     const token = anyway ? null : await readToken(id);
     if (token) {
         try {

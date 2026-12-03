@@ -1,4 +1,5 @@
 import { errorMessage } from "@mileniumhq/paperapi";
+import type { Platform } from "./platforms";
 export type { CommandMutationResult, DiscordChannelKind, GuildChannel, GuildDetail, GuildSummary, Health, MemberSummary, SlashCommandDefinition, SlashCommandOption } from "./contract";
 import type { DiscordChannelKind, SlashCommandDefinition, SlashCommandOption } from "./contract";
 
@@ -33,8 +34,13 @@ export const GLOBAL_SCOPE = "global";
 // Discord for more than it will accept.
 export const MAX_COMMANDS_PER_SCOPE = 100;
 
-// Discord chat-input command names: 1-32 chars of a-z, 0-9, - and _
-const COMMAND_NAME_PATTERN = /^[a-z0-9_-]{1,32}$/;
+// command names: 1-32 chars of a-z, 0-9 and _, and - too on Discord and
+// Slack (Telegram's BotFather refuses a hyphen)
+const COMMAND_NAME_PATTERN: Record<Platform, RegExp> = {
+    discord: /^[a-z0-9_-]{1,32}$/,
+    telegram: /^[a-z0-9_]{1,32}$/,
+    slack: /^[a-z0-9_-]{1,32}$/,
+};
 export const COMMAND_DESCRIPTION_MAX_LENGTH = 100;
 export const SNOWFLAKE_PATTERN = /^\d{17,21}$/;
 
@@ -104,8 +110,8 @@ export function normalizeCommandName(name: string): string {
 // per-field rules live here so the service and the UI's input validation
 // cannot drift: the UI marks a field invalid with the same predicate the
 // service uses to reject it
-export function isCommandNameValid(name: string): boolean {
-    return COMMAND_NAME_PATTERN.test(normalizeCommandName(name));
+export function isCommandNameValid(name: string, platform: Platform): boolean {
+    return COMMAND_NAME_PATTERN[platform].test(normalizeCommandName(name));
 }
 
 export function isCommandDescriptionValid(description: string): boolean {
@@ -136,7 +142,7 @@ export function isOptionOrderValid(
 /** null when valid, otherwise the sentence to show under the parameter's name. */
 export function describeOptionNameProblem(name: string, all: { name: string }[]): string | null {
     if (!name.trim()) return "A parameter name is required.";
-    if (!isCommandNameValid(name)) {
+    if (!isCommandNameValid(name, "discord")) {
         return "Parameter names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.";
     }
     if (hasDuplicateOptionName(all, name)) return "Parameter names must be unique.";
@@ -202,10 +208,12 @@ export function findCommandForInteraction(
 }
 
 /** null when valid, otherwise the sentence to show under the command's name. */
-export function describeCommandNameProblem(name: string): string | null {
+export function describeCommandNameProblem(name: string, platform: Platform): string | null {
     if (!normalizeCommandName(name)) return "A command name is required.";
-    if (!isCommandNameValid(name)) {
-        return "Names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.";
+    if (!isCommandNameValid(name, platform)) {
+        return platform === "telegram"
+            ? "Names are 1–32 lowercase characters: letters, numbers and underscores."
+            : "Names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.";
     }
     return null;
 }
@@ -223,8 +231,8 @@ export function describeCommandDescriptionProblem(description: string): string |
 export function describeCommandProblem(input: {
     name: string;
     description: string;
-}): string | null {
-    return describeCommandNameProblem(input.name) ?? describeCommandDescriptionProblem(input.description);
+}, platform: Platform): string | null {
+    return describeCommandNameProblem(input.name, platform) ?? describeCommandDescriptionProblem(input.description);
 }
 
 function readStoredOptions(raw: unknown): SlashCommandOption[] {
@@ -255,7 +263,7 @@ function readStoredOptions(raw: unknown): SlashCommandOption[] {
  * hold every new one to. A damaged command refuses the whole list, saying
  * which and why: dropping it would lose it for good at the next save.
  */
-export function readStoredCommands(raw: unknown): SlashCommandDefinition[] {
+export function readStoredCommands(raw: unknown, platform: Platform): SlashCommandDefinition[] {
     if (raw === undefined || raw === null) return [];
     if (!Array.isArray(raw)) throw new Error("its commands are not a list");
     const seen = new Set<string>();
@@ -268,8 +276,12 @@ export function readStoredCommands(raw: unknown): SlashCommandDefinition[] {
         if (typeof def.name !== "string" || typeof def.description !== "string") throw damaged("it has no name or description");
         const scope = def.scope || GLOBAL_SCOPE;
         if (scope !== GLOBAL_SCOPE && !SNOWFLAKE_PATTERN.test(scope)) throw damaged(`"${scope}" is not a server`);
-        const problem = describeCommandProblem({ name: def.name, description: def.description });
+        const problem = describeCommandProblem({ name: def.name, description: def.description }, platform);
         if (problem) throw damaged(problem);
+        // servers, parameters and user installs are Discord's
+        if (platform !== "discord" && (scope !== GLOBAL_SCOPE || def.userInstall || (Array.isArray(def.options) && def.options.length > 0))) {
+            throw damaged(`${platform === "telegram" ? "Telegram" : "Slack"} commands have no server, parameters or user install`);
+        }
         const name = normalizeCommandName(def.name);
         if (seen.has(`${scope}:${name}`)) throw damaged(`/${name} is saved twice for the same ${scope === GLOBAL_SCOPE ? "scope" : "server"}`);
         seen.add(`${scope}:${name}`);
@@ -303,6 +315,11 @@ export const CHANNEL_KIND_LABELS: Record<DiscordChannelKind, string> = {
     other: "Other",
 };
 
+/** a round trip to the platform, for a health tile; a dash before one is measured (-1) */
+export function latency(ms: number): string {
+    return ms < 0 ? "—" : `${Math.round(ms)} ms`;
+}
+
 // compact, honest durations: "4d 3h", "12m 30s", "0s"
 export function formatDuration(ms: number): string {
     if (!Number.isFinite(ms) || ms <= 0) return "0s";
@@ -317,35 +334,3 @@ export function formatDuration(ms: number): string {
     return `${secs}s`;
 }
 
-// wire shapes shared by the service and the UI: the service fills them from
-// discord.js, the UI renders them, and neither side redefines the other's
-// fields (drift between the two is how a dashboard starts lying)
-
-export function extractApplicationIdFromToken(token: string): string | null {
-    if (!token) return null;
-    const clean = token.trim().replace(/^Bot\s+/i, "");
-    const parts = clean.split(".");
-    if (parts.length < 2) return null;
-
-    try {
-        let b64 = parts[0].replace(/-/g, "+").replace(/_/g, "/");
-        while (b64.length % 4 !== 0) {
-            b64 += "=";
-        }
-
-        const decoded =
-            typeof atob === "function"
-                ? atob(b64)
-                : typeof Buffer !== "undefined"
-                  ? Buffer.from(b64, "base64").toString("utf8")
-                  : null;
-
-        if (decoded && /^\d{17,21}$/.test(decoded)) {
-            return decoded;
-        }
-    } catch (err) {
-        console.debug("[botcreator] token application-id decode failed:", err);
-        return null;
-    }
-    return null;
-}

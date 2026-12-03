@@ -1,9 +1,9 @@
-// The builders that never reach Discord (embeds, buttons, menus, modal
-// fields): the panel's own, shared by every bot.
+// The builders that never reach Discord themselves (embeds, buttons, menus,
+// modal fields): in every Discord bot's project, beside its own blocks.
 import type { BlockChoice, BlockValueDefinition } from "@mileniumhq/paperapi";
 import { MAX_SELECT_OPTIONS, MAX_MODAL_FIELDS, buildButtonComponent, buildComponentRow, buildDiscordEmbed, buildModalField, buildSelectMenuComponent } from "../payloads";
 
-// ─── the builders: every bot shares them ────────────────────────────────────
+// ─── the builders: every Discord bot has them ───────────────────────────────
 
 export const choice = (label: string, value: string | number | boolean): BlockChoice => ({ label, value });
 export const VISIBILITY = [choice("for everyone", false), choice("only for them", true)];

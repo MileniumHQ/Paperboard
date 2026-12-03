@@ -2,7 +2,7 @@
     "name": "Bot Creator",
     "id": "dev.paperboard.botcreator",
     "version": "0.4.0",
-    "description": "Make Discord bots without writing code",
+    "description": "Make Discord, Telegram and Slack bots without writing code",
     "publisher": "Paperboard",
     "base": "./dist/index.html",
     "service": "./dist/service.js",
@@ -11,7 +11,7 @@
         {
             "id": "bot-status",
             "name": "Bot status",
-            "description": "A bot's name and how many servers it is in, with its avatar and online state on the wider tile",
+            "description": "A bot's name and where it is, with its avatar and online state on the wider tile",
             "sizes": [
                 "1x1",
                 "2x1"
@@ -26,7 +26,7 @@
         {
             "id": "command-activity",
             "name": "Command activity",
-            "description": "A bot's slash commands run per hour over the last day",
+            "description": "A bot's commands run per hour over the last day",
             "sizes": [
                 "2x2"
             ],
@@ -75,17 +75,29 @@
         "services": [
             {
                 "name": "Discord",
-                "detail": "Connecting your bot and its commands, and showing avatars and server icons"
+                "detail": "Connecting your Discord bots and their commands, and showing avatars and server icons"
+            },
+            {
+                "name": "Telegram",
+                "detail": "Connecting your Telegram bots and their commands, and showing their pictures"
+            },
+            {
+                "name": "Slack",
+                "detail": "Connecting your Slack apps, and showing avatars"
             }
         ],
         "credits": [
             {
                 "name": "discord.js",
-                "detail": "Providing the bot engine"
+                "detail": "Providing the Discord bot engine"
             },
             {
-                "name": "discord.py",
-                "detail": "Developer Portal screenshots in the setup guide (MIT)"
+                "name": "grammY",
+                "detail": "Providing the Telegram bot engine"
+            },
+            {
+                "name": "Slack SDK for Node",
+                "detail": "Connecting Slack apps over Socket Mode"
             }
         ]
     }

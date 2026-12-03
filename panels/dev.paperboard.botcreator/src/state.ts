@@ -8,6 +8,7 @@ import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { byCreation, createBotId, newTokenName, PANEL_ID, tokenName, type BotSummary, type BotsServiceState } from "./bots";
 import { botOn, botsEverywhere } from "./client";
+import type { Platform } from "./platforms";
 
 /** the panel's name, where one is said */
 export const PANEL_NAME = "Bot Creator";
@@ -69,45 +70,35 @@ export function createBots() {
         /** this computer's first, each computer's oldest first */
         list: () => state.bots,
         find,
-        /** the setup guide was finished or skipped on one of the computers */
-        guideSeen: createMemo(() => computers().some((computer) => computer.state?.setupGuideSeen)),
-        /** nothing was saved on any computer, as far as those that answered say */
-        empty: createMemo(() => {
-            const [own] = computers();
-            return own?.status === "connected" && state.bots.length === 0 && computers().every((computer) => !computer.state?.botsError && computer.status !== "connecting");
-        }),
         /** a computer answered with what it has */
         answered: createMemo(() => computers().some((computer) => computer.status === "connected" && !computer.state?.botsError)),
         /** the service reads its saved bots again, after it couldn't at the start; throws why when it still can't */
         readAgain: (computer: string) => botOn(computer).calls.readBotsAgain(),
         /**
-         * Adds a bot: the token goes to its computer's vault under the new
-         * bot's id, never through a call, and the service there keeps the bot
-         * once it logs in.
+         * Adds a bot: its credential goes to its computer's vault under the
+         * new bot's id, never through a call, and the service there keeps the
+         * bot once it logs in.
          */
-        add: async (token: string, computer: string): Promise<BotRef> => {
+        add: async (platform: Platform, credential: string, computer: string): Promise<BotRef> => {
             const id = createBotId();
-            await onComputer(computer).secrets.set(tokenName(id), token, PANEL_ID);
-            const service = botOn(computer);
-            await service.calls.addBot({ bot: id });
+            await onComputer(computer).secrets.set(tokenName(id), credential, PANEL_ID);
+            await botOn(computer).calls.addBot({ bot: id, platform });
             return { id, computer };
         },
         /**
          * Gives the service a new token for the same bot, in the vault beside
-         * the saved one: the service replaces the saved token only once
-         * Discord takes the new one, then reconnects the bot if it is on.
+         * the saved one: the service replaces the saved token only once its
+         * platform takes the new one, then reconnects the bot if it is on.
          */
         replaceToken: async ({ id, computer }: BotRef, token: string) => {
             await onComputer(computer).secrets.set(newTokenName(id), token, PANEL_ID);
             return botOn(computer).calls.replaceToken({ bot: id });
         },
-        /** the setup guide was finished or skipped: it never shows again */
-        markSetupGuideSeen: () => botOn(computers()[0]!.id).calls.markSetupGuideSeen(),
         setEnabled: ({ id, computer }: BotRef, enabled: boolean) => {
             const { calls } = botOn(computer);
             return enabled ? calls.connectBot({ bot: id }) : calls.disconnectBot({ bot: id });
         },
-        /** `anyway` deletes it even though Discord refused to take its slash commands off */
+        /** `anyway` deletes it even though its platform refused to take its commands off */
         remove: ({ id, computer }: BotRef, anyway = false) => botOn(computer).calls.deleteBot({ bot: id, anyway }),
     };
 }

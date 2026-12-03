@@ -2,12 +2,12 @@
 // each bot's token in the vault, and the one bot from before several bots,
 // moved into the list once.
 import { config, secretsApi, errorMessage, SerialQueue } from "@mileniumhq/paperapi";
-import { extractApplicationIdFromToken, type SlashCommandDefinition } from "./types";
+import type { SlashCommandDefinition } from "./types";
+import { discordApplicationId } from "./platforms";
 import {
     BOTS_VERSION,
     LEGACY_TOKEN_NAME,
     PANEL_ID,
-    SETUP_GUIDE_FIELD,
     createBotId,
     newTokenName,
     readBotsConfig,
@@ -31,8 +31,6 @@ export function saveBots(): Promise<void> {
     const write = writing.run(async () => {
         const document = {
             ...panel.savedExtras,
-            // a computer with a bot has been through the setup guide
-            ...(bots.size > 0 ? { [SETUP_GUIDE_FIELD]: true } : {}),
             version: BOTS_VERSION,
             bots: [...bots.values()].map((entry) => entry.stored),
         };
@@ -75,7 +73,7 @@ export async function forgetStrayTokens(): Promise<void> {
         const owner = tokenOwner(name);
         if (!owner || (owner.kind === "token" && bots.has(owner.bot))) continue;
         await secretsApi.delete(name, PANEL_ID);
-        console.log(`[DiscordService] forgot ${owner.kind === "new" ? "an unchecked new token" : "the token of a bot that was never added"} (${owner.bot})`);
+        console.log(`[BotCreator] forgot ${owner.kind === "new" ? "an unchecked new token" : "the token of a bot that was never added"} (${owner.bot})`);
     }
 }
 
@@ -94,9 +92,10 @@ async function migrateLegacyBot(
     panel.savedExtras = extras;
     const stored: StoredBot = {
         id,
+        platform: "discord",
         name: "Discord bot",
         avatar: "",
-        applicationId: legacy.applicationId || (token ? extractApplicationIdFromToken(token) ?? "" : ""),
+        applicationId: legacy.applicationId || (token ? discordApplicationId(token) ?? "" : ""),
         enabled: true,
         commands: legacy.commands,
         createdAt: Date.now(),
@@ -111,7 +110,7 @@ async function migrateLegacyBot(
         throw err;
     }
     if (token) await secretsApi.delete(LEGACY_TOKEN_NAME, PANEL_ID);
-    console.log(`[DiscordService] moved the bot from before several bots into ${id}`);
+    console.log(`[BotCreator] moved the bot from before several bots into ${id}`);
 }
 
 /** Reads the saved bots into the registry; throws why they can't be read. */
@@ -122,30 +121,8 @@ export async function loadBots(create: CreateEntry): Promise<void> {
         await migrateLegacyBot(saved as Record<string, unknown>, read, create);
         return;
     }
-    // legacyBot is a field older versions saved; nothing reads it, so it is dropped
-    const { bots: _bots, version: _version, legacyBot: _legacyBot, ...extras } = (saved ?? {}) as Record<string, unknown>;
+    // legacyBot and setupGuideSeen are fields older versions saved; nothing reads them, so they are dropped
+    const { bots: _bots, version: _version, legacyBot: _legacyBot, setupGuideSeen: _setupGuideSeen, ...extras } = (saved ?? {}) as Record<string, unknown>;
     panel.savedExtras = extras;
     for (const stored of read.config.bots) bots.set(stored.id, create(stored, false));
-}
-
-/** The setup guide was finished or skipped: it never shows again. Saved with the bots. */
-export async function markSetupGuideSeen(): Promise<void> {
-    requireReadable();
-    const before = panel.savedExtras;
-    panel.savedExtras = { ...panel.savedExtras, [SETUP_GUIDE_FIELD]: true };
-    try {
-        await saveBots();
-    } catch (err) {
-        // the guide stays, as it is saved, and the page says why
-        panel.savedExtras = before;
-        throw err;
-    }
-    publish();
-}
-
-/** Bots saved before the guide existed: remember that they have been through it. */
-export async function rememberGuideSeen(): Promise<void> {
-    if (panel.botsError || bots.size === 0 || panel.savedExtras[SETUP_GUIDE_FIELD] === true) return;
-    panel.savedExtras = { ...panel.savedExtras, [SETUP_GUIDE_FIELD]: true };
-    await saveBots().catch(reportFailure("Bot Creator couldn't save that its setup guide is done"));
 }

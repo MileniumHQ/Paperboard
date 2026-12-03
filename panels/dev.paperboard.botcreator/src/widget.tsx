@@ -9,7 +9,6 @@ import "./widget.css";
 import { render } from "solid-js/web";
 import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from "solid-js";
 import {
-    PaperAvatar,
     PaperButton,
     PaperChart,
     PaperIcon,
@@ -26,7 +25,8 @@ import { botCreator } from "./client";
 import type { CommandActivity } from "./commandActivity";
 import type { BotWidgetStatus } from "./session";
 import { count } from "./types";
-import { picture } from "./picture";
+import { BotAvatar } from "./picture";
+import { PLATFORM_INFO } from "./platforms";
 
 const STATUS_POLL_MS = 15_000;
 const ACTIVITY_POLL_MS = 60_000;
@@ -123,16 +123,12 @@ function BotStatus(props: { widget: WidgetContext }) {
     );
 
     // the bot's own avatar is its kind icon, drawn at the header's icon size;
-    // it is drawn again only when the picture changes
-    const avatar = createMemo(() => {
-        const status = ready();
-        return status ? picture(status.avatar) ?? null : null;
-    });
+    // it is built once a status is in, and follows the polls from there
+    const hasStatus = createMemo(() => Boolean(ready()));
     const icon = createMemo((): JSX.Element | string => {
         // a 1x1 gives the room to the bot's name instead
         if (!wide()) return undefined;
-        const src = avatar();
-        return src ? <PaperAvatar class="bc-header-avatar" src={src} alt="" /> : "smart_toy";
+        return hasStatus() ? <BotAvatar class="bc-header-avatar" bot={ready() ?? undefined} alt="" /> : "smart_toy";
     });
 
     return (
@@ -196,18 +192,26 @@ function BotStatus(props: { widget: WidgetContext }) {
                             }
                         >
                             {/* online reads as the success tone; the 2x1 also says it with a dot */}
-                            <PaperWidgetStat
-                                value={status().guildCount.toLocaleString()}
-                                caption={
-                                    wide() ? (
-                                        <>
-                                            {status().guildCount === 1 ? "server" : "servers"} · <PaperWidgetDot tone="success" /> Online
-                                        </>
-                                    ) : status().guildCount === 1 ? "server" : "servers"
-                                }
-                                tone="success"
-                                aria-label={`${status().name} is online in ${count(status().guildCount, "server")}`}
-                            />
+                            {/* Telegram can't list a bot's chats: it says it's online instead of a count */}
+                            <Show
+                                when={PLATFORM_INFO[status().platform].place}
+                                fallback={<PaperWidgetMessage title="Online" description={wide() ? `${status().name} is running` : undefined} />}
+                            >
+                                {(place) => (
+                                    <PaperWidgetStat
+                                        value={status().guildCount.toLocaleString()}
+                                        caption={
+                                            wide() ? (
+                                                <>
+                                                    {status().guildCount === 1 ? place().one : place().many} · <PaperWidgetDot tone="success" /> Online
+                                                </>
+                                            ) : status().guildCount === 1 ? place().one : place().many
+                                        }
+                                        tone="success"
+                                        aria-label={`${status().name} is online in ${count(status().guildCount, place().one)}`}
+                                    />
+                                )}
+                            </Show>
                         </Show>
                     )}
                 </Show>

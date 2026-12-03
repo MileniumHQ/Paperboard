@@ -154,6 +154,25 @@ interface PanelInstallProgress {
                 In <PaperCode>registry</PaperCode>, a field the registry does not give is absent, never filled in. <PaperCode>archiveBytes</PaperCode> is the size of the newest release in bytes.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="library-link">Panel Library links</PaperText>
+            <PaperText preset="body" as="p">
+                A panel that needs another panel sends the person to that panel's page in the Panel Library, where they can add it.
+                Link to <PaperCode>paperboard://library/&lt;panel id&gt;</PaperCode>, or call <PaperCode>openLibrary(panelId)</PaperCode>.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { PaperButton, PaperEmptyState } from "@mileniumhq/paperui";
+
+<PaperEmptyState icon="widgets" title="Weather needs Blocks" description="Get Blocks from the Panel Library.">
+    <PaperButton variant="primary" href="paperboard://library/dev.paperboard.blocks">Get Blocks</PaperButton>
+</PaperEmptyState>`}
+            </PaperCode>
+            <PaperTextList>
+                <li>The link works on a panel's page: importing PaperAPI catches the click, and the shell opens the Panel Library over the panel. The frame never goes to the address.</li>
+                <li>Only the panel on screen opens it. A widget's link, or <PaperCode>openLibrary</PaperCode> outside a panel's page, throws.</li>
+                <li>A link that isn't a panel id is left alone. A panel id the registry doesn't list opens the Panel Library on its list.</li>
+                <li>Pair it with <PaperCode>list</PaperCode> and <PaperCode>onChanged</PaperCode> to hide the link once the panel is there.</li>
+            </PaperTextList>
+
             <PaperText preset="subheader" as="h2" id="registry">Registry</PaperText>
             <PaperTextList>
                 <li>The registry is <PaperCode>https://origami.ariapis.com</PaperCode>, or the URL in the <PaperCode>ORIGAMI_REGISTRY_URL</PaperCode> environment variable where the code runs. It is exported as <PaperCode>REGISTRY_URL</PaperCode>.</li>

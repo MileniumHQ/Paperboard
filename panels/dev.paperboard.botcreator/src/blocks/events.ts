@@ -245,7 +245,7 @@ export const staticEvents: BlockEventDefinition[] = [
     {
         id: "thread-created",
         name: "When a Thread Is Started",
-        category: "Channels",
+        category: "Threads",
         icon: "forum",
         text: "When a thread is started in {channel}",
         inputs: channelFilter,

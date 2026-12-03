@@ -11,7 +11,7 @@ import type {
 import { loadDiscord } from "./discord";
 import { MessageOps, parseMoment, permissionNames, resolveGuild, resolveMember } from "./discordOps";
 import { fetchPublic, type PublicFetchResponse } from "@mileniumhq/paperapi/net";
-import { buildPoll } from "./payloads";
+import { buildMessagePayload, buildPoll, type MessagePayloadInput } from "./payloads";
 import { SNOWFLAKE_PATTERN } from "./types";
 import { errorMessage } from "@mileniumhq/paperapi";
 
@@ -324,6 +324,39 @@ export async function setChannelPermissions(
     const target = raw.toLowerCase() === "everyone" || raw === "@everyone" ? channel.guild.id : raw;
     if (!SNOWFLAKE_PATTERN.test(target)) throw new Error(`"${raw}" isn't a role id, a user id, or everyone`);
     await channel.permissionOverwrites.edit(target, changes, { reason: inputs.reason || undefined });
+}
+
+/** A thread started in a text channel with no message to hang from: anyone can join a public one, a private one is by invitation. */
+export async function startChannelThread(bot: Client, channelId: string, inputs: { name: string; private: boolean }): Promise<string> {
+    const name = inputs.name.trim();
+    if (!name || name.length > 100) throw new Error("A thread's name is 1 to 100 characters");
+    const { ChannelType } = await loadDiscord();
+    const channel = await new MessageOps(bot).fetchChannel(channelId);
+    if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) {
+        throw new Error(`Channel ${channelId} isn't a text or announcement channel, so a thread can't start in it`);
+    }
+    if (inputs.private && channel.type !== ChannelType.GuildText) throw new Error("Only a text channel has private threads");
+    const thread = await channel.threads.create({ name, type: inputs.private ? ChannelType.PrivateThread : ChannelType.PublicThread });
+    return thread.id;
+}
+
+/** A post in a forum or media channel: a thread whose first message is `payload`. */
+export async function createForumPost(bot: Client, forumId: string, name: string, payload: MessagePayloadInput): Promise<string> {
+    const title = name.trim();
+    if (!title || title.length > 100) throw new Error("A post's title is 1 to 100 characters");
+    const { ChannelType } = await loadDiscord();
+    const forum = await new MessageOps(bot).fetchChannel(forumId);
+    if (forum.type !== ChannelType.GuildForum && forum.type !== ChannelType.GuildMedia) throw new Error(`Channel ${forumId} isn't a forum or media channel`);
+    const thread = await forum.threads.create({ name: title, message: await buildMessagePayload(payload) });
+    return thread.id;
+}
+
+/** Adds someone to a thread, or takes them out of it. */
+export async function setThreadMember(bot: Client, threadId: string, userId: string, member: boolean): Promise<void> {
+    const thread = await new MessageOps(bot).fetchChannel(threadId);
+    if (!thread.isThread?.()) throw new Error(`Channel ${threadId} isn't a thread`);
+    if (member) await thread.members.add(userId);
+    else await thread.members.remove(userId);
 }
 
 export async function editThread(bot: Client, threadId: string, inputs: { name?: string; archived?: boolean; locked?: boolean }): Promise<void> {

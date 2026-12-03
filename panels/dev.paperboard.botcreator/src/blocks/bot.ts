@@ -5,7 +5,7 @@ import type { Client } from "discord.js";
 import type { BlockCommandDefinition, BlockSet, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
 import { InteractionOps, MAX_RECENT_MESSAGES, MessageOps, findMembers, resolveMember } from "../discordOps";
 import { MAX_POLL_HOURS, buildModalPayload } from "../payloads";
-import { PRESENCE_STATUSES, addRole, banUser, createChannel, createInvite, createRole, createScheduledEvent, deleteChannel, deleteRole, disconnectMember, editChannel, editRole, editThread, kickMember, leaveServer, moveMember, removeRole, removeTimeout, sendFile, sendPoll, setActivity, setChannelPermissions, setNickname, showTyping, timeoutMember, unbanUser } from "../botOps";
+import { PRESENCE_STATUSES, addRole, banUser, createChannel, createForumPost, createInvite, createRole, createScheduledEvent, deleteChannel, deleteRole, disconnectMember, editChannel, editRole, editThread, setThreadMember, startChannelThread, kickMember, leaveServer, moveMember, removeRole, removeTimeout, sendFile, sendPoll, setActivity, setChannelPermissions, setNickname, showTyping, timeoutMember, unbanUser } from "../botOps";
 import type { CommandActivity, CommandUses } from "../commandActivity";
 import { GLOBAL_SCOPE, type SlashCommandDefinition } from "../types";
 import type { BotStatus } from "./bots";
@@ -401,7 +401,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
         {
             id: "create-thread",
             name: "Create Thread",
-            category: "Channels",
+            category: "Threads",
             icon: "forum",
             text: "Start thread {name} from {message}",
             inputs: { name: { type: "text", name: "Name", maxLength: 100 }, message },
@@ -414,7 +414,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
         {
             id: "edit-thread",
             name: "Archive or Lock Thread",
-            category: "Channels",
+            category: "Threads",
             icon: "forum",
             description: "A locked thread only moderators can reopen",
             text: "Set {thread} to {archived} and {locked}",
@@ -424,6 +424,57 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
                 locked: { type: "boolean", name: "Locked", choices: [choice("unlocked", false), choice("locked", true)] },
             },
             run: (i) => editThread(bot.client(), idOf(i.thread, "Thread"), { archived: i.archived, locked: i.locked }),
+        },
+        {
+            id: "start-channel-thread",
+            name: "Start Thread in Channel",
+            category: "Threads",
+            icon: "add_comment",
+            description: "A thread with no message above it. Anyone in the channel can join a public one; a private one only has who's added",
+            text: "Start {visibility} thread {name} in {channel}",
+            inputs: {
+                visibility: { type: "boolean", name: "Private", choices: [choice("public", false), choice("private", true)] },
+                name: { type: "text", name: "Name", maxLength: 100 },
+                channel,
+            },
+            output: "channel",
+            outputName: "Thread",
+            run: (i) => startChannelThread(bot.client(), idOf(i.channel, "Channel"), { name: i.name, private: i.visibility }),
+        },
+        {
+            id: "create-forum-post",
+            name: "Create Forum Post",
+            category: "Threads",
+            icon: "forum",
+            description: "A post in a forum or media channel: a thread that starts with this message",
+            text: "Post {title} in {forum} saying {content} with {embeds} and {components}",
+            inputs: {
+                title: { type: "text", name: "Title", maxLength: 100 },
+                forum: { type: "channel", name: "Forum" },
+                content: { type: "text", name: "Content", maxLength: 2000 },
+                ...contentInputs,
+            },
+            output: "channel",
+            outputName: "Thread",
+            run: (i) => createForumPost(bot.client(), idOf(i.forum, "Forum"), i.title, payload(i)),
+        },
+        {
+            id: "add-thread-member",
+            name: "Add to Thread",
+            category: "Threads",
+            icon: "person_add",
+            text: "Add {user} to {thread}",
+            inputs: { user, thread: { type: "channel", name: "Thread" } },
+            run: (i) => setThreadMember(bot.client(), idOf(i.thread, "Thread"), idOf(i.user, "User"), true),
+        },
+        {
+            id: "remove-thread-member",
+            name: "Remove from Thread",
+            category: "Threads",
+            icon: "person_remove",
+            text: "Remove {user} from {thread}",
+            inputs: { user, thread: { type: "channel", name: "Thread" } },
+            run: (i) => setThreadMember(bot.client(), idOf(i.thread, "Thread"), idOf(i.user, "User"), false),
         },
         // members
         {

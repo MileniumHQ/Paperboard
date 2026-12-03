@@ -1,12 +1,15 @@
-import { createEffect, on, Show, For } from "solid-js";
+import { createEffect, on, Show, For, Index } from "solid-js";
 import {
     PaperFlex,
     PaperText,
     PaperError,
     PaperBadge,
     PaperCard,
-    PaperKeyValue,
-    PaperKeyValueList,
+    PaperGrid,
+    PaperButton,
+    PaperEmptyState,
+    PaperIcon,
+    PaperStatTile,
     PaperList,
     PaperListItem,
     PaperCopyButton,
@@ -14,6 +17,7 @@ import {
     createPolling,
     createLatest,
     createRead,
+    createPaperCompact,
     dismissToast,
     showError,
 } from "@mileniumhq/paperui";
@@ -25,7 +29,9 @@ import {
     RECENT_MESSAGE_CAP,
     type Health,
 } from "../types";
-import { DiscordAvatar } from "../picture";
+import { BotAvatar } from "../picture";
+import { PLATFORM_INFO } from "../platforms";
+import { BLOCKS_PANEL_ID, createHasBlocks } from "../blocksPresence";
 
 const HEALTH_POLL_MS = 10000;
 
@@ -63,6 +69,10 @@ export default function Overview(props: OverviewProps) {
     );
     const tag = () => info.value()?.tag ?? "";
     const recent = () => info.value()?.recentMessages ?? [];
+    // asked of the bot's computer while it can be reached
+    const hasBlocks = createHasBlocks(() => (props.bot().away ? undefined : props.bot().computer));
+    // three tiles across, two on a phone
+    const compact = createPaperCompact();
     // the last good reading stays on screen under the newest failure, which
     // stands through the polls that fail the same way
     const health = createRead(() => service.calls.getHealth({ bot: props.bot().id }), { changed: service.onChanged });
@@ -92,12 +102,6 @@ export default function Overview(props: OverviewProps) {
         }
     };
 
-    const pingText = () => {
-        const h = health.value();
-        if (!h || !h.connected || h.wsPing < 0) return "—";
-        return `${h.wsPing} ms`;
-    };
-
     const uptimeText = () => {
         const h = health.value();
         if (!h || !h.connected) return "—";
@@ -121,14 +125,14 @@ export default function Overview(props: OverviewProps) {
             </Show>
             <PaperCard>
                 <PaperFlex direction="row" padding="full" gap="full" align="center">
-                    <DiscordAvatar url={props.bot().avatar} fallbackIcon="smart_toy" alt={props.bot().name} size="xlarge" />
+                    <BotAvatar bot={props.bot()} size="xlarge" />
                     <PaperFlex direction="column" gap="onefourth" flex minWidth={0}>
                         {/* the switch shares the name's line, so the id below gets the card's width */}
                         <PaperFlex direction="row" gap="half" align="center">
                             <PaperFlex direction="row" gap="half" align="baseline" wrap flex minWidth={0}>
                                 <PaperText preset="title" breakWord>{props.bot().name}</PaperText>
-                                <Show when={tag() && tag() !== props.bot().name}>
-                                    <PaperText preset="hint" breakWord>@{tag()}</PaperText>
+                                <Show when={tag() && tag() !== `@${props.bot().name}`}>
+                                    <PaperText preset="hint" breakWord>{tag()}</PaperText>
                                 </Show>
                                 <PaperBadge variant={connected() ? "success" : props.bot().connecting ? "warning" : props.bot().enabled ? "danger" : "monochrome"}>
                                     {connected() ? "Online" : props.bot().connecting ? "Connecting" : "Offline"}
@@ -146,7 +150,7 @@ export default function Overview(props: OverviewProps) {
                             {(appId) => (
                                 <PaperFlex direction="row" gap="half" align="center">
                                     <PaperText preset="hint" family="code" breakWord>{appId()}</PaperText>
-                                    <PaperCopyButton text={appId()} title="Copy application ID" />
+                                    <PaperCopyButton text={appId()} title={`Copy ${PLATFORM_INFO[props.bot().platform].name} ID`} />
                                 </PaperFlex>
                             )}
                         </Show>
@@ -154,37 +158,37 @@ export default function Overview(props: OverviewProps) {
                 </PaperFlex>
             </PaperCard>
 
-            <PaperCard>
-                <PaperFlex direction="column" gap="half" padding="full">
-                    <PaperFlex direction="row" justify="space-between" align="center">
-                        <PaperText preset="heading">Health</PaperText>
-                        <PaperText preset="hint">Refreshes every {HEALTH_POLL_MS / 1000}s</PaperText>
-                    </PaperFlex>
+            <Show when={health.error()}>
+                {(err) => (
+                    <PaperError
+                        title="Couldn't check health"
+                        error={err()}
+                        action={{ label: "Try again", disabled: health.loading(), onClick: () => void health.reload() }}
+                    />
+                )}
+            </Show>
+            <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
+                {(h) => (
+                    // whether it's connected is the badge's to say; by position, so each poll keeps the tiles
+                    <PaperGrid columns={compact() ? 2 : 3}>
+                        <PaperStatTile icon="timer" label="Uptime" value={uptimeText()} />
+                        <PaperStatTile icon="terminal" label="Commands used" value={String(h().commandsReceived)} />
+                        <Index each={h().details}>
+                            {(row) => <PaperStatTile icon={row().icon} label={row().label} value={row().value} />}
+                        </Index>
+                    </PaperGrid>
+                )}
+            </Show>
 
-                    <Show when={health.error()}>
-                        {(err) => (
-                            <PaperError
-                                title="Couldn't check health"
-                                error={err()}
-                                action={{ label: "Try again", disabled: health.loading(), onClick: () => void health.reload() }}
-                            />
-                        )}
-                    </Show>
-                    <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
-                        {(h) => (
-                            <PaperKeyValueList>
-                                <PaperKeyValue label="Gateway status">{connected() ? "Connected" : "Disconnected"}</PaperKeyValue>
-                                <PaperKeyValue label="Gateway latency">{pingText()}</PaperKeyValue>
-                                <PaperKeyValue label="Uptime">{uptimeText()}</PaperKeyValue>
-                                <PaperKeyValue label="Servers">{h().guildCount}</PaperKeyValue>
-                                <PaperKeyValue label="Cached users / channels">{h().cachedUsers} / {h().cachedChannels}</PaperKeyValue>
-                                <PaperKeyValue label="Commands received">{h().commandsReceived}</PaperKeyValue>
-                                <PaperKeyValue label="Pending replies">{h().pendingInteractions}</PaperKeyValue>
-                            </PaperKeyValueList>
-                        )}
-                    </Show>
-                </PaperFlex>
-            </PaperCard>
+            {/* a bot does what its project in Blocks says: without Blocks on its computer it does nothing */}
+            <Show when={hasBlocks() === false}>
+                <PaperEmptyState icon="widgets" title="Your bot needs Blocks" description="A bot does what you build for it in Blocks. Get Blocks from the Panel Library to give it something to do.">
+                    <PaperButton variant="primary" href={`paperboard://library/${BLOCKS_PANEL_ID}`}>
+                        <PaperIcon>download</PaperIcon>
+                        Get Blocks
+                    </PaperButton>
+                </PaperEmptyState>
+            </Show>
 
             <Show when={recent().length > 0}>
                 <PaperCard>

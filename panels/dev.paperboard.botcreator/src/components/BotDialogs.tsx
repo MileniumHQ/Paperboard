@@ -1,176 +1,132 @@
-// Adding a bot, replacing its token and deleting it, the same from the home
-// screen and the bot's own pages. Each stays open until the service has
-// answered, and on an error: a token's is said under the token, a delete's
-// in a toast.
+// A bot's token, typed in to add the bot or replace its token, and deleting
+// a bot: the same from the home screen and the bot's own pages. Each stays
+// open until the service has answered, and on an error: a token's is said
+// under the token, a delete's in a toast.
 import { createEffect, createSignal, on, Show } from "solid-js";
-import {
-    PaperButton,
-    PaperComputerSelect,
-    PaperFlex,
-    PaperInput,
-    PaperLink,
-    PaperModal,
-    PaperQuote,
-    PaperText,
-    showError,
-} from "@mileniumhq/paperui";
+import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { DeleteBotResult } from "../bots";
-import { createRunsOn, keyOf, type BotRef, type BotsState } from "../state";
-import { extractApplicationIdFromToken } from "../types";
+import { keyOf, type BotRef, type BotsState } from "../state";
+import { credentialId, isSlackBotToken, PLATFORM_INFO, slackAppId, slackCredential, type Platform } from "../platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
 
-export const PORTAL_URL = "https://discord.com/developers/applications";
+/** What a platform's token looks like, said when what was typed isn't one. */
+const NOT_A_TOKEN: Record<Exclude<Platform, "slack">, string> = {
+    discord:
+        "That isn't a bot token. A Discord bot token is a long line of three parts joined by dots. Copy all of it from the Bot tab of your application in the Developer Portal; Reset Token shows it again.",
+    telegram: "That isn't a bot token. BotFather's tokens are the bot's number, a colon, then a long code, like 123456789:AA…",
+};
 
 /**
- * The token field and what it says about the token typed into it: that it
- * isn't one, that it names another bot, or `error`, why the service refused it.
+ * A bot's credential as it is typed in: one token, or Slack's two. `value`
+ * is the credential the vault keeps, "" until every field holds one.
  */
-export function TokenField(props: { value: string; onInput: (value: string) => void; appId: string | null; expectedAppId?: string; error?: string | null }) {
-    // what is wrong with the token, before the service is asked and after
-    const problem = () => {
-        if (props.value.trim() && !props.appId)
-            return "That isn't a bot token. A bot token is a long line of three parts joined by dots, the first of which names the bot. Copy all of it from the Bot tab of your application in the Developer Portal; Reset Token shows it again.";
-        if (props.appId && props.expectedAppId && props.expectedAppId !== props.appId)
-            return `This token is for application ${props.appId}, not this bot (${props.expectedAppId}). Add it as a new bot instead.`;
-        return props.error ?? null;
+export function createCredential(platform: () => Platform) {
+    const [token, setToken] = createSignal("");
+    const [appToken, setAppToken] = createSignal("");
+    const value = () => (platform() === "slack" ? (slackAppId(appToken()) && isSlackBotToken(token()) ? slackCredential({ app: appToken(), bot: token() }) : "") : token().trim());
+    const id = () => (value() ? credentialId(platform(), value()) : null);
+    const reset = () => {
+        setToken("");
+        setAppToken("");
+    };
+    return { token, setToken, appToken, setAppToken, value, id, reset };
+}
+export type Credential = ReturnType<typeof createCredential>;
+
+/**
+ * The token fields and what they say about what's typed in: that it isn't a
+ * token, that it names another bot, or `error`, why the service refused it.
+ * A setup that asks for Slack's two tokens one at a time shows `only` one.
+ */
+export function CredentialFields(props: { platform: Platform; credential: Credential; expectedId?: string; error?: string | null; onInput?: () => void; only?: "app" | "bot" }) {
+    const c = () => props.credential;
+    const otherBot = () => {
+        const id = c().id();
+        return id && props.expectedId && props.expectedId !== id ? `This token is for another bot (${id}), not this one (${props.expectedId}). Add it as a new bot instead.` : null;
+    };
+    const tokenProblem = () => {
+        const typed = c().token().trim();
+        if (!typed) return null;
+        if (props.platform === "slack") return isSlackBotToken(typed) ? null : "That isn't a bot token. Slack's bot token starts with xoxb-.";
+        return c().id() ? null : NOT_A_TOKEN[props.platform];
+    };
+    const appTokenProblem = () => {
+        const typed = c().appToken().trim();
+        return typed && !slackAppId(typed) ? "That isn't an app-level token. It starts with xapp-." : null;
+    };
+    const type = (set: (value: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
+        set(e.currentTarget.value);
+        props.onInput?.();
     };
     return (
         <PaperFlex direction="column" gap="half">
-            <PaperInput
-                fullWidth
-                autofocus
-                type="password"
-                label="Bot token"
-                value={props.value}
-                error={problem() ?? undefined}
-                onInput={(e) => props.onInput(e.currentTarget.value)}
-            />
-            <Show when={props.appId && (!props.expectedAppId || props.expectedAppId === props.appId) ? props.appId : null}>
-                {/* read from the token, not checked with Discord: named, never shown as good */}
-                {(appId) => <PaperText preset="hint">Application ID: {appId()}</PaperText>}
+            <Show when={props.platform === "slack" && props.only !== "bot"}>
+                <PaperInput fullWidth autofocus type="password" label="App-level token" value={c().appToken()} error={appTokenProblem() ?? undefined} onInput={type(c().setAppToken)} />
+            </Show>
+            <Show when={props.only !== "app"}>
+                <PaperInput
+                    fullWidth
+                    autofocus={props.platform !== "slack" || props.only === "bot"}
+                    type="password"
+                    label="Bot token"
+                    value={c().token()}
+                    error={(tokenProblem() ?? otherBot() ?? props.error) || undefined}
+                    onInput={type(c().setToken)}
+                />
             </Show>
         </PaperFlex>
     );
 }
 
 /**
- * A bot added from a token typed in: the token, the application it names,
- * and the add, whose refusal the token field says. The New bot dialog and
- * the setup guide both add bots this way.
+ * A bot added from a credential typed in: the add, whose refusal the fields
+ * say. Every platform's setup adds its bot this way.
  */
-export function createAddBot(onAdd: (token: string) => Promise<BotRef>, onAdded: (bot: BotRef) => void) {
-    const [token, setToken] = createSignal("");
+export function createAddBot(platform: () => Platform, onAdd: (platform: Platform, credential: string) => Promise<BotRef>, onAdded: (bot: BotRef) => void) {
+    const credential = createCredential(platform);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
-    const appId = () => extractApplicationIdFromToken(token());
     const submit = async () => {
-        if (busy() || !appId()) return;
+        if (busy() || !credential.id()) return;
         setBusy(true);
         setError(null);
         try {
-            onAdded(await onAdd(token().trim()));
+            onAdded(await onAdd(platform(), credential.value()));
         } catch (err) {
             setError(errorMessage(err));
         } finally {
             setBusy(false);
         }
     };
-    const reset = () => {
-        setToken("");
-        setError(null);
-        setBusy(false);
-    };
-    // the refusal was of the token typed before
-    const type = (value: string) => {
-        setToken(value);
-        setError(null);
-    };
-    return { token, setToken: type, busy, error, appId, submit, reset };
+    return { credential, busy, error, clearError: () => setError(null), submit };
 }
 
 /** Adds a bot on the computer chosen for it. */
-export async function addOn(bots: BotsState, token: string, computer: string | undefined): Promise<BotRef> {
+export async function addOn(bots: BotsState, platform: Platform, credential: string, computer: string | undefined): Promise<BotRef> {
     if (computer === undefined) throw new Error("No computer can run the bot right now");
-    return bots.add(token, computer);
-}
-
-export function NewBotModal(props: {
-    open: boolean;
-    bots: BotsState;
-    onAdded: (bot: BotRef) => void;
-    onClose: () => void;
-}) {
-    const { runsOn, choose } = createRunsOn(props.bots);
-    const { token, setToken, busy, error, appId, submit, reset } = createAddBot(
-        (value) => addOn(props.bots, value, runsOn()),
-        (bot) => {
-            props.onAdded(bot);
-            props.onClose();
-        },
-    );
-    // what was asked can't be taken back: the dialog stays for its answer
-    const close = () => {
-        if (!busy()) props.onClose();
-    };
-    // each opening starts empty
-    createEffect(on(() => props.open, (open) => {
-        if (!open) return;
-        reset();
-        choose(null);
-    }));
-    return (
-        <PaperModal
-            open={props.open}
-            onClose={close}
-            title="New bot"
-            footer={
-                <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" disabled={busy()} onClick={close}>Cancel</PaperButton>
-                    <PaperButton variant="success" disabled={busy() || !appId() || !runsOn()} onClick={() => void submit()}>
-                        {busy() ? "Connecting…" : "Add bot"}
-                    </PaperButton>
-                </PaperFlex>
-            }
-        >
-            <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-                <PaperFlex direction="column" gap="full">
-                    <PaperText preset="text">
-                        Paste the token from your bot's page in the{" "}
-                        <PaperLink href={PORTAL_URL} target="_blank">Discord Developer Portal</PaperLink>.
-                    </PaperText>
-                    <TokenField value={token()} onInput={setToken} appId={appId()} error={error()} />
-                    <PaperComputerSelect fullWidth label="Runs on" computers={props.bots.computers()} value={runsOn()} disabled={busy()} onValueChange={choose} />
-                </PaperFlex>
-            </form>
-        </PaperModal>
-    );
+    return bots.add(platform, credential, computer);
 }
 
 export function ReplaceTokenModal(props: {
     /** the bot whose token is replaced; closed when null */
-    bot: (BotRef & { name: string; applicationId: string }) | null;
-    onReplace: (bot: BotRef, token: string) => Promise<unknown>;
+    bot: (BotRef & { name: string; platform: Platform; applicationId: string }) | null;
+    onReplace: (bot: BotRef, credential: string) => Promise<unknown>;
     onClose: () => void;
 }) {
-    const [token, setToken] = createSignal("");
+    const platform = () => props.bot?.platform ?? "discord";
+    const credential = createCredential(platform);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
     // what was asked can't be taken back: the dialog stays for its answer
     const close = () => {
         if (!busy()) props.onClose();
     };
-    const appId = () => extractApplicationIdFromToken(token());
-    // the refusal was of the token typed before
-    const type = (value: string) => {
-        setToken(value);
-        setError(null);
-    };
-    // a token for another application would quietly turn this bot into that one
-    const fits = () => Boolean(appId()) && (!props.bot?.applicationId || appId() === props.bot.applicationId);
+    // a token for another bot would quietly turn this bot into that one
+    const fits = () => Boolean(credential.id()) && (!props.bot?.applicationId || credential.id() === props.bot.applicationId);
     // opened for a bot, it starts empty: a change to the bot while it is open keeps what was typed
     createEffect(on(() => props.bot && keyOf(props.bot), (id) => {
         if (!id) return;
-        setToken("");
+        credential.reset();
         setError(null);
         setBusy(false);
     }));
@@ -180,7 +136,7 @@ export function ReplaceTokenModal(props: {
         setBusy(true);
         setError(null);
         try {
-            await props.onReplace({ id: bot.id, computer: bot.computer }, token().trim());
+            await props.onReplace({ id: bot.id, computer: bot.computer }, credential.value());
             props.onClose();
         } catch (err) {
             setError(errorMessage(err));
@@ -188,11 +144,16 @@ export function ReplaceTokenModal(props: {
             setBusy(false);
         }
     };
+    const where: Record<Platform, string> = {
+        discord: "After you reset its token in the Developer Portal, paste the new one here.",
+        telegram: "After you revoke its token with BotFather's /revoke, paste the new one here.",
+        slack: "After you regenerate its tokens in the app's settings, paste the new ones here.",
+    };
     return (
         <PaperModal
             open={Boolean(props.bot)}
             onClose={close}
-            title="Replace token"
+            title={platform() === "slack" ? "Replace tokens" : "Replace token"}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
@@ -203,10 +164,8 @@ export function ReplaceTokenModal(props: {
         >
             <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
                 <PaperFlex direction="column" gap="half">
-                    <PaperText preset="text">
-                        After you reset {props.bot?.name}'s token in the Developer Portal, paste the new one here. Its commands and flows stay as they are.
-                    </PaperText>
-                    <TokenField value={token()} onInput={type} appId={appId()} expectedAppId={props.bot?.applicationId || undefined} error={error()} />
+                    <PaperText preset="text">{where[platform()]} Its commands and flows stay as they are.</PaperText>
+                    <CredentialFields platform={platform()} credential={credential} expectedId={props.bot?.applicationId || undefined} error={error()} onInput={() => setError(null)} />
                 </PaperFlex>
             </form>
         </PaperModal>
@@ -214,13 +173,14 @@ export function ReplaceTokenModal(props: {
 }
 
 export function DeleteBotModal(props: {
-    bot: (BotRef & { name: string; hasToken: boolean; commands: readonly unknown[] }) | null;
+    bot: (BotRef & { name: string; platform: Platform; hasToken: boolean; commands: readonly unknown[] }) | null;
     onDelete: (bot: BotRef, anyway: boolean) => Promise<DeleteBotResult>;
     onClose: () => void;
 }) {
     const [busy, setBusy] = createSignal(false);
-    // Discord kept its commands: Delete anyway removes the bot regardless
+    // its platform kept its commands: Delete anyway removes the bot regardless
     const [refused, setRefused] = createSignal(false);
+    const platformName = () => PLATFORM_INFO[props.bot?.platform ?? "discord"].name;
     // what was asked can't be taken back: the dialog stays for its answer
     const close = () => {
         if (!busy()) props.onClose();
@@ -245,6 +205,8 @@ export function DeleteBotModal(props: {
             setBusy(false);
         }
     };
+    // Slack's commands live in the app's settings, which Bot Creator can't change
+    const clearsCommands = () => props.bot?.hasToken && props.bot.commands.length > 0 && props.bot.platform !== "slack";
     return (
         <PaperModal
             open={Boolean(props.bot)}
@@ -262,13 +224,13 @@ export function DeleteBotModal(props: {
         >
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="text">
-                    {props.bot?.hasToken && props.bot.commands.length > 0
-                        ? `${props.bot.name} goes offline, its slash commands are removed from Discord, and its token is deleted.`
+                    {clearsCommands()
+                        ? `${props.bot?.name} goes offline, its commands are removed from ${platformName()}, and its token is deleted.`
                         : `${props.bot?.name} goes offline and its token is deleted.`}
                 </PaperText>
                 <Show when={refused()}>
-                    <PaperQuote variant="warning" icon="cloud_off" title="Discord kept its slash commands" role="alert">
-                        Delete anyway removes the bot here. Its slash commands stay on Discord.
+                    <PaperQuote variant="warning" icon="cloud_off" title={`${platformName()} kept its commands`} role="alert">
+                        Delete anyway removes the bot here. Its commands stay on {platformName()}.
                     </PaperQuote>
                 </Show>
             </PaperFlex>

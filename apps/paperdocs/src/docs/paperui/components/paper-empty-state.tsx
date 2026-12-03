@@ -75,7 +75,7 @@ export function Example() {
                         <td><PaperCode>description</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default (no description)</td>
-                        <td>One line of hint text under the title. Say what to do or why it is empty.</td>
+                        <td>Hint text under the title. Say what to do or why it is empty. A longer one wraps at a reading width.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>
@@ -96,6 +96,7 @@ export function Example() {
             <PaperTextList>
                 <li>Each part renders only when its prop is set, so an empty state can be an icon and a title alone.</li>
                 <li>The block is full width, centered, and takes the space a column parent has left, so it sits in the middle of an empty panel body instead of under the header.</li>
+                <li>The title and description wrap at a reading width (<PaperCode>--paper-empty-text-width</PaperCode>, 46 characters), however wide the block is. The actions keep their own width.</li>
                 <li>It has no role and does not announce itself.</li>
                 <li>It is passive: it holds no state and fires no events. Actions are your own controls in the children.</li>
             </PaperTextList>

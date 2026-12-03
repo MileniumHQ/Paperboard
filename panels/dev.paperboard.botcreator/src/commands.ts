@@ -1,8 +1,9 @@
-// A bot's slash commands: made and removed the one way, from the Commands
-// tab or a Blocks flow alike. Each is saved, gets its Blocks event, and is
-// set on Discord.
+// A bot's commands: made and removed the one way, from the Commands tab or
+// a Blocks flow alike. Each is saved, gets its Blocks event, and is set on
+// the bot's platform.
 import { randomUUID } from "node:crypto";
-import { commandEvent, commandEventId } from "./blocks/events";
+import { commandEventId } from "./blocks/events";
+import { PLATFORM_INFO } from "./platforms";
 import {
     GLOBAL_SCOPE,
     MAX_COMMANDS_PER_SCOPE,
@@ -48,10 +49,10 @@ function setCommands(entry: BotEntry, change: (commands: SlashCommandDefinition[
 async function registerCommandTrigger(entry: BotEntry, command: SlashCommandDefinition): Promise<string | null> {
     try {
         if (!entry.blocks) throw new Error(entry.blocksError ?? "the bot's project is not in Blocks");
-        await entry.blocks.register({ events: [commandEvent(command)] });
+        await entry.blocks.register({ events: [entry.session.commandEvent(command)] });
         return null;
     } catch (err) {
-        console.error(`[DiscordService] registering the Blocks event for /${command.name} failed:`, err);
+        console.error(`[BotCreator] registering the Blocks event for /${command.name} failed:`, err);
         return `Could not register the trigger for /${command.name}: ${errorMessage(err)}`;
     }
 }
@@ -61,7 +62,7 @@ async function unregisterCommandTrigger(entry: BotEntry, command: SlashCommandDe
         if (entry.blocks) await entry.blocks.unregister("event", commandEventId(command));
         return null;
     } catch (err) {
-        console.error(`[DiscordService] removing the Blocks event for /${command.name} failed:`, err);
+        console.error(`[BotCreator] removing the Blocks event for /${command.name} failed:`, err);
         return `Could not remove the trigger for /${command.name}: ${errorMessage(err)}`;
     }
 }
@@ -85,15 +86,19 @@ function parseCommandOptions(raw: unknown): SlashCommandOption[] {
     return candidates.map((candidate) => ({ ...candidate, type: candidate.type as CommandOptionType }));
 }
 
-/** Stores a command, registers its event in the bot's project, and tells Discord. */
+/** Stores a command, registers its event in the bot's project, and tells its platform. */
 export async function createCommand(entry: BotEntry, input: any): Promise<CommandMutationResult> {
     requireReadable();
+    const { platform } = entry.stored;
     const name = typeof input?.name === "string" ? normalizeCommandName(input.name) : "";
     const description = typeof input?.description === "string" ? input.description.trim() : "";
     const scope = typeof input?.scope === "string" && input.scope.trim() ? input.scope.trim() : GLOBAL_SCOPE;
     const userInstall = Boolean(input?.userInstall);
-    const problem = describeCommandProblem({ name, description });
+    const problem = describeCommandProblem({ name, description }, platform);
     if (problem) throw new Error(problem);
+    if (platform !== "discord" && (scope !== GLOBAL_SCOPE || userInstall || (Array.isArray(input?.options) && input.options.length > 0))) {
+        throw new Error(`${PLATFORM_INFO[platform].name} commands have no server, parameters or user install: they take whatever is typed after them.`);
+    }
     if (scope !== GLOBAL_SCOPE && !SNOWFLAKE_PATTERN.test(scope)) {
         throw new Error(`Unknown command scope "${scope}".`);
     }
@@ -110,7 +115,7 @@ export async function createCommand(entry: BotEntry, input: any): Promise<Comman
             throw new Error(`A command named /${name} already exists in this scope.`);
         }
         if (commands.filter((c) => c.scope === scope).length >= MAX_COMMANDS_PER_SCOPE) {
-            throw new Error(`Discord allows at most ${MAX_COMMANDS_PER_SCOPE} commands per scope.`);
+            throw new Error(`${PLATFORM_INFO[platform].name} allows at most ${MAX_COMMANDS_PER_SCOPE} commands${platform === "discord" ? " per scope" : ""}.`);
         }
         return [...commands, definition];
     });
@@ -119,7 +124,7 @@ export async function createCommand(entry: BotEntry, input: any): Promise<Comman
     return { command: definition, ...sync, triggerError };
 }
 
-/** Removes a stored command, its event, and its Discord definition. */
+/** Removes a stored command, its event, and its definition on the platform. */
 export async function deleteCommand(entry: BotEntry, rawId: unknown): Promise<CommandMutationResult> {
     requireReadable();
     const id = typeof rawId === "string" ? rawId.trim() : "";
@@ -132,7 +137,7 @@ export async function deleteCommand(entry: BotEntry, rawId: unknown): Promise<Co
         return commands.filter((c) => c !== found);
     });
     // a scope with no commands left cannot be inferred from the list, so it
-    // is explicitly cleared on Discord
+    // is explicitly cleared on the platform
     const emptied = !next.some((c) => c.scope === target.scope);
     const triggerError = await unregisterCommandTrigger(entry, target);
     if (!emptied || entry.session.connected()) {
@@ -147,7 +152,7 @@ export async function deleteCommand(entry: BotEntry, rawId: unknown): Promise<Co
         if (!token) throw new Error("No token is saved for this bot.");
         await entry.session.clearCommands(token, [target.scope]);
     } catch (err) {
-        syncError = `${errorMessage(err)} /${target.name} stays on Discord.`;
+        syncError = `${errorMessage(err)} /${target.name} stays on ${PLATFORM_INFO[entry.stored.platform].name}.`;
     }
     return { command: target, registered: false, syncError, triggerError };
 }

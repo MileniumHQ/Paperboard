@@ -2,15 +2,16 @@
 // make, and what the panel's bot blocks in Blocks run. Both name the bot and
 // run the same code as Bot Creator's home screen.
 import { loadDiscord } from "./discord";
-import { MessageOps, permissionNames, searchMembers } from "./discordOps";
+import { permissionNames, searchMembers } from "./discordOps";
+import { DiscordSession } from "./discordSession";
+import { PLATFORM_INFO } from "./platforms";
 import type { BotsBlocksHost } from "./blocks/bots";
 import { MEMBER_SEARCH_LIMIT } from "./types";
 import { DEFAULT_SELECTED_PERMISSIONS } from "./permissions";
 import { byCreation, type BotSummary } from "./bots";
 import { buildGuildDetail, buildMemberSummaries } from "./explorer";
-import { discordPicture } from "./discordCdn";
+import { botPicture } from "./pictures";
 import { appIdOf, bots, requireBot, requireReadable, summary, type BotEntry } from "./registry";
-import { markSetupGuideSeen } from "./persistence";
 import { createCommand, deleteCommand } from "./commands";
 import { addBot, deleteBot, replaceToken, restart, setEnabled } from "./lifecycle";
 import type { CallHandlers } from "@mileniumhq/paperapi";
@@ -46,10 +47,22 @@ function widgetBot(id: unknown): BotEntry {
     return requireBot(id);
 }
 
+/** A Discord bot's session, or why the bot has none: servers, invites and user installs are Discord's. */
+function discordSession(entry: BotEntry): DiscordSession {
+    if (entry.session instanceof DiscordSession) return entry.session;
+    throw new Error(`${entry.stored.name} is a ${PLATFORM_INFO[entry.stored.platform].name} bot. Servers, invite links and user installs are Discord's.`);
+}
+
+/** The application id a Discord bot's links are made for. */
+function discordAppId(entry: BotEntry): string {
+    discordSession(entry);
+    return appIdOf(entry);
+}
+
 function requireGuild(entry: BotEntry, guildId: string) {
     const id = guildId.trim();
     if (!id) throw new Error("A guild id is required.");
-    const guild = entry.session.requireClient().guilds.cache.get(id);
+    const guild = discordSession(entry).requireClient().guilds.cache.get(id);
     if (!guild) throw new Error(`Guild ${id} is not available to this bot.`);
     return guild;
 }
@@ -63,12 +76,12 @@ export const serviceCalls: Omit<CallHandlers<typeof botCreatorContract>, "readBo
     getBotInfo: ({ bot }) => requireBot(bot).session.info(),
     getWidgetStatus: ({ bot }) => {
         const entry = widgetBot(bot);
-        return entry.session.widgetStatus(entry.hasToken, entry.stored);
+        return { ...entry.session.widgetStatus(entry.hasToken, entry.stored), platform: entry.stored.platform };
     },
     getCommandActivity: ({ bot }) => widgetBot(bot).session.activity.snapshot(),
-    getInviteUrl: ({ bot, permissions }) => buildInviteUrl(appIdOf(requireBot(bot)), permissions),
-    getUserInstallUrl: ({ bot }) => buildUserInstallUrl(appIdOf(requireBot(bot))),
-    addBot: ({ bot }) => addBot(bot),
+    getInviteUrl: ({ bot, permissions }) => buildInviteUrl(discordAppId(requireBot(bot)), permissions),
+    getUserInstallUrl: ({ bot }) => buildUserInstallUrl(discordAppId(requireBot(bot))),
+    addBot: ({ bot, platform }) => addBot(bot, platform),
     connectBot: async ({ bot }) => {
         requireReadable();
         await setEnabled(widgetBot(bot), true);
@@ -79,7 +92,6 @@ export const serviceCalls: Omit<CallHandlers<typeof botCreatorContract>, "readBo
     },
     replaceToken: ({ bot }) => replaceToken(requireBot(bot)),
     deleteBot: ({ bot, anyway }) => deleteBot(requireBot(bot), anyway === true),
-    markSetupGuideSeen: () => markSetupGuideSeen(),
     getHealth: ({ bot }) => requireBot(bot).session.health(),
     getGuildDetail: ({ bot, guildId }) => buildGuildDetail(requireGuild(requireBot(bot), guildId)),
     searchGuildMembers: async ({ bot, guildId, query }) => {
@@ -89,8 +101,8 @@ export const serviceCalls: Omit<CallHandlers<typeof botCreatorContract>, "readBo
     },
     createCommand: (input) => createCommand(requireBot(input.bot), input),
     deleteCommand: ({ bot, id }) => deleteCommand(requireBot(bot), id),
-    getPicture: ({ url }) => discordPicture(url),
-    sendMessage: ({ bot, channel, content }) => new MessageOps(requireBot(bot).session.requireClient()).send(channel, { content }),
+    getPicture: ({ url }) => botPicture(url),
+    sendMessage: ({ bot, channel, content }) => requireBot(bot).session.send(channel, content),
 };
 
 // what a widget's "Bot" dropdown offers in Home's gallery
@@ -109,17 +121,16 @@ export const blocksBots: BotsBlocksHost = {
     ids: () => byCreation([...bots.values()].map(summary)).map((bot) => bot.id),
     bot: (id) => {
         const entry = blocksBot(id);
-        const client = entry.session.connected() ? entry.session.client : null;
         return {
             summary: summary(entry),
-            servers: client ? [...client.guilds.cache.keys()] : [],
+            servers: entry.stored.platform === "discord" && entry.session.connected() ? entry.session.places().map((place) => place.id) : [],
             commands: entry.stored.commands,
             uptime: entry.session.health().uptimeMs,
         };
     },
     remove: async (id) => {
         const result = await deleteBot(blocksBot(id));
-        if ("refused" in result) throw new Error(`Couldn't remove its slash commands from Discord, so the bot is kept: ${result.refused} Delete it in Bot Creator to remove it anyway.`);
+        if ("refused" in result) throw new Error(`Couldn't remove its commands from its platform, so the bot is kept: ${result.refused} Delete it in Bot Creator to remove it anyway.`);
     },
     setOn: async (id, on) => {
         requireReadable();
@@ -131,6 +142,6 @@ export const blocksBots: BotsBlocksHost = {
     },
     createCommand: (id, input) => createCommand(blocksBot(id), input),
     deleteCommand: (id, commandId) => deleteCommand(blocksBot(id), commandId),
-    inviteLink: (id, permissions) => buildInviteUrl(appIdOf(blocksBot(id)), permissions ?? DEFAULT_SELECTED_PERMISSIONS),
-    userInstallLink: (id) => buildUserInstallUrl(appIdOf(blocksBot(id))),
+    inviteLink: (id, permissions) => buildInviteUrl(discordAppId(blocksBot(id)), permissions ?? DEFAULT_SELECTED_PERMISSIONS),
+    userInstallLink: (id) => buildUserInstallUrl(discordAppId(blocksBot(id))),
 };

@@ -28,6 +28,8 @@ export default function PanelArea(props: {
     /** the phone layout's page has finished sliding away (PaperSlidePage's
      * onClosed), or the area went away with it */
     onPageClosed: () => void;
+    /** a panel asked for the Panel Library, open on this panel's page */
+    onOpenLibrary: (panelId: string) => void;
     frame: ShellFrame;
 }) {
     // a page that goes with the area has closed, though it never slid away
@@ -170,6 +172,7 @@ export default function PanelArea(props: {
                             onFootColor={setFootColor}
                             backs={frameBacks}
                             onOpening={setOpening}
+                            onOpenLibrary={props.onOpenLibrary}
                             onRestartPanel={(key) => {
                                 const [compId, panelId] = key.split("::") as [string, string];
                                 void props.restarts.restartPanel(compId, panelId);

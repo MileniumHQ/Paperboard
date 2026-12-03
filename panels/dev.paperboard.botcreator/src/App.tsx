@@ -15,7 +15,6 @@ import {
     PaperSlidePage,
     computerAway,
     sameData,
-    showError,
     createHostBars,
     createPaperCompact,
 } from "@mileniumhq/paperui";
@@ -25,10 +24,11 @@ import Commands from "./components/Commands";
 import Servers from "./components/Servers";
 import Invite from "./components/Invite";
 import Configuration from "./components/Configuration";
-import SetupGuide from "./components/SetupGuide";
+import Setup from "./components/Setup";
 import { BotContext, botOn } from "./client";
 import { createBots, keyOf, PANEL_NAME, type BotRef, type BotsState, type PlacedBot } from "./state";
-import { DiscordAvatar } from "./picture";
+import { BotAvatar } from "./picture";
+import type { Platform } from "./platforms";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 
@@ -68,12 +68,15 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
                 <PaperMenuItem value="commands" icon="terminal">
                     Commands
                 </PaperMenuItem>
-                <PaperMenuItem value="servers" icon="dns">
-                    Servers
-                </PaperMenuItem>
-                <PaperMenuItem value="invite" icon="person_add">
-                    Invite
-                </PaperMenuItem>
+                {/* servers and invite links are Discord's */}
+                <Show when={bot().platform === "discord"}>
+                    <PaperMenuItem value="servers" icon="dns">
+                        Servers
+                    </PaperMenuItem>
+                    <PaperMenuItem value="invite" icon="person_add">
+                        Invite
+                    </PaperMenuItem>
+                </Show>
                 <PaperMenuItem value="config" icon="settings">
                     Configuration
                 </PaperMenuItem>
@@ -86,12 +89,14 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
                 <PaperInterfaceItem value="commands">
                     <Commands bot={bot} />
                 </PaperInterfaceItem>
-                <PaperInterfaceItem value="servers">
-                    <Servers bot={bot} />
-                </PaperInterfaceItem>
-                <PaperInterfaceItem value="invite">
-                    <Invite bot={bot} />
-                </PaperInterfaceItem>
+                <Show when={bot().platform === "discord"}>
+                    <PaperInterfaceItem value="servers">
+                        <Servers bot={bot} />
+                    </PaperInterfaceItem>
+                    <PaperInterfaceItem value="invite">
+                        <Invite bot={bot} />
+                    </PaperInterfaceItem>
+                </Show>
                 <PaperInterfaceItem value="config">
                     <Configuration bot={bot} onReplaceToken={props.bots.replaceToken} onDelete={props.bots.remove} />
                 </PaperInterfaceItem>
@@ -141,23 +146,29 @@ export default function App() {
     };
     const listShown = () => compact() || !shown();
 
-    // no bots, and the guide not yet finished or skipped; a computer that comes
-    // or goes meanwhile doesn't take away the step someone is at
-    const guideShown = createMemo<boolean>((was) => (bots.empty() || (was && bots.list().length === 0)) && !bots.guideSeen() && !opened(), false);
-    const skipGuide = () => {
-        bots.markSetupGuideSeen().catch((err) => showError("Couldn't skip the guide", err, { retry: skipGuide }));
-    };
+    // the platform whose setup fills the panel, once New bot has asked
+    const [setting, setSetting] = createSignal<Platform | null>(null);
 
     return (
         <PaperFlex fullWidth fullHeight overflow="hidden">
-            <Show when={guideShown()} fallback={<Show when={listShown()}><BotsHome bots={bots} onOpen={open} /></Show>}>
-                <SetupGuide bots={bots} onAdded={open} onSkip={skipGuide} />
+            <Show when={setting()} keyed fallback={<Show when={listShown()}><BotsHome bots={bots} onOpen={open} onNew={setSetting} /></Show>}>
+                {(platform) => (
+                    <Setup
+                        platform={platform}
+                        bots={bots}
+                        onAdded={(bot) => {
+                            setSetting(null);
+                            open(bot);
+                        }}
+                        onCancel={() => setSetting(null)}
+                    />
+                )}
             </Show>
             <PaperSlidePage
                 enabled={compact()}
                 open={shown() !== null}
                 title={(pageBot() && bots.find(pageBot()!)?.name) || ""}
-                icon={<DiscordAvatar size="small" url={pageBot() && bots.find(pageBot()!)?.avatar} fallbackIcon="smart_toy" />}
+                icon={<BotAvatar size="small" bot={pageBot() ? bots.find(pageBot()!) : undefined} />}
                 onBack={() => setOpened(null)}
             >
                 <Show when={pageBot()} keyed>

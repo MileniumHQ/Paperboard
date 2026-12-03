@@ -1,6 +1,6 @@
 // The first thing Bot Creator shows: every bot as a card, whether it is
-// online and how many servers it is in, and a way to add another. Each bot
-// runs on its own, with its own token, commands and Blocks project.
+// online and where it is, and a way to add another. Each bot runs on its
+// own, with its own platform, token, commands and Blocks project.
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import {
     PaperBadge,
@@ -27,21 +27,30 @@ import {
     useContextMenuState,
     type PaperComputerNotesProps,
 } from "@mileniumhq/paperui";
-import { DeleteBotModal, NewBotModal, ReplaceTokenModal } from "./BotDialogs";
+import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
+import { PlatformPicker } from "./Setup";
 import { PANEL_NAME, type BotRef, type BotsComputer, type BotsState, type PlacedBot } from "../state";
 import { count } from "../types";
-import { pictureIcon } from "../picture";
+import { botImage } from "../picture";
+import { PLATFORM_INFO, type Platform } from "../platforms";
 
-/** "3 servers" for a bot online, or why it isn't, as its card says it. */
+/** "Discord · 3 servers" for a bot online, or why it isn't, as its card says it. */
 function botStatusText(bot: PlacedBot): string {
-    if (bot.connected) return count(bot.guildCount, "server");
+    const state = botState(bot);
+    return state ? `${PLATFORM_INFO[bot.platform].name} · ${state}` : PLATFORM_INFO[bot.platform].name;
+}
+
+// null for a bot online on a platform that can't list where it is: the badge says Online
+function botState(bot: PlacedBot): string | null {
+    const place = PLATFORM_INFO[bot.platform].place;
+    if (bot.connected) return place ? count(bot.guildCount, place.one) : null;
     if (!bot.hasToken) return "Needs a token";
     if (bot.connecting) return "Connecting…";
     return bot.enabled ? "Offline" : "Off";
 }
 
-export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef) => void }) {
-    const [adding, setAdding] = createSignal(false);
+export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef) => void; onNew: (platform: Platform) => void }) {
+    const [picking, setPicking] = createSignal(false);
     const reading = createAction();
     const several = () => props.bots.computers().length > 1;
     const unlisted = (): PaperComputerNotesProps<BotsComputer> => ({
@@ -84,10 +93,11 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
 
     // a computer that hasn't answered yet may have some
     const asking = () => props.bots.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
+    const emptyShown = () => props.bots.list().length === 0 && props.bots.answered() && !asking() && !computerNotes(unlisted()).some((note) => note.failed);
 
     const newBot = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setAdding(true)}>
+            <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setPicking(true)}>
                 <PaperIcon>add</PaperIcon>
                 New bot
             </PaperButton>
@@ -98,7 +108,8 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
                 <PaperPageHeader icon="smart_toy" title="Bots">
-                    {newBot()}
+                    {/* an empty page offers this in its empty state instead */}
+                    <Show when={!emptyShown()}>{newBot()}</Show>
                 </PaperPageHeader>
                 <PaperComputerNotes {...unlisted()} />
                 <Show when={props.bots.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading bots" />}>
@@ -106,8 +117,10 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                         when={props.bots.list().length > 0}
                         fallback={
                             // a list that couldn't be read, or wasn't yet, is not an empty one
-                            <Show when={props.bots.answered() && !asking() && !computerNotes(unlisted()).some((note) => note.failed)}>
-                                <PaperEmptyState icon="smart_toy" title="No bots yet" description="All a bot needs is a token from the Discord Developer Portal. Then decide what it does in Blocks." />
+                            <Show when={emptyShown()}>
+                                <PaperEmptyState icon="smart_toy" title="No bots yet" description="Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks.">
+                                    {newBot()}
+                                </PaperEmptyState>
                             </Show>
                         }
                     >
@@ -116,7 +129,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                 {(bot) => (
                                     <PaperMediaCard
                                         effect={false}
-                                        icon={pictureIcon(bot.avatar, "smart_toy")}
+                                        icon={botImage(bot)}
                                         // with one computer, nothing says which one anything is on
                                         overline={several() ? bot.computerName : undefined}
                                         overlineIcon={bot.computerIcon}
@@ -170,7 +183,14 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                 <PaperSeparator role="separator" />
                 <PaperContextMenuItem icon="delete" danger onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
             </PaperContextMenu>
-            <NewBotModal open={adding()} bots={props.bots} onAdded={props.onOpen} onClose={() => setAdding(false)} />
+            <PlatformPicker
+                open={picking()}
+                onClose={() => setPicking(false)}
+                onPick={(platform) => {
+                    setPicking(false);
+                    props.onNew(platform);
+                }}
+            />
             <ReplaceTokenModal bot={replacing()} onReplace={props.bots.replaceToken} onClose={() => setReplacing(null)} />
             <DeleteBotModal bot={deleting()} onDelete={props.bots.remove} onClose={() => setDeleting(null)} />
         </PaperFlex>

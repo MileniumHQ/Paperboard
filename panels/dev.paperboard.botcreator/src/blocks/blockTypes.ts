@@ -1,5 +1,6 @@
-// The types every bot's blocks share (a Channel, a User, a Message...),
-// with the fields Blocks reads off them, and the ids they are typed as.
+// The types every Discord bot's blocks share (a Channel, a User, a
+// Message...), with the fields Blocks reads off them, and the ids they are
+// typed as. Telegram's and Slack's are in their own folders.
 import type { Client } from "discord.js";
 import type { BlockTypeDefinition } from "@mileniumhq/paperapi";
 import { memberRoles, messageReactions, pinnedMessages, pollResults, roleMembers } from "../botOps";

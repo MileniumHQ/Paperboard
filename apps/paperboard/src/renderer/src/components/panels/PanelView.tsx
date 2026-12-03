@@ -45,6 +45,8 @@ export interface PanelViewProps {
     backs: Map<string, PlaceBack>;
     /** a panel is opening and nothing else should show; not for long, however slow it is */
     onOpening: (key: string, opening: boolean) => void;
+    /** a panel asked for the Panel Library, open on this panel's page */
+    onOpenLibrary: (panelId: string) => void;
 }
 
 /** a panel that has said nothing yet; a new one each time, as a store keeps and changes what it is given */
@@ -81,6 +83,7 @@ interface PanelFrameProps {
     onFootColor: (color: string | undefined) => void;
     backs: Map<string, PlaceBack>;
     onOpening: (opening: boolean) => void;
+    onOpenLibrary: (panelId: string) => void;
 }
 
 const PanelFrame: Component<PanelFrameProps> = (props) => {
@@ -126,6 +129,8 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
             onFootColor: (color) => props.onFootColor(color),
             choosing: () => chooser() !== null,
             onChooseLocation: (request) => setChooser({ ...request, generation: current }),
+            // only the panel in front of the person opens something over it
+            onOpenLibrary: (id) => { if (props.current && props.open) props.onOpenLibrary(id); },
         });
         // the shell's Back leaves the panel's own places first; a new document has opened none yet
         props.backs.set(props.panelKey, (index) => {
@@ -244,7 +249,8 @@ const PanelView: Component<PanelViewProps> = (props) => {
             return <Show when={live().has(key)}>
                 <PanelFrame panelKey={key} heading={heading} computerName={props.computerName(key.split("::")[0])} current={key === currentKey()} open={props.open} reload={props.reloadTokens?.[key] || 0} retry={() => props.onReloadPanel?.(key)}
                     restart={props.restartStates?.[key]} retryRestart={() => props.onRestartPanel?.(key)} failed={() => props.onPanelFailed?.(key)}
-                    onPlaces={(places) => props.onPlaces(key, places)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)} />
+                    onPlaces={(places) => props.onPlaces(key, places)} onFootColor={(color) => props.onFootColor?.(key, color)} backs={props.backs} onOpening={(opening) => props.onOpening(key, opening)}
+                    onOpenLibrary={props.onOpenLibrary} />
             </Show>;
         }}</For>
     </PaperFlex>;

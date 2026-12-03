@@ -10,6 +10,8 @@ import styles from "./Library.module.css";
 export interface LibraryModalProps {
     library: Library;
     open: boolean;
+    /** the panel whose page it opens on; the list of every panel without one */
+    panelId?: string;
     onClose: () => void;
     onOpenPanel: (computerId: string, panelId: string) => void;
 }
@@ -22,7 +24,8 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
     const [from, setFrom] = createSignal<DOMRectReadOnly | undefined>();
     createEffect(on(() => props.open, (open) => {
         if (!open) return;
-        setSelectedId(null);
+        setFrom(undefined);
+        setSelectedId(props.panelId ?? null);
         props.library.open();
     }));
 

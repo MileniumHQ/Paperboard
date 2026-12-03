@@ -4,6 +4,7 @@
 // block of its own (blocks/).
 import { defineContract, shape, type Infer } from "@mileniumhq/paperapi";
 import { COMMAND_OPTION_TYPES } from "./types";
+import { PLATFORMS } from "./platforms";
 import { PANEL_ID } from "./bots";
 
 // a server Discord lists as unavailable at login has no name or owner until it sends the server
@@ -45,7 +46,7 @@ export type SlashCommandDefinition = Infer<typeof slashCommand>;
 
 const commandMutation = shape.object({
     command: slashCommand,
-    /** true when the command is live on Discord right now */
+    /** true when the command is live on its platform right now */
     registered: shape.boolean(),
     /** why it is not live, if it is not */
     syncError: shape.nullable(shape.text()),
@@ -57,18 +58,19 @@ export type CommandMutationResult = Infer<typeof commandMutation>;
 /** What every window sees of a bot: its saved identity and its live state. */
 const botSummary = shape.object({
     id: shape.text(),
+    platform: shape.oneOf(...PLATFORMS),
     name: shape.text(),
     avatar: shape.text(),
     applicationId: shape.text(),
     enabled: shape.boolean(),
     connected: shape.boolean(),
-    /** logging in to Discord, not connected yet */
+    /** logging in, not connected yet */
     connecting: shape.boolean(),
     /** a token is in the vault; without one the bot can't connect */
     hasToken: shape.boolean(),
     lastError: shape.nullable(shape.text()),
     guildCount: shape.number(),
-    /** the servers it is in now (the first 100); none while it isn't connected */
+    /** the servers (Discord) or channels (Slack) it is in now, the first 100; none while it isn't connected, and none on Telegram, which can't list them */
     guilds: shape.list(guildSummary),
     createdAt: shape.number(),
     /**
@@ -77,7 +79,7 @@ const botSummary = shape.object({
      * Commands tab follows them
      */
     commands: shape.list(slashCommand),
-    /** why its commands aren't all on Discord, as of the last sync; null when they are */
+    /** why its commands aren't all on its platform, as of the last sync; null when they are */
     commandSyncError: shape.nullable(shape.text()),
 });
 export type BotSummary = Infer<typeof botSummary>;
@@ -105,6 +107,7 @@ const botInfo = shape.object({
 });
 
 const widgetStatus = shape.object({
+    platform: shape.oneOf(...PLATFORMS),
     /** a token is saved for this bot; false means it needs one */
     configured: shape.boolean(),
     connected: shape.boolean(),
@@ -131,13 +134,9 @@ const health = shape.object({
     connected: shape.boolean(),
     lastError: shape.nullable(shape.text()),
     uptimeMs: shape.number(),
-    wsPing: shape.number(),
-    wsStatus: shape.number(),
-    guildCount: shape.number(),
-    cachedUsers: shape.number(),
-    cachedChannels: shape.number(),
     commandsReceived: shape.number(),
-    pendingInteractions: shape.number(),
+    /** what else its platform says about the connection, each with its icon */
+    details: shape.list(shape.object({ icon: shape.text(), label: shape.text(), value: shape.text() })),
 });
 export type Health = Infer<typeof health>;
 
@@ -179,7 +178,7 @@ const memberSummary = shape.object({
 });
 export type MemberSummary = Infer<typeof memberSummary>;
 
-/** What deleting a bot came to: deleted, or kept because Discord refused to take its slash commands off. */
+/** What deleting a bot came to: deleted, or kept because its platform refused to take its commands off. */
 const deleteBotResult = shape.either(shape.object({ deleted: shape.text() }), shape.object({ refused: shape.text() }));
 export type DeleteBotResult = Infer<typeof deleteBotResult>;
 
@@ -187,8 +186,6 @@ const state = shape.object({
     bots: shape.list(botSummary),
     /** why the saved bots could not be read; nothing is written over them meanwhile */
     botsError: shape.nullable(shape.text()),
-    /** the setup guide for making a Discord application has been finished or skipped; it shows once */
-    setupGuideSeen: shape.boolean(),
 });
 export type BotsServiceState = Infer<typeof state>;
 
@@ -208,17 +205,15 @@ export const botCreatorContract = defineContract(PANEL_ID, {
         getInviteUrl: { input: shape.object({ bot: shape.text(), permissions: shape.list(shape.text()) }), output: shape.text() },
         /** the account-install link for user-app commands */
         getUserInstallUrl: { input: ofBot, output: shape.text() },
-        /** adds a bot whose token the page saved in the vault under the bot's id, once it logs in */
-        addBot: { input: ofBot, output: botSummary },
+        /** adds a bot for a platform whose token the page saved in the vault under the bot's id, once it logs in */
+        addBot: { input: shape.object({ bot: shape.text(), platform: shape.oneOf(...PLATFORMS) }), output: botSummary },
         /** turns a bot on with its vault token; a token never travels over the wire */
         connectBot: { input: ofBot, output: shape.nothing() },
         disconnectBot: { input: ofBot, output: shape.nothing() },
         /** the page saved a new token for the same bot in the vault; reconnects with it when the bot is on */
         replaceToken: { input: ofBot, output: shape.nothing() },
-        /** stops a bot and removes it, its token, its commands and its Blocks project; `anyway` leaves its commands on Discord */
+        /** stops a bot and removes it, its token, its commands and its Blocks project; `anyway` leaves its commands on its platform */
         deleteBot: { input: shape.object({ bot: shape.text(), anyway: shape.optional(shape.boolean()) }), output: deleteBotResult },
-        /** the setup guide was finished or skipped: it never shows again */
-        markSetupGuideSeen: { output: shape.nothing() },
         /** reads the saved bots again after they couldn't be read at the start; throws why when they still can't be */
         readBotsAgain: { output: shape.nothing() },
         /** gateway, cache and memory health */
@@ -227,7 +222,7 @@ export const botCreatorContract = defineContract(PANEL_ID, {
         getGuildDetail: { input: shape.object(ofGuild), output: guildDetail },
         /** one bounded member-search page */
         searchGuildMembers: { input: shape.object({ ...ofGuild, query: shape.text() }), output: shape.list(memberSummary) },
-        /** stores a command and registers its event and Discord definition */
+        /** stores a command and registers its event and its definition on the platform */
         /** a new option's id, its scope (global) and userInstall (off) may be left out */
         createCommand: {
             input: shape.object({
@@ -240,9 +235,9 @@ export const botCreatorContract = defineContract(PANEL_ID, {
             }),
             output: commandMutation,
         },
-        /** removes a stored command, its event and its Discord definition */
+        /** removes a stored command, its event and its definition on the platform */
         deleteCommand: { input: shape.object({ bot: shape.text(), id: shape.text() }), output: commandMutation },
-        /** an avatar or server icon from Discord's CDN, as a data: address: a page never loads a picture someone else chose */
+        /** an avatar or server icon from a platform's servers, as a data: address: a page never loads a picture someone else chose */
         getPicture: { input: shape.object({ url: shape.text() }), output: shape.text() },
         /** sends a message as the bot, from the server explorer; the message's id */
         sendMessage: { input: shape.object({ bot: shape.text(), channel: shape.text(), content: shape.text() }), output: shape.text() },
@@ -251,5 +246,5 @@ export const botCreatorContract = defineContract(PANEL_ID, {
         /** a message one of the bots heard, for its Overview */
         message: shape.object({ bot: shape.text(), ...recentMessageFields }),
     },
-    state: { shape: state, initial: { bots: [], botsError: null, setupGuideSeen: true } },
+    state: { shape: state, initial: { bots: [], botsError: null } },
 });
