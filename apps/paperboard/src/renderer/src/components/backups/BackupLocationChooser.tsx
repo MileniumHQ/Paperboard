@@ -109,7 +109,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                         </PaperSelector>
                     )}
                 </Show>
-                <PaperText preset="hint">Every computer you add is a location too. Add cloud storage in Settings › Backups.</PaperText>
+                <PaperText preset="hint">Every computer you add is a location too. Add a storage device or cloud storage in Settings › Backups.</PaperText>
             </PaperFlex>
         </PaperModal>
     );
