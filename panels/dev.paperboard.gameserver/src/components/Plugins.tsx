@@ -295,7 +295,7 @@ export default function Plugins(props: {
                 <PaperEffect variant="primary">
                     <PaperButton busy={updating()} onClick={() => void runUpdateCheck()}>
                         <PaperIcon>sync</PaperIcon>
-                        {updating() ? "Updating…" : `Update ${unit()}s`}
+                        Update {unit()}s
                     </PaperButton>
                 </PaperEffect>
             }

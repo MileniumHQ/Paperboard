@@ -135,7 +135,7 @@ export default function ServerOverview(props: {
                                 restart_alt
                             </PaperButton>
                             <Show when={props.world !== false}>
-                                <PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} onClick={() => void save()}>
+                                <PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void save()}>
                                     save
                                 </PaperButton>
                             </Show>

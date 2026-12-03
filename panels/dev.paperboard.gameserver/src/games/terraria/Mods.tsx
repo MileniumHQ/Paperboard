@@ -106,7 +106,7 @@ export default function TerrariaMods(props: { active: boolean }) {
                 <PaperEffect variant="primary">
                     <PaperButton busy={updating()} disabled={browser.busy()} onClick={() => void update()}>
                         <PaperIcon>sync</PaperIcon>
-                        {updating() ? "Updating…" : "Update mods"}
+                        Update mods
                     </PaperButton>
                 </PaperEffect>
             }
