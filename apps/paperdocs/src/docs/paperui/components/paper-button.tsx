@@ -112,6 +112,12 @@ export function Example() {
                         <td>The button's action went through. Turning true, the button turns green with a check for a moment, then goes back. See Busy and done.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>doneLabel</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td><PaperCode>"Done"</PaperCode></td>
+                        <td>What a screen reader hears while <PaperCode>done</PaperCode> shows, such as <PaperCode>"Saved"</PaperCode>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>href</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
@@ -185,14 +191,14 @@ export function Example() {
             <PaperCode block language="tsx">
 {`const saving = createAction();
 
-<PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} onClick={() => void saving.run("Couldn't save the world", save)}>
+<PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void saving.run("Couldn't save the world", save)}>
     save
 </PaperButton>`}
             </PaperCode>
             <PaperTextList>
-                <li>While <PaperCode>busy</PaperCode>, a loader in the button's text color takes the place of its icons, and the button is disabled. A labelled button keeps its label.</li>
+                <li>While <PaperCode>busy</PaperCode>, a loader in the button's text color takes the place of its icons, and the button is disabled. A busy link can't be followed. A labelled button keeps its label, so give it one that doesn't change.</li>
                 <li>The loader stays at least 0.6 seconds, so a quick action never flashes it.</li>
-                <li>When <PaperCode>done</PaperCode> turns true, after the loader, the button turns green with a check for 1.5 seconds, with the <PaperCode>success</PaperCode> haptic, then goes back on its own. A <PaperCode>done</PaperCode> that is already true when the button is made doesn't show.</li>
+                <li>When <PaperCode>done</PaperCode> turns true, after the loader, the button turns green with a check for 1.5 seconds, with the <PaperCode>success</PaperCode> haptic, then goes back on its own. A text, outline or tiny button has no fill to turn, so its check is green instead. A screen reader hears <PaperCode>doneLabel</PaperCode>. A <PaperCode>done</PaperCode> that is already true when the button is made doesn't show.</li>
                 <li>A failure shows nothing on the button: the action's toast says it.</li>
             </PaperTextList>
 

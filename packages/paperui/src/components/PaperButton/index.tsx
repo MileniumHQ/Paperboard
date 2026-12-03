@@ -5,6 +5,7 @@ import { roleVars, isPaperRole } from "../../utils/colors";
 import { PaperIcon } from "../PaperIcon";
 import { PaperLoader } from "../PaperLoader";
 import { haptic } from "../../utils/haptics";
+import hidden from "../shared/visuallyHidden.module.css";
 import type { PaperButtonVariant } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
@@ -35,6 +36,8 @@ export interface PaperButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonEle
      * createAction's `done` is this.
      */
     done?: boolean;
+    /** what a screen reader hears when `done` shows, such as "Saved" (default "Done") */
+    doneLabel?: string;
 }
 
 /** the shortest a busy button's loader shows */
@@ -61,6 +64,7 @@ export function PaperButton(props: PaperButtonProps) {
         "onClick",
         "busy",
         "done",
+        "doneLabel",
     ]);
 
     // busy holds its loader a moment past the end of the work, and a done
@@ -88,6 +92,7 @@ export function PaperButton(props: PaperButtonProps) {
             (busy) => {
                 clearTimeout(spinTimer);
                 if (busy) {
+                    doneWaiting = false;
                     clearTimeout(flashTimer);
                     setFlashing(false);
                     spinStart = Date.now();
@@ -108,7 +113,10 @@ export function PaperButton(props: PaperButtonProps) {
         on(
             () => Boolean(local.done),
             (done) => {
-                if (!done) return;
+                if (!done) {
+                    doneWaiting = false;
+                    return;
+                }
                 if (spinning()) doneWaiting = true;
                 else flash();
             },
@@ -117,11 +125,16 @@ export function PaperButton(props: PaperButtonProps) {
     );
     // what stands in for the icon: the loader while busy, then the check
     const marked = () => spinning() || flashing();
+    // in its own span: a marked button hides the PaperIcons that are its direct children
     const mark = () => (
-        <Show when={spinning()} fallback={<PaperIcon>check</PaperIcon>}>
-            <PaperLoader size="small" loaderStatus="indeterminate" />
-        </Show>
+        <span class={styles.mark}>
+            <Show when={spinning()} fallback={<PaperIcon>check</PaperIcon>}>
+                <PaperLoader size="small" loaderStatus="indeterminate" />
+            </Show>
+        </span>
     );
+    // busy can't be pressed, or followed as a link
+    const disabled = () => Boolean(local.disabled) || spinning();
 
     const content = children(() => local.children);
     // an icon button given its glyph's name as text
@@ -132,7 +145,7 @@ export function PaperButton(props: PaperButtonProps) {
 
     // a disabled anchor drops its href: without one it is not a link, so it
     // cannot be followed, focused, or clicked into its handler
-    const inertLink = () => Boolean(local.href && local.disabled);
+    const inertLink = () => Boolean(local.href) && disabled();
 
     const className = () =>
         cx(
@@ -140,8 +153,9 @@ export function PaperButton(props: PaperButtonProps) {
             styles[`size-${local.size ?? "medium"}`],
             local.variant === "text" ? styles.text : "",
             local.variant === "outline" ? styles.outline : "",
-            local.disabled || spinning() ? styles.disabled : "",
+            disabled() ? styles.disabled : "",
             marked() ? styles.marked : "",
+            flashing() ? styles.done : "",
             local.icon ? styles.icon : "",
             local.fullWidth ? styles.fullWidth : "",
             local.class,
@@ -170,7 +184,7 @@ export function PaperButton(props: PaperButtonProps) {
             class={className()}
             classList={local.classList}
             style={mergeStyle(roleStyle(), local.style)}
-            disabled={local.href ? undefined : local.disabled || spinning()}
+            disabled={local.href ? undefined : disabled()}
             aria-busy={spinning() || undefined}
             aria-disabled={inertLink() ? "true" : undefined}
             onClick={inertLink() ? undefined : local.onClick}
@@ -178,9 +192,7 @@ export function PaperButton(props: PaperButtonProps) {
         >
             <Show when={glyph()} fallback={
                 <>
-                    <Show when={marked()}>
-                        <span class={styles.mark}>{mark()}</span>
-                    </Show>
+                    <Show when={marked()}>{mark()}</Show>
                     {content()}
                 </>
             }>
@@ -190,6 +202,9 @@ export function PaperButton(props: PaperButtonProps) {
                     </Show>
                 )}
             </Show>
+            <span class={hidden.visuallyHidden} aria-live="polite">
+                {flashing() ? (local.doneLabel ?? "Done") : ""}
+            </span>
         </Dynamic>
     );
 }

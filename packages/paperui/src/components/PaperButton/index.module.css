@@ -63,6 +63,11 @@
     height: var(--paper-button-line);
 }
 
+/* a button with no fill of its own shows done in its check's color */
+.PaperButton.done:is(.text, .outline, .size-tiny) > .mark {
+    color: var(--paper-success);
+}
+
 .PaperButton.fullWidth {
     width: 100%;
 }

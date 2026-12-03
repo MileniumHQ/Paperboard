@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { batch, createSignal, type Accessor } from "solid-js";
 import { errorMessage } from "./errorMessage";
 import { dismissToast, showError } from "./toasts";
 
@@ -50,25 +50,34 @@ export function createAction(options: ActionOptions = {}): Action {
     // the toast of each title's last failure
     const failed = new Map<string, string>();
     const run: Action["run"] = async (title, fn) => {
-        setRunning((n) => n + 1);
-        setError(null);
-        setDone(false);
+        batch(() => {
+            setRunning((n) => n + 1);
+            setError(null);
+            setDone(false);
+        });
+        // a run settles in one update: busy, done and error change together
+        let went = false;
+        let failure: ActionFailure | null = null;
         try {
             await fn();
-            setDone(true);
-            const toast = failed.get(title);
-            failed.delete(title);
-            if (toast) dismissToast(toast);
-            return true;
+            went = true;
         } catch (err) {
-            setDone(false);
-            const words = message(err);
-            setError({ title, message: words });
-            if (options.toast ?? true) failed.set(title, showError(title, words));
-            return false;
+            failure = { title, message: message(err) };
         } finally {
-            setRunning((n) => n - 1);
+            batch(() => {
+                setDone(went);
+                if (failure) setError(failure);
+                setRunning((n) => n - 1);
+            });
         }
+        if (failure) {
+            if (options.toast ?? true) failed.set(title, showError(title, failure.message));
+            return false;
+        }
+        const toast = failed.get(title);
+        failed.delete(title);
+        if (toast) dismissToast(toast);
+        return true;
     };
     return { busy: () => running() > 0, done, error, setError, run };
 }
