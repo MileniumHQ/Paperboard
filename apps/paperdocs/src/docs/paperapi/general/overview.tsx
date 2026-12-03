@@ -140,12 +140,13 @@ import { RPC, readParams } from "@mileniumhq/paperapi/protocol";`}
 
             <PaperText preset="subheader" as="h2" id="side-effects">What importing does</PaperText>
             <PaperText preset="body" as="p">
-                Importing the package in a frame installs three listeners and nothing else:
+                Importing the package in a frame installs four listeners and nothing else:
             </PaperText>
             <PaperTextList>
                 <li>The readiness handler, which answers the shell's start-up check once the page is connected, its service answers, and its first paint has landed.</li>
                 <li>A forwarder that sends PaperUI's haptic requests to the shell, because a frame cannot vibrate the device itself.</li>
                 <li>A forwarder that sends PaperUI's back-swipe gesture on a panel page to the shell. A widget keeps its swipes.</li>
+                <li>A click handler that opens <PaperLink href="/docs/paperapi/panels/#library-link">Panel Library links</PaperLink> in the shell instead of the frame.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 The connection opens on the first call, or in a frame when the shell sends its start-up check, whichever comes first.

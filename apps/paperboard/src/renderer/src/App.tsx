@@ -244,6 +244,9 @@ const App: Component<AppProps> = (props) => {
         refreshPanels: refreshPanelsForComputer,
     });
     const [libraryOpen, setLibraryOpen] = createSignal(false);
+    // the panel whose page the Panel Library opens on, when a panel's link asked for one
+    const [libraryPanel, setLibraryPanel] = createSignal<string>();
+    const openLibrary = (panelId?: string) => batch(() => { setLibraryPanel(panelId); setLibraryOpen(true); });
 
     return (
         <PaperProvider
@@ -299,7 +302,7 @@ const App: Component<AppProps> = (props) => {
                         updatingPanels={restarts.updatingPanels()}
                         onOpenPanel={openPanel}
                         onPanelContextMenu={panelDialogs.openPanelMenu}
-                        onOpenLibrary={() => setLibraryOpen(true)}
+                        onOpenLibrary={() => openLibrary()}
                         onOpenSettings={() => setSettingsOpen(true)}
                     />
 
@@ -329,6 +332,7 @@ const App: Component<AppProps> = (props) => {
                         onReconnected={(compId) => void reconnected(compId)}
                         onPageClosed={() => setPageSliding(false)}
                         frame={frame}
+                        onOpenLibrary={openLibrary}
                     />
                     </Show>
                 </PaperFlex>
@@ -387,7 +391,7 @@ const App: Component<AppProps> = (props) => {
             </Show>
 
             <FilesModal at={filesAt()} onClose={() => setFilesAt(null)} />
-            <LibraryModal library={library} open={libraryOpen()} onClose={() => setLibraryOpen(false)} onOpenPanel={openPanel} />
+            <LibraryModal library={library} open={libraryOpen()} panelId={libraryPanel()} onClose={() => setLibraryOpen(false)} onOpenPanel={openPanel} />
             <SettingsModal
                 open={settingsOpen()}
                 onClose={() => setSettingsOpen(false)}

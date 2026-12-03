@@ -1,6 +1,7 @@
 import "./readiness";
 import "./swipeBack";
 import "./haptics";
+import "./libraryLink";
 import "./pageCrumbs";
 import "./frameLook";
 import "./unsavedChanges";
@@ -23,6 +24,7 @@ export * from "./ports";
 export * from "./loopback";
 export { SWIPE_BACK_MESSAGE, swipeBackMessage, type SwipeBackMessage } from "./swipeBack";
 export { HAPTIC_MESSAGE, hapticMessage, type HapticMessage } from "./haptics";
+export { LIBRARY_LINK_PREFIX, libraryLinkPanel, OPEN_LIBRARY_MESSAGE, openLibrary, type OpenLibraryMessage } from "./libraryLink";
 export { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, PAGE_CRUMBS_MESSAGE, pageCrumbsMessage, panelPlaces, type PageCrumbsMessage, type PagePlace, type PanelPlaces } from "./pageCrumbs";
 export { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, type FrameLook } from "./frameLook";
 export { LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, setUnsavedChanges, UNSAVED_CHANGES_MESSAGE, type LeaveAnswerMessage, type UnsavedChangesMessage } from "./unsavedChanges";
