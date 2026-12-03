@@ -57,17 +57,6 @@ const DISCORD_SHOTS = {
     save: shot("discord/8-save", "Both intents switched on, with Save Changes outlined"),
 };
 
-const SLACK_SHOTS = {
-    workspace: shot("slack/1-workspace", "Slack's Create from a manifest dialog with the workspace and Next outlined"),
-    create: shot("slack/2-create", "Slack's Review your app step with Create outlined"),
-    appToken: shot("slack/3-app-token", "Basic Information's App-Level Tokens with Generate Token and Scopes outlined"),
-    generate: shot("slack/4-generate", "The Generate an app-level token dialog with its name, the connections:write scope and Generate outlined"),
-    copyAppToken: shot("slack/5-copy-app-token", "The new app-level token with Copy outlined"),
-    install: shot("slack/6-install", "Install App in the sidebar with Install to the workspace outlined"),
-    allow: shot("slack/7-allow", "Slack asking to allow Infinibot, with Allow outlined"),
-    botToken: shot("slack/8-bot-token", "The Bot User OAuth Token with Copy outlined"),
-};
-
 const TELEGRAM_SHOTS = {
     newbot: shot("telegram/1-newbot", "BotFather's chat with /newbot typed and the send button outlined"),
     name: shot("telegram/2-name", "BotFather asking for a name, with Infinibot typed"),
@@ -152,7 +141,7 @@ export default function Setup(props: {
     const fields = (only?: "app" | "bot") => (
         <CredentialFields platform={props.platform} credential={add.credential} error={add.error()} onInput={add.clearError} only={only} />
     );
-    const tokenStep = (index: number, body: string, only?: "bot", shot?: Shot) => (
+    const tokenStep = (index: number, body: string, only?: "bot") => (
         <PaperWizardStep index={index} canProceed={Boolean(add.credential.id() && runsOn()) && !add.busy()}>
             <PaperCenteredInterface size="large">
                 <PaperFlex direction="column" gap="full" fullWidth>
@@ -162,7 +151,6 @@ export default function Setup(props: {
                     </PaperFlex>
                     {fields(only)}
                     <PaperComputerSelect fullWidth label="Runs on" computers={props.bots.computers()} value={runsOn()} disabled={add.busy()} onValueChange={choose} />
-                    {shot && <ShotImage shot={shot} />}
                 </PaperFlex>
             </PaperCenteredInterface>
         </PaperWizardStep>
@@ -273,41 +261,26 @@ export default function Setup(props: {
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={1}>
-                                <Step title="Pick the workspace" shot={SLACK_SHOTS.workspace}>
-                                    Choose the workspace the bot joins, then press Next.
+                                <Step title="Create it">
+                                    In Slack, choose the workspace the bot joins and press Next, then press Create.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={2}>
-                                <Step title="Create it" shot={SLACK_SHOTS.create}>
-                                    Press Create.
+                                <Step title="Make an app-level token">
+                                    In Basic Information, under App-Level Tokens, press Generate Token and Scopes. Name it, add the connections:write scope, then press Generate.
                                 </Step>
                             </PaperWizardStep>
-                            <PaperWizardStep index={3}>
-                                <Step title="Make an app-level token" shot={SLACK_SHOTS.appToken}>
-                                    In Basic Information, under App-Level Tokens, press Generate Token and Scopes.
+                            <PaperWizardStep index={3} canProceed={Boolean(slackAppId(add.credential.appToken())) && !add.busy()}>
+                                <Step title="Paste the app-level token" action={fields("app")}>
+                                    Copy the new token and paste it here. It's kept in Paperboard's vault.
                                 </Step>
                             </PaperWizardStep>
                             <PaperWizardStep index={4}>
-                                <Step title="Name the token" shot={SLACK_SHOTS.generate}>
-                                    Name it, press Add Scope and choose connections:write, then press Generate.
+                                <Step title="Install the app">
+                                    Choose Install App in the sidebar, press Install to your workspace, then press Allow.
                                 </Step>
                             </PaperWizardStep>
-                            <PaperWizardStep index={5} canProceed={Boolean(slackAppId(add.credential.appToken())) && !add.busy()}>
-                                <Step title="Paste the app-level token" shot={SLACK_SHOTS.copyAppToken} action={fields("app")}>
-                                    Press Copy and paste it here. It's kept in Paperboard's vault.
-                                </Step>
-                            </PaperWizardStep>
-                            <PaperWizardStep index={6}>
-                                <Step title="Install the app" shot={SLACK_SHOTS.install}>
-                                    Choose Install App in the sidebar, then press Install to your workspace.
-                                </Step>
-                            </PaperWizardStep>
-                            <PaperWizardStep index={7}>
-                                <Step title="Allow it" shot={SLACK_SHOTS.allow}>
-                                    Press Allow.
-                                </Step>
-                            </PaperWizardStep>
-                            {tokenStep(8, "Copy the Bot User OAuth Token and paste it here. It's kept in Paperboard's vault too.", "bot", SLACK_SHOTS.botToken)}
+                            {tokenStep(5, "Copy the Bot User OAuth Token on the Install App page and paste it here. It's kept in Paperboard's vault too.", "bot")}
                         </Match>
                     </Switch>
                 </PaperWizard>
