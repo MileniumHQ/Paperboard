@@ -9,7 +9,7 @@ import { createReadEverywhere } from "./trash";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
 
-export default function RecentsView(props: Pick<FoundViewProps, "downloads" | "clipboard" | "undo" | "onShow" | "mode"> & { places: Places; onMode: (mode: ViewMode) => void }) {
+export default function RecentsView(props: Pick<FoundViewProps, "downloads" | "clipboard" | "undo" | "stars" | "onShow" | "mode"> & { places: Places; onMode: (mode: ViewMode) => void }) {
     const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "modified", dir: -1 });
     const recents = createReadEverywhere(
         props.places,
@@ -47,6 +47,7 @@ export default function RecentsView(props: Pick<FoundViewProps, "downloads" | "c
                     downloads={props.downloads}
                     clipboard={props.clipboard}
                     undo={props.undo}
+                    stars={props.stars}
                     onShow={props.onShow}
                     empty={<Show when={!recents.loading()}><PaperEmptyState icon="schedule" title="No recent files" description="Files you open or add show here." /></Show>}
                 />

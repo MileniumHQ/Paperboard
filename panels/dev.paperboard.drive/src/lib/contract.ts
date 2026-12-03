@@ -66,6 +66,13 @@ const recent = shape.object({
 });
 export type Recent = Infer<typeof recent>;
 
+/** A file or folder with a star. */
+const starred = shape.object({
+    place: shape.text(),
+    entry,
+});
+export type Starred = Infer<typeof starred>;
+
 /** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
     name: shape.text(),
@@ -204,6 +211,10 @@ export const driveContract = defineContract(PANEL_ID, {
         recents: { output: shape.list(recent) },
         /** a file was looked at: it's among the recent ones */
         opened: { input: at, output: shape.nothing() },
+        /** the files and folders with a star that are here, the last one starred first */
+        starred: { output: shape.list(starred) },
+        /** gives files and folders a star, or takes it away */
+        star: { input: inPlace({ paths: shape.list(shape.text()), starred: shape.boolean() }), output: shape.nothing() },
         /** makes a folder; its entry */
         createFolder: { input: inPlace({ folder: shape.text(), name: shape.text() }), output: entry },
         /** gives a file or folder a new name in the same folder; its entry under the new name */
@@ -298,6 +309,7 @@ export const driveContract = defineContract(PANEL_ID, {
         /** what a search found, besides what it already told */
         found: shape.object({ id: shape.text(), place: shape.text(), entries: shape.list(entry) }),
         recentsChanged: shape.object({}),
+        starredChanged: shape.object({}),
         /** something went in the trash, or left it */
         trashChanged: shape.object({}),
         /** a transfer ended well: where each of its files is now, in the order they were asked for, and how many links in them couldn't be made there */

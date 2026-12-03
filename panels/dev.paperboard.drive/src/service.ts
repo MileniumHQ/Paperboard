@@ -18,6 +18,7 @@ import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
+import { Stars } from "./lib/starred";
 import { CannotTrash, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 
@@ -27,6 +28,8 @@ type Ctx = ContractContext<typeof driveContract>;
 const PLACES_FILE = "places.json";
 /** Which files were opened, or came in, lately. */
 const RECENTS_FILE = "recents.json";
+/** Which files and folders have a star. */
+const STARRED_FILE = "starred.json";
 /** Which folders are backed up, and how often. */
 const PROTECTED_FILE = "protected.json";
 /** What is packed for a page to save: each is there this long. */
@@ -40,6 +43,7 @@ let context: Ctx | null = null;
 let transfers: Transfers | null = null;
 let protection: Protection | null = null;
 let recents: Recents | null = null;
+let stars: Stars | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
 let data = "";
@@ -104,6 +108,17 @@ async function touched(place: string, paths: readonly string[]) {
 /** The same, when nothing waits to hear it failed. */
 const note = (place: string, paths: readonly string[]) =>
     void touched(place, paths).catch((err) => console.error("[drive] the recent files couldn't be kept:", err)); // quiet: only Recents misses them
+
+/** Stars changed, by the page or by what they're on. */
+async function starsChanged(change: Promise<boolean>) {
+    if (await change) context?.emit("starredChanged", {});
+}
+/** Something was renamed or moved: its star and its backups go along. */
+async function moved(from: { place: string; path: string }, to: { place: string; path: string }) {
+    // quiet: it shows in Starred again once starred again
+    await starsChanged(stars!.moved(from, to)).catch((err) => console.error("[drive] a star couldn't follow its file:", err));
+    await protection!.moved(from, to);
+}
 
 let telling = false;
 /** A place's trash changed: told once for all that changed together. */
@@ -229,7 +244,7 @@ const calls: CallHandlers<typeof driveContract> = {
     rename: async ({ place, path, name }) => {
         const entry = await (await drive(place)).rename(path, name);
         changed(place, [parentOf(path)]);
-        await protection!.moved({ place, path }, { place, path: entry.path });
+        await moved({ place, path }, { place, path: entry.path });
         return entry;
     },
     bring: async ({ place, folder, from, effect, exists }) => {
@@ -261,6 +276,9 @@ const calls: CallHandlers<typeof driveContract> = {
     // quiet: a place that isn't here has no recent files to show
     recents: () => recents!.list((place) => drive(place).catch(() => null)),
     opened: ({ place, path: file }) => touched(place, [file]),
+    // quiet: a place that isn't here has no starred files to show
+    starred: () => stars!.list((place) => drive(place).catch(() => null)),
+    star: ({ place, paths, starred }) => starsChanged(stars!.set(place, paths, starred)),
     zip: ({ place, paths }) => transfers!.zip(place, paths),
     makeFolders: async ({ place, folder, paths }) => {
         const made = await (await drive(place)).makeTree(folder, paths);
@@ -332,6 +350,7 @@ const calls: CallHandlers<typeof driveContract> = {
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
+        await starsChanged(stars!.deleted(place, paths));
     },
     uploadBegin: async ({ place, folder, name, size }) => (await drive(place)).uploadBegin(folder, name, size),
     uploadPut: async ({ place, id, offset, data }) => (await drive(place)).uploadPut(id, offset, Buffer.from(data, "base64")),
@@ -365,6 +384,9 @@ export default definePanelService({
         recents = new Recents(path.join(data, RECENTS_FILE));
         // quiet: without it Recents begins empty
         await recents.open().catch((err) => console.error("[drive] the recent files couldn't be read:", err));
+        stars = new Stars(path.join(data, STARRED_FILE));
+        // quiet: said as a problem, and Starred begins empty
+        await stars.open().catch((err) => problemsApi.report(PANEL_ID, { key: "starred", title: "Drive can't read your starred files", message: errorMessage(err) }));
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
@@ -376,7 +398,7 @@ export default definePanelService({
             packInto,
             copyVersion: (version, ...copy) => oneAtATime(PANEL_ID, version.target, () => copyVersion(version, ...copy)),
             // quiet: its next backup says it isn't there
-            onMoved: (from, to) => void protection!.moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
+            onMoved: (from, to) => void moved(from, to).catch((err) => console.error("[drive] a protected folder's move couldn't be kept:", err)),
             onPacked: (id, file) => ctx.emit("packed", { id, path: inData(file), name: path.basename(file) }),
             copyBackup,
         });
@@ -424,7 +446,17 @@ export default definePanelService({
         await sweepTrash();
         setInterval(() => void sweepTrash(), SWEEP_MS).unref?.();
         await blocksApi.panel(PANEL_ID).register(
-            driveBlocks(opened.own, protection, protect, (folders) => changed(OWN_PLACE, folders)),
+            driveBlocks(
+                opened.own,
+                protection,
+                {
+                    protect,
+                    moved,
+                    star: (paths, starred) => starsChanged(stars!.set(OWN_PLACE, paths, starred)),
+                    starred: async () => (await stars!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
+                },
+                (folders) => changed(OWN_PLACE, folders),
+            ),
         );
         console.log(`[${PANEL_ID}] service ready.`);
     },

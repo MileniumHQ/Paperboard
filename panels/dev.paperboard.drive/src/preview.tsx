@@ -1,7 +1,8 @@
-// A file looked at over the page: Space or Enter opens it, Space closes it
-// again, and arrows walk the files beside it while it's open.
+// A file looked at over the page, with its details beside it: Space or Enter
+// opens it, Space closes it again, and arrows walk the files beside it while
+// it's open.
 import { createSignal, onCleanup, Show } from "solid-js";
-import { PaperButton, PaperIcon, PaperPreviewModal, previewKind, previewMediaType } from "@mileniumhq/paperui";
+import { formatBytes, PaperButton, PaperIcon, PaperPreviewModal, paperFileViewKind, previewKind, previewMediaType, type PaperPreviewDetail } from "@mileniumhq/paperui";
 import type { DriveEntry } from "./lib/contract";
 import { PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
 
@@ -16,26 +17,37 @@ export interface PreviewOptions {
     onDownload?: (entry: DriveEntry) => void;
 }
 
+/** What the preview says about a file; `where` is the folder it's in, when the view knows. */
+function detailsOf(entry: DriveEntry, where: string | undefined): PaperPreviewDetail[] {
+    const details: PaperPreviewDetail[] = [
+        { label: "Kind", value: paperFileViewKind(entry).label },
+        { label: "Size", value: formatBytes(entry.size) },
+        { label: "Modified", value: new Date(entry.modified).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) },
+    ];
+    if (where !== undefined) details.push({ label: "Where", value: where });
+    return details;
+}
+
 export function createPreview(options: PreviewOptions) {
-    type Look = { entry: DriveEntry; src?: string; error?: string; tooBig: boolean };
+    type Look = { entry: DriveEntry; where?: string; src?: string; error?: string; tooBig: boolean };
     const [look, setLook] = createSignal<Look | null>(null);
     let token = 0;
     let release = () => {};
-    async function open(entry: DriveEntry, files: Reads) {
+    async function open(entry: DriveEntry, files: Reads, where?: string) {
         const mine = ++token;
         release();
         release = () => {};
         const tooBig = entry.size > PREVIEW_MAX_BYTES;
-        setLook({ entry, tooBig });
+        setLook({ entry, where, tooBig });
         // a file this big is a card with Download: reading it whole would fill the page's memory
         if (tooBig || !previewKind(entry.name)) return;
         const held = files.hold(entry);
         release = held.release;
         try {
             const src = await held.url;
-            if (mine === token) setLook({ entry, src, tooBig });
+            if (mine === token) setLook({ entry, where, src, tooBig });
         } catch (err) {
-            if (mine === token) setLook({ entry, error: `“${entry.name}” couldn't be read: ${err instanceof Error ? err.message : String(err)}`, tooBig });
+            if (mine === token) setLook({ entry, where, error: `“${entry.name}” couldn't be read: ${err instanceof Error ? err.message : String(err)}`, tooBig });
         }
     }
     // a closed preview still shows its file while it fades: that file is let go once it has left
@@ -53,7 +65,7 @@ export function createPreview(options: PreviewOptions) {
         releaseLeaving();
     });
     return {
-        open: (entry: DriveEntry, files: Reads) => void open(entry, files),
+        open: (entry: DriveEntry, files: Reads, where?: string) => void open(entry, files, where),
         close,
         /** the entry that's open, if one is */
         entry: () => look()?.entry ?? null,
@@ -66,6 +78,7 @@ export function createPreview(options: PreviewOptions) {
                 kind={look()?.tooBig ? null : undefined}
                 size={look()?.entry.size}
                 error={look()?.error}
+                details={look() ? detailsOf(look()!.entry, look()!.where) : undefined}
                 onClose={close}
                 onStep={options.step}
                 onExited={() => {

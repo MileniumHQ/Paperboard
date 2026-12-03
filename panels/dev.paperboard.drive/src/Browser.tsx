@@ -38,11 +38,12 @@ import type { PlaceView } from "./placeView";
 import FoundView from "./FoundView";
 import { createSearch } from "./search";
 import { createPreview } from "./preview";
-import type { PlacedPlace, Places, PlacedTransfer } from "./places";
+import { whereOf, type PlacedPlace, type Places, type PlacedTransfer } from "./places";
 import Transfers from "./Transfers";
 import { createThumbnail } from "./thumbnail";
 import { toProtect, type ToProtect } from "./ProtectWindow";
 import type { VersionsOf } from "./VersionsWindow";
+import { StarItem, type Stars } from "./stars";
 import type { Undo } from "./undo";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
@@ -59,6 +60,7 @@ export interface BrowserProps {
     downloads: Downloads;
     clipboard: Clipboard;
     undo: Undo;
+    stars: Stars;
     mode: ViewMode;
     onMode: (mode: ViewMode) => void;
     /** what's kept for the place while it isn't shown */
@@ -147,7 +149,7 @@ export default function Browser(props: BrowserProps) {
     // ---------- the preview ----------
     const look = createPreview({ step: (delta) => view?.step(delta), closed: () => view?.focus(), onDownload: (entry) => download([entry]) });
     const preview = (entry: DriveEntry) => {
-        look.open(entry, files);
+        look.open(entry, files, whereOf(props.place, entry.path));
         // quiet: it's only missing from Recents
         drive.calls.opened({ place: place(), path: entry.path }).catch((err) => console.warn("[drive] Recents wasn't told of a file:", err));
     };
@@ -157,7 +159,7 @@ export default function Browser(props: BrowserProps) {
             const shown = look.entry();
             if (!shown || paths.length !== 1 || paths[0] === shown.path) return;
             const entry = view?.entry(paths[0]);
-            if (entry?.kind === "file") look.open(asDrive(entry), files);
+            if (entry?.kind === "file") look.open(asDrive(entry), files, whereOf(props.place, entry.path));
         }),
     );
 
@@ -415,6 +417,7 @@ export default function Browser(props: BrowserProps) {
                         downloads={props.downloads}
                         clipboard={props.clipboard}
                         undo={props.undo}
+                        stars={props.stars}
                         onShow={show}
                         empty={
                             <Show when={!search.searching()} fallback={<PaperLoader loaderStatus="indeterminate" label="Searching" />}>
@@ -554,6 +557,7 @@ export default function Browser(props: BrowserProps) {
                     <PaperContextMenuItem icon="download" onClick={() => download(menuOn())}>
                         {menuOn().length === 1 && menuEntry()?.kind === "file" ? "Download" : "Download as Zip"}
                     </PaperContextMenuItem>
+                    <StarItem stars={props.stars} place={props.place} paths={menuOn().map((e) => e.path)} />
                     <PaperSeparator />
                     <PaperContextMenuItem icon="content_cut" keybind={keyName("X")} onClick={() => put("move")}>
                         Cut
