@@ -24,10 +24,22 @@ interface LoggerOptions {
     mirrorConsole?: boolean;
 }
 
+// where loggers without a logDir write: the data folder's logs, as it was
+// when this loaded
+let dataLogsDir = getLogsDir();
+
+/**
+ * Has loggers without a logDir write to the data folder's logs as it is now.
+ * For the app, whose data folder a start moves after this module loaded.
+ */
+export function followDataDir(): void {
+    dataLogsDir = getLogsDir();
+}
+
 // leveled logger to a rotating file, warn+ mirrored to console
 export class PaperboardLogger {
     private name: string;
-    private logDir: string;
+    private logDirOption: string | undefined;
     private minLevel: LogLevel;
     private consoleLevel: LogLevel;
     private mirrorConsole: boolean;
@@ -35,10 +47,14 @@ export class PaperboardLogger {
 
     constructor(options: LoggerOptions = {}) {
         this.name = options.name || "paperboard";
-        this.logDir = options.logDir || getLogsDir();
+        this.logDirOption = options.logDir;
         this.minLevel = options.minLevel || "debug";
         this.consoleLevel = options.consoleLevel || "warn";
         this.mirrorConsole = options.mirrorConsole ?? true;
+    }
+
+    private get logDir(): string {
+        return this.logDirOption || dataLogsDir;
     }
 
     debug(msg: string, ...args: unknown[]): void {
@@ -104,7 +120,7 @@ export class PaperboardLogger {
     }
 
     private ensureLogFile(): string | null {
-        if (this.currentFile) return this.currentFile;
+        if (this.currentFile && path.dirname(this.currentFile) === this.logDir) return this.currentFile;
         try {
             if (!fs.existsSync(this.logDir))
                 fs.mkdirSync(this.logDir, { recursive: true });

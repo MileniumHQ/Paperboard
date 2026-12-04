@@ -150,6 +150,9 @@ export interface PanelFileTransferArgs {
     selection?: unknown;
 }
 
+/** Paperboard's data folder, as Settings shows it. */
+export type DataDirState = { dir: string; movable: true } | { dir: string; movable: false; why: string };
+
 // ─── Channels ───────────────────────────────────────────────────────────────
 
 export const SHELL_CALLS = {
@@ -187,6 +190,10 @@ export const SHELL_CALLS = {
     "update-check": {},
     "open-update-download": {},
     "quit-and-install": {},
+    "data-dir": {},
+    "data-dir-check": {},
+    "data-dir-change": {},
+    "pick-folder": {},
     "panel-file-export": {},
     "panel-file-import": {},
     "panel-loopback-redirect": {},
@@ -303,6 +310,15 @@ export interface ShellCallContract {
     "open-update-download": { args: void; answer: void };
     // false when a page with unsaved work kept Paperboard open
     "quit-and-install": { args: void; answer: boolean };
+    // the data folder, and why it can't be moved from Settings when it can't
+    "data-dir": { args: void; answer: DataDirState };
+    // why the data can't go to `dir`, or null
+    "data-dir-check": { args: { dir: string; migrate: boolean }; answer: string | null };
+    // restarts into `dir`, moving the data there first when `migrate`; false
+    // when a page with unsaved work kept Paperboard open
+    "data-dir-change": { args: { dir: string; migrate: boolean }; answer: boolean };
+    // the system's folder dialog over this window; null when it was closed
+    "pick-folder": { args: { title: string; defaultPath?: string }; answer: string | null };
     "panel-file-export": { args: PanelFileTransferArgs; answer: PanelFileTransferResult };
     "panel-file-import": { args: PanelFileTransferArgs; answer: PanelFileTransferResult };
     "panel-loopback-redirect": { args: { requestId: string; redirectUri: unknown }; answer: PanelLoopbackRedirectResult };

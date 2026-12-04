@@ -9,7 +9,8 @@ import type * as pathType from "path";
 import type * as osType from "os";
 
 import { serviceBootContext, serviceBootRefusal } from "../boot";
-import { challengeDaemon, handshakeFileIn, paperboardDirIn, readHandshake, type DaemonChallenge } from "./localHandshake";
+import { challengeDaemon, handshakeFileIn, readHandshake, type DaemonChallenge } from "./localHandshake";
+import { paperboardDirIn, readFileIfThere } from "../dataDir";
 import { nodeBuiltin } from "./socket";
 import { isRecord } from "../records";
 
@@ -99,7 +100,7 @@ export async function resolveCredentials(sources: CredentialSources): Promise<Re
     const osMod: typeof osType = await nodeBuiltin("os");
     const fsMod: typeof fsType = await nodeBuiltin("fs");
     const cryptoMod: typeof cryptoType = await nodeBuiltin("crypto");
-    const file = sources.craneJsonPath || handshakeFileIn(paperboardDirIn(osMod.homedir(), pathMod.join), pathMod.join);
+    const file = sources.craneJsonPath || handshakeFileIn(paperboardDirIn(osMod.homedir(), pathMod.join, readFileIfThere(fsMod)), pathMod.join);
     const handshake = readHandshake(fsMod, file);
     return {
         endpoint: craneEndpoint({ port: handshake.port }),
