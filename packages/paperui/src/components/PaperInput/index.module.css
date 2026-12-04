@@ -14,6 +14,24 @@
     width: auto;
 }
 
+/* The field and its action on one line. Their bottoms meet, and a field is
+   as tall as a button of its size, so the action lines up with the field's
+   border even when a label sits above it. */
+.line {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+.line > .PaperInput {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+}
+.line > :not(.PaperInput) {
+    flex-shrink: 0;
+}
+
 /* never wider than the field: a long message wraps under it */
 .error {
     width: 0;

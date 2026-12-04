@@ -56,6 +56,11 @@ export interface PaperInputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputE
     rows?: number;
     /** Whether the browser resize affordance is available when multiline. */
     resize?: boolean;
+    /**
+     * One control beside the field, such as a "Choose…" button, lined up with
+     * its border whether or not it has a label; `error` still goes under the field.
+     */
+    action?: JSX.Element;
 }
 
 export function PaperInput(props: PaperInputProps) {
@@ -81,9 +86,11 @@ export function PaperInput(props: PaperInputProps) {
         "multiline",
         "rows",
         "resize",
+        "action",
     ]);
 
     const icon = children(() => local.icon);
+    const action = children(() => local.action);
 
     // what the parent holds, as text; undefined when the field is its own.
     // Handlers read this memo, never the prop: a prop written as a condition
@@ -204,56 +211,36 @@ export function PaperInput(props: PaperInputProps) {
             isMultiline() && local.resize === false ? styles.fixedSize : "",
         );
 
-    return (
-        <div
-            class={cx(styles.field, local.fullWidth || isMultiline() ? styles.fullWidth : "", local.class)}
-            classList={local.classList}
-            data-disabled={local.disabled ? "true" : "false"}
-            data-invalid={isInvalid() ? "true" : "false"}
-        >
-            <div class={className()}>
-                <Show when={local.label}>
-                    {/* the legend cuts the notch in the border; the visible name is the label */}
-                    <fieldset class={styles.outline} aria-hidden="true">
-                        <legend>
-                            <span>{local.label}</span>
-                        </legend>
-                    </fieldset>
-                    <label class={styles.label} for={fieldId()}>
-                        {local.label}
-                    </label>
-                </Show>
-                <Show when={icon()}>
-                    {typeof icon() === "string" ? (
-                        <PaperIcon class={styles.inputIcon} zeroHeight>
-                            {icon()}
-                        </PaperIcon>
-                    ) : (
-                        <span class={styles.inputIcon}>{icon()}</span>
-                    )}
-                </Show>
-                <Show
-                    when={isMultiline()}
-                    fallback={
-                        <input
-                            {...rest}
-                            id={fieldId()}
-                            type={local.type ?? "text"}
-                            disabled={local.disabled}
-                            ref={local.ref as never}
-                            value={currentValue()}
-                            aria-invalid={isInvalid() ? "true" : undefined}
-                            aria-describedby={describedBy()}
-                            onInput={handleInput as never}
-                            onChange={handleChange as never}
-                            onBlur={handleBlur as never}
-                        />
-                    }
-                >
-                    <textarea
-                        {...(rest as unknown as JSX.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+    // the field's box, built once: beside an action or alone
+    const box = (
+        <div class={className()}>
+            <Show when={local.label}>
+                {/* the legend cuts the notch in the border; the visible name is the label */}
+                <fieldset class={styles.outline} aria-hidden="true">
+                    <legend>
+                        <span>{local.label}</span>
+                    </legend>
+                </fieldset>
+                <label class={styles.label} for={fieldId()}>
+                    {local.label}
+                </label>
+            </Show>
+            <Show when={icon()}>
+                {typeof icon() === "string" ? (
+                    <PaperIcon class={styles.inputIcon} zeroHeight>
+                        {icon()}
+                    </PaperIcon>
+                ) : (
+                    <span class={styles.inputIcon}>{icon()}</span>
+                )}
+            </Show>
+            <Show
+                when={isMultiline()}
+                fallback={
+                    <input
+                        {...rest}
                         id={fieldId()}
-                        rows={local.rows ?? 4}
+                        type={local.type ?? "text"}
                         disabled={local.disabled}
                         ref={local.ref as never}
                         value={currentValue()}
@@ -263,8 +250,38 @@ export function PaperInput(props: PaperInputProps) {
                         onChange={handleChange as never}
                         onBlur={handleBlur as never}
                     />
-                </Show>
-            </div>
+                }
+            >
+                <textarea
+                    {...(rest as unknown as JSX.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+                    id={fieldId()}
+                    rows={local.rows ?? 4}
+                    disabled={local.disabled}
+                    ref={local.ref as never}
+                    value={currentValue()}
+                    aria-invalid={isInvalid() ? "true" : undefined}
+                    aria-describedby={describedBy()}
+                    onInput={handleInput as never}
+                    onChange={handleChange as never}
+                    onBlur={handleBlur as never}
+                />
+            </Show>
+        </div>
+    );
+
+    return (
+        <div
+            class={cx(styles.field, local.fullWidth || isMultiline() ? styles.fullWidth : "", local.class)}
+            classList={local.classList}
+            data-disabled={local.disabled ? "true" : "false"}
+            data-invalid={isInvalid() ? "true" : "false"}
+        >
+            <Show when={action()} fallback={box}>
+                <div class={styles.line}>
+                    {box}
+                    {action()}
+                </div>
+            </Show>
             <Show when={local.error}>
                 <span id={errorId} class={styles.error}>
                     {local.error}

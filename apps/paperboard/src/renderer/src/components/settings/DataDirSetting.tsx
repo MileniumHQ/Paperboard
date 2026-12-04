@@ -95,24 +95,20 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
             }
         >
             <PaperFlex direction="column" gap="full" fullWidth>
-                <PaperFlex direction="row" gap="half" align="start" fullWidth>
-                    <PaperFlex flex minWidth={0}>
-                        <PaperInput
-                            label="Folder"
-                            fullWidth
-                            value={dir()}
-                            error={refusal() ?? undefined}
-                            invalid={refusal() !== null}
-                            onInput={(e) => setDir(e.currentTarget.value)}
-                            onKeyDown={(e) => {
-                                if (e.key !== "Enter") return;
-                                e.preventDefault();
-                                void restart();
-                            }}
-                        />
-                    </PaperFlex>
-                    <PaperButton onClick={() => void choose()}>Choose…</PaperButton>
-                </PaperFlex>
+                <PaperInput
+                    label="Folder"
+                    fullWidth
+                    value={dir()}
+                    error={refusal() ?? undefined}
+                    invalid={refusal() !== null}
+                    onInput={(e) => setDir(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.preventDefault();
+                        void restart();
+                    }}
+                    action={<PaperButton onClick={() => void choose()}>Choose…</PaperButton>}
+                />
                 <PaperCheckbox label="Migrate current directory?" description="This requires a restart." checked={migrate()} onChange={setMigrate} />
             </PaperFlex>
         </PaperModal>
