@@ -1,13 +1,15 @@
 // A storage device as a backup location: it's known by the id Paperboard
-// keeps on it, not where it's mounted; a drive that's pulled out is never
-// written to, even where its mount folder stays behind on the system's disk;
-// and it isn't ejected while a backup uses it.
+// keeps on it, not where it's mounted; a lost computer's drive is offered
+// where it's plugged in next; a drive that's pulled out is never written to,
+// even where its mount folder stays behind on the system's disk; and it isn't
+// ejected while a backup uses it.
 import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PaperCraneEngine } from "../src/engine/index";
 import { BackupService } from "../src/backups/service";
 import { DRIVE_FOLDER } from "../src/backups/deviceStore";
+import type { StoredLocation } from "../src/backups/config";
 import { DeviceWatch, deviceId, type Disk } from "../src/system/devices";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { peersAlone } from "./helpers/backups";
@@ -25,6 +27,12 @@ function service(watch: DeviceWatch, peers = peersAlone()) {
     const backups = new BackupService(new PaperCraneEngine(dataDir()), {}, watch);
     backups.locations.usePeers(peers);
     return { backups, locations: backups.locations, peers };
+}
+
+/** a shared drive location as if another computer had it, on a drive with this id */
+function elsewhere(location: StoredLocation | undefined, computer: string, driveId: string): StoredLocation {
+    if (location?.kind !== "device") throw new Error("not a drive location");
+    return { ...location, device: { computer, driveId } };
 }
 
 const slice = (content: string) => {
@@ -109,6 +117,57 @@ describe("a storage device as a backup location", () => {
         // nor is it read there for backups to restore
         expect((await there.backups.everywhere(null)).map(({ location }) => location.id)).not.toContain(added.id);
         expect((await here.backups.everywhere(null)).map(({ location }) => location.id)).toContain(added.id);
+    });
+
+    test("a lost computer's drive is offered where it's plugged in, and used there with the backups on it", async () => {
+        const { plugged, watch } = drives();
+        const mount = path.join(tempDir(), "T7");
+        fs.mkdirSync(mount);
+        plugged.push({ mount, name: "Samsung T7" });
+        // the laptop that added it is gone: it was removed, and the location stayed with everyone
+        const laptop = service(watch);
+        const added = await laptop.locations.add({ kind: "device", label: "Samsung T7", deviceId: deviceId({ mount }) });
+        await (await laptop.locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
+        const peers = peersAlone();
+        peers.putLocation(elsewhere(laptop.peers.locations()[0], "c-gone", fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8")));
+        // a drive that never held backups isn't offered
+        const blank = path.join(tempDir(), "SD");
+        fs.mkdirSync(blank);
+        plugged.push({ mount: blank, name: "SD Card" });
+        const here = service(watch, peers);
+
+        expect(await here.locations.found()).toEqual([
+            { deviceId: deviceId({ mount }), name: "Samsung T7", location: expect.objectContaining({ id: added.id, detail: "A removed computer's storage device", usable: false }) },
+        ]);
+        const used = await here.locations.useHere(added.id);
+        expect(used).toMatchObject({ id: added.id, detail: "This computer's storage device", usable: true });
+        expect(peers.locations()[0]).toMatchObject({ device: { computer: "c-own" } });
+        expect(await here.locations.found()).toEqual([]);
+        expect(await (await here.locations.shelfAt(added.id)).store.list("p/")).toEqual([{ name: "p/_panel/a.json", size: 3 }]);
+
+        // pulled out, it can't be taken over
+        const other = peersAlone();
+        other.putLocation(elsewhere(peers.locations()[0], "c-gone", "f".repeat(32)));
+        await expect(service(watch, other).locations.useHere(added.id)).rejects.toThrow("Samsung T7 isn't plugged into this computer");
+    });
+
+    test("a drive whose location was removed is offered as none, and added again keeps its id and backups", async () => {
+        const { plugged, watch } = drives();
+        const mount = path.join(tempDir(), "USB");
+        fs.mkdirSync(mount);
+        plugged.push({ mount, name: "USB" });
+        const before = service(watch);
+        const added = await before.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
+        await (await before.locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
+        const id = fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8");
+
+        // a fresh start: nobody lists it
+        const fresh = service(watch);
+        expect(await fresh.locations.found()).toEqual([{ deviceId: deviceId({ mount }), name: "USB", location: null }]);
+        const again = await fresh.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
+        expect(fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8")).toBe(id);
+        expect(await fresh.locations.found()).toEqual([]);
+        expect(await (await fresh.locations.shelfAt(again.id)).store.list("p/")).toEqual([{ name: "p/_panel/a.json", size: 3 }]);
     });
 
     test("a backup, restore and delete through the service keep the drive from being ejected, and let it go after", async () => {

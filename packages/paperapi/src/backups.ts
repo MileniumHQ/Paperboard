@@ -109,6 +109,15 @@ export interface BackupLocation {
     usable: boolean;
 }
 
+/** A drive plugged into a computer that holds Paperboard's backups but isn't a location that computer uses. */
+export interface FoundDrive {
+    /** its id on that computer, as devicesApi lists it */
+    deviceId: string;
+    name: string;
+    /** the location it is already, another computer's (one that's lost, or that it was moved from); null when it's none */
+    location: BackupLocation | null;
+}
+
 /** the backups at one location, of every computer that keeps some there */
 export interface BackupsAtLocation {
     location: BackupLocation;
@@ -399,6 +408,10 @@ export const backupLocationsApi = {
     usage: (locationId: string, scope?: string): Promise<BackupLocationUsage> => RPC_ROUTES["backup-location-usage"].call(scope, { locationId }),
     add: (location: NewBackupLocation, scope?: string): Promise<BackupLocation> => RPC_ROUTES["backup-location-add"].call(scope, { location }),
     remove: (locationId: string, scope?: string): Promise<void> => RPC_ROUTES["backup-location-remove"].call(scope, { locationId }),
+    /** the drives plugged into the computer that hold backups it doesn't use: add one with add({ kind: "device" }), or take one over with useHere */
+    found: (scope?: string): Promise<FoundDrive[]> => RPC_ROUTES["backup-locations-found"].call(scope, {}),
+    /** a drive another computer used, plugged into this one now: this one uses it from now on, as the same location */
+    useHere: (locationId: string, scope?: string): Promise<BackupLocation> => RPC_ROUTES["backup-location-use-here"].call(scope, { locationId }),
     /** where the panel's backups go, or one target's; null clears the choice */
     setForPanel: async (panelId: string, locationId: string | null, scope?: string, options?: BackupTarget): Promise<BackupStatus> =>
         status(await RPC_ROUTES["backup-panel-location-set"].call(scope, { panelId: requirePanelId(panelId), ...targetOf(options), locationId })),

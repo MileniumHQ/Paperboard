@@ -2,7 +2,7 @@
 // daemon before its handler runs) and its typed result.
 import { shape, type ObjectOf, type ObjectShape, type Shape } from "../shape";
 import type { WidgetDeclaration } from "../widgetManifest";
-import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocation, BackupProgress, BackupRecord, NewBackupLocation } from "../backups";
+import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocation, BackupProgress, BackupRecord, FoundDrive, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
 import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
@@ -405,6 +405,8 @@ export const RPC = {
         host: true,
     },
     "backup:location-remove": { params: object({ locationId: locationId() }), host: true },
+    "backup:locations-found": { params: nothing, host: true },
+    "backup:location-use-here": { params: object({ locationId: locationId() }), host: true },
     "backup:location-secrets": { params: object({ locationId: locationId() }), host: true },
     // this computer's own folder, for another computer's daemon to keep its backups in
     "backup:stored": { params: object({ prefix: text(256, { empty: true }) }), host: true },
@@ -568,6 +570,8 @@ export interface RpcResults {
     "backup:location-add": BackupLocation;
     "backup:location-reconnect": BackupLocation;
     "backup:location-remove": Ack;
+    "backup:locations-found": { drives: FoundDrive[] };
+    "backup:location-use-here": BackupLocation;
     "backup:panel-location-set": BackupStatusAnswer;
     "backup:status": BackupStatusAnswer;
     "backup:progress": { progress: BackupProgress[] };

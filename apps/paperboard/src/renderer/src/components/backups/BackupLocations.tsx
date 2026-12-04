@@ -7,16 +7,15 @@ import { needsPairing } from "../computer/ComputerState";
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import AddLocationModal from "./AddLocationModal";
+import FoundDrives, { type AskedComputer } from "./FoundDrives";
 
 // Settings' Backups page: the locations panels can keep backups in, what each
 // holds and has free, adding one, and removing one. Every paired computer has
 // the same ones, so whichever is connected is asked, this one first. Removing
 // a location keeps the backups already there.
 const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?: boolean; shown: boolean }> = (props) => {
-    const asked = createMemo(() => {
-        const connected = props.computers.filter((computer) => computer.status.connected && !needsPairing(computer));
-        return (connected.find((computer) => computer.isLocal) ?? connected[0]) as ComputerInfo | undefined;
-    });
+    const connected = createMemo(() => props.computers.filter((computer) => computer.status.connected && !needsPairing(computer)));
+    const asked = createMemo(() => (connected().find((computer) => computer.isLocal) ?? connected()[0]) as ComputerInfo | undefined);
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <Show
@@ -24,13 +23,13 @@ const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?:
                 keyed
                 fallback={<PaperEmptyState icon="cloud_off" title="No computer can be reached" description="Backup locations show here once one of your computers is connected." />}
             >
-                {(id) => <Locations computerId={id} shown={props.shown} />}
+                {(id) => <Locations computerId={id} computers={connected()} shown={props.shown} />}
             </Show>
         </PaperPage>
     );
 };
 
-const Locations: Component<{ computerId: string; shown: boolean }> = (props) => {
+const Locations: Component<{ computerId: string; computers: readonly AskedComputer[]; shown: boolean }> = (props) => {
     // reconciled by id: a reload keeps each row, and its space line, as it is.
     // A damaged locations file is no list: it is shown with its own recovery action.
     const read = createRead(
@@ -190,6 +189,10 @@ const Locations: Component<{ computerId: string; shown: boolean }> = (props) => 
                             </For>
                         </PaperList>
                     )}
+                </Show>
+                {/* their devices are followed only while the page shows */}
+                <Show when={props.shown && !problem()}>
+                    <FoundDrives computers={props.computers} locationsOf={props.computerId} onAdded={() => void load()} />
                 </Show>
                 <PaperText preset="hint" inset>
                     A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.
