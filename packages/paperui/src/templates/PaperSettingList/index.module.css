@@ -68,6 +68,11 @@
     align-items: stretch;
 }
 
+/* in a column, the text's basis (a field's width) would be its height: a gap under the description */
+.PaperSettingItem:has(textarea) > .text {
+    flex: none;
+}
+
 .PaperSettingItem:has(textarea) > :last-child {
     width: 100%;
     min-width: 0;
