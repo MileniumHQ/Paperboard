@@ -187,9 +187,7 @@ export default function FoundView(props: FoundViewProps) {
                         Copy
                     </PaperContextMenuItem>
                 </Show>
-                <Show when={byPlace(menuOn()).length === 1}>
-                    <StarItem stars={props.stars} place={menuOn()[0]!.place} paths={menuOn().map(({ entry }) => entry.path)} />
-                </Show>
+                <StarItem stars={props.stars} items={menuOn().map(({ place, entry }) => ({ place, path: entry.path }))} />
                 <PaperSeparator />
                 <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} onClick={() => void toTrash(menuOn())}>
                     Move to Trash

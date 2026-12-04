@@ -16,6 +16,12 @@ const keyOf = (place: string, path: string) => `${place}//${path}`;
 
 export type Stars = ReturnType<typeof createStars>;
 
+/** A file or folder to star, and the place it's in. */
+export interface Starring {
+    place: PlacedPlace;
+    path: string;
+}
+
 export function createStars(places: Places) {
     const all = createReadEverywhere<StarredHere>(
         places,
@@ -35,24 +41,27 @@ export function createStars(places: Places) {
     return {
         ...all,
         /** whether these all have a star */
-        all: (place: PlacedPlace, paths: readonly string[]) => paths.length > 0 && paths.every((path) => keys().has(keyOf(place.key, path))),
-        /** gives them a star, or takes it away */
-        async set(place: PlacedPlace, paths: readonly string[], starred: boolean) {
-            try {
-                await driveOn(place.computer).calls.star({ place: place.id, paths: [...paths], starred });
-            } catch (err) {
-                const what = paths.length === 1 ? `“${baseOf(paths[0]!)}”` : `${paths.length} items`;
-                showError(starred ? `Couldn't star ${what}` : `Couldn't remove the star from ${what}`, err);
+        all: (items: readonly Starring[]) => items.length > 0 && items.every(({ place, path }) => keys().has(keyOf(place.key, path))),
+        /** gives them a star, or takes it away: each place's at once */
+        async set(items: readonly Starring[], starred: boolean) {
+            for (const place of new Set(items.map(({ place }) => place))) {
+                const paths = items.filter((item) => item.place === place).map(({ path }) => path);
+                try {
+                    await driveOn(place.computer).calls.star({ place: place.id, paths, starred });
+                } catch (err) {
+                    const what = paths.length === 1 ? `“${baseOf(paths[0]!)}”` : `${paths.length} items`;
+                    showError(starred ? `Couldn't star ${what}` : `Couldn't remove the star from ${what}`, err);
+                }
             }
         },
     };
 }
 
 /** The menu item that stars what's chosen, or takes their stars away when they all have one. */
-export function StarItem(props: { stars: Stars; place: PlacedPlace; paths: readonly string[] }) {
-    const starred = () => props.stars.all(props.place, props.paths);
+export function StarItem(props: { stars: Stars; items: readonly Starring[] }) {
+    const starred = () => props.stars.all(props.items);
     return (
-        <PaperContextMenuItem icon="star" onClick={() => void props.stars.set(props.place, props.paths, !starred())}>
+        <PaperContextMenuItem icon="star" onClick={() => void props.stars.set(props.items, !starred())}>
             {starred() ? "Remove from Starred" : "Add to Starred"}
         </PaperContextMenuItem>
     );

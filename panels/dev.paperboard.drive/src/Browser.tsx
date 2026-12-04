@@ -557,7 +557,7 @@ export default function Browser(props: BrowserProps) {
                     <PaperContextMenuItem icon="download" onClick={() => download(menuOn())}>
                         {menuOn().length === 1 && menuEntry()?.kind === "file" ? "Download" : "Download as Zip"}
                     </PaperContextMenuItem>
-                    <StarItem stars={props.stars} place={props.place} paths={menuOn().map((e) => e.path)} />
+                    <StarItem stars={props.stars} items={menuOn().map((e) => ({ place: props.place, path: e.path }))} />
                     <PaperSeparator />
                     <PaperContextMenuItem icon="content_cut" keybind={keyName("X")} onClick={() => put("move")}>
                         Cut
