@@ -1,7 +1,7 @@
-import { defaultGame, gameFor } from "./games";
+import { gameFor } from "./games";
 import { readBackupSchedule, type BackupSchedule } from "./backupSchedule";
 // A server's id is also its Blocks project id. Files stay where they were
-// created: the migrated server owns the original panel folder.
+// created: the server from before several servers owns the panel folder.
 export const PANEL_ID = "dev.paperboard.gameserver";
 export const SERVERS_VERSION = 2;
 export const MAX_SERVERS = 50;
@@ -44,28 +44,8 @@ export function readServersConfig(saved: unknown): ServersConfig {
         throw new Error("The saved servers are damaged");
     const raw = saved as any;
     if (raw.servers === undefined) {
-        if (!Object.keys(raw).length)
-            return {
-                version: SERVERS_VERSION,
-                serversDirectory: newServersDirectory(),
-                servers: [],
-            };
-        const id = createServerId();
-        return {
-            version: SERVERS_VERSION,
-            serversDirectory: newServersDirectory(),
-            legacyServer: id,
-            servers: [
-                {
-                    id,
-                    name: "Minecraft server",
-                    game: defaultGame.id,
-                    directory: "",
-                    createdAt: Date.now(),
-                    settings: { ...raw },
-                },
-            ],
-        };
+        if (Object.keys(raw).length) throw new Error("The saved servers are damaged");
+        return { version: SERVERS_VERSION, serversDirectory: newServersDirectory(), servers: [] };
     }
     if (raw.version !== SERVERS_VERSION)
         throw new Error(
