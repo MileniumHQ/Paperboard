@@ -16,7 +16,7 @@ export default function PaperTableDoc() {
             <PaperText preset="body" as="p">
                 PaperTable is a styled HTML table for rows of data that line up in columns, such as a list of players, roles, or settings.
                 Write the usual <PaperCode>thead</PaperCode>, <PaperCode>tbody</PaperCode>, <PaperCode>tr</PaperCode>, <PaperCode>th</PaperCode>, and <PaperCode>td</PaperCode> inside it.
-                For label and value pairs, use <PaperLink href="/docs/paperui/paperkeyvaluelist/">PaperKeyValueList</PaperLink>, and for rows that act like buttons, <PaperLink href="/docs/paperui/paperlist/">PaperList</PaperLink>.
+                For label and value pairs on their own, use <PaperLink href="/docs/paperui/paperkeyvaluelist/">PaperKeyValueList</PaperLink>; a <PaperCode>borderless</PaperCode> table suits them inside something that already has its frame, like a card or a preview's details. For rows that act like buttons, use <PaperLink href="/docs/paperui/paperlist/">PaperList</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
