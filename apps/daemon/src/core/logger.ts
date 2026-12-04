@@ -27,7 +27,8 @@ interface LoggerOptions {
 // leveled logger to a rotating file, warn+ mirrored to console
 export class PaperboardLogger {
     private name: string;
-    private logDir: string;
+    private logDirOption: string | undefined;
+    private chosenLogDir: string | null = null;
     private minLevel: LogLevel;
     private consoleLevel: LogLevel;
     private mirrorConsole: boolean;
@@ -35,10 +36,17 @@ export class PaperboardLogger {
 
     constructor(options: LoggerOptions = {}) {
         this.name = options.name || "paperboard";
-        this.logDir = options.logDir || getLogsDir();
+        this.logDirOption = options.logDir;
         this.minLevel = options.minLevel || "debug";
         this.consoleLevel = options.consoleLevel || "warn";
         this.mirrorConsole = options.mirrorConsole ?? true;
+    }
+
+    // the data folder is read at the first write, not as the logger is made:
+    // the app moves a data folder chosen in Settings after its modules load
+    private get logDir(): string {
+        this.chosenLogDir ??= this.logDirOption || getLogsDir();
+        return this.chosenLogDir;
     }
 
     debug(msg: string, ...args: unknown[]): void {

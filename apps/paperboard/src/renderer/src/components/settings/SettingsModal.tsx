@@ -121,7 +121,13 @@ export default function SettingsModal(props: {
                             <BackupLocations computers={props.computers} compact={props.compact} shown={props.open} />
                         </Match>
                         <Match when={section().id === "endpoints"}>
-                            <EndpointsSettings computerId={props.endpointsComputer} panel={props.endpointsPanel} compact={props.compact} />
+                            {/* the desktop app's own folder: a browser tab runs no app here to restart */}
+                            <EndpointsSettings
+                                computerId={props.endpointsComputer}
+                                panel={props.endpointsPanel}
+                                compact={props.compact}
+                                folder={!isBrowserShell()}
+                            />
                         </Match>
                         <Match when={section().id === "permissions"}>
                             <PaperPage padding={props.compact ? "full" : undefined}>

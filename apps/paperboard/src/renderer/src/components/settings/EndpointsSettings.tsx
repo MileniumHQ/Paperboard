@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Match, Show, Switch, type JSX } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import {
     createRead,
     PaperButton,
@@ -15,6 +15,7 @@ import {
 } from "@mileniumhq/paperui";
 import { createEndpointsApi, endpointUrl, PAPERBOARD_ENDPOINTS_OWNER, type ListedEndpoint, type PanelItem } from "@mileniumhq/paperapi";
 import PanelIcon from "../computer/PanelIcon";
+import DataDirSetting from "./DataDirSetting";
 import paperboardIcon from "../../assets/Paperboard.png";
 import iconStyles from "../computer/panelIcon.module.css";
 
@@ -33,13 +34,14 @@ interface Editing {
 /**
  * Settings' Endpoints page: the online services Paperboard and each panel on
  * `computerId` talk to, and where each one points. Searchable by who uses
- * it, its name and its URL. `footer` goes at the end of Paperboard's list.
+ * it, its name and its URL. With `folder`, Paperboard's list ends with the
+ * folder its data is in.
  */
 export default function EndpointsSettings(props: {
     computerId: string;
     panel: (panelId: string) => PanelItem | undefined;
     compact?: boolean;
-    footer?: JSX.Element;
+    folder?: boolean;
 }) {
     const api = () => createEndpointsApi(props.computerId);
     // keyed by owner and endpoint id, a row stays the same row across reloads
@@ -59,6 +61,12 @@ export default function EndpointsSettings(props: {
             <PanelIcon computerId={props.computerId} panel={props.panel(owner)} />
         );
 
+    // Paperboard's own list ends with its folder, which a search for something else hides
+    const folderShown = () => {
+        const words = query().trim().toLowerCase();
+        return props.folder === true && (!words || "paperboard folder".includes(words));
+    };
+
     // an owner whose name matches shows all of its endpoints; otherwise only the ones that match
     const shown = createMemo(() => {
         const owners = read.value() ?? [];
@@ -67,12 +75,10 @@ export default function EndpointsSettings(props: {
         return owners.flatMap((owner) => {
             if (nameOf(owner.id).toLowerCase().includes(words)) return [{ owner, endpoints: owner.endpoints }];
             const endpoints = owner.endpoints.filter((e) => e.name.toLowerCase().includes(words) || e.url.toLowerCase().includes(words));
-            return endpoints.length > 0 ? [{ owner, endpoints }] : [];
+            // Paperboard's group stays for its folder when only that matches
+            return endpoints.length > 0 || (owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()) ? [{ owner, endpoints }] : [];
         });
     });
-    // Paperboard's own list ends with the footer, which a search for something else hides
-    const footerShown = () => props.footer !== undefined && (!query().trim() || "paperboard folder".includes(query().trim().toLowerCase()) || "paperboard".includes(query().trim().toLowerCase()));
-
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <PaperInput icon="search" placeholder="Search" aria-label="Search endpoints" type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
@@ -87,7 +93,7 @@ export default function EndpointsSettings(props: {
             </Show>
             <Switch>
                 <Match when={read.value() === undefined}>{null}</Match>
-                <Match when={shown().length === 0 && !footerShown()}>
+                <Match when={shown().length === 0 && !folderShown()}>
                     <PaperEmptyState icon="search_off" title="No endpoints match" description={`Nothing is called or points to “${query().trim()}”.`} />
                 </Match>
                 <Match when={true}>
@@ -111,7 +117,9 @@ export default function EndpointsSettings(props: {
                                             </PaperSettingItem>
                                         )}
                                     </For>
-                                    <Show when={group.owner.id === PAPERBOARD_ENDPOINTS_OWNER && footerShown()}>{props.footer}</Show>
+                                    <Show when={group.owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()}>
+                                        <DataDirSetting />
+                                    </Show>
                                 </PaperSettingList>
                             </>
                         )}

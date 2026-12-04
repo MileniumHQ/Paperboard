@@ -20,7 +20,7 @@ export type ElectronDataMove = "current" | "fresh" | "moved" | "in-use";
 // Chromium's SingletonLock (Linux, macOS) is a symlink to "<host>-<pid>"
 // while a profile is open. A crash can leave it behind, so the pid decides.
 // Windows has no symlink; there the open profile makes the rename fail.
-function profileInUse(dir: string): boolean {
+export function profileInUse(dir: string): boolean {
     let target: string;
     try {
         target = fs.readlinkSync(path.join(dir, "SingletonLock"));
