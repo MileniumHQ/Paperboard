@@ -35,11 +35,11 @@ function Limit(props: { window: UsageWindow }) {
     return (
         <PaperFlex direction="column" gap="onefourth" data-usage={props.window.id}>
             <PaperFlex direction="row" justify="space-between" align="baseline" gap="half">
-                <PaperText preset="label">{props.window.label}</PaperText>
+                <PaperText preset="heading">{props.window.label}</PaperText>
                 <PaperText preset="hint">{`${left()}% left`}</PaperText>
             </PaperFlex>
             <PaperProgress value={left()} variant={roleFor(left())} aria-label={`${props.window.label}: ${left()}% left`} />
-            <Show when={props.window.resetsAt}>{(at) => <PaperText preset="hint">{resetWords(at())}</PaperText>}</Show>
+            <Show when={props.window.resetsAt}>{(at) => <PaperText preset="caption">{resetWords(at())}</PaperText>}</Show>
         </PaperFlex>
     );
 }
