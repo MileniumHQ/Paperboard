@@ -55,7 +55,7 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
     };
 
     const where = (drive: Found) => (drive.computer.isLocal ? "this computer" : drive.computer.name);
-    const description = (drive: Found) => (drive.location ? `${drive.location.detail}, plugged into ${where(drive)}` : `Holds Paperboard backups, plugged into ${where(drive)}`);
+    const description = (drive: Found) => (drive.location ? `${drive.location.detail}, plugged into ${where(drive)}` : `Plugged into ${where(drive)}`);
 
     return (
         <>
