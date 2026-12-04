@@ -150,6 +150,8 @@ function overlap(from: string, to: string): string | null {
 
 const isPaperboardFolder = (dir: string) => fs.existsSync(path.join(dir, "local")) || fs.existsSync(path.join(dir, "panels"));
 
+const UNREADABLE = "That folder can't be read.";
+
 /** Why the data can't go to `to`, or null when it can. */
 export function refusalFor(current: string, to: string, migrate: boolean): string | null {
     if (!isAbsoluteDir(to)) return "Choose a full folder path.";
@@ -158,17 +160,22 @@ export function refusalFor(current: string, to: string, migrate: boolean): strin
     try {
         overlapping = overlap(current, target);
     } catch (err) {
-        return `That folder can't be read. ${plainly(err)}`;
+        return UNREADABLE;
     }
     if (overlapping) return overlapping;
     let stat: fs.Stats | undefined;
     try {
         stat = fs.statSync(target);
     } catch (err) {
-        if (errorCode(err) !== "ENOENT") return `That folder can't be read: ${errorMessage(err)}`;
+        if (errorCode(err) !== "ENOENT") return UNREADABLE;
     }
     if (stat && !stat.isDirectory()) return "That's a file, not a folder.";
-    const inside = stat ? contents(target) : [];
+    let inside: string[];
+    try {
+        inside = stat ? contents(target) : [];
+    } catch { // quiet: the refusal is shown on the folder field
+        return UNREADABLE;
+    }
     if (migrate && inside.length > 0) return "Choose an empty folder to move into.";
     if (!migrate && inside.length > 0 && !isPaperboardFolder(target)) return "That folder holds other files. Choose an empty folder, or one Paperboard used before.";
     // the nearest folder that exists is where the new one is made

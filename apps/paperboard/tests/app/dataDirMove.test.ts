@@ -187,7 +187,8 @@ describe("moving the data folder", () => {
         const closed = tempDir("pb-closed-");
         fs.chmodSync(closed, 0o000);
         try {
-            expect(refusalFor(data, path.join(closed, "inside", "data"), true)).toContain("That folder can't be read.");
+            expect(refusalFor(data, path.join(closed, "inside", "data"), true)).toBe("That folder can't be read.");
+            expect(refusalFor(data, closed, true)).toBe("That folder can't be read.");
         } finally {
             fs.chmodSync(closed, 0o755);
         }
