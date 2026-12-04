@@ -6,6 +6,8 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 
 const MAX32 = 0xffffffff;
+/** how many bytes of headers wait to be written together */
+const QUEUE_BYTES = 1024 * 1024;
 const MAX16 = 0xffff;
 /** a file this big may not fit the older fields once it's packed */
 const BIG = 0xf000_0000;
@@ -40,6 +42,10 @@ function dosTime(ms: number): { time: number; date: number } {
 export class ZipWriter {
     private readonly entries: Entry[] = [];
     private at = 0;
+    // headers that follow one another (a folder's, the central directory) wait here and go in one write
+    private queued: Buffer[] = [];
+    private queuedBytes = 0;
+    private queuedAt = 0;
 
     private constructor(private readonly handle: fs.promises.FileHandle) {}
 
@@ -48,8 +54,30 @@ export class ZipWriter {
     }
 
     private async write(data: Buffer): Promise<void> {
-        for (let done = 0; done < data.length; ) done += (await this.handle.write(data, done, data.length - done, this.at + done)).bytesWritten;
+        await this.flush();
+        await this.writeAt(data, this.at);
         this.at += data.length;
+    }
+
+    private async writeAt(data: Buffer, at: number): Promise<void> {
+        for (let done = 0; done < data.length; ) done += (await this.handle.write(data, done, data.length - done, at + done)).bytesWritten;
+    }
+
+    /** a header that goes with the ones around it, in one write once enough wait */
+    private async queue(data: Buffer): Promise<void> {
+        if (this.queued.length === 0) this.queuedAt = this.at;
+        this.queued.push(data);
+        this.queuedBytes += data.length;
+        this.at += data.length;
+        if (this.queuedBytes >= QUEUE_BYTES) await this.flush();
+    }
+
+    private async flush(): Promise<void> {
+        if (this.queued.length === 0) return;
+        const data = Buffer.concat(this.queued, this.queuedBytes);
+        this.queued = [];
+        this.queuedBytes = 0;
+        await this.writeAt(data, this.queuedAt);
     }
 
     async folder(name: string, modified: number): Promise<void> {
@@ -69,7 +97,8 @@ export class ZipWriter {
     private async entry(name: string, modified: number, mode: number, folder: boolean, data: AsyncIterable<Buffer> | Iterable<Buffer> | null, about: number): Promise<void> {
         const entry: Entry = { name: Buffer.from(name), ...dosTime(modified), method: folder ? STORED : DEFLATED, crc: 0, packed: 0, size: 0, offset: this.at, mode, folder };
         const big = about >= BIG;
-        await this.write(localHeader(entry, big));
+        if (data) await this.write(localHeader(entry, big));
+        else await this.queue(localHeader(entry, big));
         if (data) {
             const deflate = zlib.createDeflateRaw({ level: 1 });
             const packing = (async () => {
@@ -103,7 +132,7 @@ export class ZipWriter {
 
     async finish(): Promise<void> {
         const start = this.at;
-        for (const entry of this.entries) await this.write(centralHeader(entry));
+        for (const entry of this.entries) await this.queue(centralHeader(entry));
         const size = this.at - start;
         const count = this.entries.length;
         if (count >= MAX16 || start >= MAX32 || size >= MAX32) {

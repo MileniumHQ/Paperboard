@@ -44,7 +44,8 @@ async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-pla
             };
             waiting.add(hear);
         });
-    const unplugged: { id: string; name: string }[] = [];
+    const unplugged: { id: string; name: string; ejected: boolean }[] = [];
+    const came: { name: string; mount: string }[] = [];
     const places = new Places({
         root: path.join(dir, "data/Drive"),
         saved: path.join(dir, "data/places.json"),
@@ -53,7 +54,8 @@ async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-pla
             pushes.push(list);
             for (const hear of [...waiting]) hear(list);
         },
-        onUnplugged: (disk) => unplugged.push(disk),
+        onPlugged: ({ name, mount }) => came.push({ name, mount }),
+        onUnplugged: ({ id, name }, ejected) => unplugged.push({ id, name, ejected }),
         onProblem: () => {},
     });
     await places.open();
@@ -66,7 +68,7 @@ async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-pla
         fs.mkdirSync(full, { recursive: true });
         return fs.realpathSync(full);
     };
-    return { dir, places, pushes, plugged, unplugged, folder, disks, until };
+    return { dir, places, pushes, plugged, unplugged, came, folder, disks, until };
 }
 
 const ids = (list: Place[]) => list.map((p) => `${p.kind}:${p.name}`);
@@ -240,7 +242,7 @@ describe("places", () => {
         expect(places.list()[1]).toMatchObject({ available: false });
         await expect(places.drive(disk.id)).rejects.toThrow("isn't in Drive anymore");
         // nobody asked it to go, so every window is told
-        expect(unplugged).toEqual([{ id: disk.id, name: "Samsung T7" }]);
+        expect(unplugged).toEqual([{ id: disk.id, name: "Samsung T7", ejected: false }]);
 
         // back in: both are there again
         fs.renameSync(pulled, usb);
@@ -254,24 +256,55 @@ describe("places", () => {
         expect(pushes.length).toBe(before);
     });
 
-    test("a disk plugged in shows once the devices API says so, and one ejected leaves without being called unplugged", async () => {
-        const { places, plugged, unplugged, folder, disks, until } = await openPlaces();
+    test("a disk plugged in shows once the devices API says so, and one ejected is said to be ejected", async () => {
+        const { places, plugged, unplugged, came, folder, disks, until } = await openPlaces();
         const usb = folder("media/Samsung T7");
         plugged.push({ mount: usb, name: "Samsung T7" });
         const shown = until((list) => ids(list).includes("disk:Samsung T7"));
         disks.change();
         await shown;
         const disk = places.list().find((p) => p.kind === "disk")!;
+        expect(came).toEqual([{ name: "Samsung T7", mount: usb }]);
 
         plugged.length = 0;
         await places.eject(disk.id);
         expect(disks.ejected).toEqual(["storage-SamsungT7"]);
         expect(ids(places.list())).toEqual(["own:Drive"]);
-        expect(unplugged).toEqual([]);
+        expect(unplugged).toEqual([{ id: disk.id, name: "Samsung T7", ejected: true }]);
+    });
+
+    test("the disks already plugged in when Drive starts aren't said to be plugged in, even after a first read failed", async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-places-"));
+        const usb = path.join(dir, "media/USB");
+        fs.mkdirSync(usb, { recursive: true });
+        let readable = false;
+        const disks = devices(async () => {
+            if (!readable) throw new Error("mountinfo is gone");
+            return [{ mount: usb, name: "USB" }];
+        });
+        const came: string[] = [];
+        const places = new Places({
+            root: path.join(dir, "data/Drive"),
+            saved: path.join(dir, "data/places.json"),
+            disks,
+            onChange: () => {},
+            onPlugged: ({ name }) => came.push(name),
+            onUnplugged: () => {},
+            onProblem: () => {},
+        });
+        await places.open();
+        onTestFinished(async () => {
+            await places.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+        readable = true;
+        await places.refresh();
+        expect(ids(places.list())).toEqual(["own:Drive", "disk:USB"]);
+        expect(came).toEqual([]);
     });
 
     test("a disk mounted somewhere else is opened there, and isn't said to be unplugged", async () => {
-        const { places, plugged, unplugged, folder } = await openPlaces();
+        const { places, plugged, unplugged, came, folder } = await openPlaces();
         const first = folder("media/E");
         fs.writeFileSync(path.join(first, "a.txt"), "a");
         plugged.push({ mount: first, name: "Samsung T7" });
@@ -287,6 +320,7 @@ describe("places", () => {
         expect(places.list().find((p) => p.id === disk.id)).toMatchObject({ location: second });
         expect((await (await places.drive(disk.id)).list("")).map((e) => e.name)).toEqual(["b.txt"]);
         expect(unplugged).toEqual([]);
+        expect(came).toEqual([{ name: "Samsung T7", mount: first }]);
     });
 
     test("picking a folder lists the folders in one, hidden ones and files left out", async () => {
