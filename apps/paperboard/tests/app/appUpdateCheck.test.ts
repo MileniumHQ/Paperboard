@@ -44,17 +44,16 @@ describe("desktop app update checks", () => {
         feed.offer(APP_PACKAGE.version, payload);
         const mirror = new Feed();
         try {
+            // only the mirror offers the update. The stand-in AppImage has no
+            // block map, so this is the full download, from the mirror's own port.
             mirror.offer(NEWER, payload);
-            // only the mirror answers 503: a download that gets it went there
-            mirror.set(PAYLOAD_FILE, { status: 503 });
+            mirror.set(PAYLOAD_FILE, { body: payload });
             const run = await runUpdater(feed, { env: appImage(), switchTo: mirror });
             expect(run.crashed).toBeUndefined();
             expect(run.results![0]).toMatchObject({ status: "current", error: null });
-            expect(run.results![1]).toMatchObject({ status: "failed", version: NEWER });
-            expect(run.results![1].error).toMatch(/503/);
+            expect(run.results![1]).toMatchObject({ status: "ready", version: NEWER, error: null });
             expect(feed.requests).toEqual([FEED_FILE]);
-            expect(mirror.requests[0]).toBe(FEED_FILE);
-            expect(mirror.requests).toContain(PAYLOAD_FILE);
+            expect(mirror.requests).toEqual([FEED_FILE, PAYLOAD_FILE]);
         } finally {
             mirror.stop();
         }
