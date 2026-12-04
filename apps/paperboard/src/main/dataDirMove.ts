@@ -159,7 +159,7 @@ export function refusalFor(current: string, to: string, migrate: boolean): strin
     let overlapping: string | null;
     try {
         overlapping = overlap(current, target);
-    } catch (err) {
+    } catch { // quiet: the refusal is shown on the folder field
         return UNREADABLE;
     }
     if (overlapping) return overlapping;
