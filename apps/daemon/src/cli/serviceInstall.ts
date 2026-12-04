@@ -169,8 +169,8 @@ function systemdUnitText(execStart: string[], scope: "user" | "system", account:
     ].join("\n");
 }
 
-/** Where an account's data is: its .paperboard, or where Settings moved it. */
-const dataDirOf = (home: string) => locatedDataDir(home, path.join, readFileIfThere(fs));
+/** Where an account's data is: its .paperboard, or where Settings moved it. Another account's environment is unknown here. */
+const dataDirOf = (home: string) => locatedDataDir(home, path.join, readFileIfThere(fs), home === os.homedir() ? process.env : {});
 
 function systemdPlan(request: InstallRequest, execStart: (dataDir?: string) => string[]): Plan {
     const { target } = request;
