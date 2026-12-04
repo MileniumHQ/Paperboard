@@ -137,3 +137,8 @@
     gap: var(--paper-uigap);
     animation: rise var(--paper-medium-transition) var(--paper-ease-emphasized) both;
 }
+
+/* the part of a line not typed yet: it takes its place, unseen */
+.untyped {
+    visibility: hidden;
+}

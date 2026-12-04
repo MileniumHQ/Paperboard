@@ -403,6 +403,12 @@ function Scenes(props: {
                         <Index each={props.speaker.segments()}>
                             {(seg) => <>{seg().br ? <br /> : seg().bold ? <strong>{seg().text}</strong> : seg().text}</>}
                         </Index>
+                        {/* the rest of the line, laid out where it will be typed, so no word moves as it's written */}
+                        <span class={styles.untyped} aria-hidden="true">
+                            <Index each={props.speaker.rest()}>
+                                {(seg) => <>{seg().br ? <br /> : seg().bold ? <strong>{seg().text}</strong> : seg().text}</>}
+                            </Index>
+                        </span>
                     </div>
                 </div>
             </Show>
