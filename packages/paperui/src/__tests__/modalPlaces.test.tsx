@@ -12,6 +12,8 @@ test("going to another place in a dialog keeps focus in it when what had focus g
             </Show>
         </PaperModal>
     ));
+    // the dialog takes focus as it opens, a frame later
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
     const button = screen.getByText("Open Notes");
     button.focus();
     button.click();
