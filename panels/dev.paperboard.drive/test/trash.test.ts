@@ -84,9 +84,9 @@ describe("the trash", () => {
         const { drive, root, put } = await openDrive();
         put("a.txt", "a");
         await drive.toTrash(["a.txt"]);
-        await drive.trash.sweep(Date.now() + KEPT_MS - 60_000);
+        expect(await drive.trash.old(Date.now() + KEPT_MS - 60_000)).toEqual([]);
         expect((await drive.trash.list()).length).toBe(1);
-        await drive.trash.sweep(Date.now() + KEPT_MS + 60_000);
+        await drive.trash.remove(await drive.trash.old(Date.now() + KEPT_MS + 60_000));
         expect(fs.readdirSync(root)).toEqual([]);
     });
 

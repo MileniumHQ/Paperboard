@@ -151,10 +151,9 @@ export class Trash {
         }
     }
 
-    /** Deletes what is past its 30 days. */
-    async sweep(now = Date.now()): Promise<void> {
-        const old = (await this.list()).filter((item) => now - item.deleted > KEPT_MS).map(({ id }) => id);
-        if (old.length > 0) await this.remove(old);
+    /** The ids of what is past its 30 days, to delete for good. */
+    async old(now = Date.now()): Promise<string[]> {
+        return (await this.list()).filter((item) => now - item.deleted > KEPT_MS).map(({ id }) => id);
     }
 
     /** Adds up the folders that weren't yet; whether any were. */

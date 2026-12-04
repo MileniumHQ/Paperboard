@@ -38,6 +38,20 @@ async function blocks() {
                     await stars.moved(from, to);
                     await protection.moved(from, to);
                 },
+                toTrash: async (paths) => {
+                    const ids = await t.drive.toTrash(paths);
+                    await stars.trashed(OWN_PLACE, paths.map((path, i) => ({ path, id: ids[i]! })));
+                    return ids;
+                },
+                putBack: async (ids) => {
+                    const paths = await t.drive.putBack(ids);
+                    await stars.putBack(OWN_PLACE, ids.map((id, i) => ({ id, path: paths[i]! })));
+                    return paths;
+                },
+                removeFromTrash: async (ids) => {
+                    await t.drive.trash.remove(ids);
+                    await stars.removed(OWN_PLACE, ids);
+                },
                 star: async (paths, starred) => void (await stars.set(OWN_PLACE, paths, starred)),
                 starred: async () => (await stars.list(async () => t.drive)).map(({ entry }) => entry.path),
             },
@@ -124,6 +138,13 @@ describe("Drive's blocks", () => {
         await registry.run("put-back", { item: "Pictures" });
         expect(await registry.read("starred-items", {})).toEqual(["Archive/notes.md", "Pictures/beach.jpg"]);
         await registry.run("unstar", { item: "Archive/notes.md" });
+        expect(await registry.read("starred-items", {})).toEqual(["Pictures/beach.jpg"]);
+        // a new file where a starred one was isn't starred; emptying the trash takes the old one's star
+        await registry.run("delete", { item: "Pictures/beach.jpg" });
+        put("Pictures/beach.jpg", "new");
+        expect(await registry.read("starred-items", {})).toEqual([]);
+        await registry.run("empty-trash", {});
+        await registry.run("star", { item: "Pictures/beach.jpg" });
         expect(await registry.read("starred-items", {})).toEqual(["Pictures/beach.jpg"]);
         await expect(registry.run("star", { item: "missing.md" })).rejects.toThrow();
     });

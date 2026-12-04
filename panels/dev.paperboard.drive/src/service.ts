@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, outermost, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
@@ -109,15 +109,39 @@ async function touched(place: string, paths: readonly string[]) {
 const note = (place: string, paths: readonly string[]) =>
     void touched(place, paths).catch((err) => console.error("[drive] the recent files couldn't be kept:", err)); // quiet: only Recents misses them
 
-/** Stars changed, by the page or by what they're on. */
+/** Stars changed because someone asked: every window hears it, and the asker hears a failure. */
 async function starsChanged(change: Promise<boolean>) {
     if (await change) context?.emit("starredChanged", {});
 }
+/** Stars follow what they're on, which has already changed: a star that can't follow is a problem to see, not a failure of that change. */
+async function followStars(change: Promise<boolean>) {
+    try {
+        await starsChanged(change);
+    } catch (err) {
+        problemsApi.report(PANEL_ID, { key: "stars", title: "Drive couldn't keep a star with its file", message: errorMessage(err) });
+    }
+}
 /** Something was renamed or moved: its star and its backups go along. */
 async function moved(from: { place: string; path: string }, to: { place: string; path: string }) {
-    // quiet: it shows in Starred again once starred again
-    await starsChanged(stars!.moved(from, to)).catch((err) => console.error("[drive] a star couldn't follow its file:", err));
+    await followStars(stars!.moved(from, to));
     await protection!.moved(from, to);
+}
+/** Puts files and folders in a place's trash, with their stars; their ids there. */
+async function toTrash(place: string, on: Drive, paths: readonly string[]): Promise<string[]> {
+    const ids = await on.toTrash(paths);
+    await followStars(stars!.trashed(place, outermost(paths).map((path, i) => ({ path, id: ids[i]! }))));
+    return ids;
+}
+/** Puts items of a place's trash back, with their stars; where each is now. */
+async function putBack(place: string, on: Drive, ids: readonly string[]): Promise<string[]> {
+    const paths = await on.putBack(ids);
+    await followStars(stars!.putBack(place, ids.map((id, i) => ({ id, path: paths[i]! }))));
+    return paths;
+}
+/** Deletes items of a place's trash for good, and their stars. */
+async function removeFromTrash(place: string, trash: Trash, ids: readonly string[]): Promise<void> {
+    await trash.remove(ids);
+    await followStars(stars!.removed(place, ids));
 }
 
 let telling = false;
@@ -161,7 +185,8 @@ function clearTrashProblem(place: string) {
 async function sweepTrash() {
     for (const { place, trash } of await trashes()) {
         try {
-            await trash.sweep();
+            const old = await trash.old();
+            if (old.length > 0) await removeFromTrash(place, trash, old);
             clearTrashProblem(place);
         } catch (err) {
             trashProblem(place, "Drive can't clear what is old from the trash", err);
@@ -312,7 +337,7 @@ const calls: CallHandlers<typeof driveContract> = {
     part: async ({ place, path: item }) => (await drive(place)).part(item),
     trash: async ({ place, paths }) => {
         try {
-            const ids = await (await drive(place)).toTrash(paths);
+            const ids = await toTrash(place, await drive(place), paths);
             changed(place, paths.map(parentOf));
             return { ids, cannot: null };
         } catch (err) {
@@ -336,13 +361,13 @@ const calls: CallHandlers<typeof driveContract> = {
         return lists.flat().sort((a, b) => b.deleted - a.deleted);
     },
     putBack: async ({ place, ids }) => {
-        const paths = await (await drive(place)).putBack(ids);
+        const paths = await putBack(place, await drive(place), ids);
         changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
         return { paths };
     },
     trashRemove: async ({ place, ids }) => {
         try {
-            await (await drive(place)).trash.remove(ids);
+            await removeFromTrash(place, (await drive(place)).trash, ids);
         } finally {
             places?.changed(place);
         }
@@ -350,7 +375,7 @@ const calls: CallHandlers<typeof driveContract> = {
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
-        await starsChanged(stars!.deleted(place, paths));
+        await followStars(stars!.deleted(place, paths));
     },
     uploadBegin: async ({ place, folder, name, size }) => (await drive(place)).uploadBegin(folder, name, size),
     uploadPut: async ({ place, id, offset, data }) => (await drive(place)).uploadPut(id, offset, Buffer.from(data, "base64")),
@@ -384,9 +409,12 @@ export default definePanelService({
         recents = new Recents(path.join(data, RECENTS_FILE));
         // quiet: without it Recents begins empty
         await recents.open().catch((err) => console.error("[drive] the recent files couldn't be read:", err));
-        stars = new Stars(path.join(data, STARRED_FILE));
-        // quiet: said as a problem, and Starred begins empty
-        await stars.open().catch((err) => problemsApi.report(PANEL_ID, { key: "starred", title: "Drive can't read your starred files", message: errorMessage(err) }));
+        stars = new Stars(path.join(data, STARRED_FILE), (error) => {
+            if (error === null) problemsApi.clear(PANEL_ID, "starred");
+            else problemsApi.report(PANEL_ID, { key: "starred", title: "Drive can't read your starred files", message: error.message });
+        });
+        // quiet: said as a problem; Starred and starring say why until the file can be read
+        await stars.open().catch(() => {});
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
@@ -452,6 +480,9 @@ export default definePanelService({
                 {
                     protect,
                     moved,
+                    toTrash: (paths) => toTrash(OWN_PLACE, opened.own, paths),
+                    putBack: (ids) => putBack(OWN_PLACE, opened.own, ids),
+                    removeFromTrash: (ids) => removeFromTrash(OWN_PLACE, opened.own.trash, ids),
                     star: (paths, starred) => starsChanged(stars!.set(OWN_PLACE, paths, starred)),
                     starred: async () => (await stars!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
                 },

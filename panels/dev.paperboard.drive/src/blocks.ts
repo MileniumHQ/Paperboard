@@ -13,6 +13,12 @@ export interface DriveBlockHooks {
     protect: (place: string, folder: string, everyHours: number, keep: number) => Promise<unknown>;
     /** something was renamed or moved: its backups and its star go along */
     moved: (from: { place: string; path: string }, to: { place: string; path: string }) => Promise<void>;
+    /** puts files and folders in the trash, with their stars; their ids there */
+    toTrash: (paths: string[]) => Promise<string[]>;
+    /** puts items of the trash back, with their stars; where each is now */
+    putBack: (ids: string[]) => Promise<string[]>;
+    /** deletes items of the trash for good, and their stars */
+    removeFromTrash: (ids: string[]) => Promise<void>;
     /** gives files and folders of the drive a star, or takes it away */
     star: (paths: string[], starred: boolean) => Promise<void>;
     /** the drive's files and folders with a star, the last one starred first */
@@ -186,7 +192,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 text: "delete {item}",
                 inputs: { item: { type: "item", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
-                    await drive.toTrash([item]);
+                    await hooks.toTrash([item]);
                     changed([parentOf(item)]);
                 },
             },
@@ -225,7 +231,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
                     if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
-                    const [back] = await drive.putBack([trashed.id]);
+                    const [back] = await hooks.putBack([trashed.id]);
                     changed(ancestorsOf(back).map(parentOf));
                     return back;
                 },
@@ -238,7 +244,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Deletes everything in the drive's trash for good",
                 text: "empty the trash",
                 run: async () => {
-                    await drive.trash.remove((await drive.trash.list()).map(({ id }) => id));
+                    await hooks.removeFromTrash((await drive.trash.list()).map(({ id }) => id));
                     changed([]);
                 },
             },
