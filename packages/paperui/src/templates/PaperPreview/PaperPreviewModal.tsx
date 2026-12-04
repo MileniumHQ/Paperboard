@@ -35,8 +35,9 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
  * A file, shown over the page the way PaperModal shows a dialog, rising in
  * as one does: PaperPreview picks its viewer, and its name, its actions and
  * Close sit above it. A press on the space around the file closes it, as the
- * scrim's does. Its details, when it has some, are a table at its side. On a phone or tablet, a video goes straight to the system's
- * own player, and leaving that closes the preview.
+ * scrim's does. Its details, when it has some, are a table at its side.
+ * On a phone or tablet, a video goes straight to the system's own player,
+ * and leaving that closes the preview.
  */
 export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const [local, file, rest] = splitProps(

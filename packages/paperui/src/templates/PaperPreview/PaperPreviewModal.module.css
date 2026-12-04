@@ -50,7 +50,7 @@
     flex: 0 0 auto;
     align-self: flex-start;
     box-sizing: border-box;
-    max-height: calc(100% - var(--paper-field-size-small) - var(--paper-uigap-half));
+    max-height: calc(100% - var(--paper-field-size-small) - var(--paper-uigap-half) - var(--picture-top, 0px));
     margin-top: calc(var(--paper-field-size-small) + var(--paper-uigap-half));
     width: calc(var(--paper-size-sidebar) * 2);
     max-width: 100%;
@@ -59,7 +59,7 @@
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
     box-shadow: var(--paper-element-shadow);
-    transform: translateY(var(--picture-top, 0));
+    transform: translateY(var(--picture-top, 0px));
 }
 
 /* on a narrow screen they go under it */
