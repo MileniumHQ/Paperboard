@@ -55,7 +55,7 @@ test("only the host changes endpoints, to URLs, of endpoints that exist", async 
     expect((await host.fail("endpoints:set", { owner: PANEL, id: "nope", url: "https://example.com" })).error).toMatch(/declares no endpoint/);
     expect((await panel.fail("endpoints:get", { owner: PANEL, id: "nope" })).error).toMatch(/declares no endpoint/);
     // what every object has is no endpoint: a line for it would break every later read of the file
-    for (const id of ["constructor", "tostring"]) {
+    for (const id of ["constructor", "__proto__"]) {
         expect((await host.fail("endpoints:set", { owner: "paperboard", id, url: "https://example.com" })).error).toMatch(/declares no endpoint/);
     }
     expect(fs.existsSync(path.join(dir, "local", "endpoints.json"))).toBe(false);
