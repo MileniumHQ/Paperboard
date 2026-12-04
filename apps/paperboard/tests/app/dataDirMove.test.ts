@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { tempDir, listTree } from "testkit/fs";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
-import { chooseDataDir, finishDataDirMove, pendingMove, refusalFor } from "../../src/main/dataDirMove";
+import { chooseDataDir, finishDataDirMove, MoveUnderway, pendingMove, refusalFor } from "../../src/main/dataDirMove";
 
 const free = () => null;
 
@@ -43,7 +43,7 @@ describe("moving the data folder", () => {
         chooseDataDir(data, to, true, h);
         // nothing moves until the next start, and until then the old folder is used
         expect(dataDir(h)).toBe(data);
-        expect(pendingMove(h)).toEqual({ from: data, to });
+        expect(pendingMove(h)).toEqual({ from: data, to, migrate: true });
         expect(finishDataDirMove(free, h)).toBeNull();
         expect(dataDir(h)).toBe(to);
         expect(tree(to)).toEqual(DATA);
@@ -88,19 +88,39 @@ describe("moving the data folder", () => {
         expect(dataDir(h)).toBe(data);
         expect(tree(data)).toEqual(DATA);
         expect(fs.existsSync(to)).toBe(false);
-        expect(fs.existsSync(`${to}.moving`)).toBe(false);
         expect(pendingMove(h)).toBeNull();
     });
 
-    test("a start that stopped mid copy redoes it over what it left", () => {
+    test("a start that stopped mid copy, or mid way into place, redoes it over what it left", () => {
         const { home: h, data } = home();
         const to = path.join(tempDir("pb-redo-"), "data");
         chooseDataDir(data, to, true, h);
-        fs.mkdirSync(`${to}.moving/local`, { recursive: true });
-        fs.writeFileSync(`${to}.moving/local/secrets.json`, "half");
+        // part copied, and part already moved out of the staging folder
+        fs.mkdirSync(path.join(to, ".paperboard-moving", "local"), { recursive: true });
+        fs.writeFileSync(path.join(to, ".paperboard-moving", "local", "secrets.json"), "half");
+        fs.mkdirSync(path.join(to, "files"));
+        fs.writeFileSync(path.join(to, "files", "half.dat"), "half");
         expect(finishDataDirMove(free, h)).toBeNull();
         expect(fs.readFileSync(path.join(to, "local", "secrets.json"), "utf8")).toBe('{"a":"b"}');
-        expect(fs.existsSync(`${to}.moving`)).toBe(false);
+        expect(tree(to)).toEqual(DATA);
+    });
+
+    test("into a drive's own folder: the copy fills up inside it, not beside it", () => {
+        const { home: h, data } = home();
+        const parent = tempDir("pb-volumes-");
+        const drive = path.join(parent, "External");
+        fs.mkdirSync(drive);
+        // like /Volumes or /run/media: no one but the system writes beside the drive
+        fs.chmodSync(parent, 0o555);
+        try {
+            chooseDataDir(data, drive, true, h);
+            expect(finishDataDirMove(free, h)).toBeNull();
+            expect(dataDir(h)).toBe(drive);
+            expect(tree(drive)).toEqual(DATA);
+            expect(fs.readdirSync(parent)).toEqual(["External"]);
+        } finally {
+            fs.chmodSync(parent, 0o755);
+        }
     });
 
     test("a folder something still runs from is left alone", () => {
@@ -114,13 +134,80 @@ describe("moving the data folder", () => {
         expect(fs.existsSync(to)).toBe(false);
     });
 
-    test("without moving, the next start simply uses the other folder", () => {
+    test("without moving, this start keeps its folder and the next one uses the other", () => {
         const { home: h, data } = home();
         const to = path.join(tempDir("pb-fresh-"), "data");
         chooseDataDir(data, to, false, h);
-        expect(pendingMove(h)).toBeNull();
+        // what this process writes while it quits still goes where its data is
+        expect(dataDir(h)).toBe(data);
+        expect(finishDataDirMove(free, h)).toBeNull();
         expect(dataDir(h)).toBe(to);
         expect(tree(data)).toEqual(DATA);
+        expect(pendingMove(h)).toBeNull();
+    });
+
+    test("without moving, a folder that filled up with other files since is not used", () => {
+        const { home: h, data } = home();
+        const to = tempDir("pb-filled-");
+        chooseDataDir(data, to, false, h);
+        fs.writeFileSync(path.join(to, "notes.txt"), "mine");
+        expect(finishDataDirMove(free, h)?.message).toContain("holds other files now");
+        expect(dataDir(h)).toBe(data);
+        expect(fs.readdirSync(to)).toEqual(["notes.txt"]);
+    });
+
+    test("a folder named like ..x inside the data is inside it, and nothing is lost trying", () => {
+        const { home: h, data } = home();
+        expect(refusalFor(data, path.join(data, "..x"), true, h)).toBe("That folder is inside the one Paperboard uses now.");
+        expect(() => chooseDataDir(data, path.join(data, "..x"), true, h)).toThrow("inside the one Paperboard uses now");
+        const outside = path.join(tempDir("pb-dots-"), "..data");
+        expect(refusalFor(outside, path.join(outside, "..x"), true, h)).toBe("That folder is inside the one Paperboard uses now.");
+        expect(tree(data)).toEqual(DATA);
+    });
+
+    test("a data folder that isn't there at the start isn't swapped for an empty one", () => {
+        const { home: h, data } = home();
+        const unplugged = path.join(tempDir("pb-drive-"), "data");
+        const to = tempDir("pb-empty-");
+        chooseDataDir(data, unplugged, true, h);
+        expect(finishDataDirMove(free, h)).toBeNull();
+        chooseDataDir(unplugged, to, true, h);
+        // the drive holding the data isn't mounted yet at login
+        fs.renameSync(unplugged, `${unplugged}-away`);
+        const error = finishDataDirMove(free, h);
+        expect(error?.message).toContain(`${unplugged} isn't there`);
+        expect(dataDir(h)).toBe(unplugged);
+        expect(fs.readdirSync(to)).toEqual([]);
+        expect(tree(`${unplugged}-away`)).toEqual(DATA);
+    });
+
+    test("one start makes the move: another waits while it does, and a lock a stopped start left is taken over", () => {
+        const { home: h, data } = home();
+        const to = path.join(tempDir("pb-lock-"), "data");
+        chooseDataDir(data, to, true, h);
+        const lock = path.join(data, "moving.lock");
+        // another start, still running, copies into the staging folder now
+        fs.writeFileSync(lock, String(process.ppid));
+        fs.mkdirSync(path.join(to, ".paperboard-moving"), { recursive: true });
+        fs.writeFileSync(path.join(to, ".paperboard-moving", "half.dat"), "copying");
+        expect(finishDataDirMove(free, h)).toBeInstanceOf(MoveUnderway);
+        expect(fs.readFileSync(path.join(to, ".paperboard-moving", "half.dat"), "utf8")).toBe("copying");
+        expect(dataDir(h)).toBe(data);
+        // that start stopped: its lock is no one's
+        fs.writeFileSync(lock, "2147483646");
+        expect(finishDataDirMove(free, h)).toBeNull();
+        expect(dataDir(h)).toBe(to);
+        expect(tree(to)).toEqual(DATA);
+        expect(fs.existsSync(lock)).toBe(false);
+    });
+
+    test("a move given up before it copies leaves what it found alone", () => {
+        const { home: h, data } = home();
+        const to = path.join(tempDir("pb-staged-"), "data");
+        chooseDataDir(data, to, true, h);
+        fs.mkdirSync(path.join(to, ".paperboard-moving"), { recursive: true });
+        expect(finishDataDirMove(() => "Paperboard Server still runs from it.", h)).not.toBeNull();
+        expect(fs.existsSync(path.join(to, ".paperboard-moving"))).toBe(true);
     });
 });
 
