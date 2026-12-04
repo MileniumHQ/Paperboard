@@ -76,8 +76,13 @@ export async function forgetStrayTokens(): Promise<void> {
 export async function loadBots(create: CreateEntry): Promise<void> {
     const saved = await config.get<unknown>(PANEL_ID);
     const read = readBotsConfig(saved);
-    // legacyBot and setupGuideSeen are fields older versions saved; nothing reads them, so they are dropped
-    const { bots: _bots, version: _version, legacyBot: _legacyBot, setupGuideSeen: _setupGuideSeen, ...extras } = (saved ?? {}) as Record<string, unknown>;
+    // fields older versions saved, which nothing reads, are dropped: legacyBot and
+    // setupGuideSeen, and a reset bot's from before v0.3
+    const {
+        bots: _bots, version: _version, legacyBot: _legacyBot, setupGuideSeen: _setupGuideSeen,
+        configured: _configured, applicationId: _applicationId, commands: _commands,
+        ...extras
+    } = (saved ?? {}) as Record<string, unknown>;
     panel.savedExtras = extras;
     for (const stored of read.bots) bots.set(stored.id, create(stored, false));
 }
