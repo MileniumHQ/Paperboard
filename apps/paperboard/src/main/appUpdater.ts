@@ -13,7 +13,7 @@ import { paperboardEndpoint } from "daemon/core/endpoints";
 import { linuxPackageInstall } from "./linuxPackageInstall";
 import { LinuxPackageUpdater, onPath } from "./linuxPackageUpdater";
 import { windowsMsiInstall } from "./windowsPackageInstall";
-import { createPlatformUpdater } from "./platformUpdater";
+import { checkingAt, createPlatformUpdater } from "./platformUpdater";
 import { electronDataDir } from "./electronData";
 import { pushToShells } from "./communication/shellPush";
 import { updateQueue } from "./updateQueue";
@@ -60,15 +60,7 @@ function platformUpdater(): ConstructorParameters<typeof AppUpdateSession>[0] {
     // later quit still asks.
     electronAutoUpdater.on("before-quit-for-update", agreeToQuit);
     autoUpdater = updater;
-    return {
-        on: (event, listener) => updater.on(event as "error", listener),
-        removeListener: (event, listener) => updater.removeListener(event as "error", listener),
-        // the feed is the Updates endpoint as Settings has it at each check
-        checkForUpdates: () => {
-            updater.setFeedURL({ provider: "generic", url: downloadBase(), channel: "latest" });
-            return updater.checkForUpdates();
-        },
-    };
+    return checkingAt(updater, downloadBase);
 }
 
 // an MSI install says so by having no uninstaller; any other OS has none

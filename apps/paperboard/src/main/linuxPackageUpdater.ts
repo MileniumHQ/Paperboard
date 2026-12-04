@@ -88,9 +88,11 @@ export class LinuxPackageUpdater extends EventEmitter {
         const settle = () => {
             if (this.request === controller) this.request = null;
         };
+        // one base for the whole update: its feed, its sums and its package
+        const base = this.opts.downloadBase();
         let feed: Awaited<ReturnType<typeof readUpdateFeed>>;
         try {
-            feed = await readUpdateFeed(`${this.opts.downloadBase()}/${this.opts.feed}`, this.opts.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+            feed = await readUpdateFeed(`${base}/${this.opts.feed}`, this.opts.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         } catch (err) {
             settle();
             throw err;
@@ -110,12 +112,11 @@ export class LinuxPackageUpdater extends EventEmitter {
             return { downloadPromise: null };
         }
         this.emit("update-available", info);
-        return { downloadPromise: this.download(info.version, controller).finally(settle) };
+        return { downloadPromise: this.download(base, info.version, controller).finally(settle) };
     }
 
-    private async download(version: string, controller: AbortController): Promise<void> {
+    private async download(downloadBase: string, version: string, controller: AbortController): Promise<void> {
         const { file, downloadDir } = this.opts;
-        const downloadBase = this.opts.downloadBase();
         const sums = await readCappedText(`${downloadBase}/SHA256SUMS`, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         const expected = sums.split("\n").map((line) => line.trim().split(/\s+/)).find((parts) => parts[1] === file)?.[0];
         if (!expected || !/^[a-f0-9]{64}$/.test(expected)) throw new Error(`The latest release lists no checksum for ${file}`);

@@ -4,7 +4,9 @@
 // writes what happened to PB_UPDATER_RESULT. No window is ever created.
 import * as fs from "node:fs";
 import { app } from "electron";
-import { createPlatformUpdater } from "../../../../../src/main/platformUpdater";
+import { PAPERBOARD_ENDPOINTS, PAPERBOARD_ENDPOINTS_OWNER } from "@mileniumhq/paperapi/endpointManifest";
+import { paperboardEndpoint, setEndpointOverride } from "daemon/core/endpoints";
+import { checkingAt, createPlatformUpdater } from "../../../../../src/main/platformUpdater";
 import { AppUpdateSession } from "../../../../../src/main/appUpdateSession";
 import type { AppUpdateState } from "../../../../../src/shared/appUpdate";
 
@@ -13,6 +15,8 @@ interface Scenario {
     resultFile: string;
     concurrent: number;
     timeoutMs: number;
+    /** an Updates endpoint set in Settings after the first checks, then checked once more */
+    switchTo?: string;
 }
 
 const scenario: Scenario = JSON.parse(process.env.PB_UPDATER ?? "null");
@@ -36,9 +40,14 @@ void app.whenReady().then(async () => {
         // an unpackaged app reads dev-app-update.yml (run.ts writes it the
         // way electron-builder writes the packaged app-update.yml)
         updater.forceDevUpdateConfig = true;
-        session = new AppUpdateSession(updater, (state) => states.push(state), scenario.timeoutMs);
+        // the feed is the Updates endpoint in PAPERBOARD_DIR, as the app has it
+        session = new AppUpdateSession(checkingAt(updater, () => paperboardEndpoint("downloads")), (state) => states.push(state), scenario.timeoutMs);
         const runs = Array.from({ length: scenario.concurrent }, () => session!.check());
         const results = await Promise.all(runs);
+        if (scenario.switchTo) {
+            setEndpointOverride(PAPERBOARD_ENDPOINTS_OWNER, PAPERBOARD_ENDPOINTS, "downloads", scenario.switchTo);
+            results.push(await session.check());
+        }
         fs.writeFileSync(scenario.resultFile, JSON.stringify({ results, shared: runs.every((r) => r === runs[0]), states, log }));
         session.dispose();
         app.exit(0);

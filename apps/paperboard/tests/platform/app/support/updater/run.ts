@@ -20,7 +20,9 @@ export function buildUpdaterApp(): Promise<string> {
             naming: "main.js",
             target: "node",
             format: "cjs",
-            packages: "external",
+            // Electron's own modules load from the linked node_modules; the
+            // workspace's TypeScript (the endpoints it reads) is bundled in
+            external: ["electron", "electron-updater", "electron-updater/*"],
         });
         if (!result.success) throw new Error(`updater entry build failed:\n${result.logs.map(String).join("\n")}`);
         const { name, productName, version } = APP_PACKAGE;
@@ -101,7 +103,7 @@ export interface UpdaterRun {
     cacheDir: string;
 }
 
-export async function runUpdater(feed: Feed, options: { concurrent?: number; timeoutMs?: number; env?: Record<string, string> } = {}): Promise<UpdaterRun> {
+export async function runUpdater(feed: Feed, options: { concurrent?: number; timeoutMs?: number; env?: Record<string, string>; switchTo?: Feed } = {}): Promise<UpdaterRun> {
     const appDir = await buildUpdaterApp();
     const cacheDir = tempDir("updater-cache");
     // electron-builder.yml's publish entry, as electron-builder writes it
@@ -109,11 +111,15 @@ export async function runUpdater(feed: Feed, options: { concurrent?: number; tim
     fs.writeFileSync(path.join(appDir, "dev-app-update.yml"),
         `provider: generic\nurl: ${feed.url}\nchannel: latest\nupdaterCacheDirName: ${APP_PACKAGE.name}-updater\n`);
     const resultFile = path.join(tempDir("updater-result"), "result.json");
+    // the app reads its feed from the Updates endpoint, set here as Settings sets it
+    const dataDir = tempDataDir("updater-data");
+    fs.mkdirSync(path.join(dataDir, "local"), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "local", "endpoints.json"), JSON.stringify({ paperboard: { downloads: feed.url } }));
     const env: NodeJS.ProcessEnv = {
         ...process.env,
         ...options.env,
-        PAPERBOARD_DIR: tempDataDir("updater-data"),
-        PB_UPDATER: JSON.stringify({ cacheDir, resultFile, concurrent: options.concurrent ?? 1, timeoutMs: options.timeoutMs ?? WAIT_MS }),
+        PAPERBOARD_DIR: dataDir,
+        PB_UPDATER: JSON.stringify({ cacheDir, resultFile, concurrent: options.concurrent ?? 1, timeoutMs: options.timeoutMs ?? WAIT_MS, switchTo: options.switchTo?.url }),
     };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(electronBinary(), [appDir, `--user-data-dir=${tempDir("updater-profile")}`], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });

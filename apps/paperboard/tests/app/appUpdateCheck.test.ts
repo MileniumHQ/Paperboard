@@ -39,6 +39,27 @@ describe("desktop app update checks", () => {
         expect(run.log.filter((l) => l.level === "error" || l.level === "warn")).toEqual([]);
     }, WAIT_MS * 2);
 
+    test("the Updates endpoint changed in Settings is where the next check and its download go", async () => {
+        feed = new Feed();
+        feed.offer(APP_PACKAGE.version, payload);
+        const mirror = new Feed();
+        try {
+            mirror.offer(NEWER, payload);
+            // only the mirror answers 503: a download that gets it went there
+            mirror.set(PAYLOAD_FILE, { status: 503 });
+            const run = await runUpdater(feed, { env: appImage(), switchTo: mirror });
+            expect(run.crashed).toBeUndefined();
+            expect(run.results![0]).toMatchObject({ status: "current", error: null });
+            expect(run.results![1]).toMatchObject({ status: "failed", version: NEWER });
+            expect(run.results![1].error).toMatch(/503/);
+            expect(feed.requests).toEqual([FEED_FILE]);
+            expect(mirror.requests[0]).toBe(FEED_FILE);
+            expect(mirror.requests).toContain(PAYLOAD_FILE);
+        } finally {
+            mirror.stop();
+        }
+    }, WAIT_MS * 2);
+
     test("a refused or timed-out download is failed, never up to date", async () => {
         feed = new Feed();
         feed.offer(NEWER, payload);
