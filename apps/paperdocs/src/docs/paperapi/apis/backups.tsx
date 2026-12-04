@@ -65,7 +65,8 @@ backupApi.onProgress(
 /** 0 to 1; null when the step can't be measured */
 backupProgressFraction(progress: BackupProgress): number | null;
 /** "Compressing 42%", or "Getting ready…" */
-backupProgressText(progress: BackupProgress): string;`}
+backupProgressText(progress: BackupProgress): string;
+isLocationAway(err: unknown): boolean;`}
             </PaperCode>
             <PaperCode block language="tsx">
 {`interface BackupStatus {
@@ -77,8 +78,8 @@ backupProgressText(progress: BackupProgress): string;`}
 
 interface BackupLocation {
     id: string;
-    /** "local" is the computer's own folder, "computer" another paired one's */
-    kind: "local" | "computer" | "s3" | "gdrive" | "dropbox";
+    /** "local" is the computer's own folder, "computer" another paired one's, "device" a storage device of one of them */
+    kind: "local" | "computer" | "device" | "s3" | "gdrive" | "dropbox";
     /** a computer's is its name */
     label: string;
     /** what kind of computer it is, for one that is a computer */
@@ -87,6 +88,8 @@ interface BackupLocation {
     detail: string;
     /** false for computers, which are locations by being paired */
     removable: boolean;
+    /** false where it can't be backed up to: another computer's storage device */
+    usable: boolean;
 }
 
 type ChooseBackupLocationResult = { status: "chosen"; location: BackupLocation } | { status: "canceled" };
@@ -175,7 +178,7 @@ interface BackupProgressChange {
             <PaperTextList>
                 <li>A panel has no backup location until the person picks one. <PaperCode>chooseLocation</PaperCode> opens Paperboard's backup location window, where they pick any of their computers, a cloud drive or an S3 bucket.</li>
                 <li>Pass a <PaperCode>target</PaperCode> to let each have a location of its own. The first choice is the panel's: a target with none of its own uses it.</li>
-                <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
+                <li>A location may hold several computers' backups. <PaperCode>list</PaperCode> gives this computer's; <PaperCode>everywhere</PaperCode> gives all of them, and each record says which computer made it. Another computer's storage device is left out of it. A location that can't be read says why in <PaperCode>error</PaperCode>: show it.</li>
                 <li>A panel can't pick, add or read locations itself: those calls belong to Paperboard and are refused to panels.</li>
                 <li>Making, listing, restoring and deleting backups fail until a location is chosen. Check <PaperCode>status().location</PaperCode> first, as the sample does.</li>
             </PaperTextList>
@@ -337,11 +340,21 @@ onCleanup(backupApi.onProgress(PANEL_ID, (change) => setProgress(change.progress
                 The panel marks which backups are routine itself, such as with a label of its own, and never prunes the ones a person made.
                 Because the service runs with Paperboard closed on a server, so do they.
             </PaperText>
+            <PaperText preset="body" as="p">
+                A backup whose location isn't there right now, such as a storage device that isn't plugged in, fails with <PaperCode>UNAVAILABLE</PaperCode>; <PaperCode>isLocationAway(err)</PaperCode> says so.
+                That isn't a failure: say so quietly, keep the backup due, and try again when a device is plugged in. Listen with <PaperCode>createDeviceApi().onChanged</PaperCode> only while a backup waits: devices are looked at only while something listens.
+            </PaperText>
             <PaperCode block language="tsx">
 {`const ROUTINE = "Routine backup";
 
 async function runRoutineBackup(keep: number) {
-    await backupApi.create(PANEL_ID, { label: ROUTINE });
+    try {
+        await backupApi.create(PANEL_ID, { label: ROUTINE });
+    } catch (err) {
+        // the drive isn't plugged in: still due, tried again once createDeviceApi().onChanged fires
+        if (isLocationAway(err)) return;
+        throw err;
+    }
     const routine = (await backupApi.list(PANEL_ID)).filter((b) => b.label === ROUTINE);
     // newest first: the ones past keep are the oldest
     for (const old of routine.slice(keep)) await backupApi.delete(PANEL_ID, old.id);
@@ -363,6 +376,8 @@ async function runRoutineBackup(keep: number) {
                     <tr><td><PaperCode>A backup is being made for this target</PaperCode>, <PaperCode>... is being restored ...</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>One is already running for the same target (or, with no target, for the panel).</td></tr>
                     <tr><td><PaperCode>This panel's service has no afterRestore, so it can't restore its backups</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore for a service that couldn't pick up from the files.</td></tr>
                     <tr><td><PaperCode>This backup was made by version &lt;a&gt; of the panel; &lt;b&gt; is installed. Update the panel first</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A restore of a newer panel's backup.</td></tr>
+                    <tr><td><PaperCode>&lt;drive&gt; isn't plugged in</PaperCode></td><td><PaperCode>UNAVAILABLE</PaperCode></td><td>The location is a storage device that isn't plugged into its computer, so nothing was written. One pulled out during a backup fails with the system's error instead. <PaperCode>isLocationAway</PaperCode> is true for it.</td></tr>
+                    <tr><td><PaperCode>&lt;drive&gt; is &lt;computer&gt;'s, so only &lt;computer&gt; backs up to it</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>A storage device is used only by the computer it was added on.</td></tr>
                     <tr><td><PaperCode>Backup &lt;id&gt; is not at its backup location</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td>A wrong id, or a backup at another location.</td></tr>
                     <tr><td><PaperCode>The panel's beforeBackup answered something that is not a backup's contents</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>The service named paths that are wrong: outside its folder, inside one another, or none and no data.</td></tr>
                     <tr><td><PaperCode>The backup's copy of &lt;file&gt; is damaged</PaperCode></td><td><PaperCode>INTERNAL</PaperCode></td><td>An archive was changed or damaged. Nothing was restored.</td></tr>

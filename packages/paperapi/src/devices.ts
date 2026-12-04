@@ -48,7 +48,7 @@ export const createDeviceApi = (computer?: string) => ({
     /** the devices plugged in now, with the space on each */
     list: (): Promise<Device[]> => RPC_ROUTES["devices-list"].call(computer, {}),
 
-    /** lets a device go so it can be pulled out; refused while something still uses its files */
+    /** lets a device go so it can be pulled out; refused while something still uses its files, or a backup is made on it */
     eject: (id: string): Promise<void> => RPC_ROUTES["devices-eject"].call(computer, { id }),
 
     /** hears that a device was plugged in, pulled out or renamed, and that the connection came back, when one may have */

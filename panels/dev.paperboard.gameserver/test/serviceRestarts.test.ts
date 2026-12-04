@@ -282,4 +282,19 @@ describe("servers through restarts", () => {
         const off = JSON.parse(fs.readFileSync(configFile, "utf8"));
         expect(off.servers.find((s: { id: string }) => s.id === "s-a").backupSchedule).toBeUndefined();
     });
+
+    test("a routine backup that waited for its drive runs when the service starts and the drive is there", async () => {
+        await serverCalls("s-a").writeBackupSchedule({ schedule: { everyHours: 24, keep: 7 } });
+        // as a pulled drive left it: due, and waiting; the drive came back while the service was off
+        const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+        const entry = config.servers.find((s: { id: string }) => s.id === "s-a");
+        Object.assign(entry.backupSchedule, { nextRunAt: new Date(Date.now() - 1000).toISOString(), waiting: "USB isn't plugged in" });
+        fs.writeFileSync(configFile, JSON.stringify(config));
+        await restartService();
+        const ran = await waitFor("the waiting routine backup to run", async () => (await serverCalls("s-a").readBackupSchedule())?.last ?? null, { timeoutMs: 60_000, intervalMs: 200 });
+        expect(ran).toMatchObject({ ok: true, message: null });
+        expect((await serverCalls("s-a").readBackupSchedule())?.waiting).toBeUndefined();
+        expect((await backupApi.list(PANEL_ID, { target: "s-a" })).map((b) => b.label)).toContain(ROUTINE_BACKUP_LABEL);
+        expect(await serverCalls("s-a").writeBackupSchedule({ schedule: null })).toBeNull();
+    });
 });

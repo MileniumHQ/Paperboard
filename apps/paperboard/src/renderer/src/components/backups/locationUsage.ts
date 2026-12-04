@@ -10,7 +10,7 @@ export function createLocationUsage(locationId: string, computerId: string, roun
 
 export function usageText(usage: Read<BackupLocationUsage>, kind: BackupLocation["kind"]): string {
     const failed = usage.error();
-    if (failed) return kind === "computer" ? "Can't be reached right now" : `Unavailable: ${failed}`;
+    if (failed) return kind === "computer" ? "Can't be reached right now" : kind === "device" ? failed : `Unavailable: ${failed}`;
     const now = usage.value();
     if (!now) return "Checking space…";
     const used = `${formatBytes(now.used)} of backups`;

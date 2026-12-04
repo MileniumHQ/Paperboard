@@ -12,7 +12,7 @@ export default function BackupsDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Backups</PaperText>
             <PaperText preset="body" as="p">
-                Panels back up their own files and settings to a location you choose: any of your computers, Google Drive, Dropbox, or an S3 bucket.
+                Panels back up their own files and settings to a location you choose: any of your computers, a USB drive or SD card, Google Drive, Dropbox, or an S3 bucket.
                 A panel can make routine backups on a schedule it keeps itself, which it sets in the panel.
                 Nothing pauses a panel while it is backed up or restored: its service keeps running.
                 Only what changed since the last backup is copied, and every backup is still whole on its own. Backups are not encrypted.
@@ -53,6 +53,10 @@ export default function BackupsDoc() {
                         <td><PaperCode>backups/panels/</PaperCode> in its data directory. This computer or any other you paired, listed under its name. There as long as the computer is paired.</td>
                     </tr>
                     <tr>
+                        <td>Storage device</td>
+                        <td>A USB drive, SD card or second disk. Only the computer it's plugged into backs up to it.</td>
+                    </tr>
+                    <tr>
                         <td>Google Drive</td>
                         <td>A <b>Paperboard Backups</b> folder in your Drive. Paperboard can see only the files it made there, not your other files.</td>
                     </tr>
@@ -74,12 +78,16 @@ export default function BackupsDoc() {
             <PaperTextList ordered>
                 <li>In <b>Settings</b>, under <b>Backups</b>, select <b>Add Location</b>.</li>
                 <li>For Google Drive or Dropbox, choose it and select <b>Sign In With Google</b> or <b>Sign In With Dropbox</b>. Finish signing in in your browser.</li>
+                <li>For a USB drive or SD card, plug it into one of your computers, choose <b>Storage device</b>, pick it from the list and select <b>Add Device</b>.</li>
                 <li>For a bucket, choose <b>S3 bucket</b> and fill in <b>Name</b>, <b>Server address</b>, <b>Region</b>, <b>Bucket name</b>, <b>Access key ID</b> and <b>Secret access key</b>. <b>Folder (optional)</b> keeps backups under a folder in the bucket. Turn on <b>Self-hosted server</b> for MinIO and other servers you run yourself. Select <b>Add Bucket</b>, and Paperboard tests the connection before saving it.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Sign-ins and the bucket's secret access key are kept in each of your computers' secret stores, which get them from each other over their own encrypted connection.
                 Each location shows how much space its backups take and how much is free.
                 You can add up to 16 locations.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                A routine backup that's due while a storage device isn't plugged in runs once it is.
             </PaperText>
             <PaperText preset="body" as="p">
                 <b>Reconnect</b> on a Google Drive or Dropbox location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.

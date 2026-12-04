@@ -90,7 +90,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                 <Show when={locations()} fallback={<Show when={!read.error()}><PaperText preset="hint">Loading locations…</PaperText></Show>}>
                     {(list) => (
                         <PaperSelector name="backup-location" value={selected()} onValueChange={(value) => setPicked(String(value))}>
-                            <For each={list()}>
+                            <For each={list().filter((location) => location.usable)}>
                                 {(location) => {
                                     const usage = createLocationUsage(location.id, props.computerId);
                                     return (
@@ -109,7 +109,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                         </PaperSelector>
                     )}
                 </Show>
-                <PaperText preset="hint">Every computer you add is a location too. Add cloud storage in Settings › Backups.</PaperText>
+                <PaperText preset="hint">Every computer you add is a location too. Add a storage device or cloud storage in Settings › Backups.</PaperText>
             </PaperFlex>
         </PaperModal>
     );

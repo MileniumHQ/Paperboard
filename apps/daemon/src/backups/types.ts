@@ -61,6 +61,8 @@ export interface BackupStore {
     get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void>;
     /** a file that isn't there is removed already */
     remove(name: string): Promise<void>;
+    /** a storage device's: keeps it from being ejected while `doing` goes on; call what it gives back once that's done */
+    hold?(doing: string): () => void;
 }
 
 /** The largest file a location holds. An archive is cut into parts far smaller

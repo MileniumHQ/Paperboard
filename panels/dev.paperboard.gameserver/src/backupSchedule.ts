@@ -27,6 +27,8 @@ export interface BackupSchedule {
     /** ISO time the next one is due */
     nextRunAt: string;
     last: RoutineBackupResult | null;
+    /** why the one that's due waits (its location isn't there: a drive that isn't plugged in); it runs once that changes */
+    waiting?: string;
 }
 
 /** what someone chooses: how often, and how many to keep */
@@ -53,7 +55,13 @@ export function readBackupSchedule(value: unknown): BackupSchedule {
     if (!isTime(raw.nextRunAt)) throw new Error("The routine backup schedule's next time is damaged");
     if (last !== null && (!last || typeof last !== "object" || !isTime(last.at) || typeof last.ok !== "boolean" || (last.message !== null && typeof last.message !== "string")))
         throw new Error("The routine backup schedule's last result is damaged");
-    return { ...choice, nextRunAt: raw.nextRunAt as string, last: last && { at: last.at as string, ok: last.ok as boolean, message: last.message as string | null } };
+    if (raw.waiting !== undefined && typeof raw.waiting !== "string") throw new Error("The routine backup schedule's wait is damaged");
+    return {
+        ...choice,
+        nextRunAt: raw.nextRunAt as string,
+        last: last && { at: last.at as string, ok: last.ok as boolean, message: last.message as string | null },
+        ...(raw.waiting === undefined ? {} : { waiting: raw.waiting as string }),
+    };
 }
 
 /** whether a label is the one kept for routine backups */
