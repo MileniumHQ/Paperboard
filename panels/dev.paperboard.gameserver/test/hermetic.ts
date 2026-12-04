@@ -178,20 +178,12 @@ class NoNetworkWebSocket {
 
 // The same guard for HTTP: the panel talks to Mojang, GeyserMC, Modrinth and
 // the loader mavens. A test reaches only loopback servers it started itself,
-// so a request anywhere else fails here instead of hitting the internet.
-// A test may route one third-party host to a loopback server it started
-// (test/helpers/http.ts routeHost), so code with a fixed API address talks to
-// that server over real HTTP.
-const ROUTES = Symbol.for("paperboard.gameserver.test.hostRoutes");
-const routes: Map<string, string> = ((globalThis as any)[ROUTES] ??= new Map<string, string>());
+// so a request anywhere else fails here instead of hitting the internet. A
+// test points the panel's endpoint for a service at its loopback stand-in
+// (test/helpers/crane.ts setEndpoint).
 const originalFetch = globalThis.fetch;
 const guardedFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    let url = new URL(input instanceof Request ? input.url : String(input));
-    const routed = routes.get(url.host);
-    if (routed) {
-        url = new URL(`${url.pathname}${url.search}`, routed);
-        input = input instanceof Request ? new Request(url, input) : url;
-    }
+    const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
         return Promise.reject(new Error(`unit tests must not reach the network (fetch ${url.origin}); serve it from a loopback server`));
     }

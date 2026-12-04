@@ -8,13 +8,12 @@
 import { LimitedQueue, errorMessage } from "@mileniumhq/paperapi";
 import { fetchPublic, PublicFetchError, type PublicFetchResponse } from "@mileniumhq/paperapi/net";
 import { steamAccount } from "../games/steam/steamAccount";
+import { endpoint } from "../lib/endpoints";
 import { servedPicture } from "./pictures";
 
 /** The hosts Steam keeps avatars on (its content security policy names these three). */
 export const STEAM_AVATAR_HOSTS: string[] = ["avatars.fastly.steamstatic.com", "avatars.akamai.steamstatic.com", "avatars.cloudflare.steamstatic.com"];
 
-/** Where a profile's XML is. A test points this at a stand-in on this computer, as it adds one to STEAM_AVATAR_HOSTS. */
-export const STEAM_COMMUNITY = { origin: "https://steamcommunity.com" };
 /** How long a profile's picture address is kept: people change their picture rarely, and the address names the picture's content, so a change is a new address. */
 const KEEP_MS = 24 * 60 * 60 * 1000;
 /** How long "no profile" is kept: Steam's words for it are the same as for a profile that failed to load, so it is asked again sooner. */
@@ -86,14 +85,16 @@ function restFrom(error: Error): Error {
 
 async function readProfile(account: string): Promise<Profile | null> {
     if (coolDown && Date.now() < coolDown.until) throw coolDown.error;
+    // where a profile's XML is: Steam Community, or what Settings names instead
+    const community = await endpoint("steam-community");
     let answer: PublicFetchResponse;
     try {
-        answer = await fetchPublic(`${STEAM_COMMUNITY.origin}/profiles/${account}/?xml=1`, {
+        answer = await fetchPublic(`${community}/profiles/${account}/?xml=1`, {
             maxBytes: MAX_BYTES,
             timeoutMs: TIMEOUT_MS,
             accept: "text/xml",
-            // https, every redirect too; only a stand-in on this computer answers over http
-            requireHttps: STEAM_COMMUNITY.origin.startsWith("https:"),
+            // https, every redirect too, unless the endpoint itself is http (a stand-in on this computer)
+            requireHttps: community.startsWith("https:"),
         });
     } catch (err) {
         if (!(err instanceof PublicFetchError)) throw err;

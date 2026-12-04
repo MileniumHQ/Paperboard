@@ -2,7 +2,8 @@
 // Slack bot needs them: a service with no Slack bot never imports them.
 // Types come from `import type`, values from loadSlack().
 import type { WebClient } from "@slack/web-api";
-import { errorMessage } from "@mileniumhq/paperapi";
+import { endpointsApi, errorMessage } from "@mileniumhq/paperapi";
+import { PANEL_ID } from "../bots";
 
 interface SlackLibraries {
     SocketModeClient: typeof import("@slack/socket-mode").SocketModeClient;
@@ -24,47 +25,40 @@ export function loadSlack(): Promise<SlackLibraries> {
     return loading;
 }
 
-/** The test API when BOTCREATOR_SLACK_API names one; null for Slack itself. */
-function testApi(env: Record<string, string | undefined>): URL | null {
-    const raw = env.BOTCREATOR_SLACK_API;
-    if (raw === undefined || raw === "") return null;
-    let url: URL;
-    try {
-        url = new URL(raw);
-    } catch (err) {
-        throw new Error(`BOTCREATOR_SLACK_API is not a web address: "${raw}" (${errorMessage(err)})`);
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(`BOTCREATOR_SLACK_API must be an http or https address, not "${raw}"`);
-    if (!url.pathname.endsWith("/")) throw new Error(`BOTCREATOR_SLACK_API must end with a slash, as https://slack.com/api/ does, not "${raw}"`);
-    return url;
-}
+const SLACK_ORIGIN = "https://slack.com";
 
 /**
- * The Web API base a bot's clients call. Unset, it is slack.com/api/.
- * BOTCREATOR_SLACK_API names another, ending in /api/, which is how the
- * panel's tests run bots against a Slack on loopback; Socket Mode's
- * address comes from that API, as from Slack.
+ * The Web API base a bot's clients call, from the panel's "slack" endpoint,
+ * with the slash Slack's clients want after it; Socket Mode's address comes
+ * from that API, as from Slack. Asked each time a client is made, so a change
+ * counts from the next one.
  */
-export function slackApiUrl(env: Record<string, string | undefined> = process.env): string {
-    return testApi(env)?.href ?? "https://slack.com/api/";
+export async function slackApiUrl(): Promise<string> {
+    return `${await endpointsApi.get("slack", PANEL_ID)}/`;
 }
 
-/** Where people's and bots' pictures in Slack come from, or the test Slack's origin. */
-export function slackAvatarHosts(env: Record<string, string | undefined> = process.env): string[] {
-    const test = testApi(env);
-    return test ? [test.origin] : ["https://avatars.slack-edge.com", "https://a.slack-edge.com", "https://secure.gravatar.com"];
+/** The API's host when it isn't Slack's own (a test's Slack on loopback); null for Slack. */
+async function otherSlack(): Promise<string | null> {
+    const origin = new URL(await slackApiUrl()).origin;
+    return origin === SLACK_ORIGIN ? null : origin;
 }
 
-/** Where Slack's response_url addresses point, or the test Slack's origin: an interaction's answer goes nowhere else. */
-export function slackResponseOrigins(env: Record<string, string | undefined> = process.env): string[] {
-    const test = testApi(env);
-    return test ? [test.origin] : ["https://hooks.slack.com"];
+/** Where people's and bots' pictures in Slack come from, or the other Slack's host. */
+export async function slackAvatarHosts(): Promise<string[]> {
+    const other = await otherSlack();
+    return other ? [other] : ["https://avatars.slack-edge.com", "https://a.slack-edge.com", "https://secure.gravatar.com"];
+}
+
+/** Where Slack's response_url addresses point, or the other Slack's host: an interaction's answer goes nowhere else. */
+export async function slackResponseOrigins(): Promise<string[]> {
+    const other = await otherSlack();
+    return other ? [other] : ["https://hooks.slack.com"];
 }
 
 /** A Web API client for `token`. A failed call is tried twice more, not for half an hour as by default. */
 export async function slackWeb(token: string): Promise<WebClient> {
     const { WebClient, LogLevel } = await loadSlack();
-    return new WebClient(token, { slackApiUrl: slackApiUrl(), logLevel: LogLevel.ERROR, retryConfig: { retries: 2, factor: 2, minTimeout: 500 } });
+    return new WebClient(token, { slackApiUrl: await slackApiUrl(), logLevel: LogLevel.ERROR, retryConfig: { retries: 2, factor: 2, minTimeout: 500 } });
 }
 
 // Slack's error codes a person may meet, in words

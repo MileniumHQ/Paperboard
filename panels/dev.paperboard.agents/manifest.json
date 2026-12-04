@@ -7,6 +7,9 @@
     "base": "./dist/index.html",
     "service": "./dist/service.js",
     "icon": "./branding/icon.png",
+    "endpoints": {
+        "npm": { "name": "npm registry", "url": "https://registry.npmjs.org" }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [

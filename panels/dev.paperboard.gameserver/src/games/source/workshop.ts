@@ -82,17 +82,16 @@ export function pastedWorkshopIds(input: string): string[] {
 /** What the Workshop has for a search, or for a pasted link or id, narrowed to maps. */
 export async function findWorkshopMaps(spec: SourceGameSpec, query: string, have: ReadonlySet<string>): Promise<SourceWorkshopResults> {
     const pasted = pastedWorkshopIds(query);
-    const base = spec.workshop?.base;
     const page = pasted.length > 0
-        ? await workshopItems(game(spec), pasted, { base })
-        : await searchWorkshop(game(spec), query, { sort: query.trim() ? "relevance" : "subscriptions", base });
+        ? await workshopItems(game(spec), pasted)
+        : await searchWorkshop(game(spec), query, { sort: query.trim() ? "relevance" : "subscriptions" });
     const maps = page.items.filter((item) => isMapItem(spec, item));
     return { items: maps.map((item) => ({ ...workshopMap(item), added: have.has(item.id) })), hidden: page.items.length - maps.length, meta: page.meta };
 }
 
 /** One item to add, checked: the Workshop has it for this game and it is a map. */
 export async function workshopMapToAdd(spec: SourceGameSpec, id: string): Promise<SourceWorkshopMap> {
-    const page = await workshopItems(game(spec), [id], { base: spec.workshop?.base });
+    const page = await workshopItems(game(spec), [id]);
     const item = page.items.find((i) => i.id === id);
     if (!item) throw new Error(`Steam Workshop has no public item ${id}`);
     if (!isMapItem(spec, item)) throw new Error(`${item.title} is not a map: Steam Workshop lists no game mode for it${item.tags.length ? ` (its tags are ${item.tags.join(", ")})` : ""}, and ${spec.name} can only play maps`);

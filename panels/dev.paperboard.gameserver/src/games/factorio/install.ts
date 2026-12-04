@@ -8,6 +8,7 @@ import { unlessMissing } from "../../service/failures";
 import { runInstallerProcess, type InstallerResult, type InstallerRun } from "../../service/installerProcess";
 import { activateRelease } from "../releaseSwap";
 import { ARCHIVE_ROOT, EXECUTABLE, releaseFor, type FactorioRelease } from "./catalog";
+import { endpoint } from "../../lib/endpoints";
 
 /** Runs a tool to its exit: the daemon's supervised process, or a test's stand-in. */
 export type ToolRunner = (run: InstallerRun) => Promise<InstallerResult>;
@@ -91,6 +92,7 @@ export async function unpackRelease(archive: string, staging: string, release: F
  */
 export async function installRelease(ctx: Server, version: string, run: ToolRunner): Promise<void> {
     const release = releaseFor(version);
+    const url = `${await endpoint("factorio")}${release.path}`;
     const root = await ctx.root();
     const archive = ".factorio-download.tar.xz";
     const staging = path.join(root, ".factorio-install");
@@ -100,7 +102,7 @@ export async function installRelease(ctx: Server, version: string, run: ToolRunn
     let lastStage = "";
     try {
         await ctx.files.download({
-            appId: PANEL_ID, targetPath: archive, url: release.url, sha256: release.sha256,
+            appId: PANEL_ID, targetPath: archive, url, sha256: release.sha256,
             onProgress: (p) => {
                 const percent = Math.floor(p.percent);
                 if (percent === lastProgress && p.stage === lastStage) return;
@@ -112,7 +114,7 @@ export async function installRelease(ctx: Server, version: string, run: ToolRunn
         });
         ctx.setState({ installProgress: { stage: "installing", percent: 0 } });
         await unpackRelease(path.join(root, archive), staging, release, run, toolProcessId(ctx));
-        const record: InstalledRelease = { version: release.version, sha256: release.sha256, source: release.url };
+        const record: InstalledRelease = { version: release.version, sha256: release.sha256, source: url };
         await fs.writeFile(path.join(staging, RECORD), JSON.stringify(record, null, 2));
         await activateRelease(staging, target, "Factorio");
         ctx.setState({ installProgress: { stage: "completed", percent: 100 } });

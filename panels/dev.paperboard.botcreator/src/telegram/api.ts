@@ -2,7 +2,8 @@
 // time a Telegram bot needs it: a service with no Telegram bot never
 // imports it. Types come from `import type`, values from loadGrammy().
 import type { Api } from "grammy";
-import { errorMessage } from "@mileniumhq/paperapi";
+import { endpointsApi, errorMessage } from "@mileniumhq/paperapi";
+import { PANEL_ID } from "../bots";
 
 type Grammy = typeof import("grammy");
 
@@ -18,23 +19,11 @@ export function loadGrammy(): Promise<Grammy> {
 }
 
 /**
- * The Bot API root a bot calls. Unset, it is api.telegram.org.
- * BOTCREATOR_TELEGRAM_API names another (an http or https address), which
- * is how the panel's tests run bots against a Telegram on loopback.
+ * The Bot API root a bot calls, from the panel's "telegram" endpoint. Asked
+ * each time a client is made, so a change counts from the next one.
  */
-export function telegramApiRoot(env: Record<string, string | undefined> = process.env): string {
-    const raw = env.BOTCREATOR_TELEGRAM_API;
-    if (raw === undefined || raw === "") return "https://api.telegram.org";
-    let url: URL;
-    try {
-        url = new URL(raw);
-    } catch (err) {
-        throw new Error(`BOTCREATOR_TELEGRAM_API is not a web address: "${raw}" (${errorMessage(err)})`);
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new Error(`BOTCREATOR_TELEGRAM_API must be an http or https address, not "${raw}"`);
-    }
-    return url.href.replace(/\/+$/, "");
+export function telegramApiRoot(): Promise<string> {
+    return endpointsApi.get("telegram", PANEL_ID);
 }
 
 /** How long a poll waits for updates before Telegram answers with none. */
@@ -46,7 +35,7 @@ export const CALL_TIMEOUT_SECONDS = POLL_SECONDS + 15;
 /** A Bot API client for `token`, with no polling. */
 export async function tokenApi(token: string): Promise<Api> {
     const { Api } = await loadGrammy();
-    return new Api(token, { apiRoot: telegramApiRoot(), timeoutSeconds: CALL_TIMEOUT_SECONDS });
+    return new Api(token, { apiRoot: await telegramApiRoot(), timeoutSeconds: CALL_TIMEOUT_SECONDS });
 }
 
 export const CONFLICT_MESSAGE = "Another program is running this bot with the same token. Stop it, or reset the token in BotFather.";

@@ -285,7 +285,7 @@ export class SlackSession implements BotSession {
         this.requireWeb();
         const { responseUrl } = this.takeInteraction(id);
         if (!responseUrl) throw new Error("A global shortcut or a modal can't be answered with a message. Open a modal, or send a message instead.");
-        if (!slackResponseOrigins().includes(new URL(responseUrl).origin)) throw new Error("Slack's answer address for this interaction isn't Slack's.");
+        if (!(await slackResponseOrigins()).includes(new URL(responseUrl).origin)) throw new Error("Slack's answer address for this interaction isn't Slack's.");
         let response: Response;
         try {
             response = await fetch(responseUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
@@ -406,12 +406,13 @@ export class SlackSession implements BotSession {
         try {
             tokens = readSlackCredential(credential);
             web = await slackWeb(tokens.bot);
+            const slackApi = await slackApiUrl();
             socket = new SocketModeClient({
                 appToken: tokens.app,
                 logLevel: LogLevel.ERROR,
                 autoReconnectEnabled: false,
                 // the session retries a connection that fails; Socket Mode's own would retry for minutes
-                clientOptions: { slackApiUrl: slackApiUrl(), retryConfig: { retries: 0 } },
+                clientOptions: { slackApiUrl: slackApi, retryConfig: { retries: 0 } },
             });
         } catch (err) {
             return this.loginFailed(attempt, errorMessage(err));

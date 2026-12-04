@@ -33,7 +33,7 @@ import path from "node:path";
 import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomicSync } from "@mileniumhq/paperapi/fs";
 import { BuildError, bundle, forgetBuilds, SCRIPT } from "./appBundler";
-import { installPackages, REGISTRY } from "./appPackages";
+import { installPackages } from "./appPackages";
 import { LIMITS, PAGE_KINDS, type PageEntry, type PageInfo, type PageKind } from "../contract";
 import type { ToolResult } from "./computerMcp";
 import type { ToolSpec } from "./computerTools";
@@ -190,7 +190,8 @@ export interface PagesOptions {
     picturesDir: string;
     /** where a page saved as a PDF waits for the user to save it somewhere */
     exportsDir: string;
-    registry?: string;
+    /** the npm registry's base URL as Settings has it now, asked for at each install */
+    registry(): Promise<string>;
     /** a JPEG of a page, from the agent's browser */
     picture(url: string): Promise<string>;
     /** a page printed to a PDF, from the agent's browser */
@@ -303,7 +304,7 @@ export class Pages {
         if (packages !== undefined && (!Array.isArray(packages) || packages.some((p) => typeof p !== "string"))) throw new Error("packages is a list of package names");
         let queue = this.installing.get(name);
         if (!queue) this.installing.set(name, (queue = new SerialQueue()));
-        const done = await queue.run(() => installPackages(dir, (packages as string[] | undefined) ?? [], this.o.registry ?? REGISTRY)).finally(() => forgetBuilds(dir));
+        const done = await queue.run(async () => installPackages(dir, (packages as string[] | undefined) ?? [], await this.o.registry())).finally(() => forgetBuilds(dir));
         const list = done.direct.map((d) => `${d.name}@${d.version}`).join(", ");
         return done.direct.length
             ? `${PAGES}/${name} has ${list} (${done.count} package${done.count === 1 ? "" : "s"} in all). Its scripts import them by name.`

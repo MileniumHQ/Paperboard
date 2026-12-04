@@ -1,4 +1,5 @@
 import { errorMessage } from "@mileniumhq/paperapi";
+import { endpoint } from "../../lib/endpoints";
 import { apiFetch } from "../../lib/userAgent";
 import { servedPicture } from "../../service/pictures";
 import type { SourceMapPictures, SourceMapPictureSource } from "./index";
@@ -94,10 +95,10 @@ type Kept = { at: number; value: ParsedMapList } | { at: number; error: Error };
 const kept = new Map<string, Kept>();
 const inFlight = new Map<string, Promise<ParsedMapList>>();
 
-async function load(source: SourceMapPictureSource): Promise<ParsedMapList> {
+async function load(source: SourceMapPictureSource, page: string): Promise<ParsedMapList> {
     let response: Response;
     try {
-        response = await apiFetch(source.page, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: "text/html" } });
+        response = await apiFetch(page, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: "text/html" } });
     } catch (err) {
         // fetch says only "fetch failed"; what failed is its cause
         const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
@@ -108,39 +109,44 @@ async function load(source: SourceMapPictureSource): Promise<ParsedMapList> {
     const html = await response.text();
     if (html.length > MAX_BYTES) throw new Error(`${source.name}'s map list is larger than expected`);
     try {
-        return parseMapPictures(html, source.page);
+        return parseMapPictures(html, page);
     } catch (err) {
         throw new Error(`Couldn't read map pictures from ${source.name}: ${errorMessage(err)}`);
     }
 }
 
-/** A game's wiki list: from memory when fetched in the last day, else from its wiki, asked once at a time. */
-async function mapList(source: SourceMapPictureSource): Promise<ParsedMapList> {
+/** The wiki's list page, where its endpoint is now. */
+const pageOf = async (source: SourceMapPictureSource) => `${await endpoint(source.endpoint)}${source.path}`;
+
+/** A game's wiki list at `page`: from memory when fetched in the last day, else from its wiki, asked once at a time. */
+async function mapList(source: SourceMapPictureSource, page: string): Promise<ParsedMapList> {
     const now = Date.now();
-    const have = kept.get(source.page);
+    const have = kept.get(page);
     if (have && now - have.at < ("error" in have ? FAILURE_MS : KEEP_MS)) {
         if ("error" in have) throw have.error;
         return have.value;
     }
-    let pending = inFlight.get(source.page);
+    let pending = inFlight.get(page);
     if (!pending) {
-        pending = load(source)
-            .then((value) => { kept.set(source.page, { at: Date.now(), value }); return value; })
-            .catch((error: Error) => { kept.set(source.page, { at: Date.now(), error }); throw error; })
-            .finally(() => inFlight.delete(source.page));
-        inFlight.set(source.page, pending);
+        pending = load(source, page)
+            .then((value) => { kept.set(page, { at: Date.now(), value }); return value; })
+            .catch((error: Error) => { kept.set(page, { at: Date.now(), error }); throw error; })
+            .finally(() => inFlight.delete(page));
+        inFlight.set(page, pending);
     }
     return pending;
 }
 
 /** Who a game's map pictures are from, and the maps' real names. */
 export async function mapPictures(source: SourceMapPictureSource): Promise<SourceMapPictures> {
-    return { source: { name: source.name, url: source.page }, titles: (await mapList(source)).titles };
+    const page = await pageOf(source);
+    return { source: { name: source.name, url: page }, titles: (await mapList(source, page)).titles };
 }
 
 /** A map's picture from the game's wiki as a data: address, or null when the wiki shows none for it. */
 export async function wikiMapPicture(source: SourceMapPictureSource, map: string): Promise<string | null> {
-    const { pictures } = await mapList(source);
+    const page = await pageOf(source);
+    const { pictures } = await mapList(source, page);
     const file = map.toLowerCase();
-    return Object.hasOwn(pictures, file) ? servedPicture(pictures[file], [new URL(source.page).host], source.name) : null;
+    return Object.hasOwn(pictures, file) ? servedPicture(pictures[file], [new URL(page).host], source.name) : null;
 }

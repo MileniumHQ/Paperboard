@@ -1,6 +1,6 @@
 // A Slack on loopback: the slice of its Web API and Socket Mode the panel's
 // bots use, served by one Bun server. Slack's clients talk to it unmodified
-// once their slackApiUrl points here (BOTCREATOR_SLACK_API for the
+// once their slackApiUrl points here (the panel's slack endpoint for the
 // service); apps.connections.open hands out a WebSocket on the same server.
 //
 // Each app is an app-level token and a bot token Slack knows, with its bot
@@ -32,7 +32,7 @@ export interface SlackCall {
 }
 
 export interface FakeSlack {
-    /** the Web API base for Slack's clients (slackApiUrl), ending in /api/ */
+    /** the Web API base, as the panel's slack endpoint names it: /api, without the slash Slack's clients add */
     api: string;
     calls: SlackCall[];
     /** what was posted to an interaction's response_url, by the interaction's id */
@@ -211,7 +211,7 @@ export function startFakeSlack(): FakeSlack {
     };
 
     return {
-        api: `http://127.0.0.1:${port}/api/`,
+        api: `http://127.0.0.1:${port}/api`,
         calls,
         responses,
         addApp(options = {}) {

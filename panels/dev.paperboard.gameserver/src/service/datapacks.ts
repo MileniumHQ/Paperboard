@@ -12,7 +12,6 @@ import {
     type DatapackRecord,
 } from "../core/datapacks";
 import {
-    MODRINTH_API,
     assertModrinthId,
     parseModrinthProject,
     parseModrinthVersion,
@@ -23,6 +22,7 @@ import { isListableDirArg } from "../core/dirs";
 import { UPLOAD_RECORDS_KEY, parseUploadRecords } from "../core/addonUpload";
 import { forgetUploads } from "./uploadRecords";
 import { modrinthVersions } from "./modrinth";
+import { endpoint } from "../lib/endpoints";
 
 
 // The Datapacks tab's owner: lists the active world's datapacks/ folder,
@@ -151,7 +151,7 @@ export async function installDatapack(
 
     // a block names the project by its id or by the name in its address: Modrinth says which project that is
     const project = parseModrinthProject(
-        await deps.fetchJson<RawModrinthProject>(`${MODRINTH_API}/project/${encodeURIComponent(requested)}`),
+        await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(requested)}`),
     );
     if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error("Modrinth answered with a different project");
     const projectId = project.projectId;

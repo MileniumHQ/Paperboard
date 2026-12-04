@@ -1,5 +1,5 @@
 import { apiFetch } from "./userAgent";
-import { MODRINTH_API } from "../core/modrinth";
+import { endpoint } from "./endpoints";
 
 // The page's side of Modrinth: search runs here (the service never needs it),
 // and every browser tab shares this one request and card parser.
@@ -35,7 +35,7 @@ export async function modrinthFetch<T>(
     const query = params
         ? `?${new URLSearchParams(params).toString()}`
         : "";
-    const res = await apiFetch(`${MODRINTH_API}${path}${query}`, {
+    const res = await apiFetch(`${await endpoint("modrinth")}${path}${query}`, {
         signal: signal
             ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
             : AbortSignal.timeout(15_000),
