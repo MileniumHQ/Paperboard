@@ -1,5 +1,6 @@
 // Drive's blocks for the Blocks panel: a flow lists, reads, writes, stars and
-// rearranges what is in the drive, through the same Drive the page uses.
+// rearranges what is in the drive, through the same Drive the page uses, and
+// hears disks being plugged into and out of this computer.
 import type { BlockSet } from "@mileniumhq/paperapi";
 import { ancestorsOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
 import type { Drive } from "./lib/drive";
@@ -130,6 +131,32 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 inputs: { file: { type: "item", name: "File" } },
                 type: "text",
                 read: ({ file }: { file: string }) => drive.readText(file),
+            },
+        ],
+        events: [
+            {
+                id: "disk-plugged-in",
+                name: "When a Disk Is Plugged In",
+                category: CATEGORY,
+                icon: "usb",
+                description: "Fires when a disk is plugged into this computer, such as a USB drive or an SD card",
+                text: "when a disk is plugged in",
+                values: {
+                    name: { type: "text", name: "Name" },
+                    folder: { type: "text", name: "Folder", description: "Where its files are on this computer" },
+                },
+            },
+            {
+                id: "disk-unplugged",
+                name: "When a Disk Is Unplugged",
+                category: CATEGORY,
+                icon: "usb_off",
+                description: "Fires when a disk leaves this computer, ejected or pulled out",
+                text: "when a disk is unplugged",
+                values: {
+                    name: { type: "text", name: "Name" },
+                    folder: { type: "text", name: "Folder", description: "Where its files were on this computer" },
+                },
             },
         ],
         commands: [
