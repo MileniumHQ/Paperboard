@@ -54,7 +54,22 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
         if (ask === asked) setRefusal(why);
         return why;
     }
-    createEffect(on([dir, migrate], () => props.open && dir() !== props.current && void check().catch((err) => showError("Couldn't check that folder", err)), { defer: true }));
+    createEffect(
+        on(
+            [dir, migrate],
+            () => {
+                if (!props.open) return;
+                // back to the folder in use: nothing to say yet, and an answer still on its way is old
+                if (dir() === props.current) {
+                    asked++;
+                    setRefusal(null);
+                    return;
+                }
+                void check().catch((err) => showError("Couldn't check that folder", err));
+            },
+            { defer: true },
+        ),
+    );
 
     async function choose() {
         try {

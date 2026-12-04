@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import {
     createRead,
     PaperButton,
@@ -68,17 +68,14 @@ export default function EndpointsSettings(props: {
     };
 
     // an owner whose name matches shows all of its endpoints; otherwise only the ones that match
-    const shown = createMemo(() => {
-        const owners = read.value() ?? [];
+    const matching = (owner: Owner): ListedEndpoint[] => {
         const words = query().trim().toLowerCase();
-        if (!words) return owners.map((owner) => ({ owner, endpoints: owner.endpoints }));
-        return owners.flatMap((owner) => {
-            if (nameOf(owner.id).toLowerCase().includes(words)) return [{ owner, endpoints: owner.endpoints }];
-            const endpoints = owner.endpoints.filter((e) => e.name.toLowerCase().includes(words) || e.url.toLowerCase().includes(words));
-            // Paperboard's group stays for its folder when only that matches
-            return endpoints.length > 0 || (owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()) ? [{ owner, endpoints }] : [];
-        });
-    });
+        if (!words || nameOf(owner.id).toLowerCase().includes(words)) return owner.endpoints;
+        return owner.endpoints.filter((e) => e.name.toLowerCase().includes(words) || e.url.toLowerCase().includes(words));
+    };
+    // Paperboard's group stays for its folder when only that matches
+    const groupShown = (owner: Owner, endpoints: ListedEndpoint[]) => endpoints.length > 0 || (owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown());
+    const anyShown = createMemo(() => (read.value() ?? []).some((owner) => groupShown(owner, matching(owner))));
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <PaperInput icon="search" placeholder="Search" aria-label="Search endpoints" type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
@@ -93,36 +90,37 @@ export default function EndpointsSettings(props: {
             </Show>
             <Switch>
                 <Match when={read.value() === undefined}>{null}</Match>
-                <Match when={shown().length === 0 && !folderShown()}>
+                <Match when={!anyShown()}>
                     <PaperEmptyState icon="search_off" title="No endpoints match" description={`Nothing is called or points to “${query().trim()}”.`} />
                 </Match>
                 <Match when={true}>
-                    <For each={shown()}>
-                        {(group) => (
-                            <>
-                                <PaperSectionHeader icon={iconOf(group.owner.id)} title={nameOf(group.owner.id)} />
-                                <PaperSettingList autoHeight>
-                                    <For each={group.endpoints}>
-                                        {(endpoint) => (
-                                            <PaperSettingItem
-                                                title={endpoint.name}
-                                                description={endpoint.url === endpoint.defaultUrl ? endpoint.url : `${endpoint.url} · Default: ${endpoint.defaultUrl}`}
-                                            >
-                                                <PaperButton
-                                                    aria-label={`Change ${endpoint.name}`}
-                                                    onClick={() => setEditing({ owner: group.owner.id, ownerName: nameOf(group.owner.id), endpoint })}
+                    {/* the reconciled owners themselves: a search hides rows, it doesn't rebuild them */}
+                    <For each={read.value()}>
+                        {(owner) => {
+                            const endpoints = createMemo(() => matching(owner));
+                            return (
+                                <Show when={groupShown(owner, endpoints())}>
+                                    <PaperSectionHeader icon={iconOf(owner.id)} title={nameOf(owner.id)} />
+                                    <PaperSettingList autoHeight>
+                                        <For each={endpoints()}>
+                                            {(endpoint) => (
+                                                <PaperSettingItem
+                                                    title={endpoint.name}
+                                                    description={endpoint.url === endpoint.defaultUrl ? endpoint.url : `${endpoint.url} · Default: ${endpoint.defaultUrl}`}
                                                 >
-                                                    Change
-                                                </PaperButton>
-                                            </PaperSettingItem>
-                                        )}
-                                    </For>
-                                    <Show when={group.owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()}>
-                                        <DataDirSetting />
-                                    </Show>
-                                </PaperSettingList>
-                            </>
-                        )}
+                                                    <PaperButton aria-label={`Change ${endpoint.name}`} onClick={() => setEditing({ owner: owner.id, ownerName: nameOf(owner.id), endpoint })}>
+                                                        Change
+                                                    </PaperButton>
+                                                </PaperSettingItem>
+                                            )}
+                                        </For>
+                                        <Show when={owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()}>
+                                            <DataDirSetting />
+                                        </Show>
+                                    </PaperSettingList>
+                                </Show>
+                            );
+                        }}
                     </For>
                 </Match>
             </Switch>
@@ -145,15 +143,15 @@ function EndpointModal(props: { editing: Editing | null; onClose: () => void; sa
     const [value, setValue] = createSignal("");
     const [invalid, setInvalid] = createSignal<string | null>(null);
     const [saving, setSaving] = createSignal(false);
+    const opened = () => props.editing;
     // each opening starts from what the endpoint uses now
-    const opened = createMemo(() => {
-        const at = props.editing;
-        if (at) {
+    createEffect(
+        on(opened, (at) => {
+            if (!at) return;
             setValue(at.endpoint.url);
             setInvalid(null);
-        }
-        return at;
-    });
+        }),
+    );
 
     async function save(url: string | null) {
         let kept: string | null = null;
