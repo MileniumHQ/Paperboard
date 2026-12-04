@@ -457,18 +457,18 @@ export class BackupLocations {
         const locations = this.shared().locations();
         const found: FoundDrive[] = [];
         for (const device of await this.watch.present()) {
-            let driveId: string | null;
             try {
-                driveId = (await holdsBackups(device.mount)) ? await driveIdAt(device.mount) : null;
+                const driveId = await driveIdAt(device.mount);
+                if (!driveId) continue;
+                const known = locations.find((l): l is DeviceLocation => l.kind === "device" && l.device.driveId === driveId);
+                // one used here already isn't read for its backups
+                if ((known && this.isHere(known)) || !(await holdsBackups(device.mount))) continue;
+                found.push({ deviceId: device.id, name: device.name, location: known ? this.summary(known) : null });
             } catch (err) {
                 // a drive this computer isn't allowed into (someone else's) offers nothing
                 if (["EACCES", "EPERM"].includes(errorCode(err) ?? "")) continue;
                 throw err;
             }
-            if (!driveId) continue;
-            const known = locations.find((l): l is DeviceLocation => l.kind === "device" && l.device.driveId === driveId);
-            if (known && this.isHere(known)) continue;
-            found.push({ deviceId: device.id, name: device.name, location: known ? this.summary(known) : null });
         }
         return found;
     }
