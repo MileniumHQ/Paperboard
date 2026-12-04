@@ -35,6 +35,11 @@ export class Stars {
         return this.kept.open();
     }
 
+    /** Whether the file can't be read just now: no change can be kept until it can. */
+    get unreadable(): boolean {
+        return this.kept.unreadable;
+    }
+
     /** Gives files and folders a star, or takes it away. Whether anything changed. */
     set(place: string, paths: readonly string[], starred: boolean): Promise<boolean> {
         return this.kept.change((kept) => {

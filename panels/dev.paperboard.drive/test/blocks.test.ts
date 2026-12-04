@@ -9,6 +9,7 @@ import { driveBlocks } from "../src/blocks";
 import { OWN_PLACE, PANEL_ID } from "../src/lib/contract";
 import { Protection } from "../src/lib/protection";
 import { FOUND_MAX } from "../src/lib/search";
+import { following } from "../src/lib/following";
 import { Stars } from "../src/lib/starred";
 import { openDrive } from "./helpers/drive";
 
@@ -25,8 +26,9 @@ async function blocks() {
         backups: { create: async (target) => (backedUp.push(target), {} as BackupRecord), list: async () => [], delete: async () => {} },
     });
     onTestFinished(() => protection.close());
-    // as the service wires them
     const stars = new Stars(path.join(t.outside, "starred.json"));
+    // the service's own wiring, with a failure to follow told to the test
+    const follows = following(stars, async (change) => void (await change));
     const registry = memoryBlocks(PANEL_ID);
     await registry.panel.register(
         driveBlocks(
@@ -35,23 +37,12 @@ async function blocks() {
             {
                 protect: (...args) => protection.protect(...args),
                 moved: async (from, to) => {
-                    await stars.moved(from, to);
+                    await follows.moved(from, to);
                     await protection.moved(from, to);
                 },
-                toTrash: async (paths) => {
-                    const ids = await t.drive.toTrash(paths);
-                    await stars.trashed(OWN_PLACE, paths.map((path, i) => ({ path, id: ids[i]! })));
-                    return ids;
-                },
-                putBack: async (ids) => {
-                    const paths = await t.drive.putBack(ids);
-                    await stars.putBack(OWN_PLACE, ids.map((id, i) => ({ id, path: paths[i]! })));
-                    return paths;
-                },
-                removeFromTrash: async (ids) => {
-                    await t.drive.trash.remove(ids);
-                    await stars.removed(OWN_PLACE, ids);
-                },
+                toTrash: (paths) => follows.toTrash(OWN_PLACE, t.drive, paths),
+                putBack: (ids) => follows.putBack(OWN_PLACE, t.drive, ids),
+                removeFromTrash: (ids) => follows.removeFromTrash(OWN_PLACE, t.drive.trash, ids),
                 star: async (paths, starred) => void (await stars.set(OWN_PLACE, paths, starred)),
                 starred: async () => (await stars.list(async () => t.drive)).map(({ entry }) => entry.path),
             },

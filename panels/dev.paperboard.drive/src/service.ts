@@ -12,14 +12,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
-import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, outermost, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
 import { Stars } from "./lib/starred";
-import { CannotTrash, type Trash } from "./lib/trash";
+import { following, type Following } from "./lib/following";
+import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 
 type Ctx = ContractContext<typeof driveContract>;
@@ -44,6 +45,7 @@ let transfers: Transfers | null = null;
 let protection: Protection | null = null;
 let recents: Recents | null = null;
 let stars: Stars | null = null;
+let follows: Following | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
 let data = "";
@@ -117,31 +119,16 @@ async function starsChanged(change: Promise<boolean>) {
 async function followStars(change: Promise<boolean>) {
     try {
         await starsChanged(change);
+        problemsApi.clear(PANEL_ID, "stars");
     } catch (err) {
-        problemsApi.report(PANEL_ID, { key: "stars", title: "Drive couldn't keep a star with its file", message: errorMessage(err) });
+        // while the file can't be read, that problem says why, and clears with it
+        if (!stars!.unreadable) problemsApi.report(PANEL_ID, { key: "stars", title: "Drive couldn't keep a star with its file", message: errorMessage(err) });
     }
 }
 /** Something was renamed or moved: its star and its backups go along. */
 async function moved(from: { place: string; path: string }, to: { place: string; path: string }) {
-    await followStars(stars!.moved(from, to));
+    await follows!.moved(from, to);
     await protection!.moved(from, to);
-}
-/** Puts files and folders in a place's trash, with their stars; their ids there. */
-async function toTrash(place: string, on: Drive, paths: readonly string[]): Promise<string[]> {
-    const ids = await on.toTrash(paths);
-    await followStars(stars!.trashed(place, outermost(paths).map((path, i) => ({ path, id: ids[i]! }))));
-    return ids;
-}
-/** Puts items of a place's trash back, with their stars; where each is now. */
-async function putBack(place: string, on: Drive, ids: readonly string[]): Promise<string[]> {
-    const paths = await on.putBack(ids);
-    await followStars(stars!.putBack(place, ids.map((id, i) => ({ id, path: paths[i]! }))));
-    return paths;
-}
-/** Deletes items of a place's trash for good, and their stars. */
-async function removeFromTrash(place: string, trash: Trash, ids: readonly string[]): Promise<void> {
-    await trash.remove(ids);
-    await followStars(stars!.removed(place, ids));
 }
 
 let telling = false;
@@ -185,8 +172,7 @@ function clearTrashProblem(place: string) {
 async function sweepTrash() {
     for (const { place, trash } of await trashes()) {
         try {
-            const old = await trash.old();
-            if (old.length > 0) await removeFromTrash(place, trash, old);
+            await follows!.sweep(place, trash);
             clearTrashProblem(place);
         } catch (err) {
             trashProblem(place, "Drive can't clear what is old from the trash", err);
@@ -337,7 +323,7 @@ const calls: CallHandlers<typeof driveContract> = {
     part: async ({ place, path: item }) => (await drive(place)).part(item),
     trash: async ({ place, paths }) => {
         try {
-            const ids = await toTrash(place, await drive(place), paths);
+            const ids = await follows!.toTrash(place, await drive(place), paths);
             changed(place, paths.map(parentOf));
             return { ids, cannot: null };
         } catch (err) {
@@ -361,13 +347,20 @@ const calls: CallHandlers<typeof driveContract> = {
         return lists.flat().sort((a, b) => b.deleted - a.deleted);
     },
     putBack: async ({ place, ids }) => {
-        const paths = await putBack(place, await drive(place), ids);
-        changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
-        return { paths };
+        const shown = (paths: readonly string[]) => changed(place, paths.flatMap((item) => ancestorsOf(item).map(parentOf)));
+        try {
+            const paths = await follows!.putBack(place, await drive(place), ids);
+            shown(paths);
+            return { paths };
+        } catch (err) {
+            // what came back before it failed is there to see
+            if (err instanceof PartlyDone) shown(err.done);
+            throw err;
+        }
     },
     trashRemove: async ({ place, ids }) => {
         try {
-            await removeFromTrash(place, (await drive(place)).trash, ids);
+            await follows!.removeFromTrash(place, (await drive(place)).trash, ids);
         } finally {
             places?.changed(place);
         }
@@ -415,6 +408,7 @@ export default definePanelService({
         });
         // quiet: said as a problem; Starred and starring say why until the file can be read
         await stars.open().catch(() => {});
+        follows = following(stars, followStars);
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
@@ -480,9 +474,9 @@ export default definePanelService({
                 {
                     protect,
                     moved,
-                    toTrash: (paths) => toTrash(OWN_PLACE, opened.own, paths),
-                    putBack: (ids) => putBack(OWN_PLACE, opened.own, ids),
-                    removeFromTrash: (ids) => removeFromTrash(OWN_PLACE, opened.own.trash, ids),
+                    toTrash: (paths) => follows!.toTrash(OWN_PLACE, opened.own, paths),
+                    putBack: (ids) => follows!.putBack(OWN_PLACE, opened.own, ids),
+                    removeFromTrash: (ids) => follows!.removeFromTrash(OWN_PLACE, opened.own.trash, ids),
                     star: (paths, starred) => starsChanged(stars!.set(OWN_PLACE, paths, starred)),
                     starred: async () => (await stars!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
                 },

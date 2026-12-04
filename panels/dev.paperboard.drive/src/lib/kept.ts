@@ -55,6 +55,11 @@ export class KeptList<T extends Kept> {
         }
     }
 
+    /** Whether the file can't be read just now. */
+    get unreadable(): boolean {
+        return this.unread !== null;
+    }
+
     /** Starts over from nothing, saving over a file that couldn't be read: for what is only a convenience. */
     forgetUnread(): void {
         this.unread = null;
