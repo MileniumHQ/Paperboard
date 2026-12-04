@@ -91,7 +91,7 @@ export function refusalFor(current: string, to: string, migrate: boolean, home =
     while (!fs.existsSync(up)) up = path.dirname(up);
     try {
         fs.accessSync(up, fs.constants.W_OK);
-    } catch {
+    } catch { // quiet: the refusal is shown on the folder field
         return `You can't write in ${up}.`;
     }
     return null;
