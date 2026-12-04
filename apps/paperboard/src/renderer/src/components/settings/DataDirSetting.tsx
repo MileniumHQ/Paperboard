@@ -4,19 +4,15 @@ import { shellIpc } from "../../lib/shell";
 
 /**
  * The end of Paperboard's endpoints: the folder its data is in, and Change,
- * which restarts Paperboard in another one, moving the data there or not.
+ * which restarts Paperboard in another folder, moving the data there or not.
+ * Change shows only where the folder is this app's own to move.
  */
 export default function DataDirSetting() {
     const state = createRead(() => shellIpc().invoke("data-dir"));
     const [open, setOpen] = createSignal(false);
-    const description = () => {
-        const now = state.value();
-        if (!now) return state.error() ?? "";
-        return now.movable ? now.dir : `${now.dir} · ${now.why}`;
-    };
     return (
         <>
-            <PaperSettingItem title="Paperboard folder" description={description()}>
+            <PaperSettingItem title="Paperboard folder" description={state.value()?.dir ?? state.error() ?? ""}>
                 <Show when={state.value()?.movable}>
                     <PaperButton aria-label="Change the Paperboard folder" onClick={() => setOpen(true)}>
                         Change

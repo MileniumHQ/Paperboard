@@ -12,9 +12,8 @@ const ownDaemon = () => connectionPool.getClient("local")?.getEmbeddedServer() ?
 
 export function dataDirState(): DataDirState {
     const dir = getPaperboardDir();
-    if (process.env.PAPERBOARD_DIR) return { dir, movable: false, why: "Set by PAPERBOARD_DIR when Paperboard starts." };
-    if (!ownDaemon()) return { dir, movable: false, why: "Paperboard Server runs on its own here and keeps its own folder." };
-    return { dir, movable: true };
+    // PAPERBOARD_DIR names it, or a server daemon running on its own keeps its own
+    return { dir, movable: !process.env.PAPERBOARD_DIR && ownDaemon() !== null };
 }
 
 export const checkDataDir = (dir: string, migrate: boolean): string | null => refusalFor(getPaperboardDir(), dir, migrate);
@@ -26,14 +25,14 @@ export const checkDataDir = (dir: string, migrate: boolean): string | null => re
  */
 export async function changeDataDir(dir: string, migrate: boolean): Promise<boolean> {
     const state = dataDirState();
-    if (!state.movable) throw new Error(state.why);
+    if (!state.movable) throw new Error("This Paperboard folder can't be changed here.");
     // a game server or terminal keeps running through a restart, from the folder it started in
     const daemon = ownDaemon()!;
     const running = daemon.engine.workloadRoots();
     if (running.length > 0) {
         const { panels } = await daemon.engine.listPanels();
         const owners = [...new Set(running.map(({ owner }) => panels.find((panel) => panel.id === owner)?.name ?? owner ?? "Paperboard"))];
-        throw new Error(`Stop what runs in ${owners.join(", ")} first: it keeps running from the folder it started in.`);
+        throw new Error(`Stop what's running in ${owners.join(", ")} first.`);
     }
     const current = state.dir;
     const refusal = refusalFor(current, dir, migrate);

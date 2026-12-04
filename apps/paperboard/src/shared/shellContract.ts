@@ -151,7 +151,11 @@ export interface PanelFileTransferArgs {
 }
 
 /** Paperboard's data folder, as Settings shows it. */
-export type DataDirState = { dir: string; movable: true } | { dir: string; movable: false; why: string };
+export interface DataDirState {
+    dir: string;
+    /** false when PAPERBOARD_DIR names it, or a server daemon running on its own keeps it */
+    movable: boolean;
+}
 
 // ─── Channels ───────────────────────────────────────────────────────────────
 
@@ -310,7 +314,7 @@ export interface ShellCallContract {
     "open-update-download": { args: void; answer: void };
     // false when a page with unsaved work kept Paperboard open
     "quit-and-install": { args: void; answer: boolean };
-    // the data folder, and why it can't be moved from Settings when it can't
+    // the data folder, and whether Settings can move it
     "data-dir": { args: void; answer: DataDirState };
     // why the data can't go to `dir`, or null
     "data-dir-check": { args: { dir: string; migrate: boolean }; answer: string | null };
