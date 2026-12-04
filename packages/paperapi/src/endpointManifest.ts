@@ -53,6 +53,11 @@ export const PAPERBOARD_ENDPOINTS = {
 
 export type PaperboardEndpoint = keyof typeof PAPERBOARD_ENDPOINTS;
 
+/** `record[key]` when it is the record's own, never what Object.prototype has ("constructor", "toString"). */
+export function ownEntry<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+    return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 export function isEndpointId(value: unknown): value is string {
     return typeof value === "string" && ENDPOINT_ID.test(value);
 }
@@ -127,14 +132,14 @@ export function validateEndpointOverrides(raw: unknown): EndpointOverrides {
 
 /** The URL an endpoint uses now. Throws for one its owner doesn't declare: there's nothing to fall back to. */
 export function resolveEndpoint(declared: EndpointDeclarations, overrides: EndpointOverrides, owner: string, id: string): string {
-    const declaration = declared[id];
+    const declaration = ownEntry(declared, id);
     if (!declaration) throw new Error(`"${owner}" declares no endpoint "${id}"`);
-    return overrides[owner]?.[id] ?? declaration.url;
+    return ownEntry(ownEntry(overrides, owner), id) ?? declaration.url;
 }
 
 /** Every endpoint of one owner, as Settings lists them. */
 export function listEndpoints(declared: EndpointDeclarations, overrides: EndpointOverrides, owner: string): ListedEndpoint[] {
-    return Object.entries(declared).map(([id, { name, url }]) => ({ id, name, url: overrides[owner]?.[id] ?? url, defaultUrl: url }));
+    return Object.entries(declared).map(([id, { name, url }]) => ({ id, name, url: ownEntry(ownEntry(overrides, owner), id) ?? url, defaultUrl: url }));
 }
 
 /**
@@ -142,7 +147,7 @@ export function listEndpoints(declared: EndpointDeclarations, overrides: Endpoin
  * to the default, so a file only ever holds what differs.
  */
 export function withEndpoint(overrides: EndpointOverrides, owner: string, id: string, url: string | null, defaultUrl: string): EndpointOverrides {
-    const own = { ...overrides[owner] };
+    const own = { ...ownEntry(overrides, owner) };
     if (url === null || url === defaultUrl) delete own[id];
     else own[id] = url;
     const next = { ...overrides };

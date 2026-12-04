@@ -9,6 +9,14 @@ describe("a manifest's endpoints", () => {
         expect(validateEndpointDeclarations(undefined)).toEqual({});
     });
 
+    test("an id is only what is declared, never what every object has", () => {
+        const declared = validateEndpointDeclarations({ api: { name: "API", url: "https://api.example.com" } });
+        for (const id of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+            expect(() => resolveEndpoint(declared, {}, "test.panel", id)).toThrow(`declares no endpoint "${id}"`);
+        }
+        expect(resolveEndpoint(declared, {}, "constructor", "api")).toBe("https://api.example.com");
+    });
+
     test("take http:// only on this computer: an update or a panel could be swapped on the way", () => {
         for (const url of ["http://mirror.example.com", "http://192.168.1.5:8080", "http://127.example.com"]) {
             expect(() => endpointUrl(url)).toThrow("Only this computer may use http://");

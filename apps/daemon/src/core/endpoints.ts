@@ -7,6 +7,7 @@ import * as path from "path";
 import {
     PAPERBOARD_ENDPOINTS,
     PAPERBOARD_ENDPOINTS_OWNER,
+    ownEntry,
     resolveEndpoint,
     validateEndpointOverrides,
     withEndpoint,
@@ -39,7 +40,7 @@ export function readEndpointOverrides(localDir?: string): EndpointOverrides {
 
 /** Keeps one endpoint's URL, or its default again when `url` is null; answers the URL it uses now. */
 export function setEndpointOverride(owner: string, declared: EndpointDeclarations, id: string, url: string | null, localDir?: string): string {
-    const declaration = declared[id];
+    const declaration = ownEntry(declared, id);
     if (!declaration) throw new Error(`"${owner}" declares no endpoint "${id}"`);
     const next = withEndpoint(readEndpointOverrides(localDir), owner, id, url, declaration.url);
     writeJsonAtomicSync(endpointsFile(localDir), next);
