@@ -36,7 +36,7 @@ import type { Shelf } from "./catalog";
 import { forgetAccessToken } from "./cloudToken";
 import { DriveBackupStore, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { DROPBOX_ENDPOINTS, DropboxBackupStore, type DropboxEndpoints } from "./dropboxStore";
-import { DeviceBackupStore, driveAway, driveIdAt, findDrive, markDrive } from "./deviceStore";
+import { DeviceBackupStore, driveAway, driveIdAt, findDrive, holdsBackups, markDrive } from "./deviceStore";
 import { devices, type DeviceWatch } from "../system/devices";
 import { LocalBackupStore } from "./localStore";
 import { MICROSOFT_ENDPOINTS, OneDriveBackupStore, type OneDriveEndpoints } from "./oneDriveStore";
@@ -300,7 +300,7 @@ export class BackupLocations {
         const computer = this.shared().group().find((c) => c.id === location.device.computer);
         return conflict(computer
             ? `${location.label} is ${computer.name}'s, so only ${computer.name} backs up to it`
-            : `${location.label} was added on a computer that isn't paired anymore. Remove it and add it again where it's plugged in`);
+            : `${location.label} was added on a removed computer. Plug it into one of yours and select Use Here in Settings › Backups`);
     }
 
     /** the drive's store, where it's plugged in now */
@@ -447,9 +447,9 @@ export class BackupLocations {
     }
 
     /**
-     * The drives plugged in here that hold Paperboard's folder but aren't a
-     * location this computer uses: one a lost computer backed up to, or one
-     * from before a fresh start. Each says the location it is already (another
+     * The drives plugged in here that hold backups but aren't a location this
+     * computer uses: one a lost computer backed up to, or one from before a
+     * fresh start. One that was a location and never held a backup isn't offered. Each says the location it is already (another
      * computer's), or null when it's none.
      */
     async found(): Promise<FoundDrive[]> {
@@ -458,7 +458,7 @@ export class BackupLocations {
         for (const device of await this.watch.present()) {
             let driveId: string | null;
             try {
-                driveId = await driveIdAt(device.mount);
+                driveId = (await holdsBackups(device.mount)) ? await driveIdAt(device.mount) : null;
             } catch (err) {
                 // a drive this computer isn't allowed into (someone else's) offers nothing
                 if (["EACCES", "EPERM"].includes(errorCode(err) ?? "")) continue;

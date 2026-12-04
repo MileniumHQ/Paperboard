@@ -40,6 +40,17 @@ export async function driveIdAt(mount: string): Promise<string | null> {
     }
 }
 
+/** whether the drive at `mount` holds anything in its backups folder */
+export async function holdsBackups(mount: string): Promise<boolean> {
+    try {
+        return (await fs.promises.readdir(path.join(mount, DRIVE_FOLDER, "backups"))).length > 0;
+    } catch (err) {
+        // never backed up to, or pulled out mid-read
+        if (["ENOENT", "ENOTDIR", "EIO", "ENXIO", "ENODEV"].includes(errorCode(err) ?? "")) return false;
+        throw err;
+    }
+}
+
 /** gives the drive at `mount` an id, or gives back the one it has */
 export async function markDrive(mount: string): Promise<string> {
     const had = await driveIdAt(mount);

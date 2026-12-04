@@ -22,6 +22,8 @@ export const BACKUP_LABEL_MAX = 100;
 export const INPUT_ENCODINGS = ["utf8", "utf16le"] as const;
 /** The computer's own folder, the backup location every computer has. */
 export const LOCAL_LOCATION_ID = "local";
+/** the longest a backup location's name may be */
+export const LOCATION_LABEL_MAX = 60;
 /** what a backup target may be called: a panel's own id for it */
 export const BACKUP_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const ADDED_LOCATION_ID_RE = /^d-[0-9a-f]{12}$/;

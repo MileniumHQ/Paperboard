@@ -161,6 +161,12 @@ describe("a storage device as a backup location", () => {
         await (await before.locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
         const id = fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8");
 
+        // one that never held a backup isn't offered, though it has an id
+        const sd = path.join(tempDir(), "SD");
+        fs.mkdirSync(sd);
+        plugged.push({ mount: sd, name: "SD Card" });
+        await before.locations.add({ kind: "device", label: "SD Card", deviceId: deviceId({ mount: sd }) });
+
         // a fresh start: nobody lists it
         const fresh = service(watch);
         expect(await fresh.locations.found()).toEqual([{ deviceId: deviceId({ mount }), name: "USB", location: null }]);

@@ -190,13 +190,18 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                         </PaperList>
                     )}
                 </Show>
-                {/* their devices are followed only while the page shows */}
-                <Show when={props.shown && !problem()}>
-                    <FoundDrives computers={props.computers} locationsOf={props.computerId} onAdded={() => void load()} />
-                </Show>
                 <PaperText preset="hint" inset>
                     A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.
                 </PaperText>
+                {/* their devices are followed only while the page shows */}
+                <Show when={props.shown && !problem()}>
+                    <FoundDrives
+                        computers={props.computers}
+                        locationsOf={props.computerId}
+                        takenLabels={(locations() ?? []).map((location) => location.label)}
+                        onAdded={() => void load()}
+                    />
+                </Show>
             </PaperFlex>
 
             <AddLocationModal
