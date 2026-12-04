@@ -74,4 +74,16 @@ describe("the recent files", () => {
         fs.rmSync(path.join(root, "a.txt"));
         expect((await again.list(open)).map(({ entry }) => entry.path)).toEqual(["b.txt"]);
     });
+
+    test("keep a hundred, and one opened again doesn't cost one", async () => {
+        const { outside } = await openDrive();
+        const file = path.join(outside, "recents.json");
+        const recents = new Recents(file);
+        await recents.open();
+        await recents.add("drive", Array.from({ length: 101 }, (_, i) => `${i}.txt`));
+        await recents.add("drive", ["5.txt"]);
+        const kept = JSON.parse(fs.readFileSync(file, "utf8")) as { path: string }[];
+        expect(kept).toHaveLength(100);
+        expect(kept[0]!.path).toBe("5.txt");
+    });
 });

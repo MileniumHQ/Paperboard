@@ -36,7 +36,8 @@ export class Recents {
 
     /** Files were opened, or came in. */
     async add(place: string, paths: readonly string[], at = Date.now()): Promise<void> {
-        await this.kept.change((kept) => [...paths.map((path) => ({ place, path, at })), ...kept].slice(0, KEPT));
+        // the older entry of one opened again goes before the list is cut, so it keeps its length
+        await this.kept.change((kept) => [...paths.map((path) => ({ place, path, at })), ...kept.filter((one) => !(one.place === place && paths.includes(one.path)))].slice(0, KEPT));
     }
 
     /** The ones that are there. `drive` opens a place, or answers null while it isn't here. */
