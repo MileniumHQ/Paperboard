@@ -33,6 +33,8 @@ export interface BackupProvider {
     defaultLabel?: string;
     fields: readonly ProviderField[];
     toggles?: readonly ProviderToggle[];
+    /** a storage device is picked from those plugged in (DevicePicker), which fills in computer, deviceId and label */
+    picksDevice?: boolean;
     /** connecting signs in through a browser on this machine, which browser mode cannot host */
     needsDesktopApp?: boolean;
     submitLabel: string;
@@ -60,7 +62,7 @@ export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: Backu
     const size = () => styles[props.size ?? "medium"];
     const cloud = () => (isCloudKind(props.kind) ? props.kind : null);
     return (
-        <Switch fallback={<PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? "computer"}</PaperIcon>}>
+        <Switch fallback={<PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? (props.kind === "device" ? "hard_drive" : "computer")}</PaperIcon>}>
             <Match when={cloud()}>{(kind) => <img src={CLOUD_LOGOS[kind()]} alt="" class={`${styles.logo} ${size()}`} />}</Match>
             <Match when={props.kind === "s3"}>
                 <span class={`${styles.logo} ${size()}`}><S3Logo /></span>
@@ -89,6 +91,16 @@ function cloudProvider(kind: CloudKind, account: string, intro: string): BackupP
 export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
     cloudProvider("gdrive", "Google", 'Paperboard keeps backups in a "Paperboard Backups" folder in your Drive and can\'t see your other files.'),
     cloudProvider("dropbox", "Dropbox", 'Paperboard keeps backups in a "Paperboard Backups" folder under Apps in your Dropbox and can\'t see your other files.'),
+    {
+        kind: "device",
+        name: "Storage device",
+        description: "Save backups to a USB drive or SD card",
+        fields: [],
+        picksDevice: true,
+        submitLabel: "Add Device",
+        busyLabel: "Adding...",
+        connect: (v) => backupLocationsApi.add({ kind: "device", label: v.label ?? "", deviceId: v.deviceId ?? "" }, v.computer),
+    },
     {
         kind: "s3",
         name: "S3 bucket",

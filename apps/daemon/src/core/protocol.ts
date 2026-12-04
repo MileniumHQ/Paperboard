@@ -14,6 +14,8 @@ export const ErrorCode = {
     CONFLICT: "CONFLICT",
     /** the panel is disabled on this computer */
     DISABLED: "DISABLED",
+    /** what it needs isn't there right now (a storage device that isn't plugged in); it works once it is */
+    UNAVAILABLE: "UNAVAILABLE",
     INTERNAL: "INTERNAL",
 } as const;
 

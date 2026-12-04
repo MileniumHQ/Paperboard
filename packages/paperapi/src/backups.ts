@@ -21,6 +21,7 @@ import { requirePanelId } from "./panelIdentity";
 import type { ComputerIcon } from "./system";
 import { requestShell } from "./shellRequest";
 import { whenChanged } from "./transport/whenChanged";
+import { errorCode } from "./errors";
 
 export interface BackupRecord {
     /** 2 for a backup made before v0.5, which is one whole archive */
@@ -95,8 +96,8 @@ export interface RestorePlace {
 
 export interface BackupLocation {
     id: string;
-    /** "local" is the computer's own folder, "computer" another paired one's, by its id */
-    kind: "local" | "computer" | "s3" | "gdrive" | "onedrive" | "dropbox";
+    /** "local" is the computer's own folder, "computer" another paired one's, by its id; "device" a storage device of one of them */
+    kind: "local" | "computer" | "device" | "s3" | "gdrive" | "onedrive" | "dropbox";
     label: string;
     /** what kind of computer it is, for one that is a computer */
     icon?: ComputerIcon;
@@ -104,6 +105,8 @@ export interface BackupLocation {
     detail: string;
     /** false for computers, which are locations by being paired */
     removable: boolean;
+    /** false where it can't be backed up to: another computer's storage device */
+    usable: boolean;
 }
 
 /** the backups at one location, of every computer that keeps some there */
@@ -373,7 +376,16 @@ export const backupApi = createBackupApi();
 export type NewBackupLocation =
     | { kind: "s3"; label: string; endpoint: string; region: string; bucket: string; prefix?: string; accessKeyId: string; secretAccessKey: string; pathStyle?: boolean }
     | { kind: "gdrive"; label: string; clientId: string; clientSecret: string; refreshToken: string }
-    | { kind: "onedrive" | "dropbox"; label: string; clientId: string; refreshToken: string };
+    | { kind: "onedrive" | "dropbox"; label: string; clientId: string; refreshToken: string }
+    /** a storage device of the computer it's added on, by its id there (devicesApi) */
+    | { kind: "device"; label: string; deviceId: string };
+
+/**
+ * Whether a backup failed because its location isn't there right now: a
+ * storage device that isn't plugged in. It isn't a failure: try again once
+ * createDeviceApi().onChanged says a device was plugged in.
+ */
+export const isLocationAway = (err: unknown): boolean => errorCode(err) === "UNAVAILABLE";
 
 /** Paperboard's own settings: the locations a computer offers. These need
  * the host's credential; a panel's is refused. */

@@ -1,5 +1,7 @@
-// Backup files in a folder of this computer: its own, <data dir>/backups/panels.
-// A file lands under a temp name first, so a listed one always has its bytes.
+// Backup files in a folder of this computer: its own, <data dir>/backups/panels,
+// or one on a storage device (deviceStore.ts). A file lands under a temp name
+// first, and is flushed to the disk before it gets its own, so a listed one
+// always has its bytes, even on a drive pulled out right after.
 import * as fs from "fs";
 import * as path from "path";
 import { pipeline } from "stream/promises";
@@ -20,6 +22,27 @@ async function copy(from: FileSlice, to: string, onProgress?: BytesProgress): Pr
         },
     });
     await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }));
+}
+
+/** waits until the file's bytes are on its disk; opened to write, which Windows needs to flush it */
+async function syncFile(file: string): Promise<void> {
+    const handle = await fs.promises.open(file, "r+");
+    try {
+        await handle.sync();
+    } finally {
+        await handle.close();
+    }
+}
+
+/** makes a rename in the folder last on its disk; Windows can't open a folder for that, and its renames are written through */
+async function syncFolder(dir: string): Promise<void> {
+    if (process.platform === "win32") return;
+    const folder = await fs.promises.open(dir, "r");
+    try {
+        await folder.sync();
+    } finally {
+        await folder.close();
+    }
 }
 
 export class LocalBackupStore implements BackupStore {
@@ -77,7 +100,9 @@ export class LocalBackupStore implements BackupStore {
         try {
             await fs.promises.rm(part, { force: true });
             await copy(from, part, onProgress);
+            await syncFile(part);
             await fs.promises.rename(part, target);
+            await syncFolder(path.dirname(target));
         } catch (err) {
             await fs.promises.rm(part, { force: true });
             throw err;

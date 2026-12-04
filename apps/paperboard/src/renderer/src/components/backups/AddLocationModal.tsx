@@ -2,13 +2,15 @@ import { type Component, createEffect, createSignal, For, on, Show } from "solid
 import { createLatest, PaperButton, PaperCheckbox, PaperFlex, PaperInput, PaperModal, PaperSelectMenu, PaperSelectMenuItem, PaperText, dismissToast, showError } from "@mileniumhq/paperui";
 import { isBrowserShell } from "../../lib/shell";
 import { BACKUP_PROVIDERS, LocationLogo, type BackupProvider } from "./providers";
+import DevicePicker from "./DevicePicker";
 import { uniqueLocationLabel } from "./locationLabel";
 import { systemErrorWords } from "../../lib/systemErrorWords";
 import { errorMessage } from "@mileniumhq/paperapi";
 
 // Adding a backup location: pick a provider from the dropdown, then fill in
-// that provider's form. One computer adds it for all of them, once it has
-// checked it can reach it.
+// that provider's form, or pick a storage device. One computer adds it for all
+// of them, once it has checked it can reach it; a storage device is added by
+// the computer it's plugged into.
 const AddLocationModal: Component<{
     computerId: string;
     /** the names there are, so an unnamed one gets a name of its own */
@@ -30,6 +32,7 @@ const AddLocationModal: Component<{
 
     const provider = () => BACKUP_PROVIDERS.find((p) => p.kind === kind()) ?? BACKUP_PROVIDERS[0];
     const blocked = () => Boolean(provider().needsDesktopApp && isBrowserShell());
+    const unpicked = () => Boolean(provider().picksDevice && !values().deviceId);
 
     const choose = (next: BackupProvider["kind"]) => {
         setKind(next);
@@ -86,7 +89,7 @@ const AddLocationModal: Component<{
             footer={
                 <>
                     <PaperButton variant="text" disabled={busy() && !provider().cancel} onClick={close}>Cancel</PaperButton>
-                    <PaperButton disabled={busy() || blocked()} onClick={() => void submit()}>
+                    <PaperButton disabled={busy() || blocked() || unpicked()} onClick={() => void submit()}>
                         {busy() ? provider().busyLabel : provider().submitLabel}
                     </PaperButton>
                 </>
@@ -107,6 +110,18 @@ const AddLocationModal: Component<{
                 </Show>
                 <Show when={blocked()}>
                     <PaperText preset="hint" color="warning">Connect {provider().name} from the Paperboard app. Its sign-in can't open in browser mode.</PaperText>
+                </Show>
+                <Show when={provider().picksDevice}>
+                    <DevicePicker
+                        selected={values().key ?? null}
+                        disabled={busy()}
+                        onPick={(device) => {
+                            clearRefusal();
+                            // a Windows drive's letter is where it is now, not its name
+                            const name = device.name.replace(/ \([A-Z]:\)$/, "");
+                            setValues({ key: device.key, computer: device.computer, deviceId: device.id, label: uniqueLocationLabel(name, props.takenLabels) });
+                        }}
+                    />
                 </Show>
                 <For each={provider().fields}>
                     {(field) => (
