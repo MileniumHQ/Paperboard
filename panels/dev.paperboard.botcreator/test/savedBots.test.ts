@@ -26,9 +26,6 @@ const command = (name: string) => ({ id: `c-${name}`, name, description: `The ${
 
 describe("the saved bots", () => {
     test("a list from before v0.3, or from a newer Bot Creator, is refused and left as it is, with every token kept", async () => {
-        expect(readBotsConfig({})).toEqual({ version: BOTS_VERSION, bots: [] });
-        // a bot from before v0.3 that was reset left nothing to run
-        expect(readBotsConfig({ configured: false, applicationId: "", commands: [] })).toEqual({ version: BOTS_VERSION, bots: [] });
         const file = await configFile();
         for (const [saved, why] of [
             [{ configured: true, applicationId: "123", commands: [] }, "from before v0.3"],
@@ -54,6 +51,9 @@ describe("the saved bots", () => {
     });
 
     test("a bot from before v0.3 that was reset is no bots, and Bot Creator works", async () => {
+        expect(readBotsConfig({})).toEqual({ version: BOTS_VERSION, bots: [] });
+        // a bot from before v0.3 that was reset left nothing to run
+        expect(readBotsConfig({ configured: false, applicationId: "", commands: [] })).toEqual({ version: BOTS_VERSION, bots: [] });
         await savedBots([]);
         fs.writeFileSync(await configFile(), JSON.stringify({ configured: false, applicationId: "", commands: [] }));
         const service = await startService({ discordApi: discord.api });
