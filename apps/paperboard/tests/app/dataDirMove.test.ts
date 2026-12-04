@@ -168,12 +168,29 @@ describe("moving the data folder", () => {
         const target = path.join(link, "moved");
         expect(refusalFor(data, target, true)).toBe("That folder is inside the one Paperboard uses now.");
         expect(refusalFor(data, link, true)).toBe("That's the folder Paperboard uses now.");
+        // a link to a folder inside it
+        const inner = path.join(h.home, "worlds");
+        fs.symlinkSync(path.join(data, "files", "dev.example.worlds"), inner);
+        expect(refusalFor(data, path.join(inner, "moved"), true)).toBe("That folder is inside the one Paperboard uses now.");
+        expect(refusalFor(data, path.join(inner, "moved"), false)).toBe("That folder is inside the one Paperboard uses now.");
+        fs.rmSync(inner);
         // chosen before the link was made: the start says no and touches nothing
         fs.mkdirSync(path.dirname(location(h)), { recursive: true });
         fs.writeFileSync(location(h), JSON.stringify({ dir: data, moveTo: target }));
         expect((await nextStart(h))?.message).toContain("inside the one Paperboard uses now");
         expect(dataDir(h)).toBe(data);
         expect(tree(data)).toEqual(DATA);
+    });
+
+    test("a folder that can't be looked into is refused, not an error", () => {
+        const { data } = home();
+        const closed = tempDir("pb-closed-");
+        fs.chmodSync(closed, 0o000);
+        try {
+            expect(refusalFor(data, path.join(closed, "inside", "data"), true)).toContain("That folder can't be read.");
+        } finally {
+            fs.chmodSync(closed, 0o755);
+        }
     });
 
     test("a socket a stopped program left in the data is left out of the copy", async () => {

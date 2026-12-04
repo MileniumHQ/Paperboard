@@ -96,21 +96,39 @@ function plainly(err: unknown): string {
     }
 }
 
+/** `dir` with every link resolved, as far as it exists; the part not made yet is added back as written. */
+function realPath(dir: string): string {
+    const missing: string[] = [];
+    for (let up = path.resolve(dir); ; up = path.dirname(up)) {
+        try {
+            return path.join(fs.realpathSync.native(up), ...missing);
+        } catch (err) {
+            const code = errorCode(err);
+            if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
+        }
+        if (path.dirname(up) === up) return path.resolve(dir);
+        missing.unshift(path.basename(up));
+    }
+}
+
 /**
  * Whether `inner` is `outer` or inside it, by what the disk says rather than
- * by how the paths are written: through a link, or in another case on a disk
- * that ignores case, they name the same folder. A path that isn't there yet
- * is judged by the nearest folder of it that is.
+ * by how the paths are written: links are resolved, and each folder above
+ * `inner` is compared by identity, so another case on a disk that ignores
+ * case names the same folder too.
  */
 function contains(outer: string, inner: string): boolean {
+    const realOuter = realPath(outer);
+    const realInner = realPath(inner);
+    if (within(realOuter, realInner)) return true;
     let folder: fs.BigIntStats;
     try {
-        folder = fs.statSync(outer, { bigint: true });
+        folder = fs.statSync(realOuter, { bigint: true });
     } catch (err) {
-        if (errorCode(err) !== "ENOENT") throw err;
-        return within(path.resolve(outer), path.resolve(inner));
+        if (errorCode(err) === "ENOENT") return false;
+        throw err;
     }
-    for (let up = path.resolve(inner); ; up = path.dirname(up)) {
+    for (let up = realInner; ; up = path.dirname(up)) {
         try {
             const here = fs.statSync(up, { bigint: true });
             if (here.dev === folder.dev && here.ino === folder.ino) return true;
@@ -118,7 +136,7 @@ function contains(outer: string, inner: string): boolean {
             const code = errorCode(err);
             if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
         }
-        if (path.dirname(up) === up) return within(path.resolve(outer), path.resolve(inner));
+        if (path.dirname(up) === up) return false;
     }
 }
 
@@ -136,7 +154,12 @@ const isPaperboardFolder = (dir: string) => fs.existsSync(path.join(dir, "local"
 export function refusalFor(current: string, to: string, migrate: boolean): string | null {
     if (!isAbsoluteDir(to)) return "Choose a full folder path.";
     const target = path.resolve(to);
-    const overlapping = overlap(current, target);
+    let overlapping: string | null;
+    try {
+        overlapping = overlap(current, target);
+    } catch (err) {
+        return `That folder can't be read. ${plainly(err)}`;
+    }
     if (overlapping) return overlapping;
     let stat: fs.Stats | undefined;
     try {
@@ -298,10 +321,10 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
         // a drive that isn't plugged in yet: the data is somewhere, not here
         return giveUp(`${from} isn't there.`);
     }
-    // checked again here: the folders may have changed since the move was chosen
-    const overlapping = overlap(from, to);
-    if (overlapping) return giveUp(overlapping);
     try {
+        // checked again here: the folders may have changed since the move was chosen
+        const overlapping = overlap(from, to);
+        if (overlapping) return giveUp(overlapping);
         // a move into `to` that stopped part way left its staging folder, and
         // everything else in `to` came from it: it is redone from the start
         if (fs.existsSync(staging)) clearFolder(to);
