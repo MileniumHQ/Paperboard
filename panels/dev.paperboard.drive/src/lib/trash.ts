@@ -22,6 +22,27 @@ const NO_TRASH = ["EACCES", "EPERM", "EROFS"];
 /** This can't go to the trash; it could still be deleted for good. */
 export class CannotTrash extends Error {}
 
+/** Some of a batch was done before one of it failed: what was, in order, and that failure's message. */
+export class PartlyDone extends Error {
+    constructor(
+        readonly done: readonly string[],
+        cause: unknown,
+    ) {
+        super(cause instanceof Error ? cause.message : String(cause), { cause });
+    }
+}
+
+/** Runs `step` on each in turn; one that fails after others were done says which were, with a PartlyDone. */
+export async function eachInTurn<T>(all: readonly T[], step: (one: T) => Promise<string>): Promise<string[]> {
+    const done: string[] = [];
+    try {
+        for (const one of all) done.push(await step(one));
+    } catch (err) {
+        throw done.length > 0 ? new PartlyDone(done, err) : err;
+    }
+    return done;
+}
+
 export interface TrashedItem {
     id: string;
     name: string;
@@ -136,25 +157,25 @@ export class Trash {
         this.changed();
     }
 
-    /** Deletes items for good. */
+    /** Deletes items for good. A failure after some were deleted is a PartlyDone with their ids. */
     async remove(ids: readonly string[]): Promise<void> {
         if (!this.isHere()) return;
         try {
-            for (const id of ids) {
+            await eachInTurn(ids, async (id) => {
                 if (!ID.test(id)) throw new Error("That isn't in the trash.");
                 await fs.promises.rm(path.join(this.root, id), { recursive: true, force: true });
                 this.sizes.delete(id);
-            }
+                return id;
+            });
             this.tidy();
         } finally {
             this.changed();
         }
     }
 
-    /** Deletes what is past its 30 days. */
-    async sweep(now = Date.now()): Promise<void> {
-        const old = (await this.list()).filter((item) => now - item.deleted > KEPT_MS).map(({ id }) => id);
-        if (old.length > 0) await this.remove(old);
+    /** The ids of what is past its 30 days, to delete for good. */
+    async old(now = Date.now()): Promise<string[]> {
+        return (await this.list()).filter((item) => now - item.deleted > KEPT_MS).map(({ id }) => id);
     }
 
     /** Adds up the folders that weren't yet; whether any were. */

@@ -46,6 +46,8 @@ import ProtectedView from "./ProtectedView";
 import ProtectWindow, { toProtect, type ToProtect } from "./ProtectWindow";
 import VersionsWindow, { type VersionsOf } from "./VersionsWindow";
 import RecentsView from "./RecentsView";
+import { createStars } from "./stars";
+import StarredView from "./StarredView";
 import { createTrash } from "./trash";
 import { VERBS } from "./Transfers";
 import TrashView from "./TrashView";
@@ -55,6 +57,7 @@ import styles from "./Browser.module.css";
 
 /** the entries of the sidebar that are of every computer */
 const RECENTS = "recents/";
+const STARRED = "starred/";
 const TRASH = "trash/";
 const PROTECTED = "protected/";
 
@@ -91,6 +94,7 @@ export default function App() {
     const clipboard = createClipboard();
     const downloads = createDownloads();
     const trashState = createTrash(places);
+    const stars = createStars(places);
 
     // a computer tells every window, once, of a disk that left it without Eject;
     // and this one, when what it asked for is done
@@ -170,7 +174,7 @@ export default function App() {
     // pulled out, a panel's last backup removed), this computer's drive is open
     const open = createMemo(() => {
         const key = chosen();
-        if (key === RECENTS || key === TRASH) return key;
+        if (key === RECENTS || key === STARRED || key === TRASH) return key;
         if (key === PROTECTED) return places.protections().length > 0 ? key : home();
         const panelId = backupsPanel(key);
         if (panelId === null) return places.find(key) ? key : home();
@@ -327,6 +331,9 @@ export default function App() {
                 <PaperMenuItem value={RECENTS} icon="schedule">
                     Recents
                 </PaperMenuItem>
+                <PaperMenuItem value={STARRED} icon="star">
+                    Starred
+                </PaperMenuItem>
                 <PaperMenuItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
                     Trash
                 </PaperMenuItem>
@@ -381,6 +388,7 @@ export default function App() {
                                         downloads={downloads}
                                         clipboard={clipboard}
                                         undo={undo}
+                                        stars={stars}
                                         onShow={show}
                                         onProtect={setProtecting}
                                         onVersions={setVersionsOf}
@@ -394,7 +402,10 @@ export default function App() {
                     )}
                 </For>
                 <PaperInterfaceItem value={RECENTS} variant="full">
-                    <RecentsView places={places} downloads={downloads} clipboard={clipboard} undo={undo} onShow={show} mode={mode()} onMode={setMode} />
+                    <RecentsView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={mode()} onMode={setMode} />
+                </PaperInterfaceItem>
+                <PaperInterfaceItem value={STARRED} variant="full">
+                    <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={mode()} onMode={setMode} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />

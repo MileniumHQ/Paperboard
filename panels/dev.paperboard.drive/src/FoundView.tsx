@@ -1,4 +1,4 @@
-// Files from many folders in one view, such as the recent ones or what a
+// Files from many folders in one view, such as the recent or starred ones, or what a
 // search found: each says where it is. They open here, and can be shown in
 // the folder they're in.
 import { createEffect, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
@@ -21,8 +21,9 @@ import { trash } from "./drops";
 import { elsewhere, isMac, keyName } from "./keys";
 import { parentOf, type DriveEntry } from "./lib/contract";
 import { createFiles } from "./lib/files";
-import type { PlacedPlace } from "./places";
+import { whereOf, type PlacedPlace } from "./places";
 import { createPreview } from "./preview";
+import { StarItem, type Stars } from "./stars";
 import type { Undo } from "./undo";
 import type { ViewMode } from "./ViewBar";
 import { createThumbnail } from "./thumbnail";
@@ -46,6 +47,7 @@ export interface FoundViewProps {
     downloads: Downloads;
     clipboard: Clipboard;
     undo: Undo;
+    stars: Stars;
     /** goes to the folder a file is in, with the file chosen; or into a folder */
     onShow: (place: PlacedPlace, folder: string, path?: string) => void;
     /** some were moved to the trash */
@@ -54,13 +56,12 @@ export interface FoundViewProps {
 }
 
 const keyOf = ({ place, entry }: Found) => `${place.key}//${entry.path}`;
-const whereOf = ({ place, entry }: Found) => [place.title, ...parentOf(entry.path).split("/").filter(Boolean)].join(" › ");
 
 export default function FoundView(props: FoundViewProps) {
     let view: PaperFileViewRef | undefined;
     const [selection, setSelection] = createSignal<string[]>([]);
     const byKey = (key: string) => props.found.find((one) => keyOf(one) === key);
-    const asEntry = (one: Found): PaperFileViewEntry => ({ ...one.entry, path: keyOf(one), where: whereOf(one), ...(one.at === undefined ? {} : { modified: one.at }) });
+    const asEntry = (one: Found): PaperFileViewEntry => ({ ...one.entry, path: keyOf(one), where: whereOf(one.place, one.entry.path), ...(one.at === undefined ? {} : { modified: one.at }) });
 
     createEffect(on(() => props.found, () => void view?.reload(), { defer: true }));
     createEffect(on(() => props.of, () => setSelection([]), { defer: true }));
@@ -88,7 +89,7 @@ export default function FoundView(props: FoundViewProps) {
             if (one) download([one]);
         },
     });
-    const preview = (one: Found) => look.open(one.entry, filesOf(one.place));
+    const preview = (one: Found) => look.open(one.entry, filesOf(one.place), whereOf(one.place, one.entry.path));
     createEffect(
         on(selection, (keys) => {
             const one = keys.length === 1 ? byKey(keys[0]) : undefined;
@@ -186,6 +187,7 @@ export default function FoundView(props: FoundViewProps) {
                         Copy
                     </PaperContextMenuItem>
                 </Show>
+                <StarItem stars={props.stars} items={menuOn().map(({ place, entry }) => ({ place, path: entry.path }))} />
                 <PaperSeparator />
                 <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} onClick={() => void toTrash(menuOn())}>
                     Move to Trash

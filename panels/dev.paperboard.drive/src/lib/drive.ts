@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
-import { CannotTrash, Trash, TRASH_NAME } from "./trash";
+import { CannotTrash, eachInTurn, Trash, TRASH_NAME } from "./trash";
 
 /** A name's most bytes, as most filesystems allow. */
 export const NAME_BYTES = 255;
@@ -522,11 +522,10 @@ export class Drive {
         }
     }
 
-    /** Puts items of the trash back where they were, making the folders again and never replacing anything; where each is now. */
+    /** Puts items of the trash back where they were, making the folders again and never replacing anything; where each is now. A failure after some were put back is a PartlyDone with where those are. */
     async putBack(ids: unknown): Promise<string[]> {
         if (!Array.isArray(ids) || ids.length === 0) throw new Error("Nothing to put back.");
-        const back: string[] = [];
-        for (const id of ids as string[]) {
+        return eachInTurn(ids as string[], async (id) => {
             const item = this.trash.find(id);
             const folder = await this.makeFolders(parentOf(pathParts(item.path).join("/")));
             const into = await this.folder(folder);
@@ -535,9 +534,8 @@ export class Drive {
             this.trash.find(id);
             fs.renameSync(item.full, path.join(into, name));
             this.trash.forget(id);
-            back.push(joinPath(folder, name));
-        }
-        return back;
+            return joinPath(folder, name);
+        });
     }
 
     /** Makes folders that came in from elsewhere, each after the one it is in. The ones at the top take free names; where each is now. */

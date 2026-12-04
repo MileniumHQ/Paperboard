@@ -10,6 +10,13 @@
     box-sizing: border-box;
 }
 
+/* on what holds it: no frame or fill, and its text lines up with the holder's */
+.borderless {
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
 .PaperTable {
     width: 100%;
     border-collapse: collapse;
@@ -42,7 +49,8 @@
     white-space: normal;
 }
 
-.PaperTable tr:last-child td {
+.PaperTable tr:last-child > td,
+.PaperTable tbody tr:last-child > th {
     border-bottom: 0;
 }
 
@@ -55,4 +63,20 @@
     .PaperTable tr:active td {
         background: color-mix(in srgb, var(--paper-contrast) 3%, transparent);
     }
+}
+
+.borderless .PaperTable th {
+    background: none;
+}
+
+.borderless .PaperTable :is(th, td):first-child {
+    padding-left: 0;
+}
+
+.borderless .PaperTable :is(th, td):last-child {
+    padding-right: 0;
+}
+
+.borderless .PaperTable tr:is(:hover, :active) td {
+    background: none;
 }

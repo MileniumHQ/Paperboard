@@ -6,9 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { memoryBlocks, type BackupRecord } from "@mileniumhq/paperapi";
 import { driveBlocks } from "../src/blocks";
-import { PANEL_ID } from "../src/lib/contract";
+import { OWN_PLACE, PANEL_ID } from "../src/lib/contract";
 import { Protection } from "../src/lib/protection";
 import { FOUND_MAX } from "../src/lib/search";
+import { following } from "../src/lib/following";
+import { Stars } from "../src/lib/starred";
 import { openDrive } from "./helpers/drive";
 
 async function blocks() {
@@ -24,8 +26,29 @@ async function blocks() {
         backups: { create: async (target) => (backedUp.push(target), {} as BackupRecord), list: async () => [], delete: async () => {} },
     });
     onTestFinished(() => protection.close());
+    const stars = new Stars(path.join(t.outside, "starred.json"));
+    // the service's own wiring, with a failure to follow told to the test
+    const follows = following(stars, async (change) => void (await change));
     const registry = memoryBlocks(PANEL_ID);
-    await registry.panel.register(driveBlocks(t.drive, protection, (...args) => protection.protect(...args), (folders) => changes.push(folders)));
+    await registry.panel.register(
+        driveBlocks(
+            t.drive,
+            protection,
+            {
+                protect: (...args) => protection.protect(...args),
+                moved: async (from, to) => {
+                    await follows.moved(from, to);
+                    await protection.moved(from, to);
+                },
+                toTrash: (paths) => follows.toTrash(OWN_PLACE, t.drive, paths),
+                putBack: (ids) => follows.putBack(OWN_PLACE, t.drive, ids),
+                removeFromTrash: (ids) => follows.removeFromTrash(OWN_PLACE, t.drive.trash, ids),
+                star: async (paths, starred) => void (await stars.set(OWN_PLACE, paths, starred)),
+                starred: async () => (await stars.list(async () => t.drive)).map(({ entry }) => entry.path),
+            },
+            (folders) => changes.push(folders),
+        ),
+    );
     return { ...t, registry, changes, protection, backedUp };
 }
 
@@ -46,12 +69,15 @@ describe("Drive's blocks", () => {
             "command.protect-folder",
             "command.put-back",
             "command.rename",
+            "command.star",
             "command.unprotect-folder",
+            "command.unstar",
             "command.write-text-file",
             "type.item",
             "value.backed-up-folders",
             "value.files-in-folder",
             "value.find-files",
+            "value.starred-items",
             "value.text-of-file",
         ]);
     });
@@ -85,6 +111,33 @@ describe("Drive's blocks", () => {
         await registry.run("empty-trash", {});
         expect(fs.readdirSync(root)).toEqual([]);
         expect(changes.slice(-3)).toEqual([["Archive", ""], [""], []]);
+    });
+
+    test("a flow stars files, whose stars follow them as they move, and leave while they're in the trash", async () => {
+        const { registry, put } = await blocks();
+        put("Photos/beach.jpg", "1");
+        put("notes.md", "2");
+        await registry.run("star", { item: "Photos/beach.jpg" });
+        await registry.run("star", { item: "notes.md" });
+        expect(await registry.read("starred-items", {})).toEqual(["notes.md", "Photos/beach.jpg"]);
+        await registry.run("rename", { item: "Photos", name: "Pictures" });
+        await registry.run("create-folder", { name: "Archive" });
+        await registry.run("move", { item: "notes.md", folder: "Archive" });
+        expect(await registry.read("starred-items", {})).toEqual(["Archive/notes.md", "Pictures/beach.jpg"]);
+        await registry.run("delete", { item: "Pictures" });
+        expect(await registry.read("starred-items", {})).toEqual(["Archive/notes.md"]);
+        await registry.run("put-back", { item: "Pictures" });
+        expect(await registry.read("starred-items", {})).toEqual(["Archive/notes.md", "Pictures/beach.jpg"]);
+        await registry.run("unstar", { item: "Archive/notes.md" });
+        expect(await registry.read("starred-items", {})).toEqual(["Pictures/beach.jpg"]);
+        // a new file where a starred one was isn't starred; emptying the trash takes the old one's star
+        await registry.run("delete", { item: "Pictures/beach.jpg" });
+        put("Pictures/beach.jpg", "new");
+        expect(await registry.read("starred-items", {})).toEqual([]);
+        await registry.run("empty-trash", {});
+        await registry.run("star", { item: "Pictures/beach.jpg" });
+        expect(await registry.read("starred-items", {})).toEqual(["Pictures/beach.jpg"]);
+        await expect(registry.run("star", { item: "missing.md" })).rejects.toThrow();
     });
 
     test("a flow puts back what it deleted, in folders that are gone too", async () => {

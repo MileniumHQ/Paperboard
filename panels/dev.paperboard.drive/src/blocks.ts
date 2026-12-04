@@ -1,4 +1,4 @@
-// Drive's blocks for the Blocks panel: a flow lists, reads, writes and
+// Drive's blocks for the Blocks panel: a flow lists, reads, writes, stars and
 // rearranges what is in the drive, through the same Drive the page uses.
 import type { BlockSet } from "@mileniumhq/paperapi";
 import { ancestorsOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
@@ -8,13 +8,25 @@ import { FOUND_MAX, search } from "./lib/search";
 
 const CATEGORY = "Drive";
 
+/** What the service does for the blocks beyond the drive itself. */
+export interface DriveBlockHooks {
+    protect: (place: string, folder: string, everyHours: number, keep: number) => Promise<unknown>;
+    /** something was renamed or moved: its backups and its star go along */
+    moved: (from: { place: string; path: string }, to: { place: string; path: string }) => Promise<void>;
+    /** puts files and folders in the trash, with their stars; their ids there */
+    toTrash: (paths: string[]) => Promise<string[]>;
+    /** puts items of the trash back, with their stars; where each is now */
+    putBack: (ids: string[]) => Promise<string[]>;
+    /** deletes items of the trash for good, and their stars */
+    removeFromTrash: (ids: string[]) => Promise<void>;
+    /** gives files and folders of the drive a star, or takes it away */
+    star: (paths: string[], starred: boolean) => Promise<void>;
+    /** the drive's files and folders with a star, the last one starred first */
+    starred: () => Promise<string[]>;
+}
+
 /** What the blocks change goes through `changed`, so open windows list those folders again. */
-export function driveBlocks(
-    drive: Drive,
-    protection: Protection,
-    protect: (place: string, folder: string, everyHours: number, keep: number) => Promise<unknown>,
-    changed: (folders: string[]) => void,
-): BlockSet {
+export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBlockHooks, changed: (folders: string[]) => void): BlockSet {
     const protectedAt = (folder: string) => {
         const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
         if (!one) throw new Error(`“${folder === "" ? "Drive" : folder}” isn't backed up.`);
@@ -99,6 +111,16 @@ export function driveBlocks(
                 read: async () => protection.all().filter(({ place }) => place === OWN_PLACE).map(({ path }) => path),
             },
             {
+                id: "starred-items",
+                name: "Starred Items",
+                category: CATEGORY,
+                icon: "star",
+                description: "The files and folders of the drive with a star, the last one starred first",
+                text: "starred items",
+                type: "list<item>",
+                read: () => hooks.starred(),
+            },
+            {
                 id: "text-of-file",
                 name: "Text of File",
                 category: CATEGORY,
@@ -139,7 +161,7 @@ export function driveBlocks(
                 output: "item",
                 run: async ({ item, name }: { item: string; name: string }) => {
                     const entry = await drive.rename(item, name);
-                    await protection.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: entry.path });
+                    await hooks.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: entry.path });
                     return done(entry);
                 },
             },
@@ -157,7 +179,7 @@ export function driveBlocks(
                 output: "item",
                 run: async ({ item, folder }: { item: string; folder?: string }) => {
                     const [moved] = await drive.move([item], folder ?? "");
-                    await protection.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: moved.path });
+                    await hooks.moved({ place: OWN_PLACE, path: item }, { place: OWN_PLACE, path: moved.path });
                     return done(moved, parentOf(item));
                 },
             },
@@ -170,9 +192,32 @@ export function driveBlocks(
                 text: "delete {item}",
                 inputs: { item: { type: "item", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
-                    await drive.toTrash([item]);
+                    await hooks.toTrash([item]);
                     changed([parentOf(item)]);
                 },
+            },
+            {
+                id: "star",
+                name: "Star",
+                category: CATEGORY,
+                icon: "star",
+                description: "Gives a file or folder a star, so it shows in Starred",
+                text: "star {item}",
+                inputs: { item: { type: "item", name: "Item" } },
+                run: async ({ item }: { item: string }) => {
+                    await drive.stat(item);
+                    await hooks.star([item], true);
+                },
+            },
+            {
+                id: "unstar",
+                name: "Remove Star",
+                category: CATEGORY,
+                icon: "star",
+                description: "Takes the star away from a file or folder",
+                text: "remove the star from {item}",
+                inputs: { item: { type: "item", name: "Item" } },
+                run: ({ item }: { item: string }) => hooks.star([item], false),
             },
             {
                 id: "put-back",
@@ -186,7 +231,7 @@ export function driveBlocks(
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
                     if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
-                    const [back] = await drive.putBack([trashed.id]);
+                    const [back] = await hooks.putBack([trashed.id]);
                     changed(ancestorsOf(back).map(parentOf));
                     return back;
                 },
@@ -199,7 +244,7 @@ export function driveBlocks(
                 description: "Deletes everything in the drive's trash for good",
                 text: "empty the trash",
                 run: async () => {
-                    await drive.trash.remove((await drive.trash.list()).map(({ id }) => id));
+                    await hooks.removeFromTrash((await drive.trash.list()).map(({ id }) => id));
                     changed([]);
                 },
             },
@@ -216,7 +261,7 @@ export function driveBlocks(
                     keep: { type: "number", name: "Keep", default: 14 },
                 },
                 run: async ({ folder, hours, keep }: { folder?: string; hours: number; keep: number }) => {
-                    await protect(OWN_PLACE, folder ?? "", hours, keep);
+                    await hooks.protect(OWN_PLACE, folder ?? "", hours, keep);
                 },
             },
             {

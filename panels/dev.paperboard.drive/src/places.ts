@@ -7,7 +7,7 @@ import type { ComputerIcon, PanelComputer, StateOf } from "@mileniumhq/paperapi"
 import { computerAway, type PaperComputerAwayReason } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { driveEverywhere } from "./client";
-import { OWN_PLACE, type DriveTransfer, type driveContract, type Place, type Protected } from "./lib/contract";
+import { OWN_PLACE, parentOf, type DriveTransfer, type driveContract, type Place, type Protected } from "./lib/contract";
 
 /** the panel's name, where one is said */
 export const PANEL_NAME = "Drive";
@@ -40,6 +40,9 @@ export interface PlacedProtected extends Protected {
     /** the key of the place it is in */
     placeKey: string;
 }
+
+/** The folder a file or folder is in, for people: its place, then each folder down to it. */
+export const whereOf = (place: PlacedPlace, path: string) => [place.title, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
 
 export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
 /** Which place a key names. */
