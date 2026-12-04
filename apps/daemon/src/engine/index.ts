@@ -1,6 +1,8 @@
 // The daemon's engine: one facade over the workloads (engineWorkloads.ts),
 // the runtime packages (enginePackages.ts) and the installed panels
 // (enginePanels.ts), plus the panel files, configs and secrets it serves
+import { endpointUrl, listEndpoints, PAPERBOARD_ENDPOINTS, PAPERBOARD_ENDPOINTS_OWNER, resolveEndpoint, type EndpointOwner } from "@mileniumhq/paperapi/endpointManifest";
+import { readEndpointOverrides, setEndpointOverride } from "../core/endpoints";
 import path from "path";
 import fs from "fs";
 import { hashFile, moveFileSafe, writeFileAtomic, LimitError } from "../core/storage";
@@ -51,13 +53,14 @@ export class PaperCraneEngine {
     private panels: PanelInstaller;
     private registry: ReleaseSource;
 
-    // registryUrl and releaseKey are fixed in production; tests point them
-    // at a loopback registry signed with a fixture key, in process or
-    // through the same environment the daemon's own updates honor
+    // the release key is fixed in production and the registry is Settings'
+    // (resolveRegistryUrl); tests point them at a loopback registry signed
+    // with a fixture key, in process or through the same environment the
+    // daemon's own updates honor
     constructor(
         baseDir?: string,
         services?: PanelServicesManager,
-        registryUrl = resolveRegistryUrl(),
+        registryUrl?: string,
         releaseKey = daemonReleaseKey(),
     ) {
         this.services = services ?? (baseDir ? new PanelServicesManager(baseDir) : panelServices);
@@ -90,7 +93,9 @@ export class PaperCraneEngine {
         this.credentialsStore = new CredentialStore(this.appDataDir);
         // every package and panel operation holds one of these locks
         const operations = new Set<string>();
-        this.registry = { url: registryUrl, key: releaseKey };
+        const localDir = this.localDir;
+        // asked at each use, so a registry changed in Settings counts from the next install
+        this.registry = registryUrl === undefined ? { get url() { return resolveRegistryUrl({ localDir }); }, key: releaseKey } : { url: registryUrl, key: releaseKey };
         this.packages = new PackageManager(this.packagesDir, this.panelsDir, operations, this.registry);
         this.workloads = new WorkloadRegistry(this.localDir, this.packages);
         this.packages.useWorkloads(this.workloads);
@@ -490,6 +495,38 @@ export class PaperCraneEngine {
     }
 
     // ─── panels (enginePanels.ts) and their services ────────────────────
+
+    /**
+     * The URL an endpoint uses now: one of Paperboard's, or of an installed
+     * panel's. The registry is the one this daemon installs from, so a page
+     * that asks shows the releases the daemon will install.
+     */
+    public async endpoint(owner: string, id: string): Promise<string> {
+        if (owner === PAPERBOARD_ENDPOINTS_OWNER) {
+            if (id === "registry") return this.registry.url;
+            return resolveEndpoint(PAPERBOARD_ENDPOINTS, readEndpointOverrides(this.localDir), owner, id);
+        }
+        const manifest = await this.panels.manifestOf(owner);
+        return resolveEndpoint(manifest.endpoints ?? {}, readEndpointOverrides(this.localDir), manifest.id, id);
+    }
+
+    /** Paperboard's endpoints, then each installed panel's that declares some, as Settings lists them. */
+    public async listEndpoints(): Promise<EndpointOwner[]> {
+        const overrides = readEndpointOverrides(this.localDir);
+        const { panels } = await this.panels.listPanels();
+        return [
+            { owner: PAPERBOARD_ENDPOINTS_OWNER, endpoints: listEndpoints(PAPERBOARD_ENDPOINTS, overrides, PAPERBOARD_ENDPOINTS_OWNER) },
+            ...panels
+                .filter((panel) => panel.endpoints && Object.keys(panel.endpoints).length > 0)
+                .map((panel) => ({ owner: panel.id, endpoints: listEndpoints(panel.endpoints!, overrides, panel.id) })),
+        ];
+    }
+
+    /** Changes one endpoint's URL, or puts it back with null; answers the URL it uses now. */
+    public async setEndpoint(owner: string, id: string, url: string | null): Promise<string> {
+        const declared = owner === PAPERBOARD_ENDPOINTS_OWNER ? PAPERBOARD_ENDPOINTS : ((await this.panels.manifestOf(owner)).endpoints ?? {});
+        return setEndpointOverride(owner, declared, id, url === null ? null : endpointUrl(url), this.localDir);
+    }
 
     public listPanels(): Promise<{ panels: PanelManifest[]; invalid: Array<{ id: string; error: string }> }> { return this.panels.listPanels(); }
     public installPanel(panelId: string, expected: ExpectedPanelRelease = {}, onProgress?: ProgressCallback): Promise<PanelManifest> {

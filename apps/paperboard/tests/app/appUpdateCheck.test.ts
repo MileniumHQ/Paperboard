@@ -79,12 +79,12 @@ describe("desktop app update checks", () => {
 
     test("a deb or rpm install is offered its own package and fetches only the feed", async () => {
         for (const [type, arch, feedFile, download] of [
-            ["deb", "x64", "latest-linux.yml", "https://i.paperboard.dev/pb/latest/paperboard-linux-x64.deb"],
-            ["rpm", "arm64", "latest-linux-arm64.yml", "https://i.paperboard.dev/pb/latest/paperboard-linux-arm64.rpm"],
+            ["deb", "x64", "latest-linux.yml", "latest/paperboard-linux-x64.deb"],
+            ["rpm", "arm64", "latest-linux-arm64.yml", "latest/paperboard-linux-arm64.rpm"],
         ] as const) {
             const resources = tempDir("resources");
             fs.writeFileSync(path.join(resources, "package-type"), `${type}\n`);
-            expect(linuxPackageInstall(resources, arch)).toEqual({ feedUrl: `https://i.paperboard.dev/pb/${feedFile}`, download, packageType: type });
+            expect(linuxPackageInstall(resources, arch)).toEqual({ feed: feedFile, download, packageType: type });
         }
         // a package Paperboard didn't publish has nothing of ours to download or install
         expect(linuxPackageInstall(tempDir("resources"), "x64")).toMatchObject({ download: null, packageType: null });
@@ -92,7 +92,7 @@ describe("desktop app update checks", () => {
         feed = new Feed();
         feed.offer(NEWER, payload);
         feed.set(PAYLOAD_FILE, { body: payload });
-        const session = new AppUpdateSession(new ManualAppUpdater(APP_PACKAGE.version, `${feed.url}/${FEED_FILE}`), () => undefined, WAIT_MS, "package-download");
+        const session = new AppUpdateSession(new ManualAppUpdater(APP_PACKAGE.version, () => `${feed.url}/${FEED_FILE}`), () => undefined, WAIT_MS, "package-download");
         expect(await session.check()).toMatchObject({ status: "manual", installMode: "package-download", version: NEWER, error: null });
         expect(feed.requests).toEqual([FEED_FILE]);
         session.dispose();
@@ -102,7 +102,7 @@ describe("desktop app update checks", () => {
         const nsis = tempDir("nsis");
         fs.writeFileSync(path.join(nsis, "Uninstall Paperboard.exe"), "");
         expect(windowsMsiInstall(nsis, "x64")).toBeNull();
-        expect(windowsMsiInstall(tempDir("msi"), "x64")).toEqual({ feedUrl: "https://i.paperboard.dev/pb/latest.yml" });
+        expect(windowsMsiInstall(tempDir("msi"), "x64")).toEqual({ feed: "latest.yml" });
         expect(() => windowsMsiInstall(tempDir("msi"), "arm64")).toThrow("Windows arm64");
     });
 });

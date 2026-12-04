@@ -57,9 +57,10 @@ export function onPath(cmd: string, pathVar: string = process.env.PATH ?? ""): b
 
 export interface LinuxPackageUpdaterOptions {
     currentVersion: string;
-    feedUrl: string;
-    /** https://i.paperboard.dev/pb */
-    downloadBase: string;
+    /** the feed's file name under downloadBase */
+    feed: string;
+    /** the Updates endpoint, asked at each check */
+    downloadBase: () => string;
     /** paperboard-linux-<arch>.<type> */
     file: string;
     type: PackageType;
@@ -89,7 +90,7 @@ export class LinuxPackageUpdater extends EventEmitter {
         };
         let feed: Awaited<ReturnType<typeof readUpdateFeed>>;
         try {
-            feed = await readUpdateFeed(this.opts.feedUrl, this.opts.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+            feed = await readUpdateFeed(`${this.opts.downloadBase()}/${this.opts.feed}`, this.opts.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         } catch (err) {
             settle();
             throw err;
@@ -113,7 +114,8 @@ export class LinuxPackageUpdater extends EventEmitter {
     }
 
     private async download(version: string, controller: AbortController): Promise<void> {
-        const { downloadBase, file, downloadDir } = this.opts;
+        const { file, downloadDir } = this.opts;
+        const downloadBase = this.opts.downloadBase();
         const sums = await readCappedText(`${downloadBase}/SHA256SUMS`, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         const expected = sums.split("\n").map((line) => line.trim().split(/\s+/)).find((parts) => parts[1] === file)?.[0];
         if (!expected || !/^[a-f0-9]{64}$/.test(expected)) throw new Error(`The latest release lists no checksum for ${file}`);

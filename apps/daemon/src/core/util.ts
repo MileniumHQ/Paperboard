@@ -1,5 +1,6 @@
 // small pure utilities shared by both sides
 import * as os from "os";
+import { paperboardEndpoint } from "./endpoints";
 
 export interface NetworkInterfaceLike {
     address?: string;
@@ -63,14 +64,16 @@ export function getDisplayHost(host?: string): string {
     return isUnspecifiedHost(host) ? getNetworkIp() : (host as string);
 }
 
-// registry override policy: environment override is honored only outside
-// production, or when an explicit --allow-registry-override flag is passed.
-// one rule for the daemon and the updater — a packaged build that sets
-// NODE_ENV=production cannot be redirected through ambient env.
+// The registry to install from: ORIGAMI_REGISTRY_URL outside production (or
+// with an explicit --allow-registry-override), else the "registry" endpoint as
+// Settings has it. One rule for the daemon and the updater: a packaged build
+// that sets NODE_ENV=production can't be redirected through ambient env, only
+// by its own person in Settings. Read at each use, so a change counts at once.
 export function resolveRegistryUrl(opts?: {
     env?: NodeJS.ProcessEnv;
     argv?: string[];
     nodeEnv?: string;
+    localDir?: string;
 }): string {
     const env = opts?.env ?? process.env;
     const argv = opts?.argv ?? process.argv;
@@ -79,7 +82,7 @@ export function resolveRegistryUrl(opts?: {
         nodeEnv !== "production" || argv.includes("--allow-registry-override");
     return allowOverride && env.ORIGAMI_REGISTRY_URL
         ? env.ORIGAMI_REGISTRY_URL
-        : "https://origami.ariapis.com";
+        : paperboardEndpoint("registry", opts?.localDir);
 }
 
 // race a promise against a deadline; rethrows with the original error when

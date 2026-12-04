@@ -48,8 +48,8 @@ function updater(): { updater: LinuxPackageUpdater; events: string[] } {
     const events: string[] = [];
     const u = new LinuxPackageUpdater({
         currentVersion: "1.0.0",
-        feedUrl: `${base}/latest-linux.yml`,
-        downloadBase: base,
+        feed: "latest-linux.yml",
+        downloadBase: () => base,
         file: FILE,
         type: "deb",
         downloadDir: path.join(dir, "downloads"),
