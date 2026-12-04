@@ -23,10 +23,10 @@ import {
 import { errorMessage } from "@mileniumhq/paperapi";
 import BrainLogo from "../lib/BrainLogo";
 import ColorPicker from "../lib/ColorPicker";
-import { BRAINS, COMPACTIONS, DEFAULT_MODEL, HARNESSES, LIMITS, type AgentColor, type Compaction, type Harness, type Settings as Saved } from "../contract";
+import { BRAINS, COMPACTIONS, DEFAULT_MODEL, HARNESSES, LIMITS, SIGN_IN_REQUIRED, type AgentColor, type Compaction, type Harness, type Settings as Saved } from "../contract";
 import type { Agent } from "../lib/agent";
 import { SEARCH_MODELS_FROM, brainCli, createModels, loadedModels } from "../lib/brains";
-import { BrainButtons, BrainStatus, SignInModal, brainLine, createBrainActions } from "./Brain";
+import { BrainButtons, BrainSetupModal, BrainStatus, SignInModal, brainLine, createBrainActions } from "./Brain";
 import Providers from "./Providers";
 
 export default function Settings(props: { agent: Agent }) {
@@ -87,8 +87,19 @@ function AgentSettings(props: { agent: Agent }) {
         }
         report("Couldn't save the name", save({ name: n }));
     };
-    // only a brain that is installed and signed in can think; the saved one stays choosable
-    const isReady = (h: Harness) => props.agent.state.brains[h].phase === "ready" || h === current().harness;
+    // only a brain that is installed and signed in can think: picking another sets it up first, and it's chosen once it can
+    const isReady = (h: Harness) => {
+        const b = props.agent.state.brains[h];
+        return h === current().harness || (b.phase === "ready" && (b.signedIn || !SIGN_IN_REQUIRED[h]));
+    };
+    const [settingUp, setSettingUp] = createSignal<Harness | null>(null);
+    const [providers, setProviders] = createSignal(false);
+    const brainActions = createBrainActions(props.agent);
+    const pickBrain = (h: Harness) => {
+        if (h === current().harness) return;
+        if (isReady(h)) report("Couldn't change the brain", harness.set(h));
+        else setSettingUp(h);
+    };
 
     return (
         <PaperFlex gap="full" role="region" aria-label="Agent">
@@ -114,17 +125,25 @@ function AgentSettings(props: { agent: Agent }) {
                         aria-label="Brain"
                         value={harness.value()}
                         // a model belongs to its harness: the new brain starts on its own default
-                        onValueChange={(v) => v !== current().harness && report("Couldn't change the brain", harness.set(v as Harness))}
+                        onValueChange={(v) => pickBrain(v as Harness)}
                     >
                         <For each={HARNESSES}>
                             {(h) => (
-                                <PaperSelectMenuItem value={h} icon={<BrainLogo harness={h} />} description={brainCli(h)} disabled={!isReady(h)}>
+                                <PaperSelectMenuItem value={h} icon={<BrainLogo harness={h} />} description={isReady(h) ? brainCli(h) : `Not set up · ${brainCli(h)}`}>
                                     {BRAINS[h].name}
-                                    {isReady(h) ? "" : " (not set up)"}
                                 </PaperSelectMenuItem>
                             )}
                         </For>
                     </PaperSelectMenu>
+                    <BrainSetupModal
+                        agent={props.agent}
+                        harness={settingUp()}
+                        actions={brainActions}
+                        onProviders={() => setProviders(true)}
+                        onReady={(h) => report("Couldn't change the brain", harness.set(h))}
+                        onClose={() => setSettingUp(null)}
+                    />
+                    <Providers agent={props.agent} open={providers()} onClose={() => setProviders(false)} />
                 </PaperSettingItem>
                 <PaperSettingItem
                     title="Model"

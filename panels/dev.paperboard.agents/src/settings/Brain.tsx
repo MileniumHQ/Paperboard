@@ -357,6 +357,52 @@ export function SignInModal(props: { agent: Agent; harness: Harness | null; acti
     );
 }
 
+/**
+ * Setting up a brain picked before it's ready: installed, then signed in, one step at a time, with the same
+ * buttons and steps as its row in Brains. Once it can think, `onReady` makes it the agent's brain and the
+ * modal closes. Closing it before then stops a sign-in under way.
+ */
+export function BrainSetupModal(props: { agent: Agent; harness: Harness | null; actions: BrainActions; onProviders: () => void; onReady: (h: Harness) => void; onClose: () => void }) {
+    const b = () => (props.harness ? props.agent.state.brains[props.harness] : undefined);
+    const usable = () => !!props.harness && b()!.phase === "ready" && (b()!.signedIn || !SIGN_IN_REQUIRED[props.harness]);
+    createEffect(
+        on(usable, (ready) => {
+            if (!ready || !props.harness) return;
+            props.onReady(props.harness);
+            props.onClose();
+        }),
+    );
+    const close = () => {
+        if (props.harness && b()?.phase === "signing-in") void props.actions.cancel(props.harness);
+        props.onClose();
+    };
+    return (
+        <PaperModal
+            open={props.harness !== null}
+            onClose={close}
+            size="small"
+            title={props.harness ? `Set up ${BRAINS[props.harness].name}` : ""}
+            footer={
+                <PaperButton variant="text" onClick={close}>
+                    Cancel
+                </PaperButton>
+            }
+        >
+            <Show when={props.harness}>
+                {(h) => (
+                    <PaperFlex gap="full">
+                        <PaperFlex direction="row" gap="full" align="center" justify="space-between" wrap>
+                            <PaperText preset="hint">{brainLine(h(), b()!, props.agent.where())}</PaperText>
+                            <BrainButtons agent={props.agent} harness={h()} actions={props.actions} onProviders={props.onProviders} />
+                        </PaperFlex>
+                        <BrainStatus agent={props.agent} harness={h()} actions={props.actions} />
+                    </PaperFlex>
+                )}
+            </Show>
+        </PaperModal>
+    );
+}
+
 /** The buttons that move a brain along: install, sign in, sign out, the plan's usage, or the providers screen. */
 export function BrainButtons(props: { agent: Agent; harness: Harness; actions: BrainActions; onProviders: () => void; onSignIn?: (h: Harness) => void }) {
     const signIn = () => (props.onSignIn ? props.onSignIn(props.harness) : void props.actions.signIn(props.harness));
