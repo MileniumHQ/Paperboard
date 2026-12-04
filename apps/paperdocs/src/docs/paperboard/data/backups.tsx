@@ -90,6 +90,9 @@ export default function BackupsDoc() {
                 A routine backup that's due while a storage device isn't plugged in runs once it is.
             </PaperText>
             <PaperText preset="body" as="p">
+                A storage device with backups on it that none of your computers uses, such as one from a computer you lost, shows under <b>Storage Devices With Backups</b> once it's plugged in. Select <b>Add</b>, or <b>Use Here</b> for one another computer used, and its backups show under <b>From a Backup</b>.
+            </PaperText>
+            <PaperText preset="body" as="p">
                 <b>Reconnect</b> on a Google Drive or Dropbox location signs in again. <b>Remove</b> takes a location off every computer's list: panels using it stop making backups until you choose another location, and the backups already there are not deleted.
             </PaperText>
 

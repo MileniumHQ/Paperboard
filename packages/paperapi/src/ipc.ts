@@ -217,6 +217,8 @@ export const RPC_ROUTES = {
     // adding checks the location is reachable with its credentials
     "backup-location-add": route("backup:location-add", (r) => r, { timeoutMs: 120_000 }),
     "backup-location-remove": route("backup:location-remove", done),
+    "backup-locations-found": route("backup:locations-found", (r) => r.drives),
+    "backup-location-use-here": route("backup:location-use-here", (r) => r, { timeoutMs: 120_000 }),
     "backup-panel-location-set": route("backup:panel-location-set", (r) => r),
     "problems-list": route("problems:list", (r) => r.problems),
     "problems-every": route("problems:every", (r) => r.panels),

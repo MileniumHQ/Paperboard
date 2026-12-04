@@ -41,6 +41,8 @@ export const backupsRpc = rpcModule({
         await backups(ctx).locations.remove(locationId);
         return { success: true };
     },
+    "backup:locations-found": async (_, ctx) => ({ drives: await backups(ctx).locations.found() }),
+    "backup:location-use-here": ({ locationId }, ctx) => backups(ctx).locations.useHere(locationId),
     "backup:location-secrets": ({ locationId }, ctx, action) => {
         // for another computer's daemon, which keeps them in its own vault: never for an app or a panel
         const token = ctx.callerToken();

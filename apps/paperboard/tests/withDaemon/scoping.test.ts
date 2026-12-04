@@ -42,6 +42,8 @@ describe("panel token scoping and host-only RPCs", () => {
 				["backup:location-add", { location: { kind: "local", name: "x", path: dir } }],
 				["backup:location-reconnect", { locationId: "d1" }],
 				["backup:location-remove", { locationId: "d1" }],
+				["backup:locations-found", {}],
+				["backup:location-use-here", { locationId: "d1" }],
 				["backup:locations-recover", {}],
 				["backup:panel-location-set", { panelId: "test.attacker", locationId: null }],
 				["ports:all", {}],

@@ -46,7 +46,7 @@ export * from "./everywhere";
 export * from "./shared";
 export * from "./bridge";
 export * from "./channels";
-export { PROTOCOL_VERSION, type TerminalShell } from "./protocol";
+export { LOCATION_LABEL_MAX, PROTOCOL_VERSION, type TerminalShell } from "./protocol";
 export * from "./shell";
 export * from "./widgetManifest";
 export { defineWidgets, type WidgetContext, type WidgetMount } from "./widget";

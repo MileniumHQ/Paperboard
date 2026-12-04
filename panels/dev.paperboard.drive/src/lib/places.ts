@@ -45,6 +45,12 @@ const cannotOpen = (err: unknown, at: string): Error => {
 const COMPUTER_NAME = "This computer";
 /** A disk, as Drive keeps it: the devices API's storage device. */
 type Disk = Pick<Device, "id" | "name" | "mount">;
+/** A disk that came or went: its place id, its name, and where its files are (were). */
+export interface DiskChange {
+    id: string;
+    name: string;
+    mount: string;
+}
 
 /** The storage devices of the computer Drive runs on: Paperboard's devices API, or a test's own. */
 export interface DiskSource {
@@ -89,8 +95,10 @@ export interface PlacesOptions {
     onChange: (places: Place[]) => void;
     /** hears that a place's trash changed */
     onTrash?: () => void;
-    /** hears a disk that left without Eject: pulled out, or let go by the system */
-    onUnplugged: (disk: { id: string; name: string }) => void;
+    /** hears a disk plugged in while Drive runs; not the ones already there when it first looked */
+    onPlugged?: (disk: DiskChange) => void;
+    /** hears a disk that left: ejected, or pulled out or let go by the system without it */
+    onUnplugged: (disk: DiskChange, ejected: boolean) => void;
     /**
      * Hears a failure no one asked for (the disks couldn't be read), by what
      * it's about, and null once that works again: the panel shows it as a
@@ -110,6 +118,8 @@ export class Places {
     readonly own: Drive;
     private linked: Linked[] = [];
     private disks: Disk[] = [];
+    /** the disks were read once: what a later look finds new was plugged in while Drive ran */
+    private disksRead = false;
     private space = new Map<string, Space>();
     /** the linked folders that are there now */
     private present = new Set<string>();
@@ -261,7 +271,7 @@ export class Places {
         // uploads to it stop first: the disk can't go while they write to it
         const onIt = [id, ...this.foldersOn([disk])];
         await Promise.all(onIt.map((p) => this.forget(p)));
-        // its leaving was asked for, so it isn't said to be unplugged when the next look finds it gone
+        // its leaving was asked for, so the next look that finds it gone says it was ejected
         this.ejecting.add(id);
         try {
             await this.options.disks.eject(disk.id);
@@ -429,10 +439,10 @@ export class Places {
         // one mounted somewhere else (a new drive letter) is let go and opened again there; it wasn't pulled out
         const moved = now.filter((n) => this.disks.some((d) => d.id === n.id && d.mount !== n.mount));
         this.disks = now;
-        for (const d of gone) {
-            const id = diskId(d);
-            if (!this.ejecting.delete(id)) this.options.onUnplugged({ id, name: d.name });
-        }
+        const told = this.disksRead;
+        this.disksRead = true;
+        for (const d of gone) this.options.onUnplugged({ id: diskId(d), name: d.name, mount: d.mount }, this.ejecting.delete(diskId(d)));
+        if (told) for (const d of fresh) this.options.onPlugged?.({ id: diskId(d), name: d.name, mount: d.mount });
         await this.settle([...fresh, ...moved].map(diskId), [...gone, ...moved].map(diskId));
     }
 

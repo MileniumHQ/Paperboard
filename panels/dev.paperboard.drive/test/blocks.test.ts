@@ -53,7 +53,7 @@ async function blocks() {
 }
 
 describe("Drive's blocks", () => {
-    test("registers its values and commands, and nothing of the page's", async () => {
+    test("registers its values, commands and events, and nothing of the page's", async () => {
         const { registry } = await blocks();
         expect(
             registry
@@ -73,6 +73,8 @@ describe("Drive's blocks", () => {
             "command.unprotect-folder",
             "command.unstar",
             "command.write-text-file",
+            "event.disk-plugged-in",
+            "event.disk-unplugged",
             "type.item",
             "value.backed-up-folders",
             "value.files-in-folder",
@@ -80,6 +82,13 @@ describe("Drive's blocks", () => {
             "value.starred-items",
             "value.text-of-file",
         ]);
+    });
+
+    test("a disk coming and going fires with what the events declare", async () => {
+        const { registry } = await blocks();
+        await registry.panel.fire("disk-plugged-in", { name: "Samsung T7", folder: "/run/media/pxl/Samsung T7" });
+        await registry.panel.fire("disk-unplugged", { name: "Samsung T7", folder: "/run/media/pxl/Samsung T7" });
+        await expect(registry.panel.fire("disk-plugged-in", { name: "Samsung T7" })).rejects.toThrow();
     });
 
     test("a flow makes a folder, writes a file into it, reads it, and lists it", async () => {

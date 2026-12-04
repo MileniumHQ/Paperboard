@@ -18,13 +18,12 @@ import type { DropboxSettings } from "./dropboxStore";
 import type { OneDriveSettings } from "./oneDriveStore";
 import { isDriveId } from "./deviceStore";
 import { errorCode } from "@mileniumhq/paperapi/errors";
-import { LOCAL_LOCATION_ID, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
+import { LOCAL_LOCATION_ID, LOCATION_LABEL_MAX, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
 
 /** vault owner for location secrets; shell-* ids are reserved, no panel holds it */
 export const BACKUP_VAULT_OWNER = "shell-backups";
-export { LOCAL_LOCATION_ID, isLocationId };
+export { LOCAL_LOCATION_ID, LOCATION_LABEL_MAX, isLocationId };
 export const MAX_LOCATIONS = 16;
-export const LOCATION_LABEL_MAX = 60;
 
 interface Added {
     id: string;

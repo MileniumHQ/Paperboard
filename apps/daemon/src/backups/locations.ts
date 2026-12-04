@@ -3,7 +3,8 @@
 // (peers). Which one a panel's backups go to is each computer's own. What
 // signs in to an added location is in this computer's vault: one added
 // elsewhere is asked for there, computer to computer, and kept. A storage
-// device is used only by the computer it was added on, while it's plugged in.
+// device is used only by the computer it's in, while it's plugged in: the one
+// it was added on, or the one it was used on since (a lost computer's drive).
 // Every change is the user's, made in the shell (the RPC needs host authority).
 import * as crypto from "crypto";
 import * as path from "path";
@@ -13,10 +14,10 @@ import { logger } from "../core/logger";
 import { isRecord, unrefTimer } from "../core/storage";
 import type { Peers } from "../peers/peers";
 import { RpcError, invalidParams } from "../rpc/errors";
-import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { isComputerLocationId } from "@mileniumhq/paperapi/protocol";
-import type { BackupLocation, NewBackupLocation } from "@mileniumhq/paperapi/backups";
+import type { BackupLocation, FoundDrive, NewBackupLocation } from "@mileniumhq/paperapi/backups";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
 import {
     BACKUP_VAULT_OWNER,
@@ -35,7 +36,7 @@ import type { Shelf } from "./catalog";
 import { forgetAccessToken } from "./cloudToken";
 import { DriveBackupStore, GOOGLE_ENDPOINTS, type DriveEndpoints } from "./driveStore";
 import { DROPBOX_ENDPOINTS, DropboxBackupStore, type DropboxEndpoints } from "./dropboxStore";
-import { DeviceBackupStore, driveAway, findDrive, markDrive } from "./deviceStore";
+import { DeviceBackupStore, driveAway, driveIdAt, findDrive, holdsBackups, markDrive } from "./deviceStore";
 import { devices, type DeviceWatch } from "../system/devices";
 import { LocalBackupStore } from "./localStore";
 import { MICROSOFT_ENDPOINTS, OneDriveBackupStore, type OneDriveEndpoints } from "./oneDriveStore";
@@ -299,7 +300,7 @@ export class BackupLocations {
         const computer = this.shared().group().find((c) => c.id === location.device.computer);
         return conflict(computer
             ? `${location.label} is ${computer.name}'s, so only ${computer.name} backs up to it`
-            : `${location.label} was added on a computer that isn't paired anymore. Remove it and add it again where it's plugged in`);
+            : `${location.label} was added on a removed computer. Plug it into one of yours and select Use Here in Settings › Backups`);
     }
 
     /** the drive's store, where it's plugged in now */
@@ -340,7 +341,7 @@ export class BackupLocations {
             case "computer":
                 return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false, usable: true };
             case "device": {
-                const computer = this.isHere(location) ? "This computer" : (this.shared().group().find((c) => c.id === location.device.computer)?.name ?? "A computer that isn't paired anymore");
+                const computer = this.isHere(location) ? "This computer" : (this.shared().group().find((c) => c.id === location.device.computer)?.name ?? "A removed computer");
                 return { id, kind, label: location.label, detail: `${computer}'s storage device`, removable: true, usable: this.isHere(location) };
             }
             case "s3":
@@ -443,6 +444,48 @@ export class BackupLocations {
         added();
         this.shared().putLocation(location);
         return this.summary(location);
+    }
+
+    /**
+     * The drives plugged in here that hold backups but aren't a location this
+     * computer uses: one a lost computer backed up to, or one from before a
+     * fresh start. One whose backups are all gone, or that never held one,
+     * isn't offered. Each says the location it is already (another
+     * computer's), or null when it's none.
+     */
+    async found(): Promise<FoundDrive[]> {
+        const locations = this.shared().locations();
+        const found: FoundDrive[] = [];
+        for (const device of await this.watch.present()) {
+            try {
+                const driveId = await driveIdAt(device.mount);
+                if (!driveId) continue;
+                const known = locations.find((l): l is DeviceLocation => l.kind === "device" && l.device.driveId === driveId);
+                // one used here already isn't read for its backups
+                if ((known && this.isHere(known)) || !(await holdsBackups(device.mount))) continue;
+                found.push({ deviceId: device.id, name: device.name, location: known ? this.summary(known) : null });
+            } catch (err) {
+                // a drive this computer isn't allowed into (someone else's) offers nothing
+                if (["EACCES", "EPERM"].includes(errorCode(err) ?? "")) continue;
+                throw err;
+            }
+        }
+        return found;
+    }
+
+    /** A drive another computer used, plugged in here now: this computer uses it from now on, as the same location with the same backups. */
+    async useHere(locationId: string): Promise<BackupLocation> {
+        const location = this.added(locationId);
+        if (location.kind !== "device") throw invalidParams("Only a storage device can be used on another computer");
+        if (this.isHere(location)) return this.summary(location);
+        const mount = await findDrive(this.watch, location.device.driveId);
+        if (!mount) throw notFound(`${location.label} isn't plugged into this computer`);
+        await new DeviceBackupStore(this.watch, location.label, location.device.driveId, mount).check();
+        const now = this.added(locationId);
+        if (now.kind !== "device" || now.device.driveId !== location.device.driveId) throw conflict("That location changed meanwhile");
+        const moved: DeviceLocation = { ...now, rev: newRev(), device: { ...now.device, computer: this.ownId() } };
+        this.shared().putLocation(moved);
+        return this.summary(moved);
     }
 
     /**

@@ -3,7 +3,7 @@ import { createLatest, PaperButton, PaperCheckbox, PaperFlex, PaperInput, PaperM
 import { isBrowserShell } from "../../lib/shell";
 import { BACKUP_PROVIDERS, LocationLogo, type BackupProvider } from "./providers";
 import DevicePicker from "./DevicePicker";
-import { uniqueLocationLabel } from "./locationLabel";
+import { deviceLocationLabel, uniqueLocationLabel } from "./locationLabel";
 import { systemErrorWords } from "../../lib/systemErrorWords";
 import { errorMessage } from "@mileniumhq/paperapi";
 
@@ -117,9 +117,7 @@ const AddLocationModal: Component<{
                         disabled={busy()}
                         onPick={(device) => {
                             clearRefusal();
-                            // a Windows drive's letter is where it is now, not its name
-                            const name = device.name.replace(/ \([A-Z]:\)$/, "");
-                            setValues({ key: device.key, computer: device.computer, deviceId: device.id, label: uniqueLocationLabel(name, props.takenLabels) });
+                            setValues({ key: device.key, computer: device.computer, deviceId: device.id, label: deviceLocationLabel(device.name, props.takenLabels) });
                         }}
                     />
                 </Show>

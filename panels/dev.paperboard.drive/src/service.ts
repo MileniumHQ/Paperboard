@@ -157,6 +157,17 @@ async function protect(place: string, folder: string, everyHours: number, keep: 
     return protection!.protect(place, folder, everyHours, keep);
 }
 
+/** Drive's blocks are registered: before then there's no flow to tell */
+let blocksReady = false;
+/** A flow hears a disk come or go; one it couldn't be told of is a problem until the next is told. */
+function tellBlocks(event: "disk-plugged-in" | "disk-unplugged", payload: { name: string; folder: string }) {
+    if (!blocksReady) return;
+    blocksApi.panel(PANEL_ID).fire(event, payload).then(
+        () => problemsApi.clear(PANEL_ID, "blocks"),
+        (err: unknown) => problemsApi.report(PANEL_ID, { key: "blocks", title: "Blocks didn't hear a disk come or go", message: errorMessage(err) }),
+    );
+}
+
 /** the places whose trash has a problem the panel shows */
 const trashProblems = new Set<string>();
 function trashProblem(place: string, title: string, err: unknown) {
@@ -434,7 +445,12 @@ export default definePanelService({
                 for (const id of trashProblems) if (!list.some((place) => place.id === id && place.available)) clearTrashProblem(id);
             },
             onTrash: trashChanged,
-            onUnplugged: (disk) => ctx.emit("unplugged", disk),
+            onPlugged: (disk) => tellBlocks("disk-plugged-in", { name: disk.name, folder: disk.mount }),
+            onUnplugged: (disk, ejected) => {
+                // the windows warn of one pulled out without Eject
+                if (!ejected) ctx.emit("unplugged", { id: disk.id, name: disk.name });
+                tellBlocks("disk-unplugged", { name: disk.name, folder: disk.mount });
+            },
             onProblem: (key, title, error) => {
                 if (error === null) problemsApi.clear(PANEL_ID, key);
                 else problemsApi.report(PANEL_ID, { key, title, message: errorMessage(error) });
@@ -483,6 +499,7 @@ export default definePanelService({
                 (folders) => changed(OWN_PLACE, folders),
             ),
         );
+        blocksReady = true;
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });
