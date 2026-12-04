@@ -56,7 +56,7 @@ endpointsApi.set(owner: string, id: string, url: string | null): Promise<string>
                 <tbody>
                     <tr><td>id</td><td>Lowercase letters, digits and <PaperCode>-</PaperCode>, up to 32, starting with a letter or digit.</td></tr>
                     <tr><td><PaperCode>name</PaperCode></td><td>What Settings calls it, up to 48 characters. Name the service, such as <PaperCode>Modrinth</PaperCode>.</td></tr>
-                    <tr><td><PaperCode>url</PaperCode></td><td>An <PaperCode>https://</PaperCode> or <PaperCode>http://</PaperCode> URL ending at its path, with no <PaperCode>?</PaperCode>, <PaperCode>#</PaperCode> or sign-in details. A trailing slash is dropped.</td></tr>
+                    <tr><td><PaperCode>url</PaperCode></td><td>An <PaperCode>https://</PaperCode> URL ending at its path (<PaperCode>http://</PaperCode> only on this computer: <PaperCode>localhost</PaperCode>, <PaperCode>127.0.0.1</PaperCode> or <PaperCode>[::1]</PaperCode>), with no <PaperCode>?</PaperCode>, <PaperCode>#</PaperCode> or sign-in details. A trailing slash is dropped.</td></tr>
                     <tr><td>Count</td><td>At most 32 for each panel.</td></tr>
                 </tbody>
             </PaperTable>

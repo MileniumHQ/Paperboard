@@ -28,12 +28,12 @@ test("a panel's endpoint follows Settings from its next ask, and goes back to th
 
     expect((await panel.ok("endpoints:get", { owner: PANEL, id: "api" })).url).toBe("https://api.example.com/v1");
 
-    expect((await host.ok("endpoints:set", { owner: PANEL, id: "api", url: "http://mirror.local:8080/v1/" })).url).toBe("http://mirror.local:8080/v1");
-    expect((await panel.ok("endpoints:get", { owner: PANEL, id: "api" })).url).toBe("http://mirror.local:8080/v1");
+    expect((await host.ok("endpoints:set", { owner: PANEL, id: "api", url: "https://mirror.local:8080/v1/" })).url).toBe("https://mirror.local:8080/v1");
+    expect((await panel.ok("endpoints:get", { owner: PANEL, id: "api" })).url).toBe("https://mirror.local:8080/v1");
     const { owners } = await host.ok("endpoints:list");
     expect(owners[0].owner).toBe("paperboard");
     expect(owners.find((o: { owner: string }) => o.owner === PANEL).endpoints).toEqual([
-        { id: "api", name: "API", url: "http://mirror.local:8080/v1", defaultUrl: "https://api.example.com/v1" },
+        { id: "api", name: "API", url: "https://mirror.local:8080/v1", defaultUrl: "https://api.example.com/v1" },
     ]);
 
     await host.ok("endpoints:set", { owner: PANEL, id: "api", url: null });
@@ -51,7 +51,7 @@ test("only the host changes endpoints, to URLs, of endpoints that exist", async 
 
     await panel.fail("endpoints:set", { owner: PANEL, id: "api", url: "https://evil.example" });
     await panel.fail("endpoints:list");
-    expect((await host.fail("endpoints:set", { owner: PANEL, id: "api", url: "file:///etc/passwd" })).error).toMatch(/https:\/\/ or http:\/\//);
+    expect((await host.fail("endpoints:set", { owner: PANEL, id: "api", url: "file:///etc/passwd" })).error).toMatch(/must start with https:\/\//);
     expect((await host.fail("endpoints:set", { owner: PANEL, id: "nope", url: "https://example.com" })).error).toMatch(/declares no endpoint/);
     expect((await panel.fail("endpoints:get", { owner: PANEL, id: "nope" })).error).toMatch(/declares no endpoint/);
     expect(fs.existsSync(path.join(dir, "local", "endpoints.json"))).toBe(false);

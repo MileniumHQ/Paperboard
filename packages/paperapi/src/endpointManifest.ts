@@ -57,7 +57,16 @@ export function isEndpointId(value: unknown): value is string {
     return typeof value === "string" && ENDPOINT_ID.test(value);
 }
 
-/** A base URL as it is kept: http(s), nothing after the path, no trailing slash. Throws why it isn't one. */
+/** This computer: the one place a plain http:// endpoint can't be read or changed on the way. */
+function isLoopback(hostname: string): boolean {
+    return hostname === "localhost" || hostname === "[::1]" || /^127(\.\d{1,3}){3}$/.test(hostname);
+}
+
+/**
+ * A base URL as it is kept: https (http only on this computer, since
+ * endpoints deliver updates and panels), nothing after the path, no trailing
+ * slash. Throws why it isn't one.
+ */
 export function endpointUrl(value: unknown): string {
     if (typeof value !== "string" || value.trim() === "") throw new Error("Enter a URL.");
     const text = value.trim();
@@ -68,7 +77,8 @@ export function endpointUrl(value: unknown): string {
     } catch {
         throw new Error("That isn't a URL.");
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("The URL must start with https:// or http://.");
+    if (url.protocol === "http:" && !isLoopback(url.hostname)) throw new Error("The URL must start with https://. Only this computer may use http://.");
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("The URL must start with https://.");
     if (url.username || url.password) throw new Error("Put sign-in details in the panel, not in the URL.");
     if (url.search || url.hash) throw new Error("A base URL ends at its path, with no ? or #.");
     return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
