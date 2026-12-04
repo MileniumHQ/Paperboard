@@ -100,7 +100,7 @@ function parseUserName(value: string): string {
 }
 
 const dataDirOption = () =>
-    new Option("--data-dir <path>", "where the daemon keeps its data (sets PAPERBOARD_DIR; default ~/.paperboard, or where Settings moved it)").argParser(parseDataDir);
+    new Option("--data-dir <path>", "where the daemon keeps its data (sets PAPERBOARD_DIR; default ~/.paperboard)").argParser(parseDataDir);
 
 // the service's own daemon does not see this shell's environment, so only
 // serve mentions the variables
@@ -274,7 +274,7 @@ ${ENVIRONMENT_HELP}`);
         program
             .command("install-service")
             .summary("run the daemon in the background, starting with the computer")
-            .description("Install the daemon as a service (systemd on Linux, launchd on macOS, Task Scheduler on Windows), enable it and start it. It runs with --headless, and stopping or restarting it leaves game servers and other workloads running for the next daemon to adopt. Running it again updates the service. Its data directory is --data-dir, else PAPERBOARD_DIR, else the account it runs as uses: ~/.paperboard, or where Settings moved it."),
+            .description("Install the daemon as a service (systemd on Linux, launchd on macOS, Task Scheduler on Windows), enable it and start it. It runs with --headless, and stopping or restarting it leaves game servers and other workloads running for the next daemon to adopt. Running it again updates the service. Its data directory is --data-dir, else PAPERBOARD_DIR, else ~/.paperboard of the account it runs as."),
         { env: false },
     ))
         .addOption(new Option("--run-as <user>", "with --system: the account the daemon runs as (default: the user who ran sudo, or on Windows you)").argParser(parseUserName))

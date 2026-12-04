@@ -41,18 +41,7 @@ export default function DataDirectoryDoc() {
 
             <PaperText preset="subheader" as="h2" id="use-another-folder">Use another folder</PaperText>
             <PaperText preset="body" as="p">
-                In the desktop app, open Settings, then Endpoints. The last row under Paperboard is the Paperboard folder. Choose Change, pick a folder, and restart:
-            </PaperText>
-            <PaperTextList>
-                <li>With <strong>Migrate current directory?</strong> on, Paperboard moves your data into the folder, which must be empty, before it starts. If the move fails, your data stays where it was.</li>
-                <li>With it off, Paperboard starts in the folder as it is: an empty one, or one Paperboard used before.</li>
-                <li>Stop game servers, terminals and other running programs first. They keep running from the folder they started in.</li>
-            </PaperTextList>
-            <PaperText preset="body" as="p">
-                The choice is kept in <PaperCode>.paperboard/location.json</PaperCode> in the home folder. Without that file, Paperboard uses <PaperCode>.paperboard</PaperCode> itself.
-            </PaperText>
-            <PaperText preset="body" as="p">
-                You can also set the environment variable <PaperCode>PAPERBOARD_DIR</PaperCode> to a folder path before starting Paperboard or the server daemon. The daemon also takes <PaperCode>--data-dir &lt;path&gt;</PaperCode>.
+                Set the environment variable <PaperCode>PAPERBOARD_DIR</PaperCode> to a folder path before starting Paperboard or the server daemon. The daemon also takes <PaperCode>--data-dir &lt;path&gt;</PaperCode>.
                 A daemon running as a service uses the <PaperCode>--data-dir</PaperCode> it was installed with. See <PaperLink href="/docs/paperboard/run-as-service/#options">Run the daemon as a service</PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">

@@ -29,7 +29,6 @@ import { launchOptionsFromArgv } from "../../shared/launchOptions";
 import { answerPanelPermissionAsk, openSystemPrivacySettings, panelPermissionStore } from "../panelPermissionHost";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { issueContext, sendIssue } from "../issueSend";
-import { changeDataDir, checkDataDir, dataDirState, pickFolder } from "../dataDirSetting";
 
 // native dialogs, modal to the window whose panel asked
 function nativeFileDialogs(event: IpcMainInvokeEvent): PanelFileTransferDeps {
@@ -194,11 +193,6 @@ export default function registerShellIpc(ipcMain: IpcMain) {
             // Restart to update: false when a page with unsaved work kept
             // Paperboard open; a refusal reaches the dialog that asked
             "quit-and-install": () => restartToUpdate(),
-            // Settings' Paperboard folder (dataDirSetting.ts)
-            "data-dir": () => dataDirState(),
-            "data-dir-check": ({ dir, migrate }) => checkDataDir(dir, migrate),
-            "data-dir-change": ({ dir, migrate }) => changeDataDir(dir, migrate),
-            "pick-folder": ({ title, defaultPath }, event) => pickFolder(event, title, defaultPath),
 
             // whether this window's panels hold unsaved work, which a quit asks about
             "panels-unsaved": ({ unsaved }, event) => setShellUnsaved(event.sender, unsaved),

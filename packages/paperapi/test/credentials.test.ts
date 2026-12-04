@@ -19,32 +19,3 @@ test("a page with no injected credentials, no token or no daemon is refused", as
         await expect(page("c-other")).rejects.toThrow("no injected crane credentials");
     }
 });
-
-test("a program on this computer finds the daemon in the data folder Settings moved", async () => {
-    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
-    const { spawnSync } = await import("node:child_process");
-    const home = mkdtempSync(join(tmpdir(), "paperapi-home-"));
-    const moved = mkdtempSync(join(tmpdir(), "paperapi-moved-"));
-    try {
-        mkdirSync(join(home, ".paperboard", "local"), { recursive: true });
-        writeFileSync(join(home, ".paperboard", "location.json"), JSON.stringify({ dir: moved }));
-        // the old place has a daemon's handshake too: it must not be the one read
-        writeFileSync(join(home, ".paperboard", "local", "crane.json"), JSON.stringify({ port: 40000, token: "pcp_old" }));
-        mkdirSync(join(moved, "local"));
-        writeFileSync(join(moved, "local", "crane.json"), JSON.stringify({ port: 45464, token: "pcp_moved" }));
-        // a program started in that home folder, as one on this computer is
-        const script = `const { resolveCredentials } = await import(${JSON.stringify(join(import.meta.dir, "../src/transport/credentials.ts"))});
-            const { endpoint, token } = await resolveCredentials({ computerId: "local", isNode: true, provider: null });
-            console.log(JSON.stringify({ endpoint, token }));`;
-        const env: Record<string, string | undefined> = { ...process.env, HOME: home, USERPROFILE: home };
-        delete env.PAPERBOARD_DIR;
-        const run = spawnSync(process.execPath, ["-e", script], { env, encoding: "utf8" });
-        expect(run.stderr).toBe("");
-        expect(JSON.parse(run.stdout)).toEqual({ endpoint: "ws://127.0.0.1:45464", token: "pcp_moved" });
-    } finally {
-        rmSync(home, { recursive: true, force: true });
-        rmSync(moved, { recursive: true, force: true });
-    }
-});

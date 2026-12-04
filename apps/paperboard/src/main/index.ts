@@ -1,5 +1,3 @@
-// first: a data folder moved in Settings moves before any module reads where the data is
-import { dataDirMoveError } from "./dataDirStartup";
 import {
     app,
     shell,
@@ -252,10 +250,6 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
     if (connectionPool.loadError) throw connectionPool.loadError;
-    if (dataDirMoveError) {
-        log.error("[Main]", dataDirMoveError.message);
-        dialog.showErrorBox("Paperboard's data folder", dataDirMoveError.message);
-    }
     if (electronDataError) {
         log.error("[Main]", electronDataError.message);
         dialog.showErrorBox("Paperboard's app data", electronDataError.message);

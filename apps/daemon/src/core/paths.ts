@@ -1,12 +1,15 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 
-// the data directory, by the one rule in PaperAPI's dataDir.ts: PAPERBOARD_DIR,
-// else where ~/.paperboard/location.json says it was moved, else ~/.paperboard
+// the data directory: PAPERBOARD_DIR, or ~/.paperboard. "undefined" and "null" are what `process.env.X = previous` stores when the
+// variable was unset: data written there lands in a folder of that name in
+// the working directory, so they are refused rather than used.
 export function getPaperboardDir(): string {
-    return paperboardDirIn(os.homedir(), path.join, readFileIfThere(fs));
+    const dir = process.env.PAPERBOARD_DIR;
+    if (dir === "undefined" || dir === "null") throw new Error(`PAPERBOARD_DIR is the text "${dir}", not a folder: unset it or point it at a data folder`);
+    if (dir) return dir;
+    return path.join(os.homedir(), ".paperboard");
 }
 
 export function getPanelsDir(): string {
