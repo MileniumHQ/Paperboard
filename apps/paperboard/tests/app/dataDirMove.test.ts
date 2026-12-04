@@ -4,10 +4,11 @@
 // location.json in the app data folder, never in the data.
 import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { tempDir, listTree } from "testkit/fs";
 import { locationFile, paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
-import { cancelDataDirMove, chooseDataDir, makeDataDirMove, pendingMove, refusalFor, type Account } from "../../src/main/dataDirMove";
+import { cancelDataDirMove, chooseDataDir, makeDataDirMove, MovedWithLeftovers, pendingMove, refusalFor, type Account } from "../../src/main/dataDirMove";
 
 /** a home folder with Paperboard's data in .paperboard, and its app data in .config */
 function home(): { home: Account; data: string } {
@@ -158,6 +159,77 @@ describe("moving the data folder", () => {
         const outside = path.join(tempDir("pb-dots-"), "..data");
         expect(refusalFor(outside, path.join(outside, "..x"), true)).toBe("That folder is inside the one Paperboard uses now.");
         expect(tree(data)).toEqual(DATA);
+    });
+
+    test("a folder inside the data reached through a link is refused, at the choice and again at the start", async () => {
+        const { home: h, data } = home();
+        const link = path.join(h.home, "pb");
+        fs.symlinkSync(data, link);
+        const target = path.join(link, "moved");
+        expect(refusalFor(data, target, true)).toBe("That folder is inside the one Paperboard uses now.");
+        expect(refusalFor(data, link, true)).toBe("That's the folder Paperboard uses now.");
+        // chosen before the link was made: the start says no and touches nothing
+        fs.mkdirSync(path.dirname(location(h)), { recursive: true });
+        fs.writeFileSync(location(h), JSON.stringify({ dir: data, moveTo: target }));
+        expect((await nextStart(h))?.message).toContain("inside the one Paperboard uses now");
+        expect(dataDir(h)).toBe(data);
+        expect(tree(data)).toEqual(DATA);
+    });
+
+    test("a socket a stopped program left in the data is left out of the copy", async () => {
+        const { home: h, data } = home();
+        fs.mkdirSync(path.join(data, "sockets"));
+        const socket = path.join(data, "sockets", "left.sock");
+        const server = net.createServer().listen(socket);
+        await new Promise((resolve) => server.once("listening", resolve));
+        try {
+            const to = drive();
+            chooseDataDir(data, to, true, h);
+            expect(await nextStart(h)).toBeNull();
+            expect(tree(to)).toEqual([...DATA, "sockets"].sort());
+        } finally {
+            server.close();
+        }
+    });
+
+    test("a copy that can't be taken back still leaves the data used where it is", async () => {
+        const { home: h, data } = home();
+        const to = drive();
+        chooseDataDir(data, to, true, h);
+        const failing: typeof fs.promises.cp = async (from, into, options) => {
+            await fs.promises.cp(from, into, options);
+            // the drive turns read-only part way, so nothing in it can be removed
+            fs.chmodSync(to, 0o555);
+            throw Object.assign(new Error("EROFS"), { code: "EROFS" });
+        };
+        try {
+            const error = await nextStart(h, { copy: failing });
+            expect(error?.message).toContain("That disk is read-only. Your data is still where it was.");
+            expect(error?.message).toContain(`What was copied to ${to} couldn't be removed`);
+            expect(pendingMove(h)).toBeNull();
+            expect(dataDir(h)).toBe(data);
+            expect(tree(data)).toEqual(DATA);
+        } finally {
+            fs.chmodSync(to, 0o755);
+        }
+    });
+
+    test("a move whose old folder can't be emptied is made, and says what was left", async () => {
+        const { home: h, data } = home();
+        const to = drive();
+        chooseDataDir(data, to, true, h);
+        const locked = path.join(data, "files", "dev.example.worlds");
+        fs.chmodSync(locked, 0o555);
+        try {
+            const error = await nextStart(h);
+            expect(error).toBeInstanceOf(MovedWithLeftovers);
+            expect(error?.message).toContain(`Some files were left in ${data}`);
+            expect(dataDir(h)).toBe(to);
+            expect(tree(to)).toEqual(DATA);
+        } finally {
+            // the copy keeps the folder's mode
+            for (const dir of [locked, path.join(to, "files", "dev.example.worlds")]) fs.chmodSync(dir, 0o755);
+        }
     });
 
     test("a data folder that isn't there at the start isn't swapped for an empty one", async () => {

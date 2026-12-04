@@ -19,7 +19,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } fro
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { WINDOW_BACKGROUND_COLORS } from "daemon/core/themeConstants";
 import type { DataDirMoveAction, DataDirMoveState } from "../shared/dataDirMove";
-import { alive, cancelDataDirMove, makeDataDirMove, pendingMove, type PendingMove } from "./dataDirMove";
+import { alive, cancelDataDirMove, makeDataDirMove, MovedWithLeftovers, pendingMove, type PendingMove } from "./dataDirMove";
 import { moveProfileDir, profileInUse } from "./electronData";
 
 /** How often the old folder is looked at again while something runs from it. */
@@ -95,7 +95,7 @@ export function runDataDirMove(): void {
             cancelDataDirMove(move);
             log(`cancelled; the data stays in ${move.from}`);
             startAgain();
-        } else if (action === "open" && state.stage === "failed") {
+        } else if (action === "open" && (state.stage === "failed" || state.stage === "moved")) {
             startAgain();
         } else {
             throw new Error(`The move can't ${action} while it is ${state.stage}.`);
@@ -148,7 +148,7 @@ export function runDataDirMove(): void {
             return;
         }
         log(error.message);
-        push({ stage: "failed", error: error.message });
+        push(error instanceof MovedWithLeftovers ? { stage: "moved", note: error.message } : { stage: "failed", error: error.message });
         show();
     });
 }

@@ -77,6 +77,8 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
     }
 
     async function restart() {
+        // Enter while a restart is on its way
+        if (restarting()) return;
         setRestarting(true);
         try {
             if (await check()) return;

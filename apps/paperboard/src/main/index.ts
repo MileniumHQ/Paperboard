@@ -13,14 +13,21 @@ if (relaunchOnX11IfNeeded(app, process.argv, process.env, process.platform)) pro
 function failed(err: unknown): void {
     console.error("[Main] Paperboard couldn't start:", err);
     void app.whenReady().then(() => {
-        dialog.showErrorBox("Paperboard couldn't start", err instanceof Error ? (err.stack ?? err.message) : String(err));
+        dialog.showErrorBox("Paperboard couldn't start", err instanceof Error ? err.message : String(err));
         app.exit(1);
     });
 }
 
-// with PAPERBOARD_DIR set, the data isn't in the folder Settings moves
-if (!process.env.PAPERBOARD_DIR && pendingMove()) {
-    import("./dataDirMover").then(({ runDataDirMove }) => runDataDirMove()).catch(failed);
-} else {
-    import("./app").catch(failed);
+// with PAPERBOARD_DIR set, the data isn't in the folder Settings moves;
+// a location.json that can't be read is said like any start that can't load
+function choose(): "move" | "app" {
+    return !process.env.PAPERBOARD_DIR && pendingMove() !== null ? "move" : "app";
 }
+let start: "move" | "app" | null = null;
+try {
+    start = choose();
+} catch (err) {
+    failed(err);
+}
+if (start === "move") import("./dataDirMover").then(({ runDataDirMove }) => runDataDirMove()).catch(failed);
+else if (start === "app") import("./app").catch(failed);

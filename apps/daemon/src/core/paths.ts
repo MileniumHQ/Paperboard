@@ -4,7 +4,7 @@ import * as path from "path";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 
 // the data directory, by the one rule in PaperAPI's dataDir.ts: PAPERBOARD_DIR,
-// else where ~/.paperboard/location.json says it was moved, else ~/.paperboard
+// else where Settings moved it (location.json in the app data folder), else ~/.paperboard
 export function getPaperboardDir(): string {
     return paperboardDirIn(os.homedir(), path.join, readFileIfThere(fs));
 }

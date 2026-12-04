@@ -14,6 +14,7 @@ const count = new Intl.NumberFormat();
 const waiting = (state: DataDirMoveState) => (state.stage === "waiting" ? state : undefined);
 const moving = (state: DataDirMoveState) => (state.stage === "moving" ? state : undefined);
 const failed = (state: DataDirMoveState) => (state.stage === "failed" ? state : undefined);
+const moved = (state: DataDirMoveState) => (state.stage === "moved" ? state : undefined);
 
 function DataDirMove() {
     const [state, setState] = createSignal<DataDirMoveState | null>(null);
@@ -62,6 +63,13 @@ function DataDirMove() {
                             <Match when={failed(now())}>
                                 {(failed) => (
                                     <PaperEmptyState icon="error" title="Your data wasn't moved" description={failed().error}>
+                                        <PaperButton disabled={busy()} onClick={() => act("open")}>Open Paperboard</PaperButton>
+                                    </PaperEmptyState>
+                                )}
+                            </Match>
+                            <Match when={moved(now())}>
+                                {(moved) => (
+                                    <PaperEmptyState icon="check_circle" title="Your data was moved" description={moved().note}>
                                         <PaperButton disabled={busy()} onClick={() => act("open")}>Open Paperboard</PaperButton>
                                     </PaperEmptyState>
                                 )}

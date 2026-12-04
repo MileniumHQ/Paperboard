@@ -96,16 +96,48 @@ function plainly(err: unknown): string {
     }
 }
 
+/**
+ * Whether `inner` is `outer` or inside it, by what the disk says rather than
+ * by how the paths are written: through a link, or in another case on a disk
+ * that ignores case, they name the same folder. A path that isn't there yet
+ * is judged by the nearest folder of it that is.
+ */
+function contains(outer: string, inner: string): boolean {
+    let folder: fs.BigIntStats;
+    try {
+        folder = fs.statSync(outer, { bigint: true });
+    } catch (err) {
+        if (errorCode(err) !== "ENOENT") throw err;
+        return within(path.resolve(outer), path.resolve(inner));
+    }
+    for (let up = path.resolve(inner); ; up = path.dirname(up)) {
+        try {
+            const here = fs.statSync(up, { bigint: true });
+            if (here.dev === folder.dev && here.ino === folder.ino) return true;
+        } catch (err) {
+            const code = errorCode(err);
+            if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
+        }
+        if (path.dirname(up) === up) return within(path.resolve(outer), path.resolve(inner));
+    }
+}
+
+/** Why `to` can't hold the data in `from` because one is inside the other, or null. */
+function overlap(from: string, to: string): string | null {
+    if (same(path.resolve(from), path.resolve(to))) return "That's the folder Paperboard uses now.";
+    if (contains(from, to)) return contains(to, from) ? "That's the folder Paperboard uses now." : "That folder is inside the one Paperboard uses now.";
+    if (contains(to, from)) return "The folder Paperboard uses now is inside that one.";
+    return null;
+}
+
 const isPaperboardFolder = (dir: string) => fs.existsSync(path.join(dir, "local")) || fs.existsSync(path.join(dir, "panels"));
 
 /** Why the data can't go to `to`, or null when it can. */
 export function refusalFor(current: string, to: string, migrate: boolean): string | null {
     if (!isAbsoluteDir(to)) return "Choose a full folder path.";
-    const from = path.resolve(current);
     const target = path.resolve(to);
-    if (same(from, target)) return "That's the folder Paperboard uses now.";
-    if (within(from, target)) return "That folder is inside the one Paperboard uses now.";
-    if (within(target, from)) return "The folder Paperboard uses now is inside that one.";
+    const overlapping = overlap(current, target);
+    if (overlapping) return overlapping;
     let stat: fs.Stats | undefined;
     try {
         stat = fs.statSync(target);
@@ -188,7 +220,8 @@ export interface MoveOptions {
  * Makes `move`, which the caller read while holding the single-instance
  * lock, after nothing runs from the old folder anymore. Returns why it
  * couldn't, in which case the data stays whole where it was and the next
- * start uses it from there; null when it is done.
+ * start uses it from there; null when it is done; a MovedWithLeftovers when
+ * it is done but the old folder couldn't be emptied.
  */
 export async function makeDataDirMove(move: PendingMove, options: MoveOptions = {}): Promise<Error | null> {
     const account = options.account ?? THIS_ACCOUNT;
@@ -222,11 +255,19 @@ async function countEntries(dir: string, names: string[]): Promise<number> {
     let total = 0;
     for (const name of names) {
         const full = path.join(dir, name);
+        const stat = await fs.promises.lstat(full);
+        if (!copied(stat)) continue;
         total += 1;
-        if ((await fs.promises.lstat(full)).isDirectory()) total += (await fs.promises.readdir(full, { recursive: true })).length;
+        if (stat.isDirectory()) total += (await fs.promises.readdir(full, { recursive: true, withFileTypes: true })).filter(copied).length;
     }
     return total;
 }
+
+/** A socket or a pipe is a running program's, gone with it: a copy leaves it out. */
+const copied = (entry: { isSocket(): boolean; isFIFO(): boolean }) => !entry.isSocket() && !entry.isFIFO();
+
+/** The move was made, but the old folder couldn't be emptied. */
+export class MovedWithLeftovers extends Error {}
 
 async function moveData(from: string, to: string, account: Account, onProgress: (progress: MoveProgress) => void, copy: typeof fs.promises.cp): Promise<Error | null> {
     // inside the new folder, which may be a drive's own: its parent may be no one's to write in
@@ -234,13 +275,19 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
     const madeTo = !fs.existsSync(to);
     let filling = false;
     const giveUp = (why: string) => {
+        // first, so the next start opens on the data whatever happens below
+        writeLocation(account, { dir: from });
+        let left = "";
         // `to` was empty when the move began: what is in it now, this start put there
         if (filling) {
-            clearFolder(to);
-            if (madeTo) fs.rmSync(to, { recursive: true, force: true });
+            try {
+                clearFolder(to);
+                if (madeTo) fs.rmSync(to, { recursive: true, force: true });
+            } catch (err) {
+                left = ` What was copied to ${to} couldn't be removed: ${plainly(err)} You can delete it yourself.`;
+            }
         }
-        writeLocation(account, { dir: from });
-        return new Error(`${why} Your data is still where it was.`);
+        return new Error(`${why} Your data is still where it was.${left}`);
     };
     if (!fs.existsSync(from)) {
         // a rename that was done when the last start stopped
@@ -251,6 +298,9 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
         // a drive that isn't plugged in yet: the data is somewhere, not here
         return giveUp(`${from} isn't there.`);
     }
+    // checked again here: the folders may have changed since the move was chosen
+    const overlapping = overlap(from, to);
+    if (overlapping) return giveUp(overlapping);
     try {
         // a move into `to` that stopped part way left its staging folder, and
         // everything else in `to` came from it: it is redone from the start
@@ -273,7 +323,8 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
         for (const name of names) {
             await copy(path.join(from, name), path.join(staging, name), {
                 recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false, preserveTimestamps: true,
-                filter: () => {
+                filter: async (source) => {
+                    if (!copied(await fs.promises.lstat(source))) return false;
                     progress.done = Math.min(progress.done + 1, progress.total);
                     onProgress({ ...progress });
                     return true;
@@ -292,7 +343,7 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
     try {
         clearFolder(from);
     } catch (err) {
-        return new Error(`Your data was moved, but ${from} couldn't be emptied. ${plainly(err)} You can delete it yourself.`);
+        return new MovedWithLeftovers(`Some files were left in ${from}. ${plainly(err)} You can delete them yourself.`);
     }
     try {
         fs.rmdirSync(from);
