@@ -15,8 +15,6 @@ export const PANEL_ID = "dev.paperboard.botcreator";
 export const BOTS_VERSION = 3;
 /** more than this is not something one computer should run */
 export const MAX_BOTS = 50;
-/** the one vault token from before several bots; moved to its bot once */
-export const LEGACY_TOKEN_NAME = "bot-token";
 
 export interface StoredBot {
     /** stable, never shown; doubles as the bot's project id in Blocks */
@@ -105,28 +103,14 @@ function readStoredBot(raw: any, index: number): StoredBot {
 }
 
 /**
- * Reads the saved config. Nothing saved is no bots. A config from before
- * several bots (`configured`, `applicationId`, `commands`) comes back as
- * `legacy`, for the service to move into a bot; one written by a newer Bot
- * Creator, or that is not a bot list, is refused.
+ * Reads the saved config. Nothing saved, or no list yet, is no bots; one
+ * written by a newer Bot Creator, or that is not a bot list, is refused.
  */
-export function readBotsConfig(saved: unknown):
-    | { kind: "bots"; config: BotsConfig }
-    | { kind: "legacy"; applicationId: string; commands: SlashCommandDefinition[] } {
-    if (saved === null || saved === undefined) return { kind: "bots", config: { version: BOTS_VERSION, bots: [] } };
+export function readBotsConfig(saved: unknown): BotsConfig {
+    if (saved === null || saved === undefined) return { version: BOTS_VERSION, bots: [] };
     if (typeof saved !== "object" || Array.isArray(saved)) throw new Error("the saved bots are damaged");
     const config = saved as Record<string, any>;
-    if (config.bots === undefined) {
-        if (config.configured === true) {
-            return {
-                kind: "legacy",
-                applicationId: typeof config.applicationId === "string" ? config.applicationId : "",
-                commands: readCommands(config.commands, "discord", "the saved bot"),
-            };
-        }
-        // never set up, or reset before several bots: nothing to run
-        return { kind: "bots", config: { version: BOTS_VERSION, bots: [] } };
-    }
+    if (config.bots === undefined) return { version: BOTS_VERSION, bots: [] };
     if (typeof config.version === "number" && config.version > BOTS_VERSION) {
         throw new Error(`they were saved by a newer version of Bot Creator (bots version ${config.version}); update Bot Creator to open them`);
     }
@@ -138,13 +122,7 @@ export function readBotsConfig(saved: unknown):
         seen.add(bot.id);
         return bot;
     });
-    return {
-        kind: "bots",
-        config: {
-            version: BOTS_VERSION,
-            bots,
-        },
-    };
+    return { version: BOTS_VERSION, bots };
 }
 
 /** Oldest first, the order bots were added in. */
