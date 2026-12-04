@@ -211,7 +211,6 @@ export function PaperInput(props: PaperInputProps) {
             isMultiline() && local.resize === false ? styles.fixedSize : "",
         );
 
-    // the field's box, built once: beside an action or alone
     const box = (
         <div class={className()}>
             <Show when={local.label}>
@@ -276,12 +275,11 @@ export function PaperInput(props: PaperInputProps) {
             data-disabled={local.disabled ? "true" : "false"}
             data-invalid={isInvalid() ? "true" : "false"}
         >
-            <Show when={action()} fallback={box}>
-                <div class={styles.line}>
-                    {box}
-                    {action()}
-                </div>
-            </Show>
+            {/* one parent for the box whether or not an action comes and goes: it is never moved */}
+            <div class={cx(styles.line, action() ? styles.withAction : "")}>
+                {box}
+                <Show when={action()}>{action()}</Show>
+            </div>
             <Show when={local.error}>
                 <span id={errorId} class={styles.error}>
                     {local.error}
