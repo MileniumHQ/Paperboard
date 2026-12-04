@@ -11,7 +11,6 @@ import type { GameDefinition } from "./types";
 export type * from "./types";
 
 export const games: readonly GameDefinition[] = [minecraft, terraria, palworld, tf2, cs2, gmod, rust, valheim, factorio];
-export const defaultGame = minecraft;
 /** Never interpret an unknown stored id as another game's files or commands. */
 export function gameFor(id: string): GameDefinition {
     const game = games.find((game) => game.id === id);

@@ -44,7 +44,8 @@ export function readServersConfig(saved: unknown): ServersConfig {
         throw new Error("The saved servers are damaged");
     const raw = saved as any;
     if (raw.servers === undefined) {
-        if (Object.keys(raw).length) throw new Error("The saved servers are damaged");
+        // Game Server from before v0.3 kept one server's settings at the top
+        if (Object.keys(raw).length) throw new Error("The saved servers are from Game Server before v0.3, which this version can't read");
         return { version: SERVERS_VERSION, serversDirectory: newServersDirectory(), servers: [] };
     }
     if (raw.version !== SERVERS_VERSION)

@@ -103,16 +103,21 @@ function readStoredBot(raw: any, index: number): StoredBot {
 }
 
 /**
- * Reads the saved config. Nothing saved, or no list yet, is no bots; one
- * written by a newer Bot Creator, or that is not a bot list, is refused.
+ * Reads the saved config. Nothing saved is no bots; one written by a newer
+ * Bot Creator, by one from before v0.3, or that is not a bot list, is
+ * refused, so it is never written over.
  */
 export function readBotsConfig(saved: unknown): BotsConfig {
     if (saved === null || saved === undefined) return { version: BOTS_VERSION, bots: [] };
     if (typeof saved !== "object" || Array.isArray(saved)) throw new Error("the saved bots are damaged");
     const config = saved as Record<string, any>;
-    if (config.bots === undefined) return { version: BOTS_VERSION, bots: [] };
     if (typeof config.version === "number" && config.version > BOTS_VERSION) {
         throw new Error(`they were saved by a newer version of Bot Creator (bots version ${config.version}); update Bot Creator to open them`);
+    }
+    if (config.bots === undefined) {
+        if (Object.keys(config).length === 0) return { version: BOTS_VERSION, bots: [] };
+        if (config.configured !== undefined) throw new Error("they were saved by Bot Creator from before v0.3, which this version can't read");
+        throw new Error("the saved bots are damaged");
     }
     if (!Array.isArray(config.bots)) throw new Error("the saved bots are damaged");
     const seen = new Set<string>();

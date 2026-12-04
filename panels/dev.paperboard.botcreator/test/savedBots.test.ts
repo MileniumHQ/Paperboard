@@ -3,8 +3,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { errorMessage } from "@mileniumhq/paperapi";
-import type { BotsServiceState } from "../src/bots";
+import { errorMessage, secretsApi } from "@mileniumhq/paperapi";
+import { BOTS_VERSION, readBotsConfig, tokenName, type BotsServiceState } from "../src/bots";
 import { GLOBAL_SCOPE } from "../src/types";
 import { testDaemon } from "./helpers/daemon";
 import { startFakeDiscord, type FakeDiscord } from "./helpers/discord";
@@ -25,6 +25,32 @@ const configFile = async () => path.join((await testDaemon()).dataDir, "configs"
 const command = (name: string) => ({ id: `c-${name}`, name, description: `The ${name} command`, scope: GLOBAL_SCOPE, options: [], userInstall: false });
 
 describe("the saved bots", () => {
+    test("a list from before v0.3, or from a newer Bot Creator, is refused and left as it is, with every token kept", async () => {
+        expect(readBotsConfig({})).toEqual({ version: BOTS_VERSION, bots: [] });
+        const file = await configFile();
+        for (const [saved, why] of [
+            [{ configured: true, applicationId: "123", commands: [] }, "from before v0.3"],
+            [{ version: BOTS_VERSION + 1, accounts: [] }, "saved by a newer version of Bot Creator"],
+        ] as const) {
+            await savedBots([]);
+            fs.writeFileSync(file, JSON.stringify(saved));
+            await secretsApi.set("bot-token", "old-token", PANEL_ID);
+            await secretsApi.set(tokenName("b-kept"), "kept-token", PANEL_ID);
+            const before = fs.readFileSync(file, "utf8");
+
+            await startService({ discordApi: discord.api });
+            const state = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.botsError), "the refusal");
+            expect(state.botsError).toContain(why);
+            expect(state.bots).toEqual([]);
+            expect(fs.readFileSync(file, "utf8")).toBe(before);
+            expect((await secretsApi.get("bot-token", PANEL_ID)).value).toBe("old-token");
+            expect((await secretsApi.get(tokenName("b-kept"), PANEL_ID)).value).toBe("kept-token");
+            await stopServices();
+        }
+        await secretsApi.delete("bot-token", PANEL_ID);
+        await secretsApi.delete(tokenName("b-kept"), PANEL_ID);
+    });
+
     test("a saved command that is damaged refuses the saved bots, which are never written over", async () => {
         const fake = discord.addBot({ username: "Damaged" });
         await savedBots([{ stored: storedBot("b-damaged", fake.appId, { commands: [command("ping"), { ...command("ping"), id: "c-again" }] }), token: fake.token }]);
