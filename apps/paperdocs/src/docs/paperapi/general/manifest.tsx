@@ -107,7 +107,7 @@ export default function ManifestDoc() {
                         <td><PaperCode>endpoints</PaperCode></td>
                         <td><PaperCode>Record&lt;string, {"{ name, url }"}&gt;</PaperCode></td>
                         <td>No</td>
-                        <td>The base URLs of the online services the panel talks to, which people can change in Settings › Endpoints. See <PaperLink href="/docs/paperapi/endpoints/">Endpoints API</PaperLink>.</td>
+                        <td>The base URLs of the online services the panel talks to, which people can change in Settings, under Endpoints. See <PaperLink href="/docs/paperapi/endpoints/">Endpoints API</PaperLink>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>store</PaperCode></td>

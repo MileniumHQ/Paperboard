@@ -1,0 +1,212 @@
+import { createMemo, createSignal, For, Match, Show, Switch, type JSX } from "solid-js";
+import {
+    createRead,
+    PaperButton,
+    PaperEmptyState,
+    PaperError,
+    PaperIcon,
+    PaperInput,
+    PaperModal,
+    PaperPage,
+    PaperSectionHeader,
+    PaperSettingItem,
+    PaperSettingList,
+    showError,
+} from "@mileniumhq/paperui";
+import { createEndpointsApi, endpointUrl, PAPERBOARD_ENDPOINTS_OWNER, type ListedEndpoint, type PanelItem } from "@mileniumhq/paperapi";
+import PanelIcon from "../computer/PanelIcon";
+import paperboardIcon from "../../assets/Paperboard.png";
+import iconStyles from "../computer/panelIcon.module.css";
+
+interface Owner {
+    /** a panel id, or "paperboard" */
+    id: string;
+    endpoints: ListedEndpoint[];
+}
+
+interface Editing {
+    owner: string;
+    ownerName: string;
+    endpoint: ListedEndpoint;
+}
+
+/**
+ * Settings' Endpoints page: the online services Paperboard and each panel on
+ * `computerId` talk to, and where each one points. Searchable by who uses
+ * it, its name and its URL. `footer` goes at the end of Paperboard's list.
+ */
+export default function EndpointsSettings(props: {
+    computerId: string;
+    panel: (panelId: string) => PanelItem | undefined;
+    compact?: boolean;
+    footer?: JSX.Element;
+}) {
+    const api = () => createEndpointsApi(props.computerId);
+    // keyed by owner and endpoint id, a row stays the same row across reloads
+    const read = createRead(
+        async (computerId: string): Promise<Owner[]> =>
+            (await createEndpointsApi(computerId).list()).map((owner) => ({ id: owner.owner, endpoints: owner.endpoints })),
+        { source: () => props.computerId },
+    );
+    const [query, setQuery] = createSignal("");
+    const [editing, setEditing] = createSignal<Editing | null>(null);
+
+    const nameOf = (owner: string) => (owner === PAPERBOARD_ENDPOINTS_OWNER ? "Paperboard" : (props.panel(owner)?.name ?? owner));
+    const iconOf = (owner: string) =>
+        owner === PAPERBOARD_ENDPOINTS_OWNER ? (
+            <PaperIcon src={paperboardIcon} alt="" class={iconStyles.rounded} />
+        ) : (
+            <PanelIcon computerId={props.computerId} panel={props.panel(owner)} />
+        );
+
+    // an owner whose name matches shows all of its endpoints; otherwise only the ones that match
+    const shown = createMemo(() => {
+        const owners = read.value() ?? [];
+        const words = query().trim().toLowerCase();
+        if (!words) return owners.map((owner) => ({ owner, endpoints: owner.endpoints }));
+        return owners.flatMap((owner) => {
+            if (nameOf(owner.id).toLowerCase().includes(words)) return [{ owner, endpoints: owner.endpoints }];
+            const endpoints = owner.endpoints.filter((e) => e.name.toLowerCase().includes(words) || e.url.toLowerCase().includes(words));
+            return endpoints.length > 0 ? [{ owner, endpoints }] : [];
+        });
+    });
+    // Paperboard's own list ends with the footer, which a search for something else hides
+    const footerShown = () => props.footer !== undefined && (!query().trim() || "paperboard folder".includes(query().trim().toLowerCase()) || "paperboard".includes(query().trim().toLowerCase()));
+
+    return (
+        <PaperPage padding={props.compact ? "full" : undefined}>
+            <PaperInput icon="search" placeholder="Search" aria-label="Search endpoints" type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+            <Show when={read.error()}>
+                {(err) => (
+                    <PaperError
+                        title="Couldn't load the endpoints"
+                        error={err()}
+                        action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                    />
+                )}
+            </Show>
+            <Switch>
+                <Match when={read.value() === undefined}>{null}</Match>
+                <Match when={shown().length === 0 && !footerShown()}>
+                    <PaperEmptyState icon="search_off" title="No endpoints match" description={`Nothing is called or points to “${query().trim()}”.`} />
+                </Match>
+                <Match when={true}>
+                    <For each={shown()}>
+                        {(group) => (
+                            <>
+                                <PaperSectionHeader icon={iconOf(group.owner.id)} title={nameOf(group.owner.id)} />
+                                <PaperSettingList autoHeight>
+                                    <For each={group.endpoints}>
+                                        {(endpoint) => (
+                                            <PaperSettingItem
+                                                title={endpoint.name}
+                                                description={endpoint.url === endpoint.defaultUrl ? endpoint.url : `${endpoint.url} · Default: ${endpoint.defaultUrl}`}
+                                            >
+                                                <PaperButton
+                                                    aria-label={`Change ${endpoint.name}`}
+                                                    onClick={() => setEditing({ owner: group.owner.id, ownerName: nameOf(group.owner.id), endpoint })}
+                                                >
+                                                    Change
+                                                </PaperButton>
+                                            </PaperSettingItem>
+                                        )}
+                                    </For>
+                                    <Show when={group.owner.id === PAPERBOARD_ENDPOINTS_OWNER && footerShown()}>{props.footer}</Show>
+                                </PaperSettingList>
+                            </>
+                        )}
+                    </For>
+                </Match>
+            </Switch>
+            <EndpointModal
+                editing={editing()}
+                onClose={() => setEditing(null)}
+                save={async (url) => {
+                    const at = editing()!;
+                    await api().set(at.owner, at.endpoint.id, url);
+                    setEditing(null);
+                    await read.reload();
+                }}
+            />
+        </PaperPage>
+    );
+}
+
+/** Changes one endpoint's URL, or puts the default back. */
+function EndpointModal(props: { editing: Editing | null; onClose: () => void; save: (url: string | null) => Promise<void> }) {
+    const [value, setValue] = createSignal("");
+    const [invalid, setInvalid] = createSignal<string | null>(null);
+    const [saving, setSaving] = createSignal(false);
+    // each opening starts from what the endpoint uses now
+    const opened = createMemo(() => {
+        const at = props.editing;
+        if (at) {
+            setValue(at.endpoint.url);
+            setInvalid(null);
+        }
+        return at;
+    });
+
+    async function save(url: string | null) {
+        let kept: string | null = null;
+        if (url !== null) {
+            try {
+                kept = endpointUrl(url);
+            } catch (err) {
+                setInvalid((err as Error).message);
+                return;
+            }
+        }
+        setSaving(true);
+        try {
+            await props.save(kept);
+        } catch (err) {
+            showError(`Couldn't change ${opened()?.endpoint.name ?? "the endpoint"}`, err);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    const changed = () => opened() !== null && opened()!.endpoint.url !== opened()!.endpoint.defaultUrl;
+    return (
+        <PaperModal
+            open={opened() !== null}
+            onClose={props.onClose}
+            title={opened() ? `${opened()!.ownerName} · ${opened()!.endpoint.name}` : ""}
+            size="small"
+            footer={
+                <>
+                    <Show when={changed()}>
+                        <PaperButton variant="text" disabled={saving()} onClick={() => void save(null)}>
+                            Use Default
+                        </PaperButton>
+                    </Show>
+                    <PaperButton variant="text" onClick={props.onClose}>
+                        Cancel
+                    </PaperButton>
+                    <PaperButton variant="primary" disabled={saving()} onClick={() => void save(value())}>
+                        Save
+                    </PaperButton>
+                </>
+            }
+        >
+            <PaperInput
+                label="URL"
+                type="url"
+                fullWidth
+                value={value()}
+                error={invalid() ?? undefined}
+                invalid={invalid() !== null}
+                onInput={(e) => {
+                    setValue(e.currentTarget.value);
+                    setInvalid(null);
+                }}
+                onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    void save(value());
+                }}
+            />
+        </PaperModal>
+    );
+}

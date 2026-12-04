@@ -6,7 +6,7 @@ export default function EndpointsApiDoc() {
             <PaperText preset="header" as="h1">endpointsApi</PaperText>
             <PaperText preset="body" as="p">
                 endpointsApi gives a panel the base URL of each online service it talks to.
-                The panel declares them under <PaperCode>endpoints</PaperCode> in its <PaperLink href="/docs/paperapi/manifest/">manifest</PaperLink>, and people can point any of them somewhere else in Settings › Endpoints, such as a mirror or a server they host.
+                The panel declares them under <PaperCode>endpoints</PaperCode> in its <PaperLink href="/docs/paperapi/manifest/">manifest</PaperLink>, and people can point any of them somewhere else in Settings, under Endpoints, such as a mirror or a server they host.
                 It works on a panel page, in a widget and in a service.
                 A panel with an online service declares its base URL here instead of keeping it in its code.
             </PaperText>
@@ -33,7 +33,11 @@ async function forecast(lat: number, lon: number) {
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
 {`/** the URL the endpoint uses now, with no trailing slash */
-endpointsApi.get(id: string, panelId: string): Promise<string>;`}
+endpointsApi.get(id: string, panelId: string): Promise<string>;
+/** Paperboard only: every endpoint on the computer, Paperboard's first */
+endpointsApi.list(): Promise<EndpointOwner[]>;
+/** Paperboard only: changes one, or puts the manifest's back with null */
+endpointsApi.set(owner: string, id: string, url: string | null): Promise<string>;`}
             </PaperCode>
             <PaperTextList>
                 <li>Ask each time a request needs the URL, rather than keeping it: a change in Settings counts from the next call, with no restart.</li>
