@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { HomeFolder, moveHomeFolder } from "../../src/service/homeFolder";
+import { HomeFolder } from "../../src/service/homeFolder";
 import { shellToolset } from "../../src/service/shell";
 import { SLOW, tempDir } from "../support/host";
 
@@ -103,27 +103,5 @@ describe("the home folder", () => {
         home.erase();
         untouched();
         expect(fs.readdirSync(home.root)).toEqual(["Downloads"]);
-    });
-
-    test("the old browser/home is moved to home once, without overwriting anything", () => {
-        const root = tempDir("move");
-        dirs.push(root);
-        const from = path.join(root, "browser", "home");
-        const to = path.join(root, "home");
-        fs.mkdirSync(from, { recursive: true });
-        fs.writeFileSync(path.join(from, "old.txt"), "old");
-        moveHomeFolder(from, to);
-        expect(fs.existsSync(from)).toBe(false);
-        expect(fs.readFileSync(path.join(to, "old.txt"), "utf8")).toBe("old");
-        // run again with nothing to move: nothing changes
-        moveHomeFolder(from, to);
-        expect(fs.readdirSync(to)).toEqual(["old.txt"]);
-        // both exist (an older version ran after the move): the old one goes inside, beside what's there
-        fs.mkdirSync(from, { recursive: true });
-        fs.writeFileSync(path.join(from, "old.txt"), "older still");
-        moveHomeFolder(from, to);
-        expect(fs.readFileSync(path.join(to, "old.txt"), "utf8")).toBe("old");
-        expect(fs.readFileSync(path.join(to, "Earlier home folder", "old.txt"), "utf8")).toBe("older still");
-        expect(fs.existsSync(from)).toBe(false);
     });
 });
