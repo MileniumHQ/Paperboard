@@ -13,6 +13,7 @@ import { errorCode } from "@mileniumhq/paperapi/errors";
 import { ErrorCode } from "../core/protocol";
 import { RpcError } from "../rpc/errors";
 import type { DeviceWatch } from "../system/devices";
+import { isBackupFileName } from "./catalog";
 import { LocalBackupStore } from "./localStore";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
 
@@ -40,10 +41,11 @@ export async function driveIdAt(mount: string): Promise<string | null> {
     }
 }
 
-/** whether the drive at `mount` holds anything in its backups folder */
+/** whether the drive at `mount` holds a backup: a backup is there once its record is */
 export async function holdsBackups(mount: string): Promise<boolean> {
     try {
-        return (await fs.promises.readdir(path.join(mount, DRIVE_FOLDER, "backups"))).length > 0;
+        const files = await new LocalBackupStore(path.join(mount, DRIVE_FOLDER, "backups")).list("");
+        return files.some(({ name }) => name.endsWith(".json") && isBackupFileName(name));
     } catch (err) {
         // never backed up to, or pulled out mid-read
         if (["ENOENT", "ENOTDIR", "EIO", "ENXIO", "ENODEV"].includes(errorCode(err) ?? "")) return false;

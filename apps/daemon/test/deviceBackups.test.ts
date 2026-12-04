@@ -127,7 +127,7 @@ describe("a storage device as a backup location", () => {
         // the laptop that added it is gone: it was removed, and the location stayed with everyone
         const laptop = service(watch);
         const added = await laptop.locations.add({ kind: "device", label: "Samsung T7", deviceId: deviceId({ mount }) });
-        await (await laptop.locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
+        await (await laptop.locations.shelfAt(added.id)).store.put("p/_panel/20261203-120000-abcdef.json", slice("one"));
         const peers = peersAlone();
         peers.putLocation(elsewhere(laptop.peers.locations()[0], "c-gone", fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8")));
         // a drive that never held backups isn't offered
@@ -143,7 +143,7 @@ describe("a storage device as a backup location", () => {
         expect(used).toMatchObject({ id: added.id, detail: "This computer's storage device", usable: true });
         expect(peers.locations()[0]).toMatchObject({ device: { computer: "c-own" } });
         expect(await here.locations.found()).toEqual([]);
-        expect(await (await here.locations.shelfAt(added.id)).store.list("p/")).toEqual([{ name: "p/_panel/a.json", size: 3 }]);
+        expect(await (await here.locations.shelfAt(added.id)).store.list("p/")).toEqual([{ name: "p/_panel/20261203-120000-abcdef.json", size: 3 }]);
 
         // pulled out, it can't be taken over
         const other = peersAlone();
@@ -158,14 +158,22 @@ describe("a storage device as a backup location", () => {
         plugged.push({ mount, name: "USB" });
         const before = service(watch);
         const added = await before.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
-        await (await before.locations.shelfAt(added.id)).store.put("p/_panel/a.json", slice("one"));
+        await (await before.locations.shelfAt(added.id)).store.put("p/_panel/20261203-120000-abcdef.json", slice("one"));
         const id = fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8");
 
-        // one that never held a backup isn't offered, though it has an id
+        // one that never held a backup isn't offered, though it has an id, nor one whose backups were all deleted
         const sd = path.join(tempDir(), "SD");
         fs.mkdirSync(sd);
         plugged.push({ mount: sd, name: "SD Card" });
-        await before.locations.add({ kind: "device", label: "SD Card", deviceId: deviceId({ mount: sd }) });
+        const card = await before.locations.add({ kind: "device", label: "SD Card", deviceId: deviceId({ mount: sd }) });
+        const stick = path.join(tempDir(), "Stick");
+        fs.mkdirSync(stick);
+        plugged.push({ mount: stick, name: "Stick" });
+        const emptied = await before.locations.add({ kind: "device", label: "Stick", deviceId: deviceId({ mount: stick }) });
+        const { store } = await before.locations.shelfAt(emptied.id);
+        await store.put("p/_panel/20261203-120000-abcdef.json", slice("gone"));
+        await store.remove("p/_panel/20261203-120000-abcdef.json");
+        await before.locations.remove(card.id);
 
         // a fresh start: nobody lists it
         const fresh = service(watch);
@@ -173,7 +181,7 @@ describe("a storage device as a backup location", () => {
         const again = await fresh.locations.add({ kind: "device", label: "USB", deviceId: deviceId({ mount }) });
         expect(fs.readFileSync(path.join(mount, DRIVE_FOLDER, "id"), "utf8")).toBe(id);
         expect(await fresh.locations.found()).toEqual([]);
-        expect(await (await fresh.locations.shelfAt(again.id)).store.list("p/")).toEqual([{ name: "p/_panel/a.json", size: 3 }]);
+        expect(await (await fresh.locations.shelfAt(again.id)).store.list("p/")).toEqual([{ name: "p/_panel/20261203-120000-abcdef.json", size: 3 }]);
     });
 
     test("a backup, restore and delete through the service keep the drive from being ejected, and let it go after", async () => {

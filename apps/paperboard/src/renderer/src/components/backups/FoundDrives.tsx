@@ -58,7 +58,7 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
                                 <For each={found().drives}>
                                     {(drive) => <FoundDriveRow drive={drive} takenLabels={props.takenLabels} onAdded={() => {
                                         props.onAdded();
-                                        void read.reload();
+                                        return read.reload();
                                     }} />}
                                 </For>
                             </PaperList>
@@ -74,7 +74,7 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
 };
 
 /** One found drive, with its own action: Add, or Use Here for another computer's. */
-const FoundDriveRow: Component<{ drive: Found; takenLabels: readonly string[]; onAdded: () => void }> = (props) => {
+const FoundDriveRow: Component<{ drive: Found; takenLabels: readonly string[]; onAdded: () => Promise<void> }> = (props) => {
     const using = createAction();
     const where = () => (props.drive.computer.isLocal ? "this computer" : props.drive.computer.name);
     const verb = () => (props.drive.location ? (props.drive.computer.isLocal ? "Use Here" : `Use on ${props.drive.computer.name}`) : "Add");
@@ -84,7 +84,8 @@ const FoundDriveRow: Component<{ drive: Found; takenLabels: readonly string[]; o
         return using.run(location ? `Couldn't use ${location.label} on ${where()}` : `Couldn't add ${drive.name}`, async () => {
             if (location) await backupLocationsApi.useHere(location.id, drive.computer.id);
             else await backupLocationsApi.add({ kind: "device", label: deviceLocationLabel(drive.name, props.takenLabels), deviceId: drive.deviceId }, drive.computer.id);
-            props.onAdded();
+            // busy until the list no longer offers it
+            await props.onAdded();
         });
     };
     return (

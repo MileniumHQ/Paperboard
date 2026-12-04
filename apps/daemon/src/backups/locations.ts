@@ -449,7 +449,8 @@ export class BackupLocations {
     /**
      * The drives plugged in here that hold backups but aren't a location this
      * computer uses: one a lost computer backed up to, or one from before a
-     * fresh start. One that was a location and never held a backup isn't offered. Each says the location it is already (another
+     * fresh start. One whose backups are all gone, or that never held one,
+     * isn't offered. Each says the location it is already (another
      * computer's), or null when it's none.
      */
     async found(): Promise<FoundDrive[]> {
