@@ -206,7 +206,7 @@ export default function ColorsDoc() {
             <PaperText preset="subheader" as="h2" id="primary-ink">Ink</PaperText>
             <PaperText preset="body" as="p">
                 <PaperCode>--paper-primary-ink</PaperCode> is the action color as text or a glyph on a plain or tinted surface.
-                It is the deep blue <PaperCode>#025dc9</PaperCode> in light and a lifted blue <PaperCode>#74acfe</PaperCode> in dark, so it reads in both themes.
+                It is the deep blue <PaperCode>#025dc9</PaperCode> in light and a lifted blue <PaperCode>#74acfe</PaperCode> in dark, so it reads in both themes.{" "}
                 <PaperCode>--paper-success-ink</PaperCode> (<PaperCode>#057836</PaperCode>, <PaperCode>#2fbf66</PaperCode>) and <PaperCode>--paper-danger-ink</PaperCode> (<PaperCode>#ba0329</PaperCode>, <PaperCode>#ff7378</PaperCode>) do the same for green and red.
                 Use an ink, not the plain role, for colored text: the plain roles are fills and are under 4.5:1 as small text. Other roles have no ink token.
             </PaperText>
