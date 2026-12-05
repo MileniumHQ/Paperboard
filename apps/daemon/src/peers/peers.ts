@@ -17,7 +17,7 @@ import { ErrorCode } from "../core/protocol";
 import { getNetworkIp } from "../core/util";
 import type { StoredLocation } from "../backups/config";
 import { logger } from "../core/logger";
-import type { AuthorizedToken, PaperCraneAuth } from "../security/auth";
+import { CODE_LETS_IN_MS, type AuthorizedToken, type PaperCraneAuth } from "../security/auth";
 import { certFingerprint } from "../security/pinnedTls";
 import { secretsMatch } from "../security/secretCompare";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
@@ -250,8 +250,9 @@ export class Peers extends EventEmitter {
         if (!this.shown) return;
         clearTimeout(this.shown.timer);
         this.shown = { ...this.shown, entered: entry.token };
-        // not joined nor taken back by then: it is over, hidden or not, which ends the code too
-        this.revokeIn(entry.token, CODE_FOR_MS);
+        // not joined nor taken back by then: it is over, hidden or not, which
+        // ends the code too. The token says so itself, for a daemon that ends first
+        this.revokeIn(entry.token, CODE_LETS_IN_MS);
     };
 
     /** The others a computer that entered the code is added to. */
@@ -594,17 +595,18 @@ export class Peers extends EventEmitter {
             untold: this.kept.untold.filter((print) => !this.isPresent(computerKey(print))),
         });
         for (const line of gone) if (!this.isPresent(line.key)) this.standing.delete(printIn(line));
-        this.letInListed(gone);
+        this.letInListed();
         this.emit("change");
         this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
         this.round();
     }
 
-    private letInListed(gone: readonly SharedLine[] = this.list.all().filter((line) => line.gone && isComputerLine(line))): void {
-        for (const line of gone) if (!this.isPresent(line.key)) this.options.auth.revokeToken(this.tokensFor(factsIn(line).cert).ours);
-        for (const line of this.others()) {
-            const { name, cert } = factsIn(line);
-            const { ours } = this.tokensFor(cert);
+    // Every token a computer was let in with that the list no longer has is
+    // taken back, whichever write a daemon that ended last got to.
+    private letInListed(): void {
+        const listed = new Map(this.others().map((line) => [this.tokensFor(factsIn(line).cert).ours, factsIn(line).name]));
+        for (const token of this.options.auth.peerGrants()) if (!listed.has(token)) this.options.auth.revokeToken(token);
+        for (const [ours, name] of listed) {
             if (this.options.auth.matchToken(ours)) continue;
             try { this.options.auth.grant(ours, name); }
             catch (err) { logger.error(`[peers] ${name} isn't let in:`, err); }

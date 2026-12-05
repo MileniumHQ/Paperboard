@@ -30,6 +30,13 @@ export interface AuthorizedToken {
     // the daemon's own credential for the panel (service spawn), which a
     // host never owns.
     issuedBy?: string;
+    // a computer that pairs both ways: Peers grants it for a listed computer
+    // and takes it back once that computer is no longer listed
+    peer?: true;
+    // what a code let in lasts until (ISO): the computer that entered it
+    // joins by then, and signs in as the list has it from there. Saved with
+    // the token, so a daemon that ends in between doesn't keep it.
+    until?: string;
 }
 
 /** A pairing half done: the code was answered, and not yet proven. */
@@ -40,6 +47,9 @@ export interface PairingProof {
     code: string;
     proven: (finish: string) => boolean;
 }
+
+/** how long what a code let in lasts, unless it is given back first */
+export const CODE_LETS_IN_MS = 10 * 60_000;
 
 const NOT_PAIRING = "No pairing code is open on the computer you're adding. The code ended or was already used, so show a new one there.";
 const BASE_LOCKOUT_MS = 5_000;
@@ -152,10 +162,14 @@ export class PaperCraneAuth extends EventEmitter {
     public matchToken(token?: unknown): AuthorizedToken | null {
         if (typeof token !== "string" || !token) return null;
         const entry = this.tokenIndex.get(this.tokenHash(token));
-        if (entry && secretsMatch(entry.token, token)) {
+        if (entry && !this.isOver(entry) && secretsMatch(entry.token, token)) {
             return entry;
         }
         return null;
+    }
+
+    private isOver(entry: AuthorizedToken): boolean {
+        return entry.until !== undefined && !(Date.parse(entry.until) > this.now());
     }
 
     // random 6-digit code via crypto
@@ -245,8 +259,13 @@ export class PaperCraneAuth extends EventEmitter {
     public grant(token: string, clientName: string): void {
         if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`);
         const at = new Date().toISOString();
-        this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at });
+        this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at, peer: true });
         this.saveTokens();
+    }
+
+    /** the tokens grant() let in */
+    public peerGrants(): string[] {
+        return [...this.authorizedTokens.values()].filter((entry) => entry.peer).map((entry) => entry.token);
     }
 
     private pairedClients(): AuthorizedToken[] {
@@ -290,8 +309,9 @@ export class PaperCraneAuth extends EventEmitter {
         // and overwritten by the next host-token save
         const list = readStateFileSync<AuthorizedToken[]>(this.tokensFile, [], "paired token store");
         if (Array.isArray(list)) {
+            // what a code let in is over by now: left out, and the next save drops it
             for (const item of list) {
-                if (item?.token) this.authorizedTokens.set(item.token, item);
+                if (item?.token && !this.isOver(item)) this.authorizedTokens.set(item.token, item);
             }
         }
         this.rebuildIndex();
@@ -436,6 +456,7 @@ export class PaperCraneAuth extends EventEmitter {
             clientName: clientName || "Paperboard Client",
             pairedAt: new Date().toISOString(),
             lastSeenAt: new Date().toISOString(),
+            until: new Date(this.now() + CODE_LETS_IN_MS).toISOString(),
         };
 
         this.authorizedTokens.set(token, entry);
