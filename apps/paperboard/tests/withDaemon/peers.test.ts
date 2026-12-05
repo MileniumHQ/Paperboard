@@ -243,13 +243,15 @@ describe("pairing both ways", () => {
 
 	test("the other computer ending it takes it off this one's list, and the port opens again after a restart while it lasts", async () => {
 		const { mine, theirs, far, pool, paired } = await pair();
-		const { port } = read(mine, "network.json");
 		pool.dispose();
 		pools.length = 0;
 		const again = openPool();
 		await again.init();
 		const cert = readTlsCert(path.join(mine, "local"))!;
-		await waitFor("the network port to open again", () => answers(port, cert));
+		// the port it had, or another when a daemon in another test took that one meanwhile (every new one asks for the same first)
+		const port = () => read(mine, "network.json").port as number;
+		await waitFor("the network port to open again", () => answers(port(), cert));
+		const opened = port();
 
 		const rpc = await far.rpc();
 		await rpc.ok("peer:remove", { cert });
@@ -257,7 +259,7 @@ describe("pairing both ways", () => {
 		await waitFor("it to leave the list", () => !again.listComputers().some((c) => c.id === paired.id));
 		expect(tokens(mine)).toEqual([]);
 		expect(listed(theirs)).toHaveLength(1);
-		await waitFor("the network port to close", async () => !(await answers(port, cert)));
+		await waitFor("the network port to close", async () => !(await answers(opened, cert)));
 	});
 
 	// Inventory: Security — a computer added to one is added to all, and one removed from one is removed from all.
