@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { getTransport } from "@mileniumhq/paperapi";
 import { clearWorkloads, testDaemon } from "./helpers/crane";
 import { call, panelFiles, PANEL_ID, serviceState, startService, stopServices } from "./helpers/service";
-import { stateWhere } from "./helpers/wait";
+import { stateWhere, until } from "./helpers/wait";
 
 // each wait below has its own bound; a test as a whole may take longer than bun's 5 s default
 setDefaultTimeout(60_000);
@@ -65,8 +65,44 @@ describe("the saved-commands file is never overwritten blindly", () => {
         await call.reloadSavedCommands();
         await call.saveCommand({ label: "Test", command: "make test" });
         expect(await sharedLabels()).toEqual(["Build", "Test"]);
-        // the list left the file it was in before it was shared, and is moved only once
-        expect(JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).commands).toBeUndefined();
+        // the file keeps a copy of the shared list, which isn't moved again
+        const file = await until("the copy to have both", () => JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")), (doc) => doc.commands.length === 2);
+        expect(file.shared).toBe(true);
+        expect(file.commands.map((c: any) => c.label)).toEqual(["Build", "Test"]);
+    });
+
+    // Inventory: Updates — a Terminal from before the list was shared still reads it after a downgrade.
+    test("the file keeps a copy of the shared list for an older Terminal, and its copy brings nothing back", async () => {
+        const removed = { id: "cmd_gone", label: "Gone", command: "echo gone" };
+        const dir = await panelFiles({ [FILE]: JSON.stringify({ version: 1, commands: [removed], shared: true, lastRuns: {}, running: [] }) });
+        await startService();
+        await stateWhere(PANEL_ID, (s: any) => s.savedCommandsError === "", "the list read");
+        const copy = () => JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).commands.map((c: any) => c.label);
+        // what was removed while this Terminal was off stays removed, here and in its copy
+        await until("the copy to follow the list", copy, (labels) => labels.length === 0);
+        expect(await sharedLabels()).toEqual([]);
+
+        const id = await call.saveCommand({ label: "Build", command: "make" });
+        await call.saveCommand({ label: "Test", command: "make test" });
+        await until("the copy to have both", copy, (labels) => labels.join() === "Build,Test");
+        await call.removeSavedCommand({ id });
+        const lint = await call.saveCommand({ label: "Lint", command: "make lint" });
+        await call.saveCommand({ label: "Keep", command: "make keep" });
+        await until("the copy to have three", copy, (labels) => labels.join() === "Test,Lint,Keep");
+
+        // a list an older Terminal changed has no mark: what it added is moved in and what it removed goes,
+        // and what another computer removed meanwhile stays removed
+        await stopServices();
+        const older = JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8"));
+        delete older.shared;
+        older.commands = older.commands.filter((c: any) => c.label !== "Test");
+        older.commands.push({ id: "cmd_older", label: "Older", command: "echo older" });
+        fs.writeFileSync(path.join(dir, FILE), JSON.stringify(older));
+        await getTransport().call("shared:set", { panelId: PANEL_ID, field: "commands", name: lint, value: null });
+        await startService();
+        await stateWhere(PANEL_ID, (s: any) => s.savedCommands.map((c: any) => c.label).join() === "Keep,Older", "the older Terminal's changes moved in");
+        expect(await sharedLabels()).toEqual(["Keep", "Older"]);
+        await until("the copy to be marked again", () => JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).shared, (shared) => shared === true);
     });
 
     test("adds and removes sent at once are applied one after another, each saved before it shows", async () => {

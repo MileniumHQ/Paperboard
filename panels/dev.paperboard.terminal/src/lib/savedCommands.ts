@@ -35,8 +35,14 @@ interface RunningRecord {
 
 export interface SavedCommandsDoc {
     version: number;
-    /** TODO(remove after v0.6): the list, from before it was shared; moved there once */
-    commands?: SavedCommand[];
+    /**
+     * TODO(remove after v0.6): the list, for a Terminal from before it was
+     * shared, which can't read the file without it. Without `shared`, it's
+     * that Terminal's list, and is moved into the shared one once.
+     */
+    commands: SavedCommand[];
+    /** TODO(remove after v0.6): `commands` is a copy of the shared list */
+    shared?: true;
     /** Finished runs only; a run still going is in `running`. */
     lastRuns: Record<string, CommandRun>;
     /** Runs in flight, so a restarted service can take them back. */
@@ -63,6 +69,12 @@ export interface SavedCommandsDeps {
     listReady(): Promise<void>;
     load(): Promise<unknown>;
     save(doc: SavedCommandsDoc): Promise<void>;
+    /**
+     * TODO(remove after v0.6): the ids of the copy last written, kept where a
+     * Terminal from before the list was shared doesn't write; null before one was
+     */
+    loadCopied(): Promise<unknown>;
+    saveCopied(ids: string[]): Promise<void>;
     /** Resolves once the daemon accepted the spawn; rejects if it refused. */
     start(procId: string, command: string): Promise<void>;
     onExit(procId: string, callback: (exitCode?: number) => void): () => void;
@@ -161,7 +173,7 @@ function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
             running.push({ commandId: rec.commandId, procId: rec.procId, startedAt: rec.startedAt });
         }
     }
-    return { version: SAVED_COMMANDS_VERSION, commands, lastRuns, running };
+    return { version: SAVED_COMMANDS_VERSION, commands, ...(doc.shared === true ? { shared: true as const } : {}), lastRuns, running };
 }
 
 interface LiveRun {
@@ -191,6 +203,8 @@ export class SavedCommands {
     private loaded = false;
     /** TODO(remove after v0.6): the list as the file has it, where a Paperboard Server from before anything was shared can't move it */
     private unshared: SavedCommand[] | null = null;
+    /** TODO(remove after v0.6): the list the file has a copy of, for a Terminal from before it was shared */
+    private copied = "";
     private readonly transactions = new SerialQueue();
     private readonly now: () => number;
     private readonly newId: () => string;
@@ -215,7 +229,9 @@ export class SavedCommands {
 
     /** The shared list changed, here or on another computer. */
     listChanged(): void {
-        if (this.loaded) this.publish();
+        if (!this.loaded) return;
+        this.publish();
+        this.keepCopy();
     }
 
     async init(): Promise<void> {
@@ -244,16 +260,12 @@ export class SavedCommands {
                 () => null,
                 (err) => {
                     if (errorCode(err) !== "NOT_FOUND") throw err;
-                    return doc.commands!;
+                    return doc.commands;
                 },
             );
-            // TODO(remove after v0.6): the list from before it was shared
-            if (!this.unshared && doc.commands!.length > 0) {
-                const shared = this.deps.list.all();
-                let place = nextPlace(shared);
-                for (const { id, label, command } of doc.commands!) if (!shared[id]) await this.deps.list.set(id, { label, command, place: place++ });
-                await this.deps.save({ version: SAVED_COMMANDS_VERSION, lastRuns: doc.lastRuns, running: doc.running });
-            }
+            // TODO(remove after v0.6): the list a Terminal from before it was shared kept
+            if (!this.unshared && !doc.shared) await this.moveIn(doc.commands);
+            this.copied = doc.shared ? JSON.stringify(doc.commands) : "";
             this.runs = doc.lastRuns;
             this.loadError = "";
             this.loaded = true;
@@ -266,6 +278,26 @@ export class SavedCommands {
             throw new Error(this.loadError);
         }
         if (running.length > 0) await this.takeBack(running);
+        else this.keepCopy();
+    }
+
+    /**
+     * TODO(remove after v0.6): what a Terminal from before the list was shared
+     * changed in it. Against the copy it started from, what it added is added
+     * and what it removed is removed; the rest is left as the shared list has
+     * it, so what was removed elsewhere meanwhile stays removed.
+     */
+    private async moveIn(commands: SavedCommand[]): Promise<void> {
+        const raw = await this.deps.loadCopied();
+        if (raw !== null && raw !== undefined && !(Array.isArray(raw) && raw.every((id) => typeof id === "string" && ID_PATTERN.test(id)))) {
+            throw new Error("the copied commands file is not a list of ids");
+        }
+        const copied = new Set(raw === null || raw === undefined ? [] : (raw as string[]));
+        const kept = new Set(commands.map(({ id }) => id));
+        const shared = this.deps.list.all();
+        let place = nextPlace(shared);
+        for (const { id, label, command } of commands) if (!shared[id] && !copied.has(id)) await this.deps.list.set(id, { label, command, place: place++ });
+        for (const id of copied) if (!kept.has(id) && shared[id]) await this.deps.list.delete(id);
     }
 
     view(): SavedCommandsView {
@@ -299,7 +331,7 @@ export class SavedCommands {
             } catch (err) {
                 throw new Error(`The command was not saved: ${errorMessage(err)}`);
             }
-            this.publish();
+            this.listChanged();
             return id;
         });
     }
@@ -315,7 +347,7 @@ export class SavedCommands {
             }
             // a run already started keeps going until it exits or times out; its
             // outcome has nowhere to land and is dropped (see settle)
-            this.publish();
+            this.listChanged();
         });
     }
 
@@ -348,7 +380,7 @@ export class SavedCommands {
         // the child is the daemon's and outlives this service: it must be on
         // record before the run counts as started
         try {
-            await this.transaction(() => this.deps.save(this.docNow()));
+            await this.transaction(() => this.save());
         } catch (err) {
             // abandoned before the kill: the exit it causes arrives while the
             // kill is awaited and must not be recorded as the run's outcome
@@ -435,7 +467,7 @@ export class SavedCommands {
             };
         }
         try {
-            await this.transaction(() => this.deps.save(this.docNow()));
+            await this.transaction(() => this.save());
         } catch (err) {
             // quiet: shutdown: the service is going away, nothing is left to show it
             console.error("[TerminalService] could not record the runs stopped at shutdown:", err);
@@ -525,7 +557,7 @@ export class SavedCommands {
             live.timeout = setTimeout(() => this.expire(rec.commandId, live), left);
         }
         try {
-            await this.transaction(() => this.deps.save(this.docNow()));
+            await this.transaction(() => this.save());
         } catch (err) {
             this.deps.problem("The runs taken back after a restart couldn't be recorded", errorMessage(err));
         }
@@ -569,7 +601,7 @@ export class SavedCommands {
             if (outcome.state !== "running") this.deps.onFinished?.({ ...command }, outcome);
         }
         // a stop waiting on this run ends once the outcome is on record
-        this.transaction(() => this.deps.save(this.docNow()))
+        this.transaction(() => this.save())
             .catch((err) => this.deps.problem("A command's last run couldn't be saved", `${live.commandId}: ${errorMessage(err)}`))
             .finally(() => live.onSettled?.());
     }
@@ -594,6 +626,22 @@ export class SavedCommands {
         return this.transactions.run(work);
     }
 
+    private async save(): Promise<void> {
+        const doc = this.docNow();
+        // the ids first: a copy whose ids weren't kept would be read as an older Terminal's list
+        if (doc.shared) await this.deps.saveCopied(doc.commands.map(({ id }) => id));
+        await this.deps.save(doc);
+        this.copied = doc.shared ? JSON.stringify(doc.commands) : "";
+    }
+
+    /** TODO(remove after v0.6): the file's copy of the list follows it, for a Terminal from before it was shared */
+    private keepCopy(): void {
+        this.transaction(async () => {
+            if (this.unshared || this.copied === JSON.stringify(this.commands)) return;
+            await this.save();
+        }).catch((err) => this.deps.problem("Saved commands couldn't be written to this computer's file", errorMessage(err)));
+    }
+
     private docNow(): SavedCommandsDoc {
         const lastRuns: Record<string, CommandRun> = {};
         for (const { id } of this.commands) {
@@ -603,8 +651,9 @@ export class SavedCommands {
         const running: RunningRecord[] = [...this.live.values()]
             .filter((live) => live.accepted && !live.settled)
             .map((live) => ({ commandId: live.commandId, procId: live.procId, startedAt: live.startedAt }));
-        // the list stays in the file until it can be moved
-        return { version: SAVED_COMMANDS_VERSION, ...(this.unshared ? { commands: this.unshared } : {}), lastRuns, running };
+        // where the list can't be shared yet, the file's list is the only one
+        if (this.unshared) return { version: SAVED_COMMANDS_VERSION, commands: this.unshared, lastRuns, running };
+        return { version: SAVED_COMMANDS_VERSION, commands: this.commands, shared: true, lastRuns, running };
     }
 
     private publish(): void {
