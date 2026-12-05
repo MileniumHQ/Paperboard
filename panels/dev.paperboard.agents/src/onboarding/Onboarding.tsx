@@ -20,7 +20,7 @@ import { errorMessage } from "@mileniumhq/paperapi";
 import { AGENT_FACE_PX, Face } from "../face/Face";
 import { skinFor } from "../face/skins";
 import { createFace, type FaceController } from "../face/controller";
-import { createSpeaker, type Speaker } from "./speech";
+import { createSpeaker, type Segment, type Speaker } from "./speech";
 import { scriptFor } from "./script";
 import { SEARCH_MODELS_FROM, brainCli, createModels, loadedModels } from "../lib/brains";
 import BrainLogo from "../lib/BrainLogo";
@@ -166,6 +166,11 @@ function Flow(props: MeetingProps) {
 
 type Getter<T> = () => T;
 type Setter<T> = (v: T) => void;
+
+/** Speech, by place: the segment being typed grows in place, it isn't built again per letter. */
+function Segments(props: { each: Segment[] }) {
+    return <Index each={props.each}>{(seg) => <>{seg().br ? <br /> : seg().bold ? <strong>{seg().text}</strong> : seg().text}</>}</Index>;
+}
 
 function Scenes(props: {
     agent: Agent;
@@ -399,15 +404,10 @@ function Scenes(props: {
                         }}
                         aria-live="polite"
                     >
-                        {/* by place: the segment being typed grows in place, it isn't built again per character */}
-                        <Index each={props.speaker.segments()}>
-                            {(seg) => <>{seg().br ? <br /> : seg().bold ? <strong>{seg().text}</strong> : seg().text}</>}
-                        </Index>
+                        <Segments each={props.speaker.segments()} />
                         {/* the rest of the line, laid out where it will be typed, so no word moves as it's written */}
                         <span class={styles.untyped} aria-hidden="true">
-                            <Index each={props.speaker.rest()}>
-                                {(seg) => <>{seg().br ? <br /> : seg().bold ? <strong>{seg().text}</strong> : seg().text}</>}
-                            </Index>
+                            <Segments each={props.speaker.rest()} />
                         </span>
                     </div>
                 </div>
@@ -489,10 +489,7 @@ function Scenes(props: {
                                     <Show when={brainReady() || brain()?.phase === "installed" || (brain()?.phase === "none" && brain()?.found)}>
                                         <PaperText preset="hint">{brainLine(h(), brain()!, props.agent.where())}</PaperText>
                                     </Show>
-                                    {/* only while there's something to show: an empty one would still take a gap */}
-                                    <Show when={brain()?.phase !== "ready" && brain()?.phase !== "installed"}>
-                                        <BrainStatus agent={props.agent} harness={h()} actions={actions} />
-                                    </Show>
+                                    <BrainStatus agent={props.agent} harness={h()} actions={actions} />
                                     <Show when={!["installing", "signing-in", "unsupported"].includes(brain()?.phase ?? "")}>
                                         <BrainButtons agent={props.agent} harness={h()} actions={actions} onProviders={() => setProviders(true)} />
                                     </Show>
