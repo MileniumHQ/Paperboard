@@ -351,7 +351,14 @@ function Scenes(props: {
     createEffect(
         on(wizard.currentStep, (step) => {
             setRevealed(false);
-            void scenes[step]?.().then((finished) => finished && setRevealed(true));
+            void scenes[step]?.().then(
+                (finished) => finished && setRevealed(true),
+                (err) => {
+                    // a line that can't be said still lets the step go on
+                    if (wizard.currentStep() === step) setRevealed(true);
+                    showError("Couldn't say that line", err);
+                },
+            );
         }),
     );
 

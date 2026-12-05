@@ -4,6 +4,7 @@
 // herself up.
 
 import { characterOf, type Character } from "../contract";
+import { literal } from "./speech";
 
 export interface Script {
     /** the user just picked the name */
@@ -22,7 +23,7 @@ export interface Script {
 
 const DEFAULT: Script = {
     named: (name) => [
-        `[satisfied][bounce]**${name}** it is! [happy]I like that name.`,
+        `[satisfied][bounce]**${literal(name)}** it is! [happy]I like that name.`,
         "[sad]I also don't have a brain yet. All this is prewritten. [happy]Fortunately, you can give me that too!\nI can think with ChatGPT, Gemini, Claude, or another provider. Pick one and I'll download it.",
     ],
     place: "[unsure]You have a few computers, though. [happy]Which one should I run on?",

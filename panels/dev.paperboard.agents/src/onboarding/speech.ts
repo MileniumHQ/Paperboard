@@ -9,6 +9,7 @@ import { EXPRESSIONS, type Expression } from "../face/expressions";
 //   [pause 600]    wait
 //   **word**       bold
 //   \n             line break inside the same bubble
+//   \[ \] \* \\    the character itself: what the user typed goes in through literal()
 // Each line swaps the bubble: the old one fades out before the new one types in.
 // The last line stays up. With reduced motion asked for, nothing is paced:
 // every line is there at once, one paragraph each, the face takes the last
@@ -37,12 +38,16 @@ const SWAP_MS = 200;
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Text said as it is, whatever marks it holds: a name the user typed. */
+export const literal = (text: string) => text.replace(/[\\[\]*]/g, (ch) => `\\${ch}`);
+
 export function parse(line: string): Beat[] {
     const beats: Beat[] = [];
     let bold = false;
-    for (const part of line.split(/(\[[^\]]+\]|\*\*|\n)/)) {
+    for (const part of line.split(/(\\[\s\S]|\[[^\]]+\]|\*\*|\n)/)) {
         if (!part) continue;
-        if (part === "**") bold = !bold;
+        if (part.length === 2 && part.startsWith("\\")) beats.push({ kind: "text", text: part[1]!, bold });
+        else if (part === "**") bold = !bold;
         else if (part === "\n") beats.push({ kind: "br" });
         else if (part.startsWith("[") && part.endsWith("]")) {
             const [word, arg] = part.slice(1, -1).trim().split(/\s+/);
