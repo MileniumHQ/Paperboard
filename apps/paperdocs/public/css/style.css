@@ -469,12 +469,6 @@ body {
    overhead through magenta and coral to a gold horizon, a sun's glow low
    behind the city. The city (scripts/renders/city.js), seen from a corner,
    stands under the copy, its towers above the fold and its foot below. */
-/* The landing takes the sunset's rose as its accent, so the topbar, the
-   buttons and the lettering's shadows belong to the sky. */
-html:has(.cover) {
-    --paper-site-accent: #d94a84;
-}
-
 .cover {
     position: relative;
     z-index: 10;
@@ -517,7 +511,7 @@ html:has(.cover) {
 }
 
 .cover-sub {
-    max-width: 44ch;
+    max-width: 62ch;
     margin: 0;
     font-size: clamp(var(--paper-text-size-5), 0.6vw + 14px, var(--paper-text-size-7));
     line-height: var(--paper-leading-normal);
