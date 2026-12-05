@@ -70,8 +70,9 @@ export interface SavedCommandsDeps {
     load(): Promise<unknown>;
     save(doc: SavedCommandsDoc): Promise<void>;
     /**
-     * TODO(remove after v0.6): the ids of the copy last written, kept where a
-     * Terminal from before the list was shared doesn't write; null before one was
+     * TODO(remove after v0.6): the ids of the copy last written ({ ids }), kept
+     * where a Terminal from before the list was shared doesn't write; null
+     * before one was
      */
     loadCopied(): Promise<unknown>;
     saveCopied(ids: string[]): Promise<void>;
@@ -257,11 +258,7 @@ export class SavedCommands {
     private async read(): Promise<void> {
         let running: RunningRecord[];
         try {
-            const raw = await this.deps.load();
-            const doc = parseSavedCommandsDoc(raw);
-            // TODO(remove after v0.6): an older Terminal always writes its list; a file
-            // that's missing or empty is no list, not one with every command removed
-            const older = !doc.shared && Array.isArray((raw as { commands?: unknown } | null)?.commands);
+            const doc = parseSavedCommandsDoc(await this.deps.load());
             this.unshared = await this.deps.listReady().then(
                 () => null,
                 (err) => {
@@ -270,7 +267,7 @@ export class SavedCommands {
                 },
             );
             // TODO(remove after v0.6): the list a Terminal from before it was shared kept
-            if (!this.unshared && older) await this.moveIn(doc.commands);
+            if (!this.unshared && !doc.shared) await this.moveIn(doc.commands);
             this.copied = doc.shared ? JSON.stringify(doc.commands) : "";
             this.runs = doc.lastRuns;
             this.loadError = "";
@@ -289,21 +286,21 @@ export class SavedCommands {
 
     /**
      * TODO(remove after v0.6): what a Terminal from before the list was shared
-     * changed in it. Against the copy it started from, what it added is added
-     * and what it removed is removed; the rest is left as the shared list has
-     * it, so what was removed elsewhere meanwhile stays removed.
+     * added to it. Only added: a command is in neither the shared list nor the
+     * copy that Terminal started from. Nothing is ever taken out, so what was
+     * removed elsewhere stays removed, and what that Terminal removed comes
+     * back; two files out of step can't lose a command.
      */
     private async moveIn(commands: SavedCommand[]): Promise<void> {
-        const raw = await this.deps.loadCopied();
-        if (raw !== null && raw !== undefined && !(Array.isArray(raw) && raw.every((id) => typeof id === "string" && ID_PATTERN.test(id)))) {
+        const saved = await this.deps.loadCopied();
+        const ids = (saved as { ids?: unknown } | null)?.ids;
+        if (saved !== null && !(typeof saved === "object" && !Array.isArray(saved) && Array.isArray(ids) && ids.every((id) => typeof id === "string" && ID_PATTERN.test(id)))) {
             throw new Error("the copied commands file is not a list of ids");
         }
-        const copied = new Set(raw === null || raw === undefined ? [] : (raw as string[]));
-        const kept = new Set(commands.map(({ id }) => id));
+        const copied = new Set(saved === null ? [] : (ids as string[]));
         const shared = this.deps.list.all();
         let place = nextPlace(shared);
         for (const { id, label, command } of commands) if (!shared[id] && !copied.has(id)) await this.deps.list.set(id, { label, command, place: place++ });
-        for (const id of copied) if (!kept.has(id) && shared[id]) await this.deps.list.delete(id);
     }
 
     view(): SavedCommandsView {
@@ -634,7 +631,6 @@ export class SavedCommands {
 
     private async save(): Promise<void> {
         const doc = this.docNow();
-        // the ids first: a copy whose ids weren't kept would be read as an older Terminal's list
         const ids = doc.shared ? doc.commands.map(({ id }) => id) : null;
         if (ids && JSON.stringify(ids) !== this.copiedIds) {
             await this.deps.saveCopied(ids);

@@ -90,8 +90,8 @@ describe("the saved-commands file is never overwritten blindly", () => {
         await call.saveCommand({ label: "Keep", command: "make keep" });
         await until("the copy to have three", copy, (labels) => labels.join() === "Test,Lint,Keep");
 
-        // a list an older Terminal changed has no mark: what it added is moved in and what it removed goes,
-        // and what another computer removed meanwhile stays removed
+        // a list an older Terminal changed has no mark: what it added is moved in, what another computer
+        // removed meanwhile stays removed, and nothing is taken out for being missing from it
         await stopServices();
         const older = JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8"));
         delete older.shared;
@@ -100,14 +100,15 @@ describe("the saved-commands file is never overwritten blindly", () => {
         fs.writeFileSync(path.join(dir, FILE), JSON.stringify(older));
         await getTransport().call("shared:set", { panelId: PANEL_ID, field: "commands", name: lint, value: null });
         await startService();
-        await stateWhere(PANEL_ID, (s: any) => s.savedCommands.map((c: any) => c.label).join() === "Keep,Older", "the older Terminal's changes moved in");
-        expect(await sharedLabels()).toEqual(["Keep", "Older"]);
+        await stateWhere(PANEL_ID, (s: any) => s.savedCommands.map((c: any) => c.label).join() === "Test,Keep,Older", "the older Terminal's command moved in");
+        expect(await sharedLabels()).toEqual(["Test", "Keep", "Older"]);
         await until("the copy to be marked again", () => JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).shared, (shared) => shared === true);
     });
 
     // Inventory: Data loss — no file is no list, never one with every command removed.
-    test("a missing or empty file next to the copy's ids leaves the shared list as it is", async () => {
-        for (const file of [undefined, "{}"]) {
+    test("a missing, empty or older Terminal's file next to the copy's ids leaves the shared list as it is", async () => {
+        // the last is an older Terminal's list beside ids it never had: the two files out of step
+        for (const file of [undefined, "{}", JSON.stringify({ version: 1, commands: [], lastRuns: {}, running: [] })]) {
             await panelFiles(file === undefined ? { "saved-commands-copied.json": { ids: ["cmd_kept"] } } : { [FILE]: file, "saved-commands-copied.json": { ids: ["cmd_kept"] } });
             await getTransport().call("shared:set", { panelId: PANEL_ID, field: "commands", name: "cmd_kept", value: { label: "Kept", command: "echo kept", place: 1 } });
             await startService();
