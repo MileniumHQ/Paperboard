@@ -192,6 +192,15 @@ export class Places {
         ];
     }
 
+    /** the folder a place is on this computer, and the disk it's on; null while it isn't here */
+    whereIs(id: string): { root: string; disk: { id: string; name: string } | null } | null {
+        const list = this.list();
+        const place = list.find((one) => one.id === id);
+        if (!place?.available) return null;
+        const disk = place.kind === "disk" ? place : list.find((one) => one.id === place.disk);
+        return { root: place.location, disk: disk ? { id: disk.id, name: disk.name } : null };
+    }
+
     /** The drive over a place's root; it must be there. */
     async drive(id: string): Promise<Drive> {
         if (id === OWN_PLACE) return this.own;

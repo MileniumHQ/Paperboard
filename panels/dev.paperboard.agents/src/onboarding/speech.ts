@@ -7,6 +7,7 @@ import { EXPRESSIONS, type Expression } from "../face/expressions";
 //   [happy]        change expression (after a short beat)
 //   [bounce]       hop
 //   [pause 600]    wait
+//   \[  \*  \\      the character itself, not a direction (literal())
 //   **word**       bold
 //   \n             line break inside the same bubble
 // Each line swaps the bubble: the old one fades out before the new one types in. The whole line is laid out from
@@ -40,12 +41,17 @@ const SWAP_MS = 200;
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Text said as it is, such as a name the user typed: its brackets and stars aren't directions. */
+export const literal = (text: string) => text.replace(/[\\[\]*]/g, "\\$&");
+
+/** A line's beats; a backslash makes the character after it text (see literal). */
 export function parse(line: string): Beat[] {
     const beats: Beat[] = [];
     let bold = false;
-    for (const part of line.split(/(\[[^\]]+\]|\*\*|\n)/)) {
+    for (const part of line.split(/(\\[\s\S]|\[[^\]]+\]|\*\*|\n)/)) {
         if (!part) continue;
-        if (part === "**") bold = !bold;
+        if (part.length === 2 && part.startsWith("\\")) beats.push({ kind: "text", text: part[1]!, bold });
+        else if (part === "**") bold = !bold;
         else if (part === "\n") beats.push({ kind: "br" });
         else if (part.startsWith("[") && part.endsWith("]")) {
             const [word, arg] = part.slice(1, -1).trim().split(/\s+/);
@@ -156,6 +162,8 @@ export function createSpeaker(face: FaceController) {
 
     /** Speak the lines in order. Resolves true when finished, false if interrupted. */
     const say = async (lines: string[]): Promise<boolean> => {
+        // a line that can't be read throws here, before the speaker changes
+        const beats = lines.map(parse);
         stop();
         if (reduced()) return sayAtOnce(lines);
         const gen = generation;
@@ -170,7 +178,7 @@ export function createSpeaker(face: FaceController) {
                 setTyped(0);
                 setShown(true);
             });
-            for (const beat of parse(lines[li]!)) {
+            for (const beat of beats[li]!) {
                 if (beat.kind === "face") {
                     face.talk(false);
                     if (!(await sleep(BEFORE_FACE_MS, gen))) return false;

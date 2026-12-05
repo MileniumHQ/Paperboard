@@ -11,6 +11,8 @@ import { diskId, Places, type DiskSource } from "../src/lib/places";
 interface Plugged {
     mount: string;
     name: string;
+    /** the volume's own id, when two disks have the same name */
+    id?: string;
 }
 
 /** Devices as the devices API lists them, read from what the test says is plugged in; change() is a device plugged in or pulled out. */
@@ -18,7 +20,7 @@ function devices(read: () => Promise<Plugged[]>): DiskSource & { change(): void;
     const listeners = new Set<() => void>();
     const ejected: string[] = [];
     return {
-        list: async () => (await read()).map((d) => ({ id: `storage-${d.name.replace(/\W/g, "")}`, kind: "storage" as const, ...d })),
+        list: async () => (await read()).map(({ id, ...d }) => ({ id: id ?? `storage-${d.name.replace(/\W/g, "")}`, kind: "storage" as const, ...d })),
         eject: async (id) => void ejected.push(id),
         onChanged: (listener) => {
             listeners.add(listener);
@@ -254,6 +256,25 @@ describe("places", () => {
         const before = pushes.length;
         await places.refresh();
         expect(pushes.length).toBe(before);
+    });
+
+    // Inventory: Data loss — a protected folder is backed up only from the disk it was on.
+    test("a folder on a disk is placed on that disk, not on another with the same name at the same address", async () => {
+        const { places, plugged, folder } = await openPlaces();
+        const stick = folder("Volumes/Untitled");
+        folder("Volumes/Untitled/Photos");
+        plugged.push({ mount: stick, name: "Untitled", id: "storage-one" });
+        await places.refresh();
+        const linked = await places.link(path.join(stick, "Photos"));
+        const first = { id: diskId({ id: "storage-one" }), name: "Untitled" };
+        expect(places.whereIs(linked.id)).toEqual({ root: path.join(stick, "Photos"), disk: first });
+        expect(places.whereIs(first.id)).toEqual({ root: stick, disk: first });
+
+        plugged.length = 0;
+        plugged.push({ mount: stick, name: "Untitled", id: "storage-two" });
+        await places.refresh();
+        expect(places.whereIs(linked.id)?.disk).toEqual({ id: diskId({ id: "storage-two" }), name: "Untitled" });
+        expect(places.whereIs("nothing")).toBeNull();
     });
 
     test("a disk plugged in shows once the devices API says so, and one ejected is said to be ejected", async () => {

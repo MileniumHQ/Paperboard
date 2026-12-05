@@ -18,7 +18,7 @@ async function setUp() {
     fs.writeFileSync(path.join(root, "Photos", "beach.jpg"), "beach");
     let now = 1_000_000_000_000;
     let here = true;
-    let disk: string | null = null;
+    let disk: { id: string; name: string } | null = null;
     let failing: string | null = null;
     const records: BackupRecord[] = [];
     const problems = new Map<string, string>();
@@ -59,7 +59,7 @@ async function setUp() {
         problems,
         pass: (ms: number) => void (now += ms),
         unplug: (gone: boolean) => void (here = !gone),
-        swap: (name: string | null) => void (disk = name),
+        swap: (to: { id: string; name: string } | null) => void (disk = to),
         fail: (why: string | null) => void (failing = why),
     };
 }
@@ -132,15 +132,16 @@ describe("a protected folder", () => {
         expect([...problems.keys()]).toEqual([stays.id]);
     });
 
-    test("another disk at the same address, or an empty folder where a disk was, is not backed up over it", async () => {
+    test("another disk at the same address, even one with the same name, or an empty folder where a disk was, is not backed up over it", async () => {
         const { protection, records, problems, pass, swap, root } = await setUp();
-        const { id } = await protection.protect("drive", "Photos", 1, 1);
+        swap({ id: "disk:one", name: "Untitled" });
+        const { id } = await protection.protect("disk", "Photos", 1, 1);
         await protection.runDue();
-        swap("Someone else's");
+        swap({ id: "disk:two", name: "Untitled" });
         pass(2 * HOUR);
         await protection.runDue();
         await expect(protection.backUp(id)).rejects.toThrow("isn't here right now");
-        swap(null);
+        swap({ id: "disk:one", name: "Untitled" });
         fs.rmSync(path.join(root, "Photos", "beach.jpg"));
         await protection.runDue();
         expect(problems.get(id)).toContain("is empty");

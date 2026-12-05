@@ -12,7 +12,7 @@ export default function ProtectedView(props: { places: Places; onOpen: (of: ToPr
     /** where it is, when its name doesn't say */
     const where = (one: PlacedProtected) => {
         const place = props.places.find(one.placeKey);
-        const at = one.path === "" ? [] : [place?.title ?? one.disk ?? "", ...parentOf(one.path).split("/")].filter(Boolean);
+        const at = one.path === "" ? [] : [place?.title ?? one.disk?.name ?? "", ...parentOf(one.path).split("/")].filter(Boolean);
         const computer = props.places.several() && (place?.kind ?? "") !== "own" ? props.places.computers().find(({ id }) => id === one.computer)?.name : undefined;
         return [computer, at.join(" › ")].filter(Boolean).join(" · ");
     };
