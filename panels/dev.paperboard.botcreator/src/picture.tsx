@@ -12,13 +12,14 @@ import type { BotSummary } from "./bots";
 
 // by computer and address, for every view of the page: each is asked for
 // once, and its picture stands until the page opens again. One that couldn't
-// be fetched is asked for again once that computer's service is back
+// be fetched is asked for again once that computer's service is back, or
+// once the computer is paired again after it left (forgetPictures)
 const [shown, setShown] = createStore<Record<string, { data?: string; problem?: string }>>({});
 const asked = new Set<string>();
 const keyOf = (url: string, computer: string) => `${computer}\n${url}`;
 
-// a bot's pictures are fetched by its own computer, which has its platform's
-// sign-in; "" is this one's
+// a bot's pictures are fetched by its own computer, whose Bot Creator runs
+// the bot: this one may have none running; "" is this one's
 const sources = new Map<string, ReturnType<typeof botOn>>();
 const sourceOn = (computer: string) => {
     let source = sources.get(computer);
@@ -35,6 +36,15 @@ function retry(computer: string): void {
         asked.delete(keyOf(url, computer));
         ask(url, computer);
     }
+}
+
+/** A computer left: what was asked of it, and the listener on its closed connection, go with it. */
+export function forgetPictures(computer: string): void {
+    hearing.get(computer)?.();
+    hearing.delete(computer);
+    failed.delete(computer);
+    const prefix = keyOf("", computer);
+    for (const key of asked) if (key.startsWith(prefix)) asked.delete(key);
 }
 
 function ask(url: string, computer: string): void {
@@ -68,7 +78,7 @@ export function pictureIcon(url: string | null | undefined, glyph: string, compu
     return picture(url, computer) ?? (url && problemOf(url, computer) ? "broken_image" : glyph);
 }
 
-/** a bot, and the computer it runs on when that isn't this one */
+/** a bot, and the computer it runs on (none: this one, as in the widget) */
 type PicturedBot = Pick<BotSummary, "avatar" | "platform"> & { computer?: string };
 
 /** A bot's card icon: its avatar (a broken picture when it couldn't be fetched), or its platform's logo when it has none. */
