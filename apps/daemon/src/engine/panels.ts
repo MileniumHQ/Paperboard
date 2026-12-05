@@ -495,6 +495,9 @@ export class PanelInstaller {
             await this.services.stopService(cleanId);
             // the panel's workloads by the ownership ledger: a name is not proof of ownership
             await this.workloads.stopPanelWorkloads(cleanId);
+            // disabling is about the copy here: one added again runs. Before
+            // anything is deleted, so a failure here leaves the panel whole
+            this.services.disabled.set(cleanId, false);
 
             const panelDir = path.join(this.panelsDir, cleanId);
             if (fs.existsSync(panelDir)) {
