@@ -182,6 +182,8 @@ describe("the session cookie without its bridge key", () => {
                 const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/${page}${query}`, { cookie });
                 expect(panel.status).toBe(401);
                 expect(panel.body).not.toContain(CREDENTIAL);
+                // a frame left with an older key says how to get it back
+                expect(panel.body).toContain("Reload the page");
             }
         }
         // the key's own session still works: nothing above signed it out

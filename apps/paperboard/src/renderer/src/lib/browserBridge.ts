@@ -103,9 +103,8 @@ export function createBrowserBridge(): ShellWire {
 
     // The stream is opened with the key of its moment. When the host closes
     // it (a refused key, after this browser signed in again), it opens again
-    // with the key this origin has now; a probe first sends a tab whose
-    // session ended to the signed-out page.
-    // tries until the host answers: a 401 has gone to the signed-out page
+    // with the key this origin has now, trying until the host answers; the
+    // probe sends a tab whose session ended to the signed-out page.
     const reopen = (delay: number) =>
         setTimeout(() => {
             post("invoke", "app-version", undefined).then(open, (err) => {

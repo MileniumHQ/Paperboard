@@ -180,10 +180,12 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     };
     // the cookie and the session's own bridge key: what the cookie alone,
     // which other localhost ports receive too, can't reach
-    const assertBridgeKey = (req: http.IncomingMessage, bridgeKey: unknown) => {
-        if (!opts.sessions.canUseBridge(sessionToken(req), bridgeKey)) {
-            throw new HttpError(401, "This tab isn't signed in to Paperboard: open it again from Paperboard (Open in Browser in its tray menu, or paperboard --web).");
-        }
+    const assertBridgeKey = (
+        req: http.IncomingMessage,
+        bridgeKey: unknown,
+        refusal = "This tab isn't signed in to Paperboard: open it again from Paperboard (Open in Browser in its tray menu, or paperboard --web).",
+    ) => {
+        if (!opts.sessions.canUseBridge(sessionToken(req), bridgeKey)) throw new HttpError(401, refusal);
     };
     const redirect = (res: http.ServerResponse, status: 302 | 303, location: string, extra: Record<string, string> = {}) => {
         res.writeHead(status, { location, "cache-control": "no-store", ...extra });
@@ -465,7 +467,12 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         // shell puts it in every panel address, and a frame keeps it across
         // the panel's own reloads. Nothing is written before this.
         if (credential || /^\s*text\/html\s*(;|$)/i.test(answer.headers.get("content-type") ?? "")) {
-            assertBridgeKey(req, url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER]);
+            // what a panel's own reload sees after this browser signed in again
+            assertBridgeKey(
+                req,
+                url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER],
+                "This panel was opened before this browser signed in to Paperboard again. Reload the page to open it.",
+            );
         }
         const headers: Record<string, string | string[]> = {};
         answer.headers.forEach((value, key) => {
