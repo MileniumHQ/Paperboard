@@ -125,7 +125,7 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     // outlive the daemon's idle timeout
     const stat = await fetch("/_shell/panel-file/stat", {
         method: "POST",
-        headers: bridgeHeaders(),
+        headers: await bridgeHeaders(),
         body: JSON.stringify(request),
     });
     if (!stat.ok) return failureFrom(stat);
@@ -150,7 +150,7 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     }
     const res = await fetch("/_shell/panel-file/read", {
         method: "POST",
-        headers: bridgeHeaders(),
+        headers: await bridgeHeaders(),
         body: JSON.stringify(request),
     });
     if (!res.ok || !res.body) return failureFrom(res);
@@ -241,7 +241,7 @@ async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransf
 }
 
 export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Promise<Blob> {
-    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: bridgeHeaders(), body: JSON.stringify(file), signal });
+    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: await bridgeHeaders(), body: JSON.stringify(file), signal });
     if (!res.ok) await orThrow(failureFrom(res));
     return res.blob();
 }
@@ -262,7 +262,7 @@ export async function uploadPanelFile(to: PanelFile, file: File, signal: AbortSi
 async function writeToHost(request: Record<string, unknown>, file: File, signal?: AbortSignal): Promise<PanelFileTransferResult> {
     const res = await fetch(`/_shell/panel-file/write?request=${encodeURIComponent(JSON.stringify(request))}`, {
         method: "POST",
-        headers: bridgeHeaders("application/octet-stream"),
+        headers: await bridgeHeaders("application/octet-stream"),
         body: file,
         signal,
     });

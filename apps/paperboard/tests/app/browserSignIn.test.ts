@@ -142,7 +142,7 @@ describe("a browser Paperboard didn't sign in", () => {
 describe("the session cookie without its bridge key", () => {
     const shellOrigin = () => ({ origin: host.origin, "content-type": "application/json" });
 
-    test("gets no crane credentials, events, panel files or sign-out", async () => {
+    test("gets no crane credentials, events, panel documents or panel files", async () => {
         const signed = await signIn();
         const { cookie } = signed;
         const other = await signIn();
@@ -167,10 +167,27 @@ describe("the session cookie without its bridge key", () => {
             }, new URLSearchParams({ request: "{}", ...(bridgeKey ? { [BRIDGE_KEY_PARAM]: bridgeKey } : {}) }).toString());
             expect(download.status).toBe(401);
             expect(download.body).not.toContain(FILE_BYTES);
-            expect((await request("POST", "/_shell/sign-out", { ...shellOrigin(), ...key, cookie })).status).toBe(401);
+            // a panel document holds the panel's daemon token
+            for (const document of ["", "index.html", "widget.html", "nested/page.htm", "nested"]) {
+                const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/${document}${query}`, { cookie });
+                expect(panel.status).toBe(401);
+                expect(panel.body).not.toContain("<p>panel</p>");
+            }
         }
         // the key's own session still works: nothing above signed it out
         expect(JSON.parse((await invoke(signed)).body)).toEqual({ ok: true, result: { port: 1, token: SECRET } });
+    });
+
+    test("still loads a panel's icons and scripts, which hold no credential, and can sign out", async () => {
+        const signed = await signIn();
+        const { cookie } = signed;
+        for (const asset of ["icon.png", "assets/index.js"]) {
+            expect((await request("GET", `/_panel/local/dev.paperboard.terminal/${asset}`, { cookie })).status).toBe(200);
+        }
+        // signing out only takes access away
+        const out = await request("POST", "/_shell/sign-out", { ...shellOrigin(), cookie });
+        expect(out.status).toBe(204);
+        expect((await invoke(signed)).status).toBe(401);
     });
 
     test("with the key reaches events and panel files", async () => {
@@ -204,11 +221,11 @@ describe("a signed-in browser", () => {
         expect((await request("GET", "/", { cookie })).body).toBe("<p>shell</p>");
         const creds = await invoke(signed);
         expect(JSON.parse(creds.body)).toEqual({ ok: true, result: { port: 1, token: SECRET } });
-        const panel = await request("GET", "/_panel/local/dev.paperboard.terminal/index.html", { cookie });
+        const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/index.html?${BRIDGE_KEY_PARAM}=${signed.bridgeKey}`, { cookie });
         expect(panel.status).toBe(200);
         expect(panel.headers["content-security-policy"]).toContain("frame-ancestors 'self'");
 
-        const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", [BRIDGE_KEY_HEADER]: signed.bridgeKey, cookie });
+        const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", cookie });
         expect(out.status).toBe(204);
         expect((await invoke(signed)).status).toBe(401);
     });

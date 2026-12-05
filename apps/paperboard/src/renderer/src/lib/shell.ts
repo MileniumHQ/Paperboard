@@ -4,7 +4,8 @@
 import { onCleanup } from "solid-js";
 import { panelPath } from "@mileniumhq/paperapi";
 import type { Question } from "../../../shared/question";
-import { bridgeHeaders, createBrowserBridge, forgetBridgeKey } from "./browserBridge";
+import { createBrowserBridge, forgetBridgeKey, keyedPanelDocument } from "./browserBridge";
+import { isPanelDocumentPath } from "../../../shared/browserBridgeKey";
 import type {
     CallAnswer,
     CallArgs,
@@ -95,11 +96,13 @@ export function subscribeRevisioned<T extends { revision: number }>(
 
 // Where a panel's documents and assets load from. Electron serves each
 // panel from its own panel:// origin; a browser host from a folder of the
-// shell's own origin, /_panel/<computerId>/<panelId>/.
+// shell's own origin, /_panel/<computerId>/<panelId>/, a document there
+// with the bridge key that its daemon token needs.
 export function panelUrl(computerId: string, panelId: string, subpath = ""): string {
     const rest = subpath.replace(/^\.?\//, "");
     if (!isBrowserShell()) return `panel://${computerId}.${panelId}/${rest}`;
-    return `${location.origin}${panelPath(computerId, panelId, rest)}`;
+    const url = `${location.origin}${panelPath(computerId, panelId, rest)}`;
+    return isPanelDocumentPath(rest.split("?")[0]!) ? keyedPanelDocument(url) : url;
 }
 
 /**
@@ -175,7 +178,7 @@ export const shellApi = {
 /** Ends this browser's session (Paperboard in the browser only) and shows
  * the signed-out page. Rejects with why when the host refused. */
 export async function signOutOfBrowser(): Promise<void> {
-    const res = await fetch("/_shell/sign-out", { method: "POST", headers: bridgeHeaders() });
+    const res = await fetch("/_shell/sign-out", { method: "POST", headers: { "Content-Type": "application/json" } });
     if (!res.ok && res.status !== 401) throw new Error(`Paperboard couldn't sign this browser out: HTTP ${res.status} ${await res.text()}`);
     forgetBridgeKey();
     location.assign("/signed-out.html");

@@ -9,9 +9,11 @@
 // that cookie nothing but the signed-out page and the shell's own static
 // files is served: no bridge, no events, no panels, no crane credentials.
 // The cookie reaches every port on localhost, so whoever listens on another
-// one gets it too; the bridge (/_shell/*) also needs the session's bridge key,
-// which sign-in hands the shell in the URL fragment and the shell keeps where
-// only this origin reads it (src/shared/browserBridgeKey.ts).
+// one gets it too. The bridge (/_shell/*) and panel documents, which carry
+// the panel's daemon token, also need the session's bridge key, which sign-in
+// hands the shell in the URL fragment and the shell keeps where only this
+// origin reads it (src/shared/browserBridgeKey.ts). Signing out needs only
+// the cookie: it takes access away.
 //
 // Everything is on one origin, as on Paperboard web; panels are trusted
 // and share it:
@@ -30,7 +32,7 @@ import type { BrowserSessions } from "./browserSessions";
 import { readShellFile } from "./shellAssets";
 import type { ShellServer } from "./communication/shellServer";
 import type { ShellPush } from "../shared/shellContract";
-import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../shared/browserBridgeKey";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM, isPanelDocumentPath } from "../shared/browserBridgeKey";
 
 // Every browser resolves localhost to this machine, Safari included, and
 // treats it as a secure context.
@@ -420,7 +422,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (url.pathname.startsWith("/_shell/") || url.pathname.startsWith(PANEL_PATH_ROOT)) assertSignedIn(req);
         // a form or EventSource can't set a header: the download form sends
         // the key as a field (checked once its body is read), events as a query
-        if (url.pathname.startsWith("/_shell/") && url.pathname !== "/_shell/panel-file/download") {
+        if (url.pathname.startsWith("/_shell/") && url.pathname !== "/_shell/panel-file/download" && url.pathname !== "/_shell/sign-out") {
             assertBridgeKey(req, url.pathname === "/_shell/events" ? url.searchParams.get(BRIDGE_KEY_PARAM) : req.headers[BRIDGE_KEY_HEADER]);
         }
         if (url.pathname.startsWith(PANEL_PATH_ROOT)) return handlePanel(req, res, url);
@@ -455,6 +457,9 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (req.headers["service-worker"] === "script") throw new HttpError(403, "Panels can't register service workers in the browser");
         const scope = parsePanelPath(url.pathname);
         if (!scope) throw new HttpError(404, "Not a panel's address: /_panel/<computerId>/<panelId>/");
+        // a document holds the panel's daemon token; its frame's address
+        // carries the key, and keeps it across the panel's own reloads
+        if (isPanelDocumentPath(scope.subpath)) assertBridgeKey(req, url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER]);
         const answer = await opts.servePanel(scope.computerId, scope.panelId, scope.subpath);
         const headers: Record<string, string | string[]> = {};
         answer.headers.forEach((value, key) => {
