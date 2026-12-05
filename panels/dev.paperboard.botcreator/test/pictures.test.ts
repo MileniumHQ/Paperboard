@@ -1,9 +1,12 @@
 // A page never loads a picture someone else chose: the service fetches
 // avatars and server icons from Discord's CDN, and only from there, and hands
 // the page the bytes. Everything else is refused with the reason.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { botPicture } from "../src/pictures";
 import { useFakeDiscord } from "./helpers/session";
+
+// the loopback Discord needs the suite's daemon, built and started in its beforeAll: longer than bun's 5 s default
+setDefaultTimeout(60_000);
 
 const discord = useFakeDiscord();
 const cdn = () => `${new URL(discord().api).origin}/cdn`;
