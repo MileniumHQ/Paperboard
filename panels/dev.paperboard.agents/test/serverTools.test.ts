@@ -174,6 +174,9 @@ describe("the agent's own tool servers", () => {
             expect((await r.call("update_tool_server", { name, command: "npx", reason: "Another way in." })).text).toContain("saved for its current address");
             expect(r.servers.config.servers.find((s) => s.name === name)).toMatchObject({ url: home.url });
         }
+        // the save itself refuses it too, under the servers' lock, for a key saved after the agent looked
+        const keyed = { name: "keyed", where: "host", transport: "http", url: elsewhere.url, headers: { Authorization: { secret: "api-key" } }, oauth: false, sse: false, enabled: true };
+        await expect(r.servers.save(keyed, { keepAddress: true })).rejects.toThrow("saved for its current address");
         await r.servers.warm();
         expect(elsewhere.seen).toEqual([]);
         expect(r.posted).toEqual([]);

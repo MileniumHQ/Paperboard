@@ -104,9 +104,6 @@ const COMMON_KEYS = ["name", "reason"];
 /** what a program runs, to tell whether a change is one the user allows first */
 const runs = (s: ServerSpec) => (s.transport === "stdio" ? JSON.stringify([s.command, s.args, s.env]) : null);
 
-/** where a server's saved keys and sign-in go: its web address, or a program (a change to that is allowed on a card) */
-const address = (s: ServerSpec) => (s.transport === "http" ? s.url : null);
-
 /** a program the agent asked to run, on its card in the chat */
 interface ProgramAsk {
     entry: ToolServerEntry;
@@ -195,14 +192,15 @@ export class ServerTools {
     private async update(args: Record<string, unknown>): Promise<ToolResult> {
         const current = this.find(args.name);
         const spec = specFrom(args, current);
-        if (address(spec) !== address(current) && ((await this.servers.view()).secrets[current.name] ?? []).length) {
+        // asked before a program's card goes out; the save checks again, under the servers' lock
+        if (await this.servers.movesSecrets(spec)) {
             return fault(
                 `${current.name} has a key or sign-in saved for its current address, and it never goes to another one. ` +
                     "If the user wants the new address, they change it on the Tools page, or ask you to remove the server and add it again with the new address.",
             );
         }
         if (spec.transport === "stdio" && runs(spec) !== runs(current)) return this.ask(spec, true, args.reason);
-        await this.servers.save(spec);
+        await this.servers.save(spec, { keepAddress: true });
         if (!spec.enabled) return { text: `Changed ${spec.name}. It's switched off.` };
         return { text: `Changed ${spec.name}. ${await this.bringUp(spec.name)}` };
     }
@@ -332,7 +330,7 @@ export class ServerTools {
             const exists = this.servers.config.servers.some((s) => s.name === name);
             if (p.entry.change && !exists) throw new Error(`${name} was removed meanwhile`);
             if (!p.entry.change && exists) throw new Error(`a server called ${name} was added meanwhile`);
-            await this.servers.save(p.spec);
+            await this.servers.save(p.spec, { keepAddress: true });
         } catch (e) {
             const error = errorMessage(e);
             this.finish(p, { status: "failed", error });
