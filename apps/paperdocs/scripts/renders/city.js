@@ -1,7 +1,9 @@
 (() => {
   // The landing cover's city (shots.mjs "city"), built in code: a square of
   // flat-shaded blocks seen from a corner, streets between them. Everything is
-  // plain white, like a model maker's card city, except the towers that stand
+  // white, like a model maker's card city, though built in detail (punched
+  // windows on sills, offices in curtain walls, shopfronts under canopies,
+  // parapets and plant on the roofs), except the towers that stand
   // for panels: each takes its icon's colours, and wears the icon on one of
   // the faces the camera sees, built as the branding's stacked tiles
   // (branding/icons/README.md) with real thickness: the back tile against the
@@ -20,12 +22,15 @@
     };
   }
 
-  // the card city: white walls, pale grey glazing and streets
+  // the card city: walls in a few near-whites, so neighbours read apart,
+  // grey glass, darker shopfronts, and the plant on the roofs
   const C = {
-    wall: 0xf6f2ee,
-    glass: 0xd5d8e0,
-    roof: 0xe4e0dc,
-    plant: 0xc9c6c4,
+    walls: [0xf7f3ee, 0xefe9e2, 0xe8e4e0, 0xf3eee4, 0xe2dedb],
+    trim: 0xffffff,
+    glass: 0xb7bfca,
+    shop: 0x6b707a,
+    roof: 0xdedad5,
+    plant: 0xb9b6b4,
     pavement: 0xfbf8f5,
     plinth: 0xe8e2dc,
     road: 0xc4c2c6,
@@ -34,14 +39,6 @@
 
   function std(THREE, color, extra = {}) {
     return new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.02, flatShading: true, ...extra });
-  }
-
-  function box(THREE, w, h, d, m, x, y, z) {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    o.position.set(x, y + h / 2, z);
-    o.castShadow = true;
-    o.receiveShadow = true;
-    return o;
   }
 
   // ---- the panel icons ----
@@ -139,28 +136,125 @@
 
   // ---- the buildings ----
 
-  // A building: its body, a roof cap a touch wider, and glazing that wraps it
-  // floor by floor (ribbons) or runs up its faces between piers (columns).
-  function building(THREE, rand, { w, d, h, wall, glass, roof, style }) {
-    const g = new THREE.Group();
-    const glazing = std(THREE, glass);
-    g.add(box(THREE, w, h, d, std(THREE, wall), 0, 0, 0));
-    g.add(box(THREE, w + 0.12, 0.16, d + 0.12, std(THREE, roof), 0, h, 0));
-    const floor = 0.8;
-    const floors = Math.floor((h - 0.6) / floor);
-    if (style === "ribbons") {
-      for (let i = 0; i < floors; i++) g.add(box(THREE, w + 0.08, floor * 0.4, d + 0.08, glazing, 0, 0.5 + i * floor, 0));
-    } else if (floors > 0) {
-      const across = (span) => Math.max(2, Math.round(span / 0.75));
-      const tall = floors * floor - floor * 0.3;
-      const nx = across(w);
-      const nz = across(d);
-      for (let i = 0; i < nx; i++) g.add(box(THREE, (w / nx) * 0.45, tall, d + 0.08, glazing, -w / 2 + (w / nx) * (i + 0.5), 0.5, 0));
-      for (let i = 0; i < nz; i++) g.add(box(THREE, w + 0.08, tall, (d / nz) * 0.45, glazing, 0, 0.5, -d / 2 + (d / nz) * (i + 0.5)));
+  // Every building's many small parts, gathered by colour and merged into one
+  // mesh each at the end, so the city's thousands of windows draw as a few
+  // meshes. Facade detail goes only on the two faces the camera sees (+x
+  // and +z); the other two stay plain walls.
+  function parts(THREE) {
+    const byColor = new Map();
+    const add = (color, geometry) => {
+      const key = new THREE.Color(color).getHex();
+      if (!byColor.has(key)) byColor.set(key, []);
+      const flat = geometry.toNonIndexed();
+      flat.deleteAttribute("uv");
+      byColor.get(key).push(flat);
+    };
+    return {
+      box(color, w, h, d, x, y, z) {
+        add(color, new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
+      },
+      cylinder(color, r, h, x, y, z) {
+        add(color, new THREE.CylinderGeometry(r, r, h, 10).translate(x, y + h / 2, z));
+      },
+      meshes() {
+        return [...byColor].map(([color, list]) => {
+          const geometry = new THREE.BufferGeometry();
+          for (const name of ["position", "normal"]) {
+            const arrays = list.map((g) => g.getAttribute(name).array);
+            const merged = new Float32Array(arrays.reduce((n, a) => n + a.length, 0));
+            let at = 0;
+            for (const a of arrays) {
+              merged.set(a, at);
+              at += a.length;
+            }
+            geometry.setAttribute(name, new THREE.BufferAttribute(merged, 3));
+          }
+          const mesh = new THREE.Mesh(geometry, std(THREE, color));
+          mesh.castShadow = mesh.receiveShadow = true;
+          return mesh;
+        });
+      },
+    };
+  }
+
+  // The two faces the camera sees, as where they stand and which way they run.
+  function faces(x, z, w, d) {
+    return [
+      // +z: runs along x
+      { span: w, at: (u, out = 0) => [x + u, z + d / 2 + out], along: "x" },
+      // +x: runs along z
+      { span: d, at: (u, out = 0) => [x + w / 2 + out, z + u], along: "z" },
+    ];
+  }
+
+  // a box flat against a face: `u` along it, `wide` along it, `deep` out of it
+  function onFace(p, face, color, u, wide, tall, deep, y, out = 0) {
+    const [x, z] = face.at(u, out + deep / 2);
+    if (face.along === "x") p.box(color, wide, tall, deep, x, y, z);
+    else p.box(color, deep, tall, wide, x, y, z);
+  }
+
+  const FLOOR = 0.5;
+  const SHOP = 0.42;
+
+  // A building on its lot: walls, then its facade, then its roof.
+  //   punched: rows of windows, each on a sill, over shopfronts
+  //   curtain: a glass skin between slim mullions and floor lines
+  //   bands:   ribbon windows wrapping it floor by floor
+  function building(THREE, p, rand, { x, z, w, d, h, style, wall, glass, trim, shop = true }) {
+    p.box(wall, w, h, d, x, 0, z);
+    const floors = Math.max(1, Math.floor((h - (shop ? SHOP : 0.12) - 0.2) / FLOOR));
+    const base = shop ? SHOP : 0.12;
+    for (const face of faces(x, z, w, d)) {
+      if (shop) {
+        // a shopfront along the street, under a canopy
+        onFace(p, face, C.shop, 0, face.span - 0.16, SHOP - 0.12, 0.03, 0.04);
+        onFace(p, face, trim, 0, face.span - 0.08, 0.03, 0.14, SHOP - 0.06);
+      }
+      if (style === "curtain") {
+        const top = base + floors * FLOOR;
+        onFace(p, face, glass, 0, face.span - 0.1, top - base - 0.06, 0.02, base);
+        const mullions = Math.max(2, Math.round(face.span / 0.28));
+        for (let i = 0; i <= mullions; i++) {
+          onFace(p, face, trim, -face.span / 2 + 0.05 + ((face.span - 0.1) * i) / mullions, 0.025, top - base - 0.06, 0.035, base);
+        }
+        for (let f = 0; f <= floors; f++) onFace(p, face, trim, 0, face.span - 0.1, 0.035, 0.04, base + f * FLOOR - 0.03);
+      } else if (style === "bands") {
+        for (let f = 0; f < floors; f++) {
+          onFace(p, face, glass, 0, face.span - 0.14, FLOOR * 0.46, 0.02, base + f * FLOOR + 0.12);
+          onFace(p, face, trim, 0, face.span - 0.1, 0.03, 0.07, base + f * FLOOR + 0.08);
+        }
+      } else {
+        const columns = Math.max(1, Math.floor((face.span - 0.12) / 0.34));
+        const pitch = (face.span - 0.12) / columns;
+        for (let f = 0; f < floors; f++) {
+          const y = base + f * FLOOR + 0.12;
+          for (let c = 0; c < columns; c++) {
+            const u = -face.span / 2 + 0.06 + pitch * (c + 0.5);
+            onFace(p, face, glass, u, pitch * 0.52, FLOOR * 0.52, 0.02, y);
+            onFace(p, face, trim, u, pitch * 0.62, 0.025, 0.06, y - 0.025);
+          }
+        }
+      }
     }
-    // a plant room on some of the lower roofs
-    if (h < 5 && rand() < 0.25) g.add(box(THREE, w * 0.34, 0.32, d * 0.34, std(THREE, C.plant), (rand() - 0.5) * w * 0.3, h + 0.16, (rand() - 0.5) * d * 0.3));
-    return g;
+    // the roof: a cap, a parapet round its edge, and the plant behind it
+    p.box(C.roof, w - 0.04, 0.02, d - 0.04, x, h, z);
+    const rim = 0.05;
+    p.box(trim, w + 0.04, 0.12, rim, x, h, z + d / 2 - rim / 2 + 0.02);
+    p.box(trim, w + 0.04, 0.12, rim, x, h, z - d / 2 + rim / 2 - 0.02);
+    p.box(trim, rim, 0.12, d + 0.04, x + w / 2 - rim / 2 + 0.02, h, z);
+    p.box(trim, rim, 0.12, d + 0.04, x - w / 2 + rim / 2 - 0.02, h, z);
+    const units = 1 + Math.floor(rand() * 3);
+    for (let i = 0; i < units; i++) {
+      p.box(C.plant, 0.22 + rand() * 0.2, 0.14 + rand() * 0.1, 0.2 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.6), h, z + (rand() - 0.5) * (d - 0.6));
+    }
+    if (h > 3 && rand() < 0.3) {
+      // a water tank on legs
+      const tx = x + (rand() - 0.5) * (w - 0.7);
+      const tz = z + (rand() - 0.5) * (d - 0.7);
+      for (const [lx, lz] of [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]]) p.box(C.plant, 0.03, 0.2, 0.03, tx + lx, h, tz + lz);
+      p.cylinder(C.roof, 0.17, 0.34, tx, h + 0.2, tz);
+    }
   }
 
   // ---- the city ----
@@ -176,25 +270,25 @@
   const EDGE = 0.9;
   const SPAN = BLOCKS * BLOCK + (BLOCKS - 1) * STREET;
   const LOT = BLOCK / 2;
+  const STYLES = ["punched", "punched", "bands", "curtain"];
 
   async function createCity(THREE, opts = {}) {
     const rand = random(opts.seed ?? 20261205);
     const city = new THREE.Group();
     city.name = "city";
+    const p = parts(THREE);
     const half = SPAN / 2 + EDGE;
 
-    city.add(box(THREE, half * 2, 0.6, half * 2, std(THREE, C.plinth), 0, -0.62, 0));
-    city.add(box(THREE, half * 2, 0.02, half * 2, std(THREE, C.pavement), 0, -0.02, 0));
-    const roadM = std(THREE, C.road);
-    const markM = std(THREE, C.marking);
+    p.box(C.plinth, half * 2, 0.6, half * 2, 0, -0.62, 0);
+    p.box(C.pavement, half * 2, 0.02, half * 2, 0, -0.02, 0);
     const origin = -SPAN / 2;
     for (let i = 0; i < BLOCKS - 1; i++) {
       const at = origin + (i + 1) * BLOCK + i * STREET + STREET / 2;
-      city.add(box(THREE, STREET, 0.02, SPAN, roadM, at, 0, 0));
-      city.add(box(THREE, SPAN, 0.02, STREET, roadM, 0, 0, at));
+      p.box(C.road, STREET, 0.02, SPAN, at, 0, 0);
+      p.box(C.road, SPAN, 0.02, STREET, 0, 0, at);
       for (let t = origin + 0.3; t < SPAN / 2 - 0.3; t += 1.1) {
-        city.add(box(THREE, 0.08, 0.03, 0.5, markM, at, 0, t + 0.25));
-        city.add(box(THREE, 0.5, 0.03, 0.08, markM, t + 0.25, 0, at));
+        p.box(C.marking, 0.08, 0.03, 0.5, at, 0, t + 0.25);
+        p.box(C.marking, 0.5, 0.03, 0.08, t + 0.25, 0, at);
       }
     }
 
@@ -208,43 +302,43 @@
         const centre = 1 - Math.hypot(bx - (BLOCKS - 1) / 2, bz - (BLOCKS - 1) / 2) / Math.hypot((BLOCKS - 1) / 2, (BLOCKS - 1) / 2);
         for (let lx = 0; lx < 2; lx++) {
           for (let lz = 0; lz < 2; lz++) {
-            const cx = x0 + LOT * (lx + 0.5);
-            const cz = z0 + LOT * (lz + 0.5);
+            const x = x0 + LOT * (lx + 0.5);
+            const z = z0 + LOT * (lz + 0.5);
             const tower = towers.get([bx, bz, lx, lz].join(","));
             if (tower) {
-              pending.push(placeTower(THREE, rand, city, tower, cx, cz));
+              pending.push(placeTower(THREE, p, rand, city, tower, x, z));
               continue;
             }
             const w = LOT - 0.35 - rand() * 0.4;
             const d = LOT - 0.35 - rand() * 0.4;
             const h = 0.9 + rand() * (1.0 + centre * 3.0);
-            const b = building(THREE, rand, { w, d, h, wall: C.wall, glass: C.glass, roof: C.roof, style: rand() < 0.5 ? "ribbons" : "columns" });
-            b.position.set(cx, 0, cz);
-            city.add(b);
+            const style = h > 2.6 ? STYLES[Math.floor(rand() * STYLES.length)] : "punched";
+            const wall = C.walls[Math.floor(rand() * C.walls.length)];
+            building(THREE, p, rand, { x, z, w, d, h, style, wall, glass: C.glass, trim: C.trim });
           }
         }
       }
     }
     await Promise.all(pending);
+    for (const mesh of p.meshes()) city.add(mesh);
     return city;
   }
 
-  // A panel's tower: the icon's back tile for its walls, its front tile for
-  // the glazing, and the icon on the named face, near the top.
-  async function placeTower(THREE, rand, city, tower, cx, cz) {
+  // A panel's tower: an office in its icon's colours, the back tile's for
+  // the walls and mullions, the front tile's deepened toward it for the glass, with
+  // the icon on the named face, near the top.
+  async function placeTower(THREE, p, rand, city, tower, x, z) {
     const w = LOT - 0.3;
     const size = w * 1.3;
     const { holder, front, back } = await panelIcon(THREE, tower.icon, size);
-    const glass = front.clone().lerp(new THREE.Color(0xffffff), 0.55);
-    const b = building(THREE, rand, { w, d: w, h: tower.height, wall: back, glass, roof: back.clone().multiplyScalar(0.85), style: "ribbons" });
-    b.position.set(cx, 0, cz);
-    city.add(b);
+    const glass = front.clone().lerp(back, 0.35);
+    building(THREE, p, rand, { x, z, w, d: w, h: tower.height, style: "curtain", wall: back, glass, trim: back.clone().lerp(new THREE.Color(0xffffff), 0.15), shop: false });
     const y = tower.height - size - 0.45;
     if (tower.face === "side") {
       holder.rotation.y = Math.PI / 2;
-      holder.position.set(cx + w / 2 + 0.06, y, cz);
+      holder.position.set(x + w / 2 + 0.08, y, z);
     } else {
-      holder.position.set(cx, y, cz + w / 2 + 0.06);
+      holder.position.set(x, y, z + w / 2 + 0.08);
     }
     city.add(holder);
   }
