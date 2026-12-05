@@ -1,9 +1,11 @@
 // panelUrl: where the shell loads a panel from, per host. Electron gives
 // each panel its own panel:// origin; a browser host gives it a folder under
-// /_panel/ on the shell's own origin.
+// /_panel/ on the shell's own origin, with the bridge key a panel's page
+// needs for its daemon token.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-const saved = { window: (globalThis as any).window, location: (globalThis as any).location };
+const KEY = "k".repeat(43);
+const saved = { window: (globalThis as any).window, location: (globalThis as any).location, localStorage: (globalThis as any).localStorage };
 let shell: typeof import("../../src/renderer/src/lib/shell");
 
 beforeAll(async () => {
@@ -11,24 +13,26 @@ beforeAll(async () => {
     (globalThis as any).window = { addEventListener: () => undefined, removeEventListener: () => undefined };
     const url = new URL("https://app.example.com/");
     (globalThis as any).location = { protocol: url.protocol, host: url.host, origin: url.origin };
+    (globalThis as any).localStorage = { getItem: (name: string) => (name === "paperboard.bridgeKey" ? KEY : null) };
     shell = await import("../../src/renderer/src/lib/shell");
 });
 
 afterAll(() => {
     (globalThis as any).window = saved.window;
     (globalThis as any).location = saved.location;
+    (globalThis as any).localStorage = saved.localStorage;
 });
 
 describe("panelUrl in a browser host", () => {
     test("the panel's folder on the shell's own origin", () => {
         expect(shell.panelUrl("k3m9x2", "dev.paperboard.terminal", "?generation=1")).toBe(
-            "https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/?generation=1",
+            `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/?generation=1&_bridge=${KEY}`,
         );
         expect(shell.panelUrl("k3m9x2", "dev.paperboard.terminal", "./branding/icon.png")).toBe(
-            "https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/branding/icon.png",
+            `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/branding/icon.png?_bridge=${KEY}`,
         );
         expect(shell.panelUrl("k3m9x2", "dev.paperboard.terminal", "widget.html?generation=2")).toBe(
-            "https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/widget.html?generation=2",
+            `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/widget.html?generation=2&_bridge=${KEY}`,
         );
     });
 });

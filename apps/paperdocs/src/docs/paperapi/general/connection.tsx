@@ -58,6 +58,9 @@ const computerId = grantedComputerId();`}
             <PaperText preset="body" as="p">
                 A service does not read <PaperCode>crane.json</PaperCode>: a process with <PaperCode>PAPERBOARD_PANEL_ID</PaperCode> set but no usable port or panel token fails to connect, naming what is missing. A page URL is never read as identity: only the injection counts.
             </PaperText>
+            <PaperText preset="body" as="p">
+                In the browser, Paperboard serves a panel's HTML only at the addresses it opens itself: the panel page and the widget page. Switch views inside one page instead of linking or framing another HTML file.
+            </PaperText>
 
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperTable>

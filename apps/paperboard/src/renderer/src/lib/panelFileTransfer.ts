@@ -12,6 +12,8 @@ import {
 } from "../../../shared/fileTransfer";
 import type { FileTypeFilter } from "@mileniumhq/paperapi";
 import { isBrowserShell, logToMain, shellIpc } from "./shell";
+import { bridgeHeaders, bridgeKey } from "./browserBridge";
+import { BRIDGE_KEY_PARAM } from "../../../shared/browserBridgeKey";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
 import { computerNamed } from "./sharedComputer";
@@ -123,7 +125,7 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     // outlive the daemon's idle timeout
     const stat = await fetch("/_shell/panel-file/stat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await bridgeHeaders(),
         body: JSON.stringify(request),
     });
     if (!stat.ok) return failureFrom(stat);
@@ -148,7 +150,7 @@ async function browserSave(request: Record<string, unknown>): Promise<PanelFileT
     }
     const res = await fetch("/_shell/panel-file/read", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await bridgeHeaders(),
         body: JSON.stringify(request),
     });
     if (!res.ok || !res.body) return failureFrom(res);
@@ -199,7 +201,10 @@ function browserDownload(request: Record<string, unknown>): void {
     const field = document.createElement("input");
     field.name = "request";
     field.value = JSON.stringify(request);
-    form.append(field);
+    const key = document.createElement("input");
+    key.name = BRIDGE_KEY_PARAM;
+    key.value = bridgeKey() ?? "";
+    form.append(field, key);
     document.body.append(frame, form);
     form.submit();
     form.remove();
@@ -236,7 +241,7 @@ async function orThrow(result: PanelFileTransferResult | Promise<PanelFileTransf
 }
 
 export async function readPanelFile(file: PanelFile, signal?: AbortSignal): Promise<Blob> {
-    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(file), signal });
+    const res = await fetch("/_shell/panel-file/read", { method: "POST", headers: await bridgeHeaders(), body: JSON.stringify(file), signal });
     if (!res.ok) await orThrow(failureFrom(res));
     return res.blob();
 }
@@ -257,7 +262,7 @@ export async function uploadPanelFile(to: PanelFile, file: File, signal: AbortSi
 async function writeToHost(request: Record<string, unknown>, file: File, signal?: AbortSignal): Promise<PanelFileTransferResult> {
     const res = await fetch(`/_shell/panel-file/write?request=${encodeURIComponent(JSON.stringify(request))}`, {
         method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
+        headers: await bridgeHeaders("application/octet-stream"),
         body: file,
         signal,
     });
