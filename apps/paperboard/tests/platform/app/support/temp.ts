@@ -14,6 +14,8 @@ const made: string[] = [];
 const bases = new Set<string>();
 const SUITE_STARTED = Date.now();
 const children = new Set<ChildProcess>();
+// processes ours started that outlive them, such as an app a start relaunched
+const adopted = new Set<number>();
 
 // The real path: macOS's temp dir is a link (/var → /private/var), and the
 // app built into one bakes in a relative path to its resources that only
@@ -46,6 +48,11 @@ export function ownChild(child: ChildProcess): ChildProcess {
     children.add(child);
     child.once("exit", () => children.delete(child));
     return child;
+}
+
+// a process one of ours started and left running, ended at cleanup if it still runs
+export function ownPid(pid: number): void {
+    adopted.add(pid);
 }
 
 const alive = (pid: number) => {
@@ -89,7 +96,7 @@ const GONE_WITHIN_MS = 30_000;
 // installed app's supervisors, say, whose old daemon's pid one of ours got.
 async function endOurProcesses(): Promise<void> {
     const roots = [...children].filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.pid!);
-    roots.push(...made.flatMap(workloadPids));
+    roots.push(...made.flatMap(workloadPids), ...[...adopted].filter(alive));
     if (roots.length === 0) return;
     // read while the roots still run, so every tree is whole
     const tree = processTree(await readProcessTable(), roots, (pid) => pid === process.pid);

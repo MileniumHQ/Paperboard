@@ -1,13 +1,15 @@
 // Where the developer CLI finds Paperboard's data on this computer: the same
-// root the daemon and the SDK use (PAPERBOARD_DIR, or ~/.paperboard), so a
+// root the daemon and the SDK use (dataDir.ts), so a
 // relocated data folder is honoured by every command, and tests never touch
 // the developer's real one.
 import os from "os";
 import path from "path";
-import { handshakeFileIn, paperboardDirIn } from "../transport/localHandshake";
+import fs from "fs";
+import { handshakeFileIn } from "../transport/localHandshake";
+import { paperboardDirIn, readFileIfThere } from "../dataDir";
 
 export function paperboardDir(): string {
-    return paperboardDirIn(os.homedir(), path.join);
+    return paperboardDirIn(os.homedir(), path.join, readFileIfThere(fs));
 }
 
 /** Where panels live, and where `paperapi link` puts its links. */
