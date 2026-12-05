@@ -203,19 +203,6 @@ function createServer(stored: StoredServer): Server {
     entries.set(stored.id, server);
     return server;
 }
-// Player heads were kept on disk beside the servers until they were looked
-// up fresh each time; the stale copies go. Never a server's own folder.
-async function removeOldHeadStore(): Promise<void> {
-    const dir = `${saved.serversDirectory}/player-heads`;
-    if (saved.servers.some((server) => server.directory === dir)) return;
-    try {
-        await nodeFs.rm(await fileApi.getPath(dir, PANEL_ID), { recursive: true, force: true });
-    } catch (err) {
-        // quiet: a stale cache left on disk harms nothing, and it is tried again at the next start
-        console.error("[gameserver] the old player head cache could not be removed:", err);
-    }
-}
-
 async function initialize(server: Server): Promise<Server> {
     const { game } = server;
     try {
@@ -237,8 +224,8 @@ async function initialize(server: Server): Promise<Server> {
             console.error(`[gameserver] the console history of ${server.name} could not be read:`, err);
             server.setState({ serverEntries: [{ type: "error", content: `[Server] The saved console history could not be read: ${errorMessage(err)}` }] });
         }
-        // A server left running keeps its identity and directory on migration.
-        // Recovery must never modify that running process's files.
+        // A server left running is taken back as it is: recovery must never
+        // modify that running process's files.
         const running = await server.process.exists(game.primaryProcessId);
         // a server left running has been online since its history says; one whose history
         // predates that record counts from now
@@ -615,12 +602,9 @@ export const gameServerService = definePanelService({
             };
             const handle = blocksApi.panel(PANEL_ID);
             await handle.register({ categories: BLOCK_CATEGORIES, types: [...sharedTypes(onlinePlayers, () => serversHost.ids()), ...gameTypes.flat(), serverType(serversHost)], ...serversBlocks(serversHost) });
-            const original = await config.get(PANEL_ID);
-            saved = readServersConfig(original);
-            // No file operations or data moves: installed records and all config
-            // keys become settings of the migrated server in one atomic write.
+            saved = readServersConfig(await config.get(PANEL_ID));
+            // saved at once, so the servers folder a first start reserves is kept
             await config.set(saved, PANEL_ID);
-            await removeOldHeadStore();
             for (const server of saved.servers.map(createServer)) {
                 try {
                     await initialize(server);

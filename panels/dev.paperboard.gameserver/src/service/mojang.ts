@@ -3,10 +3,11 @@
 // account is null, a request that could not be answered throws, so callers
 // can tell "no such player" apart from "Mojang was unreachable".
 import { errorMessage } from "@mileniumhq/paperapi";
+import { endpoint } from "../lib/endpoints";
 import { apiFetch } from "../lib/userAgent";
 
-const PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
-const NAME_URL = "https://api.mojang.com/users/profiles/minecraft/";
+/** Where Mojang's session server keeps an account's profile, with its skin: append the bare uuid. */
+export const profileUrl = async () => `${await endpoint("mojang-sessions")}/session/minecraft/profile/`;
 const FETCH_TIMEOUT_MS = 10_000;
 
 const UUID_BARE_RE = /^[0-9a-fA-F]{32}$/;
@@ -43,7 +44,7 @@ function parseProfile(body: unknown): MojangProfile {
 
 /** the account a name belongs to now, or null when no account has it */
 export async function profileForName(name: string): Promise<MojangProfile | null> {
-    const res = await fetchMojang(`${NAME_URL}${encodeURIComponent(name)}`);
+    const res = await fetchMojang(`${await endpoint("mojang-accounts")}/users/profiles/minecraft/${encodeURIComponent(name)}`);
     if (res.status === 204 || res.status === 404) return null;
     if (!res.ok) throw new Error(`Mojang's name lookup for "${name}" answered ${res.status}`);
     return parseProfile(await res.json());
@@ -51,7 +52,7 @@ export async function profileForName(name: string): Promise<MojangProfile | null
 
 /** the account behind a uuid, with its current name; null when there is none */
 export async function profileForUuid(uuid: string): Promise<MojangProfile | null> {
-    const res = await fetchMojang(`${PROFILE_URL}${uuid.replace(/-/g, "")}`);
+    const res = await fetchMojang(`${await profileUrl()}${uuid.replace(/-/g, "")}`);
     if (res.status === 204 || res.status === 404) return null;
     if (!res.ok) throw new Error(`Mojang's profile lookup for ${uuid} answered ${res.status}`);
     return parseProfile(await res.json());

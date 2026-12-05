@@ -6,7 +6,7 @@
 
 import path from "node:path";
 import { BRAINS, DEFAULT_MODEL, HARNESSES, LIMITS, NO_ONBOARDING, ONBOARDING_STEP, PANEL_ID, USAGE_HARNESSES, parseSettings, type AiState, type BrainUsage, type OnboardingDraft, type Harness, type Settings, type agentsContract } from "../contract";
-import { HomeFolder, moveHomeFolder } from "./homeFolder";
+import { HomeFolder } from "./homeFolder";
 import { Checkpoints } from "./checkpoints";
 import { shellToolset } from "./shell";
 import { Pages } from "./pages";
@@ -41,7 +41,7 @@ import { toolbox, type Toolbox } from "./toolsets";
 import { Asker } from "./ask";
 import { BlocksSync } from "./blocksSync";
 import { MESSAGE_RECEIVED, flowBlocks, replyPayload, type ConversationFacts, type FlowHost, type MessageReceived } from "./flowBlocks";
-import { type BlocksHandle, type ContractContext, errorMessage, problemsApi } from "@mileniumhq/paperapi";
+import { type BlocksHandle, type ContractContext, endpointsApi, errorMessage, problemsApi } from "@mileniumhq/paperapi";
 export { findProgram } from "./which";
 import type { Launch } from "./which";
 import { openTurnLog, type TurnLog } from "./turnLog";
@@ -216,8 +216,6 @@ export class AiApp {
         });
         // looked at before the conversation can take a turn, so an installed brain is never "not installed" for a moment
         await this.brains.init();
-        // its own folder beside the browser's, where it used to be inside it
-        moveHomeFolder(path.join(root, "browser", "home"), path.join(root, "home"));
         const home = new HomeFolder(path.join(root, "home"));
         home.ensure();
         this.turnLog = openTurnLog(path.join(root, "debug"));
@@ -228,6 +226,7 @@ export class AiApp {
             infoFile: path.join(root, "app-info.json"),
             picturesDir: path.join(root, "app-pictures"),
             exportsDir: path.join(root, "page-exports"),
+            registry: () => endpointsApi.get("npm", PANEL_ID),
             picture: (url) => this.computer.picture(url),
             pdf: (url) => this.computer.pdf(url),
             post: (entry) => this.conversation.post(entry),

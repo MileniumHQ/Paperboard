@@ -1,26 +1,40 @@
 // Electron's own data (Chromium profile: cookies, local storage, caches,
 // crash dumps, logs, and the app updater's downloads) lives with the rest of
-// Paperboard in <PAPERBOARD_DIR>/local/electron instead of the platform's
+// Paperboard in <data folder>/local/electron instead of the platform's
 // app-data folder (~/.config/Paperboard, ~/Library/Application Support/
-// Paperboard, %APPDATA%\Paperboard). Must run before anything reads a path,
-// including requestSingleInstanceLock, whose lock lives in userData.
+// Paperboard, %APPDATA%\Paperboard), which keeps only where the data folder
+// is (location.json, PaperAPI's dataDir.ts). Must run before anything reads
+// a path, including requestSingleInstanceLock, whose lock lives in userData.
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import type { App } from "electron";
 import { getLocalDir } from "daemon/core/paths";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { settingsFolder } from "@mileniumhq/paperapi/dataDir";
 
 export function electronDataDir(): string {
     return path.join(getLocalDir(), "electron");
 }
 
-export type ElectronDataMove = "current" | "fresh" | "moved" | "in-use";
-
-// Chromium's SingletonLock (Linux, macOS) is a symlink to "<host>-<pid>"
-// while a profile is open. A crash can leave it behind, so the pid decides.
-// Windows has no symlink; there the open profile makes the rename fail.
-function profileInUse(dir: string): boolean {
+// Whether a Chromium profile is open. Linux and macOS: its SingletonLock is a
+// symlink to "<host>-<pid>", which a crash can leave behind, so the pid
+// decides. Windows: its lockfile is open for writing by no one else while the
+// profile is, and goes with the last handle, even after a crash.
+export function profileInUse(dir: string): boolean {
+    if (process.platform === "win32") {
+        let fd: number;
+        try {
+            fd = fs.openSync(path.join(dir, "lockfile"), "r+");
+        } catch (err) {
+            const code = errorCode(err);
+            if (code === "ENOENT") return false;
+            if (code === "EBUSY" || code === "EPERM") return true;
+            throw err;
+        }
+        fs.closeSync(fd);
+        return false;
+    }
     let target: string;
     try {
         target = fs.readlinkSync(path.join(dir, "SingletonLock"));
@@ -47,66 +61,34 @@ function profileInUse(dir: string): boolean {
 }
 
 /**
- * Moves an older install's Electron data from `from` to `to` once. "in-use"
- * means an older Paperboard still has it open: leave it there, and the
- * single-instance lock in it hands this launch to that window. Throws when
- * the move fails, leaving `from` untouched so the next launch retries.
+ * The profile a start that moves the data folder (dataDirMover.ts) opens:
+ * the app's own is inside the folder that moves, and its single-instance
+ * lock with it. Beside Paperboard's folder of the system's app data.
  */
-export function moveElectronData(from: string, to: string): ElectronDataMove {
-    if (fs.existsSync(to)) return "current";
-    if (!fs.existsSync(from)) return "fresh";
-    if (profileInUse(from)) return "in-use";
-    fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
-    try {
-        fs.renameSync(from, to);
-    } catch (err) {
-        if (errorCode(err) !== "EXDEV") throw err;
-        // another filesystem: copied beside it, and the original dropped only
-        // once the whole copy is in place; a partial one is removed, so the
-        // next launch retries. A second launch copies into its own.
-        const copy = `${to}.moving-${process.pid}`;
-        try {
-            fs.cpSync(from, copy, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
-            fs.renameSync(copy, to);
-        } catch (copyErr) {
-            fs.rmSync(copy, { recursive: true, force: true });
-            // the other launch was first
-            if (fs.existsSync(to)) return "current";
-            throw copyErr;
-        }
-        fs.rmSync(from, { recursive: true });
-    }
-    return "moved";
+export function moveProfileDir(): string {
+    return path.join(path.dirname(settingsFolder(os.homedir(), path.join)), "Paperboard Move");
 }
 
 /**
- * Points Electron at electronDataDir(), moving an older install's data
- * there first. Returns the error when the move failed, or the folder couldn't
- * be made (a full disk, a folder this account can't write); Electron then
- * keeps whichever folder holds the data for this run and the caller reports it.
+ * Removes the profile a finished data folder move left. Throws why it
+ * couldn't; the start that moved the data may still be closing, and then it
+ * is left for the next start.
+ */
+export function removeMoveProfile(): void {
+    const dir = moveProfileDir();
+    if (!fs.existsSync(dir) || profileInUse(dir)) return;
+    fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * Points Electron at electronDataDir(). Returns the error when the folder
+ * couldn't be made (a full disk, a folder this account can't write); Electron
+ * then keeps its own folder for this run and the caller reports it.
  */
 export function relocateElectronData(app: App): Error | null {
     // an explicit --user-data-dir is the caller's choice
     if (app.commandLine.hasSwitch("user-data-dir")) return null;
-    const legacy = app.getPath("userData");
     const dir = electronDataDir();
-    let move: ElectronDataMove;
-    let error: Error | null = null;
-    try {
-        move = moveElectronData(legacy, dir);
-    } catch (err) {
-        // a whole copy whose original could not be removed is still the data
-        const copied = fs.existsSync(dir);
-        error = new Error(
-            copied
-                ? `Moved Paperboard's Electron data to ${dir}, but could not remove ${legacy}: ${errorMessage(err)}. You can delete it yourself.`
-                : `Could not move Paperboard's Electron data from ${legacy} to ${dir}: ${errorMessage(err)}. ` +
-                      "Paperboard is using the old folder for now and tries again on the next launch.",
-        );
-        if (!copied) return error;
-        move = "moved";
-    }
-    if (move === "in-use") return null;
     try {
         fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     } catch (err) {
@@ -116,5 +98,5 @@ export function relocateElectronData(app: App): Error | null {
     app.setPath("sessionData", dir);
     app.setPath("crashDumps", path.join(dir, "Crashpad"));
     app.setAppLogsPath(path.join(dir, "logs"));
-    return error;
+    return null;
 }

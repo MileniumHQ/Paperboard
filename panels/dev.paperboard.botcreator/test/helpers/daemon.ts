@@ -12,10 +12,15 @@
 // One daemon per test process: bun runs every file of the suite in one
 // process, and paperapi's transport is bound to the first daemon it finds.
 // It stops when the suite ends (test/hermetic.ts).
+//
+// Bot Creator's manifest is installed in it, so the panel's endpoints are
+// read and changed as they are for a person (setEndpoint); its service is
+// started by test/helpers/service.ts, never by the daemon.
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getTransport } from "@mileniumhq/paperapi";
+import { PANEL_ID } from "../../src/bots";
 import { buildCrane, startCrane } from "testkit/craneBinary";
 
 const ALLOWED = Symbol.for("paperboard.botcreator.test.ports");
@@ -47,6 +52,10 @@ async function start(): Promise<TestDaemon> {
     const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "botcreator-crane-"));
     const crane = await startCrane(buildCrane(binDir), dataDir);
     allowed.add(crane.port);
+    // after the daemon is up, so it doesn't start a service that was never built
+    const installed = path.join(dataDir, "panels", PANEL_ID);
+    fs.mkdirSync(installed, { recursive: true });
+    fs.copyFileSync(path.resolve(import.meta.dir, "../../manifest.json"), path.join(installed, "manifest.json"));
     teardown.push(async () => {
         await crane.stop();
         allowed.delete(crane.port);
@@ -60,4 +69,10 @@ async function start(): Promise<TestDaemon> {
             return granted.token;
         },
     };
+}
+
+/** Points one of Bot Creator's endpoints at `url` as Settings does, or back at its default with null. */
+export async function setEndpoint(id: "discord" | "telegram" | "slack", url: string | null): Promise<void> {
+    await testDaemon();
+    await getTransport().call("endpoints:set", { owner: PANEL_ID, id, url });
 }

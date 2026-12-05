@@ -95,26 +95,3 @@ export class HomeFolder {
     }
 }
 
-
-/**
- * The home folder used to be inside the browser's folder (`from`); it's its
- * own now (`to`), beside it. Moved once, whole. If both exist (an older version ran
- * after the move), the older one goes inside the new one as "Earlier home
- * folder", so nothing in either is lost or overwritten.
- */
-export function moveHomeFolder(from: string, to: string): void {
-    if (!fs.existsSync(from)) return;
-    if (!fs.existsSync(to)) {
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.renameSync(from, to);
-        return;
-    }
-    for (let n = 0; n < 1000; n++) {
-        const into = path.join(to, n ? `Earlier home folder (${n})` : "Earlier home folder");
-        if (fs.existsSync(into)) continue;
-        fs.renameSync(from, into);
-        console.warn(`[agents] two home folders: the one from ${from} is now ${into}`);
-        return;
-    }
-    throw new Error(`the old home folder at ${from} couldn't be moved into ${to}: too many earlier ones`);
-}

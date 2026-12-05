@@ -180,13 +180,13 @@ export function Example() {
             <PaperCard data-docs-demo padding="double" surface="front">
                 <PaperTextList preset="hint">
                     <li>Notes are subdued.</li>
-                    <PaperTextList.Item color="danger">One item sets its own color.</PaperTextList.Item>
+                    <PaperTextList.Item color="success-ink">One item sets its own color.</PaperTextList.Item>
                 </PaperTextList>
             </PaperCard>
             <PaperCode block language="tsx">
 {`<PaperTextList preset="hint">
     <li>Notes are subdued.</li>
-    <PaperTextList.Item color="danger">One item sets its own color.</PaperTextList.Item>
+    <PaperTextList.Item color="success-ink">One item sets its own color.</PaperTextList.Item>
 </PaperTextList>`}
             </PaperCode>
         </PaperFlex>

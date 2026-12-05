@@ -1,5 +1,6 @@
 // A real loopback HTTP server standing in for a third-party API (Mojang,
-// GeyserMC, Modrinth, a Maven host). It answers from a route table and
+// GeyserMC, Modrinth, a Maven host), reached through the panel's endpoint
+// for it (helpers/crane.ts setEndpoint). It answers from a route table and
 // records every request path it got.
 import { afterAll } from "bun:test";
 import { TEST_TRUSTED_ORIGINS_ENV } from "@mileniumhq/paperapi/net";
@@ -49,10 +50,3 @@ afterAll(() => {
     if (first === undefined) delete process.env[TEST_TRUSTED_ORIGINS_ENV];
     else process.env[TEST_TRUSTED_ORIGINS_ENV] = first;
 });
-
-/** Sends this process's requests for `host` (e.g. "api.modrinth.com") to the loopback server, until the file ends. */
-export function routeHost(host: string, server: LoopbackServer): void {
-    const routes: Map<string, string> = (globalThis as any)[Symbol.for("paperboard.gameserver.test.hostRoutes")];
-    if (!routes) throw new Error("test/hermetic.ts is not preloaded");
-    routes.set(host, server.url);
-}

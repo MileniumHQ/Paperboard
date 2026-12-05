@@ -181,7 +181,7 @@
 }
 
 .fieldError {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 @media (max-width: 720px) {

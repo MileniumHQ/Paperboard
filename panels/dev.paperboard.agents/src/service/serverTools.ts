@@ -4,7 +4,9 @@
 //
 // What it can't do alone: a server that runs a program on the user's computer
 // (stdio) waits for the user to allow it on a card, and so does a change to
-// what such a program runs; nothing starts before. A key goes in as a
+// what such a program runs; nothing starts before. A key or sign-in saved for
+// a server stays with the address it was given for: the agent can't move a
+// server that has one to another address. A key goes in as a
 // `{ secret }` name and is asked for with ask_user, so the vault holds it and
 // the agent never sees it. A server that signs the user in (OAuth) gets a card
 // in the chat to sign in from; their sign-in starts the agent's next turn.
@@ -63,7 +65,8 @@ const SERVER_TOOLS: ToolSpec[] = [
         name: "update_tool_server",
         description:
             "Change one of your tool servers: give its name and only what changes (a `url` or `command` switches how it's reached). " +
-            "`enabled: false` switches it off. A change to what a program runs is allowed by the user on a card first.",
+            "`enabled: false` switches it off. A change to what a program runs is allowed by the user on a card first. " +
+            "A server with a saved key or sign-in can't be moved to another address.",
         inputSchema: {
             type: "object",
             properties: { ...SERVER_FIELDS, enabled: { type: "boolean", description: "Switch it on or off." } },
@@ -189,8 +192,15 @@ export class ServerTools {
     private async update(args: Record<string, unknown>): Promise<ToolResult> {
         const current = this.find(args.name);
         const spec = specFrom(args, current);
+        // asked before a program's card goes out; the save checks again, under the servers' lock
+        if (await this.servers.movesSecrets(spec)) {
+            return fault(
+                `${current.name} has a key or sign-in saved for its current address, and it never goes to another one. ` +
+                    "If the user wants the new address, they change it on the Tools page, or ask you to remove the server and add it again with the new address.",
+            );
+        }
         if (spec.transport === "stdio" && runs(spec) !== runs(current)) return this.ask(spec, true, args.reason);
-        await this.servers.save(spec);
+        await this.servers.save(spec, { keepAddress: true });
         if (!spec.enabled) return { text: `Changed ${spec.name}. It's switched off.` };
         return { text: `Changed ${spec.name}. ${await this.bringUp(spec.name)}` };
     }
@@ -320,7 +330,7 @@ export class ServerTools {
             const exists = this.servers.config.servers.some((s) => s.name === name);
             if (p.entry.change && !exists) throw new Error(`${name} was removed meanwhile`);
             if (!p.entry.change && exists) throw new Error(`a server called ${name} was added meanwhile`);
-            await this.servers.save(p.spec);
+            await this.servers.save(p.spec, { keepAddress: true });
         } catch (e) {
             const error = errorMessage(e);
             this.finish(p, { status: "failed", error });

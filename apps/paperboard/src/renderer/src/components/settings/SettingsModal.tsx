@@ -8,11 +8,13 @@ import AppearanceSettings from "./AppearanceSettings";
 import GeneralSettings, { hasGeneral } from "./GeneralSettings";
 import ComputersSettings from "./ComputersSettings";
 import PanelPermissionSettings from "./PanelPermissionSettings";
+import EndpointsSettings from "./EndpointsSettings";
+import type { PanelItem } from "@mileniumhq/paperapi";
 import HelpSettings from "./HelpSettings";
 import UpdatesSettings from "./UpdatesSettings";
 import styles from "./SettingsModal.module.css";
 
-export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "backups" | "permissions" | "help";
+export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "backups" | "endpoints" | "permissions" | "help";
 
 /** where Settings is: a section, and on Computers the one whose info shows */
 export interface SettingsPlace {
@@ -26,6 +28,7 @@ const SECTIONS: { id: SettingsSection; title: string; icon: string }[] = [
     { id: "updates", title: "Updates", icon: "update" },
     { id: "computers", title: "Computers", icon: "devices" },
     { id: "backups", title: "Backups", icon: "backup" },
+    { id: "endpoints", title: "Endpoints", icon: "link" },
     { id: "permissions", title: "Permissions", icon: "privacy_tip" },
     { id: "help", title: "Help", icon: "help" },
 ];
@@ -40,6 +43,10 @@ export default function SettingsModal(props: {
     computers: readonly ComputerInfo[];
     /** a panel's name, for the permissions you've given panels; absent where there are none to change */
     panelName?: (panelId: string) => string;
+    /** the computer whose endpoints Settings changes: the one this app runs with */
+    endpointsComputer: string;
+    /** an installed panel on that computer, for its name and icon */
+    endpointsPanel: (panelId: string) => PanelItem | undefined;
     compact?: boolean;
     onAddComputer: () => void;
     onRemoveComputer: (id: string) => void;
@@ -112,6 +119,15 @@ export default function SettingsModal(props: {
                         </Match>
                         <Match when={section().id === "backups"}>
                             <BackupLocations computers={props.computers} compact={props.compact} shown={props.open} />
+                        </Match>
+                        <Match when={section().id === "endpoints"}>
+                            {/* the desktop app's own folder: a browser tab runs no app here to restart */}
+                            <EndpointsSettings
+                                computerId={props.endpointsComputer}
+                                panel={props.endpointsPanel}
+                                compact={props.compact}
+                                folder={!isBrowserShell()}
+                            />
                         </Match>
                         <Match when={section().id === "permissions"}>
                             <PaperPage padding={props.compact ? "full" : undefined}>

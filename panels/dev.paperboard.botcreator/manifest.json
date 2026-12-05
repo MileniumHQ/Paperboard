@@ -7,6 +7,11 @@
     "base": "./dist/index.html",
     "service": "./dist/service.js",
     "icon": "./branding/icon.png",
+    "endpoints": {
+        "discord": { "name": "Discord", "url": "https://discord.com/api" },
+        "telegram": { "name": "Telegram", "url": "https://api.telegram.org" },
+        "slack": { "name": "Slack", "url": "https://slack.com/api" }
+    },
     "widgets": [
         {
             "id": "bot-status",

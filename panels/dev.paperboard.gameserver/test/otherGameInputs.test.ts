@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as net from "node:net";
 import { SourceRcon } from "../src/games/source/rcon";
 import { steamId } from "../src/games/source/log";
-import { cvarValue, mapName } from "../src/games/source/config";
+import { chatText, cvarValue, mapName } from "../src/games/source/config";
 import { checkRotation } from "../src/games/source/mapcycle";
 import { configText, validateOptions, worldName } from "../src/games/terraria/config";
 import { playerName } from "../src/games/terraria/roster";
@@ -35,6 +35,11 @@ describe("other games' inputs", () => {
         for (const bad of ["[U:1:24691]", "STEAM_0:1:1; quit", "STEAM_0:2:1", "STEAM_0:1:", "STEAM_0:1:1\nquit", "BOT"]) expect(() => steamId(bad, "steam2")).toThrow("Steam id");
         for (const bad of ['x"; rcon_password y', "a;b", "a\nb", "a\0b"]) expect(() => cvarValue(bad, "Hostname")).toThrow();
         expect(cvarValue("My Server", "Hostname")).toBe('"My Server"');
+    });
+
+    test("a Source or CS2 chat message can't carry a second console command", () => {
+        for (const bad of ["hi; rcon_password x", "hi;quit", 'hi" ; kickall "', "hi\nquit", "hi\rquit", "hi\0quit", 7]) expect(() => chatText(bad)).toThrow("A chat message can't hold");
+        expect(chatText("gg, well played!")).toBe("gg, well played!");
     });
 
     test("map names must be installed names, with no traversal, .bsp, newline or foreign slash", () => {

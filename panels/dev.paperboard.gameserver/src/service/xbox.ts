@@ -4,16 +4,16 @@
 // or skin is null; a request that could not be answered throws, so callers
 // can tell "no such player" apart from "GeyserMC was unreachable".
 import { errorMessage } from "@mileniumhq/paperapi";
+import { endpoint } from "../lib/endpoints";
 import { apiFetch } from "../lib/userAgent";
 
-const GLOBAL_API = "https://api.geysermc.org/v2";
-const TEXTURE_URL = "https://textures.minecraft.net/texture/";
 const FETCH_TIMEOUT_MS = 10_000;
 const TEXTURE_ID_RE = /^[0-9a-f]{1,128}$/;
 
 async function fetchGeyserMC(path: string): Promise<Response> {
+    const api = await endpoint("geysermc-api");
     try {
-        return await apiFetch(`${GLOBAL_API}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        return await apiFetch(`${api}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     } catch (err) {
         throw new Error(`GeyserMC could not be reached: ${errorMessage(err)}`, { cause: err });
     }
@@ -68,5 +68,5 @@ export async function skinUrlForXuid(xuid: string): Promise<string | null> {
     if (!res.ok) throw new Error(`GeyserMC's skin lookup for ${xuid} answered: ${await answerOf(res)}`);
     const { texture_id: textureId } = (await res.json()) as { texture_id?: unknown };
     if (typeof textureId !== "string" || !TEXTURE_ID_RE.test(textureId)) return null;
-    return `${TEXTURE_URL}${textureId}`;
+    return `${await endpoint("minecraft-textures")}/texture/${textureId}`;
 }

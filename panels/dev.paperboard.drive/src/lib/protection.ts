@@ -24,8 +24,8 @@ const SLEEP_MS = 60_000;
 export interface ProtectionOptions {
     /** where they are kept */
     saved: string;
-    /** the folder a place is on this computer, and the name of the disk it's on; null while it isn't here */
-    where(place: string): { root: string; disk: string | null } | null;
+    /** the folder a place is on this computer, and the disk it's on; null while it isn't here */
+    where(place: string): { root: string; disk: Protected["disk"] } | null;
     /** what a place is called */
     nameOf(place: string): string;
     onChange(list: Protected[]): void;
@@ -41,7 +41,7 @@ export interface ProtectionOptions {
 
 const isProtected = (value: unknown): value is Protected => {
     const { id, place, path: rel, disk, everyHours, keep, next, last } = (value ?? {}) as Partial<Protected>;
-    return typeof id === "string" && typeof place === "string" && typeof rel === "string" && (disk === null || typeof disk === "string") && typeof everyHours === "number" && typeof keep === "number" && typeof next === "number"
+    return typeof id === "string" && typeof place === "string" && typeof rel === "string" && (disk === null || (typeof disk?.id === "string" && typeof disk.name === "string")) && typeof everyHours === "number" && typeof keep === "number" && typeof next === "number"
         && (last === null || (typeof last === "object" && typeof last?.at === "number" && (last.error === null || typeof last.error === "string")));
 };
 
@@ -205,7 +205,7 @@ export class Protection {
     /** the place's folder, while the disk it's on is the one that was there */
     private rootOf(one: Protected): string | null {
         const where = this.options.where(one.place);
-        return where && where.disk === one.disk ? where.root : null;
+        return where && where.disk?.id === one.disk?.id ? where.root : null;
     }
 
     /** One further off than its schedule was set by a clock that was wrong: it's due. */

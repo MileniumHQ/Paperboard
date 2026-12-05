@@ -40,8 +40,8 @@ export const peersRpc = rpcModule({
         return { success: true };
     },
     "peer:keep": async ({ answer, cert, host, address, port }, ctx, action) => ({ id: await own(ctx, action).keep(answer, cert, { host, address, port }) }),
-    "peer:abandon": async (_, ctx, action) => {
-        await own(ctx, action).abandon();
+    "peer:abandon": async ({ joined }, ctx, action) => {
+        await own(ctx, action).abandon(joined && { cert: joined.cert, where: { host: joined.host, address: joined.address, port: joined.port } });
         return { success: true };
     },
     "peer:rename": ({ cert, name }, ctx, action) => {

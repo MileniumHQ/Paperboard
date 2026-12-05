@@ -22,6 +22,7 @@ import { certFingerprint } from "../security/pinnedTls";
 import { secretsMatch } from "../security/secretCompare";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { computerHostname, mdnsHostName } from "../server/hostname";
+import { PRE_AUTH_MAX_PAYLOAD } from "../server/wsFrames";
 import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
@@ -32,7 +33,7 @@ import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
-import { SharedList } from "./sharedList";
+import { SharedList, wins } from "./sharedList";
 
 interface Where {
     host: string;
@@ -61,6 +62,9 @@ const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
 const TELL_AFTER_MS = 150;
+// what a pairing sends of the list fits the frame a socket takes before it
+// signs in, beside the certificate and the rest of the call
+const INVITE_MAX_BYTES = PRE_AUTH_MAX_PAYLOAD - 64 * 1024;
 // how long a computer that joined has to give back what its code let in
 const SPENT_AFTER_MS = 30_000;
 
@@ -189,29 +193,67 @@ export class Peers extends EventEmitter {
         const { cert } = await this.options.network.open();
         this.announce({ back: true });
         this.bringPanels();
-        return { lines: this.list.all(), cert, id: this.ownId() };
+        const lines = this.list.all();
+        // they go out on the pairing socket, before it signs in
+        if (Buffer.byteLength(JSON.stringify(lines)) > INVITE_MAX_BYTES) {
+            await this.closeUnused();
+            throw new Refusal(`What this computer's Paperboard shares is too large to pair with (over ${Math.floor(INVITE_MAX_BYTES / 1024)} KB). Pair it from the other computer instead`);
+        }
+        return { lines, cert, id: this.ownId() };
     }
 
-    /** The computer whose code was entered took this one in, and answered with its list. */
+    /**
+     * The computer whose code was entered took this one in, and answered with
+     * its list. What can refuse it is asked before anything is kept.
+     */
     async keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): Promise<string> {
         // something else may have closed it since invite(), and it stays open from here on
         await this.options.network.open();
         const print = printOf(cert);
-        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is");
+        const key = computerKey(print);
+        const said = answer.lines.filter((line) => line.key === key && this.list.allows(line));
+        if (!said.some((line) => !line.gone)) throw new Refusal("The other computer didn't say who it is");
+        // what stands once its list is taken: a removal heard here before outlives what it said
+        const known = answer.fresh ? undefined : this.list.get(key);
+        const stands = [...said, ...(known ? [known] : [])].reduce((a, b) => (wins(b, a) ? b : a));
+        const leftAgain = () => new Refusal("The other computer left again before it was added. Try again");
+        if (stands.gone) throw leftAgain();
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
-        this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         this.joined(print);
         this.take(answer.lines);
-        if (!this.isPresent(computerKey(print))) throw new Refusal("The other computer left again before it was added. Try again");
+        // this one was removed meanwhile, and left them all
+        if (!this.isPresent(key)) throw leftAgain();
+        this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         if (this.bringPanels()) this.settle();
         this.learn(print, [where.host, where.address]);
         return computerId(print);
     }
 
-    /** Pairing stopped: the network closes again when nothing else uses it. */
-    async abandon(): Promise<void> {
+    /**
+     * Pairing stopped: the network closes again when nothing else uses it.
+     * When it stopped after the other computer took this one in, and before
+     * this one kept it, that computer is asked to forget this one.
+     */
+    async abandon(joined?: { cert: string; where: Where }): Promise<void> {
+        if (joined && !this.isPresent(computerKey(printOf(joined.cert)))) await this.unjoin(joined.cert, joined.where);
         await this.closeUnused();
+    }
+
+    private async unjoin(cert: string, where: Where): Promise<void> {
+        try {
+            await askPeer({ hosts: remoteHosts(where), port: where.port, cert, token: this.tokensFor(cert).theirs }, "auth:revoke-self");
+        } catch (err) {
+            // it never took this one in: there is nothing to forget
+            if (err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED) return;
+            // quiet: the pairing's own failure is the one said; pairing again sets that computer right
+            logger.warn("[peers] the computer a pairing stopped with wasn't told to forget this one:", errorMessage(err));
+        }
+        // That computer saves this one as removed. This one's next pairing
+        // begins a new life of its line, so the removal doesn't end it, nor
+        // make it leave the computers it already has.
+        const own = this.list.get(computerKey(this.ownPrint()));
+        if (own && !own.gone) this.list.start(own.key, own.value, this.ownPrint(), own.life);
     }
 
     // ── being added, from the other computer ──
@@ -250,8 +292,8 @@ export class Peers extends EventEmitter {
         if (!this.shown) return;
         clearTimeout(this.shown.timer);
         this.shown = { ...this.shown, entered: entry.token };
-        // not joined nor taken back by then: it is over, hidden or not, which ends the code too
-        this.revokeIn(entry.token, CODE_FOR_MS);
+        // not joined nor taken back by its end (auth takes it back then), it
+        // is over, hidden or not, which ends the code too (onRevoked)
     };
 
     /** The others a computer that entered the code is added to. */
@@ -594,17 +636,18 @@ export class Peers extends EventEmitter {
             untold: this.kept.untold.filter((print) => !this.isPresent(computerKey(print))),
         });
         for (const line of gone) if (!this.isPresent(line.key)) this.standing.delete(printIn(line));
-        this.letInListed(gone);
+        this.letInListed();
         this.emit("change");
         this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
         this.round();
     }
 
-    private letInListed(gone: readonly SharedLine[] = this.list.all().filter((line) => line.gone && isComputerLine(line))): void {
-        for (const line of gone) if (!this.isPresent(line.key)) this.options.auth.revokeToken(this.tokensFor(factsIn(line).cert).ours);
-        for (const line of this.others()) {
-            const { name, cert } = factsIn(line);
-            const { ours } = this.tokensFor(cert);
+    // Every token a computer was let in with that the list no longer has is
+    // taken back, whichever write a daemon that ended last got to.
+    private letInListed(): void {
+        const listed = new Map(this.others().map((line) => [this.tokensFor(factsIn(line).cert).ours, factsIn(line).name]));
+        for (const token of this.options.auth.peerGrants()) if (!listed.has(token)) this.options.auth.revokeToken(token);
+        for (const [ours, name] of listed) {
             if (this.options.auth.matchToken(ours)) continue;
             try { this.options.auth.grant(ours, name); }
             catch (err) { logger.error(`[peers] ${name} isn't let in:`, err); }

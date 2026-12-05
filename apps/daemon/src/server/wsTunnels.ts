@@ -129,7 +129,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
         }
         try {
             // its .local name and last address at once; the pinned certificate says which is it
-            const dial = dialPinned(remoteHosts(entry), entry.port, entry.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD });
+            const dial = dialPinned(remoteHosts(entry), entry.port, entry.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD, token: entry.token });
             const timer = setTimeout(() => closeTunnel(tunnelId, { reason: "Remote authentication timed out" }), HANDSHAKE_TIMEOUT_MS);
             timer.unref?.();
             const tunnel: Tunnel = { socket: null, dial, ready: false, timer };

@@ -3,7 +3,7 @@
 // start.
 //
 // The daemon writes its loopback port and the host token to
-// local/crane.json under the data folder (PAPERBOARD_DIR, or ~/.paperboard).
+// local/crane.json under the data folder (dataDir.ts).
 // The token is full access, so a client only sends it to a listener that
 // first proves it holds the same token: the socket opens with a random
 // challenge header, and the daemon's first frame is an HMAC of it.
@@ -36,17 +36,6 @@ export interface Handshake {
     port: number;
     token: string;
     file: string;
-}
-
-/** The data folder: PAPERBOARD_DIR, or .paperboard in the home folder. */
-export function paperboardDirIn(home: string, join: (...parts: string[]) => string): string {
-    const dir = process.env.PAPERBOARD_DIR;
-    // `process.env.X = undefined` stores the text "undefined", which would
-    // put Paperboard's data in a folder of that name wherever this runs
-    if (dir === "undefined" || dir === "null") {
-        throw new Error(`PAPERBOARD_DIR is "${dir}": a missing value was written into the environment as text. Set it to the data folder's path, or unset it.`);
-    }
-    return dir || join(home, ".paperboard");
 }
 
 /** Where a running daemon writes its handshake in a data folder. */

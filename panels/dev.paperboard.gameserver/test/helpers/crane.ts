@@ -9,6 +9,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { buildCrane, startCrane } from "testkit/craneBinary";
+import { getTransport } from "@mileniumhq/paperapi";
+import { PANEL_ID } from "../../src/servers";
+import type { GameServerEndpoint } from "../../src/lib/endpoints";
 
 const ALLOWED = Symbol.for("paperboard.gameserver.test.daemonPorts");
 const DAEMON_BUILDS = Symbol.for("paperboard.gameserver.test.daemonBuilds");
@@ -60,4 +63,33 @@ export async function startTestDaemon(): Promise<TestDaemon> {
             await crane.stop();
         },
     };
+}
+
+// the endpoints this file changed, and the manifest it installed to change them
+const changedEndpoints = new Set<GameServerEndpoint>();
+let installedManifest: string | null = null;
+
+/**
+ * Points one of Game Server's endpoints at `url` (a loopback stand-in), as
+ * Settings does, until the daemon stops. The daemon must be running: a panel
+ * the test hasn't installed gets its manifest now, after the daemon started,
+ * so the daemon starts no service that was never built.
+ */
+export async function setEndpoint(id: GameServerEndpoint, url: string): Promise<void> {
+    const manifest = path.join(process.env.PAPERBOARD_DIR!, "panels", PANEL_ID, "manifest.json");
+    if (!fs.existsSync(manifest)) {
+        fs.mkdirSync(path.dirname(manifest), { recursive: true });
+        fs.copyFileSync(path.resolve(import.meta.dir, "../../manifest.json"), manifest);
+        installedManifest = manifest;
+    }
+    if (changedEndpoints.size === 0) {
+        onDaemonStop(async () => {
+            for (const changed of changedEndpoints) await getTransport().call("endpoints:set", { owner: PANEL_ID, id: changed, url: null });
+            changedEndpoints.clear();
+            if (installedManifest) fs.rmSync(path.dirname(installedManifest), { recursive: true, force: true });
+            installedManifest = null;
+        });
+    }
+    changedEndpoints.add(id);
+    await getTransport().call("endpoints:set", { owner: PANEL_ID, id, url });
 }

@@ -6,8 +6,8 @@ import type { ProjectStorage } from "../../src/lib/projects";
 export function memoryStorage(files = new Map<string, unknown>()): ProjectStorage & { files: Map<string, unknown> } {
     return {
         files,
-        get: async (path) => structuredClone(files.get(path ?? "") ?? null),
-        set: async (value, path) => void files.set(path ?? "", structuredClone(value)),
+        get: async (path) => structuredClone(files.get(path) ?? null),
+        set: async (value, path) => void files.set(path, structuredClone(value)),
     };
 }
 

@@ -4,22 +4,25 @@ import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
 import styles from "./index.module.css";
 
-// the last to wait its turn: a long list isn't held back for its whole length
-const LAST_INDEX = 24;
+// the first children, the ones on screen, each take a full step
+const FULL = 25;
+// the rest share this many steps after them, so a long list is never held back for its whole length
+const TAIL = 6;
 
 export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
     /** the element or component around the children, such as PaperMediaCardGroup; default a div. It must pass on class and style. */
     as?: ValidComponent;
     /** how each child arrives: "rise" (default) comes up from below, "pop" grows, "fade" only fades */
     motion?: "rise" | "pop" | "fade";
-    /** between one child and the next, in ms; default 40 */
+    /** between one child and the next, in ms; default 40, shorter past the 25th child */
     step?: number;
     /** before the first child, in ms; default 0 */
     delay?: number;
 }
 
 /**
- * Lets its children in one after another, those past the 25th together. A box around them, laid out by its
+ * Lets its children in one after another. Those past the 25th share six steps
+ * more, so the last arrives soon after. A box around them, laid out by its
  * own class or style; the children keep theirs. Plays when it first shows,
  * and again each time it comes back from display: none.
  */
@@ -28,8 +31,11 @@ export function PaperStagger(props: PaperStaggerProps) {
     const items = children(() => local.children);
     // a prerendered page has no elements to number
     if (!isServer) createRenderEffect(() => {
-        items.toArray().filter((item): item is HTMLElement => item instanceof HTMLElement).forEach((el, index) => {
-            el.style.setProperty("--paper-stagger-index", String(Math.min(index, LAST_INDEX)));
+        const els = items.toArray().filter((item): item is HTMLElement => item instanceof HTMLElement);
+        const last = FULL - 1;
+        const tail = Math.min(1, TAIL / Math.max(1, els.length - 1 - last));
+        els.forEach((el, index) => {
+            el.style.setProperty("--paper-stagger-index", String(index <= last ? index : last + (index - last) * tail));
         });
     });
     return (

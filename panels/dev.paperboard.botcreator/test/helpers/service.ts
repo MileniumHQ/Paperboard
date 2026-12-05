@@ -2,7 +2,8 @@
 // src/service.ts (or a stand-in under test/fixtures) with
 // PAPERBOARD_PANEL_ID, a scoped panel token the daemon issued and the
 // daemon's port, ready once it reports `paperboard:service-ready` over IPC.
-// Its Discord is the test's loopback one (BOTCREATOR_DISCORD_API).
+// Its Discord, Telegram and Slack are the test's loopback ones, named by the
+// panel's endpoints.
 import { spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -10,7 +11,7 @@ import { blocksApi, secretsApi, serviceClient, type ServiceClient } from "@milen
 import { TEST_TRUSTED_ORIGINS_ENV } from "@mileniumhq/paperapi/net";
 import { botCreatorContract } from "../../src/contract";
 import { BOTS_VERSION, PANEL_ID, tokenName, type StoredBot } from "../../src/bots";
-import { testDaemon } from "./daemon";
+import { setEndpoint, testDaemon } from "./daemon";
 import { within } from "./wait";
 
 export { PANEL_ID };
@@ -54,8 +55,9 @@ export function storedBot(id: string, appId: string, extra: Partial<StoredBot> =
 
 /**
  * Starts the service (or the stand-in at `entry`) against the test daemon
- * and the loopback platforms it names: `discordApi`, `telegramApi` (the Bot
- * API root) and `slackApi` (the Web API base, ending in /api/).
+ * and the loopback platforms it names, each set as the panel's endpoint:
+ * `discordApi`, `telegramApi` (the Bot API root) and `slackApi` (the Web API
+ * base, ending in /api). A platform it doesn't name is the real one.
  */
 export async function startService(options: { discordApi?: string; telegramApi?: string; slackApi?: string; entry?: string }): Promise<ServiceProcess> {
     const daemon = await testDaemon();
@@ -63,21 +65,18 @@ export async function startService(options: { discordApi?: string; telegramApi?:
         registered = true;
         (globalThis as any)[TEARDOWN].push(stopServices);
     }
+    await setEndpoint("discord", options.discordApi ?? null);
+    await setEndpoint("telegram", options.telegramApi ?? null);
+    await setEndpoint("slack", options.slackApi ?? null);
     const env: Record<string, string | undefined> = {
         ...process.env,
         PAPERBOARD_DIR: daemon.dataDir,
         PAPERBOARD_PANEL_ID: PANEL_ID,
         PAPERCRANE_PANEL_TOKEN: await daemon.panelToken(PANEL_ID),
         PAPERCRANE_PORT: String(daemon.port),
-        BOTCREATOR_DISCORD_API: options.discordApi,
-        BOTCREATOR_TELEGRAM_API: options.telegramApi,
-        BOTCREATOR_SLACK_API: options.slackApi,
         // the loopback platforms' files and pictures are fetched as public ones would be
         [TEST_TRUSTED_ORIGINS_ENV]: [options.discordApi, options.telegramApi, options.slackApi].flatMap((api) => (api ? [new URL(api).origin] : [])).join(","),
     };
-    for (const name of ["BOTCREATOR_DISCORD_API", "BOTCREATOR_TELEGRAM_API", "BOTCREATOR_SLACK_API"]) {
-        if (env[name] === undefined) delete env[name];
-    }
     delete env.PAPERCRANE_TOKEN;
     const child: ChildProcess = spawn(process.execPath, [options.entry ?? SERVICE_ENTRY], { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     let log = "";

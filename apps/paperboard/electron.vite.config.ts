@@ -19,6 +19,9 @@ export default defineConfig({
                 input: {
                     index: resolve(__dirname, "src/main/index.ts"),
                 },
+                // beside index.js: the app (app.ts, loaded by index.ts) finds
+                // the preloads and the renderer from its own __dirname
+                output: { chunkFileNames: "[name]-[hash].js" },
             },
         },
     },
@@ -30,6 +33,7 @@ export default defineConfig({
             rollupOptions: { input: {
                 index: resolve(__dirname, "src/preload/index.ts"),
                 screenshot: resolve(__dirname, "src/preload/screenshot.ts"),
+                dataDirMove: resolve(__dirname, "src/preload/dataDirMove.ts"),
             } },
         },
     },
@@ -40,6 +44,7 @@ export default defineConfig({
                     index: resolve(__dirname, "src/renderer/index.html"),
                     screenshot: resolve(__dirname, "src/renderer/screenshot.html"),
                     "signed-out": resolve(__dirname, "src/renderer/signed-out.html"),
+                    "data-dir-move": resolve(__dirname, "src/renderer/data-dir-move.html"),
                 },
             },
         },

@@ -11,7 +11,6 @@ import {
     type ResourcePackSelection,
 } from "../core/resourcepack";
 import {
-    MODRINTH_API,
     assertModrinthId,
     parseModrinthProject,
     parseModrinthVersion,
@@ -19,6 +18,7 @@ import {
     type RawModrinthProject,
     type RawModrinthVersion,
 } from "../core/modrinth";
+import { endpoint } from "../lib/endpoints";
 
 // The Resource Pack tab's owner: lists a Modrinth resource pack's builds,
 // points server.properties at one (URL and sha1 from Modrinth's own record)
@@ -68,7 +68,7 @@ export async function listResourcePackVersions(
         include_changelog: "false",
     });
     const raw = await deps.fetchJson<RawModrinthVersion[]>(
-        `${MODRINTH_API}/project/${encodeURIComponent(id)}/version?${query}`,
+        `${await endpoint("modrinth")}/project/${encodeURIComponent(id)}/version?${query}`,
     );
     if (!Array.isArray(raw)) throw new Error("Modrinth returned no version list");
     return raw.map(parseModrinthVersion).filter((v): v is ModrinthVersion => v !== null);
@@ -95,7 +95,7 @@ export async function selectModrinthResourcePack(
     const { version, file } = pickResourcePackBuild(versions, mcVersion, versionId);
     if (version.projectId !== projectId) throw new Error("Modrinth answered with a different project's version");
     const project = parseModrinthProject(
-        await deps.fetchJson<RawModrinthProject>(`${MODRINTH_API}/project/${encodeURIComponent(projectId)}`),
+        await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(projectId)}`),
     );
     if (project.projectId !== projectId) throw new Error("Modrinth answered with a different project");
     if (project.projectType !== RESOURCEPACK_PROJECT_TYPE) {

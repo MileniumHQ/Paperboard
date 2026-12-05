@@ -3,8 +3,11 @@
 // that works once, for a few minutes. Following it gives that browser a
 // session, kept in an HttpOnly cookie, so reloads, bookmarks and restarts
 // of Paperboard keep working until it expires or the browser signs out.
+// The session also has a bridge key, which the shell bridge requires besides
+// the cookie: browsers send the cookie to every port on localhost, but the
+// key only to this one (src/shared/browserBridgeKey.ts).
 //
-// Sessions are kept only as SHA-256 hashes, in an owner-only file, so the
+// Sessions and their bridge keys are kept only as SHA-256 hashes, in an owner-only file, so the
 // file is no use to anyone who reads it. Sign-in links live in memory
 // only: a restart throws away the ones nobody followed.
 import * as crypto from "crypto";
@@ -20,6 +23,7 @@ export const MAX_SESSIONS = 32;
 
 interface StoredSession {
     hash: string;
+    bridgeHash: string;
     expiresAt: number;
 }
 
@@ -30,10 +34,12 @@ interface SessionFile {
 
 export interface SignedIn {
     token: string;
+    bridgeKey: string;
     expiresAt: number;
 }
 
 const hash = (token: string) => crypto.createHash("sha256").update(token).digest("base64url");
+const sameHash = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const newToken = () => crypto.randomBytes(32).toString("base64url");
 // every token this module makes is 43 base64url characters
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
@@ -50,7 +56,11 @@ export class BrowserSessions {
         const stored = readStateFileSync<SessionFile>(file, { v: 1, sessions: [] }, "browser sessions");
         const list = Array.isArray(stored?.sessions) ? stored.sessions : [];
         this.sessions = list.filter(
-            (s) => typeof s?.hash === "string" && typeof s?.expiresAt === "number" && s.expiresAt > this.now(),
+            (s) =>
+                typeof s?.hash === "string" &&
+                typeof s?.bridgeHash === "string" &&
+                typeof s?.expiresAt === "number" &&
+                s.expiresAt > this.now(),
         );
     }
 
@@ -73,20 +83,30 @@ export class BrowserSessions {
         this.links.delete(key);
         if (expiresAt === undefined || expiresAt <= this.now()) return null;
         const token = newToken();
-        const session = { hash: hash(token), expiresAt: this.now() + SESSION_TTL_MS };
+        const bridgeKey = newToken();
+        const session = { hash: hash(token), bridgeHash: hash(bridgeKey), expiresAt: this.now() + SESSION_TTL_MS };
         this.sessions = this.live();
         // the oldest browser is signed out to make room
         this.sessions.sort((a, b) => a.expiresAt - b.expiresAt);
         while (this.sessions.length >= MAX_SESSIONS) this.sessions.shift();
         this.sessions.push(session);
         this.save();
-        return { token, expiresAt: session.expiresAt };
+        return { token, bridgeKey, expiresAt: session.expiresAt };
     }
 
     isSignedIn(token: unknown): boolean {
         if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) return false;
         const key = hash(token);
         return this.live().some((s) => s.hash === key);
+    }
+
+    /** the cookie's session is live and the key is that session's own */
+    canUseBridge(token: unknown, bridgeKey: unknown): boolean {
+        if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) return false;
+        if (typeof bridgeKey !== "string" || !TOKEN_SHAPE.test(bridgeKey)) return false;
+        const key = hash(token);
+        const session = this.live().find((s) => s.hash === key);
+        return session !== undefined && sameHash(session.bridgeHash, hash(bridgeKey));
     }
 
     signOut(token: unknown): void {

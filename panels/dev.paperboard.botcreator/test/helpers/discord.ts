@@ -1,7 +1,7 @@
 // A Discord on loopback: the slice of Discord's REST API (v10, JSON) and
 // gateway (JSON encoding, no compression) that the panel's bots use, served
 // by one Bun server. discord.js talks to it unmodified once its REST base
-// points here (`rest.api`, or BOTCREATOR_DISCORD_API for the service); the
+// points here (`rest.api`, or the panel's discord endpoint for the service); the
 // gateway address comes from GET /gateway/bot, as from Discord.
 //
 // Each bot is a token Discord knows, with its application, user and guilds.

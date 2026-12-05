@@ -1,26 +1,24 @@
 import { createComputed, createMemo, createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { createRead, showError } from "@mileniumhq/paperui";
-import { panelsApi, REGISTRY_URL } from "@mileniumhq/paperapi";
-import { mergeRegistryWithInstalled, type PanelItem, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { panelsApi, registryUrl } from "@mileniumhq/paperapi";
+import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import { panelUrl } from "../../lib/shell";
 import { launcherPanels, type LauncherComputer } from "../launcher/launcherPanels";
-
-const REGISTRY_ORIGIN = new URL(REGISTRY_URL).origin;
 
 // an icon slower than this arrives after the list instead of holding it back
 const ICON_WAIT_MS = 3_000;
 
 /** The registry hosts every image its records name; one placed anywhere else is dropped, never loaded. */
-export function registryImage(url: string | undefined): string | undefined {
-    return url?.startsWith(`${REGISTRY_ORIGIN}/`) ? url : undefined;
+function registryImage(url: string | undefined, registry: string): string | undefined {
+    return url?.startsWith(`${new URL(registry).origin}/`) ? url : undefined;
 }
 
-export function registryListing(store: StoreListing): StoreListing {
+function registryListing(store: StoreListing, registry: string): StoreListing {
     const screenshots = store.screenshots.flatMap((shot): StoreScreenshot[] => {
-        const light = registryImage(shot.light);
+        const light = registryImage(shot.light, registry);
         if (!light) return [];
-        return [{ light, dark: registryImage(shot.dark), alt: shot.alt }];
+        return [{ light, dark: registryImage(shot.dark, registry), alt: shot.alt }];
     });
     return { ...store, screenshots };
 }
@@ -74,29 +72,32 @@ async function loadIcons(urls: string[]): Promise<void> {
 export function createLibrary(options: LibraryOptions) {
     const [wanted, setWanted] = createSignal<number | undefined>(undefined);
     const read = createRead(
-        async () => {
+        async (): Promise<{ published: Record<string, RegistryPanelRecord>; registry: string }> => {
+            // this computer's registry, the one Settings › Endpoints names
+            const registry = await registryUrl();
             const published = await panelsApi.published();
-            await loadIcons(Object.values(published).flatMap((record) => registryImage(record.iconUrl) ?? []));
-            return published;
+            await loadIcons(Object.values(published).flatMap((record) => registryImage(record.iconUrl, registry) ?? []));
+            return { published, registry };
         },
         { source: wanted },
     );
 
     const merged = createMemo((): LibraryPanel[] => {
-        const published = read.value();
-        if (!published) return [];
+        const value = read.value();
+        if (!value) return [];
+        const { published, registry } = value;
         const installed = launcherPanels(options.computers(), options.panelsByComputer());
         const copies = new Map(installed.map((copy) => [copy.id, copy]));
-        return mergeRegistryWithInstalled(published, installed.map((copy) => copy.panel), REGISTRY_URL).map((panel) => {
+        return mergeRegistryWithInstalled(published, installed.map((copy) => copy.panel), registry).map((panel) => {
             const copy = copies.get(panel.id);
             const own = copy && panel.icon?.includes(".") ? panelUrl(copy.computerId, panel.id, panel.icon) : undefined;
             return {
                 ...panel,
                 // a computer's own list still holds it, and reconciling would write over it there
                 widgets: undefined,
-                store: panel.store && registryListing(panel.store),
+                store: panel.store && registryListing(panel.store, registry),
                 installedOn: copy?.computerId,
-                picture: own ?? registryImage(panel.iconUrl),
+                picture: own ?? registryImage(panel.iconUrl, registry),
                 listed: panel.id in published,
             };
         });

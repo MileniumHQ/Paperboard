@@ -11,7 +11,6 @@ import { logger } from "../core/logger";
 import { fetchRegistryRecord } from "./registryRecord";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
-const REGISTRY_URL = resolveRegistryUrl();
 
 const SHA256_RE = /^[a-f0-9]{64}$/i;
 
@@ -70,7 +69,7 @@ export async function resolvePackageSha256(
             `No registry package build for this platform (${process.platform}/${process.arch})`,
         );
     }
-    const url = `${REGISTRY_URL}/package/${encodeURIComponent(clean)}.json`;
+    const url = `${resolveRegistryUrl()}/package/${encodeURIComponent(clean)}.json`;
     let body: unknown;
     try {
         body = await fetchRegistryRecord(url, deps?.fetchFn);

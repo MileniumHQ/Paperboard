@@ -358,6 +358,12 @@ export class TelegramSession implements BotSession {
         const attempt = ++this.connectSequence;
         await this.release();
         const { Api } = await this.loadLibrary(attempt);
+        let apiRoot: string;
+        try {
+            apiRoot = await telegramApiRoot();
+        } catch (err) {
+            return this.loginFailed(attempt, `Telegram's address could not be read: ${errorMessage(err)}`);
+        }
         if (attempt !== this.connectSequence) {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded before login");
             return;
@@ -370,9 +376,9 @@ export class TelegramSession implements BotSession {
 
         let api: Api;
         try {
-            api = new Api(token, { apiRoot: telegramApiRoot(), timeoutSeconds: CALL_TIMEOUT_SECONDS });
+            api = new Api(token, { apiRoot, timeoutSeconds: CALL_TIMEOUT_SECONDS });
         } catch (err) {
-            // an address that isn't one, or a token grammY won't take
+            // a token grammY won't take
             return this.loginFailed(attempt, telegramError(err));
         }
         // each call's round trip, but a poll's: it waits for updates on purpose
@@ -418,7 +424,7 @@ export class TelegramSession implements BotSession {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded before its picture");
             return;
         }
-        const avatar = await this.loadAvatar(api, token, me.id);
+        const avatar = await this.loadAvatar(api, apiRoot, token, me.id);
         if (this.api !== api) {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded");
             return;
@@ -461,7 +467,7 @@ export class TelegramSession implements BotSession {
     }
 
     /** The bot's profile picture as a data: address: its file's address carries the token, so no page may load it. */
-    private async loadAvatar(api: Api, token: string, botId: number): Promise<string> {
+    private async loadAvatar(api: Api, apiRoot: string, token: string, botId: number): Promise<string> {
         try {
             const photos = await api.getUserProfilePhotos(botId, { limit: 1 });
             const sizes = photos.photos[0];
@@ -469,7 +475,7 @@ export class TelegramSession implements BotSession {
             const size = sizes.find((s) => s.width >= AVATAR_SIZE) ?? sizes[sizes.length - 1]!;
             const file = await api.getFile(size.file_id);
             if (!file.file_path) throw new Error("Telegram didn't say where the picture is");
-            const response = await fetch(`${telegramApiRoot()}/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(10_000) });
+            const response = await fetch(`${apiRoot}/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(10_000) });
             if (!response.ok) throw new Error(`Telegram answered ${response.status}`);
             const bytes = new Uint8Array(await response.arrayBuffer());
             if (bytes.length > AVATAR_MAX_BYTES) throw new Error("it is bigger than 1 MB");

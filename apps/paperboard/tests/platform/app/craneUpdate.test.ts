@@ -51,11 +51,16 @@ describe("crane self-update", () => {
 				["no signature", { ...good, signature: undefined }],
 				["another key's signature", { ...good, signature: signCrane(NEWER, good.sha256, "other") }],
 				["signature over another version", { ...good, version: "999.0.1" }],
-				["not newer", { ...good, version: PAPERCRANE_VERSION, signature: signCrane(PAPERCRANE_VERSION, good.sha256) }],
+				["older", { ...good, version: "0.0.1", signature: signCrane("0.0.1", good.sha256) }],
 			];
 			for (const [why, params] of refusals) {
 				const answer = await host.call("system:update", params);
 				expect({ why, refused: Boolean(answer.error) }).toEqual({ why, refused: true });
+			}
+			// another app updated it first: up to date is not a failure (Windows refuses every self-update)
+			if (process.platform !== "win32") {
+				const current = await host.ok("system:update", { ...good, version: PAPERCRANE_VERSION, signature: signCrane(PAPERCRANE_VERSION, good.sha256) });
+				expect(current).toMatchObject({ accepted: true, status: "current", restartRequired: false });
 			}
 			expect(hitsFor("refusals")).toBe(0);
 			await panel.close();
@@ -84,6 +89,23 @@ describe("crane self-update", () => {
 				await expect(installCraneRelease({ ...make(), execPath: exe, releaseKey: FIXTURE_PUBLIC_KEY })).rejects.toThrow();
 				expect({ why, same: fs.readFileSync(exe).equals(before), leftovers: fs.readdirSync(path.dirname(exe)) }).toEqual({ why, same: true, leftovers: ["papercrane"] });
 			}
+		});
+
+		// Inventory: Updates — two apps updating one Paperboard Server.
+		test("a second app installing the same release gets the first's outcome, and the parked release stays", async () => {
+			const exe = installedExecutable();
+			const release = { ...publish("twice", tarGz([{ name: BINARY_NAME, content: `#!/bin/sh\necho ${NEWER}\n` }])), execPath: exe, releaseKey: FIXTURE_PUBLIC_KEY };
+			const both = await Promise.all([installCraneRelease(release), installCraneRelease(release)]);
+			expect(both).toEqual([{ status: "awaiting-restart" }, { status: "awaiting-restart" }]);
+			const installed = fs.readFileSync(exe);
+			const parked = fs.readFileSync(`${exe}.update/previous`);
+			// later, before the restart
+			expect(await installCraneRelease(release)).toEqual({ status: "awaiting-restart" });
+			expect(hitsFor("twice")).toBe(1);
+			const other = publish("other", tarGz([{ name: BINARY_NAME, content: "#!/bin/sh\necho 999.0.1\n" }]), "999.0.1");
+			await expect(installCraneRelease({ ...other, execPath: exe, releaseKey: FIXTURE_PUBLIC_KEY })).rejects.toThrow(`${NEWER} is installed and waits for a restart`);
+			expect(fs.readFileSync(exe).equals(installed)).toBe(true);
+			expect(fs.readFileSync(`${exe}.update/previous`).equals(parked)).toBe(true);
 		});
 	}
 });

@@ -92,6 +92,9 @@ export const textColors = [
     "text-muted",
     "text-subtle",
     "text-faint",
+    "primary-ink",
+    "success-ink",
+    "danger-ink",
     "contrast",
     "on-color",
 ] as const;

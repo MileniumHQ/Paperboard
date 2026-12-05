@@ -7,6 +7,26 @@
     "base": "./dist/index.html",
     "service": "./dist/service.js",
     "icon": "./branding/icon.png",
+    "endpoints": {
+        "modrinth": { "name": "Modrinth", "url": "https://api.modrinth.com/v2" },
+        "papermc": { "name": "PaperMC", "url": "https://fill.papermc.io/v3" },
+        "fabric": { "name": "Fabric", "url": "https://meta.fabricmc.net/v2" },
+        "forge-files": { "name": "Minecraft Forge files", "url": "https://files.minecraftforge.net" },
+        "forge-maven": { "name": "Minecraft Forge Maven", "url": "https://maven.minecraftforge.net" },
+        "neoforge": { "name": "NeoForged Maven", "url": "https://maven.neoforged.net" },
+        "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" },
+        "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
+        "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
+        "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" },
+        "geysermc-downloads": { "name": "GeyserMC downloads", "url": "https://download.geysermc.org/v2" },
+        "geysermc-api": { "name": "GeyserMC accounts", "url": "https://api.geysermc.org/v2" },
+        "steam-community": { "name": "Steam Community", "url": "https://steamcommunity.com" },
+        "modscan": { "name": "Paperboard modscan", "url": "https://panels.ariapis.com/modscan/v1" },
+        "factorio": { "name": "Factorio", "url": "https://factorio.com" },
+        "terraria": { "name": "Terraria", "url": "https://terraria.org" },
+        "github": { "name": "GitHub", "url": "https://github.com" },
+        "tf2-wiki": { "name": "Team Fortress Wiki", "url": "https://wiki.teamfortress.com" }
+    },
     "widgets": [
         {
             "id": "status",

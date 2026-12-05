@@ -24,7 +24,6 @@ import { fetchJson } from "../software/http";
 import { modrinthVersions } from "./modrinth";
 import { SOFTWARE, type ServerSoftwareType } from "../software/catalog";
 import {
-    MODRINTH_API,
     assertModrinthId,
     parseModrinthProject,
     parseModrinthVersion,
@@ -33,6 +32,7 @@ import {
 } from "../core/modrinth";
 import type { GameServerState, InstalledPlugin, InstalledRecord } from "./types";
 import { PANEL_ID } from "./types";
+import { endpoint } from "../lib/endpoints";
 
 export type { InstalledPlugin, InstalledRecord };
 export { INSTALL_RECORDS_KEY, pluginDirName };
@@ -306,8 +306,8 @@ export async function previewPluginInstall(
     const versionId = assertModrinthId(input.versionId, "Version");
     const loader = loaderOf(target);
     const { mcVersion } = target;
-    const modrinth = <T>(path: string, query?: Record<string, string>) =>
-        deps.fetchJson<T>(`${MODRINTH_API}${path}${query ? `?${new URLSearchParams(query)}` : ""}`);
+    const modrinth = async <T>(path: string, query?: Record<string, string>) =>
+        deps.fetchJson<T>(`${await endpoint("modrinth")}${path}${query ? `?${new URLSearchParams(query)}` : ""}`);
     const named = async (id: string | undefined, raw: RawVersionDependency) => {
         if (id) {
             const project = await modrinth<{ title?: string; slug?: string }>(`/project/${encodeURIComponent(id)}`);
@@ -474,7 +474,7 @@ export async function installLatestPlugin(
     const id = assertModrinthId(project, "Plugin");
     const loader = loaderOf(target);
     if (!target.mcVersion) throw new Error("Choose a server version before installing plugins.");
-    const meta = parseModrinthProject(await deps.fetchJson<RawModrinthProject>(`${MODRINTH_API}/project/${encodeURIComponent(id)}`));
+    const meta = parseModrinthProject(await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(id)}`));
     const build = (await modrinthVersions(deps.fetchJson, meta.projectId, { loaders: [loader], gameVersions: [target.mcVersion] }))
         .map(parseModrinthVersion)
         .find((v): v is ModrinthVersion => v !== null && v.gameVersions.includes(target.mcVersion) && v.loaders.includes(loader));

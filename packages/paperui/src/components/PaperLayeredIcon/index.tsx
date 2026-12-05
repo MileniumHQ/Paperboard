@@ -56,15 +56,16 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
             >
                 {(src) => (
                     <>
+                        {/* a thousand icons in a list: each waits until it nears the view, and decodes off the main thread */}
                         {/* the back tile shows only its rim in the picture; the
                             second, nudged copy carries the rim on inward, under
                             the front tile, for when that lifts */}
                         <span class={styles.back}>
-                            <img src={src()} alt="" draggable={false} />
-                            <img class={styles.rim} src={src()} alt="" draggable={false} />
+                            <img src={src()} alt="" loading="lazy" decoding="async" draggable={false} />
+                            <img class={styles.rim} src={src()} alt="" loading="lazy" decoding="async" draggable={false} />
                         </span>
                         <span class={cx(styles.front, motion.front)}>
-                            <img src={src()} alt="" draggable={false} onError={() => setMissing(src())} />
+                            <img src={src()} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setMissing(src())} />
                         </span>
                     </>
                 )}

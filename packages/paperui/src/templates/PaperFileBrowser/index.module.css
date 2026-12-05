@@ -147,7 +147,7 @@
 }
 
 .statusRow.statusError {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     font-style: normal;
 }
 
@@ -221,12 +221,12 @@
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
     border-radius: var(--paper-border-radius-half);
     font-size: var(--paper-text-size-2);
-    color: var(--paper-success-deep);
+    color: var(--paper-success-ink);
     background: color-mix(in srgb, var(--paper-success) 12%, transparent);
 }
 
 .noticeDanger {
-    color: var(--paper-danger-deep);
+    color: var(--paper-danger-ink);
     background: color-mix(in srgb, var(--paper-danger) 12%, transparent);
 }
 

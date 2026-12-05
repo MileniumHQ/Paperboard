@@ -4,7 +4,7 @@
 // the list and tells each session where its triggers go.
 import type { Client, ChatInputCommandInteraction, RepliableInteraction } from "discord.js";
 import type { BlockEventDefinition, BlockSet, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { discord, discordApiBase, discordCdnBase, loadDiscord, tokenRest, tokenUser } from "./discord";
+import { discord, discordRest, loadDiscord, tokenRest, tokenUser, type DiscordRest } from "./discord";
 import {
     AUTO_ACK_DELAY_MS,
     InteractionOps,
@@ -431,6 +431,8 @@ export class DiscordSession implements BotSession {
         // bots are all off never loads it. Loaded for a test's own client
         // too, since everything a session does afterwards counts on it.
         const { Client, GatewayIntentBits } = await this.loadLibrary(attempt);
+        // a test's own client, or one made for the Discord the endpoint names now
+        const made: { factory: () => Client } | { rest: DiscordRest } = clientFactory ? { factory: clientFactory } : { rest: await this.restFor(attempt) };
         // A newer attempt (or a stop) may have started while we awaited the
         // release: from here on every write to session state
         // (client/connectionStatus) is sequence-checked — a losing attempt
@@ -443,11 +445,10 @@ export class DiscordSession implements BotSession {
         this.commandsReceived = 0;
 
         // privileged intents, without them content arrives empty
-        const api = discordApiBase();
-        const bot = clientFactory
-            ? clientFactory()
+        const bot = "factory" in made
+            ? made.factory()
             : new Client({
-                ...(api ? { rest: { api, cdn: discordCdnBase() } } : {}),
+                rest: made.rest,
                 intents: [
                     GatewayIntentBits.Guilds,
                     GatewayIntentBits.GuildMessages,
@@ -504,6 +505,22 @@ export class DiscordSession implements BotSession {
             this.host.changed();
             this.emit("on-connection-error", { error: message });
             throw new Error(`Discord login failed: ${message}`);
+        }
+    }
+
+    // an endpoint that can't be read is a failed connection like any other:
+    // the bot's status says so, and start() throws it
+    private async restFor(attempt: number): Promise<DiscordRest> {
+        try {
+            return await discordRest();
+        } catch (err) {
+            const message = `Discord's address could not be read: ${errorMessage(err)}`;
+            console.error("[BotCreator]", message);
+            if (attempt === this.connectSequence) {
+                this.connectionStatus = { connected: false, error: message };
+                this.host.changed();
+            }
+            throw new Error(message);
         }
     }
 

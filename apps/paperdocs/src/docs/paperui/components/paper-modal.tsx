@@ -205,7 +205,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="focus">Focus</PaperText>
             <PaperTextList>
-                <li>On every open, focus moves to the first element inside with the <PaperCode>autofocus</PaperCode> attribute, or to the dialog itself. A field's own autofocus only fires once, at mount, so the modal moves focus again each time.</li>
+                <li>On every open, focus moves to the first element inside with the <PaperCode>autofocus</PaperCode> attribute, else to the first text field, else to the dialog itself. A text field that gets focus this way has its text selected, so typing replaces a name being changed.</li>
                 <li>Tab and Shift+Tab stay inside the dialog. Disabled, hidden, and inert controls are skipped.</li>
                 <li>On close, focus returns to the element that had it when the modal opened, if that element is still on the page. A modal chosen from a PaperContextMenu returns focus to what had it before the menu opened. A modal opened by a press on something that takes no focus returns it to the element that had focus before that press.</li>
             </PaperTextList>

@@ -1,21 +1,23 @@
 /**
  * The free headless Factorio server, from the publisher. Each release is
- * pinned: its link (factorio.com/get-download, which sends a download to a
- * signed address that soon expires), its size, and the SHA-256 Wube lists
+ * pinned: its link (/get-download on the factorio endpoint, factorio.com,
+ * which sends a download to a signed address that soon expires), its size,
+ * and the SHA-256 Wube lists
  * at factorio.com/download/sha256sums/, checked against the operator's own
  * download. Releases are added here explicitly, never learned from the
  * download being installed. No factorio.com account is needed to download it.
  */
 export interface FactorioRelease {
     version: string;
-    url: string;
+    /** where it is on the factorio endpoint */
+    path: string;
     size: number;
     sha256: string;
 }
 
 export const releases: readonly FactorioRelease[] = [{
     version: "2.1.25",
-    url: "https://factorio.com/get-download/2.1.25/headless/linux64",
+    path: "/get-download/2.1.25/headless/linux64",
     size: 61484908,
     sha256: "78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688f3ae",
 }];

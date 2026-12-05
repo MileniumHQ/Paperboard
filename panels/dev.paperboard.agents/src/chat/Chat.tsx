@@ -481,8 +481,8 @@ function FailedTurn(props: { entry: Extract<ChatEntry, { kind: "error" }> }) {
 }
 
 const TONES: Record<StatusTone, { icon: string; color: string; label: string }> = {
-    done: { icon: "check_circle", color: "success", label: "Done" },
-    failed: { icon: "cancel", color: "danger", label: "Failed" },
+    done: { icon: "check_circle", color: "success-ink", label: "Done" },
+    failed: { icon: "cancel", color: "danger-ink", label: "Failed" },
     info: { icon: "info", color: "primary", label: "Info" },
     warning: { icon: "warning", color: "warning", label: "Warning" },
 };

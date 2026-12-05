@@ -25,7 +25,7 @@
     color: var(--paper-text-subtle);
 }
 .PaperText.error {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 /* block, so every wrapped line indents and not only the first */
 .PaperText.inset {

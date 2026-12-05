@@ -2,6 +2,7 @@
 import * as path from "path";
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { validateWidgetDeclarations } from "@mileniumhq/paperapi/widgetManifest";
+import { validateEndpointDeclarations } from "@mileniumhq/paperapi/endpointManifest";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
 export interface PanelManifestLike {
@@ -83,6 +84,13 @@ export function validatePanelManifest(
         if (widgets.length > 0) manifest.widgets = widgets;
     } catch (err) {
         throw new Error(`Invalid widgets in manifest for ${id}: ${errorMessage(err)}`);
+    }
+
+    try {
+        const endpoints = validateEndpointDeclarations(record.endpoints);
+        if (Object.keys(endpoints).length > 0) manifest.endpoints = endpoints;
+    } catch (err) {
+        throw new Error(`Invalid endpoints in manifest for ${id}: ${errorMessage(err)}`);
     }
 
     // unknown manifest fields are dropped

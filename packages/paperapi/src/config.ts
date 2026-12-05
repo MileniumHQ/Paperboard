@@ -1,4 +1,5 @@
 import { RPC_ROUTES } from "./ipc";
+import { PAPERBOARD_ENDPOINTS_OWNER } from "./endpointManifest";
 import {
     REGISTRY_INDEX_MAX_BYTES,
     REGISTRY_INDEX_TIMEOUT_MS,
@@ -7,16 +8,21 @@ import {
 
 export { fetchRegistryJson };
 
-// registry base URL, override with ORIGAMI_REGISTRY_URL
-export const REGISTRY_URL: string =
-    (typeof process !== "undefined" && process.env?.ORIGAMI_REGISTRY_URL) ||
-    "https://origami.ariapis.com";
+/**
+ * The registry the computer at `scope` installs panels from: Paperboard's
+ * "registry" endpoint, as that computer's daemon has it. Asked each time, so
+ * what a page shows is what the daemon will install.
+ */
+export function registryUrl(scope?: string): Promise<string> {
+    return RPC_ROUTES["endpoints-get"].call(scope, { owner: PAPERBOARD_ENDPOINTS_OWNER, id: "registry" });
+}
 
 export async function fetchRegistryIndex(
     timeoutMs: number = REGISTRY_INDEX_TIMEOUT_MS,
     maxBytes: number = REGISTRY_INDEX_MAX_BYTES,
+    scope?: string,
 ): Promise<Record<string, any>> {
-    return fetchRegistryJson(`${REGISTRY_URL}/panels/index.json`, timeoutMs, maxBytes);
+    return fetchRegistryJson(`${await registryUrl(scope)}/panels/index.json`, timeoutMs, maxBytes);
 }
 
 // config ids are panel ids or shell documents (app settings); the daemon

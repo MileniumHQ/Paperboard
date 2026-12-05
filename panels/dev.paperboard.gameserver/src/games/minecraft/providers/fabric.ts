@@ -1,8 +1,10 @@
 import { isSupportedMcVersion } from "../../../lib/versionProfile";
+import { endpoint } from "../../../lib/endpoints";
 import { fetchJson } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 
-const FABRIC_META_URL = "https://meta.fabricmc.net/v2/versions";
+/** Fabric's meta service's version lists. */
+const fabricVersions = async () => `${await endpoint("fabric")}/versions`;
 const FABRIC_INSTALLER_VERSION = "1.1.2";
 
 /** The pinned loader when Fabric lists it for this Minecraft version, else the newest. */
@@ -15,7 +17,7 @@ export const fabricProvider: SoftwareProvider = {
     id: "fabric",
 
     async listVersions(): Promise<VersionItem[]> {
-        const data = await fetchJson<{ version: string; stable?: boolean }[]>(`${FABRIC_META_URL}/game`);
+        const data = await fetchJson<{ version: string; stable?: boolean }[]>(`${await fabricVersions()}/game`);
         return (data || []).map((v) => ({
             id: v.version,
             type: v.stable ? "release" : "snapshot",
@@ -24,12 +26,14 @@ export const fabricProvider: SoftwareProvider = {
     },
 
     // known limitation: Fabric publishes no checksums for the server
-    // launcher jar. the pinned meta.fabricmc.net host + pinned installer
-    // version are the trust anchor. if upstream ever publishes hashes for
-    // this endpoint, pin them here the way vanilla/Paper do.
+    // launcher jar. the fabric endpoint's host (meta.fabricmc.net unless
+    // changed in Settings) + pinned installer version are the trust anchor.
+    // if upstream ever publishes hashes for this API, pin them here the way
+    // vanilla/Paper do.
     async resolveBuild(mcVersion, pinned) {
+        const versions = await fabricVersions();
         const loaders = await fetchJson<{ loader?: { version?: string } }[]>(
-            `${FABRIC_META_URL}/loader/${encodeURIComponent(mcVersion)}`,
+            `${versions}/loader/${encodeURIComponent(mcVersion)}`,
         );
         const loader = pickFabricLoader(loaders.map((item) => item.loader?.version), pinned);
         if (!loader) {
@@ -42,7 +46,7 @@ export const fabricProvider: SoftwareProvider = {
         return {
             build: loader,
             artifact: {
-                url: `${FABRIC_META_URL}/loader/${encodeURIComponent(mcVersion)}/${encodeURIComponent(loader)}/${FABRIC_INSTALLER_VERSION}/server/jar`,
+                url: `${versions}/loader/${encodeURIComponent(mcVersion)}/${encodeURIComponent(loader)}/${FABRIC_INSTALLER_VERSION}/server/jar`,
             },
         };
     },

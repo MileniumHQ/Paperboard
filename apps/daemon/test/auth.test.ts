@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PaperCraneAuth, MAX_PAIRING_FAILURES } from "../src/security/auth";
@@ -267,6 +267,37 @@ describe("pairing is opt-in and penalised per peer", () => {
 		expect(auth.isPairingActive()).toBe(false);
 		expect((await begin("10.9.9.9")).error).toContain("No pairing code is open");
 		auth.dispose();
+	});
+
+	// Inventory: Security — what a code let in ends at its time, with every token it minted, restarted or not.
+	test("a code's token is taken back at its end with what it minted, and what it minted isn't let in after a restart", async () => {
+		jest.useFakeTimers();
+		try {
+			const dir = path.join(dataDir(), "local");
+			let now = Date.now();
+			const auth = new PaperCraneAuth(false, dir, () => now);
+			auth.startPairing();
+			const { token } = await pairWith(direct(auth), auth.getPairingCode()!, "laptop");
+			const panel = auth.issuePanelToken("test.minted", token);
+			const revoked: string[] = [];
+			auth.on("revoked", (entry) => revoked.push(entry.token));
+
+			// a daemon that ended before its end: what it saved lets nobody in once it's past
+			const restarted = new PaperCraneAuth(false, dir, () => now + 10 * 60_000 + 1);
+			expect(restarted.matchToken(token)).toBeNull();
+			expect(restarted.matchToken(panel)).toBeNull();
+			expect(restarted.getAuthorizedClients()).toEqual([]);
+			restarted.dispose();
+
+			// one that runs: no code was shown through Peers, and its own clock ends it
+			now += 10 * 60_000 + 1;
+			jest.advanceTimersByTime(10 * 60_000 + 1);
+			expect(revoked.sort()).toEqual([panel, token].sort());
+			expect(auth.hasPairedClients()).toBe(false);
+			auth.dispose();
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	// Inventory: Security — someone between two computers can't use the code they are paired with.
