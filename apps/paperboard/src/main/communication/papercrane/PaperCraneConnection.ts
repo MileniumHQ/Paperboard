@@ -373,7 +373,7 @@ export class PaperCraneConnection extends EventEmitter {
             // every address the computer is known by, at once (pinnedDial.ts)
             const dial = ((): PinnedDial => {
                 try {
-                    return dialPinned(hosts, this.port, cert, { timeoutMs: this.connectTimeoutMs });
+                    return dialPinned(hosts, this.port, cert, { timeoutMs: this.connectTimeoutMs, token });
                 } catch (err) {
                     // an unreadable pinned certificate fails the same way every time
                     return failBeforeSocket(new Error(`Cannot connect to ${bracketHost(host)}:${this.port}: ${errorMessage(err)}`, { cause: err }), false);

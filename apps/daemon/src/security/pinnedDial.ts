@@ -8,6 +8,7 @@
 import type { WebSocket } from "ws";
 import { pinnedTlsOptions } from "./pinnedTls";
 import { pinnableWebSocket } from "./pinnableWebSocket";
+import { UPGRADE_TOKEN_HEADER } from "../server/wsFrames";
 
 export interface PinnedDial {
     /** the open socket and the address that answered */
@@ -19,7 +20,7 @@ export interface PinnedDial {
 const where = (host: string, port: number) => `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
 
 /** Throws at once for a pinned certificate that can't be read: the same every time. */
-export function dialPinned(hosts: readonly string[], port: number, cert: string, options: { timeoutMs: number; maxPayload?: number }): PinnedDial {
+export function dialPinned(hosts: readonly string[], port: number, cert: string, options: { timeoutMs: number; maxPayload?: number; token?: string }): PinnedDial {
     if (hosts.length === 0) throw new Error("A computer needs an address to connect to");
     const tls = pinnedTlsOptions(cert);
     const Socket = pinnableWebSocket();
@@ -29,7 +30,12 @@ export function dialPinned(hosts: readonly string[], port: number, cert: string,
         const failures = new Map<string, string>();
         const dials = [...new Set(hosts)].map((host) => ({
             host,
-            socket: new Socket(`wss://${where(host, port)}`, { ...tls, ...(options.maxPayload ? { maxPayload: options.maxPayload } : {}) }),
+            socket: new Socket(`wss://${where(host, port)}`, {
+                ...tls,
+                ...(options.maxPayload ? { maxPayload: options.maxPayload } : {}),
+                // sent only once the handshake showed the pinned certificate
+                ...(options.token ? { headers: { [UPGRADE_TOKEN_HEADER]: options.token } } : {}),
+            }),
         }));
         let done = false;
         const finish = (outcome: Error | { socket: WebSocket; host: string }) => {

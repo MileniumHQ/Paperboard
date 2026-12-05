@@ -23,6 +23,7 @@ export default function SecurityDoc() {
                 <li>Unencrypted connections exist only inside the computer, on <PaperCode>127.0.0.1</PaperCode>, for Paperboard and panels running on that same computer.</li>
                 <li>The daemon built into the desktop app listens on <PaperCode>127.0.0.1</PaperCode> only, until you show a code or add a computer. It asks first, then opens a port to your network, encrypted like the one above, and closes it with the last computer.</li>
                 <li>Every request needs a token, except a health check that answers with <PaperCode>ok</PaperCode> and the daemon's version, and the pairing request itself.</li>
+                <li>A connection from the network that hasn't signed in can send at most 1 MB at a time.</li>
                 <li>The daemon refuses requests addressed to a name it does not have. This stops a web page in your browser from reaching the daemon under a borrowed address.</li>
                 <li>On a local network, the daemon announces itself with its computer name, version, operating system and a random id, so Paperboard can list it. It announces no codes, tokens or certificates.</li>
             </PaperTextList>

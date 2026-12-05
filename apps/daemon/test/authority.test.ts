@@ -8,6 +8,9 @@ import { WebSocket } from "ws";
 import { isAllowedOrigin } from "../src/server/ws";
 import { mdnsHostName } from "../src/server/hostname";
 import { pinnedTlsOptions } from "../src/security/pinnedTls";
+import { dialPinned } from "../src/security/pinnedDial";
+import { readTlsCert } from "../src/security/tlsIdentity";
+import { PRE_AUTH_MAX_PAYLOAD } from "../src/server/wsFrames";
 import { dataDir } from "testkit/fs";
 import { startCrane } from "testkit/crane";
 import { request, startDaemon, stopDaemon } from "testkit/inproc";
@@ -107,6 +110,29 @@ describe("HTTP and WebSocket authorities are allowlisted", () => {
 		await local.ok("auth:verify", { token: daemon.token });
 		await local.close();
 		for (const socket of held) socket.ws.terminate();
+	});
+
+	// Inventory: Security — a socket from the network can't make this computer hold a large frame before it signs in.
+	test("over the network a socket whose upgrade brings no credential takes small frames only; one that does, and loopback, take full ones", async () => {
+		const daemon = await startDaemon({ host: "0.0.0.0" });
+		const cert = readTlsCert(path.join(daemon.dataDir, "local"))!;
+		const big = { token: daemon.token, pad: "x".repeat(PRE_AUTH_MAX_PAYLOAD + 1024) };
+		const answer = (socket: WebSocket) => new Promise<{ closed?: number; success?: boolean }>((resolve) => {
+			socket.once("message", (raw) => resolve({ success: JSON.parse(String(raw)).result?.success }));
+			socket.once("close", (code) => resolve({ closed: code }));
+			socket.on("error", () => undefined);
+			socket.send(JSON.stringify({ id: 1, action: "auth:verify", params: big }));
+		});
+		const dial = async (token?: string) => (await dialPinned(["127.0.0.1"], daemon.port, cert, { timeoutMs: 10_000, ...(token ? { token } : {}) }).result).socket;
+		for (const token of [undefined, "pc_not-a-credential"]) {
+			expect(await answer(await dial(token))).toEqual({ closed: 1009 });
+		}
+		const signed = await dial(daemon.token);
+		expect(await answer(signed)).toEqual({ success: true });
+		signed.terminate();
+		const local = await Rpc.open(daemon.url);
+		expect((await local.call("auth:verify", big)).result?.success).toBe(true);
+		await local.close();
 	});
 
 	test("what an unpaired socket sends is refused without its text reaching the log", async () => {
