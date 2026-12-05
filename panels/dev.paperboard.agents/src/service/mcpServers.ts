@@ -340,11 +340,15 @@ export class McpServers {
         });
     }
 
-    /** Save a server's spec. The secrets the old spec named and this one doesn't are deleted. */
+    /**
+     * Save a server's spec. The secrets the old spec named and this one doesn't are deleted. A sign-in
+     * under way belongs to the address it started at: one that moves, or stops signing in, ends it.
+     */
     private async put(spec: ServerSpec) {
         const existing = this.entries.get(spec.name);
         if (existing) await this.stop(existing);
         const old = this.config.servers.find((s) => s.name === spec.name);
+        if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
         const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
         await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
