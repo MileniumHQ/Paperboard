@@ -119,6 +119,9 @@ export class PaperCraneAuth extends EventEmitter {
     // injectable clock for testable lockouts
     private now: () => number;
 
+    // what a code let in, taken back at its `until`
+    private ending = new Map<string, ReturnType<typeof setTimeout>>();
+
     private tokensDirty = false;
     private lastSeenFlushTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly lastSeenFlushMs = 60_000;
@@ -309,12 +312,28 @@ export class PaperCraneAuth extends EventEmitter {
         // and overwritten by the next host-token save
         const list = readStateFileSync<AuthorizedToken[]>(this.tokensFile, [], "paired token store");
         if (Array.isArray(list)) {
-            // what a code let in is over by now: left out, and the next save drops it
-            for (const item of list) {
-                if (item?.token && !this.isOver(item)) this.authorizedTokens.set(item.token, item);
+            // what a code let in is over by now: left out with what it
+            // minted, and the next save drops them
+            const kept = list.filter((item) => item?.token && !this.isOver(item));
+            const tokens = new Set(kept.map((item) => item.token));
+            for (const item of kept) {
+                if (item.issuedBy === undefined || tokens.has(item.issuedBy)) this.authorizedTokens.set(item.token, item);
             }
         }
         this.rebuildIndex();
+        for (const entry of this.authorizedTokens.values()) this.endAtUntil(entry);
+    }
+
+    // a token with an end is taken back then, with what it minted, and its sockets close
+    private endAtUntil(entry: AuthorizedToken): void {
+        if (entry.until === undefined) return;
+        const timer = setTimeout(() => {
+            this.ending.delete(entry.token);
+            try { this.revokeToken(entry.token); }
+            catch (err) { logger.error("[auth] what a pairing code let in wasn't taken back:", err); }
+        }, Math.max(0, Date.parse(entry.until) - this.now()));
+        unrefTimer(timer);
+        this.ending.set(entry.token, timer);
     }
 
     private saveTokens() {
@@ -373,6 +392,8 @@ export class PaperCraneAuth extends EventEmitter {
 
     public dispose(): void {
         this.resetPairingAttempts();
+        for (const timer of this.ending.values()) clearTimeout(timer);
+        this.ending.clear();
         if (this.lastSeenFlushTimer) {
             clearTimeout(this.lastSeenFlushTimer);
             this.lastSeenFlushTimer = null;
@@ -461,6 +482,7 @@ export class PaperCraneAuth extends EventEmitter {
 
         this.authorizedTokens.set(token, entry);
         this.saveTokens();
+        this.endAtUntil(entry);
 
         this.pairingActive = false;
         this.pairingCode = null;
@@ -504,6 +526,8 @@ export class PaperCraneAuth extends EventEmitter {
         // credentials this token minted go with it, in the same write
         const derived = [...this.authorizedTokens.values()].filter((candidate) => candidate.issuedBy === token);
         for (const candidate of derived) this.authorizedTokens.delete(candidate.token);
+        clearTimeout(this.ending.get(token));
+        this.ending.delete(token);
         this.saveTokens();
         if (entry) this.emit("revoked", entry);
         for (const candidate of derived) this.emit("revoked", candidate);

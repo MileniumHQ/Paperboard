@@ -22,6 +22,7 @@ import { certFingerprint } from "../security/pinnedTls";
 import { secretsMatch } from "../security/secretCompare";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { computerHostname, mdnsHostName } from "../server/hostname";
+import { PRE_AUTH_MAX_PAYLOAD } from "../server/wsFrames";
 import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
@@ -61,6 +62,9 @@ const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
 const TELL_AFTER_MS = 150;
+// what a pairing sends of the list fits the frame a socket takes before it
+// signs in, beside the certificate and the rest of the call
+const INVITE_MAX_CHARS = PRE_AUTH_MAX_PAYLOAD - 64 * 1024;
 // how long a computer that joined has to give back what its code let in
 const SPENT_AFTER_MS = 30_000;
 
@@ -89,6 +93,9 @@ export class Peers extends EventEmitter {
     // tokens codes let in, until each is given back or taken back here
     private readonly ending = new Map<string, ReturnType<typeof setTimeout>>();
     private standing = new Map<string, Standing>();
+    // the computers each join brought in, until the one that joined keeps it
+    // (its first sync) or takes it back (unjoin): those go with it
+    private readonly brought = new Map<string, { keys: string[]; timer: ReturnType<typeof setTimeout> }>();
     private readonly tokens = new Map<string, PeerTokens>();
     // computers being asked, and those to ask again once that's done
     private asking = new Map<string, boolean>();
@@ -139,6 +146,8 @@ export class Peers extends EventEmitter {
             this.revoke(token);
         }
         this.ending.clear();
+        for (const { timer } of this.brought.values()) clearTimeout(timer);
+        this.brought.clear();
         this.options.network.stop();
     }
 
@@ -189,7 +198,12 @@ export class Peers extends EventEmitter {
         const { cert } = await this.options.network.open();
         this.announce({ back: true });
         this.bringPanels();
-        return { lines: this.list.all(), cert, id: this.ownId() };
+        const lines = this.list.all();
+        // they go out on the pairing socket, before it signs in
+        if (JSON.stringify(lines).length > INVITE_MAX_CHARS) {
+            throw new Refusal(`What this computer's Paperboard shares is too large to pair with (over ${Math.floor(INVITE_MAX_CHARS / 1024)} KB). Pair it from the other computer instead`);
+        }
+        return { lines, cert, id: this.ownId() };
     }
 
     /**
@@ -282,9 +296,8 @@ export class Peers extends EventEmitter {
         if (!this.shown) return;
         clearTimeout(this.shown.timer);
         this.shown = { ...this.shown, entered: entry.token };
-        // not joined nor taken back by then: it is over, hidden or not, which
-        // ends the code too. The token says so itself, for a daemon that ends first
-        this.revokeIn(entry.token, CODE_LETS_IN_MS);
+        // not joined nor taken back by its end (auth takes it back then), it
+        // is over, hidden or not, which ends the code too (onRevoked)
     };
 
     /** The others a computer that entered the code is added to. */
@@ -324,6 +337,7 @@ export class Peers extends EventEmitter {
             this.announce({ back: true, past: removedThere.life });
         }
         this.bringPanels();
+        const before = new Set(this.others().map((line) => line.key));
         const known = this.list.get(key);
         const together = known !== undefined && !known.gone;
         const fresh = known?.gone === true && known.life >= theirSelf.life;
@@ -341,6 +355,7 @@ export class Peers extends EventEmitter {
             }
         }
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
+        this.broughtBy(print, this.others().map((line) => line.key).filter((other) => other !== key && !before.has(other)));
         this.learn(print, [seenAs(remoteAddress)]);
         this.joined(print);
         this.settle();
@@ -349,6 +364,15 @@ export class Peers extends EventEmitter {
             this.codeOver();
         }
         return { lines: this.list.all(), ...(fresh ? { fresh } : {}) };
+    }
+
+    private broughtBy(print: string, keys: string[]): void {
+        clearTimeout(this.brought.get(print)?.timer);
+        this.brought.delete(print);
+        if (keys.length === 0) return;
+        const timer = setTimeout(() => this.brought.delete(print), CODE_LETS_IN_MS);
+        unrefTimer(timer);
+        this.brought.set(print, { keys, timer });
     }
 
     /** What the code let in has joined: it gives its token back, and is let in by the list from here on. */
@@ -385,6 +409,8 @@ export class Peers extends EventEmitter {
         const line = this.lineOf(token);
         if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
         const print = printIn(line);
+        // it kept what it joined
+        this.broughtBy(print, []);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
         // answered before it can end what carries the answer
@@ -562,10 +588,14 @@ export class Peers extends EventEmitter {
         this.takeOut(printOf(cert), true);
     }
 
-    /** A computer asked to be forgotten. */
+    /** A computer asked to be forgotten. One whose pairing stopped half way takes the computers it brought with it. */
     leaves(token: string): void {
         const line = this.lineOf(token);
-        if (line) this.takeOut(printIn(line), false);
+        if (!line) return;
+        const print = printIn(line);
+        for (const key of this.brought.get(print)?.keys ?? []) this.list.end(key, this.ownPrint());
+        this.broughtBy(print, []);
+        this.takeOut(print, false);
     }
 
     /** A computer answers somewhere new. */
