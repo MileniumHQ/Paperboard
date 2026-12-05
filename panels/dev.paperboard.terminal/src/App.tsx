@@ -40,8 +40,6 @@ import { placeOf, sessionKey, type PlacedTab } from "./lib/placed";
 import { SESSION_ERROR_TITLES, tabSessions, tabTitle } from "./lib/tabs";
 import type { SessionErrorKind, SplitDirection, TabLayout, TerminalState } from "./lib/contract";
 
-// how long a window's first tab waits on other computers that haven't answered
-const FIRST_TAB_WAIT_MS = 2_000;
 
 export default function App() {
     const [activeTab, setActiveTab] = createSignal("");
@@ -239,19 +237,10 @@ export default function App() {
     );
     // a computer not heard yet may have tabs: none is opened before it is, or is known to be away
     const asking = createMemo(() => !places.listed() || places.computers().some((computer) => computer.status === "connecting" && computer.error === undefined));
-    // one that's off says so only when its whole dial runs out: once this computer answered, the others get a moment
-    const [waited, setWaited] = createSignal(false);
-    createEffect(
-        on(settled, (ready) => {
-            if (!ready) return;
-            const timer = setTimeout(() => setWaited(true), FIRST_TAB_WAIT_MS);
-            onCleanup(() => clearTimeout(timer));
-        }),
-    );
     let started = false;
     createEffect(
-        on([settled, asking, waited, opened], ([ready, waiting, enough, here]) => {
-            if (!ready || (waiting && !enough) || !here || started) return;
+        on([settled, asking, opened], ([ready, waiting, here]) => {
+            if (!ready || waiting || !here || started) return;
             started = true;
             if (tabs().length === 0) void addTab();
         }),
