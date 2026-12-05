@@ -39,7 +39,7 @@ function Limit(props: { window: UsageWindow }) {
                 <PaperText preset="hint">{`${left()}% left`}</PaperText>
             </PaperFlex>
             <PaperProgress value={left()} variant={roleFor(left())} aria-label={`${props.window.label}: ${left()}% left`} />
-            <Show when={props.window.resetsAt}>{(at) => <PaperText preset="caption">{resetWords(at())}</PaperText>}</Show>
+            <Show when={props.window.resetsAt}>{(at) => <PaperText preset="caption" color="text-subtle">{resetWords(at())}</PaperText>}</Show>
         </PaperFlex>
     );
 }
