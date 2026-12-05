@@ -37,12 +37,17 @@ const SWAP_MS = 200;
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Text said as it is, such as a name the user typed: its brackets and stars aren't directions. */
+export const literal = (text: string) => text.replace(/[\\[\]*]/g, "\\$&");
+
+/** A line's beats; a backslash makes the character after it text (see literal). */
 export function parse(line: string): Beat[] {
     const beats: Beat[] = [];
     let bold = false;
-    for (const part of line.split(/(\[[^\]]+\]|\*\*|\n)/)) {
+    for (const part of line.split(/(\\[\s\S]|\[[^\]]+\]|\*\*|\n)/)) {
         if (!part) continue;
-        if (part === "**") bold = !bold;
+        if (part.length === 2 && part.startsWith("\\")) beats.push({ kind: "text", text: part[1]!, bold });
+        else if (part === "**") bold = !bold;
         else if (part === "\n") beats.push({ kind: "br" });
         else if (part.startsWith("[") && part.endsWith("]")) {
             const [word, arg] = part.slice(1, -1).trim().split(/\s+/);
