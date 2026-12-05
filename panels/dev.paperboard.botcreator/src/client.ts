@@ -1,5 +1,5 @@
 // The page's and widgets' line to the service. A bot's calls go to the
-// computer it runs on (botOn); the widgets and the pictures ask this one.
+// computer it runs on (botOn), its pictures too; the widgets ask this one.
 import { createContext, useContext } from "solid-js";
 import { everywhere, onComputer, serviceClient } from "@mileniumhq/paperapi";
 import { botCreatorContract } from "./contract";
