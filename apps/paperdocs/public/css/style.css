@@ -464,10 +464,11 @@ body {
     justify-content: flex-start;
 }
 
-/* The cover: the promise and the download centred in a sunset sky, pink
-   overhead warming to yellow at the horizon, and a city standing on the fold
-   whose tallest towers carry the panels' icons (scripts/renders/city.js).
-   The city is wider than a phone, so there it runs off both sides. */
+/* The cover: the promise and the download centred in a sunset sky, after
+   the key art of the open-world games it borrows its mood from: night violet
+   overhead through magenta and coral to a gold horizon, a sun's glow low
+   behind the city. The city (scripts/renders/city.js), seen from a corner,
+   stands under the copy, its towers above the fold and its foot below. */
 /* The landing takes the sunset's rose as its accent, so the topbar, the
    buttons and the lettering's shadows belong to the sky. */
 html:has(.cover) {
@@ -475,27 +476,26 @@ html:has(.cover) {
 }
 
 .cover {
-    --cover-sky-top: #c4407c;
-    --cover-sky-high: #ea6690;
-    --cover-sky-low: #ff9f7c;
-    --cover-sky-horizon: #ffd68a;
     position: relative;
     z-index: 10;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(200px, 1fr);
-    justify-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     width: 100%;
-    min-height: max(100svh, 640px);
     padding-top: calc(var(--site-topbar-room) + clamp(var(--paper-uigap-double), 6svh, calc(var(--paper-uigap) * 8)));
     overflow: clip;
-    background: linear-gradient(
-        180deg,
-        var(--cover-sky-top) 0,
-        var(--cover-sky-high) 30%,
-        var(--cover-sky-low) 62%,
-        var(--cover-sky-horizon) 88%
-    );
+    background:
+        radial-gradient(ellipse 55% 38% at 50% 74%, #ffd88ccc, #ffd88c00 70%),
+        linear-gradient(
+            180deg,
+            #22164c 0,
+            #4e2280 16%,
+            #9c3291 33%,
+            #e24f87 50%,
+            #ff7d66 66%,
+            #ffa95c 80%,
+            #ffd98e 100%
+        );
 }
 
 .cover-copy {
@@ -511,7 +511,7 @@ html:has(.cover) {
 }
 
 /* The heading gives way to short screens sooner than the others, so the
-   city keeps its room on the fold. */
+   towers keep their room on the fold. */
 .cover .marketing-heading-lines {
     font-size: min(var(--heading-size), var(--heading-fit), 9svh);
 }
@@ -530,32 +530,27 @@ html:has(.cover) {
     margin-top: var(--paper-uigap-half);
 }
 
-/* The city takes the height the screen has left under the copy and stands
-   on the fold. Its width follows from that height, so where the screen is
-   narrower than the city it runs off both sides rather than shrinking. */
+/* As wide as a laptop's column, wider than a phone (cut evenly at both
+   sides), with the hint on the pavement under it. */
 .cover-city {
-    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap);
     width: 100%;
-    margin-top: var(--paper-uigap-double);
+    margin-top: var(--paper-uigap-triple);
+    padding-bottom: var(--paper-uigap-quadruple);
 }
 
-/* (.marketing-picture is display: contents, so the image itself is placed;
-   auto margins between far insets centre it at whatever width it takes) */
 .cover-city .marketing-render {
-    position: absolute;
-    bottom: 0;
-    inset-inline: -1000%;
-    margin-inline: auto;
-    width: auto;
+    display: block;
+    flex: none;
+    width: min(1120px, 150vw);
     max-width: none;
-    height: min(100%, 560px);
+    height: auto;
 }
 
 .cover-hint {
-    position: absolute;
-    left: 50%;
-    bottom: var(--paper-uigap-double);
-    translate: -50% 0;
     padding: var(--paper-uigap-half) var(--paper-uigap);
     border-radius: 999px;
     background: var(--site-glass);

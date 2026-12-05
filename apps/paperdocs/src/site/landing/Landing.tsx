@@ -302,7 +302,7 @@ function PanelRow(props: { panel: LearnPanel; flip: boolean }) {
 
 const COVER_SUB =
     "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
-const COVER_ALT = "A small city at sunset whose tallest towers each carry a Paperboard panel's icon: Terminal, Drive, Game Server, Bot Creator and Blocks";
+const COVER_ALT = "A white model city at sunset, seen from a corner, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
 const COVER_HINT = "Hover over a building to see its mission.";
 
 export function Landing() {
@@ -321,7 +321,7 @@ export function Landing() {
                         <DownloadCta />
                     </div>
                     <figure class="cover-city">
-                        <Render name="city" alt={COVER_ALT} sizes="min(1800px, 250vw)" priority wide />
+                        <Render name="city" alt={COVER_ALT} sizes="min(1120px, 150vw)" priority wide />
                         <figcaption class="cover-hint">{COVER_HINT}</figcaption>
                     </figure>
                 </section>
