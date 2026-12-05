@@ -87,7 +87,7 @@ export function Example() {
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
                 <li>It plays when it first shows, and again each time it comes back from <PaperCode>display: none</PaperCode>.</li>
-                <li>Children past the 25th arrive together with it, so a long list is never held back.</li>
+                <li>Past 25 children the steps shrink, so the last child arrives as soon as the 25th would and a long list is never held back.</li>
                 <li>Every child must be an element. Text between them is not animated.</li>
                 <li>Under reduced motion the children are there at once, with no wait.</li>
             </PaperTextList>
