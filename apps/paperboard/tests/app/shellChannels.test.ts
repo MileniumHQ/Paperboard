@@ -12,10 +12,12 @@ import { BrowserSessions } from "../../src/main/browserSessions";
 import { createShellInvokeHandlers } from "../../src/main/communication/shellHandlers";
 import { shellServer } from "../../src/main/communication/shellServer";
 import { SHELL_CALLS, SHELL_SENDS } from "../../src/shared/shellContract";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../../src/shared/browserBridgeKey";
 import { tempDir } from "../platform/app/support/temp";
 
 let host: BrowserHost;
 let cookie: string;
+let bridgeKey: string;
 
 const calls = () =>
     createShellInvokeHandlers({
@@ -35,7 +37,7 @@ function post(pathname: string, body: unknown, headers: Record<string, string> =
                 port: host.port,
                 method: "POST",
                 path: pathname,
-                headers: { host: `localhost:${host.port}`, origin: host.origin, "content-type": "application/json", cookie, ...headers },
+                headers: { host: `localhost:${host.port}`, origin: host.origin, "content-type": "application/json", cookie, [BRIDGE_KEY_HEADER]: bridgeKey, ...headers },
             },
             (res) => {
                 const chunks: Buffer[] = [];
@@ -60,14 +62,15 @@ beforeAll(async () => {
     });
     cookie = "";
     const link = new URL(host.signInUrl());
-    const signedIn = await new Promise<string>((resolve, reject) => {
+    const signedIn = await new Promise<http.IncomingMessage>((resolve, reject) => {
         http.get({ host: "127.0.0.1", port: host.port, path: link.pathname + link.search, headers: { host: `localhost:${host.port}` } }, (res) => {
             res.resume();
-            resolve(String(res.headers["set-cookie"]).split(";")[0]!);
+            resolve(res);
         }).on("error", reject);
     });
-    expect(signedIn.startsWith(`${sessionCookieName(host.port)}=`)).toBe(true);
-    cookie = signedIn;
+    cookie = String(signedIn.headers["set-cookie"]).split(";")[0]!;
+    expect(cookie.startsWith(`${sessionCookieName(host.port)}=`)).toBe(true);
+    bridgeKey = new URLSearchParams(new URL(signedIn.headers.location!, host.origin).hash.slice(1)).get(BRIDGE_KEY_PARAM)!;
 });
 
 afterAll(async () => {

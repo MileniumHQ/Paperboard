@@ -5,11 +5,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
+import { Readable } from "node:stream";
 import { sessionCookieName, startBrowserHost, type BrowserHost } from "../../src/main/browserHost";
 import { BrowserSessions, SIGN_IN_LINK_TTL_MS } from "../../src/main/browserSessions";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../../src/shared/browserBridgeKey";
 import { tempDir } from "../platform/app/support/temp";
 
 const SECRET = "daemon-master-token";
+const FILE_BYTES = "a panel's private file";
 
 let dir: string;
 let rendererDir: string;
@@ -43,22 +46,33 @@ function request(
     });
 }
 
-const invoke = (cookie?: string, origin = host.origin) =>
+interface Signed {
+    cookie: string;
+    bridgeKey: string;
+}
+
+const invoke = (signed?: Partial<Signed>, origin = host.origin) =>
     request("POST", "/_shell/invoke/crane-credentials", {
         origin,
         "content-type": "application/json",
-        ...(cookie ? { cookie } : {}),
+        ...(signed?.cookie ? { cookie: signed.cookie } : {}),
+        ...(signed?.bridgeKey ? { [BRIDGE_KEY_HEADER]: signed.bridgeKey } : {}),
     }, JSON.stringify({}));
 
-async function signIn(): Promise<string> {
+async function signIn(): Promise<Signed> {
     const link = new URL(host.signInUrl());
     const answer = await request("GET", link.pathname + link.search);
     expect(answer.status).toBe(303);
-    expect(answer.headers.location).toBe("/");
+    // the key rides in the fragment, which a browser never sends anywhere
+    const landing = new URL(answer.headers.location!, host.origin);
+    expect(landing.pathname + landing.search).toBe("/");
+    const bridgeKey = new URLSearchParams(landing.hash.slice(1)).get(BRIDGE_KEY_PARAM)!;
+    expect(bridgeKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const set = String(answer.headers["set-cookie"]);
     expect(set).toContain("HttpOnly");
     expect(set).toContain("SameSite=Lax");
-    return set.split(";")[0]!;
+    expect(set).not.toContain(bridgeKey);
+    return { cookie: set.split(";")[0]!, bridgeKey };
 }
 
 beforeAll(async () => {
@@ -74,6 +88,14 @@ beforeAll(async () => {
         rendererDir,
         shell: { calls: ["crane-credentials"], sends: [], call: async () => ({ port: 1, token: SECRET }), send: () => undefined },
         servePanel: async () => new Response("<p>panel</p>", { headers: { "content-type": "text/html" } }),
+        panelFiles: {
+            stat: async () => ({ size: FILE_BYTES.length }),
+            read: async () => ({ size: FILE_BYTES.length, body: Readable.from([Buffer.from(FILE_BYTES)]) }),
+            write: async (_args, body) => {
+                body.resume();
+                return { status: "imported" };
+            },
+        },
     });
 });
 
@@ -90,7 +112,7 @@ describe("a browser Paperboard didn't sign in", () => {
         expect(creds.body).not.toContain(SECRET);
         expect((await request("GET", "/_shell/events")).status).toBe(401);
         expect((await request("GET", "/_panel/local/dev.paperboard.terminal/index.html")).status).toBe(401);
-        expect((await invoke(`${sessionCookieName(host.port)}=${"a".repeat(43)}`)).status).toBe(401);
+        expect((await invoke({ cookie: `${sessionCookieName(host.port)}=${"a".repeat(43)}`, bridgeKey: "a".repeat(43) })).status).toBe(401);
     });
 
     test("can't reuse a sign-in link or use one past its five minutes", async () => {
@@ -108,33 +130,99 @@ describe("a browser Paperboard didn't sign in", () => {
     });
 
     test("another site's page is refused even with the cookie, and a rebinding Host gets nothing", async () => {
-        const cookie = await signIn();
-        expect((await invoke(cookie, "http://evil.example")).status).toBe(403);
+        const signed = await signIn();
+        const { cookie } = signed;
+        expect((await invoke(signed, "http://evil.example")).status).toBe(403);
         expect((await request("GET", "/", { host: `evil.example:${host.port}`, cookie })).status).toBe(421);
+    });
+});
+
+// Browsers send the cookie to every port on localhost, so a listener on
+// another port gets it; replayed with a forged Origin it must reach nothing.
+describe("the session cookie without its bridge key", () => {
+    const shellOrigin = () => ({ origin: host.origin, "content-type": "application/json" });
+
+    test("gets no crane credentials, events, panel files or sign-out", async () => {
+        const signed = await signIn();
+        const { cookie } = signed;
+        const other = await signIn();
+        for (const bridgeKey of [undefined, "a".repeat(43), other.bridgeKey]) {
+            const creds = await invoke({ cookie, bridgeKey });
+            expect(creds.status).toBe(401);
+            expect(creds.body).not.toContain(SECRET);
+            const key: Record<string, string> = bridgeKey ? { [BRIDGE_KEY_HEADER]: bridgeKey } : {};
+            const query = bridgeKey ? `?${BRIDGE_KEY_PARAM}=${bridgeKey}` : "";
+            expect((await request("GET", `/_shell/events${query}`, { cookie, "sec-fetch-site": "same-origin" })).status).toBe(401);
+            for (const route of ["stat", "read"]) {
+                const answer = await request("POST", `/_shell/panel-file/${route}`, { ...shellOrigin(), ...key, cookie }, JSON.stringify({}));
+                expect(answer.status).toBe(401);
+                expect(answer.body).not.toContain(FILE_BYTES);
+            }
+            const write = await request("POST", `/_shell/panel-file/write?request=${encodeURIComponent("{}")}`, {
+                ...shellOrigin(), ...key, cookie, "content-type": "application/octet-stream",
+            }, "x");
+            expect(write.status).toBe(401);
+            const download = await request("POST", "/_shell/panel-file/download", {
+                origin: host.origin, "content-type": "application/x-www-form-urlencoded", cookie,
+            }, new URLSearchParams({ request: "{}", ...(bridgeKey ? { [BRIDGE_KEY_PARAM]: bridgeKey } : {}) }).toString());
+            expect(download.status).toBe(401);
+            expect(download.body).not.toContain(FILE_BYTES);
+            expect((await request("POST", "/_shell/sign-out", { ...shellOrigin(), ...key, cookie })).status).toBe(401);
+        }
+        // the key's own session still works: nothing above signed it out
+        expect(JSON.parse((await invoke(signed)).body)).toEqual({ ok: true, result: { port: 1, token: SECRET } });
+    });
+
+    test("with the key reaches events and panel files", async () => {
+        const { cookie, bridgeKey } = await signIn();
+        const read = await request("POST", "/_shell/panel-file/read", {
+            origin: host.origin, "content-type": "application/json", [BRIDGE_KEY_HEADER]: bridgeKey, cookie,
+        }, JSON.stringify({}));
+        expect(read.body).toBe(FILE_BYTES);
+        const download = await request("POST", "/_shell/panel-file/download", {
+            origin: host.origin, "content-type": "application/x-www-form-urlencoded", cookie,
+        }, new URLSearchParams({ request: "{}", [BRIDGE_KEY_PARAM]: bridgeKey }).toString());
+        expect(download.body).toBe(FILE_BYTES);
+        const events = await new Promise<number>((resolve, reject) => {
+            const req = http.get({
+                host: "127.0.0.1", port: host.port, path: `/_shell/events?${BRIDGE_KEY_PARAM}=${bridgeKey}`,
+                headers: { host: `localhost:${host.port}`, cookie, "sec-fetch-site": "same-origin" },
+            }, (res) => {
+                resolve(res.statusCode!);
+                req.destroy();
+            });
+            req.on("error", reject);
+        });
+        expect(events).toBe(200);
     });
 });
 
 describe("a signed-in browser", () => {
     test("reaches the shell and its panels, and loses them when it signs out", async () => {
-        const cookie = await signIn();
+        const signed = await signIn();
+        const { cookie } = signed;
         expect((await request("GET", "/", { cookie })).body).toBe("<p>shell</p>");
-        const creds = await invoke(cookie);
+        const creds = await invoke(signed);
         expect(JSON.parse(creds.body)).toEqual({ ok: true, result: { port: 1, token: SECRET } });
         const panel = await request("GET", "/_panel/local/dev.paperboard.terminal/index.html", { cookie });
         expect(panel.status).toBe(200);
         expect(panel.headers["content-security-policy"]).toContain("frame-ancestors 'self'");
 
-        const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", cookie });
+        const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", [BRIDGE_KEY_HEADER]: signed.bridgeKey, cookie });
         expect(out.status).toBe(204);
-        expect((await invoke(cookie)).status).toBe(401);
+        expect((await invoke(signed)).status).toBe(401);
     });
 
     test("stays signed in when Paperboard restarts, and the file keeps no usable token", async () => {
-        const cookie = await signIn();
+        const { cookie, bridgeKey } = await signIn();
         const token = cookie.split("=")[1]!;
         const file = path.join(dir, "local", "browser-sessions.json");
-        expect(fs.readFileSync(file, "utf8")).not.toContain(token);
+        const stored = fs.readFileSync(file, "utf8");
+        expect(stored).not.toContain(token);
+        expect(stored).not.toContain(bridgeKey);
         if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o077).toBe(0);
-        expect(new BrowserSessions(file).isSignedIn(token)).toBe(true);
+        const restarted = new BrowserSessions(file);
+        expect(restarted.isSignedIn(token)).toBe(true);
+        expect(restarted.canUseBridge(token, bridgeKey)).toBe(true);
     });
 });

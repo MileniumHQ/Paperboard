@@ -4,7 +4,7 @@
 import { onCleanup } from "solid-js";
 import { panelPath } from "@mileniumhq/paperapi";
 import type { Question } from "../../../shared/question";
-import { createBrowserBridge } from "./browserBridge";
+import { bridgeHeaders, createBrowserBridge, forgetBridgeKey } from "./browserBridge";
 import type {
     CallAnswer,
     CallArgs,
@@ -175,8 +175,9 @@ export const shellApi = {
 /** Ends this browser's session (Paperboard in the browser only) and shows
  * the signed-out page. Rejects with why when the host refused. */
 export async function signOutOfBrowser(): Promise<void> {
-    const res = await fetch("/_shell/sign-out", { method: "POST", headers: { "Content-Type": "application/json" } });
+    const res = await fetch("/_shell/sign-out", { method: "POST", headers: bridgeHeaders() });
     if (!res.ok && res.status !== 401) throw new Error(`Paperboard couldn't sign this browser out: HTTP ${res.status} ${await res.text()}`);
+    forgetBridgeKey();
     location.assign("/signed-out.html");
 }
 

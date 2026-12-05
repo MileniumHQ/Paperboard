@@ -8,6 +8,10 @@
 // for a few minutes, and that gives the browser a session cookie. Without
 // that cookie nothing but the signed-out page and the shell's own static
 // files is served: no bridge, no events, no panels, no crane credentials.
+// The cookie reaches every port on localhost, so whoever listens on another
+// one gets it too; the bridge (/_shell/*) also needs the session's bridge key,
+// which sign-in hands the shell in the URL fragment and the shell keeps where
+// only this origin reads it (src/shared/browserBridgeKey.ts).
 //
 // Everything is on one origin, as on Paperboard web; panels are trusted
 // and share it:
@@ -26,6 +30,7 @@ import type { BrowserSessions } from "./browserSessions";
 import { readShellFile } from "./shellAssets";
 import type { ShellServer } from "./communication/shellServer";
 import type { ShellPush } from "../shared/shellContract";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../shared/browserBridgeKey";
 
 // Every browser resolves localhost to this machine, Safari included, and
 // treats it as a secure context.
@@ -43,7 +48,8 @@ function isLoopbackAlias(host: string): boolean {
 }
 
 // Cookies ignore ports, so each port gets its own name: the installed app
-// and a development build on another port keep separate sessions.
+// and a development build on another port keep separate sessions. The name
+// doesn't keep other ports from receiving it; the bridge key does that.
 export const sessionCookieName = (port: number) => `pb_session_${port}`;
 
 function readCookie(req: http.IncomingMessage, name: string): string | undefined {
@@ -169,6 +175,13 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
             throw new HttpError(401, "Sign in to Paperboard in the browser: open it from Paperboard (Open in Browser in its tray menu, or paperboard --web).");
         }
     };
+    // the cookie and the session's own bridge key: what the cookie alone,
+    // which other localhost ports receive too, can't reach
+    const assertBridgeKey = (req: http.IncomingMessage, bridgeKey: unknown) => {
+        if (!opts.sessions.canUseBridge(sessionToken(req), bridgeKey)) {
+            throw new HttpError(401, "This tab isn't signed in to Paperboard: open it again from Paperboard (Open in Browser in its tray menu, or paperboard --web).");
+        }
+    };
     const redirect = (res: http.ServerResponse, status: 302 | 303, location: string, extra: Record<string, string> = {}) => {
         res.writeHead(status, { location, "cache-control": "no-store", ...extra });
         res.end();
@@ -176,7 +189,9 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
 
     // GET /_shell/sign-in?link=<token>: the link Paperboard opened. It works
     // once; the browser keeps a session cookie and lands on the shell with
-    // the link gone from its address bar.
+    // the link gone from its address bar. The bridge key rides in the
+    // fragment, which the browser never sends to any server; the shell takes
+    // it out of the address bar.
     const handleSignIn = (req: http.IncomingMessage, res: http.ServerResponse, url: URL) => {
         if (req.method !== "GET") throw new HttpError(405, "Method not allowed");
         const signed = opts.sessions.redeemSignInLink(url.searchParams.get("link"));
@@ -185,7 +200,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
             return redirect(res, 303, `${SIGNED_OUT_PAGE}?reason=link`);
         }
         const maxAge = Math.floor((signed.expiresAt - Date.now()) / 1000);
-        redirect(res, 303, "/", {
+        redirect(res, 303, `/#${BRIDGE_KEY_PARAM}=${signed.bridgeKey}`, {
             "set-cookie": `${sessionCookieName(port)}=${signed.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`,
             "referrer-policy": "no-referrer",
         });
@@ -276,7 +291,9 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     const handlePanelFileDownload = async (req: http.IncomingMessage, res: http.ServerResponse) => {
         if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
         if (req.headers.origin !== origin) throw new HttpError(403, "Shell bridge is shell-origin only");
-        const args = parseJson(new URLSearchParams(await readBody(req)).get("request") ?? "null", "request field");
+        const form = new URLSearchParams(await readBody(req));
+        assertBridgeKey(req, form.get(BRIDGE_KEY_PARAM));
+        const args = parseJson(form.get("request") ?? "null", "request field");
         const { suggestedName, path: source } = (args ?? {}) as { suggestedName?: unknown; path?: unknown };
         const name = typeof suggestedName === "string" && suggestedName ? suggestedName : String(source ?? "").split(/[\\/]/).pop() || "file";
         const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -401,6 +418,11 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (url.pathname === SIGN_IN_PATH) return handleSignIn(req, res, url);
         // the shell's files are public; what they reach is not
         if (url.pathname.startsWith("/_shell/") || url.pathname.startsWith(PANEL_PATH_ROOT)) assertSignedIn(req);
+        // a form or EventSource can't set a header: the download form sends
+        // the key as a field (checked once its body is read), events as a query
+        if (url.pathname.startsWith("/_shell/") && url.pathname !== "/_shell/panel-file/download") {
+            assertBridgeKey(req, url.pathname === "/_shell/events" ? url.searchParams.get(BRIDGE_KEY_PARAM) : req.headers[BRIDGE_KEY_HEADER]);
+        }
         if (url.pathname.startsWith(PANEL_PATH_ROOT)) return handlePanel(req, res, url);
         if (url.pathname === "/_shell/sign-out") return handleSignOut(req, res);
         if (url.pathname.startsWith("/_shell/invoke/")) {

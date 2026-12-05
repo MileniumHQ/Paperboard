@@ -3,13 +3,39 @@
 // bridge (src/main/browserHost.ts) instead of IPC. Invokes reject with the
 // handler's message exactly like a failed ipcRenderer.invoke.
 import type { ShellWire } from "../../../shared/shellContract";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../../../shared/browserBridgeKey";
+
+// localStorage is this origin's alone (its port included), unlike the cookie
+const BRIDGE_KEY_STORE = "paperboard.bridgeKey";
+
+/** The key every /_shell/ call carries besides the cookie. Sign-in lands on
+ * the shell with it in the fragment; it's kept for this origin's other tabs
+ * and taken out of the address bar. Null before this browser signs in. */
+export function bridgeKey(): string | null {
+    const given = new URLSearchParams(location.hash.slice(1)).get(BRIDGE_KEY_PARAM);
+    if (given) {
+        localStorage.setItem(BRIDGE_KEY_STORE, given);
+        history.replaceState(history.state, "", location.pathname + location.search);
+    }
+    return localStorage.getItem(BRIDGE_KEY_STORE);
+}
+
+/** after signing out: the key of a session that's gone */
+export function forgetBridgeKey(): void {
+    localStorage.removeItem(BRIDGE_KEY_STORE);
+}
+
+/** the headers of a JSON call to the host's /_shell/ bridge */
+export function bridgeHeaders(contentType = "application/json"): Record<string, string> {
+    return { "Content-Type": contentType, [BRIDGE_KEY_HEADER]: bridgeKey() ?? "" };
+}
 
 type Listener = (payload: unknown) => void;
 
 async function post(kind: "invoke" | "send", channel: string, args: unknown): Promise<Response> {
     const res = await fetch(`/_shell/${kind}/${encodeURIComponent(channel)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: bridgeHeaders(),
         body: JSON.stringify({ args }),
     });
     if (res.status === 401) {
@@ -32,7 +58,7 @@ export function createBrowserBridge(): ShellWire {
 
     const attach = (channel: string) => {
         if (!source) {
-            const opened = (source = new EventSource("/_shell/events"));
+            const opened = (source = new EventSource(`/_shell/events?${new URLSearchParams({ [BRIDGE_KEY_PARAM]: bridgeKey() ?? "" })}`));
             listening = new Promise((resolve) => {
                 opened.addEventListener("open", () => resolve(), { once: true });
                 opened.addEventListener("error", () => resolve(), { once: true });
