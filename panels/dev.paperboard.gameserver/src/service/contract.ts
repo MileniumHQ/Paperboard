@@ -209,7 +209,7 @@ const terrariaWorldHeader = shape.object({
     hardmode: shape.boolean(),
     bosses: shape.list(shape.text()),
 });
-const terrariaRelease = shape.object({ version: shape.text(), directory: shape.text(), url: shape.text(), size: shape.number(), sha256: shape.text() });
+const terrariaRelease = shape.object({ version: shape.text(), directory: shape.text(), path: shape.text(), size: shape.number(), sha256: shape.text() });
 
 const rustMapView = shape.object({ size: shape.number(), seed: shape.number(), made: shape.boolean(), blueprints: shape.boolean() });
 

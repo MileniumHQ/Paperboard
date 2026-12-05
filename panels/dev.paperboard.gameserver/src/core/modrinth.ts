@@ -3,8 +3,6 @@
 // records itself: what gets installed is decided from Modrinth's answer,
 // never from a file name or URL the panel page sends.
 
-export const MODRINTH_API = "https://api.modrinth.com/v2";
-
 export interface RawModrinthFile {
     url?: unknown;
     filename?: unknown;

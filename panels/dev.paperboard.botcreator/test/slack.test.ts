@@ -11,6 +11,7 @@ import { SlackSession } from "../src/slack/session";
 import { GLOBAL_SCOPE } from "../src/types";
 import { startFakeSlack, type FakeSlack, type FakeSlackApp } from "./helpers/slack";
 import { call, PANEL_ID, savedBots, startService, stopServices, storedBot } from "./helpers/service";
+import { setEndpoint } from "./helpers/daemon";
 import { nextEvent, stateWhere } from "./helpers/wait";
 
 // each wait below has its own bound; a test as a whole may take longer than bun's 5 s default
@@ -144,15 +145,8 @@ describe("a Slack bot's blocks, used through the daemon", () => {
 });
 
 describe("a Slack session", () => {
-    let previous: string | undefined;
-    beforeAll(() => {
-        previous = process.env.BOTCREATOR_SLACK_API;
-        process.env.BOTCREATOR_SLACK_API = slack.api;
-    });
-    afterAll(() => {
-        if (previous === undefined) delete process.env.BOTCREATOR_SLACK_API;
-        else process.env.BOTCREATOR_SLACK_API = previous;
-    });
+    beforeAll(() => setEndpoint("slack", slack.api));
+    afterAll(() => setEndpoint("slack", null));
 
     function session(id: string) {
         const triggers: string[] = [];

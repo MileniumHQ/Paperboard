@@ -40,8 +40,8 @@ panelsApi.restartService(panelId: string, scope?: string): Promise<boolean>;
 panelsApi.uninstall(panelId: string, scope?: string, options?: { deleteData?: boolean }): Promise<{ packagesWarning?: string }>;
 /** Paperboard only */
 panelsApi.setEnabled(panelId: string, enabled: boolean, scope?: string, options?: { stop?: boolean }): Promise<{ held?: string[] }>;
-/** every panel the registry publishes, by id */
-panelsApi.published(): Promise<Record<string, RegistryPanelRecord>>;
+/** every panel the computer's registry publishes, by id */
+panelsApi.published(scope?: string): Promise<Record<string, RegistryPanelRecord>>;
 /** Paperboard only: resolves with the installed panel's manifest */
 panelsApi.install(panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem>;
 
@@ -175,9 +175,9 @@ interface PanelInstallProgress {
 
             <PaperText preset="subheader" as="h2" id="registry">Registry</PaperText>
             <PaperTextList>
-                <li>The registry is <PaperCode>https://origami.ariapis.com</PaperCode>, or the URL in the <PaperCode>ORIGAMI_REGISTRY_URL</PaperCode> environment variable where the code runs. It is exported as <PaperCode>REGISTRY_URL</PaperCode>.</li>
+                <li>The registry is the one the computer's daemon installs from: <PaperCode>https://origami.ariapis.com</PaperCode> unless its Panel store endpoint is changed in Settings, under Endpoints. <PaperCode>registryUrl(scope?)</PaperCode> resolves with it.</li>
                 <li><PaperCode>registry</PaperCode> fetches <PaperCode>/panels/index.json</PaperCode> from the document or service that calls it, not the daemon: the code needs internet access.</li>
-                <li>The fetch gives up after 10 seconds and refuses an index over 1 MB. <PaperCode>fetchRegistryIndex()</PaperCode> and <PaperCode>fetchRegistryJson(url, timeoutMs?, maxBytes?)</PaperCode> do the same fetch. The merge with what is installed is Paperboard's own, in <PaperCode>@mileniumhq/paperapi/internal</PaperCode>, which panels don't import.</li>
+                <li>The fetch gives up after 10 seconds and refuses an index over 1 MB. <PaperCode>fetchRegistryIndex(timeoutMs?, maxBytes?, scope?)</PaperCode> and <PaperCode>fetchRegistryJson(url, timeoutMs?, maxBytes?)</PaperCode> do the same fetch. The merge with what is installed is Paperboard's own, in <PaperCode>@mileniumhq/paperapi/internal</PaperCode>, which panels don't import.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="errors">Errors</PaperText>

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { startTestDaemon, type TestDaemon } from "./helpers/crane";
+import { setEndpoint, startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { minecraftServer, type McServer } from "./helpers/minecraft";
-import { loopbackServer, routeHost, type LoopbackServer } from "./helpers/http";
+import { loopbackServer, type LoopbackServer } from "./helpers/http";
 import { currentPlayerNames, setPlayerFlag } from "../src/service/playerLists";
 import { startServerInstance, stopServerInstance } from "../src/service/lifecycle";
 import { punishPlayer } from "../src/games/minecraft/calls";
@@ -19,9 +19,9 @@ beforeAll(async () => {
         return Response.json({ message: "Unable to find user in our cache" }, { status: 503 });
     });
     mojang = loopbackServer(() => new Response(null, { status: 500 }));
-    routeHost("api.geysermc.org", geyser);
-    routeHost("api.mojang.com", mojang);
-    routeHost("sessionserver.mojang.com", mojang);
+    await setEndpoint("geysermc-api", `${geyser.url}/v2`);
+    await setEndpoint("mojang-accounts", mojang.url);
+    await setEndpoint("mojang-sessions", mojang.url);
 });
 afterAll(async () => {
     await daemon?.stop();

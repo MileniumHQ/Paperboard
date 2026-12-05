@@ -2,6 +2,7 @@ import type { GameDefinition, GameOption, GameTab } from "../types";
 import { gameArt } from "../art";
 import { AUTOMATION_CALLS, AUTOMATION_TAB } from "../automation";
 import { hostRoutes } from "../host";
+import type { GameServerEndpoint } from "../../lib/endpoints";
 import type { ModscanGame } from "../steam/modscan";
 import type { SteamIdForm } from "./log";
 import type { SourcePlugin } from "./sourcemod";
@@ -103,18 +104,19 @@ export interface SourceGameSpec {
     /**
      * The server loads Steam Workshop maps itself, as `workshop/<id>`: the
      * Maps tab searches the Workshop for them and a server can start on, change
-     * to and cycle through them. `game` is modscan's name for the game; `base`
-     * replaces the search service's address, for tests.
+     * to and cycle through them. `game` is modscan's name for the game.
      */
-    workshop?: { game: ModscanGame; base?: string };
+    workshop?: { game: ModscanGame };
 }
 
 /** Where a game's map pictures come from: a MediaWiki list page of maps, a file name and a thumbnail to a row. */
 export interface SourceMapPictureSource {
     /** who the pictures are credited to, named beside them */
     name: string;
-    /** the page, an https address */
-    page: string;
+    /** the wiki's endpoint */
+    endpoint: GameServerEndpoint;
+    /** the page on it */
+    path: string;
 }
 
 /**

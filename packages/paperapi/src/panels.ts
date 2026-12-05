@@ -1,6 +1,6 @@
 import { getTransport, RPC_ROUTES } from "./ipc";
 import { panelInstallParams } from "./transport/params";
-import { REGISTRY_URL, fetchRegistryIndex } from "./config";
+import { fetchRegistryIndex, registryUrl } from "./config";
 import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord } from "./panelMerge";
 
 import { newClientId, PANELS_EVENT } from "./channels";
@@ -45,8 +45,8 @@ export const panelsApi = {
     /** Hears that the computer's panels, or how they are, may have changed, and that its connection came back, when they may have. */
     onChanged: (listener: () => void, scope?: string): (() => void) => whenChanged(PANELS_EVENT, listener, scope),
 
-    /** every panel the registry publishes, by id; rejects when the registry can't be read */
-    published: (): Promise<Record<string, RegistryPanelRecord>> => fetchRegistryIndex(),
+    /** every panel the registry of the computer at `scope` publishes, by id; rejects when the registry can't be read */
+    published: (scope?: string): Promise<Record<string, RegistryPanelRecord>> => fetchRegistryIndex(undefined, undefined, scope),
 
     /** merges registry index with installed panels */
     registry: async (scope?: string): Promise<PanelItem[]> => {
@@ -55,15 +55,12 @@ export const panelsApi = {
         const installed = await panelsApi.list(scope);
 
         try {
-            const registryData = await fetchRegistryIndex();
+            const registry = await registryUrl(scope);
+            const registryData = await fetchRegistryIndex(undefined, undefined, scope);
             // An installed panel describes itself: its own manifest is
             // what runs on this computer. The registry record only adds
             // what the install lacks and the newest release it offers.
-            return mergeRegistryWithInstalled(
-                registryData,
-                installed,
-                REGISTRY_URL,
-            );
+            return mergeRegistryWithInstalled(registryData, installed, registry);
         } catch (err) {
             // Preserve the error so the shell can retain prior data and
             // display its retry action.
@@ -75,13 +72,13 @@ export const panelsApi = {
     /** resolves with the installed panel's manifest */
     install: async (panelId: string, scope?: string, options?: { onProgress?: (progress: PanelInstallProgress) => void }): Promise<PanelItem> => {
         const onProgress = options?.onProgress;
-        if (!onProgress) return RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId));
+        if (!onProgress) return RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId, undefined, scope));
         const downloadId = newClientId(panelId);
         const off = getTransport(scope).subscribeEvent("progress", (progress) => {
             if (progress.downloadId === downloadId) onProgress(progress);
         });
         try {
-            return await RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId, downloadId));
+            return await RPC_ROUTES["panel-install"].call(scope, await panelInstallParams(panelId, downloadId, scope));
         } finally {
             off();
         }

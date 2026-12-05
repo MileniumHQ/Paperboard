@@ -7,6 +7,7 @@ import { loadZip } from "../../core/lazy";
 import { activateRelease } from "../releaseSwap";
 
 import { archiveFor, entrypoint, releaseFor, tmodloaderReleaseFor, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
+import { endpoint } from "../../lib/endpoints";
 
 export async function unpackArchive(archive: Uint8Array, target: string, version: string, os: string): Promise<void> {
     const release = releaseFor(version);
@@ -54,6 +55,7 @@ export async function unpackTmodloader(archive: Uint8Array, target: string, vers
 }
 export async function install(ctx: Server, software: TerrariaSoftware, version: string): Promise<void> {
     const release = archiveFor(software, version);
+    const url = `${await endpoint(release.endpoint)}${release.path}`;
     const root = await ctx.root();
     const archive = ".terraria-download.zip";
     const staging = path.join(root, ".terraria-install");
@@ -62,12 +64,12 @@ export async function install(ctx: Server, software: TerrariaSoftware, version: 
     let lastProgress = -1;
     let lastStage = "";
     try {
-        await ctx.files.download({ appId: PANEL_ID, targetPath: archive, url: release.url, sha256: release.sha256, onProgress: p => { const percent = Math.floor(p.percent); if (percent === lastProgress && p.stage === lastStage) return; lastProgress = percent; lastStage = p.stage; const bytes = p.bytesLoaded !== undefined && p.bytesTotal ? { bytes: { done: p.bytesLoaded, total: p.bytesTotal } } : {}; ctx.setState({ installProgress: { stage: p.stage === "starting" ? "downloading" : p.stage, percent, ...bytes } }); } });
+        await ctx.files.download({ appId: PANEL_ID, targetPath: archive, url, sha256: release.sha256, onProgress: p => { const percent = Math.floor(p.percent); if (percent === lastProgress && p.stage === lastStage) return; lastProgress = percent; lastStage = p.stage; const bytes = p.bytesLoaded !== undefined && p.bytesTotal ? { bytes: { done: p.bytesLoaded, total: p.bytesTotal } } : {}; ctx.setState({ installProgress: { stage: p.stage === "starting" ? "downloading" : p.stage, percent, ...bytes } }); } });
         await fs.rm(staging, { recursive: true, force: true });
         const bytes = await fs.readFile(path.join(root, archive));
         if (software === "tmodloader") await unpackTmodloader(bytes, staging, version);
         else await unpackArchive(bytes, staging, version, process.platform);
-        await fs.writeFile(path.join(staging, "manifest.json"), JSON.stringify({ software, version, source: release.url, sha256: release.sha256, os: process.platform, arch: process.arch }));
+        await fs.writeFile(path.join(staging, "manifest.json"), JSON.stringify({ software, version, source: url, sha256: release.sha256, os: process.platform, arch: process.arch }));
         await fs.mkdir(path.dirname(target), { recursive: true });
         await activateRelease(staging, target, "Terraria");
         ctx.setState({ installProgress: { stage: "completed", percent: 100 } });

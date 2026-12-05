@@ -88,6 +88,7 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>tls_identity.json</PaperCode></td><td>The daemon's certificate and key. Paired computers trust this certificate.</td></tr>
                     <tr><td><PaperCode>crane.json</PaperCode></td><td>How programs on this computer reach the running daemon, with its token. Removed when the daemon stops.</td></tr>
                     <tr><td><PaperCode>process-owners.json</PaperCode></td><td>Which panel owns which running program.</td></tr>
+                    <tr><td><PaperCode>endpoints.json</PaperCode></td><td>The services you pointed somewhere else in Settings, under Endpoints.</td></tr>
                     <tr><td><PaperCode>machine-id.json</PaperCode></td><td>A random id the daemon announces on the local network.</td></tr>
                     <tr><td><PaperCode>paired_computers.json</PaperCode></td><td>The desktop app's list of computers it is paired with, with their tokens and certificates.</td></tr>
                     <tr><td><PaperCode>shared.json</PaperCode></td><td>The list of your paired computers, which all of them share. Kept by the daemon.</td></tr>

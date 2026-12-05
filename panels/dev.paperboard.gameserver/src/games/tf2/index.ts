@@ -41,7 +41,7 @@ export const TF2: SourceGameSpec = {
         sd: "Special Delivery", tc: "Territorial Control", tow: "Tug of War", tr: "Training", vsh: "Versus Saxton Hale", zi: "Zombie Infection",
     },
     // the server ships no map pictures; the wiki shows one of each map it installs
-    mapPictures: { name: "Official Team Fortress Wiki", page: "https://wiki.teamfortress.com/wiki/List_of_maps" },
+    mapPictures: { name: "Official Team Fortress Wiki", endpoint: "tf2-wiki", path: "/wiki/List_of_maps" },
     workshop: { game: "tf2" },
 };
 

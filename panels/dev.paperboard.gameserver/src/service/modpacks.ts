@@ -16,7 +16,6 @@ import {
     type PackIndex,
 } from "../core/modpack";
 import {
-    MODRINTH_API,
     assertModrinthId,
     parseModrinthProject,
     parseModrinthVersion,
@@ -31,6 +30,7 @@ import { extractMrpack } from "./mrpack";
 import { modrinthVersions } from "./modrinth";
 import { assertZipFile } from "./zipFiles";
 import { activatePack, newPackStagingName, packFilesPath, recoverStagedPacks, type PackFs } from "./packActivation";
+import { endpoint } from "../lib/endpoints";
 
 // The Modpacks tab's owner. Installing a Modrinth pack:
 //
@@ -182,13 +182,13 @@ export async function installModpack(
     return installPack(software, deps, async ({ stagingDir, staging, root, fs }) => {
         // a block names the project by its id or by the name in its address: Modrinth says which project that is
         const project = parseModrinthProject(
-            await deps.fetchJson<RawModrinthProject>(`${MODRINTH_API}/project/${encodeURIComponent(requested)}`),
+            await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(requested)}`),
         );
         if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error("Modrinth answered with a different project");
         if (project.projectType !== "modpack") throw new Error(`${project.title} is not a modpack`);
         const projectId = project.projectId;
         const version = parseModrinthVersion(
-            await deps.fetchJson<RawModrinthVersion>(`${MODRINTH_API}/version/${encodeURIComponent(versionId)}`),
+            await deps.fetchJson<RawModrinthVersion>(`${await endpoint("modrinth")}/version/${encodeURIComponent(versionId)}`),
         );
         if (!version || version.id !== versionId || version.projectId !== projectId) {
             throw new Error("Modrinth answered with a different version than the one chosen");

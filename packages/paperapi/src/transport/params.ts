@@ -49,9 +49,9 @@ export function fileDownloadParams<P extends DownloadFields>(a: P): {
  * so a release that changed in between refuses instead of installing
  * something the user did not pick.
  */
-export async function panelInstallParams(panelId: string, downloadId?: string): Promise<RpcParams<"panel:install">> {
+export async function panelInstallParams(panelId: string, downloadId?: string, scope?: string): Promise<RpcParams<"panel:install">> {
     try {
-        const registryData = await fetchRegistryIndex();
+        const registryData = await fetchRegistryIndex(undefined, undefined, scope);
         const record = registryData?.[panelId];
         if (!record) throw new Error(`the registry does not list "${panelId}"`);
         return {

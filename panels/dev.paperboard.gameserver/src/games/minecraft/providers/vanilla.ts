@@ -1,8 +1,7 @@
 import { isSupportedMcVersion } from "../../../lib/versionProfile";
+import { endpoint } from "../../../lib/endpoints";
 import { fetchJson } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
-
-const PISTON_META_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
 interface PistonManifest {
     versions?: { id: string; type: string; url: string; releaseTime?: string }[];
@@ -10,7 +9,7 @@ interface PistonManifest {
 
 // read fresh each time: the service runs for weeks, and a release Mojang
 // publishes meanwhile must show up in Versions
-const getPistonManifest = () => fetchJson<PistonManifest>(PISTON_META_URL);
+const getPistonManifest = async () => fetchJson<PistonManifest>(`${await endpoint("minecraft-versions")}/mc/game/version_manifest_v2.json`);
 
 export const vanillaProvider: SoftwareProvider = {
     id: "vanilla",

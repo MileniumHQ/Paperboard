@@ -1,6 +1,6 @@
 // A Telegram Bot API on loopback: the slice of it the panel's bots use,
 // served by one Bun server. grammY talks to it unmodified once its apiRoot
-// points here (BOTCREATOR_TELEGRAM_API for the service).
+// points here (the panel's telegram endpoint for the service).
 //
 // Each bot is a token Telegram knows, with its id, username and profile
 // photo. Every call is recorded, so a test asserts what reached Telegram;

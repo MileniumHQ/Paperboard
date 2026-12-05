@@ -10,6 +10,7 @@ import { TelegramSession, AUTO_ANSWER_DELAY_MS } from "../src/telegram/session";
 import { GLOBAL_SCOPE } from "../src/types";
 import { startFakeTelegram, telegramMessage, telegramPress, telegramUser, type FakeTelegram } from "./helpers/telegram";
 import { call, PANEL_ID, savedBots, startService, stopServices, storedBot } from "./helpers/service";
+import { setEndpoint } from "./helpers/daemon";
 import { nextEvent, stateWhere } from "./helpers/wait";
 
 // each wait below has its own bound; a test as a whole may take longer than bun's 5 s default
@@ -116,15 +117,8 @@ describe("a Telegram bot's blocks, used through the daemon", () => {
 });
 
 describe("a Telegram session", () => {
-    let previous: string | undefined;
-    beforeAll(() => {
-        previous = process.env.BOTCREATOR_TELEGRAM_API;
-        process.env.BOTCREATOR_TELEGRAM_API = telegram.api;
-    });
-    afterAll(() => {
-        if (previous === undefined) delete process.env.BOTCREATOR_TELEGRAM_API;
-        else process.env.BOTCREATOR_TELEGRAM_API = previous;
-    });
+    beforeAll(() => setEndpoint("telegram", telegram.api));
+    afterAll(() => setEndpoint("telegram", null));
 
     function session(id: string) {
         const triggers: string[] = [];

@@ -410,6 +410,8 @@ const App: Component<AppProps> = (props) => {
                 compact={mobile()}
                 computers={listedComputers()}
                 panelName={mobile() ? undefined : (panelId) => Object.values(panelsByComputer()).flat().find((p) => p.id === panelId)?.name || panelId}
+                endpointsComputer={mainComputer()?.id ?? "local"}
+                endpointsPanel={(panelId) => panelsByComputer()[mainComputer()?.id ?? "local"]?.find((panel) => panel.id === panelId)}
                 onAddComputer={() => void addComputer()}
                 onRemoveComputer={(id) => void computerDialogs.openForget(id)}
                 onRenameComputer={computerDialogs.openRename}

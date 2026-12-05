@@ -10,8 +10,29 @@
 .field.fullWidth {
     width: 100%;
 }
-.field > .PaperInput {
+/* Alone, the field's line adds no box: the field sits in .field as is. */
+.line {
+    display: contents;
+}
+.line > .PaperInput {
     width: auto;
+}
+
+/* With an action, one line. Their bottoms meet, and a field is as tall as a
+   button of its size, so the action lines up with the field's border even
+   when a label sits above it. */
+.line.withAction {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+.line.withAction > .PaperInput {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.line.withAction > :not(.PaperInput) {
+    flex-shrink: 0;
 }
 
 /* never wider than the field: a long message wraps under it */

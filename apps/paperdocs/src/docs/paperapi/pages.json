@@ -63,6 +63,9 @@
                 "devices": {
                     "name": "Devices API"
                 },
+                "endpoints": {
+                    "name": "Endpoints API"
+                },
                 "file": {
                     "name": "File API"
                 },

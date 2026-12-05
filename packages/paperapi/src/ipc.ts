@@ -135,7 +135,7 @@ const given = (arg: unknown): Record<string, unknown> => {
 
 interface RouteOptions<A extends RpcAction> {
     /** how invoke()'s arguments become the action's params; the first argument when left out */
-    args?: (args: unknown[]) => Record<string, unknown> | Promise<Record<string, unknown>>;
+    args?: (args: unknown[], scope: string | undefined) => Record<string, unknown> | Promise<Record<string, unknown>>;
     /** milliseconds to wait for the answer; null waits it out, 30 s when left out */
     timeoutMs?: number | null;
     /** what the transport keeps once the daemon answered (a process it replays on reconnect) */
@@ -160,7 +160,7 @@ function route<A extends RpcAction, U>(action: A, unwrap: (result: RpcResult<A>)
         action,
         timeoutMs: options.timeoutMs,
         call: (scope: string | undefined, params: RpcParams<A>): Promise<U> => ask(scope, params),
-        invoke: async (scope: string | undefined, args: unknown[]): Promise<U> => ask(scope, options.args ? await options.args(args) : given(args[0])),
+        invoke: async (scope: string | undefined, args: unknown[]): Promise<U> => ask(scope, options.args ? await options.args(args, scope) : given(args[0])),
     };
 }
 
@@ -193,6 +193,9 @@ export const RPC_ROUTES = {
     // { id, path? } payload, see src/config.ts
     "config-get": route("config:get", (r) => r.data),
     "config-set": route("config:set", (r) => kept(r, "The config was not written")),
+    "endpoints-get": route("endpoints:get", (r) => r.url),
+    "endpoints-list": route("endpoints:list", (r) => r.owners),
+    "endpoints-set": route("endpoints:set", (r) => r.url),
     "secrets-set": route("secrets:set", (r) => kept(r, "The vault did not keep the secret")),
     "secrets-get": route("secrets:get", (r) => ({ found: r.found, value: r.value ?? null })),
     "secrets-delete": route("secrets:delete", (r) => r.deleted),
@@ -247,9 +250,9 @@ export const RPC_ROUTES = {
         if (!r.panel) throw new Error("Paperboard Server installed no panel");
         return r.panel;
     }, {
-        args: ([panelId]) => {
+        args: ([panelId], scope) => {
             if (typeof panelId !== "string") throw new Error(`Install refused: ${JSON.stringify(panelId)} is not a panel id`);
-            return panelInstallParams(panelId);
+            return panelInstallParams(panelId, undefined, scope);
         },
         timeoutMs: null,
     }),

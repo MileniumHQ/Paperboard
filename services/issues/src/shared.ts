@@ -1,8 +1,6 @@
 // What the app sends and the dashboard reads. The app imports this file
 // (as "issues/shared"), so the form and the worker hold the same limits.
 
-/** Where the service runs. */
-export const ISSUES_ORIGIN = "https://issues.ariapis.com";
 /** The path the app posts an issue to. */
 export const SUBMIT_PATH = "/v1/issues";
 

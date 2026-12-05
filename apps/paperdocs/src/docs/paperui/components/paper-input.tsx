@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import {
+    PaperButton,
     PaperCard,
     PaperCode,
     PaperFlex,
@@ -113,6 +114,12 @@ export function Example() {
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
                         <td>Fills the container. Without it a single-line field is as wide as its content. A multiline field always fills the container.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>action</PaperCode></td>
+                        <td><PaperCode>JSX.Element</PaperCode></td>
+                        <td>No default</td>
+                        <td>One control beside the field, such as a <PaperCode>Choose…</PaperCode> button. It lines up with the field's border, with or without a label, and <PaperCode>error</PaperCode> still goes under the field.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>error</PaperCode></td>
@@ -253,6 +260,19 @@ const portError = () => (Number(port()) > 65535 ? "Ports go up to 65535." : unde
             </PaperCard>
             <PaperCode block language="tsx">
 {`<PaperInput label="Notes" multiline rows={3} placeholder="Text" />`}
+            </PaperCode>
+
+            <PaperText preset="subheader" as="h3" id="action">With an action</PaperText>
+            <PaperCard>
+                <PaperInput label="Folder" fullWidth placeholder="Folder" error="Choose an empty folder." action={<PaperButton>Choose…</PaperButton>} />
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`<PaperInput
+    label="Folder"
+    fullWidth
+    error="Choose an empty folder."
+    action={<PaperButton>Choose…</PaperButton>}
+/>`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h3" id="secrets">Secrets</PaperText>

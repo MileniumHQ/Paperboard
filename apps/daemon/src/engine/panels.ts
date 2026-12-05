@@ -111,6 +111,14 @@ export class PanelInstaller {
         return null;
     }
 
+    /** One installed panel's validated manifest; throws when it isn't installed or its manifest is broken. */
+    public async manifestOf(panelId: string): Promise<PanelManifest> {
+        const cleanId = requirePanelId(panelId);
+        const manifestPath = this.findManifestFile(path.join(this.panelsDir, cleanId));
+        if (!manifestPath) throw new Error(`Panel ${cleanId} is not installed`);
+        return validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), cleanId) as PanelManifest;
+    }
+
     // Installed panels, and the ones whose manifest can't be read or is
     // invalid: those are named with the reason instead of vanishing, so the
     // shell can say why a panel is missing and still offer to remove it.

@@ -78,7 +78,7 @@ describe("Factorio", () => {
             const made = spawnSync("tar", ["-cJf", file, "-C", root, ...fs.readdirSync(root)], { encoding: "utf8" });
             if (made.status !== 0) throw new Error(`tar failed: ${made.stderr}`);
             const bytes = fs.readFileSync(file);
-            return { file, release: { version: "2.1.25", url: "https://factorio.com/get-download/2.1.25/headless/linux64", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") } };
+            return { file, release: { version: "2.1.25", path: "/get-download/2.1.25/headless/linux64", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") } };
         };
         const server_ = (root: string) => {
             fs.mkdirSync(path.join(root, "factorio", "bin", "x64"), { recursive: true });

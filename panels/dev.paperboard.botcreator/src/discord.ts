@@ -4,7 +4,8 @@
 // Discord, so nothing here imports it up front: types come from
 // `import type`, values from loadDiscord() or discord().
 import type { REST } from "discord.js";
-import { errorMessage } from "@mileniumhq/paperapi";
+import { endpointsApi } from "@mileniumhq/paperapi";
+import { PANEL_ID } from "./bots";
 
 type Discord = typeof import("discord.js");
 
@@ -33,40 +34,33 @@ export function discord(): Discord {
     return loaded;
 }
 
+const DISCORD_ORIGIN = "https://discord.com";
+const DISCORD_CDN = "https://cdn.discordapp.com";
+
+/** Where a bot's client sends its requests, and where it says pictures are. */
+export interface DiscordRest {
+    api: string;
+    cdn: string;
+}
+
 /**
- * The Discord API base a bot's client talks to. Unset, it is discord.com.
- * BOTCREATOR_DISCORD_API names another Discord-compatible API (an http or
- * https address ending in /api), which is how the panel's tests run bots
- * against a Discord on loopback; the gateway address comes from that API,
- * and its pictures are at /cdn on the same host (discordCdnBase).
+ * The Discord API a bot's client talks to, from the panel's "discord"
+ * endpoint, and where its pictures are: Discord's CDN beside Discord's own
+ * API, else /cdn on the same host as the API (a test's Discord on loopback
+ * keeps them there). The gateway address comes from that API. Asked each
+ * time a client is made, so a change counts from the next one.
  */
-export function discordApiBase(env: Record<string, string | undefined> = process.env): string | undefined {
-    const raw = env.BOTCREATOR_DISCORD_API;
-    if (raw === undefined || raw === "") return undefined;
-    let url: URL;
-    try {
-        url = new URL(raw);
-    } catch (err) {
-        throw new Error(`BOTCREATOR_DISCORD_API is not a web address: "${raw}" (${errorMessage(err)})`);
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new Error(`BOTCREATOR_DISCORD_API must be an http or https address, not "${raw}"`);
-    }
-    return url.href.replace(/\/+$/, "");
+export async function discordRest(): Promise<DiscordRest> {
+    const api = await endpointsApi.get("discord", PANEL_ID);
+    const origin = new URL(api).origin;
+    return { api, cdn: origin === DISCORD_ORIGIN ? DISCORD_CDN : `${origin}/cdn` };
 }
-
-/** Where a bot's client says avatars and server icons are: Discord's CDN, or /cdn beside BOTCREATOR_DISCORD_API. */
-export function discordCdnBase(env: Record<string, string | undefined> = process.env): string {
-    const api = discordApiBase(env);
-    return api ? `${new URL(api).origin}/cdn` : "https://cdn.discordapp.com";
-}
-
 
 /** A REST client for `token` alone, with no gateway login and no sweep timers to outlive its requests. */
 export async function tokenRest(token: string): Promise<REST> {
     const { REST } = await loadDiscord();
-    const api = discordApiBase();
-    return new REST({ ...(api ? { api } : {}), hashSweepInterval: 0, handlerSweepInterval: 0 }).setToken(token);
+    const { api, cdn } = await discordRest();
+    return new REST({ api, cdn, hashSweepInterval: 0, handlerSweepInterval: 0 }).setToken(token);
 }
 
 /**
