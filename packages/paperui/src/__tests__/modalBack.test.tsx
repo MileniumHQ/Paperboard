@@ -25,3 +25,16 @@ test("the system's Back leaves a dialog's inner page first, then the dialog; Esc
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect([inner(), closed]).toEqual([true, 2]);
 });
+
+test("Escape a control in the dialog already used leaves the dialog open", () => {
+    let closed = 0;
+    render(() => (
+        <PaperModal open title="Files" onClose={() => closed++}>
+            <div role="listbox" tabIndex={0} onKeyDown={(e) => e.key === "Escape" && e.preventDefault()} />
+        </PaperModal>
+    ));
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(closed).toBe(0);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(closed).toBe(1);
+});
