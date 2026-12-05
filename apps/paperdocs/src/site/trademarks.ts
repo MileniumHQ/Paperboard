@@ -21,6 +21,8 @@ export const TRADEMARKS: Trademark[] = [
     { name: "Valheim", match: /\bValheim\b/, owners: ["Iron Gate AB"] },
     { name: "Factorio", match: /\bFactorio\b/, owners: ["Wube Software"] },
     { name: "Discord", match: /\bDiscord\b/, owners: ["Discord Inc."] },
+    { name: "Slack", match: /\bSlack\b/, owners: ["Slack Technologies"] },
+    { name: "Telegram", match: /\bTelegram\b/, owners: ["Telegram Group Inc."] },
     { name: "Scratch", match: /\bScratch\b/, owners: ["MIT"] },
     { name: "Modrinth", match: /\bModrinth\b/, owners: ["Rinth, Inc."] },
     { name: "ChatGPT", match: /\bChatGPT\b/, owners: ["OpenAI"] },

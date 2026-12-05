@@ -353,9 +353,8 @@ try {
     await page.waitForFunction(() => scrollY === 100);
     console.log("verified the static landing: panels, device row, loaded art, no 3D engine, and native scrolling");
 
-    // Every screen shape: nothing runs off the side, the hero heading keeps
-    // one type size and shares the copy's left edge, the computer stands above
-    // the fold beside the copy, each panel's copy card covers only a corner of
+    // Every screen shape: nothing runs off the side, the cover heading keeps
+    // one type size, the city stands on the fold under the copy, each panel's copy card covers only a corner of
     // its window and the cards trade sides, every panel headline is one size,
     // the device row fits without devices overlapping, and the outro icons
     // clear the copy.
@@ -366,17 +365,19 @@ try {
             await shapePage.goto(`${origin}/`);
             await shapePage.evaluate(() => document.fonts.ready);
             assert.equal(await shapePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `No horizontal scroll at ${width} × ${height}`);
-            const lineSizes = await shapePage.locator(".hero-section marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
-            assert.equal(new Set(lineSizes).size, 1, `Hero heading lines share one size at ${width} × ${height}: ${lineSizes}`);
-            const hero = await shapePage.locator(".hero-render img").boundingBox();
-            assert.ok(hero.x >= 0 && hero.x + hero.width <= width && hero.height <= height * 1.05, `The hero art fits the screen at ${width} × ${height}`);
-            const heroLefts = await shapePage.locator(".hero-copy .marketing-heading-lines, .hero-sub, .hero-copy a[data-download-button]").evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().left)));
-            assert.ok(Math.max(...heroLefts) - Math.min(...heroLefts) <= 2, `The hero heading, copy and download share one left edge at ${width} × ${height}: ${heroLefts}`);
-            if (width > 900) {
-                const copy = await shapePage.locator(".hero-copy").boundingBox();
-                assert.ok(hero.y >= 0 && hero.y + hero.height <= height, `The computer stands above the fold at ${width} × ${height}`);
-                assert.ok(hero.x >= copy.x + copy.width, `The computer sits beside the hero copy at ${width} × ${height}`);
-            }
+            const lineSizes = await shapePage.locator(".cover marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
+            assert.equal(new Set(lineSizes).size, 1, `Cover heading lines share one size at ${width} × ${height}: ${lineSizes}`);
+            // The city stands on the cover's foot, its icons clear of the copy;
+            // a screen narrower than the city cuts it at both sides evenly.
+            await shapePage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+            const cover = await shapePage.locator(".cover").boundingBox();
+            const copy = await shapePage.locator(".cover-copy").boundingBox();
+            const city = await shapePage.locator(".cover-city img").boundingBox();
+            assert.ok(Math.abs(city.y + city.height - (cover.y + cover.height)) <= 1, `The city stands on the cover's foot at ${width} × ${height}`);
+            assert.ok(city.y >= copy.y + copy.height, `The city stays under the cover's copy at ${width} × ${height}`);
+            assert.ok(Math.abs(city.x + city.width / 2 - width / 2) <= 1, `The city is centred at ${width} × ${height}`);
+            // a screen this tall or taller holds the whole cover; a smaller one scrolls to the city
+            if (height >= 720) assert.ok(cover.height <= height + 1, `The cover fits the screen at ${width} × ${height}`);
             const rows = await shapePage.locator(".panel-row").evaluateAll(features => features.map(feature => ({
                 shot: feature.querySelector(".panel-row-shot").getBoundingClientRect().toJSON(),
                 copy: feature.querySelector(".panel-row-copy").getBoundingClientRect().toJSON(),
@@ -416,7 +417,7 @@ try {
             assert.ok(outro.icons.every(icon => icon.box.top >= outro.field.top - 1 && icon.box.bottom <= outro.field.bottom + 1), `Outro icons stay inside their section at ${width} × ${height}`);
         } finally { await shapePage.close(); }
     }
-    console.log("verified the landing hero, panel rows, device row and outro icons across nine screen shapes");
+    console.log("verified the landing cover, panel rows, device row and outro icons across nine screen shapes");
 
     // The icons are solid against the copy: one thrown or dragged onto the
     // heading ends up beside it, and pushing one into another moves it.

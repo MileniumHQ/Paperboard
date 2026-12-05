@@ -114,7 +114,7 @@ body {
 }
 
 /* Smoked ink glass, independent of the page behind it. The white paper
-   wordmark and light links stay readable over the landing hero and the learn
+   wordmark and light links stay readable over the landing cover and the learn
    pages alike. The glass lives on this layer, not the bar: a backdrop-filter
    on the bar would make it the backdrop root of its dropdowns, so they could
    only blur the bar and never the page. */
@@ -445,7 +445,7 @@ body {
     }
 }
 
-/* The landing (Landing.tsx). One loud thing, the computer in the hero; every
+/* The landing (Landing.tsx). One loud thing, the city on the cover; every
    section after it sits in one centred column: its intro centred, its panels
    trading sides down the page. */
 .landing {
@@ -456,86 +456,128 @@ body {
     --landing-shadow: color-mix(in srgb, var(--paper-primary-deep) 55%, var(--paper-marketing-ink));
 }
 
-.landing :not(.outro-copy) > .marketing-heading {
+.landing :not(.outro-copy, .cover-copy) > .marketing-heading {
     text-align: left;
 }
 
-.landing :not(.outro-copy) > .marketing-heading .marketing-heading-lines {
+.landing :not(.outro-copy, .cover-copy) > .marketing-heading .marketing-heading-lines {
     justify-content: flex-start;
 }
 
-/* The opening screen: the promise and the download on the left, the computer
-   it runs on beside it, so the two read as one group, all above the fold. */
-.hero-section {
+/* The cover: the promise and the download centred in a sunset sky, pink
+   overhead warming to yellow at the horizon, and a city standing on the fold
+   whose tallest towers carry the panels' icons (scripts/renders/city.js).
+   The city is wider than a phone, so there it runs off both sides. */
+/* The landing takes the sunset's rose as its accent, so the topbar, the
+   buttons and the lettering's shadows belong to the sky. */
+html:has(.cover) {
+    --paper-site-accent: #d94a84;
+}
+
+.cover {
+    --cover-sky-top: #c4407c;
+    --cover-sky-high: #ea6690;
+    --cover-sky-low: #ff9f7c;
+    --cover-sky-horizon: #ffd68a;
     position: relative;
     z-index: 10;
-    width: 100%;
-    min-height: min(100svh, 1100px);
     display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
-    align-items: center;
-    gap: var(--landing-gap);
-    /* Half the gutter on the right: the computer comes in toward the copy,
-       while the copy keeps the room its heading needs. */
-    padding: calc(var(--site-topbar-room) + var(--paper-uigap-double))
-        max(var(--paper-uigap-double), var(--landing-gutter) / 2) var(--paper-uigap-quadruple) var(--landing-gutter);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(200px, 1fr);
+    justify-items: center;
+    width: 100%;
+    min-height: max(100svh, 640px);
+    padding-top: calc(var(--site-topbar-room) + clamp(var(--paper-uigap-double), 6svh, calc(var(--paper-uigap) * 8)));
+    overflow: clip;
+    background: linear-gradient(
+        180deg,
+        var(--cover-sky-top) 0,
+        var(--cover-sky-high) 30%,
+        var(--cover-sky-low) 62%,
+        var(--cover-sky-horizon) 88%
+    );
 }
 
-.hero-copy {
+.cover-copy {
+    position: relative;
+    z-index: 1;
     display: flex;
-    text-align: left;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--paper-uigap-double);
-    min-width: 0;
+    width: min(1320px, 100%);
+    padding-inline: var(--paper-uigap-double);
+    text-align: center;
 }
 
-.hero-copy .download-cta {
-    align-items: flex-start;
+/* The heading gives way to short screens sooner than the others, so the
+   city keeps its room on the fold. */
+.cover .marketing-heading-lines {
+    font-size: min(var(--heading-size), var(--heading-fit), 9svh);
+}
+
+.cover-sub {
+    max-width: 44ch;
+    margin: 0;
+    font-size: clamp(var(--paper-text-size-5), 0.6vw + 14px, var(--paper-text-size-7));
+    line-height: var(--paper-leading-normal);
+    font-weight: var(--paper-weight-semibold);
+    color: var(--paper-on-color);
+    text-wrap: balance;
+}
+
+.cover-copy .download-cta {
     margin-top: var(--paper-uigap-half);
 }
 
-.hero-copy .download-note {
-    text-align: left;
-}
-
-.hero-sub {
-    max-width: 40ch;
-    margin: 0;
-    font-size: clamp(var(--paper-text-size-4), 0.5vw + 13px, var(--paper-text-size-6));
-    line-height: var(--paper-leading-normal);
-    font-weight: var(--paper-weight-semibold);
-    color: var(--site-copy-ink);
-    text-wrap: pretty;
-}
-
-.hero-render {
-    justify-self: center;
+/* The city takes the height the screen has left under the copy and stands
+   on the fold. Its width follows from that height, so where the screen is
+   narrower than the city it runs off both sides rather than shrinking. */
+.cover-city {
+    position: relative;
     width: 100%;
-    max-width: 920px;
+    margin-top: var(--paper-uigap-double);
 }
 
-/* The tallest the computer may stand is what the screen has left under the
-   topbar, so it never starts at the fold. */
-.hero-render .marketing-render {
-    max-height: calc(100svh - var(--site-topbar-room) - var(--paper-uigap-quadruple) * 1.5);
-    object-fit: contain;
-    object-position: center;
+/* (.marketing-picture is display: contents, so the image itself is placed;
+   auto margins between far insets centre it at whatever width it takes) */
+.cover-city .marketing-render {
+    position: absolute;
+    bottom: 0;
+    inset-inline: -1000%;
+    margin-inline: auto;
+    width: auto;
+    max-width: none;
+    height: min(100%, 560px);
 }
 
-/* The page's one unprompted motion: the computer settles onto the desk as
-   the page opens. */
+.cover-hint {
+    position: absolute;
+    left: 50%;
+    bottom: var(--paper-uigap-double);
+    translate: -50% 0;
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border-radius: 999px;
+    background: var(--site-glass);
+    backdrop-filter: var(--site-glass-filter);
+    color: var(--site-glass-ink);
+    font-size: var(--paper-text-size-3);
+    font-weight: var(--paper-weight-semibold);
+    white-space: nowrap;
+}
+
+/* The page's one unprompted motion: the city rises onto the horizon as the
+   page opens. */
 @media (prefers-reduced-motion: no-preference) {
-    .hero-render .marketing-render {
-        animation: hero-settle 1.1s var(--paper-ease-emphasized) 0.1s both;
+    .cover-city .marketing-render {
+        animation: cover-rise 1.1s var(--paper-ease-emphasized) 0.1s both;
     }
 }
 
-@keyframes hero-settle {
+@keyframes cover-rise {
     from {
         opacity: 0;
-        translate: 0 40px;
-        scale: 0.96;
+        translate: 0 60px;
     }
 }
 
@@ -864,18 +906,6 @@ body {
         grid-row: 2;
         margin: calc(var(--paper-uigap-double) * -1) var(--paper-uigap) 0;
         padding: var(--paper-uigap-double);
-    }
-
-    .hero-section {
-        min-height: 0;
-        grid-template-columns: minmax(0, 1fr);
-        padding-right: var(--landing-gutter);
-        gap: var(--paper-uigap-triple);
-    }
-
-    .hero-render {
-        justify-self: center;
-        max-width: 560px;
     }
 }
 

@@ -16,7 +16,7 @@ import {
 // The site landing (/). It ships as its own static document
 // (scripts/prerender-site.mjs gives it /css/style.css and the public/js/*.js
 // chrome scripts), not through SitePage. Every image is a static file: the
-// device art is rendered ahead of time from the models (scripts/renders/), so
+// cover's city and the device art are rendered ahead of time (scripts/renders/), so
 // the page needs no WebGL and looks the same on every browser and screen.
 //
 // Lettering and buttons are PaperUI Marketing: buttons are plain markup, and
@@ -300,32 +300,29 @@ function PanelRow(props: { panel: LearnPanel; flip: boolean }) {
     );
 }
 
-const HERO_SUB =
-    "Text your own AI agent, host a game server, and run a Discord bot, all from one app on your own computer. No terminal required.";
-const HERO_ALT = "A computer showing Paperboard's Home, with a game server's status and console beside the system widgets";
+const COVER_SUB =
+    "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
+const COVER_ALT = "A small city at sunset whose tallest towers each carry a Paperboard panel's icon: Terminal, Drive, Game Server, Bot Creator and Blocks";
+const COVER_HINT = "Hover over a building to see its mission.";
 
 export function Landing() {
     return (
-        <MarketingChrome text={[HERO_SUB, HERO_ALT, ...LANDING_PANELS.flatMap(landingRowText)]}>
+        <MarketingChrome text={[COVER_SUB, COVER_ALT, COVER_HINT, ...LANDING_PANELS.flatMap(landingRowText)]}>
             <main class="page-layout landing">
-                <section class="hero-section">
-                    <div class="hero-copy">
+                <section class="cover">
+                    <div class="cover-copy">
                         <MarketingHeading
                             level={1}
                             text="Do more with your computer."
                             lines={["Do more with", "your computer."]}
-                            size={88}
+                            size={84}
                         />
-                        <p class="hero-sub">{HERO_SUB}</p>
+                        <p class="cover-sub">{COVER_SUB}</p>
                         <DownloadCta />
                     </div>
-                    <figure class="hero-render">
-                        <Render
-                            name="hero"
-                            alt={HERO_ALT}
-                            sizes="(max-width: 900px) 88vw, 46vw"
-                            priority
-                        />
+                    <figure class="cover-city">
+                        <Render name="city" alt={COVER_ALT} sizes="min(1800px, 250vw)" priority wide />
+                        <figcaption class="cover-hint">{COVER_HINT}</figcaption>
                     </figure>
                 </section>
 
