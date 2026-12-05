@@ -62,7 +62,14 @@ export async function startDaemon(options: ServerOptions & { dataDir?: string } 
 		// one that finishes after all is stopped, so it doesn't outlive the test;
 		// its data directory stays set, and no other starts, until then
 		stalled = starting
-			.then((late) => late.stop(), () => undefined) // quiet: the start's own failure is thrown below
+			.then(
+				async (late) => {
+					const closed = new Promise<void>((resolve) => late.server.once("close", () => resolve()));
+					late.stop();
+					await within("the in-process daemon that started late to close", closed, 15_000);
+				},
+				() => undefined, // quiet: the timeout is what's thrown; a start that fails after it has nothing left to stop
+			)
 			.catch((stopErr) => console.error("[testkit] an in-process daemon that started late didn't stop:", stopErr)) // quiet: no test is left to fail
 			.finally(() => {
 				stalled = null;

@@ -7,6 +7,7 @@ import { EXPRESSIONS, type Expression } from "../face/expressions";
 //   [happy]        change expression (after a short beat)
 //   [bounce]       hop
 //   [pause 600]    wait
+//   \[  \*  \\      the character itself, not a direction (literal())
 //   **word**       bold
 //   \n             line break inside the same bubble
 // Each line swaps the bubble: the old one fades out before the new one types in.
@@ -124,6 +125,8 @@ export function createSpeaker(face: FaceController) {
 
     /** Speak the lines in order. Resolves true when finished, false if interrupted. */
     const say = async (lines: string[]): Promise<boolean> => {
+        // a line that can't be read throws here, before the speaker changes
+        const beats = lines.map(parse);
         stop();
         if (reduced()) return sayAtOnce(lines);
         const gen = generation;
@@ -135,7 +138,7 @@ export function createSpeaker(face: FaceController) {
             }
             setSegments([]);
             setShown(true);
-            for (const beat of parse(lines[li]!)) {
+            for (const beat of beats[li]!) {
                 if (beat.kind === "face") {
                     face.talk(false);
                     if (!(await sleep(BEFORE_FACE_MS, gen))) return false;
