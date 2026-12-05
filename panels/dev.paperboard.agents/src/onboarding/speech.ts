@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js";
+import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import { haptic } from "@mileniumhq/paperui/headless";
 import type { FaceController } from "../face/controller";
 import { EXPRESSIONS, type Expression } from "../face/expressions";
@@ -9,7 +9,10 @@ import { EXPRESSIONS, type Expression } from "../face/expressions";
 //   [pause 600]    wait
 //   **word**       bold
 //   \n             line break inside the same bubble
-// Each line swaps the bubble: the old one fades out before the new one types in.
+// Each line swaps the bubble: the old one fades out before the new one types in. The whole line is laid out from
+// its first letter, the part not typed yet invisible (`rest`), so a word never starts on one line and jumps to the
+// next as it grows. Both parts come from the line and how much of it is typed, counted in letters (code points, as
+// they're typed) and line breaks.
 // The last line stays up. With reduced motion asked for, nothing is paced:
 // every line is there at once, one paragraph each, the face takes the last
 // expression, and waits end at once.
@@ -58,8 +61,51 @@ export function parse(line: string): Beat[] {
 /** How long a finished line stays up before the next one replaces it. */
 const holdFor = (line: string) => Math.min(2800, Math.max(1200, line.length * 30));
 
+/** A line's words and breaks, as it reads once it's all typed. */
+function lineSegments(line: string): Segment[] {
+    const out: Segment[] = [];
+    for (const beat of parse(line)) {
+        if (beat.kind === "br") out.push({ text: "", bold: false, br: true });
+        else if (beat.kind === "text") {
+            const last = out[out.length - 1];
+            if (last && !last.br && last.bold === beat.bold) last.text += beat.text;
+            else out.push({ text: beat.text, bold: beat.bold });
+        }
+    }
+    return out;
+}
+
+/** A line cut after its first `typed` letters and breaks: what's shown, and what's laid out unseen. */
+function cut(line: Segment[], typed: number): [Segment[], Segment[]] {
+    const head: Segment[] = [];
+    const tail: Segment[] = [];
+    let left = typed;
+    for (const seg of line) {
+        if (left <= 0) tail.push(seg);
+        else if (seg.br) {
+            head.push(seg);
+            left--;
+        } else {
+            const letters = Array.from(seg.text);
+            if (letters.length <= left) head.push(seg);
+            else {
+                head.push({ ...seg, text: letters.slice(0, left).join("") });
+                tail.push({ ...seg, text: letters.slice(left).join("") });
+            }
+            left -= letters.length;
+        }
+    }
+    return [head, tail];
+}
+
 export function createSpeaker(face: FaceController) {
-    const [segments, setSegments] = createSignal<Segment[]>([]);
+    // the line in the bubble, and how much of it is typed
+    const [line, setLine] = createSignal<Segment[]>([]);
+    const [typed, setTyped] = createSignal(0);
+    const parts = createMemo(() => cut(line(), typed()));
+    const segments = () => parts()[0];
+    // what's left of the line being typed: laid out, not shown
+    const rest = () => parts()[1];
     const [speaking, setSpeaking] = createSignal(false);
     // whether the bubble is up; text stays in place while it fades out
     const [shown, setShown] = createSignal(false);
@@ -88,32 +134,23 @@ export function createSpeaker(face: FaceController) {
     };
     onCleanup(stop);
 
-    const append = (text: string, bold: boolean) =>
-        setSegments((s) => {
-            const last = s[s.length - 1];
-            if (last && !last.br && last.bold === bold) return [...s.slice(0, -1), { ...last, text: last.text + text }];
-            return [...s, { text, bold }];
-        });
+    /** the next letter or line break, typed now */
+    const type = () => setTyped((n) => n + 1);
 
     /** All the lines at once, one paragraph each: what reduced motion reads. */
     const sayAtOnce = (lines: string[]) => {
         const all: Segment[] = [];
-        let expression: Expression | null = null;
         lines.forEach((line, i) => {
             if (i > 0) all.push({ text: "", bold: false, br: true }, { text: "", bold: false, br: true });
-            for (const beat of parse(line)) {
-                if (beat.kind === "face") expression = beat.expression;
-                else if (beat.kind === "br") all.push({ text: "", bold: false, br: true });
-                else if (beat.kind === "text") {
-                    const last = all[all.length - 1];
-                    if (last && !last.br && last.bold === beat.bold) last.text += beat.text;
-                    else all.push({ text: beat.text, bold: beat.bold });
-                }
-            }
+            all.push(...lineSegments(line));
         });
-        if (expression) face.express(expression);
-        setSegments(all);
-        setShown(true);
+        const faces = lines.flatMap((line) => parse(line)).filter((b): b is Extract<Beat, { kind: "face" }> => b.kind === "face");
+        if (faces.length) face.express(faces[faces.length - 1]!.expression);
+        batch(() => {
+            setLine(all);
+            setTyped(Infinity);
+            setShown(true);
+        });
         return true;
     };
 
@@ -128,8 +165,11 @@ export function createSpeaker(face: FaceController) {
                 setShown(false);
                 if (!(await sleep(SWAP_MS, gen))) return false;
             }
-            setSegments([]);
-            setShown(true);
+            batch(() => {
+                setLine(lineSegments(lines[li]!));
+                setTyped(0);
+                setShown(true);
+            });
             for (const beat of parse(lines[li]!)) {
                 if (beat.kind === "face") {
                     face.talk(false);
@@ -139,14 +179,14 @@ export function createSpeaker(face: FaceController) {
                 else if (beat.kind === "pause") {
                     face.talk(false);
                     if (!(await sleep(beat.ms, gen))) return false;
-                } else if (beat.kind === "br") setSegments((s) => [...s, { text: "", bold: false, br: true }]);
+                } else if (beat.kind === "br") type();
                 else {
                     face.talk(true);
-                    let typed = 0;
+                    let letters = 0;
                     for (const ch of beat.text) {
-                        append(ch, beat.bold);
+                        type();
                         // spaces make no sound; the letters around them do
-                        if (/\S/.test(ch) && ++typed % HAPTIC_EVERY === 0) haptic("typing");
+                        if (/\S/.test(ch) && ++letters % HAPTIC_EVERY === 0) haptic("typing");
                         if (!(await sleep(/[,.!?:]/.test(ch) ? PUNCT_MS : TYPE_MS, gen))) return false;
                     }
                 }
@@ -162,11 +202,14 @@ export function createSpeaker(face: FaceController) {
     const wait = (ms: number) => (reduced() ? Promise.resolve(true) : sleep(ms, generation));
 
     const clear = () => {
-        setShown(false);
-        setSegments([]);
+        batch(() => {
+            setShown(false);
+            setLine([]);
+            setTyped(0);
+        });
     };
 
-    return { segments, speaking, shown, say, wait, stop, clear };
+    return { segments, rest, speaking, shown, say, wait, stop, clear };
 }
 
 export type Speaker = ReturnType<typeof createSpeaker>;
