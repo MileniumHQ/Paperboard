@@ -65,7 +65,7 @@
 
 /* a button with no fill of its own shows done in its check's color */
 .PaperButton.done:is(.text, .outline, .size-tiny) > .mark {
-    color: var(--paper-success);
+    color: var(--paper-success-ink);
 }
 
 .PaperButton.fullWidth {

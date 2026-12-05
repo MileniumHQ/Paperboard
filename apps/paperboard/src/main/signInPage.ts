@@ -46,7 +46,7 @@ ${tokens}
 body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--paper-surface-app); color: var(--paper-text); font-family: var(--paper-font-family); }
 .state { display: flex; flex-direction: column; align-items: center; gap: var(--paper-uigap-half); padding: var(--paper-uigap-double) var(--paper-uigap); text-align: center; }
 .icon { width: var(--paper-icon-size-huge); height: var(--paper-icon-size-huge); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.connected { color: var(--paper-success); }
+.connected { color: var(--paper-success-ink); }
 .not-connected { color: var(--paper-text-faint); }
 .returning { color: var(--paper-primary); }
 .title { margin: 0; font-size: var(--paper-text-size-4); font-weight: 600; }

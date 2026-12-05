@@ -39,7 +39,7 @@
 
 .icon {
     font-size: var(--paper-text-size-13);
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     opacity: var(--paper-opacity-soft);
 }
 

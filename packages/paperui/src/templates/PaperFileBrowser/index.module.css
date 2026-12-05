@@ -147,7 +147,7 @@
 }
 
 .statusRow.statusError {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     font-style: normal;
 }
 

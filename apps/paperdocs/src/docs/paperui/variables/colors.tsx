@@ -27,7 +27,7 @@ const textTokens: Array<{ token: string; light: string; dark: string; use: strin
     { token: "text", light: "#0f1319", dark: "#f5f5f5", use: "Body text and titles." },
     { token: "text-muted", light: "#2e3440", dark: "#d4d4d4", use: "Text a step below the body." },
     { token: "text-subtle", light: "#525a68", dark: "#a1a1a1", use: "Hints, descriptions, counts, and section headings." },
-    { token: "text-faint", light: "#6e7684", dark: "#858585", use: "The quietest readable text: placeholders and timestamps." },
+    { token: "text-faint", light: "#626a78", dark: "#959595", use: "The quietest readable text: placeholders and timestamps." },
     { token: "contrast", light: "#000000", dark: "#ffffff", use: "The tone opposite the background, for tints and mixes." },
     { token: "on-color", light: "#ffffff", dark: "#ffffff", use: "Text and icons on a solid role fill." },
 ];
@@ -203,11 +203,12 @@ export default function ColorsDoc() {
                 </tbody>
             </PaperTable>
 
-            <PaperText preset="subheader" as="h2" id="primary-ink">Primary ink</PaperText>
+            <PaperText preset="subheader" as="h2" id="primary-ink">Ink</PaperText>
             <PaperText preset="body" as="p">
                 <PaperCode>--paper-primary-ink</PaperCode> is the action color as text or a glyph on a plain or tinted surface.
                 It is the deep blue <PaperCode>#025dc9</PaperCode> in light and a lifted blue <PaperCode>#74acfe</PaperCode> in dark, so it reads in both themes.
-                Use it, not the plain role, for blue text. Other roles have no ink token.
+                <PaperCode>--paper-success-ink</PaperCode> (<PaperCode>#057836</PaperCode>, <PaperCode>#2fbf66</PaperCode>) and <PaperCode>--paper-danger-ink</PaperCode> (<PaperCode>#ba0329</PaperCode>, <PaperCode>#ff7378</PaperCode>) do the same for green and red.
+                Use an ink, not the plain role, for colored text: the plain roles are fills and are under 4.5:1 as small text. Other roles have no ink token.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="text-colors">Text colors</PaperText>
@@ -236,7 +237,7 @@ export default function ColorsDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                The text presets set these for you: <PaperCode>heading</PaperCode>, <PaperCode>section</PaperCode>, and <PaperCode>hint</PaperCode> use <PaperCode>text-subtle</PaperCode> and <PaperCode>error</PaperCode> uses <PaperCode>danger</PaperCode>.
+                The text presets set these for you: <PaperCode>heading</PaperCode>, <PaperCode>section</PaperCode>, and <PaperCode>hint</PaperCode> use <PaperCode>text-subtle</PaperCode> and <PaperCode>error</PaperCode> uses <PaperCode>danger-ink</PaperCode>.
                 See <PaperLink href="/docs/paperui/typography/">Typography</PaperLink>.
             </PaperText>
 

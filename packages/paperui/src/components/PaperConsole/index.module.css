@@ -150,12 +150,12 @@
 
 .entry.error {
     background: color-mix(in srgb, var(--paper-danger) 12%, transparent);
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     border-left: var(--paper-uigap-onefourth) solid var(--paper-danger);
     padding-left: var(--paper-uigap-onefourth);
 }
 .entry.error .prefixIcon {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .entry.warn {

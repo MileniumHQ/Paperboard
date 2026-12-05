@@ -323,7 +323,7 @@ export default function PlayerInspector(props: {
                 <PaperSeparator />
 
                 {/* danger */}
-                <PaperText size={2} weight={700} color="danger">
+                <PaperText size={2} weight={700} color="danger-ink">
                     Danger
                 </PaperText>
                 <PaperCard accent="danger" padding="full">
