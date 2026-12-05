@@ -467,11 +467,15 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         // shell puts it in every panel address, and a frame keeps it across
         // the panel's own reloads. Nothing is written before this.
         if (credential || /^\s*text\/html\s*(;|$)/i.test(answer.headers.get("content-type") ?? "")) {
-            // what a panel's own reload sees after this browser signed in again
+            const key = url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER];
             assertBridgeKey(
                 req,
-                url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER],
-                "This panel was opened before this browser signed in to Paperboard again. Reload the page to open it.",
+                key,
+                // a frame's own reload after this browser signed in again, or
+                // a page the panel opened itself, which has no key
+                key
+                    ? "This panel was opened before this browser signed in to Paperboard again. Reload the page to open it."
+                    : "Panel pages open only from Paperboard: this one was opened at an address Paperboard didn't give it.",
             );
         }
         const headers: Record<string, string | string[]> = {};
