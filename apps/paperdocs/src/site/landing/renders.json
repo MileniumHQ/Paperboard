@@ -1,20 +1,4 @@
 {
-    "laptop": {
-        "width": 1521,
-        "height": 1259
-    },
-    "mini-pc": {
-        "width": 1743,
-        "height": 869
-    },
-    "dev-board": {
-        "width": 1653,
-        "height": 655
-    },
-    "desktop": {
-        "width": 1620,
-        "height": 1042
-    },
     "world-growing-1": {
         "width": 1610,
         "height": 1725,
@@ -48,5 +32,9 @@
     "city": {
         "width": 3126,
         "height": 2034
+    },
+    "desk": {
+        "width": 3178,
+        "height": 1885
     }
 }

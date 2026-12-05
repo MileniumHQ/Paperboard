@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { SHOTS } from "./renders/shots.mjs";
 
-// Renders the landing's device images (public/renders/*.png) from the
-// low-poly models in scripts/renders/models, with real panel screenshots on their
-// screens. The landing ships these PNGs instead of running Three.js, so it
+// Renders the landing's pictures (public/renders/*.png): its city, and the
+// low-poly models in scripts/renders/models on their table, with real panel
+// screenshots and command lines on their screens. The landing ships these PNGs instead of running Three.js, so it
 // looks the same on every browser, screen and GPU. Run after changing a model,
 // a screenshot or a shot in scripts/renders/shots.mjs:
 //   bun run renders           every shot
-//   bun run renders -- hero   only the named shots
+//   bun run renders -- city   only the named shots
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "public", "renders");

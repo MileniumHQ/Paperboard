@@ -1,8 +1,8 @@
-// Every rendered image on the landing (the cover's city and the devices),
+// Every rendered image on the landing (the cover's city and the computers' table),
 // drawn by scripts/render-models.mjs.
 // width × height is the studio frame; the PNG is trimmed to the model and its
 // shadow, and must stay at least minWidth wide: the largest WebP copy the page
-// asks for (RENDER_WIDTHS, WIDE_WIDTHS and DEVICE_WIDTHS in src/site/landing/images.ts). yaw turns the camera around the model
+// asks for (WIDE_WIDTHS in src/site/landing/images.ts). yaw turns the camera around the model
 // (positive looks from its right), pitch raises it. light replaces the studio's
 // blue sky with the shot's own: the sky and ground tints, their strength
 // (ambient), the key light's colour and strength, and its shadow's normalBias.
@@ -37,39 +37,71 @@ export const SHOTS = [
         ],
     },
     {
-        name: "laptop",
-        minWidth: 960,
-        width: 2000,
-        height: 1700,
-        yaw: 22,
-        pitch: 16,
-        items: [{ model: "laptop", screen: "/public/screens/agents-5.png" }],
-    },
-    {
-        name: "mini-pc",
-        minWidth: 960,
-        width: 2000,
-        height: 1700,
-        yaw: -22,
-        pitch: 16,
-        items: [{ model: "mini-pc" }],
-    },
-    {
-        name: "dev-board",
-        minWidth: 960,
-        width: 2000,
-        height: 1700,
-        yaw: -22,
-        pitch: 16,
-        items: [{ model: "dev-board" }],
-    },
-    {
-        name: "desktop",
-        minWidth: 960,
-        width: 2000,
-        height: 1700,
-        yaw: 22,
-        pitch: 12,
-        items: [{ model: "battlestation", screen: "/public/screens/gameserver-servers.png" }],
+        // the computers section: every model on an oak table, linked by one
+        // airwave (wave: the items it runs through, in order); the desktop
+        // shows Home up close, the others a command line
+        name: "desk",
+        minWidth: 2240,
+        width: 3800,
+        height: 2600,
+        yaw: 14,
+        pitch: 22,
+        fov: 24,
+        margin: 0.03,
+        wave: [2, 4, 5, 1, 3],
+        // (the airwave runs over the tallest thing on the table)
+        items: [
+            { model: "table", table: { width: 21, depth: 10.5, height: 3.2 } },
+            {
+                model: "battlestation",
+                y: 3.2,
+                x: 0.4,
+                z: -2.0,
+                // the wave meets the monitor, not the tower beside it
+                waveAt: [2.7, 4.1, 0],
+                screen: { src: "/public/screens/home-widgets.png", crop: [0.07, 0.11, 0.5] },
+            },
+            {
+                model: "all-in-one",
+                y: 3.2,
+                x: -7.0,
+                z: -1.4,
+                rotY: 0.35,
+                scale: 0.85,
+                screen: {
+                    terminal: {
+                        title: "Minecraft server",
+                        lines: [
+                            "Starting Minecraft 1.21.4",
+                            "Preparing level \"world\"",
+                            "Done (3.2s)!",
+                            "kat joined the game",
+                            "cam joined the game",
+                        ],
+                    },
+                },
+            },
+            {
+                model: "laptop",
+                y: 3.2,
+                x: 6.9,
+                z: 0.9,
+                rotY: -0.45,
+                scale: 0.85,
+                screen: {
+                    terminal: {
+                        title: "Terminal",
+                        lines: [
+                            "$ zip -r backup.zip world",
+                            "✓ backup.zip  48 MB",
+                            "$ ls backups",
+                            "dec-04.zip  dec-05.zip",
+                        ],
+                    },
+                },
+            },
+            { model: "mini-pc", y: 3.2, x: -2.6, z: 2.9, rotY: 0.25, scale: 0.6 },
+            { model: "dev-board", y: 3.2, x: 0.9, z: 3.3, rotY: -0.3, scale: 0.42 },
+        ],
     },
 ];
