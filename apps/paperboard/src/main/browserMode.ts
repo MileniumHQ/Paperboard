@@ -5,7 +5,7 @@
 import { app, dialog, shell } from "electron";
 import * as path from "path";
 import { is } from "@electron-toolkit/utils";
-import { servePanelAsset } from "./panelServe";
+import { carriesCredential, servePanelAsset } from "./panelServe";
 import { servedFrameLook } from "./appSettings";
 import { readPanelFileForBrowser, statPanelFileForBrowser, writePanelFileFromBrowser } from "./panelFileTransfer";
 import { poolEndpoint } from "./panelFileEndpoint";
@@ -66,7 +66,10 @@ function ensureBrowserHost(onServing: () => void): Promise<BrowserHost> {
             rendererDir: path.join(__dirname, "../renderer"),
             rendererDevUrl: is.dev ? process.env["ELECTRON_RENDERER_URL"] : undefined,
             shell: shellServer<void>("browser", calls, { "renderer-log": logRendererMessage }),
-            servePanel: (computerId, panelId, pathname) => servePanelAsset(computerId, panelId, pathname, servedFrameLook),
+            servePanel: async (computerId, panelId, pathname) => {
+                const answer = await servePanelAsset(computerId, panelId, pathname, servedFrameLook);
+                return { answer, credential: carriesCredential(answer) };
+            },
             panelFiles: {
                 stat: (args) => statPanelFileForBrowser(args, poolEndpoint),
                 read: (args) => readPanelFileForBrowser(args, poolEndpoint),

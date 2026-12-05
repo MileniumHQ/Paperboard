@@ -4,8 +4,7 @@
 import { onCleanup } from "solid-js";
 import { panelPath } from "@mileniumhq/paperapi";
 import type { Question } from "../../../shared/question";
-import { createBrowserBridge, forgetBridgeKey, keyedPanelDocument } from "./browserBridge";
-import { isPanelDocumentPath } from "../../../shared/browserBridgeKey";
+import { createBrowserBridge, forgetBridgeKey, keyed } from "./browserBridge";
 import type {
     CallAnswer,
     CallArgs,
@@ -96,13 +95,12 @@ export function subscribeRevisioned<T extends { revision: number }>(
 
 // Where a panel's documents and assets load from. Electron serves each
 // panel from its own panel:// origin; a browser host from a folder of the
-// shell's own origin, /_panel/<computerId>/<panelId>/, a document there
-// with the bridge key that its daemon token needs.
+// shell's own origin, /_panel/<computerId>/<panelId>/, with the bridge key
+// that a panel's page, which holds its daemon token, needs.
 export function panelUrl(computerId: string, panelId: string, subpath = ""): string {
     const rest = subpath.replace(/^\.?\//, "");
     if (!isBrowserShell()) return `panel://${computerId}.${panelId}/${rest}`;
-    const url = `${location.origin}${panelPath(computerId, panelId, rest)}`;
-    return isPanelDocumentPath(rest.split("?")[0]!) ? keyedPanelDocument(url) : url;
+    return keyed(`${location.origin}${panelPath(computerId, panelId, rest)}`);
 }
 
 /**

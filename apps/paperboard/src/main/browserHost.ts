@@ -32,7 +32,7 @@ import type { BrowserSessions } from "./browserSessions";
 import { readShellFile } from "./shellAssets";
 import type { ShellServer } from "./communication/shellServer";
 import type { ShellPush } from "../shared/shellContract";
-import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM, isPanelDocumentPath } from "../shared/browserBridgeKey";
+import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../shared/browserBridgeKey";
 
 // Every browser resolves localhost to this machine, Safari included, and
 // treats it as a secure context.
@@ -81,7 +81,8 @@ export interface BrowserHostOptions {
     rendererDevUrl?: string;
     // the calls and sends the shell makes, read against the contract
     shell: ShellServer<void>;
-    servePanel: (computerId: string, panelId: string, pathname: string) => Promise<Response>;
+    // `credential`: the answer holds the panel's daemon token
+    servePanel: (computerId: string, panelId: string, pathname: string) => Promise<{ answer: Response; credential: boolean }>;
     // a panel's save and open dialogs run in the browser; these move the
     // bytes. Failures throw an error carrying a `code` the renderer reports.
     panelFiles?: {
@@ -457,10 +458,15 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (req.headers["service-worker"] === "script") throw new HttpError(403, "Panels can't register service workers in the browser");
         const scope = parsePanelPath(url.pathname);
         if (!scope) throw new HttpError(404, "Not a panel's address: /_panel/<computerId>/<panelId>/");
-        // a document holds the panel's daemon token; its frame's address
-        // carries the key, and keeps it across the panel's own reloads
-        if (isPanelDocumentPath(scope.subpath)) assertBridgeKey(req, url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER]);
-        const answer = await opts.servePanel(scope.computerId, scope.panelId, scope.subpath);
+        const { answer, credential } = await opts.servePanel(scope.computerId, scope.panelId, scope.subpath);
+        // What was served decides, not its address, which a panel host reads
+        // its own way (decoded, for one). A page that holds the panel's
+        // daemon token, and any page at all, goes only with the key: the
+        // shell puts it in every panel address, and a frame keeps it across
+        // the panel's own reloads. Nothing is written before this.
+        if (credential || /^\s*text\/html\s*(;|$)/i.test(answer.headers.get("content-type") ?? "")) {
+            assertBridgeKey(req, url.searchParams.get(BRIDGE_KEY_PARAM) ?? req.headers[BRIDGE_KEY_HEADER]);
+        }
         const headers: Record<string, string | string[]> = {};
         answer.headers.forEach((value, key) => {
             headers[key] = value;

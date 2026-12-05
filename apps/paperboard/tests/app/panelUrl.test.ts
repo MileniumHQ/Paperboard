@@ -1,7 +1,7 @@
 // panelUrl: where the shell loads a panel from, per host. Electron gives
 // each panel its own panel:// origin; a browser host gives it a folder under
-// /_panel/ on the shell's own origin, a document there with the bridge key
-// its daemon token needs.
+// /_panel/ on the shell's own origin, with the bridge key a panel's page
+// needs for its daemon token.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 const KEY = "k".repeat(43);
@@ -29,7 +29,7 @@ describe("panelUrl in a browser host", () => {
             `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/?generation=1&_bridge=${KEY}`,
         );
         expect(shell.panelUrl("k3m9x2", "dev.paperboard.terminal", "./branding/icon.png")).toBe(
-            "https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/branding/icon.png",
+            `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/branding/icon.png?_bridge=${KEY}`,
         );
         expect(shell.panelUrl("k3m9x2", "dev.paperboard.terminal", "widget.html?generation=2")).toBe(
             `https://app.example.com/_panel/k3m9x2/dev.paperboard.terminal/widget.html?generation=2&_bridge=${KEY}`,

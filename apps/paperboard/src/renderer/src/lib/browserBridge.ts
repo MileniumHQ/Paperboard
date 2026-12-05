@@ -9,8 +9,10 @@ import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../../../shared/browserBrid
 const BRIDGE_KEY_STORE = "paperboard.bridgeKey";
 // a probe any signed-in tab may make: whether the host takes a key
 const KEY_CHECK = "/_shell/invoke/app-version";
-// an events stream the host closed is opened again after this
+// an events stream the host closed is opened again after this, and after
+// twice as long each time the host can't be reached, up to the cap
 const EVENTS_REOPEN_MS = 2_000;
+const EVENTS_REOPEN_MAX_MS = 30_000;
 
 /** The key every /_shell/ call and panel document carries besides the
  * cookie, as this origin keeps it for all its tabs. Null before this
@@ -19,8 +21,8 @@ export function bridgeKey(): string | null {
     return localStorage.getItem(BRIDGE_KEY_STORE);
 }
 
-// the address with this origin's key in its query
-const keyed = (url: string): string => {
+/** the address with this origin's key in its query */
+export const keyed = (url: string): string => {
     const target = new URL(url, location.origin);
     target.searchParams.set(BRIDGE_KEY_PARAM, bridgeKey() ?? "");
     return target.href;
@@ -54,10 +56,6 @@ export async function bridgeHeaders(contentType = "application/json"): Promise<R
     await bridgeKeyAdopted();
     return { "Content-Type": contentType, [BRIDGE_KEY_HEADER]: bridgeKey() ?? "" };
 }
-
-/** A panel document's address: it holds the panel's daemon token, so the
- * host serves it only with the key. */
-export const keyedPanelDocument = (url: string): string => keyed(url);
 
 type Listener = (payload: unknown) => void;
 
@@ -107,6 +105,16 @@ export function createBrowserBridge(): ShellWire {
     // it (a refused key, after this browser signed in again), it opens again
     // with the key this origin has now; a probe first sends a tab whose
     // session ended to the signed-out page.
+    // tries until the host answers: a 401 has gone to the signed-out page
+    const reopen = (delay: number) =>
+        setTimeout(() => {
+            post("invoke", "app-version", undefined).then(open, (err) => {
+                // quiet: the stream comes back on the next try; meanwhile every call the shell makes fails loudly with the same cause
+                console.error("[shell] the events stream is closed, trying again:", err);
+                reopen(Math.min(delay * 2, EVENTS_REOPEN_MAX_MS));
+            });
+        }, delay);
+
     const open = () => {
         listening = bridgeKeyAdopted().then(
             () =>
@@ -116,13 +124,7 @@ export function createBrowserBridge(): ShellWire {
                     opened.addEventListener("open", () => resolve(), { once: true });
                     opened.addEventListener("error", () => {
                         resolve();
-                        if (opened.readyState !== EventSource.CLOSED) return;
-                        setTimeout(() => {
-                            void post("invoke", "app-version", undefined).then(open, (err) => {
-                                // quiet: the host refused the probe; a 401 already went to the signed-out page, and anything else shows on the next call the shell makes
-                                console.error("[shell] the events stream closed:", err);
-                            });
-                        }, EVENTS_REOPEN_MS);
+                        if (opened.readyState === EventSource.CLOSED) reopen(EVENTS_REOPEN_MS);
                     });
                 }),
         );

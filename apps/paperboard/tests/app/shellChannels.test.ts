@@ -58,7 +58,7 @@ beforeAll(async () => {
         sessions: new BrowserSessions(path.join(dir, "browser-sessions.json")),
         rendererDir: dir,
         shell: shellServer("browser", calls(), { "renderer-log": () => undefined }),
-        servePanel: async () => new Response("", { status: 404 }),
+        servePanel: async () => ({ answer: new Response("", { status: 404 }), credential: false }),
     });
     cookie = "";
     const link = new URL(host.signInUrl());

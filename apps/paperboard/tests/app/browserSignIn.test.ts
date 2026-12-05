@@ -13,6 +13,7 @@ import { tempDir } from "../platform/app/support/temp";
 
 const SECRET = "daemon-master-token";
 const FILE_BYTES = "a panel's private file";
+const CREDENTIAL = "panel-daemon-token";
 
 let dir: string;
 let rendererDir: string;
@@ -87,7 +88,16 @@ beforeAll(async () => {
         sessions,
         rendererDir,
         shell: { calls: ["crane-credentials"], sends: [], call: async () => ({ port: 1, token: SECRET }), send: () => undefined },
-        servePanel: async () => new Response("<p>panel</p>", { headers: { "content-type": "text/html" } }),
+        // as panelServe does: the path decoded, a credential in every .html,
+        // and a page that says why one couldn't be served, which holds none
+        servePanel: async (_computerId, _panelId, subpath) => {
+            const name = decodeURIComponent(subpath).split("/").pop() || "index.html";
+            if (name.endsWith(".html")) {
+                return { answer: new Response(`<p>panel</p><script>${CREDENTIAL}</script>`, { headers: { "content-type": "text/html" } }), credential: true };
+            }
+            if (name === "refused") return { answer: new Response("<p>refused</p>", { status: 502, headers: { "content-type": "text/html; charset=utf-8" } }), credential: false };
+            return { answer: new Response("asset", { headers: { "content-type": "image/png" } }), credential: false };
+        },
         panelFiles: {
             stat: async () => ({ size: FILE_BYTES.length }),
             read: async () => ({ size: FILE_BYTES.length, body: Readable.from([Buffer.from(FILE_BYTES)]) }),
@@ -167,11 +177,11 @@ describe("the session cookie without its bridge key", () => {
             }, new URLSearchParams({ request: "{}", ...(bridgeKey ? { [BRIDGE_KEY_PARAM]: bridgeKey } : {}) }).toString());
             expect(download.status).toBe(401);
             expect(download.body).not.toContain(FILE_BYTES);
-            // a panel document holds the panel's daemon token
-            for (const document of ["", "index.html", "widget.html", "nested/page.htm", "nested"]) {
-                const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/${document}${query}`, { cookie });
+            // a panel's page holds its daemon token, however its address is spelled
+            for (const page of ["", "index.html", "widget.html", "nested/page.html", "index.ht%6Dl", "index.%68tml", "refused"]) {
+                const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/${page}${query}`, { cookie });
                 expect(panel.status).toBe(401);
-                expect(panel.body).not.toContain("<p>panel</p>");
+                expect(panel.body).not.toContain(CREDENTIAL);
             }
         }
         // the key's own session still works: nothing above signed it out
@@ -223,6 +233,7 @@ describe("a signed-in browser", () => {
         expect(JSON.parse(creds.body)).toEqual({ ok: true, result: { port: 1, token: SECRET } });
         const panel = await request("GET", `/_panel/local/dev.paperboard.terminal/index.html?${BRIDGE_KEY_PARAM}=${signed.bridgeKey}`, { cookie });
         expect(panel.status).toBe(200);
+        expect(panel.body).toContain(CREDENTIAL);
         expect(panel.headers["content-security-policy"]).toContain("frame-ancestors 'self'");
 
         const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", cookie });
