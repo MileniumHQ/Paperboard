@@ -29,7 +29,7 @@ import {
     showError,
     showToast,
 } from "@mileniumhq/paperui";
-import type { BotSummary } from "../bots";
+import type { PlacedBot } from "../state";
 import { useBot } from "../client";
 import { PictureAvatar, pictureIcon } from "../picture";
 import {
@@ -72,7 +72,7 @@ function roleColor(color: number): string | undefined {
     return `#${color.toString(16).padStart(6, "0")}`;
 }
 
-export default function Servers(props: { bot: () => BotSummary }) {
+export default function Servers(props: { bot: () => PlacedBot }) {
     const service = useBot();
     const bot = () => props.bot().id;
     // the bot's servers and its connection are announced with it, kept live
@@ -289,7 +289,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                     <>
                         <PaperCard>
                             <PaperFlex direction="row" padding="full" gap="full" align="center">
-                                <PictureAvatar url={guild().icon} fallbackIcon="dns" size="xlarge" />
+                                <PictureAvatar url={guild().icon} computer={props.bot().computer} fallbackIcon="dns" size="xlarge" />
 
                                 <PaperFlex direction="column" gap="half" flex minWidth={0}>
                                     <PaperFlex direction="row" gap="half" align="center" wrap>
@@ -408,7 +408,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                                                 {(member) => (
                                                     <PaperListItem
                                                         value={member.id}
-                                                        icon={<PictureAvatar url={member.avatar} size="medium" fallbackIcon="person" />}
+                                                        icon={<PictureAvatar url={member.avatar} computer={props.bot().computer} size="medium" fallbackIcon="person" />}
                                                         description={`@${member.username} · ${formatJoined(member.joinedAt)}`}
                                                         actions={
                                                             <Show when={member.bot}>
@@ -508,7 +508,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                         <For each={guilds()}>
                             {(guild) => (
                                 <PaperMediaCard
-                                    icon={pictureIcon(guild.icon, "dns")}
+                                    icon={pictureIcon(guild.icon, "dns", props.bot().computer)}
                                     title={guild.name}
                                     subtitle={count(guild.memberCount, "member")}
                                     description={`${count(guild.channelCount, "channel")} · ${count(guild.roleCount, "role")}`}
@@ -524,7 +524,7 @@ export default function Servers(props: { bot: () => BotSummary }) {
                 position="fixed"
                 open={selectedId() !== null}
                 title={serverName()}
-                icon={<PictureAvatar size="small" url={detail()?.icon} fallbackIcon="dns" />}
+                icon={<PictureAvatar size="small" url={detail()?.icon} computer={props.bot().computer} fallbackIcon="dns" />}
                 onBack={closeServer}
                 onClosed={clearServer}
             >
