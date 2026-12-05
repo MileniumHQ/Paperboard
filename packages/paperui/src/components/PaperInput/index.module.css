@@ -22,7 +22,7 @@
     box-sizing: border-box;
     font-family: var(--paper-font-family);
     font-size: var(--paper-text-size-2);
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     overflow-wrap: anywhere;
 }
 
@@ -167,7 +167,7 @@
 .PaperInput input:invalid,
 .PaperInput.invalid textarea,
 .PaperInput textarea:invalid {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     border: var(--paper-border-width) solid var(--paper-danger);
 }
 
@@ -279,7 +279,7 @@
 }
 .PaperInput.labelled.invalid .label,
 .PaperInput.labelled:has(input:invalid) .label {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 .PaperInput.labelled.invalid input,
 .PaperInput.labelled.invalid textarea,

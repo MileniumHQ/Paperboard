@@ -287,7 +287,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                             </PaperText>
                             <Show when={stored().last}>
                                 {(last) => (
-                                    <PaperText size={2} color={last().ok ? "text-subtle" : "danger"}>
+                                    <PaperText size={2} color={last().ok ? "text-subtle" : "danger-ink"}>
                                         {last().ok
                                             ? `Last routine backup: ${dateText(last().at)}`
                                             : `The routine backup at ${dateText(last().at)} failed: ${last().message ?? "no reason given"}`}

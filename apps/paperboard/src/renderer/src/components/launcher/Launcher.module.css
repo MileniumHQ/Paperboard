@@ -146,6 +146,15 @@
     right: var(--paper-uigap-half);
 }
 
+/* a finger needs a bigger target than the text shows: the foot grows to a large control, its text where it was */
+@media (pointer: coarse) {
+    .version,
+    .settings {
+        bottom: var(--paper-safe-area-bottom);
+        height: var(--paper-control-size-large);
+    }
+}
+
 @media (max-width: 600px) {
     .launcher {
         --paper-layered-icon-size: calc(var(--paper-uigap) * 5.5);

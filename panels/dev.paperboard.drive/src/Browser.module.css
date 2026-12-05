@@ -93,7 +93,7 @@
 }
 
 .failed .uploadsIcon {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 @container (max-width: 560px) {
