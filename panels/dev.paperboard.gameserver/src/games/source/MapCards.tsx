@@ -79,7 +79,7 @@ function NoPicture(props: { failed?: string | null }) {
     const why = () => (props.failed ? `The picture couldn't be loaded: ${props.failed}` : undefined);
     return (
         <PaperFlex center fullWidth fullHeight direction="column" gap="onefourth" title={why()} role={why() ? "img" : undefined} aria-label={why()}>
-            <PaperText size={10} color={props.failed ? "danger" : "text-subtle"}><PaperIcon>{props.failed ? "broken_image" : "map"}</PaperIcon></PaperText>
+            <PaperText size={10} color={props.failed ? "danger-ink" : "text-subtle"}><PaperIcon>{props.failed ? "broken_image" : "map"}</PaperIcon></PaperText>
             <PaperText size={1} color="text-subtle">{props.failed ? "Picture didn't load" : "No picture"}</PaperText>
         </PaperFlex>
     );

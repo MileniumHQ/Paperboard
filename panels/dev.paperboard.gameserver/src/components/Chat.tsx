@@ -22,7 +22,7 @@ function MessageContent(props: { message: ChatMessage; avatar: (name: string) =>
         return (
             <PaperFlex direction="row" gap="half" align="center">
                 {props.avatar(m.sender)}
-                <PaperText size={3} color={m.event === "join" ? "success" : "danger"} breakWord>
+                <PaperText size={3} color={m.event === "join" ? "success-ink" : "danger-ink"} breakWord>
                     <strong>{m.sender}</strong> {m.event === "join" ? "joined the game" : "left the game"}
                 </PaperText>
             </PaperFlex>
