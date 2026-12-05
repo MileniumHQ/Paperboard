@@ -9,7 +9,7 @@ import { listLogFiles, readLogFile } from "./logs";
 import { loadServerOptions } from "./options";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 const loaderDeps = (ctx: Server) => ({ serverDir: () => ctx.root() });
-/** Says a message in the game's chat; one line, so it can't carry a second console command. */
+/** Says a message in the game's chat; one line here, and each game refuses what its console would read as a second command. */
 export async function sayInChat(ctx: Server, message: unknown): Promise<string> {
     const msg = assertSingleLine(String(message ?? "").trim(), "chat message", 500);
     if (!msg) throw new Error("Message is required");

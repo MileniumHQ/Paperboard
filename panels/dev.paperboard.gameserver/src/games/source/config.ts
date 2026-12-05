@@ -14,6 +14,12 @@ export function cvarValue(value: unknown, label: string): string {
     return `"${value}"`;
 }
 
+/** A chat line for `say`: one line with no quotes or semicolons, so it can't carry a second command. */
+export function chatText(value: unknown): string {
+    if (typeof value !== "string" || /["\r\n;\0]/.test(value)) throw new Error("A chat message can't hold quotes, semicolons or line breaks");
+    return value;
+}
+
 /** The value an option has: its saved one, else its default. */
 export function optionValue(option: SourceOption, saved: Record<string, unknown>): unknown {
     if (Object.hasOwn(saved, option.id)) return saved[option.id];
