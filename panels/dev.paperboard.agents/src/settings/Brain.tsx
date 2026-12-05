@@ -101,40 +101,38 @@ export function BrainStatus(props: { agent: Agent; harness: Harness; actions: Br
     const name = () => BRAINS[props.harness].program;
 
     return (
-        <Show when={["installing", "signing-in", "failed", "unsupported"].includes(b().phase)}>
-            <PaperFlex gap="half">
-                <Switch>
-                    <Match when={b().phase === "installing"}>
-                        <PaperText preset="hint">
-                            Downloading {name()}…
-                        </PaperText>
-                        <PaperProgress value={b().percent ?? undefined} aria-label={`Installing ${name()}`} />
-                    </Match>
-                    <Match when={b().phase === "signing-in"}>
-                        <SignInSteps
-                            agent={props.agent}
-                            harness={props.harness}
-                            actions={props.actions}
-                            cancel={
-                                props.cancelElsewhere ? undefined : (
-                                    <PaperButton variant="outline" onClick={() => void props.actions.cancel(props.harness)}>
-                                        Cancel
-                                    </PaperButton>
-                                )
-                            }
-                        />
-                    </Match>
-                    <Match when={b().phase === "failed"}>
-                        <PaperError title={`Couldn't get ${name()} ready`} error={b().error} />
-                    </Match>
-                    <Match when={b().phase === "unsupported"}>
-                        <PaperQuote variant="warning" icon="warning" title={`${name()} can't run on ${props.agent.where()}`}>
-                            {b().error}
-                        </PaperQuote>
-                    </Match>
-                </Switch>
-            </PaperFlex>
-        </Show>
+        <Switch>
+            <Match when={b().phase === "installing"}>
+                <PaperFlex gap="half">
+                    <PaperText preset="hint">
+                        Downloading {name()}…
+                    </PaperText>
+                    <PaperProgress value={b().percent ?? undefined} aria-label={`Installing ${name()}`} />
+                </PaperFlex>
+            </Match>
+            <Match when={b().phase === "signing-in"}>
+                <SignInSteps
+                    agent={props.agent}
+                    harness={props.harness}
+                    actions={props.actions}
+                    cancel={
+                        props.cancelElsewhere ? undefined : (
+                            <PaperButton variant="outline" onClick={() => void props.actions.cancel(props.harness)}>
+                                Cancel
+                            </PaperButton>
+                        )
+                    }
+                />
+            </Match>
+            <Match when={b().phase === "failed"}>
+                <PaperError title={`Couldn't get ${name()} ready`} error={b().error} />
+            </Match>
+            <Match when={b().phase === "unsupported"}>
+                <PaperQuote variant="warning" icon="warning" title={`${name()} can't run on ${props.agent.where()}`}>
+                    {b().error}
+                </PaperQuote>
+            </Match>
+        </Switch>
     );
 }
 
@@ -416,7 +414,7 @@ export function BrainButtons(props: { agent: Agent; harness: Harness; actions: B
     const b = () => props.agent.state.brains[props.harness];
     // signed in (or needing no sign-in) and ready: nothing left to set up
     const busy = () => props.actions.busy(props.harness);
-    const usable = () => b().phase === "ready" && (b().signedIn || !SIGN_IN_REQUIRED[props.harness]);
+    const usable = () => b().phase === "ready";
     const menu = useContextMenuState("below-right");
     return (
         <PaperFlex direction="row" gap="half" align="center" wrap>
