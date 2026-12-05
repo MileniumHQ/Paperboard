@@ -38,7 +38,7 @@ export interface ToProtect {
 export const toProtect = (place: PlacedPlace, path: string): ToProtect => ({ computer: place.computer, place: place.id, placeKey: place.key, path, name: path === "" ? place.title : baseOf(path) });
 
 /** What a folder that's backed up is called: an unplugged disk has no place to ask. */
-export const protectedName = (places: Places, one: PlacedProtected) => (one.path !== "" ? baseOf(one.path) : (places.find(one.placeKey)?.title ?? one.disk ?? "A folder"));
+export const protectedName = (places: Places, one: PlacedProtected) => (one.path !== "" ? baseOf(one.path) : (places.find(one.placeKey)?.title ?? one.disk?.name ?? "A folder"));
 
 /** How it is going, in one line. */
 export function protectedNote(one: Protected): string {

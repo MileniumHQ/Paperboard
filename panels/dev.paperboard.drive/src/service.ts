@@ -460,13 +460,7 @@ export default definePanelService({
         places = opened;
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
-            where: (id) => {
-                const list = opened.list();
-                const place = list.find((one) => one.id === id);
-                if (!place?.available) return null;
-                const disk = place.kind === "disk" ? place : list.find((one) => one.id === place.disk);
-                return { root: place.location, disk: disk?.name ?? null };
-            },
+            where: (id) => opened.whereIs(id),
             nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? "Folder",
             onChange: (list) => ctx.setState({ protected: list }),
             onProblem: (id, title, error) => {
