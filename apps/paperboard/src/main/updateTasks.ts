@@ -4,6 +4,7 @@
 // itself and must report the new version back.
 import connectionPool from "./communication/papercrane/ConnectionPool";
 import { logger } from "daemon/core/logger";
+import { semverGt } from "@mileniumhq/release";
 import { validSha256, type UpdateTask } from "./updatePlan";
 import { packageHolderNames } from "./packageUpdates";
 import { PartialUpdateError, type UpdateJob, type UpdateProgress } from "./updateQueue";
@@ -184,16 +185,28 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
     }
     if (!task.downloadUrl) throw new Error(`Install refused for Paperboard Server update on ${task.computerId}: the release has no download address`);
     report({ stage: "installing", percent: null });
-    await connectionPool.getClient(task.computerId).updateCrane(task.version, task.downloadUrl, task.sha256, task.signature);
+    const client = connectionPool.getClient(task.computerId);
+    let current = false;
+    try {
+        await client.updateCrane(task.version, task.downloadUrl, task.sha256, task.signature);
+    } catch (err) {
+        // another app updated it first: a Paperboard Server from before v0.5
+        // refuses a release that isn't newer than its own
+        const info = await client.getSystemInfo().catch(() => null); // quiet: the update's own error is what's shown
+        if (!info?.version || semverGt(task.version, info.version)) throw err;
+        // one past it is newer than what this app would record
+        if (info.version !== task.version) return;
+        current = true;
+    }
     // confirm before recording: system:update only initiates (the daemon
     // swaps and respawns), so crane_version is persisted only when the new
     // binary actually reports back. A failed swap leaves the recorded
     // version stale and the next run retries instead of skipping a lie.
-    if (!(await confirmCraneVersion(task.computerId, task.version))) {
+    if (!current && !(await confirmCraneVersion(task.computerId, task.version))) {
         throw new Error(`Paperboard Server update to ${task.version} on ${task.computerName ?? task.computerId} did not report back`);
     }
     try {
-        await connectionPool.getClient(task.computerId).setConfig("crane_version", { version: task.version });
+        await client.setConfig("crane_version", { version: task.version });
     } catch (err) {
         logger.warn(`[Updater] failed to persist crane_version on ${task.computerId}:`, err);
     }
