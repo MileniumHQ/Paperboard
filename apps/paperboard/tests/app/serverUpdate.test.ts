@@ -1,0 +1,60 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import connectionPool from "../../src/main/communication/papercrane/ConnectionPool";
+import type { UpdateTask } from "../../src/main/updatePlan";
+import { taskJob } from "../../src/main/updateTasks";
+
+// A Paperboard Server another app already updated refuses the release as not
+// newer: that update is done, not failed. Anything else it refuses is the
+// update's failure.
+
+const server = { version: "1.0.0" as string | null, recorded: [] as string[] };
+const client = {
+    updateCrane: async () => {
+        throw new Error("Refusing update: 2.0.0 is not newer than the running 2.0.0");
+    },
+    getSystemInfo: async () => {
+        if (server.version === null) throw new Error("not answering");
+        return { version: server.version };
+    },
+    setConfig: async (key: string, value: { version: string }) => void server.recorded.push(`${key}=${value.version}`),
+};
+const realGetClient = connectionPool.getClient.bind(connectionPool);
+connectionPool.getClient = (() => client) as unknown as typeof connectionPool.getClient;
+afterAll(() => {
+    connectionPool.getClient = realGetClient;
+});
+
+const task: UpdateTask = {
+    type: "ext_crane",
+    computerId: "far",
+    version: "2.0.0",
+    downloadUrl: "https://example.invalid/papercrane.tar.gz",
+    name: "Paperboard Server",
+    computerName: "Server",
+    sha256: "a".repeat(64),
+    signature: "signed",
+};
+const run = () => taskJob(task).run(() => undefined);
+
+// Inventory: Updates — two apps updating one Paperboard Server.
+describe("a Paperboard Server update another app made first", () => {
+    test("one at the release is done, and its version recorded", async () => {
+        Object.assign(server, { version: "2.0.0", recorded: [] });
+        await run();
+        expect(server.recorded).toEqual(["crane_version=2.0.0"]);
+    });
+
+    test("one past the release is done, and nothing older is recorded", async () => {
+        Object.assign(server, { version: "2.1.0", recorded: [] });
+        await run();
+        expect(server.recorded).toEqual([]);
+    });
+
+    test("one still older, or that can't say, fails with why it refused", async () => {
+        for (const version of ["1.0.0", null]) {
+            Object.assign(server, { version, recorded: [] });
+            await expect(run()).rejects.toThrow("not newer");
+            expect(server.recorded).toEqual([]);
+        }
+    });
+});

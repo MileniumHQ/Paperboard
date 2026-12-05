@@ -166,6 +166,20 @@ describe("the panels of every computer", () => {
 		await panel.close();
 	});
 
+	test("a panel disabled here runs again once it's removed and added again", async () => {
+		const id = "test.readded";
+		const service = serviceSource({ calls: `{ ping: async () => "up" }` });
+		await release(origami, { id, version: "1.0.0", service });
+		const first = await crane(dataDir());
+		await on(first, "panel:install", { panelId: id });
+		await on(first, "panel:setEnabled", { panelId: id, enabled: false });
+		await on(first, "panel:uninstall", { panelId: id });
+		await on(first, "panel:install", { panelId: id });
+		const { panels } = await on<{ panels: { id: string; disabled?: boolean }[] }>(first, "panel:list");
+		expect(panels.find((panel) => panel.id === id)?.disabled).toBeUndefined();
+		expect((await on<{ result: unknown }>(first, "blocks:call", serviceCall(id, "ping"))).result).toBe("up");
+	});
+
 	test("disabling a panel that runs something asks first", async () => {
 		const id = "test.busy";
 		const service = serviceSource({

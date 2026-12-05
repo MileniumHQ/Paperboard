@@ -95,10 +95,26 @@ async function probeReplacement(file: string, version: string): Promise<void> {
     }
 }
 
-export async function installCraneRelease(
-    release: CraneRelease,
-    activate?: () => Promise<void>,
-): Promise<{ status: "activated" | "awaiting-restart" }> {
+type CraneInstall = Promise<{ status: "activated" | "awaiting-restart" }>;
+
+// the install under way for each executable: a second app updating the same
+// computer to the same release gets the first's outcome, not an error
+const installing = new Map<string, { version: string; done: CraneInstall }>();
+
+export function installCraneRelease(release: CraneRelease, activate?: () => Promise<void>): CraneInstall {
+    const current = installing.get(release.execPath);
+    if (current) {
+        if (current.version !== release.version) {
+            return Promise.reject(new Error(`Refusing update: Paperboard Server ${current.version} is being installed`));
+        }
+        return current.done;
+    }
+    const done = installOnce(release, activate).finally(() => installing.delete(release.execPath));
+    installing.set(release.execPath, { version: release.version, done });
+    return done;
+}
+
+async function installOnce(release: CraneRelease, activate?: () => Promise<void>): CraneInstall {
     if (!verifyRelease(releaseMessage.crane(release.version, release.sha256), release.signature, release.releaseKey ?? RELEASE_PUBLIC_KEY)) {
         throw new Error("Refusing update: the binary is not signed by the Paperboard release key");
     }
@@ -107,6 +123,11 @@ export async function installCraneRelease(
     if (process.platform === "win32") throw new Error("Self-update is not supported on Windows yet");
     const name = `papercrane-${hostPlatformKey()}`;
     if (packageArchiveSuffix(release.downloadUrl) !== ".tar.gz") throw new Error("Expected a published crane .tar.gz archive");
+
+    // already in place, waiting for the restart that starts it
+    const pending = readPending(release.execPath);
+    if (pending?.version === release.version) return { status: "awaiting-restart" };
+    if (pending) throw new Error(`Refusing update: Paperboard Server ${pending.version} is installed and waits for a restart`);
 
     // Exclusive, fixed per executable: at most one download/replacement and
     // one parked release. A retry cannot overwrite unconfirmed recovery bytes.

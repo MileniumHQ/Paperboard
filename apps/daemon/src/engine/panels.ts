@@ -502,6 +502,9 @@ export class PanelInstaller {
                 // is already stopped and its exit observed above
                 await fs.promises.rm(panelDir, { recursive: true, force: true });
             }
+            // disabling is about the copy here: one added again runs. Once its
+            // code is gone, so a delete that fails leaves it disabled
+            this.services.disabled.set(cleanId, false);
             // Uninstall removes code, not user data by default. Config, files
             // and vault entries remain in their restricted stores for a later
             // reinstall. a removed panel stops authenticating immediately: its

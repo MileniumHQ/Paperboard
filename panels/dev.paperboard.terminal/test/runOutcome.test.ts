@@ -101,6 +101,8 @@ describe("run outcome is only the exit the daemon reported, across restarts", ()
             save: async (next) => {
                 doc = next;
             },
+            loadCopied: async () => null,
+            saveCopied: async () => undefined,
             start: async (procId, command) => {
                 const shell = resolveOneShotShell();
                 processApi.onExit(procId, (code) => reported.push(code ?? -1));

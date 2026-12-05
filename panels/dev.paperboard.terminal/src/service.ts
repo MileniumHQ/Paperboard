@@ -387,6 +387,8 @@ async function writeToTerminal(tabId: string | undefined, text: string | undefin
 }
 
 const SAVED_COMMANDS_FILE = "saved-commands.json";
+/** TODO(remove after v0.6): the ids in saved-commands.json's copy of the shared list */
+const COPIED_COMMANDS_FILE = "saved-commands-copied.json";
 
 // publishes into whichever service context is live; null until onInit
 let serviceCtx: Ctx | null = null;
@@ -397,6 +399,11 @@ const savedCommands = new SavedCommands({
     load: () => config.get(PANEL_ID, SAVED_COMMANDS_FILE),
     save: async (doc) => {
         await config.set(doc, PANEL_ID, SAVED_COMMANDS_FILE);
+    },
+    // as stored; what reads it refuses one that isn't { ids }
+    loadCopied: async () => (await config.get<unknown>(PANEL_ID, COPIED_COMMANDS_FILE)) ?? null,
+    saveCopied: async (ids) => {
+        await config.set({ ids }, PANEL_ID, COPIED_COMMANDS_FILE);
     },
     // user-saved text through the platform one-shot shell, argv form: the
     // command is one argument, never spliced into another shell string
