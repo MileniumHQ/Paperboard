@@ -4,8 +4,9 @@ import { WebSocket } from "ws";
 export const MAX_WS_PAYLOAD = 20 * 1024 * 1024;
 // What a socket from the network may send before it signs in, unless its
 // upgrade already carries a credential (UPGRADE_TOKEN_HEADER): enough for
-// pairing and the shared list it brings, not enough for a few hundred
-// sockets that never sign in to fill this computer's memory.
+// pairing and the shared list it brings (Peers.invite refuses a larger
+// one), not enough for a few hundred sockets that never sign in to fill
+// this computer's memory.
 export const PRE_AUTH_MAX_PAYLOAD = 1024 * 1024;
 /** the credential a client dialing over the network sends with its upgrade, so its socket takes full-size frames from the start */
 export const UPGRADE_TOKEN_HEADER = "x-paperboard-token";

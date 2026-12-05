@@ -13,6 +13,7 @@ import { SharedList } from "../src/peers/sharedList";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
+import { peerTokens } from "../src/peers/peerToken";
 import { tempDir } from "testkit/fs";
 
 const list = () => new SharedList(path.join(tempDir(), "shared.json"), () => true);
@@ -301,6 +302,28 @@ describe("pairing two lists", () => {
 		await again.peers.start();
 		expect(again.others()).toEqual([]);
 		expect(again.letsIn()).toBe(0);
+	});
+
+	// Inventory: Security — a pairing taken back half way leaves the other computer as it was.
+	test("a join taken back takes the computers it brought with it, and one that was kept doesn't", async () => {
+		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
+		/** what one signs in with on the other */
+		const tokenOf = (from: Computer, to: Computer) => peerTokens(loadOrCreateTlsIdentity(from.dir), to.cert).theirs;
+		await pair(a, c);
+		const { lines, cert } = await a.peers.invite();
+		b.peers.join(cert, lines, "127.0.0.1");
+		expect(b.others()).toEqual(certs(a, c));
+		// a stopped before it kept b, and asks b to forget it
+		b.peers.leaves(tokenOf(a, b));
+		expect(b.others()).toEqual([]);
+		expect(b.letsIn()).toBe(0);
+
+		// kept (it synced since): leaving later takes only itself
+		await pair(d, e);
+		await pair(d, b);
+		await sync(d, b);
+		b.peers.leaves(tokenOf(d, b));
+		expect(b.others()).toEqual(certs(e));
 	});
 
 	// Inventory: Security — a removal that was saved is finished, however the computer ended.

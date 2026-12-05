@@ -589,7 +589,7 @@ export class ConnectionPool extends EventEmitter {
         const local = this.getClient("local");
         // opened to the other computer, for as long as the pairing stands
         let invited = false;
-        // the other computer, once the code let this one in: it may have taken this one in
+        // the other computer, once it is asked to take this one in
         let joined: { cert: string; host: string; port: number } | undefined;
         try {
             await tempClient.connectForPairing(host, checked.port);
@@ -609,7 +609,6 @@ export class ConnectionPool extends EventEmitter {
             if (!pairRes.success || !pairRes.token) {
                 throw new Error("Pairing rejected: invalid code or daemon refused");
             }
-            joined = { cert, host, port: checked.port };
             // proven: the other computer takes this one in, and its list comes back
             let answer: RpcResult<"peer:join">;
             try {
@@ -619,6 +618,7 @@ export class ConnectionPool extends EventEmitter {
                 const have = new Set([...(await local.call("peer:list", {})).peers.map((peer) => peer.id), invitation.id]);
                 const also = computers.filter((computer) => !have.has(computer.id)).map((computer) => computer.name);
                 if (also.length > 0 && !(await mayAdd(also))) throw new PairingTakenBack();
+                joined = { cert, host, port: checked.port };
                 answer = await tempClient.call("peer:join", { from: invitation.cert, lines: invitation.lines });
             } finally {
                 // what the code let in is over: from here on both sign in as the list has it
