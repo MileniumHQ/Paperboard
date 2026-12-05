@@ -54,7 +54,7 @@ async function drawnTexture(root, screen, flipped) {
 
 async function loadModel(spec) {
     if (spec.model === "all-in-one") return { root: window.createAllInOne(THREE), flipped: false };
-    if (spec.model === "table") return { root: window.createTable(THREE, spec.table), flipped: false };
+    if (spec.model === "surface") return { root: window.createSurface(THREE, spec.surface), flipped: false };
     if (spec.model === "city") return { root: await window.createCity(THREE, spec.city), flipped: false };
     const gltf = await new Promise((resolve, reject) =>
         loader.load(`/scripts/renders/models/${spec.model}.glb`, resolve, undefined,
@@ -109,7 +109,6 @@ window.renderShot = async (shot) => {
     scene.add(sun);
 
     const group = new THREE.Group();
-    const holders = [];
     for (const item of shot.items) {
         const { root, flipped } = await loadModel(item);
         await dress(root, flipped, item.screen);
@@ -119,30 +118,24 @@ window.renderShot = async (shot) => {
         holder.rotation.y = item.rotY ?? 0;
         holder.position.set(item.x ?? 0, item.y ?? 0, item.z ?? 0);
         group.add(holder);
-        holders.push(holder);
-    }
-    // the airwave, through the tops of the items it names, in order, or the
-    // point an item names in its own space (waveAt: a monitor beside a tower)
-    if (shot.wave) {
-        group.updateMatrixWorld(true);
-        const tops = shot.wave.map((index) => {
-            const at = shot.items[index].waveAt;
-            if (at) return holders[index].localToWorld(new THREE.Vector3(...at));
-            const box = new THREE.Box3().setFromObject(holders[index]);
-            return new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
-        });
-        const ceiling = Math.max(...holders.filter((_, i) => shot.items[i].model !== "table").map((h) => new THREE.Box3().setFromObject(h).max.y));
-        group.add(window.createWave(THREE, tops, { ceiling }));
     }
     scene.add(group);
 
     // Sit everything on the floor and centre it, then frame the camera on its
-    // bounds so every shot is tight however the models are proportioned.
-    const box = new THREE.Box3().setFromObject(group);
+    // bounds so every shot is tight however the models are proportioned. A
+    // backdrop (a surface wider than the shot) is left out of the bounds, and
+    // its top is the floor the rest stand on.
+    const bounds = () => {
+        group.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        group.children.forEach((holder, i) => { if (!shot.items[i].backdrop) box.expandByObject(holder); });
+        return box;
+    };
+    const box = bounds();
     group.position.x -= (box.min.x + box.max.x) / 2;
     group.position.z -= (box.min.z + box.max.z) / 2;
     group.position.y -= box.min.y;
-    box.setFromObject(group);
+    box.copy(bounds());
     const size = box.getSize(new THREE.Vector3());
     const centre = box.getCenter(new THREE.Vector3());
 

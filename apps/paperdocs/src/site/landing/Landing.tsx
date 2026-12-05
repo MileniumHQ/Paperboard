@@ -232,7 +232,7 @@ const COVER_ALT = "A white model city at sunset, seen from a corner, where five 
 const COVER_HINT = "Hover over a building to see its mission.";
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =
-    "A desktop showing Paperboard's Home, an all-in-one running a game server, a laptop making a backup, a mini PC and a Raspberry Pi on a wooden table, linked by one wireless wave";
+    "A desktop showing Paperboard's launcher beside an all-in-one and a laptop each running npx @mileniumhq/paperboard, with a mini PC and a Raspberry Pi, on one oak surface";
 
 export function Landing() {
     return (
@@ -267,7 +267,7 @@ export function Landing() {
                         <p>{CONNECT_SUB}</p>
                     </div>
                     <figure class="connect-desk">
-                        <Render name="desk" alt={CONNECT_ALT} sizes="min(1200px, 118vw)" wide />
+                        <Render name="desk" alt={CONNECT_ALT} sizes="100vw" wide />
                     </figure>
                 </section>
             </main>

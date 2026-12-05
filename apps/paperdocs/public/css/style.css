@@ -645,8 +645,7 @@ body {
 }
 
 /* Connect your computers: the cover's gold horizon gives way to the site's
-   blue, and the computers stand on their table under the copy, as wide as
-   the column. Its foot fades into the page's own gradient, which the footer
+   blue, and the computers stand on their oak surface under the copy. Its foot fades into the page's own gradient, which the footer
    sits on. */
 .connect {
     display: flex;
@@ -665,13 +664,12 @@ body {
     );
 }
 
-/* Up to the column's width; on a phone a little wider than the screen, the
-   table's ends cut evenly at both sides, so the computers stay large enough
-   to read. It reaches past the section's gutters to the screen's edges. */
+/* The surface runs the screen's whole width, past the section's gutters,
+   with the desktop at its left end and every computer in view. */
 .connect-desk {
-    --desk-width: min(1200px, 118vw);
-    width: calc(100% + 2 * var(--landing-gutter));
-    margin-inline: calc(-1 * var(--landing-gutter));
+    --desk-width: 100vw;
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
     display: flex;
     justify-content: center;
     overflow: clip;

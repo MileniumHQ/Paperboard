@@ -357,7 +357,7 @@ try {
             const intro = await shapePage.locator(".connect .section-intro").boundingBox();
             const desk = await shapePage.locator(".connect-desk img").boundingBox();
             assert.ok(desk.y >= intro.y + intro.height, `The computers stand under their copy at ${width} × ${height}`);
-            assert.ok(Math.abs(desk.x + desk.width / 2 - width / 2) <= 1 && desk.width >= Math.min(width, 1200) * 0.85, `The computers' table fills the column, centred, at ${width} × ${height}`);
+            assert.ok(Math.abs(desk.x + desk.width / 2 - width / 2) <= 1 && desk.width >= width - 1, `The computers' surface spans the screen, centred, at ${width} × ${height}`);
         } finally { await shapePage.close(); }
     }
     console.log("verified the landing cover and computers across nine screen shapes");

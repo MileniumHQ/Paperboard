@@ -6,13 +6,16 @@
 // (positive looks from its right), pitch raises it. light replaces the studio's
 // blue sky with the shot's own: the sky and ground tints, their strength
 // (ambient), the key light's colour and strength, and its shadow's normalBias.
+// What a computer types to install and open Paperboard (packages/npx).
+const NPX = { title: "Terminal", lines: ["$ npx @mileniumhq/paperboard"] };
+
 export const SHOTS = [
     {
         // the landing cover's square city, seen from a corner under a sunset sky
         name: "city",
-        minWidth: 2240,
-        width: 4400,
-        height: 3000,
+        minWidth: 3200,
+        width: 4800,
+        height: 3300,
         yaw: 45,
         pitch: 30,
         fov: 22,
@@ -37,71 +40,32 @@ export const SHOTS = [
         ],
     },
     {
-        // the computers section: every model on an oak table, linked by one
-        // airwave (wave: the items it runs through, in order); the desktop
-        // shows Home up close, the others a command line
+        // the computers section: every model on one oak surface wider than
+        // the picture (backdrop: left out of the framing, so it runs off both
+        // sides); the desktop, far left, shows the launcher up close, and
+        // the others the command that installs Paperboard
         name: "desk",
-        minWidth: 2240,
-        width: 3800,
-        height: 2600,
-        yaw: 14,
-        pitch: 22,
+        minWidth: 3200,
+        width: 4000,
+        height: 2200,
+        yaw: 0,
+        pitch: 20,
         fov: 24,
-        margin: 0.03,
-        wave: [2, 4, 5, 1, 3],
-        // (the airwave runs over the tallest thing on the table)
+        margin: 0.02,
+        // the surface catches the shadows; nothing floats under it
+        shadow: 0,
         items: [
-            { model: "table", table: { width: 21, depth: 10.5, height: 3.2 } },
+            { model: "surface", backdrop: true, surface: { width: 80, depth: 13 } },
             {
                 model: "battlestation",
-                y: 3.2,
-                x: 0.4,
-                z: -2.0,
-                // the wave meets the monitor, not the tower beside it
-                waveAt: [2.7, 4.1, 0],
-                screen: { src: "/public/screens/home-widgets.png", crop: [0.07, 0.11, 0.5] },
+                x: -7.4,
+                z: -1.6,
+                screen: { src: "/public/screens/launcher.png", crop: [0.22, 0.06, 0.56] },
             },
-            {
-                model: "all-in-one",
-                y: 3.2,
-                x: -7.0,
-                z: -1.4,
-                rotY: 0.35,
-                scale: 0.85,
-                screen: {
-                    terminal: {
-                        title: "Minecraft server",
-                        lines: [
-                            "Starting Minecraft 1.21.4",
-                            "Preparing level \"world\"",
-                            "Done (3.2s)!",
-                            "kat joined the game",
-                            "cam joined the game",
-                        ],
-                    },
-                },
-            },
-            {
-                model: "laptop",
-                y: 3.2,
-                x: 6.9,
-                z: 0.9,
-                rotY: -0.45,
-                scale: 0.85,
-                screen: {
-                    terminal: {
-                        title: "Terminal",
-                        lines: [
-                            "$ zip -r backup.zip world",
-                            "✓ backup.zip  48 MB",
-                            "$ ls backups",
-                            "dec-04.zip  dec-05.zip",
-                        ],
-                    },
-                },
-            },
-            { model: "mini-pc", y: 3.2, x: -2.6, z: 2.9, rotY: 0.25, scale: 0.6 },
-            { model: "dev-board", y: 3.2, x: 0.9, z: 3.3, rotY: -0.3, scale: 0.42 },
+            { model: "all-in-one", x: 1.2, z: -1.6, rotY: -0.05, scale: 0.85, screen: { terminal: NPX } },
+            { model: "laptop", x: 7.6, z: 0.6, rotY: -0.4, scale: 0.85, screen: { terminal: NPX } },
+            { model: "mini-pc", x: -1.8, z: 2.8, rotY: 0.25, scale: 0.6 },
+            { model: "dev-board", x: 4.0, z: 3.2, rotY: -0.3, scale: 0.42 },
         ],
     },
 ];

@@ -1,7 +1,7 @@
 (() => {
-  // The landing's computers section (shots.mjs "desk"): an oak table for the
-  // models to stand on, the wave that links them, and the command lines on
-  // their screens, all built in code for the studio (stage.html).
+  // The landing's computers section (shots.mjs "desk"): an oak surface for
+  // the models to stand on and the command lines on their screens, built in
+  // code for the studio (stage.html).
 
   // One seeded sequence, so the grain is the same every render.
   function random(seed) {
@@ -15,7 +15,7 @@
     };
   }
 
-  // Oak boards running along the table, each its own shade, with wavy grain
+  // Oak boards running along the surface, each its own shade, with wavy grain
   // and the odd knot, drawn once into a texture.
   function woodTexture(THREE, boards) {
     const rand = random(1205);
@@ -33,7 +33,8 @@
       for (let i = 0; i < 38; i++) {
         const y = y0 + rand() * tall;
         const amp = 2 + rand() * 6;
-        const freq = 0.002 + rand() * 0.004;
+        // a whole number of waves across, so the boards tile without a seam
+        const freq = ((2 + Math.floor(rand() * 7)) * Math.PI * 2) / canvas.width;
         const phase = rand() * 10;
         ctx.strokeStyle = rand() < 0.65 ? `rgba(92, 52, 22, ${0.12 + rand() * 0.18})` : `rgba(255, 226, 180, ${0.08 + rand() * 0.12})`;
         ctx.lineWidth = 1 + rand() * 2.5;
@@ -47,7 +48,7 @@
       }
       if (rand() < 0.7) {
         // a knot, its rings pulled along the grain
-        const kx = rand() * canvas.width;
+        const kx = 80 + rand() * (canvas.width - 160);
         const ky = y0 + tall * (0.3 + rand() * 0.4);
         for (let r = 4; r > 0; r--) {
           ctx.strokeStyle = `rgba(90, 48, 18, ${0.16 + 0.08 * (4 - r)})`;
@@ -67,81 +68,28 @@
     return texture;
   }
 
-  /** The table: a thick oak top on four square legs, `width` along x and `depth` along z. */
-  function createTable(THREE, { width = 20, depth = 10, thickness = 0.5, height = 5 } = {}) {
-    const g = new THREE.Group();
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(width, thickness, depth),
-      [
-        // the edges in a darker, plain oak; the top and underside take the boards
-        new THREE.MeshStandardMaterial({ color: 0x9a6538, roughness: 0.7 }),
-        new THREE.MeshStandardMaterial({ color: 0x9a6538, roughness: 0.7 }),
-        new THREE.MeshStandardMaterial({ map: woodTexture(THREE, 6), roughness: 0.62 }),
-        new THREE.MeshStandardMaterial({ color: 0x8a5a31, roughness: 0.7 }),
-        new THREE.MeshStandardMaterial({ color: 0x9a6538, roughness: 0.7 }),
-        new THREE.MeshStandardMaterial({ color: 0x9a6538, roughness: 0.7 }),
-      ],
-    );
-    top.position.y = height - thickness / 2;
-    top.castShadow = top.receiveShadow = true;
-    g.add(top);
-    const legM = new THREE.MeshStandardMaterial({ color: 0x8a5a31, roughness: 0.7, flatShading: true });
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, height - thickness, 0.55), legM);
-        leg.position.set(sx * (width / 2 - 0.7), (height - thickness) / 2, sz * (depth / 2 - 0.7));
-        leg.castShadow = leg.receiveShadow = true;
-        g.add(leg);
-      }
-    }
-    g.userData.surface = height;
-    return g;
-  }
-
   /**
-   * The airwave: a glowing ribbon in the air over everything (`ceiling`, the
-   * tallest top on the table), through the points above `points` (each one's top, in the order they link),
-   * swelling up and down between them, with rings rising off each computer
-   * to meet it, spreading as they climb.
+   * The surface: one wide slab of oak boards, `width` along x and `depth`
+   * along z, wider than the shot so its ends run out of the picture.
    */
-  function createWave(THREE, points, { ceiling = -Infinity, lift = 1.1, swell = 0.55, color = 0x7cd4ff } = {}) {
-    // over the tallest thing on the table, linked or not
-    const high = Math.max(ceiling, ...points.map((p) => p.y)) + lift;
-    const meets = points.map((p) => new THREE.Vector3(p.x, high, p.z));
-    const path = [];
-    meets.forEach((m, i) => {
-      path.push(m);
-      const next = meets[i + 1];
-      if (!next) return;
-      const crest = m.clone().lerp(next, 0.5);
-      crest.y += i % 2 ? -swell : swell;
-      path.push(crest);
-    });
-    const curve = new THREE.CatmullRomCurve3(path, false, "centripetal");
+  function createSurface(THREE, { width = 60, depth = 12, thickness = 0.5 } = {}) {
+    const edge = new THREE.MeshStandardMaterial({ color: 0x9a6538, roughness: 0.7 });
+    const wood = woodTexture(THREE, 6);
+    // the boards keep their proportions however wide the slab runs
+    wood.wrapS = THREE.RepeatWrapping;
+    wood.repeat.set(width / 20, 1);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(width, thickness, depth), [
+      edge,
+      edge,
+      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62 }),
+      edge,
+      edge,
+      edge,
+    ]);
+    top.position.y = -thickness / 2;
+    top.receiveShadow = true;
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.07, 10, false), new THREE.MeshBasicMaterial({ color: 0xffffff })));
-    for (const [radius, opacity] of [[0.16, 0.5], [0.32, 0.2], [0.55, 0.09]]) {
-      g.add(new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 400, radius, 12, false),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
-      ));
-    }
-    // the rings off each computer, up to where the ribbon passes over it
-    points.forEach((p, i) => {
-      const from = p.y + 0.25;
-      const to = meets[i].y - 0.3;
-      const count = Math.max(2, Math.min(4, Math.round((to - from) / 1.1)));
-      for (let k = 0; k < count; k++) {
-        const t = count === 1 ? 0 : k / (count - 1);
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.35 + t * 0.55, 0.035, 8, 48),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 - t * 0.45, depthWrite: false }),
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.set(p.x, from + (to - from) * t, p.z);
-        g.add(ring);
-      }
-    });
+    g.add(top);
     return g;
   }
 
@@ -187,7 +135,7 @@
     ctx.textBaseline = "middle";
     ctx.fillText(title, W / 2, bar / 2);
     // as large as the longest line allows, so it reads at a glance
-    const size = Math.min((H - bar) / (lines.length + 1.6) / 1.3, (W * 0.9) / (Math.max(...lines.map((l) => l.length)) * 0.62));
+    const size = Math.min((H - bar) / (lines.length + 1.6) / 1.3, (W * 0.88) / ((Math.max(...lines.map((l) => l.length)) + 2) * 0.62), H / 9);
     ctx.font = `${Math.round(size)}px "DejaVu Sans Mono", monospace`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
@@ -205,15 +153,22 @@
       }
       y += size * 1.3;
     }
-    // the cursor, waiting on a fresh prompt
-    ctx.fillStyle = "#6cc6ff";
-    ctx.fillText("$", x, y);
-    ctx.fillStyle = "#f2f4f7";
-    ctx.fillRect(x + size * 1.25, y + size * 0.05, size * 0.55, size * 1.0);
+    // the cursor, after the last command as if it were just typed, or on a
+    // fresh prompt under what it printed
+    const last = lines[lines.length - 1];
+    if (last.startsWith("$ ")) {
+      y -= size * 1.3;
+      ctx.fillStyle = "#f2f4f7";
+      ctx.fillRect(x + size * 1.25 + ctx.measureText(`${last.slice(2)} `).width, y + size * 0.05, size * 0.55, size * 1.0);
+    } else {
+      ctx.fillStyle = "#6cc6ff";
+      ctx.fillText("$", x, y);
+      ctx.fillStyle = "#f2f4f7";
+      ctx.fillRect(x + size * 1.25, y + size * 0.05, size * 0.55, size * 1.0);
+    }
     return canvas;
   }
 
-  window.createTable = createTable;
-  window.createWave = createWave;
+  window.createSurface = createSurface;
   window.screenCanvas = screenCanvas;
 })();
