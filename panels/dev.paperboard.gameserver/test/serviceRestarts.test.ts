@@ -55,7 +55,7 @@ afterAll(async () => {
     await daemon?.stop();
 });
 
-// Game Server keeps servers, history and backups through restarts and migration.
+// Game Server keeps servers, history and backups through restarts.
 describe("servers through restarts", () => {
     test("a server that could not be set up says why, refuses its calls, and is set up again once the cause is gone", async () => {
         const state = servicesState();

@@ -71,8 +71,8 @@ export function setup(
     const ran: { panelId: string; command: string; inputs: Record<string, unknown> }[] = [];
     const files = options.files ?? new Map<string, unknown>();
     const storage: ProjectStorage = options.storage ?? {
-        get: async (path) => structuredClone(files.get(path ?? "") ?? null),
-        set: async (value, path) => void files.set(path ?? "", structuredClone(value)),
+        get: async (path) => structuredClone(files.get(path) ?? null),
+        set: async (value, path) => void files.set(path, structuredClone(value)),
     };
     // who listens to what, by "panel entry", and the commands a flow runs
     const listeners = new Map<string, Set<(payload: Record<string, unknown>) => void>>();

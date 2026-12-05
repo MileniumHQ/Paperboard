@@ -31,8 +31,7 @@ The guides for building panels are at <https://paperboard.dev/docs/developers/>.
 - `src/App.tsx` opens on the projects (`src/projects/`); opening one shows
   `src/Editor.tsx`, the Blockly canvas with the Library and the top bar.
 - `src/lib/projects.ts` keeps the projects: an index, and each project's
-  flows in its own file. The one canvas from before projects becomes
-  "My flows" the first time, and its old file is left as it was.
+  flows in its own file.
 - `src/lib/scheduler.ts` runs the schedule hats in the service and notes
   when each last ran in `schedules.json`; `src/lib/data.ts` keeps each
   project's Data in `data/<project>.json`.

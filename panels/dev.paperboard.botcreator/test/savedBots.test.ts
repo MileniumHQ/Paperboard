@@ -1,14 +1,13 @@
-// What the service saves is what a person has: the bot from before several
-// bots moves into the list token and commands alone, a saved list it can't
-// read is left as it is, and a switch whose save failed goes back.
+// What the service saves is what a person has: a saved list it can't read is
+// left as it is, and a switch whose save failed goes back.
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { errorMessage, secretsApi } from "@mileniumhq/paperapi";
-import { LEGACY_TOKEN_NAME, tokenName, type BotsServiceState } from "../src/bots";
+import { BOTS_VERSION, readBotsConfig, tokenName, type BotsServiceState } from "../src/bots";
 import { GLOBAL_SCOPE } from "../src/types";
 import { testDaemon } from "./helpers/daemon";
-import { guild, startFakeDiscord, type FakeDiscord } from "./helpers/discord";
+import { startFakeDiscord, type FakeDiscord } from "./helpers/discord";
 import { call, PANEL_ID, savedBots, startService, stopServices, storedBot } from "./helpers/service";
 import { stateWhere } from "./helpers/wait";
 
@@ -26,52 +25,43 @@ const configFile = async () => path.join((await testDaemon()).dataDir, "configs"
 const command = (name: string) => ({ id: `c-${name}`, name, description: `The ${name} command`, scope: GLOBAL_SCOPE, options: [], userInstall: false });
 
 describe("the saved bots", () => {
-    test("the bot from before several bots becomes the first bot, with its token and commands, and the old token goes", async () => {
-        const fake = discord.addBot({ username: "Old Timer", guilds: [guild("Home")] });
+    test("a list from before v0.3, or from a newer Bot Creator, is refused and left as it is, with every token kept", async () => {
         const file = await configFile();
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ configured: true, applicationId: fake.appId, commands: [command("ping")], theme: "kept" }));
-        await secretsApi.set(LEGACY_TOKEN_NAME, fake.token, PANEL_ID);
+        for (const [saved, why] of [
+            [{ configured: true, applicationId: "123", commands: [] }, "from before v0.3"],
+            [{ version: BOTS_VERSION + 1, accounts: [] }, "saved by a newer version of Bot Creator"],
+        ] as const) {
+            await savedBots([]);
+            fs.writeFileSync(file, JSON.stringify(saved));
+            await secretsApi.set("bot-token", "old-token", PANEL_ID);
+            await secretsApi.set(tokenName("b-kept"), "kept-token", PANEL_ID);
+            const before = fs.readFileSync(file, "utf8");
 
-        await startService({ discordApi: discord.api });
-        const state = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.bots[0]?.connected), "the moved bot to connect");
-        expect(state.bots).toHaveLength(1);
-        const [bot] = state.bots;
-        expect(bot).toMatchObject({ name: "Old Timer", applicationId: fake.appId, enabled: true, hasToken: true });
-        expect(bot.commands.map((c) => c.name)).toEqual(["ping"]);
-
-        const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-        expect(saved).toMatchObject({ version: 3, theme: "kept", bots: [{ id: bot.id, applicationId: fake.appId, commands: [{ id: "c-ping", name: "ping" }] }] });
-        expect(saved.configured).toBeUndefined();
-        expect(await secretsApi.get(tokenName(bot.id), PANEL_ID)).toMatchObject({ found: true, value: fake.token });
-        expect((await secretsApi.get(LEGACY_TOKEN_NAME, PANEL_ID)).found).toBe(false);
+            await startService({ discordApi: discord.api });
+            const state = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.botsError), "the refusal");
+            expect(state.botsError).toContain(why);
+            expect(state.bots).toEqual([]);
+            expect(fs.readFileSync(file, "utf8")).toBe(before);
+            expect((await secretsApi.get("bot-token", PANEL_ID)).value).toBe("old-token");
+            expect((await secretsApi.get(tokenName("b-kept"), PANEL_ID)).value).toBe("kept-token");
+            await stopServices();
+        }
+        await secretsApi.delete("bot-token", PANEL_ID);
+        await secretsApi.delete(tokenName("b-kept"), PANEL_ID);
     });
 
-    test("a move whose save fails leaves no copy of the token behind, and the next start moves it once", async () => {
-        const fake = discord.addBot({ username: "Mover" });
-        const file = await configFile();
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ configured: true, applicationId: fake.appId, commands: [] }));
-        await secretsApi.set(LEGACY_TOKEN_NAME, fake.token, PANEL_ID);
-        // the tokens earlier tests left in the suite's vault
-        const others = (await secretsApi.list(PANEL_ID)).filter((name) => name !== LEGACY_TOKEN_NAME);
-        const tokens = async () => (await secretsApi.list(PANEL_ID)).filter((name) => !others.includes(name));
-
-        fs.chmodSync(path.dirname(file), 0o555);
-        try {
-            const service = await startService({ discordApi: discord.api });
-            const state = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.botsError), "the failed move");
-            expect(state.botsError).toContain("Could not save the bots");
-            expect(state.bots).toEqual([]);
-            await service.stop();
-        } finally {
-            fs.chmodSync(path.dirname(file), 0o755);
-        }
-        expect(await tokens()).toEqual([LEGACY_TOKEN_NAME]);
-
-        await startService({ discordApi: discord.api });
-        const [bot] = (await stateWhere<BotsServiceState>(PANEL_ID, (s) => s.bots.length === 1, "the moved bot")).bots;
-        expect(await tokens()).toEqual([tokenName(bot.id)]);
+    test("a bot from before v0.3 that was reset is no bots, and Bot Creator works", async () => {
+        expect(readBotsConfig({})).toEqual({ version: BOTS_VERSION, bots: [] });
+        // a bot from before v0.3 that was reset left nothing to run
+        expect(readBotsConfig({ configured: false, applicationId: "", commands: [] })).toEqual({ version: BOTS_VERSION, bots: [] });
+        await savedBots([]);
+        fs.writeFileSync(await configFile(), JSON.stringify({ configured: false, applicationId: "", commands: [] }));
+        const service = await startService({ discordApi: discord.api });
+        // ready only once the saved bots were read
+        expect(service.output()).toContain("Ready with 0 bot(s)");
+        const state = await stateWhere<BotsServiceState>(PANEL_ID, () => true, "the bots");
+        expect(state.botsError).toBeNull();
+        expect(state.bots).toEqual([]);
     });
 
     test("a saved command that is damaged refuses the saved bots, which are never written over", async () => {

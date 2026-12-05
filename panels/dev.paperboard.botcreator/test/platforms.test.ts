@@ -37,7 +37,7 @@ describe("a saved bot's platform", () => {
 
     test("a bot saved before Telegram and Slack is a Discord bot", () => {
         const read = readBotsConfig({ version: 2, bots: [{ id: "b-old", name: "Old", commands: [command] }] });
-        expect(read.kind === "bots" && read.config.bots[0].platform).toBe("discord");
+        expect(read.bots[0].platform).toBe("discord");
     });
 
     test("a platform this Bot Creator doesn't know refuses the list instead of running the bot as another", () => {
@@ -49,6 +49,6 @@ describe("a saved bot's platform", () => {
         expect(() => readBotsConfig({ version: 3, bots: [{ id: "b-tg", platform: "telegram", commands: [scoped] }] })).toThrow("Telegram commands have no server");
         const hyphen = { ...command, name: "say-hi" };
         expect(() => readBotsConfig({ version: 3, bots: [{ id: "b-tg", platform: "telegram", commands: [hyphen] }] })).toThrow("letters, numbers and underscores");
-        expect(readBotsConfig({ version: 3, bots: [{ id: "b-sl", platform: "slack", commands: [hyphen] }] }).kind).toBe("bots");
+        expect(readBotsConfig({ version: 3, bots: [{ id: "b-sl", platform: "slack", commands: [hyphen] }] }).bots).toHaveLength(1);
     });
 });

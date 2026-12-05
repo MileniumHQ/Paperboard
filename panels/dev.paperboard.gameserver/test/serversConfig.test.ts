@@ -1,25 +1,32 @@
 import { describe, expect, test } from "bun:test";
 import { createServerId, isServerId, readServersConfig } from "../src/servers";
 
-const LEGACY = { configured: true, software: "paper", version: "1.21.1", install: { software: "paper" }, autoRestart: { daily: "04:00" } };
+const SETTINGS = { configured: true, software: "paper", version: "1.21.1", install: { software: "paper" }, autoRestart: { daily: "04:00" } };
+// the server from before several servers keeps the panel's folder
+const SAVED = {
+    version: 2,
+    serversDirectory: "servers-0123456789ab",
+    legacyServer: "s-000000000000",
+    servers: [{ id: "s-000000000000", name: "Minecraft server", game: "minecraft", directory: "", createdAt: 1, settings: SETTINGS }],
+};
 
-// Stored server list migrates legacy config safely.
 describe("the stored server list", () => {
-    test("a pre-multi-server config migrates once into one Minecraft server owning the old folder, settings kept, input untouched", () => {
-        const input = structuredClone(LEGACY);
-        const migrated = readServersConfig(input);
-        expect(input).toEqual(LEGACY);
-        expect(migrated.servers).toHaveLength(1);
-        const [server] = migrated.servers;
-        expect(server).toMatchObject({ directory: "", game: "minecraft", name: "Minecraft server", settings: LEGACY });
-        expect(migrated.legacyServer).toBe(server!.id);
-        expect(migrated.serversDirectory).toMatch(/^servers-[a-f0-9]{12}$/);
-        // read again as saved: the same, not migrated a second time
-        expect(readServersConfig(structuredClone(migrated))).toEqual(migrated);
+    test("a saved list reads back as it is, the server from before several servers too", () => {
+        const input = structuredClone(SAVED);
+        expect(readServersConfig(input)).toEqual(SAVED);
+        expect(input).toEqual(SAVED);
+    });
+
+    test("nothing saved is no servers, with a servers folder of its own", () => {
+        for (const saved of [null, {}]) {
+            const read = readServersConfig(saved);
+            expect(read.servers).toEqual([]);
+            expect(read.serversDirectory).toMatch(/^servers-[a-f0-9]{12}$/);
+        }
     });
 
     test("damaged lists throw: duplicate ids, a directory outside the servers folder, an unknown version, a dangling legacy reference", () => {
-        const good = readServersConfig(LEGACY);
+        const good = readServersConfig(SAVED);
         const server = good.servers[0]!;
         const second = { ...server, id: "s-aaaaaaaaaaaa", directory: `${good.serversDirectory}/s-aaaaaaaaaaaa` };
         const cases: [string, unknown][] = [
@@ -31,6 +38,7 @@ describe("the stored server list", () => {
             ["a dangling legacy reference", { ...good, legacyServer: "s-cccccccccccc" }],
             ["an unknown game", { ...good, servers: [{ ...second, game: "not-a-game" }] }],
             ["an array", []],
+            ["settings with no list", SETTINGS],
         ];
         for (const [what, saved] of cases) {
             const before = structuredClone(saved);
