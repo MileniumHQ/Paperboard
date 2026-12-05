@@ -30,23 +30,44 @@ export interface InProcessDaemon {
 }
 
 let current: InProcessDaemon | null = null;
+/** a start that timed out, until it has ended and what it started is stopped */
+let stalled: Promise<void> | null = null;
+/** well under a test's own timeout (TEST_TIMEOUT_MS), so a stalled start is named */
+const START_TIMEOUT_MS = 30_000;
 
 export async function startDaemon(options: ServerOptions & { dataDir?: string } = {}): Promise<InProcessDaemon> {
 	if (current) throw new Error("Another in-process daemon is still running; stop it first");
+	if (stalled) throw new Error("An in-process daemon that didn't start in time is still starting");
 	const dir = options.dataDir ?? makeDataDir();
 	const previous = process.env.PAPERBOARD_DIR;
 	process.env.PAPERBOARD_DIR = dir;
 	let instance: ServerInstance;
+	const starting = startPaperCraneServer({
+		host: "127.0.0.1",
+		port: 0,
+		headless: true,
+		advertise: false,
+		...options,
+	});
+	let ended = false;
+	void starting.then(() => (ended = true), () => (ended = true)); // quiet: only marks the start ended; its failure is awaited below
 	try {
-		instance = await startPaperCraneServer({
-			host: "127.0.0.1",
-			port: 0,
-			headless: true,
-			advertise: false,
-			...options,
-		});
+		// a start that stalls says so before the test's own timeout, which names no step
+		instance = await within("the in-process daemon to start", starting, START_TIMEOUT_MS);
 	} catch (err) {
-		restoreEnv("PAPERBOARD_DIR", previous);
+		if (ended) {
+			restoreEnv("PAPERBOARD_DIR", previous);
+			throw err;
+		}
+		// one that finishes after all is stopped, so it doesn't outlive the test;
+		// its data directory stays set, and no other starts, until then
+		stalled = starting
+			.then((late) => late.stop(), () => undefined) // quiet: the start's own failure is thrown below
+			.catch((stopErr) => console.error("[testkit] an in-process daemon that started late didn't stop:", stopErr)) // quiet: no test is left to fail
+			.finally(() => {
+				stalled = null;
+				restoreEnv("PAPERBOARD_DIR", previous);
+			});
 		throw err;
 	}
 	const token = options.noAuth ? "" : String(instance.auth.getAuthorizedClients().find((c) => c.clientName === "host")?.token ?? "");
