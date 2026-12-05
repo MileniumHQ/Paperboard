@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PNG } from "pngjs";
-import { startTestDaemon, type TestDaemon } from "./helpers/crane";
+import { setEndpoint, startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { openPage, servePanel, type Page } from "./helpers/browser";
 import { loopbackServer, trustLoopback } from "./helpers/http";
 import { writeTree } from "./helpers/tmp";
@@ -18,7 +18,7 @@ import { GMOD } from "../src/games/gmod";
 import { rust as RUST } from "../src/games/rust";
 import { palworld as PALWORLD } from "../src/games/palworld";
 import { steamAccount } from "../src/games/steam/steamAccount";
-import { parseProfile, requireAccount, steamAvatar, STEAM_AVATAR_HOSTS, STEAM_COMMUNITY } from "../src/service/steamAvatars";
+import { parseProfile, requireAccount, steamAvatar, STEAM_AVATAR_HOSTS } from "../src/service/steamAvatars";
 
 /** A 1×1 PNG of one colour: each player's picture is told from the others by it. */
 const picture = (red: number, green: number, blue: number): Buffer => {
@@ -96,7 +96,6 @@ const steam = loopbackServer((_req, url) => {
 });
 // the service reaches both as it reaches the real ones, by fetchPublic
 trustLoopback(steam);
-STEAM_COMMUNITY.origin = steam.url;
 trustLoopback(avatars);
 STEAM_AVATAR_HOSTS.push(new URL(avatars.url).host);
 /** the accounts the page's players made Steam Community see, each as the request that asked for it */
@@ -136,6 +135,7 @@ let daemon: TestDaemon;
 let served: { url: string; stop: () => void };
 beforeAll(async () => {
     daemon = await startTestDaemon();
+    await setEndpoint("steam-community", steam.url);
     served = await setUp();
 });
 afterAll(async () => {
@@ -394,15 +394,14 @@ describe("Steam players' pictures in the Players tab", () => {
             const gone = loopbackServer(() => new Response("never"));
             trustLoopback(gone);
             gone.stop();
-            const origin = STEAM_COMMUNITY.origin;
-            STEAM_COMMUNITY.origin = gone.url;
+            await setEndpoint("steam-community", gone.url);
             try {
                 await expect(steamAvatar(id64(9205), "medium")).rejects.toThrow("Couldn't load profile pictures from Steam Community: Couldn't reach");
-                STEAM_COMMUNITY.origin = origin;
+                await setEndpoint("steam-community", steam.url);
                 // resting: even a Steam that answers is left alone
                 await expect(steamAvatar(id64(9206), "medium")).rejects.toThrow("Couldn't load profile pictures from Steam Community");
             } finally {
-                STEAM_COMMUNITY.origin = origin;
+                await setEndpoint("steam-community", steam.url);
             }
         } finally {
             setSystemTime();

@@ -142,7 +142,7 @@
 
 .chipFailed {
     border-color: var(--paper-danger);
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .chipThumb {

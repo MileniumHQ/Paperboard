@@ -22,7 +22,7 @@ export class PeerRefusal extends Error {
 
 /** Throws PeerRefusal when the peer answered with an error, anything else when it couldn't be asked. */
 export async function askPeer(peer: PeerEndpoint, action: string, params: Record<string, unknown> = {}): Promise<{ answer: unknown; host: string; port: number }> {
-    const { socket, host } = await dialPinned(peer.hosts, peer.port, peer.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD }).result;
+    const { socket, host } = await dialPinned(peer.hosts, peer.port, peer.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD, token: peer.token }).result;
     try {
         const answer = await new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error("The other computer didn't answer in time")), HANDSHAKE_TIMEOUT_MS);

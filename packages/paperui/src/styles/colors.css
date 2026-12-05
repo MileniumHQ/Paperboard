@@ -15,6 +15,10 @@
        surface: deep on light, lifted on dark, so it reads in both themes.
        deep stays the darker edge colour for 3D bevels. */
     --paper-primary-ink: var(--paper-primary-deep);
+    /* the same for success and danger: their plain roles are fills, under
+       4.5:1 as small text on the surfaces */
+    --paper-success-ink: var(--paper-success-deep);
+    --paper-danger-ink: var(--paper-danger-deep);
     --paper-success: #059a46;
     --paper-success-deep: #057836;
     --paper-danger: #e6293f;
@@ -121,7 +125,7 @@
     --paper-text: #0f1319;
     --paper-text-muted: #2e3440;
     --paper-text-subtle: #525a68;
-    --paper-text-faint: #6e7684;
+    --paper-text-faint: #626a78;
 
     /* the tone opposite the theme background, for tints and mixes */
     --paper-contrast: #000000;
@@ -152,10 +156,12 @@
         --paper-text: #f5f5f5;
         --paper-text-muted: #d4d4d4;
         --paper-text-subtle: #a1a1a1;
-        --paper-text-faint: #858585;
+        --paper-text-faint: #959595;
 
         --paper-contrast: #ffffff;
         --paper-primary-ink: #74acfe;
+        --paper-success-ink: #2fbf66;
+        --paper-danger-ink: #ff7378;
 
         --paper-primary: #3e89f7;
         --paper-primary-deep: #1b6ad4;
@@ -200,10 +206,12 @@
     --paper-text: #0f1319;
     --paper-text-muted: #2e3440;
     --paper-text-subtle: #525a68;
-    --paper-text-faint: #6e7684;
+    --paper-text-faint: #626a78;
 
     --paper-contrast: #000000;
     --paper-primary-ink: var(--paper-primary-deep);
+    --paper-success-ink: var(--paper-success-deep);
+    --paper-danger-ink: var(--paper-danger-deep);
 
     --paper-primary: #217bf4;
     --paper-primary-deep: #025dc9;
@@ -242,10 +250,12 @@
     --paper-text: #f5f5f5;
     --paper-text-muted: #d4d4d4;
     --paper-text-subtle: #a1a1a1;
-    --paper-text-faint: #858585;
+    --paper-text-faint: #959595;
 
     --paper-contrast: #ffffff;
     --paper-primary-ink: #74acfe;
+    --paper-success-ink: #2fbf66;
+    --paper-danger-ink: #ff7378;
 
     --paper-primary: #3e89f7;
     --paper-primary-deep: #1b6ad4;

@@ -2,6 +2,7 @@
 // daemon before its handler runs) and its typed result.
 import { shape, type ObjectOf, type ObjectShape, type Shape } from "../shape";
 import type { WidgetDeclaration } from "../widgetManifest";
+import type { EndpointDeclarations, EndpointOwner } from "../endpointManifest";
 import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocation, BackupProgress, BackupRecord, FoundDrive, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
@@ -70,6 +71,8 @@ export interface PanelManifest {
     service?: string;
     autostart?: boolean;
     widgets?: WidgetDeclaration[];
+    /** the online services it talks to, by id */
+    endpoints?: EndpointDeclarations;
     // kept off the store; installs still update
     unlisted?: boolean;
     // "dev" = symlinked from a working tree; registry installs carry none
@@ -350,6 +353,9 @@ export const RPC = {
     "panel:restartService": { params: object({ panelId: panelId() }) },
     "config:get": { params: object({ id: id(), path: opt(configPath()) }) },
     "config:set": { params: object({ id: id(), path: opt(configPath()), data: shape.optional(shape.json()) }) },
+    "endpoints:get": { params: object({ owner: text(256), id: text(32) }) },
+    "endpoints:list": { params: nothing, host: true },
+    "endpoints:set": { params: object({ owner: text(256), id: text(32), url: shape.nullable(text(1024)) }), host: true },
 
     // this computer
     "system:ip": { params: nothing },
@@ -375,7 +381,8 @@ export const RPC = {
     "peer:code-status": { params: nothing, host: true },
     "peer:code-hide": { params: nothing, host: true },
     "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag() }), cert: text(8192), ...where }), host: true },
-    "peer:abandon": { params: nothing, host: true },
+    // joined: the computer that took this one in before the pairing stopped, which is asked to forget it
+    "peer:abandon": { params: object({ joined: opt(object({ cert: text(8192), ...where })) }), host: true },
     "peer:rename": { params: object({ cert: opt(text(8192)), name: text(256) }), host: true },
     "peer:remove": { params: object({ cert: text(8192) }), host: true },
     "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
@@ -528,6 +535,9 @@ export interface RpcResults {
     "panel:restartService": { restarted: boolean };
     "config:get": { data: unknown };
     "config:set": Success;
+    "endpoints:get": { url: string };
+    "endpoints:list": { owners: EndpointOwner[] };
+    "endpoints:set": { url: string };
 
     "system:ip": { ip: string };
     "system:info": { service?: string; version?: string; ip?: string; username?: string } & RpcSystemFacts;

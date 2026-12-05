@@ -220,7 +220,7 @@
 }
 
 .stat[data-tone] .statValue {
-    color: var(--role-base, var(--paper-text));
+    color: var(--role-ink, var(--paper-text));
 }
 
 .statCaption {
@@ -383,7 +383,7 @@ button.rowInner {
 }
 
 .message[data-tone] .messageTitle {
-    color: var(--role-base, var(--paper-text));
+    color: var(--role-ink, var(--paper-text));
 }
 
 /* whole, never cut off after a line or two: a body without room for all

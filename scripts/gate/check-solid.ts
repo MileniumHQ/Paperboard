@@ -97,7 +97,7 @@
 //  error-quote (PaperError's and PaperToast's docs)
 //    A <PaperQuote> whose `variant` is, or can be, the string "danger", or a
 //    red line of text: a <PaperText> with `preset="error"` or
-//    `color="danger"` written as a string (a color picked by a condition is
+//    `color="danger"` (or `"danger-ink"`) written as a string (a color picked by a condition is
 //    not one). A failure that stands (a view that won't load, a setup that
 //    failed) is said in place with PaperError, a one-off one (an action or a
 //    save) with showError's toast, and a field's with the field's error. The files that still have
@@ -653,7 +653,7 @@ function literalAttribute(n: TS.JsxOpeningElement | TS.JsxSelfClosingElement, na
 function isErrorQuote(n: TS.Node): n is TS.JsxOpeningElement | TS.JsxSelfClosingElement {
     if (!(ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n))) return false;
     const tag = n.tagName.getText();
-    if (tag === "PaperText") return literalAttribute(n, "preset") === "error" || literalAttribute(n, "color") === "danger";
+    if (tag === "PaperText") return literalAttribute(n, "preset") === "error" || ["danger", "danger-ink"].includes(literalAttribute(n, "color") ?? "");
     if (tag !== "PaperQuote") return false;
     const variant = n.attributes.properties.find((a): a is TS.JsxAttribute => ts.isJsxAttribute(a) && a.name.getText() === "variant");
     const value = variant?.initializer;

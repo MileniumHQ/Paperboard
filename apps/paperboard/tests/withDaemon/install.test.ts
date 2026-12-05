@@ -4,6 +4,8 @@ import * as path from "node:path";
 import { PaperCraneEngine } from "daemon/engine/index";
 import { semverGt } from "@mileniumhq/release";
 import { resolveRegistryUrl } from "daemon/core/util";
+import { setEndpointOverride } from "daemon/core/endpoints";
+import { PAPERBOARD_ENDPOINTS } from "@mileniumhq/paperapi/endpointManifest";
 import { fetchRegistryJson } from "@mileniumhq/paperapi/config";
 import { planUpdateTasks, withInstalledRecords, type ComputerUpdateState } from "../../src/main/updatePlan";
 import { killWorkloads, startCrane } from "testkit/crane";
@@ -25,10 +27,12 @@ const engineFor = (dir: string) => new PaperCraneEngine(dir, undefined, origami.
 const downloads = (id: string) => origami.hits.filter((p) => p === `/panel/${id}/download`).length;
 const panelEntries = (dir: string, id: string) => fs.readdirSync(path.join(dir, "panels")).filter((n) => n.includes(id));
 
-// the in-process daemon's engine, pointed at the loopback registry and fixture key
-// (what the engine constructor takes in tests; the daemon builds its engine itself)
+// the in-process daemon pointed at the loopback registry the way a person
+// would, in Settings' endpoints, and at the fixture key (what the engine
+// constructor takes in tests; the daemon builds its engine itself)
 function useFixtureRegistry(daemon: InProcessDaemon) {
-	Object.assign((daemon.instance.engine as unknown as { registry: object }).registry, { url: origami.url, key: FIXTURE_PUBLIC_KEY });
+	setEndpointOverride("paperboard", PAPERBOARD_ENDPOINTS, "registry", origami.url, path.join(daemon.dataDir, "local"));
+	Object.assign((daemon.instance.engine as unknown as { registry: object }).registry, { key: FIXTURE_PUBLIC_KEY });
 }
 
 // a service that records each start and answers `version`
@@ -423,5 +427,15 @@ describe("update planning", () => {
 		expect(resolveRegistryUrl({ env, argv: [], nodeEnv: "production" })).toBe("https://origami.ariapis.com");
 		expect(resolveRegistryUrl({ env, argv: ["--allow-registry-override"], nodeEnv: "production" })).toBe("http://127.0.0.1:1");
 		expect(resolveRegistryUrl({ env, argv: [], nodeEnv: "development" })).toBe("http://127.0.0.1:1");
+	});
+
+	test("a registry changed in Settings is the one a production build installs from, from its next use", () => {
+		const local = path.join(dataDir(), "local");
+		const production = { env: {}, argv: [], nodeEnv: "production", localDir: local };
+		expect(resolveRegistryUrl(production)).toBe("https://origami.ariapis.com");
+		setEndpointOverride("paperboard", PAPERBOARD_ENDPOINTS, "registry", "https://registry.example", local);
+		expect(resolveRegistryUrl(production)).toBe("https://registry.example");
+		// the environment still wins where it's honored
+		expect(resolveRegistryUrl({ ...production, env: { ORIGAMI_REGISTRY_URL: "http://127.0.0.1:1" }, nodeEnv: "development" })).toBe("http://127.0.0.1:1");
 	});
 });

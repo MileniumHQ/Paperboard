@@ -131,6 +131,8 @@ export const systemRpc = rpcModule({
             throw new Refusal("Self-update is not supported when the daemon runs embedded in Electron");
         }
         if (!version || /[\n\r]/.test(version)) throw new Refusal("Refusing update: the release version is required");
+        // another app updated this computer first
+        if (version === PAPERCRANE_VERSION) return { accepted: true, status: "current", restartRequired: false, message: "Already up to date" };
         try {
             requireReleaseOrder({ version }, [{ version: PAPERCRANE_VERSION }], { requireNewer: true });
         } catch {

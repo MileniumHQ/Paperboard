@@ -1,10 +1,20 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { javaPackageFor, resolveVersionProfile, worldPathsFor } from "../src/lib/versionProfile";
 import { groupNeoForgeBuilds, neoForgeInstallerUrl, parseNeoForgeVersion, pickNeoForgeBuild } from "../src/games/minecraft/providers/neoforge";
 import { forgeInstallerUrl, forgeMcVersions, pickForgeBuild } from "../src/games/minecraft/providers/forge";
 import { pickFabricLoader } from "../src/games/minecraft/providers/fabric";
 import { vanillaProvider } from "../src/games/minecraft/providers/vanilla";
-import { loopbackServer, routeHost } from "./helpers/http";
+import { loopbackServer } from "./helpers/http";
+import { setEndpoint, startTestDaemon, type TestDaemon } from "./helpers/crane";
+
+// the daemon answers what the Minecraft versions endpoint is
+let daemon: TestDaemon;
+beforeAll(async () => {
+    daemon = await startTestDaemon();
+});
+afterAll(async () => {
+    await daemon?.stop();
+});
 
 // Version facts pick the right Java, loader build and world paths.
 describe("version facts", () => {
@@ -33,7 +43,7 @@ describe("version facts", () => {
     test("a release Mojang publishes while the service runs is listed in Versions", async () => {
         const versions = [{ id: "1.21.1", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.1.json" }];
         const mojang = loopbackServer(() => Response.json({ versions }));
-        routeHost("piston-meta.mojang.com", mojang);
+        await setEndpoint("minecraft-versions", mojang.url);
         expect((await vanillaProvider.listVersions()).map((v) => v.id)).toEqual(["1.21.1"]);
         versions.unshift({ id: "1.21.2", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.2.json" });
         expect((await vanillaProvider.listVersions()).map((v) => v.id)).toEqual(["1.21.2", "1.21.1"]);
@@ -55,7 +65,7 @@ describe("version facts", () => {
         expect(pickNeoForgeBuild(groups.get("1.21.1")!)?.build).toBe("21.1.256");
         expect(pickNeoForgeBuild(groups.get("1.21.1")!, "21.1.99")?.build).toBe("21.1.99");
         expect(pickNeoForgeBuild(groups.get("1.21.1")!, "21.0.167")).toBeNull();
-        expect(neoForgeInstallerUrl("21.1.256")).toBe(
+        expect(neoForgeInstallerUrl("https://maven.neoforged.net", "21.1.256")).toBe(
             "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.256/neoforge-21.1.256-installer.jar",
         );
     });
@@ -68,7 +78,7 @@ describe("version facts", () => {
         expect(pickForgeBuild("1.20.1", metadata, { "1.20.1-recommended": "47.9.9" })).toBe("47.4.10");
         expect(pickForgeBuild("1.20.1", metadata, {}, "47.4.0")).toBe("47.4.0");
         expect(pickForgeBuild("1.20.1", metadata, {}, "47.9.9")).toBeNull();
-        expect(forgeInstallerUrl("1.20.1", "47.4.10")).toBe(
+        expect(forgeInstallerUrl("https://maven.minecraftforge.net", "1.20.1", "47.4.10")).toBe(
             "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.10/forge-1.20.1-47.4.10-installer.jar",
         );
         expect(pickFabricLoader(["0.16.10", "0.16.9"])).toBe("0.16.10");

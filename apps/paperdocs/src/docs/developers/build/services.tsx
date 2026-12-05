@@ -238,6 +238,7 @@ export default function ServicesDoc() {
                 It catches every failure, logs it, and puts the reason in <PaperCode>failures</PaperCode>, where the page shows it next to the city.
                 A failure that only reaches the log is a failure nobody sees. See <PaperLink href="/docs/developers/errors/">Show every failure</PaperLink>.
                 Give every <PaperCode>fetch</PaperCode> a timeout with <PaperCode>AbortSignal.timeout</PaperCode>, so a site that never answers can't hold the work up forever.
+                Declare the base URL of every online service the panel talks to under <PaperCode>endpoints</PaperCode> in the manifest and read it with <PaperLink href="/docs/paperapi/endpoints/">endpointsApi</PaperLink>, so people can point it at a mirror or a server they host.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="calls">Answer the page with calls</PaperText>

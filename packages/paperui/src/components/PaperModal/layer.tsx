@@ -102,6 +102,14 @@ function focusablesIn(root: HTMLElement): HTMLElement[] {
     );
 }
 
+const NOT_TEXT = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+
+/** A field that takes typing and can still be changed. */
+function isTextField(el: Element): el is HTMLInputElement | HTMLTextAreaElement {
+    if (el instanceof HTMLTextAreaElement) return !el.readOnly;
+    return el instanceof HTMLInputElement && !el.readOnly && !NOT_TEXT.has(el.type);
+}
+
 /**
  * Draws its content while the modal is open and keeps the last drawing
  * through the exit animation. A caller that clears what the modal shows as
@@ -189,13 +197,16 @@ export function ModalLayer(props: ModalLayerProps) {
         setLayer(layer);
 
         // the modal stays mounted, so a field's own autofocus fires once at
-        // mount: the modal hands focus to it on every open instead. Without
-        // scrolling: a sheet is still below the screen as it rises, and
-        // scrolling to show it left the whole page scrolled, the sheet stuck
-        // high above where it belongs.
+        // mount: the modal hands focus on every open instead, to what asks for
+        // it, else the first field, whose text is selected so typing replaces
+        // it. Without scrolling: a sheet is still below the screen as it
+        // rises, and scrolling to show it left the whole page scrolled, the
+        // sheet stuck high above where it belongs.
         const focusFrame = requestAnimationFrame(() => {
             if (!dialog) return;
-            (dialog.querySelector<HTMLElement>("[autofocus]") ?? dialog).focus({ preventScroll: true });
+            const first = dialog.querySelector<HTMLElement>("[autofocus]") ?? focusablesIn(dialog).find(isTextField) ?? dialog;
+            first.focus({ preventScroll: true });
+            if (isTextField(first) && first.value !== "") first.select();
         });
 
         const handleKeyDown = (e: KeyboardEvent) => {

@@ -52,7 +52,7 @@
 }
 
 .PaperTextList.error {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .PaperTextList.breakWord {

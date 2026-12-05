@@ -264,7 +264,7 @@ const PanelPage: Component<PanelPageProps> = (props) => {
                         </PaperButton>
                     </PaperEffect>
                     <Show when={props.error}>
-                        <PaperText size={2} color="danger" role="alert">
+                        <PaperText size={2} color="danger-ink" role="alert">
                             {props.error}
                         </PaperText>
                     </Show>
@@ -274,7 +274,7 @@ const PanelPage: Component<PanelPageProps> = (props) => {
             <Show when={props.mediaError}>
                 {(why) => (
                     <PaperFlex direction="row" gap="half" align="center" wrap>
-                        <PaperText preset="error" color="danger" role="alert">
+                        <PaperText preset="error" role="alert">
                             Couldn't load this panel's screenshots and details: {why()}
                         </PaperText>
                         <PaperButton variant="text" size="small" onClick={props.onRetryMedia}>

@@ -6,11 +6,11 @@ import path from "node:path";
 import { initialServerState } from "../../service/initialState";
 import { validateOptions } from "../options";
 import { steamInstall, steamInstallCalls, steamUpdateStatus, type SteamInstallSpec } from "../steam/installAction";
-import { isLinked, offlineBackup, redact, report, settingPort, singleLine } from "../serviceKit";
+import { isLinked, offlineBackup, redact, report, settingPort } from "../serviceKit";
 import type { GameDefinition } from "../types";
 import type { GameService } from "../serviceTypes";
 import { rotatesMaps, type SourceGameSpec } from "./index";
-import { cvarValue, mapName } from "./config";
+import { chatText, cvarValue, mapName } from "./config";
 import { consoleLine, isErrorLine, isShaderNoise, linePlayer, parseLogLine } from "./log";
 import { passwordReadAsTls, SourceRcon, RconError, RconNoAnswer } from "./rcon";
 import { SourceRoster } from "./roster";
@@ -137,7 +137,7 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                 await game.rcon().exec(command);
             },
             async sendChat(message) {
-                await game.rcon().exec(`say ${singleLine(message, "Message")}`);
+                await game.rcon().exec(`say ${chatText(message)}`);
             },
             observeLine(raw) {
                 const line = redact(raw.replace(/\r/g, "").replace(ANSI, ""), game.secrets);

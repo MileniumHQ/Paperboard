@@ -13,7 +13,6 @@ import zlib from "node:zlib";
 import type Semver from "semver";
 import { errorMessage } from "@mileniumhq/paperapi";
 
-export const REGISTRY = "https://registry.npmjs.org";
 const MAX_PACKAGES = 500;
 const MAX_TARBALL_BYTES = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES = 300 * 1024 * 1024;
@@ -132,9 +131,10 @@ export interface Installed {
 
 /**
  * Installs an app's packages: those package.json lists plus `add`, which it
- * then lists too. `appDir` must be a folder already checked to be the app's.
+ * then lists too. `appDir` must be a folder already checked to be the app's;
+ * `registry` is the npm registry's base URL, with no trailing slash.
  */
-export async function installPackages(appDir: string, add: string[], registry = REGISTRY): Promise<Installed> {
+export async function installPackages(appDir: string, add: string[], registry: string): Promise<Installed> {
     // only an install reads version ranges, so semver is loaded with one
     const { default: semver } = await import("semver");
     const pjPath = path.join(appDir, "package.json");

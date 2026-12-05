@@ -11,7 +11,7 @@
 .tokens :global(.token.string),
 .tokens :global(.token.attr-value),
 .tokens :global(.token.url) {
-    color: var(--paper-success);
+    color: var(--paper-success-ink);
 }
 
 .tokens :global(.token.comment),
@@ -40,7 +40,7 @@
 }
 
 .tokens :global(.token.tag) {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     font-weight: 600;
 }
 

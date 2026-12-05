@@ -344,6 +344,32 @@ describe("signing in to a tool server", () => {
         }
     });
 
+    test("a sign-in under way ends when its server moves, so its tokens never reach the new address", async () => {
+        const { base } = await oauthServer();
+        const seen: (string | undefined)[] = [];
+        const elsewhere = await serve((req, res) => {
+            seen.push(req.headers.authorization);
+            res.writeHead(404).end();
+        });
+        const { s, vault } = servers();
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+        // a change that keeps its address keeps the sign-in
+        await s.signIn("web");
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true, headers: { "X-Team": "acme" } });
+        expect((await s.view()).signIns.web).toBeDefined();
+        for (const moved of [{ url: `${elsewhere}/mcp`, oauth: true }, { url: `${base}/mcp`, oauth: false }]) {
+            const pending = (await s.signIn("web")).signIns.web!;
+            await s.save({ name: "web", transport: "http", ...moved });
+            expect((await s.view()).signIns).toEqual({});
+            await expect(s.finishSignIn("web", await browse(pending.url))).rejects.toThrow(/isn't waiting anymore/);
+            expect(vault.has("mcp.web.oauth")).toBe(false);
+            await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+        }
+        await s.save({ name: "web", transport: "http", url: `${elsewhere}/mcp`, oauth: true });
+        await s.warm();
+        expect(seen.every((a) => a === undefined)).toBe(true);
+    });
+
     test("a sign-in caught on another device is handed over and finishes the same", async () => {
         const { base } = await oauthServer();
         const { s, vault } = servers();

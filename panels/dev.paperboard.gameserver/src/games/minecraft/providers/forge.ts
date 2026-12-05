@@ -1,13 +1,11 @@
 import { isSupportedMcVersion } from "../../../lib/versionProfile";
+import { endpoint } from "../../../lib/endpoints";
 import { fetchJson, fetchSha256Sidecar } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 import { compareNumeric, forgeInstallerArgs, releaseParts } from "./forgeFamily";
 
-const FORGE_METADATA_URL =
-    "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json";
-const FORGE_PROMOTIONS_URL =
-    "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
-const FORGE_MAVEN = "https://maven.minecraftforge.net/net/minecraftforge/forge";
+/** Forge's folder on its files site, where its version index and promotions are. */
+const forgeFiles = async () => `${await endpoint("forge-files")}/net/minecraftforge/forge`;
 
 /** maven-metadata.json: Minecraft version -> full Forge ids ("1.21.1-52.1.0"), oldest first */
 export type ForgeMetadata = Record<string, string[]>;
@@ -46,16 +44,17 @@ export function pickForgeBuild(
     return newest?.startsWith(prefix) ? newest.slice(prefix.length) : null;
 }
 
-export function forgeInstallerUrl(mcVersion: string, build: string): string {
+/** The installer's address on the Maven at `maven` (the forge-maven endpoint). */
+export function forgeInstallerUrl(maven: string, mcVersion: string, build: string): string {
     const id = encodeURIComponent(`${mcVersion}-${build}`);
-    return `${FORGE_MAVEN}/${id}/forge-${id}-installer.jar`;
+    return `${maven}/net/minecraftforge/forge/${id}/forge-${id}-installer.jar`;
 }
 
 export const forgeProvider: SoftwareProvider = {
     id: "forge",
 
     async listVersions(): Promise<VersionItem[]> {
-        const metadata = await fetchJson<ForgeMetadata>(FORGE_METADATA_URL);
+        const metadata = await fetchJson<ForgeMetadata>(`${await forgeFiles()}/maven-metadata.json`);
         return forgeMcVersions(metadata).map((id) => ({
             id,
             type: "release",
@@ -64,9 +63,10 @@ export const forgeProvider: SoftwareProvider = {
     },
 
     async resolveBuild(mcVersion, pinned) {
+        const files = await forgeFiles();
         const [metadata, promotions] = await Promise.all([
-            fetchJson<ForgeMetadata>(FORGE_METADATA_URL),
-            fetchJson<{ promos?: ForgePromotions }>(FORGE_PROMOTIONS_URL),
+            fetchJson<ForgeMetadata>(`${files}/maven-metadata.json`),
+            fetchJson<{ promos?: ForgePromotions }>(`${files}/promotions_slim.json`),
         ]);
         const build = pickForgeBuild(mcVersion, metadata, promotions.promos ?? {}, pinned);
         if (!build) {
@@ -76,7 +76,7 @@ export const forgeProvider: SoftwareProvider = {
                     : `Forge has no build for Minecraft ${mcVersion}`,
             );
         }
-        const url = forgeInstallerUrl(mcVersion, build);
+        const url = forgeInstallerUrl(await endpoint("forge-maven"), mcVersion, build);
         // same-host digest: transfer integrity, not a second authority (see neoforge.ts)
         const sha256 = await fetchSha256Sidecar(url);
         return { build, artifact: { url, sha256 } };

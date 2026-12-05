@@ -4,7 +4,7 @@
  */
 export const releases = [{
     version: "1.4.5.8", directory: "1458",
-    url: "https://terraria.org/api/download/pc-dedicated-server/terraria-server-1458.zip",
+    path: "/api/download/pc-dedicated-server/terraria-server-1458.zip",
     size: 46415317,
     sha256: "f513a4ac9789d34af766291ae217c9cd7d9472e13782a0e2b17512f70d7a8334",
 }] as const;
@@ -17,7 +17,7 @@ export const releases = [{
  */
 export const tmodloaderReleases = [{
     version: "2026.08.3.0", terraria: "1.4.4.9", directory: "tmodloader-2026.08.3.0", runtime: "dotnet-8",
-    url: "https://github.com/tModLoader/tModLoader/releases/download/v2026.08.3.0/tModLoader.zip",
+    path: "/tModLoader/tModLoader/releases/download/v2026.08.3.0/tModLoader.zip",
     size: 61142677,
     sha256: "61e865f3702b12ce4a26c5a90b9de99a12c65ffc228455eb3390ce54af1eab15",
 }] as const;
@@ -40,9 +40,9 @@ export function tmodloaderReleaseFor(version: string) {
     if (!release) throw new Error(`tModLoader ${version} is not in the verified release catalog`);
     return release;
 }
-/** The pinned archive a server of this software and version installs. */
-export function archiveFor(software: TerrariaSoftware, version: string): { version: string; directory: string; url: string; size: number; sha256: string } {
-    return software === "tmodloader" ? tmodloaderReleaseFor(version) : releaseFor(version);
+/** The pinned archive a server of this software and version installs: its `path` is on the endpoint named. */
+export function archiveFor(software: TerrariaSoftware, version: string): { version: string; directory: string; path: string; size: number; sha256: string; endpoint: "terraria" | "github" } {
+    return software === "tmodloader" ? { ...tmodloaderReleaseFor(version), endpoint: "github" } : { ...releaseFor(version), endpoint: "terraria" };
 }
 /** Every release folder Paperboard can have installed, for recovery after an interrupted swap. */
 export const installDirectories = (): string[] => [...releases, ...tmodloaderReleases].map(r => r.directory);

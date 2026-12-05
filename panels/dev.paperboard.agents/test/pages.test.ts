@@ -33,6 +33,7 @@ async function setup(problems: { title: string; message: string }[] = []) {
         infoFile: path.join(root, "app-info.json"),
         picturesDir: path.join(root, "pictures"),
         exportsDir: path.join(root, "page-exports"),
+        registry: () => Promise.reject(new Error("these tests install no packages")),
         picture: async () => "",
         pdf: async () => Buffer.from("%PDF-1.7"),
         post: () => {},

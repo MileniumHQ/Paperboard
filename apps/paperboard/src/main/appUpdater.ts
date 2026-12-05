@@ -9,11 +9,11 @@ import { app, autoUpdater as electronAutoUpdater } from "electron";
 import type { AppUpdater } from "electron-updater";
 import { AppUpdateSession, getAppUpdateState, retainAppUpdateState } from "./appUpdateSession";
 import { ManualAppUpdater } from "./manualAppUpdater";
-import { DOWNLOAD_BASE } from "./downloadBase";
+import { paperboardEndpoint } from "daemon/core/endpoints";
 import { linuxPackageInstall } from "./linuxPackageInstall";
 import { LinuxPackageUpdater, onPath } from "./linuxPackageUpdater";
 import { windowsMsiInstall } from "./windowsPackageInstall";
-import { createPlatformUpdater } from "./platformUpdater";
+import { checkingAt, createPlatformUpdater } from "./platformUpdater";
 import { electronDataDir } from "./electronData";
 import { pushToShells } from "./communication/shellPush";
 import { updateQueue } from "./updateQueue";
@@ -24,6 +24,9 @@ import type { AppUpdateState } from "../shared/appUpdate";
 import type { UpdateItem } from "../shared/updateQueue";
 
 const appUpdaterLog = getLogger("electron-updater");
+
+/** Where releases and update feeds are, as Settings has it at this moment. */
+const downloadBase = () => paperboardEndpoint("downloads");
 
 let autoUpdater: AppUpdater | null = null;
 // a deb or rpm Paperboard published, on a machine that can install it itself
@@ -42,7 +45,7 @@ function linuxInstall(): ReturnType<typeof linuxPackageInstall> | null {
 }
 
 // downloads go to <PAPERBOARD_DIR>/local/electron/paperboard-updater
-function platformUpdater(): AppUpdater {
+function platformUpdater(): ConstructorParameters<typeof AppUpdateSession>[0] {
     const updater = createPlatformUpdater(electronDataDir());
     updater.logger = {
         info: (msg: string) => appUpdaterLog.info(String(msg)),
@@ -57,7 +60,7 @@ function platformUpdater(): AppUpdater {
     // later quit still asks.
     electronAutoUpdater.on("before-quit-for-update", agreeToQuit);
     autoUpdater = updater;
-    return updater;
+    return checkingAt(updater, downloadBase);
 }
 
 // an MSI install says so by having no uninstaller; any other OS has none
@@ -76,15 +79,15 @@ export function appUpdater(): AppUpdateSession {
     if (session) return session;
     const fromMsi = windowsInstall();
     if (fromMsi) {
-        return startSession(new ManualAppUpdater(app.getVersion(), fromMsi.feedUrl), "administrator");
+        return startSession(new ManualAppUpdater(app.getVersion(), () => `${downloadBase()}/${fromMsi.feed}`), "administrator");
     }
     const found = linuxInstall();
     if (found?.packageType) {
         const candidate = new LinuxPackageUpdater({
             currentVersion: app.getVersion(),
-            feedUrl: found.feedUrl,
-            downloadBase: DOWNLOAD_BASE,
-            file: path.basename(new URL(found.download!).pathname),
+            feed: found.feed,
+            downloadBase,
+            file: path.posix.basename(found.download!),
             type: found.packageType,
             downloadDir: path.join(electronDataDir(), "paperboard-package-updater"),
             which: (cmd) => onPath(cmd),
@@ -93,7 +96,7 @@ export function appUpdater(): AppUpdateSession {
         if (candidate.canInstall) packageUpdater = candidate;
         else logger.info(`[Updater] this computer can't install a .${found.packageType} itself; updates are offered as a download`);
     }
-    const updater = packageUpdater ?? (found ? new ManualAppUpdater(app.getVersion(), found.feedUrl) : platformUpdater());
+    const updater = packageUpdater ?? (found ? new ManualAppUpdater(app.getVersion(), () => `${downloadBase()}/${found.feed}`) : platformUpdater());
     const mode: AppUpdateState["installMode"] = !found || packageUpdater ? "automatic" : found.download ? "package-download" : "package-manager";
     return startSession(updater, mode);
 }
@@ -109,7 +112,8 @@ function startSession(updater: ConstructorParameters<typeof AppUpdateSession>[0]
 
 /** Where the user gets the latest Paperboard: their deb or rpm, else the downloads page. */
 export function appUpdateDownloadUrl(): string {
-    return linuxInstall()?.download ?? "https://paperboard.dev/downloads/";
+    const download = linuxInstall()?.download;
+    return download ? `${downloadBase()}/${download}` : "https://paperboard.dev/downloads/";
 }
 
 // a package install is out (its password prompt is open): a second press

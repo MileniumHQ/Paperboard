@@ -10,7 +10,7 @@ import { newestRelease } from "../../src/games/factorio/catalog";
 export function installFactorio(dir: string, plan?: Record<string, unknown>): void {
     const install = path.join(dir, "install");
     fs.mkdirSync(path.join(install, "factorio", "data"), { recursive: true });
-    fs.writeFileSync(path.join(install, "release.json"), JSON.stringify({ version: newestRelease.version, sha256: newestRelease.sha256, source: newestRelease.url }));
+    fs.writeFileSync(path.join(install, "release.json"), JSON.stringify({ version: newestRelease.version, sha256: newestRelease.sha256, source: `https://factorio.com${newestRelease.path}` }));
     placeStandIn("fakeFactorio", path.join(install, "factorio", "bin", "x64", "factorio"));
     if (plan) {
         fs.mkdirSync(path.join(dir, "data"), { recursive: true });

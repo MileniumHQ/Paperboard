@@ -81,6 +81,7 @@ export function Example() {
             <PaperTextList>
                 <li>The motion belongs to the <PaperCode>button</PaperCode> or <PaperCode>a</PaperCode> the icon is a direct child of, so the whole control drives it. On its own the icon is still.</li>
                 <li>A picture is cut to the stacked shape, so a full-bleed square loses the two corners that shape leaves empty.</li>
+                <li>Its picture loads when it nears the view, so a long list of icons costs only what is on screen.</li>
                 <li>Under reduced motion the tiles stay put.</li>
                 <li>It is decorative. Name the control it sits in.</li>
             </PaperTextList>

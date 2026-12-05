@@ -19,16 +19,33 @@ let sums: string;
 let feedVersion: string;
 let dir: string;
 let packageRequests: number;
+/** each request's base ("pb" or "mirror") and file */
+let requests: string[];
+/** runs as the feed is served */
+let onFeed: (() => void) | null;
 
 beforeEach(async () => {
     dir = tempDir("package-update");
     feedVersion = "9.0.0";
     packageRequests = 0;
+    requests = [];
+    onFeed = null;
     sums = `${crypto.createHash("sha256").update(PACKAGE).digest("hex")}  ${FILE}\n`;
     server = http.createServer((req, res) => {
-        if (req.url === "/pb/latest-linux.yml") return void res.end(`version: ${feedVersion}\npath: x\nsha512: x\nfiles: []\n`);
-        if (req.url === "/pb/SHA256SUMS") return void res.end(sums);
-        if (req.url === `/pb/latest/${FILE}`) {
+        // the release is at /pb and at a mirror's /mirror
+        const [, prefix, ...rest] = (req.url ?? "").split("/");
+        const file = rest.join("/");
+        if (prefix !== "pb" && prefix !== "mirror") {
+            res.writeHead(404);
+            return void res.end();
+        }
+        requests.push(`${prefix} ${file}`);
+        if (file === "latest-linux.yml") {
+            onFeed?.();
+            return void res.end(`version: ${feedVersion}\npath: x\nsha512: x\nfiles: []\n`);
+        }
+        if (file === "SHA256SUMS") return void res.end(sums);
+        if (file === `latest/${FILE}`) {
             packageRequests++;
             return void res.end(PACKAGE);
         }
@@ -44,12 +61,12 @@ afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-function updater(): { updater: LinuxPackageUpdater; events: string[] } {
+function updater(downloadBase: () => string = () => base): { updater: LinuxPackageUpdater; events: string[] } {
     const events: string[] = [];
     const u = new LinuxPackageUpdater({
         currentVersion: "1.0.0",
-        feedUrl: `${base}/latest-linux.yml`,
-        downloadBase: base,
+        feed: "latest-linux.yml",
+        downloadBase,
         file: FILE,
         type: "deb",
         downloadDir: path.join(dir, "downloads"),
@@ -65,6 +82,24 @@ describe("a .deb or .rpm Paperboard updates itself", () => {
         await (await u.checkForUpdates()).downloadPromise;
         expect(events).toEqual(["update-available", "update-downloaded"]);
         expect(fs.readFileSync(path.join(dir, "downloads", FILE), "utf8")).toBe(PACKAGE);
+    });
+
+    test("the Updates endpoint is read at each check, and one update takes its feed, sums and package from one place", async () => {
+        let endpoint = base;
+        const mirror = base.replace(/\/pb$/, "/mirror");
+        const { updater: u } = updater(() => endpoint);
+        // changed in Settings while the first update reads its feed: that update stays where it started
+        onFeed = () => {
+            endpoint = mirror;
+        };
+        await (await u.checkForUpdates()).downloadPromise;
+        expect(requests).toEqual(["pb latest-linux.yml", "pb SHA256SUMS", `pb latest/${FILE}`]);
+        // the next check goes to the new place
+        onFeed = null;
+        requests = [];
+        feedVersion = "9.1.0";
+        await (await u.checkForUpdates()).downloadPromise;
+        expect(requests).toEqual(["mirror latest-linux.yml", "mirror SHA256SUMS", `mirror latest/${FILE}`]);
     });
 
     test("a release already downloaded is not downloaded again by the next check", async () => {

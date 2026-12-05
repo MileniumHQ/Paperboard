@@ -23,6 +23,7 @@ export default function SecurityDoc() {
                 <li>Unencrypted connections exist only inside the computer, on <PaperCode>127.0.0.1</PaperCode>, for Paperboard and panels running on that same computer.</li>
                 <li>The daemon built into the desktop app listens on <PaperCode>127.0.0.1</PaperCode> only, until you show a code or add a computer. It asks first, then opens a port to your network, encrypted like the one above, and closes it with the last computer.</li>
                 <li>Every request needs a token, except a health check that answers with <PaperCode>ok</PaperCode> and the daemon's version, and the pairing request itself.</li>
+                <li>A connection from the network that hasn't signed in can send at most 1 MB at a time.</li>
                 <li>The daemon refuses requests addressed to a name it does not have. This stops a web page in your browser from reaching the daemon under a borrowed address.</li>
                 <li>On a local network, the daemon announces itself with its computer name, version, operating system and a random id, so Paperboard can list it. It announces no codes, tokens or certificates.</li>
             </PaperTextList>
@@ -32,6 +33,7 @@ export default function SecurityDoc() {
                 <li>The daemon shows a pairing code only when you ask for one. A daemon on the network never offers a code by itself.</li>
                 <li>The code is 6 random digits. Wrong codes lock the sender out for 5 seconds, then 30 seconds, end pairing for that address after 10, and end pairing for everyone after 100.</li>
                 <li>The code is never sent. Each computer proves to the other that it knows it, with the daemon's certificate as part of the proof, so someone between the two can't pose as the daemon or pass the proof on. Each attempt counts as a guess.</li>
+                <li>The right code lets the other computer in for 10 minutes at most, while the two pair. From then on each signs in with the tokens below.</li>
                 <li>After pairing, Paperboard connects only to a daemon showing the saved certificate, wherever the computer is. A daemon with a new certificate is refused, and you pair it again.</li>
             </PaperTextList>
 
@@ -77,10 +79,10 @@ export default function SecurityDoc() {
                 <li>Paperboard serves the browser from <PaperCode>127.0.0.1</PaperCode> only, on port <PaperCode>45470</PaperCode> unless you choose another. No other computer can connect to it.</li>
                 <li>Paperboard is the only way to sign in: it opens a sign-in link that works once, for five minutes. The browser gets a cookie that scripts can't read and that lasts 30 days, or until you choose Sign Out.</li>
                 <li>Without that cookie, the browser gets only the signed-out page and the app's own files. It can't reach the daemon, your computers or any panel.</li>
-                <li>Paperboard keeps signed-in browsers in <PaperCode>local/browser-sessions.json</PaperCode>, which only your account can read. It holds only a SHA-256 hash of each cookie, which can't be used to sign in.</li>
+                <li>Paperboard keeps signed-in browsers in <PaperCode>local/browser-sessions.json</PaperCode>, which only your account can read. It holds only a SHA-256 hash of each cookie and key, which can't be used to sign in.</li>
                 <li>Paperboard answers only requests addressed to <PaperCode>localhost</PaperCode>, and its app requests only from its own pages. A web page in your browser can't use it, even while you're signed in.</li>
                 <li>Panels run on the same address as the app, as they do on Paperboard web. Panels are trusted completely (see above), so this gives them nothing they couldn't already do.</li>
-                <li>Browsers send cookies for <PaperCode>localhost</PaperCode> to every port on it. A program on your computer that serves web pages could see the cookie if you visit it, which is why only programs you trust should run on your computer, as with panels.</li>
+                <li>Browsers send cookies for <PaperCode>localhost</PaperCode> to every port on it, so the cookie alone doesn't reach the daemon. Signing in also gives Paperboard's page a key that only its own address can read. Everything that reaches the daemon needs that key too, panel pages included. Without it, the cookie gets only the app's own files, panel icons and scripts, and Sign Out.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="downloads">Downloads and updates</PaperText>

@@ -18,7 +18,6 @@ test("a data folder that can't be made is an error the app can show, and Electro
     // only what this reads of Electron, which isn't here
     const app = {
         commandLine: { hasSwitch: () => false },
-        getPath: () => path.join(dir, "no-older-install"),
         setPath: (name: string) => pointed.push(name),
         setAppLogsPath: () => pointed.push("logs"),
     } as unknown as App;

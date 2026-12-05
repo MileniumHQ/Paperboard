@@ -43,6 +43,17 @@ async function injectCraneCreds(html: string, comp: string, panelId: string): Pr
     return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped, computerId));
 }
 
+// the answers with a panel's daemon token in them: a host that a cookie alone
+// can reach (browserHost.ts) asks for more before it sends one
+const credentialed = new WeakSet<Response>();
+export const carriesCredential = (answer: Response): boolean => credentialed.has(answer);
+
+function credentialedDocument(html: string, headers: Record<string, string>): Response {
+    const answer = new Response(html, { headers });
+    credentialed.add(answer);
+    return answer;
+}
+
 // a panel document gets its credential, how it looks and the CSP nonce, in
 // that order, from whichever machine served its bytes
 async function panelDocument(html: string, comp: string, panelId: string, nonce: string, look: FrameLook | null): Promise<string> {
@@ -142,7 +153,7 @@ async function serve(
             if (fileExt === ".html") {
                 const nonce = panelCspNonce();
                 headers["Content-Security-Policy"] = buildPanelCsp(nonce);
-                return new Response(await panelDocument(buffer.toString("utf8"), comp, cleanPanelId, nonce, look()), { headers });
+                return credentialedDocument(await panelDocument(buffer.toString("utf8"), comp, cleanPanelId, nonce, look()), headers);
             }
             return new Response(new Uint8Array(buffer), { headers });
         }
@@ -178,7 +189,7 @@ async function serve(
             const served = headerValue(res.headers["content-security-policy"]) ?? null;
             const nonce = panelCspNonce();
             headers["Content-Security-Policy"] = remotePanelHtmlCsp(served, nonce);
-            return new Response(await panelDocument(new TextDecoder().decode(buffer), comp, cleanPanelId, nonce, look()), { headers });
+            return credentialedDocument(await panelDocument(new TextDecoder().decode(buffer), comp, cleanPanelId, nonce, look()), headers);
         }
         return new Response(buffer, { headers });
     } catch (err: any) {

@@ -42,13 +42,14 @@ export async function readUpdateFeed(feedUrl: string, currentVersion: string, si
 // download an AppImage or invoke a privileged package command to replace them.
 export class ManualAppUpdater extends EventEmitter {
     private request: AbortController | null = null;
-    constructor(private currentVersion: string, private feedUrl: string) { super(); }
+    /** `feedUrl` is asked at each check, so a changed Updates endpoint counts from the next one. */
+    constructor(private currentVersion: string, private feedUrl: () => string) { super(); }
 
     async checkForUpdates(): Promise<{}> {
         const controller = new AbortController();
         this.request = controller;
         try {
-            const { info, newer } = await readUpdateFeed(this.feedUrl, this.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+            const { info, newer } = await readUpdateFeed(this.feedUrl(), this.currentVersion, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
             this.emit(newer ? "update-available" : "update-not-available", info);
             return {};
         } finally {

@@ -89,7 +89,7 @@ export function Example() {
                         <td><PaperCode>color</PaperCode></td>
                         <td><PaperCode>PaperColor</PaperCode></td>
                         <td>No default (the preset's, or inherited)</td>
-                        <td>A token such as <PaperCode>"text-subtle"</PaperCode> or <PaperCode>"danger"</PaperCode>, or a CSS value written as a hex, a color function, <PaperCode>currentColor</PaperCode>, or <PaperCode>transparent</PaperCode>. The text colors are <PaperCode>text</PaperCode>, <PaperCode>text-muted</PaperCode>, <PaperCode>text-subtle</PaperCode>, <PaperCode>text-faint</PaperCode>, <PaperCode>contrast</PaperCode>, and <PaperCode>on-color</PaperCode>.</td>
+                        <td>A token such as <PaperCode>"text-subtle"</PaperCode> or <PaperCode>"success-ink"</PaperCode>, or a CSS value written as a hex, a color function, <PaperCode>currentColor</PaperCode>, or <PaperCode>transparent</PaperCode>. The text colors are <PaperCode>text</PaperCode>, <PaperCode>text-muted</PaperCode>, <PaperCode>text-subtle</PaperCode>, <PaperCode>text-faint</PaperCode>, <PaperCode>contrast</PaperCode>, and <PaperCode>on-color</PaperCode>; colored text uses an ink, <PaperCode>primary-ink</PaperCode>, <PaperCode>success-ink</PaperCode> or <PaperCode>danger-ink</PaperCode>, never a plain role.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>family</PaperCode></td>
@@ -202,8 +202,8 @@ export function Example() {
                     </tr>
                     <tr>
                         <td><PaperCode>error</PaperCode></td>
-                        <td>2 (14 px), 400, danger color</td>
-                        <td>Deprecated: a failure is a <PaperLink href="/docs/paperui/papertoast/">toast</PaperLink>, and a field's is <PaperLink href="/docs/paperui/paperinput/">PaperInput</PaperLink>'s <PaperCode>error</PaperCode>. The code check flags it, and <PaperCode>color="danger"</PaperCode> too.</td>
+                        <td>2 (14 px), 400, danger ink</td>
+                        <td>Deprecated: a failure is a <PaperLink href="/docs/paperui/papertoast/">toast</PaperLink>, and a field's is <PaperLink href="/docs/paperui/paperinput/">PaperInput</PaperLink>'s <PaperCode>error</PaperCode>. The code check flags it, and <PaperCode>color="danger"</PaperCode> or <PaperCode>"danger-ink"</PaperCode> too.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>caption</PaperCode></td>

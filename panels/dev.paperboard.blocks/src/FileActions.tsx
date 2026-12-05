@@ -112,11 +112,13 @@ export function createFileActions(props: {
     const [loadOpen, setLoadOpen] = createSignal(false);
     const [chosen, setChosen] = createSignal("");
     const [restoring, setRestoring] = createSignal(false);
-    // the backups, read each time the window opens; the newest is chosen until one is picked
+    // the backups, read each time the window opens and again while it's open when
+    // they or where they're kept change (another window, Drive or Settings); the
+    // newest is chosen until one is picked
     const listing = createRead(async () => {
         const [status, list] = await Promise.all([backupApi.status(PANEL_ID), backupApi.list(PANEL_ID)]);
         return { status, list };
-    }, { source: loadOpen });
+    }, { source: loadOpen, changed: (reload) => backupApi.onChanged(PANEL_ID, reload) });
     const backups = () => listing.value()?.list ?? null;
     const selected = () => {
         const list = backups() ?? [];

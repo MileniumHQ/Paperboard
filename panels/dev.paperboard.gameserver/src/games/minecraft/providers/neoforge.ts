@@ -1,11 +1,8 @@
 import { isSupportedMcVersion } from "../../../lib/versionProfile";
+import { endpoint } from "../../../lib/endpoints";
 import { fetchJson, fetchSha256Sidecar } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 import { compareNumeric, forgeInstallerArgs } from "./forgeFamily";
-
-const NEOFORGE_VERSIONS_URL =
-    "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
-const NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/net/neoforged/neoforge";
 
 export interface NeoForgeBuild {
     build: string;
@@ -80,13 +77,14 @@ export function pickNeoForgeBuild(builds: readonly NeoForgeBuild[], pinned?: str
 }
 
 async function fetchGroups(): Promise<Map<string, NeoForgeBuild[]>> {
-    const data = await fetchJson<{ versions?: unknown }>(NEOFORGE_VERSIONS_URL);
+    const data = await fetchJson<{ versions?: unknown }>(`${await endpoint("neoforge")}/api/maven/versions/releases/net/neoforged/neoforge`);
     if (!Array.isArray(data.versions)) throw new Error("NeoForge returned no version list");
     return groupNeoForgeBuilds(data.versions.filter((v): v is string => typeof v === "string"));
 }
 
-export function neoForgeInstallerUrl(build: string): string {
-    return `${NEOFORGE_MAVEN}/${encodeURIComponent(build)}/neoforge-${encodeURIComponent(build)}-installer.jar`;
+/** The installer's address on the Maven at `maven` (the neoforge endpoint). */
+export function neoForgeInstallerUrl(maven: string, build: string): string {
+    return `${maven}/releases/net/neoforged/neoforge/${encodeURIComponent(build)}/neoforge-${encodeURIComponent(build)}-installer.jar`;
 }
 
 export const neoforgeProvider: SoftwareProvider = {
@@ -113,10 +111,10 @@ export const neoforgeProvider: SoftwareProvider = {
                     : `NeoForge has no build for Minecraft ${mcVersion}`,
             );
         }
-        const url = neoForgeInstallerUrl(build.build);
+        const url = neoForgeInstallerUrl(await endpoint("neoforge"), build.build);
         // The digest comes from the same Maven host as the jar. It catches a
         // corrupted or truncated transfer; it is not a second authority. The
-        // pinned HTTPS host is the trust anchor, as with Fabric.
+        // endpoint's HTTPS host is the trust anchor, as with Fabric.
         const sha256 = await fetchSha256Sidecar(url);
         return { build: build.build, artifact: { url, sha256 } };
     },

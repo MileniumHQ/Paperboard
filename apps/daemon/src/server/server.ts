@@ -6,7 +6,8 @@ import * as http from "http";
 import * as https from "https";
 import * as path from "path";
 import * as crypto from "crypto";
-import { WebSocketServer } from "ws";
+import type { Duplex } from "stream";
+import { WebSocketServer, type WebSocket } from "ws";
 import { PaperCraneEngine } from "../engine/index";
 import { PaperCraneAuth } from "../security/auth";
 import { handleHttpRequest } from "./http";
@@ -14,6 +15,7 @@ import { createHostAuthorityCheck } from "./hostAuthority";
 import { davMaxUploadBytes } from "./dav";
 import { DavSessionStore } from "./davAuth";
 import { setupWebSocketServer } from "./ws";
+import { PRE_AUTH_MAX_PAYLOAD, UPGRADE_TOKEN_HEADER } from "./wsFrames";
 import { PaperCraneTui } from "../cli/tui";
 import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
@@ -217,7 +219,21 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     };
 
     const wss = new WebSocketServer({ noServer: true });
-    const serve = (listener: http.Server | https.Server, allowsHost: (authority: string | undefined) => boolean) => {
+    // A socket takes the frame size it was upgraded with. One from the
+    // network that brings no credential gets the pre-auth size, for good.
+    const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer, network: boolean, done: (ws: WebSocket) => void) => {
+        const presented = req.headers[UPGRADE_TOKEN_HEADER];
+        if (!network || auth.noAuth || (typeof presented === "string" && auth.matchToken(presented))) {
+            wss.handleUpgrade(req, socket, head, done);
+            return;
+        }
+        const full = wss.options.maxPayload;
+        // handleUpgrade reads it while it runs, in ws and in Bun's ws alike
+        wss.options.maxPayload = Math.min(full ?? PRE_AUTH_MAX_PAYLOAD, PRE_AUTH_MAX_PAYLOAD);
+        try { wss.handleUpgrade(req, socket, head, done); }
+        finally { wss.options.maxPayload = full; }
+    };
+    const serve = (listener: http.Server | https.Server, allowsHost: (authority: string | undefined) => boolean, network: boolean) => {
         listener.on("request", (req, res) => onRequest(req, res, allowsHost));
         listener.on("checkContinue", (req, res) => onCheckContinue(req, res, allowsHost));
         listener.on("upgrade", (req, socket, head) => {
@@ -225,7 +241,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
                 socket.end("HTTP/1.1 421 Misdirected Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
                 return;
             }
-            wss.handleUpgrade(req, socket, head, (ws) => {
+            upgrade(req, socket, head, network, (ws) => {
                 const challenge = req.headers[DAEMON_CHALLENGE_HEADER];
                 if (staticToken && isDaemonChallenge(challenge)) {
                     ws.send(JSON.stringify({ type: DAEMON_PROOF_TYPE, proof: daemonProof(staticToken, challenge) }));
@@ -234,13 +250,13 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
             });
         });
     };
-    serve(server, createHostAuthorityCheck(config.host));
-    if (localServer) serve(localServer, createHostAuthorityCheck());
+    serve(server, createHostAuthorityCheck(config.host), tlsIdentity !== null);
+    if (localServer) serve(localServer, createHostAuthorityCheck(), false);
 
     const network = new NetworkPort({
         dir: getLocalDir(),
         preferredPort: DEFAULT_PORT,
-        serve,
+        serve: (listener, allowsHost) => serve(listener, allowsHost, true),
         own: () => {
             const address = server.address();
             return tlsIdentity && address && typeof address === "object" ? { port: address.port, cert: tlsIdentity.cert } : null;

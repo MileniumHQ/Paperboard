@@ -32,6 +32,8 @@
         "./backups": "./src/backups.ts",
         "./channels": "./src/channels.ts",
         "./config": "./src/config.ts",
+        "./dataDir": "./src/dataDir.ts",
+        "./endpointManifest": "./src/endpointManifest.ts",
         "./errors": "./src/errors.ts",
         "./frameLook": "./src/frameLook.ts",
         "./internal": "./src/internal.ts",

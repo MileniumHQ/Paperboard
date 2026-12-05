@@ -176,7 +176,7 @@
 .trash.trashOver {
     opacity: 1;
     background: color-mix(in srgb, var(--paper-danger) 25%, var(--paper-surface));
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
     border-color: var(--paper-danger);
     transform: scale(var(--paper-scale-emphasis));
 }
@@ -298,7 +298,7 @@
 
 :global(.paperMenuDanger),
 :global(.paperMenuDanger) :global(.paperMenuIcon) {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 /* A block's gear opens Blockly's bubble: here it's a PaperUI card, not a

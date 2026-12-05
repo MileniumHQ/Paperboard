@@ -26,7 +26,7 @@ export default function PaperToastDoc() {
                 <li>A one-off failure is a toast: an action or a save that didn't go through. Catch the error and pass it to <PaperCode>showError</PaperCode>, or run it with <PaperLink href="/docs/paperui/state/#create-action">createAction</PaperLink>, which toasts a failure and closes it once the same action goes through.</li>
                 <li>A failure that stands is a <PaperLink href="/docs/paperui/papererror/">PaperError</PaperLink> where it happens, never a toast: a view that won't load, a setup that failed, a service that refused. A toast goes, and the failure would stay with nothing saying so.</li>
                 <li>A field's failure stays on the field, as <PaperLink href="/docs/paperui/paperinput/#validation">PaperInput</PaperLink>'s <PaperCode>error</PaperCode>.</li>
-                <li>Never an error quote or a red line of text: <PaperCode>{'<PaperQuote variant="danger">'}</PaperCode>, <PaperCode>{'<PaperText preset="error">'}</PaperCode> and <PaperCode>{'<PaperText color="danger">'}</PaperCode> are flagged by the code check.</li>
+                <li>Never an error quote or a red line of text: <PaperCode>{'<PaperQuote variant="danger">'}</PaperCode>, <PaperCode>{'<PaperText preset="error">'}</PaperCode> and <PaperCode>{'<PaperText color="danger">'}</PaperCode> (or <PaperCode>"danger-ink"</PaperCode>) are flagged by the code check.</li>
                 <li>A toast may repeat a button, such as Try again, but never holds the only one: a toast that is gone takes its button with it.</li>
             </PaperTextList>
 

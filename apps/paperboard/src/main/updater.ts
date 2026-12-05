@@ -21,13 +21,15 @@ import type { AppUpdateState } from "../shared/appUpdate";
 import type { UpdateCheckOutcome } from "../shared/updateQueue";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
-// registry override policy shared with the daemon: env override honored only
-// outside production (dev/preview here) or with --allow-registry-override
-const REGISTRY_URL = resolveRegistryUrl({
-    nodeEnv: is.dev ? "development" : "production",
-    env: process.env,
-    argv: process.argv,
-});
+// the registry under the policy shared with the daemon: Settings' endpoint, or
+// ORIGAMI_REGISTRY_URL outside production (dev/preview here) or with
+// --allow-registry-override; read at each run, so a change counts at once
+const registryUrl = () =>
+    resolveRegistryUrl({
+        nodeEnv: is.dev ? "development" : "production",
+        env: process.env,
+        argv: process.argv,
+    });
 const UPDATE_COOLDOWN_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
 const FAILURE_COOLDOWN_RUNS = 2;
@@ -218,17 +220,18 @@ async function readCraneVersion(computerId: string): Promise<string | null> {
 
 // the panels, packages and servers to update; resolves with what that came to
 async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
+    const registry = registryUrl();
     const [registryPanels, registryPackages, craneDlIndex] = await Promise.all([
-        fetchIndex(`${REGISTRY_URL}/panels/index.json`),
-        fetchIndex(`${REGISTRY_URL}/package/index.json`),
-        fetchIndex(`${REGISTRY_URL}/paperdl/crane/index.json`),
+        fetchIndex(`${registry}/panels/index.json`),
+        fetchIndex(`${registry}/package/index.json`),
+        fetchIndex(`${registry}/paperdl/crane/index.json`),
     ]);
     const { reached, unavailable } = await pingComputers();
 
     // unlisted panels are out of the index but still update from their records
     const installed = await withInstalledRecords(reached, registryPanels, async (id) => {
         try {
-            return await fetchRegistryJson(`${REGISTRY_URL}/panel/${encodeURIComponent(id)}.json`, FETCH_TIMEOUT_MS);
+            return await fetchRegistryJson(`${registry}/panel/${encodeURIComponent(id)}.json`, FETCH_TIMEOUT_MS);
         } catch (err: any) {
             if (err?.status === 404) return null;
             throw err;
@@ -237,7 +240,7 @@ async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
 
     // planning is electron-free (updatePlan.ts); only planned tasks run
     const { tasks, refused } = await planUpdateTasks(reached, installed.panels, registryPackages, craneDlIndex, {
-        registryUrl: REGISTRY_URL,
+        registryUrl: registry,
         readCraneVersion,
     });
 

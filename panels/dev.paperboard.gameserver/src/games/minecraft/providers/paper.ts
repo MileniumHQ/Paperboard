@@ -1,11 +1,13 @@
 import { isSupportedMcVersion } from "../../../lib/versionProfile";
+import { endpoint } from "../../../lib/endpoints";
 import { fetchJson } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 
-const PAPER_API_URL = "https://fill.papermc.io/v3/projects/paper";
+/** Paper's project on PaperMC's downloads service. */
+const paperApi = async () => `${await endpoint("papermc")}/projects/paper`;
 
 async function getPaperVersions(): Promise<string[]> {
-    const data = await fetchJson<{ versions?: Record<string, string[]> }>(PAPER_API_URL);
+    const data = await fetchJson<{ versions?: Record<string, string[]> }>(await paperApi());
     return Object.values(data.versions ?? {}).flat();
 }
 
@@ -23,15 +25,16 @@ export const paperProvider: SoftwareProvider = {
 
     async resolveBuild(mcVersion, pinned) {
         if (pinned !== undefined) throw new Error("Paper installs take no pinned build");
+        const api = await paperApi();
         const builds = await fetchJson<{ builds?: number[] }>(
-            `${PAPER_API_URL}/versions/${encodeURIComponent(mcVersion)}`,
+            `${api}/versions/${encodeURIComponent(mcVersion)}`,
         );
         const build = builds.builds?.[0];
         if (!build) throw new Error(`No builds found for Paper version ${mcVersion}`);
 
         const data = await fetchJson<{
             downloads?: Record<string, { url?: string; checksums?: { sha256?: string } }>;
-        }>(`${PAPER_API_URL}/versions/${encodeURIComponent(mcVersion)}/builds/${build}`);
+        }>(`${api}/versions/${encodeURIComponent(mcVersion)}/builds/${build}`);
         const server = data.downloads?.["server:default"];
         if (!server?.url) throw new Error(`No server download for Paper ${mcVersion} build ${build}`);
         // Paper's sha256 is the trust anchor; a build without one is refused

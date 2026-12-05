@@ -111,6 +111,14 @@ export class PanelInstaller {
         return null;
     }
 
+    /** One installed panel's validated manifest; throws when it isn't installed or its manifest is broken. */
+    public async manifestOf(panelId: string): Promise<PanelManifest> {
+        const cleanId = requirePanelId(panelId);
+        const manifestPath = this.findManifestFile(path.join(this.panelsDir, cleanId));
+        if (!manifestPath) throw new Error(`Panel ${cleanId} is not installed`);
+        return validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), cleanId) as PanelManifest;
+    }
+
     // Installed panels, and the ones whose manifest can't be read or is
     // invalid: those are named with the reason instead of vanishing, so the
     // shell can say why a panel is missing and still offer to remove it.
@@ -502,6 +510,9 @@ export class PanelInstaller {
                 // is already stopped and its exit observed above
                 await fs.promises.rm(panelDir, { recursive: true, force: true });
             }
+            // disabling is about the copy here: one added again runs. Once its
+            // code is gone, so a delete that fails leaves it disabled
+            this.services.disabled.set(cleanId, false);
             // Uninstall removes code, not user data by default. Config, files
             // and vault entries remain in their restricted stores for a later
             // reinstall. a removed panel stops authenticating immediately: its

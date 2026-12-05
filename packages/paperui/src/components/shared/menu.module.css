@@ -103,7 +103,7 @@
 }
 
 .item.danger {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .item.danger.highlighted {
@@ -136,7 +136,7 @@
 }
 
 .item.danger .itemIcon {
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .itemContent {

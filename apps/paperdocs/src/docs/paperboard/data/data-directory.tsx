@@ -41,7 +41,18 @@ export default function DataDirectoryDoc() {
 
             <PaperText preset="subheader" as="h2" id="use-another-folder">Use another folder</PaperText>
             <PaperText preset="body" as="p">
-                Set the environment variable <PaperCode>PAPERBOARD_DIR</PaperCode> to a folder path before starting Paperboard or the server daemon. The daemon also takes <PaperCode>--data-dir &lt;path&gt;</PaperCode>.
+                In the desktop app, open Settings, then Endpoints, and choose Change beside Paperboard folder. Pick a folder, then Restart:
+            </PaperText>
+            <PaperTextList>
+                <li>With <strong>Migrate current directory?</strong> on, your data moves into the folder, which must be empty. If the move fails, your data stays where it was.</li>
+                <li>With it off, Paperboard starts in the folder as it is: an empty one, or one Paperboard used before.</li>
+                <li>Stop game servers, terminals and anything else running in a panel first.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                The choice is kept in <PaperCode>Paperboard/location.json</PaperCode> in the system's app data folder: <PaperCode>~/.config</PaperCode> on Linux, <PaperCode>~/Library/Application Support</PaperCode> on macOS, <PaperCode>%APPDATA%</PaperCode> on Windows.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                You can also set the environment variable <PaperCode>PAPERBOARD_DIR</PaperCode> to a folder path before starting Paperboard or the server daemon. The daemon also takes <PaperCode>--data-dir &lt;path&gt;</PaperCode>.
                 A daemon running as a service uses the <PaperCode>--data-dir</PaperCode> it was installed with. See <PaperLink href="/docs/paperboard/run-as-service/#options">Run the daemon as a service</PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">
@@ -88,6 +99,7 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>tls_identity.json</PaperCode></td><td>The daemon's certificate and key. Paired computers trust this certificate.</td></tr>
                     <tr><td><PaperCode>crane.json</PaperCode></td><td>How programs on this computer reach the running daemon, with its token. Removed when the daemon stops.</td></tr>
                     <tr><td><PaperCode>process-owners.json</PaperCode></td><td>Which panel owns which running program.</td></tr>
+                    <tr><td><PaperCode>endpoints.json</PaperCode></td><td>The services you pointed somewhere else in Settings, under Endpoints.</td></tr>
                     <tr><td><PaperCode>machine-id.json</PaperCode></td><td>A random id the daemon announces on the local network.</td></tr>
                     <tr><td><PaperCode>paired_computers.json</PaperCode></td><td>The desktop app's list of computers it is paired with, with their tokens and certificates.</td></tr>
                     <tr><td><PaperCode>shared.json</PaperCode></td><td>The list of your paired computers, which all of them share. Kept by the daemon.</td></tr>

@@ -20,6 +20,7 @@ import * as path from "path";
 import { spawnSync } from "child_process";
 import { EXIT, type ServiceTarget } from "./cli";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { locatedDataDir, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 
 export interface InstallRequest {
     target: ServiceTarget;
@@ -168,13 +169,16 @@ function systemdUnitText(execStart: string[], scope: "user" | "system", account:
     ].join("\n");
 }
 
+/** Where an account's data is: its .paperboard, or where Settings moved it. Another account's environment is unknown here. */
+const dataDirOf = (home: string) => locatedDataDir(home, path.join, readFileIfThere(fs), home === os.homedir() ? process.env : {});
+
 function systemdPlan(request: InstallRequest, execStart: (dataDir?: string) => string[]): Plan {
     const { target } = request;
     const unit = `${target.name}.service`;
     const ctl = target.scope === "user" ? ["systemctl", "--user"] : ["systemctl"];
     const account = target.scope === "system" ? systemAccount(request.runAs) : null;
     const owner = account ?? currentAccount();
-    const dataDir = request.serve.dataDir ?? path.join(owner.home, ".paperboard");
+    const dataDir = request.serve.dataDir ?? dataDirOf(owner.home);
     const file = target.scope === "user"
         ? path.join(process.env.XDG_CONFIG_HOME || path.join(owner.home, ".config"), "systemd", "user", unit)
         : path.join("/etc/systemd/system", unit);
@@ -257,7 +261,7 @@ function launchdPlan(request: InstallRequest, execStart: (dataDir?: string) => s
     const label = launchdLabel(target.name);
     const account = target.scope === "system" ? systemAccount(request.runAs) : null;
     const owner = account ?? currentAccount();
-    const dataDir = request.serve.dataDir ?? path.join(owner.home, ".paperboard");
+    const dataDir = request.serve.dataDir ?? dataDirOf(owner.home);
     // a LaunchDaemon starts outside any login, so it names its data
     // directory instead of trusting HOME
     const programArguments = execStart(account ? dataDir : request.serve.dataDir);
@@ -538,7 +542,7 @@ function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => s
     if (otherAccount && !request.serve.dataDir) {
         throw new Error(`Say where ${request.runAs}'s Paperboard data goes with --data-dir.`);
     }
-    const dataDir = request.serve.dataDir ?? path.join(os.homedir(), ".paperboard");
+    const dataDir = request.serve.dataDir ?? dataDirOf(os.homedir());
     const [command, ...args] = execStart(target.scope === "system" ? dataDir : request.serve.dataDir);
     const task = windowsTaskName(target.scope, target.name);
     // the other scope's task of this name would run a second daemon

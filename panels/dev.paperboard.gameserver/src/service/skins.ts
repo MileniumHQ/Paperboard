@@ -13,11 +13,10 @@ import type { Server } from "./server";
 import { composeHeadFromSkin, clampHeadSize } from "../core/skin";
 import { gamertagOf, floodgateUuid, xuidOfFloodgateUuid, type BedrockNaming } from "../core/bedrock";
 import { uuidForPlayerName } from "./playerStats";
-import { fetchMojang, formatUuid, profileForName } from "./mojang";
+import { fetchMojang, formatUuid, profileForName, profileUrl } from "./mojang";
 import { errorMessage, LimitedQueue } from "@mileniumhq/paperapi";
 import { skinUrlForXuid, xuidForGamertag } from "./xbox";
 
-const PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
 const MAX_CONCURRENT = 4;
 const MAX_SKIN_BYTES = 1_024 * 1_024;
 const SKIN_TTL_MS = 60_000;
@@ -56,7 +55,7 @@ async function uuidFromName(ctx: Server, name: string, naming: () => Promise<Bed
 }
 
 async function mojangSkinUrl(uuid: string): Promise<string | null> {
-    const res = await fetchMojang(`${PROFILE_URL}${uuid.replace(/-/g, "")}`);
+    const res = await fetchMojang(`${await profileUrl()}${uuid.replace(/-/g, "")}`);
     if (res.status === 204 || res.status === 404) return null;
     if (!res.ok) throw new Error(`Mojang's profile for ${uuid} answered ${res.status}`);
     const body = (await res.json()) as {

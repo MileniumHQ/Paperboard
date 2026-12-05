@@ -1,11 +1,11 @@
 import { errorMessage } from "@mileniumhq/paperapi";
+import { endpoint } from "../../lib/endpoints";
 // Steam Workshop metadata through Paperboard's modscan service
 // (services/panelapis). The Steam Web API key stays in that Worker; the panel
 // sends only a game slug and a query. Metadata only: mod files come from
 // SteamCMD. Answers are checked here, and every failure carries modscan's
 // own message so the tab can show it.
 
-export const MODSCAN_URL = "https://panels.ariapis.com/modscan/v1";
 export type ModscanGame = "tmodloader" | "tf2";
 export type ModscanSort = "relevance" | "subscriptions" | "updated";
 
@@ -68,7 +68,8 @@ function item(raw: unknown): WorkshopItem {
     };
 }
 
-async function call(base: string, path: string, signal?: AbortSignal): Promise<WorkshopPage> {
+async function call(path: string, signal?: AbortSignal): Promise<WorkshopPage> {
+    const base = await endpoint("modscan");
     let response: Response;
     try {
         response = await fetch(`${base}${path}`, { signal: signal ?? AbortSignal.timeout(20_000), headers: { Accept: "application/json" } });
@@ -92,17 +93,17 @@ async function call(base: string, path: string, signal?: AbortSignal): Promise<W
     };
 }
 
-export function searchWorkshop(game: ModscanGame, query: string, options: { page?: number; sort?: ModscanSort; base?: string; signal?: AbortSignal } = {}): Promise<WorkshopPage> {
+export function searchWorkshop(game: ModscanGame, query: string, options: { page?: number; sort?: ModscanSort; signal?: AbortSignal } = {}): Promise<WorkshopPage> {
     const params = new URLSearchParams({ q: query.trim().slice(0, 200), page: String(options.page ?? 1), sort: options.sort ?? "relevance" });
-    return call(options.base ?? MODSCAN_URL, `/${game}/search?${params}`, options.signal);
+    return call(`/${game}/search?${params}`, options.signal);
 }
 
 /** At most 20 per request, as modscan takes them; more are asked in turns. */
-export async function workshopItems(game: ModscanGame, ids: readonly string[], options: { base?: string } = {}): Promise<WorkshopPage> {
+export async function workshopItems(game: ModscanGame, ids: readonly string[]): Promise<WorkshopPage> {
     const unique = [...new Set(ids)];
     for (const id of unique) if (!ID.test(id)) throw new Error(`Not a Workshop item id: ${id}`);
     if (unique.length === 0) throw new Error("Choose Workshop items to look up");
     const pages: WorkshopPage[] = [];
-    for (let i = 0; i < unique.length; i += 20) pages.push(await call(options.base ?? MODSCAN_URL, `/${game}/items?ids=${unique.slice(i, i + 20).join(",")}`));
+    for (let i = 0; i < unique.length; i += 20) pages.push(await call(`/${game}/items?ids=${unique.slice(i, i + 20).join(",")}`));
     return { items: pages.flatMap(p => p.items), total: null, meta: pages[0]!.meta };
 }

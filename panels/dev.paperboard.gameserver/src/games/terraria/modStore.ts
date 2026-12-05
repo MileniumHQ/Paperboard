@@ -210,7 +210,6 @@ export interface ModStoreDeps {
     runner?: Runner;
     /** SteamCMD's folder; the panel's own when absent */
     steamWorkspace?: string;
-    modscanBase?: string;
     onLine?: (line: string) => void;
 }
 
@@ -314,7 +313,7 @@ export class ModStore {
         // a chain deeper than this is a loop or not a dependency list
         for (let round = 0; next.length > 0; round++) {
             if (round === 8 || byId.size + next.length > 100) throw new Error("This mod's requirements go deeper than Paperboard follows; install them one by one");
-            const { items } = await workshopItems("tmodloader", next, { base: this.deps.modscanBase });
+            const { items } = await workshopItems("tmodloader", next);
             for (const item of items) byId.set(item.id, item);
             const missing = next.filter(w => !byId.has(w));
             if (missing.length) throw new Error(`Steam Workshop has no public item ${missing.join(", ")}`);
@@ -327,7 +326,7 @@ export class ModStore {
     async update(): Promise<{ updated: string[]; current: number }> {
         const records = Object.values(await this.records()).filter(r => r.workshopId);
         if (records.length === 0) return { updated: [], current: 0 };
-        const { items } = await workshopItems("tmodloader", records.map(r => r.workshopId!), { base: this.deps.modscanBase });
+        const { items } = await workshopItems("tmodloader", records.map(r => r.workshopId!));
         const latest = new Map(items.map(i => [i.id, i]));
         const gone = records.filter(r => !latest.has(r.workshopId!));
         if (gone.length) throw new Error(`Steam Workshop no longer lists ${gone.map(r => r.title).join(", ")}; uninstall ${gone.length === 1 ? "it" : "them"} or upload a file by hand`);

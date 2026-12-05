@@ -10,7 +10,7 @@
 
 .icon {
     flex-shrink: 0;
-    color: var(--paper-danger);
+    color: var(--paper-danger-ink);
 }
 
 .body {

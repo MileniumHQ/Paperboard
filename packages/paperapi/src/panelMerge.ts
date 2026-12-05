@@ -1,4 +1,5 @@
 import type { WidgetDeclaration } from "./widgetManifest";
+import type { EndpointDeclarations } from "./endpointManifest";
 import { parseStoreListing, type StoreListing } from "./storeListing";
 
 // Panel library merge: the registry's newest release and the installed
@@ -36,6 +37,8 @@ export interface PanelItem {
     disabled?: boolean;
     /** widgets the installed manifest declares, already validated by the daemon */
     widgets?: WidgetDeclaration[];
+    /** the online services the installed manifest declares, already validated by the daemon */
+    endpoints?: EndpointDeclarations;
     /** the installed manifest's service entry; absent when the panel runs no service */
     service?: string;
     /** why the installed panel's service last failed or exited unasked; absent once it is ready again */
@@ -128,6 +131,7 @@ export function mergeRegistryWithInstalled(
             isLinked: localPanel?.isLinked,
             // what runs here comes from the installed manifest, registry or not
             ...(localPanel?.widgets ? { widgets: localPanel.widgets } : {}),
+            ...(localPanel?.endpoints ? { endpoints: localPanel.endpoints } : {}),
             ...(localPanel?.service ? { service: localPanel.service } : {}),
         });
     }
