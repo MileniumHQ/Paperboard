@@ -8,29 +8,29 @@
 // (ambient), the key light's colour and strength, and its shadow's normalBias.
 export const SHOTS = [
     {
-        // the landing cover's city, under a sunset sky; the icons face the camera
+        // the landing cover's square city, seen from a corner under a sunset sky
         name: "city",
-        minWidth: 2880,
-        width: 4200,
-        height: 1900,
-        yaw: 0,
-        pitch: 24,
-        fov: 24,
+        minWidth: 2240,
+        width: 4400,
+        height: 3000,
+        yaw: 45,
+        pitch: 30,
+        fov: 22,
         margin: 0.02,
-        shadow: 0.22,
-        light: { sky: 0xffe0d2, ground: 0x51306a, ambient: 1.25, sun: 0xfff0dc, key: 2.1, normalBias: 0.2 },
+        // the city floats: no ground under it to catch a shadow
+        shadow: 0,
+        light: { sky: 0xffe4d6, ground: 0x6a3d7a, ambient: 1.3, sun: 0xfff1e0, key: 2.0, normalBias: 0.15 },
         items: [
             {
                 model: "city",
                 city: {
-                    iconYaw: 0,
-                    park: 3,
+                    // (column, row) toward the camera's right is +column, nearer is +column and +row
                     towers: [
-                        { block: 1, icon: "terminal", height: 8.6, color: 0x4c4f9e },
-                        { block: 2, icon: "drive", height: 10.4, color: 0x6f6fd0, shift: -0.6 },
-                        { block: 4, icon: "game-server", height: 12.6, color: 0x3f3a7c },
-                        { block: 5, icon: "bot-creator", height: 10.8, color: 0xd8668a, shift: 0.8 },
-                        { block: 6, icon: "blocks", height: 9.0, color: 0x3f8f9a },
+                        { at: [0, 2, 1, 1], icon: "terminal", height: 9.4, face: "front" },
+                        { at: [1, 4, 1, 0], icon: "drive", height: 7.6, face: "side" },
+                        { at: [2, 2, 1, 1], icon: "game-server", height: 11.0, face: "front" },
+                        { at: [2, 0, 1, 1], icon: "bot-creator", height: 9.6, face: "side" },
+                        { at: [4, 1, 0, 1], icon: "blocks", height: 7.4, face: "front" },
                     ],
                 },
             },
