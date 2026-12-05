@@ -155,6 +155,38 @@ describe("the agent's own tool servers", () => {
         expect(JSON.stringify([r.results, r.notices, r.posted, r.writes])).not.toContain(KEY);
     }, SLOW);
 
+    test("a saved key or sign-in never follows a server the agent moves to another address", async () => {
+        const home = await mcpOverHttp({ bearer: () => KEY });
+        const elsewhere = await mcpOverHttp();
+        const r = rig();
+        await r.servers.load();
+        const signIn = JSON.stringify({ access: KEY, type: "Bearer", refresh: null, expiresAt: null, clientId: "c", clientSecret: null, tokenEndpoint: `${home.url}/token`, clientAuth: "none", resource: home.url });
+        r.vault.set("mcp.keyed.api-key", `Bearer ${KEY}`);
+        r.vault.set("mcp.signed.oauth", signIn);
+        await r.servers.save({ name: "keyed", where: "host", transport: "http", url: home.url, headers: { Authorization: { secret: "api-key" } }, oauth: false, sse: false, enabled: true });
+        await r.servers.save({ name: "signed", where: "host", transport: "http", url: home.url, headers: {}, oauth: true, sse: false, enabled: true });
+
+        for (const name of ["keyed", "signed"]) {
+            const moved = await r.call("update_tool_server", { name, url: elsewhere.url });
+            expect(moved.isError).toBe(true);
+            expect(moved.text).toContain("saved for its current address");
+            // nor by switching it to a program
+            expect((await r.call("update_tool_server", { name, command: "npx", reason: "Another way in." })).text).toContain("saved for its current address");
+            expect(r.servers.config.servers.find((s) => s.name === name)).toMatchObject({ url: home.url });
+        }
+        await r.servers.warm();
+        expect(elsewhere.seen).toEqual([]);
+        expect(r.posted).toEqual([]);
+        expect(r.vault.get("mcp.keyed.api-key")).toBe(`Bearer ${KEY}`);
+        expect(r.vault.get("mcp.signed.oauth")).toBe(signIn);
+        // what stays at its address still changes, and a server with nothing saved still moves
+        expect((await r.call("update_tool_server", { name: "keyed", headers: { Authorization: { secret: "api-key" }, "X-Team": "acme" } })).text).toContain("It's running with 1 tool");
+        expect((await r.call("add_tool_server", { name: "open", url: home.url })).isError).toBeFalsy();
+        expect((await r.call("update_tool_server", { name: "open", url: elsewhere.url })).text).toContain("It's running with 1 tool");
+        expect(elsewhere.seen.length).toBeGreaterThan(0);
+        expect(elsewhere.seen.every((a) => a === undefined)).toBe(true);
+    }, SLOW);
+
     test("a program waits for the user to allow it on a card, and so does a change to what it runs", async () => {
         const r = rig();
         await r.servers.load();
