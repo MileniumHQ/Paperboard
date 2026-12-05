@@ -211,6 +211,36 @@ describe("pairing both ways", () => {
 		expect(listed(theirs)).toEqual(listed(mine));
 	});
 
+	// Inventory: Security — a pairing that stops after the other computer took this one in leaves neither listing the other.
+	test("a pairing that stops before this computer keeps the other is forgotten there too, and pairs again", async () => {
+		const mine = dataDir();
+		const theirs = dataDir();
+		const far = await crane(theirs);
+		process.env.PAPERBOARD_DIR = mine;
+		const pool = openPool();
+		await pool.init();
+		const { port, token } = read(mine, "crane.json");
+		const own = await Rpc.authed(`ws://127.0.0.1:${port}`, token);
+		// the app's steps up to peer:keep, which never comes
+		const invitation = await own.ok("peer:invite");
+		const entering = await Rpc.open(far.url);
+		await pairWith((action, params) => entering.ok(action, params), await code(far), "mine");
+		await entering.ok("peer:join", { from: invitation.cert, lines: invitation.lines });
+		await entering.ok("auth:revoke-self");
+		await entering.close();
+		expect(listed(theirs)).toHaveLength(2);
+		expect(tokens(theirs)).toHaveLength(1);
+
+		await own.ok("peer:abandon", { joined: { cert: readTlsCert(path.join(theirs, "local"))!, host: "127.0.0.1", port: far.port } });
+		await own.close();
+		expect(listed(theirs)).toHaveLength(1);
+		expect(tokens(theirs)).toEqual([]);
+
+		await pool.pairComputer("127.0.0.1", far.port, await code(far));
+		expect(listed(mine)).toHaveLength(2);
+		expect(listed(theirs)).toEqual(listed(mine));
+	});
+
 	test("the other computer ending it takes it off this one's list, and the port opens again after a restart while it lasts", async () => {
 		const { mine, theirs, far, pool, paired } = await pair();
 		const { port } = read(mine, "network.json");

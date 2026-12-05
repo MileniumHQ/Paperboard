@@ -32,7 +32,7 @@ import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
-import { SharedList } from "./sharedList";
+import { SharedList, wins } from "./sharedList";
 
 interface Where {
     host: string;
@@ -192,26 +192,58 @@ export class Peers extends EventEmitter {
         return { lines: this.list.all(), cert, id: this.ownId() };
     }
 
-    /** The computer whose code was entered took this one in, and answered with its list. */
+    /**
+     * The computer whose code was entered took this one in, and answered with
+     * its list. What can refuse it is asked before anything is kept.
+     */
     async keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): Promise<string> {
         // something else may have closed it since invite(), and it stays open from here on
         await this.options.network.open();
         const print = printOf(cert);
-        if (!answer.lines.some((line) => line.key === computerKey(print) && !line.gone && makesSense(line))) throw new Refusal("The other computer didn't say who it is");
+        const key = computerKey(print);
+        const said = answer.lines.filter((line) => line.key === key && this.list.allows(line));
+        if (!said.some((line) => !line.gone)) throw new Refusal("The other computer didn't say who it is");
+        // what stands once its list is taken: a removal heard here before outlives what it said
+        const known = answer.fresh ? undefined : this.list.get(key);
+        const stands = [...said, ...(known ? [known] : [])].reduce((a, b) => (wins(b, a) ? b : a));
+        const leftAgain = () => new Refusal("The other computer left again before it was added. Try again");
+        if (stands.gone) throw leftAgain();
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
-        this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         this.joined(print);
         this.take(answer.lines);
-        if (!this.isPresent(computerKey(print))) throw new Refusal("The other computer left again before it was added. Try again");
+        // this one was removed meanwhile, and left them all
+        if (!this.isPresent(key)) throw leftAgain();
+        this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
         if (this.bringPanels()) this.settle();
         this.learn(print, [where.host, where.address]);
         return computerId(print);
     }
 
-    /** Pairing stopped: the network closes again when nothing else uses it. */
-    async abandon(): Promise<void> {
+    /**
+     * Pairing stopped: the network closes again when nothing else uses it.
+     * When it stopped after the other computer took this one in, and before
+     * this one kept it, that computer is asked to forget this one.
+     */
+    async abandon(joined?: { cert: string; where: Where }): Promise<void> {
+        if (joined && !this.isPresent(computerKey(printOf(joined.cert)))) await this.unjoin(joined.cert, joined.where);
         await this.closeUnused();
+    }
+
+    private async unjoin(cert: string, where: Where): Promise<void> {
+        try {
+            await askPeer({ hosts: remoteHosts(where), port: where.port, cert, token: this.tokensFor(cert).theirs }, "auth:revoke-self");
+        } catch (err) {
+            // it never took this one in: there is nothing to forget
+            if (err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED) return;
+            // quiet: the pairing's own failure is the one said; pairing again sets that computer right
+            logger.warn("[peers] the computer a pairing stopped with wasn't told to forget this one:", errorMessage(err));
+        }
+        // That computer saves this one as removed. This one's next pairing
+        // begins a new life of its line, so the removal doesn't end it, nor
+        // make it leave the computers it already has.
+        const own = this.list.get(computerKey(this.ownPrint()));
+        if (own && !own.gone) this.list.start(own.key, own.value, this.ownPrint(), own.life);
     }
 
     // ── being added, from the other computer ──

@@ -589,6 +589,8 @@ export class ConnectionPool extends EventEmitter {
         const local = this.getClient("local");
         // opened to the other computer, for as long as the pairing stands
         let invited = false;
+        // the other computer, once the code let this one in: it may have taken this one in
+        let joined: { cert: string; host: string; port: number } | undefined;
         try {
             await tempClient.connectForPairing(host, checked.port);
             const cert = tempClient.getCert();
@@ -607,6 +609,7 @@ export class ConnectionPool extends EventEmitter {
             if (!pairRes.success || !pairRes.token) {
                 throw new Error("Pairing rejected: invalid code or daemon refused");
             }
+            joined = { cert, host, port: checked.port };
             // proven: the other computer takes this one in, and its list comes back
             let answer: RpcResult<"peer:join">;
             try {
@@ -662,7 +665,7 @@ export class ConnectionPool extends EventEmitter {
         } catch (err) {
             tempClient.disconnect();
             if (invited) {
-                await local.call("peer:abandon", {})
+                await local.call("peer:abandon", joined ? { joined } : {})
                     .catch((undo) => logger.error("[ConnectionPool] a pairing that stopped couldn't be undone:", undo)); // quiet: the pairing's own failure is the one said
             }
             throw err;

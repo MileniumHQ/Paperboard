@@ -161,6 +161,8 @@ describe("pairing two lists", () => {
 		const answer = b.peers.join(cert, lines, "127.0.0.1");
 		await expect(a.peers.keep(answer, b.cert, { host: "127.0.0.1", port: 1 })).rejects.toThrow("Try again");
 		expect(a.others()).toEqual([]);
+		// nothing of it is kept here, where it answered included
+		expect(Object.keys(JSON.parse(fs.readFileSync(path.join(a.dir, "peers.json"), "utf8")).reach)).not.toContain(printOf(b.cert));
 		await pair(a, b);
 		expect(a.others()).toContain(b.cert);
 		expect(b.others()).toContain(a.cert);
