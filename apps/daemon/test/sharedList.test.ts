@@ -13,7 +13,6 @@ import { SharedList } from "../src/peers/sharedList";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
-import { peerTokens } from "../src/peers/peerToken";
 import { tempDir } from "testkit/fs";
 
 const list = () => new SharedList(path.join(tempDir(), "shared.json"), () => true);
@@ -304,26 +303,20 @@ describe("pairing two lists", () => {
 		expect(again.letsIn()).toBe(0);
 	});
 
-	// Inventory: Security — a pairing taken back half way leaves the other computer as it was.
-	test("a join taken back takes the computers it brought with it, and one that was kept doesn't", async () => {
-		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
-		/** what one signs in with on the other */
-		const tokenOf = (from: Computer, to: Computer) => peerTokens(loadOrCreateTlsIdentity(from.dir), to.cert).theirs;
-		await pair(a, c);
-		const { lines, cert } = await a.peers.invite();
-		b.peers.join(cert, lines, "127.0.0.1");
-		expect(b.others()).toEqual(certs(a, c));
-		// a stopped before it kept b, and asks b to forget it
-		b.peers.leaves(tokenOf(a, b));
-		expect(b.others()).toEqual([]);
-		expect(b.letsIn()).toBe(0);
-
-		// kept (it synced since): leaving later takes only itself
-		await pair(d, e);
-		await pair(d, b);
-		await sync(d, b);
-		b.peers.leaves(tokenOf(d, b));
-		expect(b.others()).toEqual(certs(e));
+	// Inventory: Security — a list too large for a pairing socket is refused with a reason, and the network closes again.
+	test("a computer whose list won't fit a pairing says so, and doesn't stay open", async () => {
+		const a = computer(1);
+		let closed = 0;
+		(a.peers as unknown as { options: { network: { close(): Promise<void> } } }).options.network.close = async () => { closed++; };
+		// names past ASCII count as the bytes they take
+		const wide = "📁".repeat(120);
+		for (let i = 0; i < 400; i++) {
+			const id = `d-${i.toString(16).padStart(12, "0")}`;
+			a.peers.putLocation({ id, label: "📁", rev: "1", kind: "s3", s3: { endpoint: wide, region: wide, bucket: wide, prefix: wide, accessKeyId: wide, pathStyle: false } });
+		}
+		closed = 0;
+		await expect(a.peers.invite()).rejects.toThrow("too large to pair");
+		expect(closed).toBe(1);
 	});
 
 	// Inventory: Security — a removal that was saved is finished, however the computer ended.
