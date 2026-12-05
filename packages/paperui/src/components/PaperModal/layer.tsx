@@ -221,7 +221,8 @@ export function ModalLayer(props: ModalLayerProps) {
                 });
                 return;
             }
-            if ((local.closeOnEsc ?? true) && e.key === "Escape") {
+            // a control in the dialog already used it: a file view letting go of its selection
+            if ((local.closeOnEsc ?? true) && e.key === "Escape" && !e.defaultPrevented) {
                 local.onClose?.();
                 return;
             }
