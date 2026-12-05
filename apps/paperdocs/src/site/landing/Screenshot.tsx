@@ -1,5 +1,5 @@
 import { withBase } from "../../utils/base";
-import { DEVICE_WIDTHS, ICON_WIDTHS, RENDER_WIDTHS, SCREEN_WIDTHS, WIDE_WIDTHS, webpSrcset } from "./images";
+import { ICON_WIDTHS, RENDER_WIDTHS, SCREEN_WIDTHS, WIDE_WIDTHS, webpSrcset } from "./images";
 import RENDERS from "./renders.json";
 
 /**
@@ -53,11 +53,12 @@ export function Icon(props: { src: string; size: number; class?: string; lazy?: 
 }
 
 /**
- * A device from public/renders, drawn ahead of time from the landing's
- * low-poly models by scripts/render-models.mjs. Its box comes from the size
+ * A picture from public/renders, drawn ahead of time from the landing's
+ * low-poly models by scripts/render-models.mjs (or a learn page's world, by
+ * scripts/render-worlds.mjs). Its box comes from the size
  * that script recorded, so it is reserved before the file arrives.
  */
-export function Render(props: { name: string; alt: string; sizes: string; priority?: boolean; device?: boolean; wide?: boolean }) {
+export function Render(props: { name: string; alt: string; sizes: string; priority?: boolean; wide?: boolean }) {
     const size = () => {
         const known = (RENDERS as Record<string, { width: number; height: number }>)[props.name];
         if (!known) throw new Error(`paperdocs: no render named ${props.name}; run bun run renders`);
@@ -68,7 +69,7 @@ export function Render(props: { name: string; alt: string; sizes: string; priori
         <picture class="marketing-picture">
             <source
                 type="image/webp"
-                srcset={webpSrcset(src(), props.device ? DEVICE_WIDTHS : props.wide ? WIDE_WIDTHS : RENDER_WIDTHS)}
+                srcset={webpSrcset(src(), props.wide ? WIDE_WIDTHS : RENDER_WIDTHS)}
                 sizes={props.sizes}
             />
             <img

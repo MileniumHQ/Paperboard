@@ -1,9 +1,8 @@
-import { For, Show, type ParentProps } from "solid-js";
+import { Show, type ParentProps } from "solid-js";
 import { MarketingButton, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingHeading } from "./MarketingHeading";
-import { Icon, Render, Screenshot } from "./Screenshot";
-import { HEADLINE_FIT_LENGTH, LEARN_PANELS, type LearnPanel } from "../learn/panels";
-import { landingRowText, listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
+import { Icon, Render } from "./Screenshot";
+import { listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
 import {
     docsDropdownHtml,
     footerDocsHtml,
@@ -16,50 +15,13 @@ import {
 // The site landing (/). It ships as its own static document
 // (scripts/prerender-site.mjs gives it /css/style.css and the public/js/*.js
 // chrome scripts), not through SitePage. Every image is a static file: the
-// cover's city and the device art are rendered ahead of time (scripts/renders/), so
+// cover's city and the computers on their table are rendered ahead of time (scripts/renders/), so
 // the page needs no WebGL and looks the same on every browser and screen.
 //
 // Lettering and buttons are PaperUI Marketing: buttons are plain markup, and
 // MarketingText's <marketing-text> is defined by /js/marketing-elements.js in
 // the head. BgOverlay is still a custom element, so its markup is handed to
 // Solid as innerHTML inside .bg-overlay-host.
-
-// The panels the landing walks through, one row each, their copy alternating
-// sides, in the site's panel order: three that each do a job, then the one
-// that connects them. Their
-// copy and screenshots come from the learn pages, so a claim is written (and
-// corrected) in one place.
-function learnPanel(slug: string) {
-    const panel = LEARN_PANELS.find((candidate) => candidate.slug === slug);
-    if (!panel) throw new Error(`paperdocs: the landing features ${slug}, which has no learn page`);
-    return panel;
-}
-const LANDING_PANELS = ["agents", "game-server", "bot-creator", "blocks"].map(learnPanel);
-
-// A panel's window spans three quarters of the column (see .panel-row in
-// style.css); on phones it takes the full width, its copy under it.
-const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 900px";
-
-// The machines Paperboard can live on. Each sits in an equal slot, so a
-// flat board reads as clearly as a laptop.
-const HOSTS = [
-    { name: "laptop", label: "An old laptop" },
-    { name: "mini-pc", label: "A mini PC" },
-    { name: "dev-board", label: "A Raspberry Pi" },
-] as const;
-
-// The first-panel tutorial's opening commands (docs/developers/start/first-panel).
-const PANEL_COMMANDS = ["npm create @mileniumhq/panel", "cd dev.example.hello", "bun install", "bun run build"];
-
-const PLAY_ICONS = [
-    "/pictures/agents.png",
-    "/pictures/game-server.png",
-    "/pictures/discord-bot.png",
-    "/pictures/blocks.png",
-    "/pictures/crane.png",
-    "/pictures/panel-library.png",
-    "/pictures/paperapi.png",
-];
 
 function XIcon() {
     return (
@@ -264,50 +226,17 @@ export function MarketingChrome(props: ParentProps<{ text: string[] }>) {
     );
 }
 
-// A panel's chapter: its real window, large, on a paper card whose offset
-// sheet is the panel's colour, with its copy on an ink card (the topbar's
-// material) floating over the window's lower corner. Chapters trade
-// sides down the page.
-function PanelRow(props: { panel: LearnPanel; flip: boolean }) {
-    return (
-        <article
-            class={props.flip ? "panel-row panel-row--flip" : "panel-row"}
-            style={{ "--panel-accent": props.panel.accent }}
-        >
-            <figure class="panel-row-shot screenshot-card">
-                <Screenshot src={props.panel.image} alt={props.panel.alt} sizes={PANEL_SHOT_SIZES} />
-            </figure>
-            <div class="panel-row-copy">
-                <p class="panel-row-name">
-                    <Icon src={props.panel.icon} size={40} lazy />
-                    {props.panel.name}
-                </p>
-                <MarketingHeading
-                    level={3}
-                    text={props.panel.headline}
-                    lines={props.panel.headlineLines}
-                    fitLength={HEADLINE_FIT_LENGTH}
-                    size={48}
-                />
-                <p>{props.panel.description}</p>
-                <MarketingButton class="panel-row-button" href={`/${props.panel.slug}/`}>
-                    {/* "Learn more", with the panel named for screen readers */}
-                    <span>Learn more</span>
-                    <span class="sr-only"> about {props.panel.name}</span>
-                </MarketingButton>
-            </div>
-        </article>
-    );
-}
-
 const COVER_SUB =
     "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
 const COVER_ALT = "A white model city at sunset, seen from a corner, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
 const COVER_HINT = "Hover over a building to see its mission.";
+const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
+const CONNECT_ALT =
+    "A desktop showing Paperboard's Home, an all-in-one running a game server, a laptop making a backup, a mini PC and a Raspberry Pi on a wooden table, linked by one wireless wave";
 
 export function Landing() {
     return (
-        <MarketingChrome text={[COVER_SUB, COVER_ALT, COVER_HINT, ...LANDING_PANELS.flatMap(landingRowText)]}>
+        <MarketingChrome text={[COVER_SUB, COVER_ALT, COVER_HINT, CONNECT_SUB, CONNECT_ALT]}>
             <main class="page-layout landing">
                 <section class="cover">
                     <div class="cover-copy">
@@ -326,109 +255,20 @@ export function Landing() {
                     </figure>
                 </section>
 
-                <section class="landing-section panels-section" aria-labelledby="panels-heading">
+                <section class="landing-section connect" aria-labelledby="connect-heading">
                     <div class="section-intro">
                         <MarketingHeading
-                            id="panels-heading"
+                            id="connect-heading"
                             level={2}
-                            text="A panel for every job."
-                            lines={["A panel for", "every job."]}
-                            size={60}
+                            text="Connect your computers together"
+                            lines={["Connect your", "computers together"]}
+                            size={64}
                         />
-                        <p>
-                            Paperboard's apps, called panels, turn things that usually take a server
-                            and a terminal into simple, clean interfaces that run entirely on your
-                            computer. No programming experience needed, and each one is set up faster
-                            than you can read this paragraph.
-                        </p>
+                        <p>{CONNECT_SUB}</p>
                     </div>
-                    <For each={LANDING_PANELS}>
-                        {(panel, index) => <PanelRow panel={panel} flip={index() % 2 === 1} />}
-                    </For>
-                </section>
-
-                <section class="landing-section anywhere-section" aria-labelledby="anywhere-heading">
-                    <div class="section-intro">
-                        <MarketingHeading
-                            id="anywhere-heading"
-                            level={2}
-                            text="Paperboard runs anywhere."
-                            lines={["Paperboard", "runs anywhere."]}
-                            size={60}
-                        />
-                        <p>
-                            Paperboard is 100% compatible with macOS, Windows, and Linux on x86, and
-                            macOS and Linux on ARM. You can run Paperboard on a VPS, an old laptop, or a
-                            Raspberry Pi and control it as if it were running locally on your primary
-                            desktop. It works on your phone too, and it updates itself in the
-                            background.
-                        </p>
-                    </div>
-                    <div class="device-map">
-                        <figure class="device device--desktop">
-                            <Render name="desktop" alt="" sizes="(max-width: 760px) 80vw, 420px" device />
-                            <figcaption class="device-label">Your desktop</figcaption>
-                        </figure>
-                        <div class="device-link" aria-hidden="true" />
-                        <ul class="device-hosts">
-                            <For each={HOSTS}>
-                                {(host) => (
-                                    <li class="device">
-                                        <span class="device-slot">
-                                            <Render name={host.name} alt="" sizes="(max-width: 760px) 30vw, 220px" device />
-                                        </span>
-                                        <span class="device-label">{host.label}</span>
-                                    </li>
-                                )}
-                            </For>
-                        </ul>
-                    </div>
-                </section>
-
-                <section class="landing-section devs-section" aria-labelledby="devs-heading">
-                    <div class="devs-copy">
-                        <MarketingHeading
-                            id="devs-heading"
-                            level={2}
-                            text="Devs: We're Open!"
-                            lines={["Devs:", "We're Open!"]}
-                            size={60}
-                        />
-                        <p>
-                            Paperboard's APIs are completely documented and MIT licensed, so
-                            developers can create their own panels with ease. Just run a command
-                            and get started with a panel template in seconds.
-                        </p>
-                        <div class="devs-actions">
-                            <MarketingButton href="/docs/">View Docs</MarketingButton>
-                            <MarketingButton variant="black" href="https://github.com/MileniumHQ/Paperboard" target="_blank" rel="noopener noreferrer">
-                                <span class="icon icon-github" aria-hidden="true" />
-                                <span>GitHub</span>
-                            </MarketingButton>
-                        </div>
-                    </div>
-                    <pre class="devs-sheet" aria-label="Commands that make, install and build a new panel">
-                        <code>
-                            <For each={PANEL_COMMANDS}>{(command) => <span class="devs-command">{command}</span>}</For>
-                        </code>
-                    </pre>
-                </section>
-
-                <section class="outro-section" data-play-field>
-                    <div class="outro-copy">
-                        <MarketingHeading
-                            level={2}
-                            text="All this and more."
-                            lines={["All this", "and more."]}
-                            size={72}
-                        />
-                        <DownloadCta />
-                    </div>
-                    <div class="play-icons">
-                        <For each={PLAY_ICONS}>
-                            {(src) => <Icon class="play-icon" src={src} size={84} draggable={false} />}
-                        </For>
-                    </div>
+                    <figure class="connect-desk">
+                        <Render name="desk" alt={CONNECT_ALT} sizes="min(1200px, 118vw)" wide />
+                    </figure>
                 </section>
             </main>
         </MarketingChrome>

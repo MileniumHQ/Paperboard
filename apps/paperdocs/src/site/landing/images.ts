@@ -11,10 +11,8 @@ import { withBase } from "../../utils/base";
 export const SCREEN_WIDTHS = [480, 960, 1360] as const;
 /** A render that fills up to a 920px column. */
 export const RENDER_WIDTHS = [480, 960, 1600] as const;
-/** The cover's city fills a 1120px column, and runs past a phone's sides. */
+/** The cover's city and the computers' table fill a column up to 1200px; the city runs past a phone's sides. */
 export const WIDE_WIDTHS = [960, 1600, 2240] as const;
-/** Device renders sit in a row, at most 340 CSS pixels wide. */
-export const DEVICE_WIDTHS = [320, 640, 960] as const;
 /** Icons render at 28–84 CSS pixels. */
 export const ICON_WIDTHS = [96, 192] as const;
 

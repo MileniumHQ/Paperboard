@@ -445,23 +445,13 @@ body {
     }
 }
 
-/* The landing (Landing.tsx). One loud thing, the city on the cover; every
-   section after it sits in one centred column: its intro centred, its panels
-   trading sides down the page. */
+/* The landing (Landing.tsx). It opens on the cover's sunset, and the sky
+   turns back to the site's blue under it for every section after, each in
+   one centred column. */
 .landing {
     /* The one column every section sits in: 1200px, centred, with a
        phone-sized gutter as the floor. */
     --landing-gutter: max(var(--paper-uigap-double), (100% - 1200px) / 2);
-    --landing-gap: clamp(var(--paper-uigap-double), 4.5vw, calc(var(--paper-uigap) * 6));
-    --landing-shadow: color-mix(in srgb, var(--paper-primary-deep) 55%, var(--paper-marketing-ink));
-}
-
-.landing :not(.outro-copy, .cover-copy) > .marketing-heading {
-    text-align: left;
-}
-
-.landing :not(.outro-copy, .cover-copy) > .marketing-heading .marketing-heading-lines {
-    justify-content: flex-start;
 }
 
 /* The cover: the promise and the download centred in a sunset sky, after
@@ -624,7 +614,7 @@ body {
     padding: clamp(72px, 12vh, 140px) var(--landing-gutter) 0;
 }
 
-/* A section's heading and lead paragraph, on the page's left edge. */
+/* A section's heading and lead paragraph, centred over what it shows. */
 .section-intro {
     display: flex;
     flex-direction: column;
@@ -645,9 +635,7 @@ body {
     justify-content: center;
 }
 
-.section-intro p,
-.panel-row-copy p:not(.panel-row-name),
-.devs-copy p {
+.section-intro p {
     max-width: 60ch;
     font-size: var(--site-copy-size);
     line-height: var(--paper-leading-relaxed);
@@ -656,277 +644,45 @@ body {
     text-wrap: pretty;
 }
 
-/* A panel's chapter (PanelRow in Landing.tsx): its window, large, on a paper
-   card whose offset sheet is the panel's colour; its copy on an ink card (the
-   topbar's material) floating over the window's lower corner. Chapters trade
-   sides. */
-.panel-row {
-    /* A white sheet of a button with the panel's colour under it. */
-    --marketing-button-face: var(--paper-on-color);
-    --marketing-button-ink: var(--paper-marketing-ink);
-    --marketing-button-deep: color-mix(in srgb, var(--panel-accent) 80%, var(--paper-marketing-ink));
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    padding-top: clamp(96px, 16vh, 176px);
-}
-
-.panel-row-shot {
-    --paper-site-accent: var(--panel-accent);
-    grid-column: 1 / span 9;
-    grid-row: 1;
-    /* room for the card's offset sheet */
-    margin: 0 14px 16px 0;
-}
-
-.panel-row-copy {
-    grid-column: 8 / span 5;
-    grid-row: 1;
-    align-self: end;
-    z-index: 1;
-    /* hangs below the window's lower edge, so it reads as a layer above it */
-    margin-bottom: calc(var(--paper-uigap-quadruple) * -1.5);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--paper-uigap);
-    padding: var(--paper-uigap-triple);
-    color: var(--paper-on-color);
-    /* the topbar's ink, nearly opaque: over a window, a clear glass would
-       smear the window's edge into the copy */
-    background: color-mix(in srgb, var(--paper-marketing-ink) 92%, transparent);
-    backdrop-filter: var(--site-glass-menu-filter);
-    border: 1px solid var(--site-glass-border);
-    border-radius: 20px;
-    box-shadow: 0 40px 80px -30px var(--landing-shadow);
-}
-
-.panel-row--flip .panel-row-shot {
-    grid-column: 4 / span 9;
-}
-
-.panel-row--flip .panel-row-copy {
-    grid-column: 1 / span 5;
-}
-
-.panel-row-copy p:not(.panel-row-name) {
-    margin: 0;
-}
-
-.panel-row-name {
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-threefourths);
-    margin: 0;
-    font-size: var(--paper-text-size-6);
-    font-weight: var(--paper-weight-black);
-}
-
-.panel-row-name img {
-    object-fit: contain;
-}
-
-.panel-row-button {
-    margin-top: var(--paper-uigap-half);
-}
-
-/* The last chapter's copy hangs into the next section's top padding. */
-.panels-section {
-    padding-bottom: var(--paper-uigap-quadruple);
-}
-
-/* The desktop you sit at, joined by a dash to the machines it reaches. The
-   hosts sit in equal slots, so a flat board reads as clearly as a laptop. */
-.device-map {
-    display: grid;
-    grid-template-columns: minmax(0, 4fr) minmax(var(--paper-uigap-quadruple), 1.2fr) minmax(0, 8fr);
-    align-items: end;
-    gap: var(--paper-uigap-double);
-    margin-top: clamp(56px, 9vh, 96px);
-}
-
-.device {
+/* Connect your computers: the cover's gold horizon gives way to the site's
+   blue, and the computers stand on their table under the copy, as wide as
+   the column. Its foot fades into the page's own gradient, which the footer
+   sits on. */
+.connect {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--paper-uigap);
-    margin: 0;
+    gap: clamp(var(--paper-uigap-double), 5vh, calc(var(--paper-uigap) * 5));
+    padding-bottom: clamp(72px, 12vh, 140px);
+    /* the turn happens in the gap above the heading, so it reads on blue */
+    padding-top: clamp(160px, 24vh, 260px);
+    background: linear-gradient(
+        180deg,
+        #ffd98e 0,
+        var(--bg-top) clamp(60px, 9vh, 110px),
+        var(--paper-site-accent) clamp(150px, 22vh, 240px),
+        transparent 100%
+    );
 }
 
-.device-hosts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: end;
-    gap: var(--paper-uigap-double);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.device-slot {
+/* Up to the column's width; on a phone a little wider than the screen, the
+   table's ends cut evenly at both sides, so the computers stay large enough
+   to read. It reaches past the section's gutters to the screen's edges. */
+.connect-desk {
+    --desk-width: min(1200px, 118vw);
+    width: calc(100% + 2 * var(--landing-gutter));
+    margin-inline: calc(-1 * var(--landing-gutter));
     display: flex;
-    align-items: flex-end;
     justify-content: center;
-    width: 100%;
-    aspect-ratio: 4 / 3;
+    overflow: clip;
 }
 
-.device-slot .marketing-render {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    object-position: center bottom;
-}
-
-.device-label {
-    font-size: var(--paper-text-size-3);
-    font-weight: var(--paper-weight-medium);
-    color: var(--site-copy-ink);
-    white-space: nowrap;
-}
-
-.device-link {
-    align-self: center;
-    height: 3px;
-    /* One fixed 18px tile, repeated, so every dash is the same length. */
-    background-image: linear-gradient(90deg, var(--site-glass-ink) 0 10px, transparent 10px 18px);
-    background-size: 18px 100%;
-    background-repeat: repeat-x;
-    border-radius: 2px;
-}
-
-/* For developers: the copy, and the real commands that start a panel on a
-   dark sheet, the colour of a terminal. */
-.devs-section {
-    /* Room before the outro, so its icons never crowd the buttons. */
-    padding-bottom: clamp(48px, 8vh, 96px);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: var(--landing-gap);
-}
-
-/* Full width, not shrink-to-fit: the heading is a size container that adds
-   no width of its own, so a shrink-to-fit column would draw it at 0px while
-   the page parses. */
-.devs-copy {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--paper-uigap-sixfourths);
-    color: var(--paper-on-color);
-}
-
-.devs-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--paper-uigap);
-    margin-top: var(--paper-uigap-half);
-}
-
-.devs-sheet {
-    --devs-fold: 40px;
-    position: relative;
-    box-sizing: border-box;
-    margin: 0;
-    padding: var(--paper-uigap-triple) var(--paper-uigap-quadruple);
-    overflow-x: auto;
-    background: var(--paper-marketing-ink);
-    color: var(--paper-on-color);
-    font-family: var(--paper-font-family-code);
-    font-size: clamp(var(--paper-text-size-2), 1.1vw + 3px, var(--paper-text-size-5));
-    line-height: 2.1;
-    border-radius: 4px;
-    /* A dog-eared corner: the sheet is cut, and the fold sits in the cut. */
-    clip-path: polygon(0 0, calc(100% - var(--devs-fold)) 0, 100% var(--devs-fold), 100% 100%, 0 100%);
-    filter: drop-shadow(0 30px 40px var(--landing-shadow));
-}
-
-.devs-sheet::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: var(--devs-fold);
-    height: var(--devs-fold);
-    background: linear-gradient(225deg, transparent 50%, color-mix(in srgb, var(--paper-primary) 30%, var(--paper-marketing-ink)) 50%);
-    border-bottom-left-radius: 4px;
-}
-
-.devs-sheet code {
-    font: inherit;
-}
-
-.devs-command {
+.connect-desk .marketing-render {
     display: block;
-    white-space: pre;
-}
-
-/* The prompt is drawn, not written, so copying a line copies the command. */
-.devs-command::before {
-    content: "$ ";
-    color: color-mix(in srgb, var(--paper-primary) 70%, var(--paper-on-color));
-    user-select: none;
-}
-
-@media (max-width: 1000px) {
-    .devs-section {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .devs-sheet {
-        justify-self: start;
-        width: min(100%, 560px);
-    }
-}
-
-/* Narrow screens set everything in one column on the left edge; a panel's
-   copy sits under its window, overlapping its edge; the desktop comes before
-   the machines it reaches. */
-@media (max-width: 900px) {
-    .panel-row-shot,
-    .panel-row--flip .panel-row-shot,
-    .panel-row-copy,
-    .panel-row--flip .panel-row-copy {
-        grid-column: 1 / -1;
-    }
-
-    .panel-row-copy {
-        grid-row: 2;
-        margin: calc(var(--paper-uigap-double) * -1) var(--paper-uigap) 0;
-        padding: var(--paper-uigap-double);
-    }
-}
-
-@media (max-width: 760px) {
-    .device-map {
-        grid-template-columns: minmax(0, 1fr);
-        justify-items: center;
-        gap: var(--paper-uigap-double);
-    }
-
-    .device--desktop {
-        width: min(80%, 360px);
-    }
-
-    .device-link {
-        width: 3px;
-        height: var(--paper-uigap-quadruple);
-        background-image: linear-gradient(180deg, var(--site-glass-ink) 0 10px, transparent 10px 18px);
-        background-size: 100% 18px;
-        background-repeat: repeat-y;
-    }
-
-    .device-hosts {
-        width: 100%;
-        gap: var(--paper-uigap);
-    }
-
-    .device-label {
-        font-size: var(--paper-text-size-2);
-        white-space: normal;
-        text-align: center;
-    }
+    flex: none;
+    width: var(--desk-width);
+    max-width: none;
+    height: auto;
 }
 
 /* The host wrapper for the landing's one remaining custom element. The
@@ -1260,93 +1016,6 @@ body {
     font-weight: 500;
     line-height: 1.6;
     color: rgba(234, 242, 255, 0.86);
-}
-
-.outro-section {
-    position: relative;
-    width: 100vw;
-    min-height: max(100vh, 560px);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 140px 24px;
-    overflow: hidden;
-    z-index: 20;
-}
-
-.outro-copy {
-    position: relative;
-    width: 100%;
-    max-width: 960px;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 28px;
-}
-
-/* The icons are a toy: scattered around the copy, never over it, and drag
-   one to toss it (PaperUI Marketing's createIconPlay, started by
-   src/site/marketingElements.ts). */
-.play-icons {
-    display: contents;
-}
-
-.play-icon {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 84px;
-    height: 84px;
-    z-index: 3;
-    object-fit: contain;
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-drag: none;
-    filter: drop-shadow(0 16px 24px rgba(2, 26, 62, 0.35));
-    will-change: transform;
-}
-
-/* Phones have no room around the copy for a toy, and reduced motion asks
-   for none: the icons sit in a still row under the download button instead.
-   marketingElements.ts reads the same query (STILL_QUERY) and leaves them alone. */
-@media (max-width: 600px), (prefers-reduced-motion: reduce) {
-    .outro-section {
-        min-height: 0;
-        padding-block: clamp(96px, 14vh, 140px);
-        gap: 48px;
-    }
-
-    .play-icons {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 18px;
-        max-width: 420px;
-    }
-
-    .play-icon {
-        position: static;
-        width: 56px;
-        height: 56px;
-        cursor: default;
-        touch-action: auto;
-        will-change: auto;
-    }
-}
-
-/* without the toy (the icons' shapes couldn't be read) they'd pile up in a corner */
-[data-play-state="unavailable"] .play-icon {
-    display: none;
-}
-
-.play-icon[data-dragging] {
-    cursor: grabbing;
-    filter: drop-shadow(0 22px 30px rgba(2, 26, 62, 0.45));
 }
 
 .site-footer {

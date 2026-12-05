@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 // store no longer has. Run it after a panel's store screenshots change:
 //   bun run screens
 // The marketing pages pick screenshots by these names in
-// src/site/learn/panels.ts; the hero and device renders take theirs from
+// src/site/learn/panels.ts; the landing's renders take theirs from
 // scripts/renders/shots.mjs.
 
 const PANELS = {

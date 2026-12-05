@@ -296,33 +296,14 @@ try {
         "The landing wordmark must use the same blue as every panel page",
     );
     assert.equal(await page.locator('.chart-section, script[src="/js/bar-chart.js"]').count(), 0);
-    // The developer section shows the first-panel tutorial's real commands.
-    // The prompt is drawn by CSS, so copying a line copies only the command.
-    assert.deepEqual(
-        await page.locator(".devs-command").allInnerTexts(),
-        ["npm create @mileniumhq/panel", "cd dev.example.hello", "bun install", "bun run build"],
-    );
-    assert.equal(
-        await page.locator(".devs-command").first().evaluate(element => getComputedStyle(element, "::before").userSelect),
-        "none",
-    );
-    // The landing is static: real screenshots and pre-rendered device art,
+    // The landing is static: its city and computers are pre-rendered,
     // no WebGL, so every browser and screen gets the same page.
     assert.equal(await page.locator("h1").count(), 1);
     assert.equal(await page.locator("canvas").count(), 0, "The landing must not draw with WebGL");
     assert.deepEqual(
-        await page.locator(".panel-row-button a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-        ["/agents/", "/game-server/", "/bot-creator/", "/blocks/"],
-        "The landing walks through three panels, then the one that connects them, each linking to its page",
-    );
-    assert.deepEqual(
-        await page.locator(".panel-row h3 .marketing-heading-label").allTextContents(),
-        ["An agent you text", "A server in minutes", "Your own Discord bot", "Connect your panels"],
-        "Panel rows reuse their learn page headlines",
-    );
-    assert.deepEqual(
-        await page.locator(".device-label").allInnerTexts(),
-        ["Your desktop", "An old laptop", "A mini PC", "A Raspberry Pi"],
+        await page.locator(".landing h2 .marketing-heading-label").allTextContents(),
+        ["Connect your computers together"],
+        "After the cover, the landing connects your computers",
     );
     assert.ok(!(await page.locator("main").innerText()).toLowerCase().includes("all-in-one"), "The landing must not call Paperboard an all-in-one toolkit");
     // Scroll the whole page so every lazy image loads, then prove each one
@@ -351,14 +332,11 @@ try {
     await page.mouse.move(720, 450);
     await page.mouse.wheel(0, 100);
     await page.waitForFunction(() => scrollY === 100);
-    console.log("verified the static landing: panels, device row, loaded art, no 3D engine, and native scrolling");
+    console.log("verified the static landing: its sections, loaded art, no 3D engine, and native scrolling");
 
     // Every screen shape: nothing runs off the side, the cover heading keeps
-    // one type size, the city stands under the copy with its towers above the fold, each panel's copy card covers only a corner of
-    // its window and the cards trade sides, every panel headline is one size,
-    // the device row fits without devices overlapping, and the outro icons
-    // clear the copy.
-    const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    // one type size, the city stands under the copy with its towers above
+    // the fold, and the computers' table fits the screen under its copy.
     for (const [width, height] of [[2560, 1080], [1440, 900], [1280, 720], [1024, 768], [820, 1180], [844, 390], [390, 844], [360, 640], [320, 568]]) {
         const shapePage = await browser.newPage({ viewport: { width, height } });
         try {
@@ -376,159 +354,14 @@ try {
             assert.ok(city.y >= copy.y + copy.height, `The city stays under the cover's copy at ${width} × ${height}`);
             assert.ok(Math.abs(city.x + city.width / 2 - width / 2) <= 1, `The city is centred at ${width} × ${height}`);
             if (height >= 720) assert.ok(city.y + city.height * 0.2 <= height, `The city's towers rise above the fold at ${width} × ${height}`);
-            const rows = await shapePage.locator(".panel-row").evaluateAll(features => features.map(feature => ({
-                shot: feature.querySelector(".panel-row-shot").getBoundingClientRect().toJSON(),
-                copy: feature.querySelector(".panel-row-copy").getBoundingClientRect().toJSON(),
-            })));
-            assert.equal(rows.length, 4);
-            const area = box => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
-            const shared = (a, b) => area({ left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) });
-            // A window stays on screen and mostly visible: its copy card covers
-            // a corner, never the window.
-            assert.ok(rows.every(row => row.shot.left >= 0 && row.shot.right <= width && row.copy.left >= 0 && row.copy.right <= width), `Panel windows and their copy stay on screen at ${width} × ${height}`);
-            assert.ok(rows.every(row => shared(row.shot, row.copy) <= area(row.shot) * 0.3), `A panel's copy covers at most a corner of its window at ${width} × ${height}`);
-            if (width > 900) {
-                const sides = rows.map(row => (row.copy.left + row.copy.right) / 2 > (row.shot.left + row.shot.right) / 2 ? "right" : "left");
-                assert.deepEqual(sides, ["right", "left", "right", "left"], `Panel copy trades sides at ${width} × ${height}`);
-            }
-            const headlineSizes = await shapePage.locator(".panel-row marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
-            assert.equal(new Set(headlineSizes).size, 1, `Panel headlines share one size at ${width} × ${height}: ${headlineSizes}`);
-            const devices = await shapePage.locator(".device .marketing-render").evaluateAll(images => images.map(image => image.getBoundingClientRect().toJSON()));
-            assert.equal(devices.length, 4);
-            assert.ok(devices.every(box => box.left >= 0 && box.right <= width && box.height > 20), `The device row fits at ${width} × ${height}`);
-            for (const [index, a] of devices.entries()) for (const b of devices.slice(index + 1)) {
-                assert.ok(!overlaps(a, b), `Devices must not overlap at ${width} × ${height}`);
-            }
-            const link = await shapePage.locator(".device-link").boundingBox();
-            assert.ok(link && Math.max(link.width, link.height) >= 24, `The dash between hosts and desktop needs a legible run at ${width} × ${height}`);
-            await shapePage.locator("[data-play-field]").scrollIntoViewIfNeeded();
-            const still = width <= 600;
-            if (still) await shapePage.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
-            else await shapePage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
-            const outro = await shapePage.evaluate(() => ({
-                copy: [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect().toJSON()),
-                icons: [...document.querySelectorAll(".play-icon")].map(element => ({ box: element.getBoundingClientRect().toJSON(), transform: element.style.transform })),
-                field: document.querySelector("[data-play-field]").getBoundingClientRect().toJSON(),
-            }));
-            if (still) assert.ok(outro.icons.every(icon => icon.transform === ""), `Phones show the icons as a still row at ${width} × ${height}`);
-            assert.ok(outro.icons.every(icon => outro.copy.every(copy => !overlaps(icon.box, copy))), `Outro icons must clear the heading and download at ${width} × ${height}`);
-            assert.ok(outro.icons.every(icon => icon.box.top >= outro.field.top - 1 && icon.box.bottom <= outro.field.bottom + 1), `Outro icons stay inside their section at ${width} × ${height}`);
+            const intro = await shapePage.locator(".connect .section-intro").boundingBox();
+            const desk = await shapePage.locator(".connect-desk img").boundingBox();
+            assert.ok(desk.y >= intro.y + intro.height, `The computers stand under their copy at ${width} × ${height}`);
+            assert.ok(Math.abs(desk.x + desk.width / 2 - width / 2) <= 1 && desk.width >= Math.min(width, 1200) * 0.85, `The computers' table fills the column, centred, at ${width} × ${height}`);
         } finally { await shapePage.close(); }
     }
-    console.log("verified the landing cover, panel rows, device row and outro icons across nine screen shapes");
+    console.log("verified the landing cover and computers across nine screen shapes");
 
-    // The icons are solid against the copy: one thrown or dragged onto the
-    // heading ends up beside it, and pushing one into another moves it.
-    await page.setViewportSize({ width: 1440, height: 1080 });
-    await page.goto(`${origin}/`);
-    await page.locator("[data-play-field]").scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
-    assert.equal(await page.locator('[data-play-state="unavailable"]').count(), 0);
-    // Watch every frame from the first push until the icons come to rest:
-    // none may cover the copy on any frame, not only where it lands.
-    await page.evaluate(() => {
-        window.__overCopy = [];
-        const sample = () => {
-            const copy = [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect());
-            for (const [index, icon] of [...document.querySelectorAll(".play-icon")].entries()) {
-                const box = icon.getBoundingClientRect();
-                if (copy.some(part => box.left < part.right - 1 && part.left < box.right - 1 && box.top < part.bottom - 1 && part.top < box.bottom - 1))
-                    window.__overCopy.push(`icon ${index}: ${icon.style.transform}`);
-            }
-            requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-    });
-    const icons = page.locator(".play-icon");
-    const a = await icons.nth(0).boundingBox(), b = await icons.nth(1).boundingBox();
-    assert.ok(a && b);
-    const before = await icons.nth(1).getAttribute("style");
-    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
-    await page.waitForFunction(previous => document.querySelectorAll(".play-icon")[1].getAttribute("style") !== previous, before);
-    await page.mouse.up();
-    const heading = await page.locator(".outro-copy .marketing-heading-lines").boundingBox();
-    const thrown = await icons.nth(2).boundingBox();
-    await page.mouse.move(thrown.x + thrown.width / 2, thrown.y + thrown.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2, { steps: 16 });
-    await page.mouse.up();
-    // Friction acts per second, so a glide lasts about half a minute at 30 fps
-    // and up; below that the step is capped and the glide stretches, which is
-    // the slow runner the deadline leaves room for.
-    await page.locator('[data-play-field][data-play-state="resting"]').waitFor({ state: "attached", timeout: 90_000 });
-    assert.deepEqual(await page.evaluate(() => [...new Set(window.__overCopy)]), [], "No frame may show an icon over the copy");
-    const outroCopy = await page.evaluate(() => [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect().toJSON()));
-    const landed = await icons.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
-    assert.ok(landed.every(icon => outroCopy.every(copy => !overlaps(icon, copy))), "An icon dragged onto the heading must end up beside it, not over it");
-    console.log("verified dragging pushes icons apart and never leaves one over the copy");
-
-    // A throw glides the same on every display: the same flick, stepped by
-    // hand at three refresh rates, rests as soon.
-    const glides = [];
-    for (const hz of [30, 60, 120]) {
-        const glidePage = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
-        try {
-            // The icons scatter with Math.random, and the flick's rest time
-            // depends on the neighbours it hits: seed it so every rate starts
-            // from the same scatter.
-            await glidePage.addInitScript(() => {
-                let seed = 0x9e3779b9;
-                Math.random = () => {
-                    seed = (seed + 0x6d2b79f5) | 0;
-                    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-                };
-            });
-            await glidePage.goto(`${origin}/`);
-            await glidePage.locator("[data-play-field]").scrollIntoViewIfNeeded();
-            await glidePage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
-            await glidePage.locator('[data-play-field][data-play-state="resting"]').waitFor({ state: "attached" });
-            // Take the frame clock over so the test, not the machine, picks the refresh rate.
-            await glidePage.evaluate(() => {
-                const queue = [];
-                window.requestAnimationFrame = callback => queue.push(callback);
-                window.__clock = performance.now();
-                window.__pump = (hz, seconds) => {
-                    const field = document.querySelector("[data-play-field]");
-                    for (let frame = 0; frame < seconds * hz && field.dataset.playState !== "resting"; frame += 1) {
-                        window.__clock += 1000 / hz;
-                        for (const callback of queue.splice(0)) callback(window.__clock);
-                    }
-                    return field.dataset.playState === "resting";
-                };
-            });
-            const flick = await glidePage.locator(".play-icon").first().boundingBox();
-            assert.ok(flick);
-            await glidePage.mouse.move(flick.x + flick.width / 2, flick.y + flick.height / 2);
-            await glidePage.mouse.down();
-            await glidePage.mouse.move(flick.x + flick.width / 2 - 1200, flick.y + flick.height / 2);
-            await glidePage.mouse.up();
-            const seconds = await glidePage.evaluate(([rate]) => {
-                let elapsed = 0;
-                while (!window.__pump(rate, 0.25) && elapsed < 120) elapsed += 0.25;
-                return elapsed;
-            }, [hz]);
-            glides.push({ hz, seconds });
-        } finally { await glidePage.close(); }
-    }
-    console.log("icon glide by refresh rate", JSON.stringify(glides));
-    for (const glide of glides) {
-        assert.ok(Math.abs(glide.seconds / glides[1].seconds - 1) < 0.15, `A throw rests as soon at ${glide.hz} Hz as at 60 Hz (${JSON.stringify(glides)})`);
-    }
-    console.log("verified an icon's glide does not depend on the refresh rate");
-
-    // Reduced motion: no toy, the icons sit in their still row.
-    const calm = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
-    try {
-        await calm.goto(`${origin}/`);
-        await calm.locator("[data-play-field]").scrollIntoViewIfNeeded();
-        await calm.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
-        assert.ok(await calm.locator(".play-icon").evaluateAll(elements => elements.every(element => element.style.transform === "" && getComputedStyle(element).position === "static")), "Reduced motion leaves the icons still");
-    } finally { await calm.close(); }
-    console.log("verified reduced motion keeps the outro icons still");
     await page.setViewportSize({ width: 390, height: 844 });
     for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
         await page.goto(`${origin}/${slug}/`);

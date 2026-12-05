@@ -27,8 +27,6 @@ interface LearnPanelBase {
     icon: string;
     accent: string;
     headline: string;
-    /** where the headline may wrap; every panel's headline is set at one size */
-    headlineLines: string[];
     description: string;
     summary: string;
     image: string;
@@ -78,7 +76,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/agents.png",
         accent: "var(--paper-panel-agents)",
         headline: "An agent you text",
-        headlineLines: ["An agent", "you text"],
         description:
             "Text it like a friend. It makes you apps, browses the web, and asks before it touches your computer.",
         image: "/screens/agents-5.png",
@@ -136,7 +133,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/game-server.png",
         accent: "var(--paper-panel-gameserver)",
         headline: "A server in minutes",
-        headlineLines: ["A server", "in minutes"],
         description:
             "Run servers for Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim and Factorio on your own computer. Pick a game, and Paperboard sets up the rest. No terminal needed.",
         intro: {
@@ -204,7 +200,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/discord-bot.png",
         accent: "var(--paper-panel-botcreator)",
         headline: "Your own Discord bot",
-        headlineLines: ["Your own", "Discord bot"],
         description:
             "Make slash commands, buttons, and polls without writing code, then decide what they do in Blocks, from starting a server to asking your agent.",
         image: "/screens/botcreator-2.png",
@@ -249,7 +244,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/blocks.png",
         accent: "var(--paper-primary)",
         headline: "Connect your panels",
-        headlineLines: ["Connect", "your panels"],
         description:
             "Snap blocks together to automate every panel. Welcome a player who joins your server, and start it again if it crashes.",
         image: "/screens/blocks-2.png",
@@ -299,6 +293,3 @@ export const MOVED_LEARN_PAGES: { path: string; target: string }[] = [
     { path: "/ai/", target: "/agents/" },
     { path: "/actions/", target: "/blocks/" },
 ];
-
-/** The longest headline line of any panel: their headlines share one size. */
-export const HEADLINE_FIT_LENGTH = Math.max(...LEARN_PANELS.flatMap((panel) => panel.headlineLines.map((line) => line.length)));
