@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { TEST_TIMEOUT_MS } from "testkit/wait";
+import { TEST_TIMEOUT_MS, within } from "testkit/wait";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PaperCraneEngine } from "../../src/engine/index";
 import { resolveDavPath } from "../../src/server/dav";
 import { dataDir, listTree, tempDir } from "testkit/fs";
-import { startDaemon, type InProcessDaemon } from "testkit/inproc";
+import { startDaemon, stopDaemon, type InProcessDaemon } from "testkit/inproc";
 import type { Rpc } from "testkit/rpc";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
@@ -15,15 +15,17 @@ let panel: Rpc;
 let outside: string;
 
 beforeAll(async () => {
-	daemon = await startDaemon();
-	panel = await daemon.panelRpc("test.paths");
+	// a start that hangs says which step it was waiting on
+	daemon = await within("the in-process daemon to start", startDaemon(), 25_000);
+	panel = await within("the panel's RPC connection", daemon.panelRpc("test.paths"), 25_000);
 	outside = tempDir("pb-outside-");
 	fs.writeFileSync(path.join(outside, "secret.txt"), "outside bytes");
 });
 afterAll(async () => {
 	// a start that failed leaves what there is to end
 	await panel?.close();
-	await daemon?.stop();
+	// whichever daemon started, one that finished after its wait timed out included
+	await stopDaemon();
 });
 
 const panelRoot = () => path.join(daemon.dataDir, "files", "test.paths");

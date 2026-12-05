@@ -161,6 +161,8 @@ describe("pairing two lists", () => {
 		const answer = b.peers.join(cert, lines, "127.0.0.1");
 		await expect(a.peers.keep(answer, b.cert, { host: "127.0.0.1", port: 1 })).rejects.toThrow("Try again");
 		expect(a.others()).toEqual([]);
+		// nothing of it is kept here, where it answered included
+		expect(Object.keys(JSON.parse(fs.readFileSync(path.join(a.dir, "peers.json"), "utf8")).reach)).not.toContain(printOf(b.cert));
 		await pair(a, b);
 		expect(a.others()).toContain(b.cert);
 		expect(b.others()).toContain(a.cert);
@@ -261,6 +263,60 @@ describe("pairing two lists", () => {
 		} finally {
 			jest.useRealTimers();
 		}
+	});
+
+	// Inventory: Security — what a code let in ends when it should, even for a daemon that ended first.
+	test("what a code let in is over by its time after a restart, and isn't kept", async () => {
+		let now = Date.now();
+		const a = computer(1);
+		const { code } = await a.peers.showCode();
+		const { request, finish } = await proveCode(code);
+		const begun = await a.auth.beginPairing(request, "");
+		if ("error" in begun) throw new Error(begun.error);
+		const entered = a.auth.pair(begun, finish(begun.response, ""));
+		if ("error" in entered) throw new Error(entered.error);
+		// the daemon is killed before its timer runs: the next one reads what it saved
+		const before = new PaperCraneAuth(false, a.dir, () => now);
+		expect(before.matchToken(entered.token)).not.toBeNull();
+		now = Date.now() + 10 * 60_000;
+		expect(before.matchToken(entered.token)).toBeNull();
+		const after = new PaperCraneAuth(false, a.dir, () => now);
+		expect(after.matchToken(entered.token)).toBeNull();
+		expect(after.getAuthorizedClients()).toEqual([]);
+	});
+
+	// Inventory: Security — a computer that left lets none of the others in, whichever of its writes a kill stopped.
+	test("a computer killed between leaving's writes lets none of the others in when it starts", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		expect(a.letsIn()).toBe(2);
+		a.peers.stop();
+		// the list was cut down to its own line, and the tokens weren't taken back yet
+		const file = path.join(a.dir, "shared.json");
+		const { lines } = JSON.parse(fs.readFileSync(file, "utf8")) as { lines: SharedLine[] };
+		fs.writeFileSync(file, JSON.stringify({ lines: lines.filter((l) => l.key === a.key).map((l) => ({ ...l, gone: true, count: l.count + 100 })) }));
+		const again = computer(1, a.dir);
+		expect(again.letsIn()).toBe(2);
+		await again.peers.start();
+		expect(again.others()).toEqual([]);
+		expect(again.letsIn()).toBe(0);
+	});
+
+	// Inventory: Security — a list too large for a pairing socket is refused with a reason, and the network closes again.
+	test("a computer whose list won't fit a pairing says so, and doesn't stay open", async () => {
+		const a = computer(1);
+		let closed = 0;
+		(a.peers as unknown as { options: { network: { close(): Promise<void> } } }).options.network.close = async () => { closed++; };
+		// names past ASCII count as the bytes they take
+		const wide = "📁".repeat(120);
+		for (let i = 0; i < 400; i++) {
+			const id = `d-${i.toString(16).padStart(12, "0")}`;
+			a.peers.putLocation({ id, label: "📁", rev: "1", kind: "s3", s3: { endpoint: wide, region: wide, bucket: wide, prefix: wide, accessKeyId: wide, pathStyle: false } });
+		}
+		closed = 0;
+		await expect(a.peers.invite()).rejects.toThrow("too large to pair");
+		expect(closed).toBe(1);
 	});
 
 	// Inventory: Security — a removal that was saved is finished, however the computer ended.
