@@ -80,7 +80,7 @@ export default function SecurityDoc() {
                 <li>Paperboard keeps signed-in browsers in <PaperCode>local/browser-sessions.json</PaperCode>, which only your account can read. It holds only a SHA-256 hash of each cookie and key, which can't be used to sign in.</li>
                 <li>Paperboard answers only requests addressed to <PaperCode>localhost</PaperCode>, and its app requests only from its own pages. A web page in your browser can't use it, even while you're signed in.</li>
                 <li>Panels run on the same address as the app, as they do on Paperboard web. Panels are trusted completely (see above), so this gives them nothing they couldn't already do.</li>
-                <li>Browsers send cookies for <PaperCode>localhost</PaperCode> to every port on it, so the cookie alone doesn't reach the daemon. Signing in also gives Paperboard's page a key that only its own address can read, and every request to the app carries it.</li>
+                <li>Browsers send cookies for <PaperCode>localhost</PaperCode> to every port on it, so the cookie alone doesn't reach the daemon. Signing in also gives Paperboard's page a key that only its own address can read. Everything that reaches the daemon needs that key too, panel pages included. Without it, the cookie gets only the app's own files, panel icons and scripts, and Sign Out.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="downloads">Downloads and updates</PaperText>
