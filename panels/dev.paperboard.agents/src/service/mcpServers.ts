@@ -74,6 +74,9 @@ interface Pending extends SignIn {
 
 const processId = (name: string) => `${PANEL_ID}.mcp.${name}`;
 
+/** where a server's saved keys and sign-in go: its web address, or a program (a change to that is allowed on a card) */
+const address = (s: ServerSpec) => (s.transport === "http" ? s.url : null);
+
 export class McpServers {
     config: ToolsConfig = structuredClone(DEFAULT_TOOLS);
     configError: string | null = null;
@@ -319,13 +322,26 @@ export class McpServers {
         this.changed();
     }
 
-    /** Add a server, or replace the one with this name. The old one stops first. */
-    save(raw: unknown): Promise<ToolsView> {
+    /**
+     * Add a server, or replace the one with this name. The old one stops first. With `keepAddress`
+     * (the agent's changes), one with a key or sign-in saved isn't moved to another address.
+     */
+    save(raw: unknown, o: { keepAddress?: boolean } = {}): Promise<ToolsView> {
         return this.lock.run(async () => {
             this.writable();
-            await this.put(parseServer(raw));
+            const spec = parseServer(raw);
+            if (o.keepAddress && (await this.movesSecrets(spec))) throw new Error(`${spec.name} has a key or sign-in saved for its current address, and it never goes to another one`);
+            await this.put(spec);
             return this.view();
         });
+    }
+
+    /** Whether saving this spec takes a key or sign-in saved for its server to another address. */
+    async movesSecrets(spec: ServerSpec): Promise<boolean> {
+        const old = this.config.servers.find((s) => s.name === spec.name);
+        if (!old || address(old) === address(spec)) return false;
+        const prefix = vaultName(spec.name, "");
+        return (await this.deps.vault.list()).some((n) => n.startsWith(prefix));
     }
 
     /** Switch a server on or off, as it is otherwise. One that's switched on starts when the agent next needs its tools. */
@@ -340,11 +356,15 @@ export class McpServers {
         });
     }
 
-    /** Save a server's spec. The secrets the old spec named and this one doesn't are deleted. */
+    /**
+     * Save a server's spec. The secrets the old spec named and this one doesn't are deleted. A sign-in
+     * under way belongs to the address it started at: one that moves, or stops signing in, ends it.
+     */
     private async put(spec: ServerSpec) {
         const existing = this.entries.get(spec.name);
         if (existing) await this.stop(existing);
         const old = this.config.servers.find((s) => s.name === spec.name);
+        if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
         const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
         await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
