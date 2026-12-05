@@ -190,8 +190,8 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
     try {
         await client.updateCrane(task.version, task.downloadUrl, task.sha256, task.signature);
     } catch (err) {
-        // another app updated it first: a Paperboard Server from before v0.5
-        // refuses a release that isn't newer than its own
+        // another app updated it first: a server already at or past the release
+        // refuses it as not newer (from v0.5 one at it answers that it's current)
         const info = await client.getSystemInfo().catch(() => null); // quiet: the update's own error is what's shown
         if (!info?.version || semverGt(task.version, info.version)) throw err;
         // one past it is newer than what this app would record

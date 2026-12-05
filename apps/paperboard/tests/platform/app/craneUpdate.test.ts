@@ -57,9 +57,11 @@ describe("crane self-update", () => {
 				const answer = await host.call("system:update", params);
 				expect({ why, refused: Boolean(answer.error) }).toEqual({ why, refused: true });
 			}
-			// another app updated it first: up to date is not a failure
-			const current = await host.ok("system:update", { ...good, version: PAPERCRANE_VERSION, signature: signCrane(PAPERCRANE_VERSION, good.sha256) });
-			expect(current).toMatchObject({ accepted: true, status: "current", restartRequired: false });
+			// another app updated it first: up to date is not a failure (Windows refuses every self-update)
+			if (process.platform !== "win32") {
+				const current = await host.ok("system:update", { ...good, version: PAPERCRANE_VERSION, signature: signCrane(PAPERCRANE_VERSION, good.sha256) });
+				expect(current).toMatchObject({ accepted: true, status: "current", restartRequired: false });
+			}
 			expect(hitsFor("refusals")).toBe(0);
 			await panel.close();
 			await host.close();

@@ -400,7 +400,12 @@ const savedCommands = new SavedCommands({
     save: async (doc) => {
         await config.set(doc, PANEL_ID, SAVED_COMMANDS_FILE);
     },
-    loadCopied: async () => (await config.get<{ ids?: unknown } | null>(PANEL_ID, COPIED_COMMANDS_FILE))?.ids ?? null,
+    // a file that exists but has no list is refused by what reads it, not read as none
+    loadCopied: async () => {
+        const saved = await config.get<unknown>(PANEL_ID, COPIED_COMMANDS_FILE);
+        if (saved === null || saved === undefined) return null;
+        return typeof saved === "object" && !Array.isArray(saved) && "ids" in saved ? saved.ids : saved;
+    },
     saveCopied: async (ids) => {
         await config.set({ ids }, PANEL_ID, COPIED_COMMANDS_FILE);
     },

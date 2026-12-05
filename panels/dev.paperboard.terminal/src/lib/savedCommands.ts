@@ -205,6 +205,8 @@ export class SavedCommands {
     private unshared: SavedCommand[] | null = null;
     /** TODO(remove after v0.6): the list the file has a copy of, for a Terminal from before it was shared */
     private copied = "";
+    /** TODO(remove after v0.6): the ids saved beside it, as saved last by this service */
+    private copiedIds = "";
     private readonly transactions = new SerialQueue();
     private readonly now: () => number;
     private readonly newId: () => string;
@@ -255,7 +257,11 @@ export class SavedCommands {
     private async read(): Promise<void> {
         let running: RunningRecord[];
         try {
-            const doc = parseSavedCommandsDoc(await this.deps.load());
+            const raw = await this.deps.load();
+            const doc = parseSavedCommandsDoc(raw);
+            // TODO(remove after v0.6): an older Terminal always writes its list; a file
+            // that's missing or empty is no list, not one with every command removed
+            const older = !doc.shared && Array.isArray((raw as { commands?: unknown } | null)?.commands);
             this.unshared = await this.deps.listReady().then(
                 () => null,
                 (err) => {
@@ -264,7 +270,7 @@ export class SavedCommands {
                 },
             );
             // TODO(remove after v0.6): the list a Terminal from before it was shared kept
-            if (!this.unshared && !doc.shared) await this.moveIn(doc.commands);
+            if (!this.unshared && older) await this.moveIn(doc.commands);
             this.copied = doc.shared ? JSON.stringify(doc.commands) : "";
             this.runs = doc.lastRuns;
             this.loadError = "";
@@ -629,7 +635,11 @@ export class SavedCommands {
     private async save(): Promise<void> {
         const doc = this.docNow();
         // the ids first: a copy whose ids weren't kept would be read as an older Terminal's list
-        if (doc.shared) await this.deps.saveCopied(doc.commands.map(({ id }) => id));
+        const ids = doc.shared ? doc.commands.map(({ id }) => id) : null;
+        if (ids && JSON.stringify(ids) !== this.copiedIds) {
+            await this.deps.saveCopied(ids);
+            this.copiedIds = JSON.stringify(ids);
+        }
         await this.deps.save(doc);
         this.copied = doc.shared ? JSON.stringify(doc.commands) : "";
     }

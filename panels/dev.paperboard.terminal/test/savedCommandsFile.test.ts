@@ -105,6 +105,18 @@ describe("the saved-commands file is never overwritten blindly", () => {
         await until("the copy to be marked again", () => JSON.parse(fs.readFileSync(path.join(dir, FILE), "utf8")).shared, (shared) => shared === true);
     });
 
+    // Inventory: Data loss — no file is no list, never one with every command removed.
+    test("a missing or empty file next to the copy's ids leaves the shared list as it is", async () => {
+        for (const file of [undefined, "{}"]) {
+            await panelFiles(file === undefined ? { "saved-commands-copied.json": { ids: ["cmd_kept"] } } : { [FILE]: file, "saved-commands-copied.json": { ids: ["cmd_kept"] } });
+            await getTransport().call("shared:set", { panelId: PANEL_ID, field: "commands", name: "cmd_kept", value: { label: "Kept", command: "echo kept", place: 1 } });
+            await startService();
+            await stateWhere(PANEL_ID, (s: any) => s.savedCommandsError === "" && s.savedCommands.length === 1, "the shared list read");
+            expect(await sharedLabels()).toEqual(["Kept"]);
+            await stopServices();
+        }
+    });
+
     test("adds and removes sent at once are applied one after another, each saved before it shows", async () => {
         await panelFiles();
         await startService();
