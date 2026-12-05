@@ -16,12 +16,16 @@ import { SHOTS } from "./renders/shots.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "public", "renders");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".png": "image/png", ".glb": "model/gltf-binary" };
+const branding = resolve(root, "..", "..", "branding");
+const MIME = { ".svg": "image/svg+xml", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".png": "image/png", ".glb": "model/gltf-binary" };
 
 const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    const target = resolve(root, `.${path}`);
-    if (!target.startsWith(`${root}${sep}`)) return res.writeHead(403).end();
+    // the panel icons the city carries come from the repo's branding/
+    const icons = path.startsWith("/branding/");
+    const base = icons ? branding : root;
+    const target = resolve(base, `.${icons ? path.slice("/branding".length) : path}`);
+    if (!target.startsWith(`${base}${sep}`)) return res.writeHead(403).end();
     let data;
     try {
         data = await readFile(target);

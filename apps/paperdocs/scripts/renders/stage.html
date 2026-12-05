@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <style>html, body { margin: 0; background: transparent; } canvas { display: block; }</style>
 <script type="importmap">{ "imports": { "three": "/scripts/renders/vendor/three.module.js", "three/addons/": "/scripts/renders/vendor/addons/" } }</script>
-<script src="/scripts/renders/all-in-one.js"></script>
+<script src="/scripts/renders/city.js"></script>
 </head>
 <body>
 <canvas id="stage"></canvas>
@@ -32,11 +32,11 @@ function loadTexture(src, flipped) {
 }
 
 async function loadModel(spec) {
-    if (spec.model === "all-in-one") return { root: window.createAllInOne(THREE), flipped: false };
+    if (spec.model === "city") return { root: await window.createCity(THREE, spec.city), flipped: false };
     const gltf = await new Promise((resolve, reject) =>
         loader.load(`/scripts/renders/models/${spec.model}.glb`, resolve, undefined,
             () => reject(new Error(`render: model ${spec.model} failed to load`))));
-    // GLB screens are UV'd upside down relative to the all-in-one.
+    // GLB screens are UV'd upside down.
     return { root: gltf.scene, flipped: true };
 }
 
@@ -72,13 +72,17 @@ window.renderShot = async (shot) => {
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
-    // The site's lighting: a blue-sky hemisphere and one high key light.
-    scene.add(new THREE.HemisphereLight(0xdcecff, 0x0a2a55, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+    // The site's lighting: a blue-sky hemisphere and one high key light,
+    // unless the shot sets its own sky (the cover's sunset).
+    const light = shot.light ?? {};
+    scene.add(new THREE.HemisphereLight(light.sky ?? 0xdcecff, light.ground ?? 0x0a2a55, light.ambient ?? 1.1));
+    const sun = new THREE.DirectionalLight(light.sun ?? 0xffffff, light.key ?? 2.0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.radius = 6;
     sun.shadow.bias = -0.0004;
+    // a wide shot spreads the shadow map thin: lift it off flat faces
+    sun.shadow.normalBias = light.normalBias ?? 0;
     scene.add(sun);
 
     const group = new THREE.Group();
@@ -131,6 +135,11 @@ window.renderShot = async (shot) => {
     target.y = box.min.y + size.y * (shot.lookY ?? 0.5);
     const margin = 1 - (shot.margin ?? 0.06) * 2;
     let lo = 0.1, hi = reach * 40;
+    // past the farthest the search steps back, so a wide model still fits,
+    // and the near plane as far out as it can be, for depth precision
+    camera.near = reach * 0.05;
+    camera.far = hi + reach * 2;
+    camera.updateProjectionMatrix();
     for (let i = 0; i < 40; i++) {
         const d = (lo + hi) / 2;
         camera.position.copy(target).addScaledVector(dir, d);

@@ -1,8 +1,4 @@
 {
-    "hero": {
-        "width": 1601,
-        "height": 1612
-    },
     "laptop": {
         "width": 1521,
         "height": 1259
@@ -48,5 +44,9 @@
         "width": 48,
         "height": 48,
         "world": "5b393eb35363"
+    },
+    "city": {
+        "width": 3730,
+        "height": 934
     }
 }
