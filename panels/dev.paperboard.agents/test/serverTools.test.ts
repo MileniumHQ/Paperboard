@@ -286,4 +286,20 @@ describe("the agent's own tool servers", () => {
         // nothing to sign in to now
         expect((await r.call("ask_tool_server_sign_in", { name: "web" })).text).toContain("doesn't need the user to sign in");
     }, SLOW);
+
+    test("a server moved while its sign-in card is out isn't told as signed in when it comes up at the new address", async () => {
+        const web = await mcpOverHttp({ bearer: () => "nobody-has-this" });
+        const open = await mcpOverHttp();
+        const r = rig();
+        await r.servers.load();
+        expect((await r.call("add_tool_server", { name: "web", url: web.url, oauth: true })).text).toContain("The user has to sign in to it");
+
+        // the user moves it on the Tools page to an address that lets anyone in
+        await r.servers.save({ name: "web", where: "host", transport: "http", url: open.url, headers: {}, oauth: false, sse: false, enabled: true });
+        await r.servers.restart("web");
+        expect(r.servers.status()[0]).toMatchObject({ phase: "running" });
+        // the view as published once it's up, whenever that lands
+        r.tools.seen(await r.servers.view());
+        expect(r.notices.filter((n) => n.includes("signed in to web"))).toEqual([]);
+    }, SLOW);
 });

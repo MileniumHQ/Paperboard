@@ -113,8 +113,8 @@ interface ProgramAsk {
 
 export class ServerTools {
     private pending: ProgramAsk | null = null;
-    /** servers with a sign-in card out, told about when they come up */
-    private awaiting = new Set<string>();
+    /** servers with a sign-in card out, by the address it signs in at, told about when they come up there */
+    private awaiting = new Map<string, string>();
 
     constructor(private deps: ServerToolsDeps) {}
 
@@ -260,15 +260,17 @@ export class ServerTools {
 
     private postSignIn(spec: ServerSpec) {
         if (spec.transport !== "http") return;
-        this.awaiting.add(spec.name);
+        this.awaiting.set(spec.name, spec.url);
         this.deps.post({ id: crypto.randomBytes(8).toString("hex"), at: Date.now(), kind: "tool-sign-in", server: spec.name, url: spec.url });
     }
 
     /** The tools changed: a server the user was asked to sign in to that's up now is told to the agent. */
     seen(view: ToolsView) {
-        for (const name of [...this.awaiting]) {
+        for (const [name, url] of [...this.awaiting]) {
             const s = view.status.find((x) => x.name === name);
-            if (!s) {
+            const spec = view.config.servers.find((x) => x.name === name);
+            // removed, or moved: the card's sign-in isn't the one it would come up with
+            if (!s || spec?.transport !== "http" || spec.url !== url) {
                 this.awaiting.delete(name);
                 continue;
             }
