@@ -39,8 +39,9 @@ img[data-failed] {
 }
 
 /* A machine too slow to repaint the page while it scrolls (public/js/fallbacks.js
-   sets data-lite), or a reader who asks for less transparency: no film grain
-   and no blur, and the glass turns solid so it still reads. */
+   sets data-lite, and data-paperui-blur="off" for the blur), or a reader who
+   asks for less transparency: no film grain, and the glass turns solid so it
+   still reads without its blur. */
 :root[data-lite] {
     --site-glass: var(--paper-marketing-ink);
     --site-glass-menu: var(--paper-marketing-ink);
@@ -50,14 +51,6 @@ img[data-failed] {
 
 :root[data-lite] .bg-overlay-host {
     display: none;
-}
-
-/* the few blurs that don't take the glass's filter */
-:root[data-lite] *,
-:root[data-lite] *::before,
-:root[data-lite] *::after {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -599,7 +592,8 @@ body {
 .city-mission {
     --line: clamp(36px, 7vw, 72px);
     position: absolute;
-    z-index: 1;
+    /* above every tower's target, which stack by depth from 1 (Landing.tsx) */
+    z-index: 10;
     width: 0;
     height: 0;
     visibility: hidden;
@@ -899,9 +893,9 @@ body {
     text-wrap: pretty;
 }
 
-/* Connect your computers: the cover's gold horizon gives way to the site's
-   blue, and the computers stand on their oak surface under the copy. Its foot fades into the page's own gradient, which the footer
-   sits on. */
+/* Connect your computers: the computers stand on their oak surface under
+   the copy, on the site's blue (.panels-section has already turned the
+   cover's gold to it). The outro comes next. */
 .connect {
     display: flex;
     flex-direction: column;
