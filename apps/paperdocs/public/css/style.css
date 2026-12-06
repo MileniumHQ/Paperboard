@@ -1070,11 +1070,6 @@ body {
     text-align: center;
 }
 
-/* in the left-aligned hero, lines up with the link's padded text below it */
-.download-beta {
-    padding: 0 4px;
-}
-
 .download-note a {
     display: inline-block;
     padding: 6px 4px;
