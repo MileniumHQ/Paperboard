@@ -1,8 +1,7 @@
 (() => {
   // The landing's computers section (shots.mjs "desk"): an oak surface for
-  // the models to stand on, the network switch and cables that join them, and
-  // the command lines on their screens, built in code for the studio
-  // (stage.html).
+  // the models to stand on, their power cables, and the command lines on their
+  // screens, built in code for the studio (stage.html).
 
   // One seeded sequence, so the grain is the same every render.
   function random(seed) {
@@ -95,50 +94,7 @@
   }
 
   /**
-   * A network switch in the models' navy, its ports along the front (+z),
-   * each with a green link light. `userData.ports` are the plug points, left
-   * to right, for the cables to run into.
-   */
-  function createSwitch(THREE, { ports = 8 } = {}) {
-    const W = 2.4;
-    const H = 0.36;
-    const D = 1.1;
-    const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, flatShading: true, ...extra });
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), flat(0x173763));
-    body.position.y = H / 2 + 0.03;
-    g.add(body);
-    // rubber feet, so it sits a hair off the wood
-    for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) {
-      for (const z of [-D / 2 + 0.2, D / 2 - 0.2]) {
-        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.16), flat(0x0c1e3a));
-        foot.position.set(x, 0.015, z);
-        g.add(foot);
-      }
-    }
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, H - 0.1, 0.02), flat(0x2a6fd6));
-    fascia.position.set(0, H / 2 + 0.03, D / 2 + 0.01);
-    g.add(fascia);
-    const portMat = flat(0x0c1e3a);
-    const lightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x73ff99, emissiveIntensity: 1.2 });
-    const span = W - 0.7;
-    g.userData.ports = [];
-    for (let i = 0; i < ports; i++) {
-      const x = -span / 2 + (span * i) / (ports - 1);
-      const port = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.04), portMat);
-      port.position.set(x, H / 2 + 0.01, D / 2 + 0.02);
-      g.add(port);
-      const light = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.02), lightMat);
-      light.position.set(x, H / 2 + 0.11, D / 2 + 0.03);
-      g.add(light);
-      g.userData.ports.push(new THREE.Vector3(x, H / 2 + 0.01, D / 2 + 0.04));
-    }
-    return g;
-  }
-
-  /**
-   * A cable through `points` (Vector3s, the first and last its plugs), with a
-   * plug at each end. Between the plugs it lies on the surface.
+   * A power cable through `points` (Vector3s), plugged in at the first.
    */
   function createCable(THREE, points, { radius = 0.045, color = 0x1f2430 } = {}) {
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05 });
@@ -148,14 +104,12 @@
     tube.receiveShadow = true;
     const g = new THREE.Group();
     g.add(tube);
-    for (const [at, toward] of [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]]) {
-      const plug = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.4, radius * 3, radius * 6), new THREE.MeshStandardMaterial({ color: 0xd8dde6, roughness: 0.4 }));
-      plug.position.copy(at);
-      plug.lookAt(toward);
-      plug.translateZ(radius * 2);
-      plug.castShadow = true;
-      g.add(plug);
-    }
+    const plug = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.4, radius * 3.4, radius * 6), mat);
+    plug.position.copy(points[0]);
+    plug.lookAt(points[1]);
+    plug.translateZ(radius * 2);
+    plug.castShadow = true;
+    g.add(plug);
     return g;
   }
 
@@ -255,7 +209,6 @@
   }
 
   window.createSurface = createSurface;
-  window.createSwitch = createSwitch;
   window.createCable = createCable;
   window.screenCanvas = screenCanvas;
 })();
