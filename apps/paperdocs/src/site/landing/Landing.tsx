@@ -232,7 +232,7 @@ const COVER_ALT = "A white model city at sunset, seen from a corner, where five 
 const COVER_HINT = "Hover over a building to see its mission.";
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =
-    "A desktop showing Paperboard's launcher beside an all-in-one and a laptop each running npx @mileniumhq/paperboard, with a mini PC and a Raspberry Pi, on one oak surface";
+    "A desktop showing Paperboard's launcher beside an all-in-one installing Paperboard with npx @mileniumhq/paperboard and a laptop opening it, with a mini PC and a Raspberry Pi, all cabled into one network switch on an oak surface";
 
 export function Landing() {
     return (

@@ -1,7 +1,8 @@
 (() => {
   // The landing's computers section (shots.mjs "desk"): an oak surface for
-  // the models to stand on and the command lines on their screens, built in
-  // code for the studio (stage.html).
+  // the models to stand on, the network switch and cables that join them, and
+  // the command lines on their screens, built in code for the studio
+  // (stage.html).
 
   // One seeded sequence, so the grain is the same every render.
   function random(seed) {
@@ -94,10 +95,76 @@
   }
 
   /**
+   * A network switch in the models' navy, its ports along the front (+z),
+   * each with a green link light. `userData.ports` are the plug points, left
+   * to right, for the cables to run into.
+   */
+  function createSwitch(THREE, { ports = 8 } = {}) {
+    const W = 2.4;
+    const H = 0.36;
+    const D = 1.1;
+    const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, flatShading: true, ...extra });
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), flat(0x173763));
+    body.position.y = H / 2 + 0.03;
+    g.add(body);
+    // rubber feet, so it sits a hair off the wood
+    for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) {
+      for (const z of [-D / 2 + 0.2, D / 2 - 0.2]) {
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.16), flat(0x0c1e3a));
+        foot.position.set(x, 0.015, z);
+        g.add(foot);
+      }
+    }
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, H - 0.1, 0.02), flat(0x2a6fd6));
+    fascia.position.set(0, H / 2 + 0.03, D / 2 + 0.01);
+    g.add(fascia);
+    const portMat = flat(0x0c1e3a);
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x73ff99, emissiveIntensity: 1.2 });
+    const span = W - 0.7;
+    g.userData.ports = [];
+    for (let i = 0; i < ports; i++) {
+      const x = -span / 2 + (span * i) / (ports - 1);
+      const port = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.04), portMat);
+      port.position.set(x, H / 2 + 0.01, D / 2 + 0.02);
+      g.add(port);
+      const light = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.02), lightMat);
+      light.position.set(x, H / 2 + 0.11, D / 2 + 0.03);
+      g.add(light);
+      g.userData.ports.push(new THREE.Vector3(x, H / 2 + 0.01, D / 2 + 0.04));
+    }
+    return g;
+  }
+
+  /**
+   * A cable through `points` (Vector3s, the first and last its plugs), with a
+   * plug at each end. Between the plugs it lies on the surface.
+   */
+  function createCable(THREE, points, { radius = 0.045, color = 0x1f2430 } = {}) {
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05 });
+    const curve = new THREE.CatmullRomCurve3(points, false, "centripetal");
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(64, points.length * 24), radius, 10, false), mat);
+    tube.castShadow = true;
+    tube.receiveShadow = true;
+    const g = new THREE.Group();
+    g.add(tube);
+    for (const [at, toward] of [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]]) {
+      const plug = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.4, radius * 3, radius * 6), new THREE.MeshStandardMaterial({ color: 0xd8dde6, roughness: 0.4 }));
+      plug.position.copy(at);
+      plug.lookAt(toward);
+      plug.translateZ(radius * 2);
+      plug.castShadow = true;
+      g.add(plug);
+    }
+    return g;
+  }
+
+  /**
    * A screen's picture, `aspect` wide to 1 tall: part of a screenshot
-   * (`src`, its `crop` as [left, top, width] in fractions, the height
-   * following the screen's shape), or a command line (`terminal`: its title
-   * and lines, a line starting "$ " being a command typed at the prompt).
+   * (`src`, with `fit` the [left, top, right, bottom] box in fractions that
+   * must show, centred and grown to the screen's shape), or a command line (`terminal`: its title
+   * and lines, a line starting "$ " being a command typed at the prompt,
+   * wrapped at `columns`).
    */
   async function screenCanvas(spec, aspect) {
     const canvas = document.createElement("canvas");
@@ -110,12 +177,30 @@
       await image.decode().catch(() => {
         throw new Error(`render: screen ${spec.src} failed to load`);
       });
-      const [left, top, width] = spec.crop ?? [0, 0, 1];
-      const sw = width * image.width;
-      ctx.drawImage(image, left * image.width, top * image.height, sw, sw / aspect, 0, 0, canvas.width, canvas.height);
+      const [left, top, right, bottom] = spec.fit ?? [0, 0, 1, 1];
+      const bw = (right - left) * image.width;
+      const bh = (bottom - top) * image.height;
+      const sw = Math.max(bw, bh * aspect);
+      const sh = sw / aspect;
+      const cx = ((left + right) / 2) * image.width;
+      const cy = ((top + bottom) / 2) * image.height;
+      ctx.drawImage(image, cx - sw / 2, cy - sh / 2, sw, sh, 0, 0, canvas.width, canvas.height);
       return canvas;
     }
-    const { title, lines } = spec.terminal;
+    const { title } = spec.terminal;
+    // long output wraps at the window's width, as a terminal would
+    const columns = spec.terminal.columns ?? Math.max(...spec.terminal.lines.map((l) => l.length));
+    const lines = spec.terminal.lines.flatMap((line) => {
+      const rows = [];
+      let row = "";
+      for (const word of line.split(" ")) {
+        if (row && row.length + 1 + word.length > columns) {
+          rows.push(row);
+          row = word;
+        } else row = row ? `${row} ${word}` : word;
+      }
+      return [...rows, row];
+    });
     const W = canvas.width;
     const H = canvas.height;
     ctx.fillStyle = "#101216";
@@ -135,7 +220,7 @@
     ctx.textBaseline = "middle";
     ctx.fillText(title, W / 2, bar / 2);
     // as large as the longest line allows, so it reads at a glance
-    const size = Math.min((H - bar) / (lines.length + 1.6) / 1.3, (W * 0.88) / ((Math.max(...lines.map((l) => l.length)) + 2) * 0.62), H / 9);
+    const size = Math.min((H - bar) / (lines.length + 1.6) / 1.3, (W * 0.88) / ((columns + 2) * 0.62), H / 9);
     ctx.font = `${Math.round(size)}px "DejaVu Sans Mono", monospace`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
@@ -148,7 +233,7 @@
         ctx.fillStyle = "#f2f4f7";
         ctx.fillText(line.slice(2), x + size * 1.25, y);
       } else {
-        ctx.fillStyle = line.startsWith("✓") ? "#5fd38a" : "#a8b1bd";
+        ctx.fillStyle = "#a8b1bd";
         ctx.fillText(line, x, y);
       }
       y += size * 1.3;
@@ -170,5 +255,7 @@
   }
 
   window.createSurface = createSurface;
+  window.createSwitch = createSwitch;
+  window.createCable = createCable;
   window.screenCanvas = screenCanvas;
 })();

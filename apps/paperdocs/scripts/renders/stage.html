@@ -54,6 +54,7 @@ async function drawnTexture(root, screen, flipped) {
 
 async function loadModel(spec) {
     if (spec.model === "all-in-one") return { root: window.createAllInOne(THREE), flipped: false };
+    if (spec.model === "switch") return { root: window.createSwitch(THREE, spec.switch), flipped: false };
     if (spec.model === "surface") return { root: window.createSurface(THREE, spec.surface), flipped: false };
     if (spec.model === "city") return { root: await window.createCity(THREE, spec.city), flipped: false };
     const gltf = await new Promise((resolve, reject) =>
@@ -61,6 +62,43 @@ async function loadModel(spec) {
             () => reject(new Error(`render: model ${spec.model} failed to load`))));
     // GLB screens are UV'd upside down relative to the all-in-one.
     return { root: gltf.scene, flipped: true };
+}
+
+// A cable between two items (shots.mjs `wires`): from the `to` item's next
+// free port (a model's userData.ports) along the surface through `via`
+// ([x, z] points) and into the `from` item, wherever a low line from the last
+// point toward `aim` ([x, z], the item's middle by default) meets the model.
+const RADIUS = 0.045;
+const usedPorts = new Map();
+const middle = (object) => new THREE.Box3().expandByObject(object).getCenter(new THREE.Vector3());
+function port(group, index) {
+    const model = group.children[index].children[0];
+    const used = usedPorts.get(index) ?? 0;
+    if (!model.userData.ports || used >= model.userData.ports.length) throw new Error(`render: item ${index} has no free port`);
+    usedPorts.set(index, used + 1);
+    const at = model.localToWorld(model.userData.ports[used].clone());
+    const out = new THREE.Vector3(0, 0, 1).transformDirection(model.matrixWorld).setY(0).normalize();
+    return { at, out };
+}
+function plug(group, index, from, aim) {
+    const model = group.children[index].children[0];
+    const box = new THREE.Box3().expandByObject(model);
+    const height = Math.min(0.15, (box.max.y - box.min.y) * 0.4);
+    const origin = new THREE.Vector3(from.x, box.min.y + height, from.z);
+    const dir = new THREE.Vector3(aim.x - from.x, 0, aim.z - from.z).normalize();
+    const [hit] = new THREE.Raycaster(origin, dir).intersectObject(model, true);
+    if (!hit) throw new Error(`render: a wire into item ${index} misses it; change its via or aim`);
+    return { at: hit.point.addScaledVector(dir, 0.02), out: dir.negate() };
+}
+function cable(group, wire) {
+    group.updateMatrixWorld(true);
+    const via = (wire.via ?? []).map(([x, z]) => new THREE.Vector3(x, RADIUS, z));
+    const a = port(group, wire.to);
+    const aim = wire.aim ? new THREE.Vector3(wire.aim[0], 0, wire.aim[1]) : middle(group.children[wire.from]);
+    const b = plug(group, wire.from, via[via.length - 1] ?? a.at.clone().addScaledVector(a.out, 0.7), aim);
+    // out of the plug, down to the wood, then along it
+    const leave = ({ at, out }) => [at, at.clone().addScaledVector(out, 0.3).setY(Math.max(RADIUS, at.y * 0.5)), at.clone().addScaledVector(out, 0.7).setY(RADIUS)];
+    return window.createCable(THREE, [...leave(a), ...via, ...leave(b).reverse()], { radius: RADIUS });
 }
 
 async function dress(root, flipped, screen) {
@@ -109,6 +147,7 @@ window.renderShot = async (shot) => {
     scene.add(sun);
 
     const group = new THREE.Group();
+    usedPorts.clear();
     for (const item of shot.items) {
         const { root, flipped } = await loadModel(item);
         await dress(root, flipped, item.screen);
@@ -119,6 +158,7 @@ window.renderShot = async (shot) => {
         holder.position.set(item.x ?? 0, item.y ?? 0, item.z ?? 0);
         group.add(holder);
     }
+    for (const wire of shot.wires ?? []) group.add(cable(group, wire));
     scene.add(group);
 
     // Sit everything on the floor and centre it, then frame the camera on its
@@ -128,7 +168,7 @@ window.renderShot = async (shot) => {
     const bounds = () => {
         group.updateMatrixWorld(true);
         const box = new THREE.Box3();
-        group.children.forEach((holder, i) => { if (!shot.items[i].backdrop) box.expandByObject(holder); });
+        shot.items.forEach((item, i) => { if (!item.backdrop) box.expandByObject(group.children[i]); });
         return box;
     };
     const box = bounds();
