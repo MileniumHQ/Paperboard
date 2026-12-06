@@ -11,7 +11,7 @@ import {
     assertHost, exists, linkFolder, pushChat, redact, report, serverSecret, settingPort, settled, singleLine, writePrivate,
 } from "../serviceKit";
 import { SOURCE_CALLS, type SourceMetrics } from "../source";
-import { chatText, cvarValue, mapName, optionValue } from "../source/config";
+import { chatText, consoleCommand, cvarValue, mapName, optionValue } from "../source/config";
 import { consoleLine, logBody, parseLogLine, steamId, isSteamId } from "../source/log";
 import { SourceRoster } from "../source/roster";
 import { playerBlocks, SourcePlayers } from "../source/people";
@@ -287,11 +287,7 @@ export function cs2Service(ctx: Server): GameService {
         async saveWorld() { throw new Error("Counter-Strike 2 keeps no world to save"); },
         stopTimeoutMs: 30_000, stopEntry: "quit",
         stop: () => send("quit"),
-        commandLine(command) {
-            const line = singleLine(command, "Command").trim();
-            if (/^(quit|exit|rcon_password|sv_setsteamaccount)\b/i.test(line)) throw new Error("Paperboard keeps the server's passwords and stops it; use Options and Stop");
-            return `${line}\n`;
-        },
+        commandLine: (command) => `${consoleCommand(command)}\n`,
         sendChat: (message) => send(`say ${chatText(message)}`),
         observeLine(raw) {
             const line = redact(raw.replace(/\r/g, ""), local.secrets);

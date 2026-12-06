@@ -21,7 +21,7 @@ import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
 import { writeFileAtomicSync } from "../core/storage";
 import { getDisplayHost } from "../core/util";
-import { DEFAULT_LISTEN_PORT } from "../cli/cli";
+import { DEFAULT_LISTEN_PORT, EXIT } from "../cli/cli";
 import { getLocalDir, getPaperboardDir, ensurePrivateDir } from "../core/paths";
 import {
     craneHandshakePath, removeCraneHandshake,
@@ -183,7 +183,7 @@ export async function startPaperCraneServer(
 // plaintext loopback server beside a TLS one, and the WebSocket server both
 // upgrade into.
 // A network port opened later (NetworkPort) is served the same way.
-function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void) {
+function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void, exitForUpdate: () => void) {
     const { tlsIdentity, staticToken } = config;
     const sessions = new DavSessionStore();
     const onRequest = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
@@ -274,6 +274,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         peers,
         keeper,
         networkOpen: () => network.current() !== null,
+        exitForUpdate,
     });
     return { server, localServer, wss, network, peers, keeper };
 }
@@ -297,7 +298,9 @@ interface DaemonParts {
 // - SIGTERM/SIGINT: ends the daemon, never the workloads it supervises: a
 //   service manager's stop or restart (an OS update, a crane update) must
 //   not take a game server down. The next daemon adopts them. Panel
-//   services get their grace to finish a write.
+//   services get their grace to finish a write. exitForUpdate()
+//   (system:update) stops the same way, exiting with EXIT.RESTART for the
+//   service manager to start the new binary.
 // - any other process exit: children must never outlive the daemon, so
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
@@ -317,7 +320,7 @@ function daemonLifecycle(parts: DaemonParts) {
             else engine.killAllClients();
         }
     };
-    const onSignal = async () => {
+    const leave = async (code: number) => {
         removeHandshake();
         leavingWorkloads = true;
         engine.releaseAllClients();
@@ -328,8 +331,9 @@ function daemonLifecycle(parts: DaemonParts) {
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
-        process.exit(0);
+        process.exit(code);
     };
+    const onSignal = () => leave(EXIT.OK);
     const stop = () => {
         if (stopped) return;
         stopped = true;
@@ -383,26 +387,44 @@ function daemonLifecycle(parts: DaemonParts) {
         advertise(handle: AdvertisementHandle | null) {
             advertisement = handle;
         },
+        exitForUpdate() {
+            process.off("SIGTERM", onSignal);
+            process.off("SIGINT", onSignal);
+            void leave(EXIT.RESTART);
+        },
     };
 }
+
+// The process that started this one, read as the module loads: by the time
+// the daemon is ready, a parent that died during startup has already been
+// replaced by init or a subreaper, and process.ppid would name that instead
+const launchedBy = process.ppid;
 
 // A Windows user task runs the daemon under conhost --headless, and ending
 // the task ends only conhost: the daemon then stops the way a signal stops
 // it, leaving its workloads for the next daemon
 function followParent(): void {
-    const parent = process.ppid;
-    const timer = setInterval(() => {
+    const stop = () => {
+        clearInterval(timer);
+        logger.info(`[Paperboard Server] the process that started the daemon (PID ${launchedBy}) is gone; stopping`);
+        process.emit("SIGTERM");
+    };
+    const check = () => {
+        // POSIX hands an orphan to init or a subreaper, so a changed (or
+        // init's) parent PID is a parent that is gone
+        if (launchedBy <= 1 || process.ppid !== launchedBy) return stop();
         try {
-            process.kill(parent, 0);
+            process.kill(launchedBy, 0);
         } catch (err) {
             // quiet: EPERM is a parent that is there, only not ours to signal
             if (errorCode(err) === "EPERM") return;
-            clearInterval(timer);
-            logger.info(`[Paperboard Server] the process that started the daemon (PID ${parent}) is gone; stopping`);
-            process.emit("SIGTERM");
+            stop();
         }
-    }, 2000);
+    };
+    const timer = setInterval(check, 2000);
     timer.unref();
+    // soon, not now: a stop that starts in the middle of startup would race it
+    setImmediate(check);
 }
 
 // One attempt to listen on a port. Builds the attempt's own engine, auth and
@@ -424,7 +446,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 ? { host: NETWORK_HOST, port: open.port, secure: true }
                 : { host, port: (server.address() as { port: number }).port, secure: tlsIdentity !== null });
         };
-        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged);
+        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
         const lifecycle = daemonLifecycle({

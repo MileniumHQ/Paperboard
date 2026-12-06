@@ -226,6 +226,7 @@ Arch         x64`}
                     <tr><td><PaperCode>1</PaperCode></td><td>The command ran and failed. The reason is printed.</td></tr>
                     <tr><td><PaperCode>2</PaperCode></td><td>The command line was wrong: an unknown option or command, a bad value, or <PaperCode>--headless</PaperCode> with <PaperCode>--start-pairing</PaperCode>. It prints the error and the usage. Nothing starts.</td></tr>
                     <tr><td><PaperCode>3</PaperCode></td><td><PaperCode>status</PaperCode> only: no daemon is running for the data directory.</td></tr>
+                    <tr><td><PaperCode>75</PaperCode></td><td>The daemon stopped so its service starts the new version an update put in place.</td></tr>
                     <tr><td><PaperCode>130</PaperCode></td><td><PaperCode>pair</PaperCode> was cancelled with Ctrl+C.</td></tr>
                 </tbody>
             </PaperTable>

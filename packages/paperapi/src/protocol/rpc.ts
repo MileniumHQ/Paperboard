@@ -576,7 +576,10 @@ export interface RpcResults {
     "peer:panels": { differ: string[] };
     "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };
-    "system:update": { accepted?: boolean; status?: string; restartRequired?: boolean; message?: string };
+    // current: already at that version. restarting: in place, and the
+    // daemon stops for its service manager to start it. awaiting-restart:
+    // in place, and it runs from the daemon's next start.
+    "system:update": { status: "current" | "restarting" | "awaiting-restart" };
 
     "secrets:set": Success;
     "secrets:get": { found: boolean; value?: string | null };

@@ -96,6 +96,7 @@ interface ServerOptions extends TunnelOptions {
     peers?: Peers;
     keeper?: PanelKeeper;
     networkOpen?: () => boolean;
+    exitForUpdate?: () => void;
 }
 
 const MAX_LOGGED_TEXT = 500;
@@ -313,6 +314,7 @@ export function setupWebSocketServer(
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,
                     networkOpen: () => options.networkOpen?.() ?? false,
+                    exitForUpdate: options.exitForUpdate ?? null,
                     sendEvent,
                     broadcastEvent,
                     reply: send,

@@ -232,15 +232,17 @@ describe("panel assets and /panel-files", () => {
 		// Over HTTP no spelling reaches the file: the URL parser removes raw and
 		// %2e%2e dot segments, which leaves a path naming no panel (404) or no
 		// panel id at all (400). The route decodes each segment (so file names
-		// with spaces work), so an encoded slash reaches the shared resolver as
-		// a traversal and is refused (403), as /panel-files refuses it.
+		// with spaces work) and refuses one that decodes to a slash (400), so
+		// no file has a second address, as /panel-files refuses it.
 		const spellings: Array<[string, number]> = [
 			["../../SENTINEL", 404],
-			["%2e%2e%2f%2e%2e%2fSENTINEL", 403],
-			["..%2f..%2fSENTINEL", 403],
+			["%2e%2e%2f%2e%2e%2fSENTINEL", 400],
+			["..%2f..%2fSENTINEL", 400],
+			["..%5c..%5cSENTINEL", 400],
 			["%2e%2e/%2e%2e/SENTINEL", 404],
 			["dist/../../SENTINEL", 404],
-			["dist/..%2f..%2fSENTINEL", 403],
+			["dist/..%2f..%2fSENTINEL", 400],
+			["index.html%2f.", 400],
 			["..", 400],
 			["%2e%2e", 400],
 		];
@@ -249,12 +251,19 @@ describe("panel assets and /panel-files", () => {
 			expect({ spelled, status: res.status }).toEqual({ spelled, status });
 			expect(res.body.toString()).not.toContain("SENTINEL-BYTES");
 		}
-		for (const spelled of ["../test.other/theirs.txt", "%2e%2e/test.other/theirs.txt", "%2e%2e%2ftest.other%2ftheirs.txt", "sub/../../test.other/theirs.txt"]) {
+		const fileSpellings: Array<[string, number]> = [
+			["../test.other/theirs.txt", 403],
+			["%2e%2e/test.other/theirs.txt", 403],
+			["sub/../../test.other/theirs.txt", 403],
+			["%2e%2e%2ftest.other%2ftheirs.txt", 400],
+			["sub%2fdoc.txt", 400],
+		];
+		for (const [spelled, status] of fileSpellings) {
 			const res = await request(port, { path: `/panel-files/test.assets/${spelled}`, headers: auth });
-			expect({ spelled, status: res.status }).toEqual({ spelled, status: 403 });
+			expect({ spelled, status: res.status }).toEqual({ spelled, status });
 			expect(res.body.toString()).not.toContain("SENTINEL-BYTES");
 			const put = await request(port, { method: "PUT", path: `/panel-files/test.assets/${spelled}`, headers: auth, body: "overwrite" });
-			expect({ spelled, put: put.status }).toEqual({ spelled, put: 403 });
+			expect({ spelled, put: put.status }).toEqual({ spelled, put: status });
 		}
 		expect(fs.readFileSync(path.join(daemon.dataDir, "files", "test.other", "theirs.txt"), "utf8")).toBe("SENTINEL-BYTES");
 		for (const reserved of ["settings", "shell-backups", "default"]) {
@@ -363,6 +372,6 @@ describe("panel assets and /panel-files", () => {
 		expect((await request(port, { path: `/panel-files/settings?path=${encodeURIComponent(path.join(outside, "photo.jpg"))}`, headers: auth })).status).toBe(400);
 		// the panel's own files are still bounded by its storage
 		expect((await request(port, { path: `/panel-files/test.assets/doc.txt?path=${encodeURIComponent(path.join(outside, "photo.jpg"))}`, headers: auth })).body.toString()).toBe("doc");
-		expect((await request(port, { path: "/panel-files/test.assets/%2e%2e%2ftest.other%2ftheirs.txt", headers: auth })).status).toBe(403);
+		expect((await request(port, { path: "/panel-files/test.assets/%2e%2e/test.other/theirs.txt", headers: auth })).status).toBe(403);
 	});
 });

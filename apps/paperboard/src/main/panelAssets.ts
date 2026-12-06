@@ -2,11 +2,12 @@
 // lives in apps/daemon/src/panels/panelAssets.ts (one implementation shared with the
 // daemon /panel/ route), and the document helpers live in
 // shared/panelDocument.ts for every host; this module re-exports the
-// resolver and adds the panel:// host split and the nonce.
+// resolver and its path decoder, and adds the panel:// host split and the nonce.
 import * as crypto from "crypto";
 
 export {
     resolveLocalPanelFile,
+    decodePathSegments,
     type PanelAssetResolution,
     PANEL_TRAVERSAL_VECTORS,
 } from "daemon/panels/panelAssets";

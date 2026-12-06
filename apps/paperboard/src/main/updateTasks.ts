@@ -1,7 +1,8 @@
 // Running a planned update (updatePlan.ts) on its computer, as a job of the
 // update queue: panels and packages install unless something people rely on
 // is using them (then the job ends held), and Paperboard Server replaces
-// itself and must report the new version back.
+// itself and must report the new version back, unless it runs as no service
+// and waits for someone to restart it.
 import connectionPool from "./communication/papercrane/ConnectionPool";
 import { logger } from "daemon/core/logger";
 import { semverGt } from "@mileniumhq/release";
@@ -16,9 +17,9 @@ export const TASK_TIMEOUT_MS = 10 * 60_000;
 /** a panel held by its processes: what to install once they are gone, by hold key */
 export const heldPanels = new Map<string, { task: UpdateTask; processes: string[] }>();
 
-// polls system:info until the respawned daemon reports the target version.
-// system:update only initiates the swap; the version fact is recorded only
-// on this confirmation, never optimistically.
+// polls system:info until the daemon its service manager started again
+// reports the target version: the version fact is recorded only on this
+// confirmation, never optimistically.
 async function confirmCraneVersion(computerId: string, version: string, timeoutMs = 90_000): Promise<boolean> {
     const client = connectionPool.getClient(computerId);
     const deadline = Date.now() + timeoutMs;
@@ -174,7 +175,7 @@ async function installPackage(task: UpdateTask, key: string, onProgress: OnProgr
     };
 }
 
-async function updateServer(task: UpdateTask, report: (progress: UpdateProgress) => void): Promise<void> {
+async function updateServer(task: UpdateTask, report: (progress: UpdateProgress) => void): Promise<"awaiting-restart" | void> {
     // execution-time backstop: crane self-update refuses
     // without a checksum exactly like panels and packages
     if (!validSha256(task.sha256)) {
@@ -186,9 +187,9 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
     if (!task.downloadUrl) throw new Error(`Install refused for Paperboard Server update on ${task.computerId}: the release has no download address`);
     report({ stage: "installing", percent: null });
     const client = connectionPool.getClient(task.computerId);
-    let current = false;
+    let status: Awaited<ReturnType<typeof client.updateCrane>>;
     try {
-        await client.updateCrane(task.version, task.downloadUrl, task.sha256, task.signature);
+        status = await client.updateCrane(task.version, task.downloadUrl, task.sha256, task.signature);
     } catch (err) {
         // another app updated it first: a server already at or past the release
         // refuses it as not newer (from v0.5 one at it answers that it's current)
@@ -196,13 +197,16 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
         if (!info?.version || semverGt(task.version, info.version)) throw err;
         // one past it is newer than what this app would record
         if (info.version !== task.version) return;
-        current = true;
+        status = "current";
     }
-    // confirm before recording: system:update only initiates (the daemon
-    // swaps and respawns), so crane_version is persisted only when the new
-    // binary actually reports back. A failed swap leaves the recorded
+    // in place, and the old daemon keeps running until someone restarts it:
+    // nothing reports the new version yet, so nothing is recorded
+    if (status === "awaiting-restart") return "awaiting-restart";
+    // confirm before recording: the daemon stopped for its service manager
+    // to start the new binary, so crane_version is persisted only when that
+    // binary actually reports back. A failed start leaves the recorded
     // version stale and the next run retries instead of skipping a lie.
-    if (!current && !(await confirmCraneVersion(task.computerId, task.version))) {
+    if (status === "restarting" && !(await confirmCraneVersion(task.computerId, task.version))) {
         throw new Error(`Paperboard Server update to ${task.version} on ${task.computerName ?? task.computerId} did not report back`);
     }
     try {

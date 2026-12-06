@@ -6,8 +6,9 @@
 export type UpdateKind = "app" | "panel" | "package" | "server";
 
 // held: downloaded or planned, but something is using what it replaces;
-// it moves to the queue's holds
-export type UpdateStatus = "queued" | "running" | "done" | "held" | "failed";
+// it moves to the queue's holds. awaiting-restart: Paperboard Server is in
+// place and runs once someone restarts it (it runs as no service).
+export type UpdateStatus = "queued" | "running" | "done" | "held" | "awaiting-restart" | "failed";
 
 export type UpdateStage = "stopping" | "downloading" | "installing";
 
@@ -62,13 +63,14 @@ export interface UpdateQueueState {
 
 /**
  * What one look for updates came to, as Settings says it: how many updates
- * ran, waited for what uses them, or failed; the linked panels it left
- * alone (they run from their source folder); and the first reason anything
- * went wrong.
+ * ran, waited for what uses them, wait for Paperboard Server to restart, or
+ * failed; the linked panels it left alone (they run from their source
+ * folder); and the first reason anything went wrong.
  */
 export interface UpdateCheckOutcome {
     updated: number;
     held: number;
+    awaitingRestart: number;
     failed: number;
     linked: number;
     problem: string | null;

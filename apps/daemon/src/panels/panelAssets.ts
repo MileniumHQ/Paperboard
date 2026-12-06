@@ -15,6 +15,20 @@ export type PanelAssetResolution =
     | { kind: "forbidden" }
     | { kind: "ok"; file: string };
 
+// A URL path's segments, percent-decoded ("my%20image.png"). A segment that
+// decodes to a "/" or "\\" is refused rather than made a separator, so each
+// file has one address. null when a segment won't decode or decodes to a slash
+export function decodePathSegments(encoded: string): string[] | null {
+    let segments: string[];
+    try {
+        segments = encoded.split("/").map(decodeURIComponent);
+    } catch (err) {
+        if (err instanceof URIError) return null;
+        throw err;
+    }
+    return segments.some((segment) => /[/\\]/.test(segment)) ? null : segments;
+}
+
 // shared traversal vectors: every panel-asset surface (local panel://
 // protocol, daemon /panel/ route) proves THESE subpaths stay inside the
 // panel dir. Tests interpolate their own fixture names around them.

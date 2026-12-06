@@ -24,6 +24,9 @@ export const EXIT = {
     USAGE: 2,
     // `status`: no daemon is running for this data directory
     NOT_RUNNING: 3,
+    // the daemon stopped for its service manager to start the binary an
+    // update put in place: a failure, so systemd and launchd start it again
+    RESTART: 75,
     // interrupted with Ctrl+C
     INTERRUPTED: 130,
 } as const;
