@@ -21,6 +21,10 @@ export interface TunnelOptions {
     /** the paired-computers file, for those the app knows by another id; a standalone daemon (papercrane serve, the
      *  systemd service) reads the one in its own data folder */
     remotesFile?: string;
+    /** whether a listed computer is known to be off: a tunnel to it is refused at once */
+    down?: (id: string) => boolean;
+    /** a tunnel to a listed computer couldn't reach it */
+    missed?: (id: string) => void;
     /** upstream ping interval for remote tunnels (tests shorten it) */
     tunnelHeartbeatMs?: number;
 }
@@ -127,6 +131,11 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
             }));
             return;
         }
+        // known to be off: the page says so now, not after a dial that times out
+        if (options.down?.(entry.id)) {
+            ws.send(JSON.stringify({ type: "tunnel-closed", id: tunnelId, reason: "unreachable" }));
+            return;
+        }
         try {
             // its .local name and last address at once; the pinned certificate says which is it
             const dial = dialPinned(remoteHosts(entry), entry.port, entry.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD, token: entry.token });
@@ -220,6 +229,8 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                 },
                 (err) => {
                     logger.debug(`[tunnel ${tunnelId}] upstream connection error:`, err);
+                    // not one given up (closed, timed out) while it was dialed
+                    if (tunnels.get(tunnelId) === tunnel) options.missed?.(entry.id);
                     closeTunnel(tunnelId, { reason: "unreachable" });
                 },
             );

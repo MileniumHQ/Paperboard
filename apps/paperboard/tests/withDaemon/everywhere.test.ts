@@ -3,6 +3,7 @@
 // and the others are reached through that daemon.
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { configureHostConnection, defineContract, everywhere, onComputer, shape, sharedBy, type Everywhere } from "@mileniumhq/paperapi";
 import { computerId, printOf } from "daemon/peers/computerLine";
@@ -218,6 +219,34 @@ describe("a panel on every paired computer", () => {
 		await shared.fields.notes.set("two", { text: "while it was off" });
 		const back = await crane(other, port);
 		await waitFor("what it missed", async () => JSON.stringify(await theirs(back)) === JSON.stringify({ two: { text: "while it was off" }, odd: 12 }));
+	});
+
+	test("one its computer knows is off is off at once on a page opened after, and is followed again once it's back", async () => {
+		const { other, there } = await three();
+		const all = open();
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+		const port = there.port;
+		await there.stop();
+		// the page's computer dialed it and found nothing there
+		await waitFor("it to be off", () => row(all, idOf(other))?.error === "Remote tunnel failed: unreachable");
+
+		// now nothing answers at its address, as a computer that is off doesn't: a dial waits out its whole timeout
+		const held: net.Socket[] = [];
+		const silent = net.createServer((socket) => void held.push(socket));
+		await new Promise<void>((resolve) => silent.listen(port, "0.0.0.0", resolve));
+		try {
+			const later = open();
+			const opened = Date.now();
+			await waitFor("it to be off on the new page", () => row(later, idOf(other))?.status === "off");
+			// well short of the 5 s the page gives a tunnel to open, which a dial to it would take
+			expect(Date.now() - opened).toBeLessThan(2_000);
+		} finally {
+			for (const socket of held) socket.destroy();
+			await new Promise<void>((resolve) => silent.close(() => resolve()));
+		}
+
+		await crane(other, port);
+		await waitFor("it to be back", () => row(all, idOf(other))?.status === "connected");
 	});
 
 	test("a state this page can't read is outdated, and says what it says no more", async () => {

@@ -210,7 +210,12 @@ export function setupWebSocketServer(
             if (!identity.authenticated) ws.close(4401, "Authentication timed out");
         }, HANDSHAKE_TIMEOUT_MS);
         handshakeTimer.unref?.();
-        const tunnels = socketTunnels(ws, identity, { ...options, listed: (id) => options.peers?.remote(id) });
+        const tunnels = socketTunnels(ws, identity, {
+            ...options,
+            listed: (id) => options.peers?.remote(id),
+            down: (id) => options.peers?.isDown(id) ?? false,
+            missed: (id) => options.peers?.missed(id),
+        });
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
