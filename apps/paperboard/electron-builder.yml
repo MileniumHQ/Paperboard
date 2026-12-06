@@ -98,4 +98,7 @@ deb:
     artifactName: ${name}-${version}-linux-${arch}.${ext}
 rpm:
     artifactName: ${name}-${version}-linux-${arch}.${ext}
+    # rpm runs the old version's after-remove on an upgrade too
+    afterRemove: linux/rpm-after-remove.sh
+    fpm: ["--rpm-posttrans", "linux/rpm-posttrans.sh"]
 npmRebuild: false

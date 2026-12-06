@@ -7,7 +7,7 @@
 // computer and by the daemon's tunnels to it.
 import type { WebSocket } from "ws";
 import { pinnedTlsOptions } from "./pinnedTls";
-import { pinnableWebSocket } from "./pinnableWebSocket";
+import { PinnableWebSocket } from "./pinnableWebSocket";
 import { UPGRADE_TOKEN_HEADER } from "../server/wsFrames";
 
 export interface PinnedDial {
@@ -23,14 +23,13 @@ const where = (host: string, port: number) => `${host.includes(":") && !host.sta
 export function dialPinned(hosts: readonly string[], port: number, cert: string, options: { timeoutMs: number; maxPayload?: number; token?: string }): PinnedDial {
     if (hosts.length === 0) throw new Error("A computer needs an address to connect to");
     const tls = pinnedTlsOptions(cert);
-    const Socket = pinnableWebSocket();
     // set by the promise's executor, which runs before this returns
     let cancel!: () => void;
     const result = new Promise<{ socket: WebSocket; host: string }>((resolve, reject) => {
         const failures = new Map<string, string>();
         const dials = [...new Set(hosts)].map((host) => ({
             host,
-            socket: new Socket(`wss://${where(host, port)}`, {
+            socket: new PinnableWebSocket(`wss://${where(host, port)}`, {
                 ...tls,
                 ...(options.maxPayload ? { maxPayload: options.maxPayload } : {}),
                 // sent only once the handshake showed the pinned certificate

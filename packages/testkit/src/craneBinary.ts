@@ -6,6 +6,11 @@
 // workload under a supervisor by re-running its own executable with
 // `--supervise`, which only a compiled crane (or the desktop app) can do.
 //
+// It is compiled from a copy of the daemon's sources that is deleted once it
+// is built: on the computers a crane ships to, the tree it was built from
+// isn't there, so a binary that still reads from that tree fails here as it
+// would there.
+//
 // A daemon that never listens is stopped before the start fails, and one the
 // suite never stops is stopped as the test process ends.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -18,14 +23,30 @@ import { undoOnExit } from "./cleanup";
 const START_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 10_000;
 
-/** compiles the crane from this checkout into `outDir`; returns the executable */
+/** compiles the crane from this checkout's sources into `outDir`, from a copy that is gone once it's built; returns the executable */
 export function buildCrane(outDir: string): string {
     const binary = path.join(outDir, process.platform === "win32" ? "papercrane.exe" : "papercrane");
     // the release's own recipe (supervisor embedded), for this computer
-    const { cmd: [bun, ...args], cwd } = craneCompileCommand(binary);
-    const build = spawnSync(bun!, args, { cwd, encoding: "utf8" });
-    if (build.status !== 0 || !fs.existsSync(binary)) {
-        throw new Error(`Building the crane daemon failed (exit ${build.status}):\n${build.stdout}\n${build.stderr}`);
+    const { cmd: [bun, ...args], cwd: daemonDir } = craneCompileCommand(binary);
+    const tree = fs.mkdtempSync(path.join(os.tmpdir(), "pb-crane-src-"));
+    const copy = path.join(tree, "apps", "daemon");
+    // the packages it imports stay where they are, reached the way the checkout reaches them
+    const links = [
+        [path.join(daemonDir, "node_modules"), path.join(copy, "node_modules")],
+        [path.join(daemonDir, "..", "..", "node_modules"), path.join(tree, "node_modules")],
+    ] as const;
+    try {
+        fs.mkdirSync(copy, { recursive: true });
+        for (const entry of ["src", "package.json", "tsconfig.json"]) fs.cpSync(path.join(daemonDir, entry), path.join(copy, entry), { recursive: true });
+        for (const [target, link] of links) fs.symlinkSync(target, link, "junction");
+        const build = spawnSync(bun!, args, { cwd: copy, encoding: "utf8" });
+        if (build.status !== 0 || !fs.existsSync(binary)) {
+            throw new Error(`Building the crane daemon failed (exit ${build.status}):\n${build.stdout}\n${build.stderr}`);
+        }
+    } finally {
+        // the links go first, so deleting the copy never reaches the packages they lead to
+        for (const [, link] of links) if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.unlinkSync(link);
+        fs.rmSync(tree, { recursive: true, force: true });
     }
     return binary;
 }
