@@ -15,12 +15,9 @@ export type PanelAssetResolution =
     | { kind: "forbidden" }
     | { kind: "ok"; file: string };
 
-// shared traversal vectors: every panel-asset surface (local panel://
-// protocol, daemon /panel/ route) proves THESE subpaths stay inside the
-// panel dir. Tests interpolate their own fixture names around them.
 // A URL path's segments, percent-decoded ("my%20image.png"). A segment that
 // decodes to a "/" or "\\" is refused rather than made a separator, so each
-// file has one address. null when a segment is malformed or names one
+// file has one address. null when a segment won't decode or decodes to a slash
 export function decodePathSegments(encoded: string): string[] | null {
     let segments: string[];
     try {
@@ -32,6 +29,9 @@ export function decodePathSegments(encoded: string): string[] | null {
     return segments.some((segment) => /[/\\]/.test(segment)) ? null : segments;
 }
 
+// shared traversal vectors: every panel-asset surface (local panel://
+// protocol, daemon /panel/ route) proves THESE subpaths stay inside the
+// panel dir. Tests interpolate their own fixture names around them.
 export const PANEL_TRAVERSAL_VECTORS = [
     "../../SENTINEL",
     "dist/../../SENTINEL",
