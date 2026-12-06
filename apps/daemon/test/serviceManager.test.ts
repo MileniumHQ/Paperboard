@@ -20,6 +20,10 @@ function linux(env: NodeJS.ProcessEnv, output: string, asked: string[][] = []): 
 			asked.push(args);
 			return output;
 		},
+		launchctl: async () => {
+			throw new Error("no launchctl on Linux");
+		},
+		uid: 501,
 	};
 }
 
@@ -54,10 +58,30 @@ describe("whether a service manager starts the daemon again", () => {
 	});
 
 	test("launchd runs install-service's jobs as dev.paperboard.<name>; a daemon started from a terminal or another app isn't one", async () => {
-		const mac = (env: NodeJS.ProcessEnv): ServiceFacts => ({ platform: "darwin", env, pid: PID, systemctl: async () => { throw new Error("no systemctl on macOS"); } });
-		expect(await restartsOnFailure(mac({ XPC_SERVICE_NAME: "dev.paperboard.papercrane" }))).toBe(true);
+		// launchctl print, for the jobs each domain has
+		const mac = (env: NodeJS.ProcessEnv, jobs: Record<string, number>, asked: string[] = []): ServiceFacts => ({
+			platform: "darwin",
+			env,
+			pid: PID,
+			uid: 501,
+			systemctl: async () => {
+				throw new Error("no systemctl on macOS");
+			},
+			launchctl: async (target) => {
+				asked.push(target);
+				return target in jobs ? `${target} = {\n\tstate = running\n\tpid = ${jobs[target]}\n}\n` : null;
+			},
+		});
+		const label = { XPC_SERVICE_NAME: "dev.paperboard.papercrane" };
+		expect(await restartsOnFailure(mac(label, { "system/dev.paperboard.papercrane": PID }))).toBe(true);
+		const asked: string[] = [];
+		expect(await restartsOnFailure(mac(label, { "gui/501/dev.paperboard.papercrane": PID }, asked))).toBe(true);
+		expect(asked).toEqual(["system/dev.paperboard.papercrane", "gui/501/dev.paperboard.papercrane"]);
+		// a terminal the job started inherits its name, but isn't the job's process
+		expect(await restartsOnFailure(mac(label, { "gui/501/dev.paperboard.papercrane": 17 }))).toBe(false);
+		expect(await restartsOnFailure(mac(label, {}))).toBe(false);
 		for (const name of [undefined, "0", "application.com.apple.Terminal.1234"]) {
-			expect(await restartsOnFailure(mac({ XPC_SERVICE_NAME: name }))).toBe(false);
+			expect(await restartsOnFailure(mac({ XPC_SERVICE_NAME: name }, { [`gui/501/${name}`]: PID }))).toBe(false);
 		}
 	});
 });

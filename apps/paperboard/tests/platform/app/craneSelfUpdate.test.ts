@@ -58,13 +58,18 @@ async function serveRelease(binary: BuiltCrane, version: string): Promise<Releas
 
 // What a service manager that starts the daemon again after a failure
 // tells it, as install-service's units do: launchd names the job by its
-// label; systemd names the invocation, and systemctl says the daemon is its
-// main process and restarts it on failure.
+// label and launchctl says the daemon is the job's process; systemd names
+// the invocation, and systemctl says the daemon is its main process and
+// restarts it on failure.
 function underServiceManager(): Record<string, string> {
-    if (process.platform === "darwin") return { ...RELEASE_ENV, XPC_SERVICE_NAME: "dev.paperboard.papercrane" };
     const bin = tempDir("service-manager");
+    const path_ = `${bin}${path.delimiter}${process.env.PATH}`;
+    if (process.platform === "darwin") {
+        fs.writeFileSync(path.join(bin, "launchctl"), `#!/bin/sh\nprintf '%s = {\\n\\tpid = %s\\n}\\n' "$2" "$PPID"\n`, { mode: 0o755 });
+        return { ...RELEASE_ENV, XPC_SERVICE_NAME: "dev.paperboard.papercrane", PATH: path_ };
+    }
     fs.writeFileSync(path.join(bin, "systemctl"), `#!/bin/sh\nprintf 'InvocationID=%s\\nRestart=on-failure\\nMainPID=%s\\n' "$INVOCATION_ID" "$PPID"\n`, { mode: 0o755 });
-    return { ...RELEASE_ENV, INVOCATION_ID: crypto.randomBytes(16).toString("hex"), PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+    return { ...RELEASE_ENV, INVOCATION_ID: crypto.randomBytes(16).toString("hex"), PATH: path_ };
 }
 
 // the installed daemon: its own copy, since an update replaces it in place

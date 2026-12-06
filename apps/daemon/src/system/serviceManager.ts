@@ -12,6 +12,9 @@ export interface ServiceFacts {
     pid: number;
     /** runs systemctl with these arguments and resolves with what it printed */
     systemctl: (args: string[]) => Promise<string>;
+    /** prints one launchd job (`print <domain>/<label>`), or null when that domain has no such job */
+    launchctl: (target: string) => Promise<string | null>;
+    uid: number;
 }
 
 const SYSTEMCTL_TIMEOUT_MS = 10_000;
@@ -25,14 +28,34 @@ function systemctl(args: string[]): Promise<string> {
     });
 }
 
+function launchctl(target: string): Promise<string | null> {
+    return new Promise((resolve, reject) => {
+        execFile("launchctl", ["print", target], { timeout: SYSTEMCTL_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+            // launchctl answers 113 for a job the domain doesn't have
+            if (err && err.code === 113) resolve(null);
+            else if (err) reject(new Error(`Could not ask launchd how it runs Paperboard Server: ${String(stderr).trim() || err.message}`));
+            else resolve(String(stdout));
+        });
+    });
+}
+
 // the Restart= settings that start a service again after a non-zero exit
 const RESTARTS_ON_FAILURE = new Set(["on-failure", "always"]);
 
-export async function restartsOnFailure(facts: ServiceFacts = { platform: process.platform, env: process.env, pid: process.pid, systemctl }): Promise<boolean> {
+export async function restartsOnFailure(facts: ServiceFacts = { platform: process.platform, env: process.env, pid: process.pid, systemctl, launchctl, uid: process.getuid?.() ?? -1 }): Promise<boolean> {
     if (facts.platform === "darwin") {
         // launchd names each job's processes by its label, and every label
-        // install-service writes is dev.paperboard.<name>
-        return facts.env.XPC_SERVICE_NAME?.startsWith("dev.paperboard.") ?? false;
+        // install-service writes is dev.paperboard.<name>. What a job starts
+        // (a terminal it runs) inherits the name too, so launchd must say
+        // this process is the job's own. A system job runs in the system
+        // domain even with a UserName; a user's agent in its gui domain
+        const label = facts.env.XPC_SERVICE_NAME;
+        if (!label?.startsWith("dev.paperboard.")) return false;
+        for (const domain of ["system", `gui/${facts.uid}`]) {
+            const shown = await facts.launchctl(`${domain}/${label}`);
+            if (shown !== null) return new RegExp(`^\\s*pid = ${facts.pid}$`, "m").test(shown);
+        }
+        return false;
     }
     if (facts.platform !== "linux") return false;
     // set for a unit's processes, and inherited by whatever they start (a
