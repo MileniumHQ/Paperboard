@@ -22,9 +22,32 @@ function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
     const vault = new Map<string, string>();
     const writes: ToolsConfig[] = [];
     const views: ToolsView[] = [];
+    // a write waits here while the test holds it
+    let held: { gate: Promise<void>; reached: boolean } | null = null;
+    const holdWrites = () => {
+        let release!: () => void;
+        const hold = { gate: new Promise<void>((ok) => (release = ok)), reached: false };
+        held = hold;
+        return {
+            reached: () => hold.reached,
+            release: () => {
+                held = null;
+                release();
+            },
+        };
+    };
     const s = new McpServers({
         host: { ...host, findProgram },
-        store: { read: async () => stored, write: async (c) => void writes.push(structuredClone(c)) },
+        store: {
+            read: async () => stored,
+            write: async (c) => {
+                if (held) {
+                    held.reached = true;
+                    await held.gate;
+                }
+                writes.push(structuredClone(c));
+            },
+        },
         vault: {
             get: async (n) => vault.get(n) ?? null,
             set: async (n, v) => void vault.set(n, v),
@@ -41,7 +64,7 @@ function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
         await host.close();
         fs.rmSync(root, { recursive: true, force: true });
     });
-    return { root, host, s, vault, writes, views };
+    return { root, host, s, vault, writes, views, holdWrites };
 }
 
 function serve(handler: http.RequestListener) {
@@ -220,6 +243,35 @@ describe("tool-server config", () => {
         release();
         await restarted;
         expect(initializes).toBe(2);
+        expect(s.status()[0]!.phase).toBe("running");
+    });
+
+    test("a turn while a server is being saved doesn't start the spec that's going", async () => {
+        const initializes = { old: 0, next: 0 };
+        const mcp = (which: keyof typeof initializes) =>
+            serve(async (req, res) => {
+                let body = "";
+                for await (const chunk of req) body += chunk;
+                const m = JSON.parse(body);
+                if (m.id === undefined) return void res.writeHead(202).end();
+                if (m.method === "initialize") initializes[which]++;
+                const result = m.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: which } } : { tools: [] };
+                res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
+            });
+        const [oldBase, nextBase] = [await mcp("old"), await mcp("next")];
+        const { s, holdWrites } = servers();
+        await s.load();
+        await s.save({ name: "web", transport: "http", url: `${oldBase}/mcp` });
+        const writes = holdWrites();
+        const saving = s.save({ name: "web", transport: "http", url: `${nextBase}/mcp` });
+        await poll(writes.reached, "the save to reach its write");
+        // the agent's turn, between the old server's stop and the new spec's write
+        await s.warm();
+        expect(initializes.old).toBe(0);
+        writes.release();
+        await saving;
+        await s.warm();
+        expect(initializes).toEqual({ old: 0, next: 1 });
         expect(s.status()[0]!.phase).toBe("running");
     });
 

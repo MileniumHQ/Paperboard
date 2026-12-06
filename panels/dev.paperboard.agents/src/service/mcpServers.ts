@@ -59,6 +59,8 @@ interface Entry {
     failedAt: number;
     /** it failed because the user has to sign in (again) */
     needsSignIn: boolean;
+    /** its spec is being saved: a turn doesn't start the one that's going */
+    saving: boolean;
 }
 
 /** a sign-in waiting for the browser to come back */
@@ -109,7 +111,7 @@ export class McpServers {
         for (const spec of this.config.servers) {
             const entry = this.entries.get(spec.name);
             if (entry) entry.spec = spec;
-            else this.entries.set(spec.name, { spec, phase: "stopped", error: null, client: null, tools: [], starting: null, gen: 0, failedAt: 0, needsSignIn: false });
+            else this.entries.set(spec.name, { spec, phase: "stopped", error: null, client: null, tools: [], starting: null, gen: 0, failedAt: 0, needsSignIn: false, saving: false });
         }
     }
 
@@ -176,7 +178,7 @@ export class McpServers {
         const now = (this.deps.now ?? Date.now)();
         const starts: Promise<void>[] = [];
         for (const e of this.entries.values()) {
-            if (!e.spec.enabled || e.phase === "running" || e.needsSignIn) continue;
+            if (!e.spec.enabled || e.phase === "running" || e.needsSignIn || e.saving) continue;
             if (e.phase === "failed" && now - e.failedAt < RETRY_AFTER_MS) continue;
             starts.push(this.start(e));
         }
@@ -368,21 +370,26 @@ export class McpServers {
      */
     private async put(spec: ServerSpec) {
         const existing = this.entries.get(spec.name);
-        if (existing) await this.stop(existing);
         const old = this.config.servers.find((s) => s.name === spec.name);
-        if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
         // the old address's tokens (its token endpoint, its resource) never go to the new one: gone
         // before the new address is saved, so neither a failed delete nor a turn that connects
         // meanwhile can send them there. A save that then fails only asks the user to sign in again
         // (only while signing in is on: off, nothing of a sign-in is saved, and the name may be a v0.4 key)
         const moved = old?.transport === "http" && old.oauth && address(spec) !== old.url;
-        if (moved) {
-            await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
-                throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
-            });
+        if (existing) existing.saving = true;
+        try {
+            if (existing) await this.stop(existing);
+            if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
+            if (moved) {
+                await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
+                    throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
+                });
+            }
+            const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
+            await this.commit({ ...this.config, servers });
+        } finally {
+            if (existing) existing.saving = false;
         }
-        const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
-        await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
         const gone = old ? secretNames(old).filter((s) => !kept.includes(s) && !(moved && s === OAUTH_SECRET)) : [];
         await this.deleteSecrets(spec.name, gone, "was saved");
@@ -397,8 +404,14 @@ export class McpServers {
             const spec = this.config.servers.find((s) => s.name === name);
             if (!spec) throw new Error("there's no such server");
             this.cancelSignIn(spec.name);
-            await this.stop(this.entries.get(spec.name)!);
-            await this.commit({ ...this.config, servers: this.config.servers.filter((s) => s !== spec) });
+            const e = this.entries.get(spec.name)!;
+            e.saving = true;
+            try {
+                await this.stop(e);
+                await this.commit({ ...this.config, servers: this.config.servers.filter((s) => s !== spec) });
+            } finally {
+                e.saving = false;
+            }
             // by the server's own prefix, so a secret its spec stopped naming goes too
             const prefix = vaultName(spec.name, "");
             const saved = (await this.deps.vault.list()).filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
