@@ -34,6 +34,7 @@ const NOTICES = {
     "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
     agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
     blocks: { owners: [] },
+    drive: { owners: ["Google LLC", "Dropbox, Inc."], absent: ["Amazon.com, Inc.", "Valve", "Discord Inc."] },
 };
 
 const landing = flatten(await read("index.html"));
@@ -131,7 +132,7 @@ for (const name of GLYPHS) {
     );
 }
 
-for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
+for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);
     await assertImages(slug, raw);

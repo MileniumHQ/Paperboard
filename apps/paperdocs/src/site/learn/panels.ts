@@ -228,6 +228,54 @@ export const LEARN_PANELS: LearnPanel[] = [
         ],
     },
     {
+        slug: "drive",
+        kind: "features",
+        summary: "Your files, on your own computers",
+        name: "Drive",
+        seoTitle: "Your own cloud drive, on your computers | Paperboard",
+        icon: "/pictures/drive.png",
+        accent: "var(--paper-panel-drive)",
+        headline: "Your own cloud",
+        description:
+            "Every file on every one of your computers, in one place. Preview anything, find anything, and get back what you deleted.",
+        image: "/screens/drive-1.png",
+        alt: "Your photos and files, with every computer's drives in one sidebar",
+        features: [
+            {
+                title: "Every computer, one sidebar",
+                description:
+                    "The drives, disks and folders of all your computers are side by side. Drag files onto one to copy them there.",
+                image: "/screens/drive-3.png",
+                alt: "Drag files onto another computer to copy them there",
+            },
+            {
+                title: "See what's there",
+                description: "Photos, films, PDFs and documents show as pictures, and open in a preview.",
+                image: "/screens/drive-2.png",
+                alt: "A preview with what a file is, how big it is and where it is",
+            },
+            {
+                title: "Go back in time",
+                description: "Back a folder up on a schedule, then look through it as it was and bring back what you need.",
+                image: "/screens/drive-4.png",
+                alt: "Look through a folder as it was, and bring back what you need",
+            },
+            {
+                title: "Nothing lost by accident",
+                description: "What you delete waits 30 days in the Trash, and goes back where it was in a click.",
+                image: "/screens/drive-5.png",
+                alt: "What you delete waits 30 days in the Trash",
+            },
+            {
+                title: "On your Home",
+                description: "See room on your disks and your recent and starred files, and drop files in, from Home.",
+                image: "/screens/drive-6.png",
+                alt: "Room on your disks, recent and starred files, and a drop tile, on Home",
+            },
+        ],
+        note: "Drive works with the computers you've added to Paperboard. Backups can also go to Google Drive, Dropbox or an S3 bucket.",
+    },
+    {
         slug: "agents",
         kind: "features",
         summary: "An agent you text, with a computer of its own",

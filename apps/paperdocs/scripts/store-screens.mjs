@@ -16,6 +16,7 @@ const PANELS = {
     "dev.paperboard.botcreator": "botcreator",
     "dev.paperboard.agents": "agents",
     "dev.paperboard.blocks": "blocks",
+    "dev.paperboard.drive": "drive",
 };
 
 const site = resolve(dirname(fileURLToPath(import.meta.url)), "..");
