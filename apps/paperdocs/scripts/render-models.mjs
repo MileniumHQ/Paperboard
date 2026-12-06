@@ -55,7 +55,7 @@ try {
         page.on("response", (response) => { if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`); });
         await page.goto(`http://127.0.0.1:${server.address().port}/scripts/renders/stage.html`);
         await page.waitForFunction(() => window.studioReady === true);
-        const data = await page.evaluate((spec) => window.renderShot(spec), shot);
+        const { image: data, spots } = await page.evaluate((spec) => window.renderShot(spec), shot);
         if (failures.length) throw new Error(`render: ${shot.name} failed: ${failures.join("; ")}`);
         // Trim to the model and its shadow, so the page lays out the device
         // itself rather than the studio frame around it.
@@ -68,6 +68,15 @@ try {
         }
         await writeFile(join(out, `${shot.name}.png`), png);
         sizes[shot.name] = { width: info.width, height: info.height };
+        // the marked spots (the city's towers), moved into the trimmed
+        // picture and kept as fractions of it, so the page can lay them over
+        // the image at any size
+        if (Object.keys(spots).length) {
+            const fx = (x) => Number(((x + info.trimOffsetLeft) / info.width).toFixed(4));
+            const fy = (y) => Number(((y + info.trimOffsetTop) / info.height).toFixed(4));
+            sizes[shot.name].spots = Object.fromEntries(Object.entries(spots).map(([name, { dot, box }]) =>
+                [name, { dot: [fx(dot[0]), fy(dot[1])], box: [fx(box[0]), fy(box[1]), fx(box[2]), fy(box[3])] }]));
+        }
         console.log(`rendered ${shot.name} (${info.width} x ${info.height})`);
         await page.close();
     }

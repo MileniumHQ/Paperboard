@@ -26,7 +26,10 @@ function assertNotice(name, html, { owners, absent = [] }) {
     for (const owner of absent) assert.ok(!legal.includes(owner), `${name} names no ${owner} product, so it must not disclaim one`);
 }
 const NOTICES = {
-    landing: { owners: ["Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."], absent: ["Anthropic", "Rinth, Inc.", "Mojang Studios", "Valve"] },
+    landing: {
+        owners: ["Mojang Studios, Microsoft, Re-Logic, Valve, Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."],
+        absent: ["Anthropic", "Rinth, Inc.", "Pocketpair", "Facepunch Studios"],
+    },
     "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
     "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
     agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
@@ -36,7 +39,7 @@ const NOTICES = {
 const landing = flatten(await read("index.html"));
 assertNotice("the landing page", landing, NOTICES.landing);
 assert.ok(
-    landing.includes("Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
+    landing.includes("Minecraft, Terraria, Team Fortress 2, Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
     "the landing page must name the trademarks it disclaims",
 );
 

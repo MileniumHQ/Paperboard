@@ -215,7 +215,28 @@ window.renderShot = async (shot) => {
     camera.position.copy(target).addScaledVector(dir, hi);
     camera.lookAt(target);
     renderer.render(scene, camera);
-    return canvas.toDataURL("image/png");
+    // Each marked spot (city.js towers) as where it lands in the frame: the
+    // middle of its icon (dot) and the box round its building and icon, in
+    // pixels.
+    scene.updateMatrixWorld(true);
+    const toFrame = (v) => { const p = v.project(camera); return [(p.x + 1) / 2 * shot.width, (1 - p.y) / 2 * shot.height]; };
+    const spots = {};
+    scene.traverse((o) => {
+        if (!o.userData.spot) return;
+        const { name, box: [x0, y0, z0, x1, y1, z1] } = o.userData.spot;
+        const corners = [];
+        for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) corners.push(toFrame(o.parent.localToWorld(new THREE.Vector3(x, y, z))));
+        // the icon stands out from the wall: the box takes it in too
+        const icon = new THREE.Box3().expandByObject(o);
+        for (const x of [icon.min.x, icon.max.x]) for (const y of [icon.min.y, icon.max.y]) for (const z of [icon.min.z, icon.max.z]) corners.push(toFrame(new THREE.Vector3(x, y, z)));
+        const xs = corners.map(([x]) => x);
+        const ys = corners.map(([, y]) => y);
+        spots[name] = {
+            dot: toFrame(new THREE.Box3().expandByObject(o).getCenter(new THREE.Vector3())),
+            box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        };
+    });
+    return { image: canvas.toDataURL("image/png"), spots };
 };
 window.loadModel = loadModel;
 window.studioReady = true;

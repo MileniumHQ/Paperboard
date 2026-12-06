@@ -81,6 +81,7 @@ function landingDocument(page, path) {
 ${stripSsrArtifacts(page.html)}
         <script src="/js/topbar.js"></script>
         <script src="/js/download-button.js"></script>
+        ${page.html.includes("data-city-map") ? '<script src="/js/city-map.js"></script>' : ""}
         ${page.learn ? '<script src="/js/learn-lightbox.js"></script>' : ""}
         ${page.learn && page.html.includes("data-world=") ? '<script src="/js/learn-world.js"></script>' : ""}
         <script src="/js/footer.js"></script>

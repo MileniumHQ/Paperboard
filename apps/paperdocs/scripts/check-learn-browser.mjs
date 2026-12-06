@@ -362,6 +362,58 @@ try {
     }
     console.log("verified the landing cover and computers across nine screen shapes");
 
+    // The city's towers: hovering one puts a dot on its icon and its card
+    // above it, a tap opens and closes it, a tap elsewhere or Escape closes
+    // it, and every card but Terminal's leads on. The card stays on screen
+    // at phone width.
+    const missions = { drive: true, terminal: false, "game-server": true, "bot-creator": true, blocks: true };
+    const towerPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await towerPage.goto(`${origin}/`);
+        await towerPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+        for (const [icon, leads] of Object.entries(missions)) {
+            const card = towerPage.locator(`#mission-${icon} [data-city-card]`);
+            assert.equal(await card.isVisible(), false, `${icon}'s card waits for its tower`);
+            await towerPage.locator(`[aria-controls="mission-${icon}"]`).hover();
+            await card.waitFor({ state: "visible" });
+            assert.equal(await card.locator("a").count(), leads ? 1 : 0, `${icon}'s card ${leads ? "has" : "has no"} Learn more`);
+            const dot = await towerPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            const box = await card.boundingBox();
+            assert.ok(box.y + box.height < dot.y, `${icon}'s card stands above its icon`);
+            await towerPage.mouse.move(4, 890);
+            await card.waitFor({ state: "hidden" });
+        }
+        await towerPage.locator('[aria-controls="mission-blocks"]').focus();
+        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "visible" });
+        await towerPage.keyboard.press("Escape");
+        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "hidden" });
+    } finally { await towerPage.close(); }
+    const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+        const tapPage = await touch.newPage();
+        await tapPage.goto(`${origin}/`);
+        await tapPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+        assert.equal(await tapPage.locator(".cover-hint").innerText(), "Tap a building to see its mission.");
+        for (const icon of Object.keys(missions)) {
+            const target = tapPage.locator(`[aria-controls="mission-${icon}"]`);
+            const card = tapPage.locator(`#mission-${icon} [data-city-card]`);
+            await target.tap();
+            await card.waitFor({ state: "visible" });
+            assert.equal(await target.getAttribute("aria-expanded"), "true");
+            const box = await card.boundingBox();
+            const bar = await tapPage.locator(".site-topbar__bar").boundingBox();
+            assert.ok(box.x >= 0 && box.x + box.width <= 390, `${icon}'s card stays inside a phone's width`);
+            assert.ok(box.y >= bar.y + bar.height, `${icon}'s card stays clear of the topbar`);
+            await tapPage.touchscreen.tap(20, 830);
+            await card.waitFor({ state: "hidden" });
+        }
+        const drive = tapPage.locator('[aria-controls="mission-drive"]');
+        await drive.tap();
+        await drive.tap();
+        await tapPage.locator("#mission-drive [data-city-card]").waitFor({ state: "hidden" });
+    } finally { await touch.close(); }
+    console.log("verified the city's towers open their missions on hover, focus and tap");
+
     await page.setViewportSize({ width: 390, height: 844 });
     for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
         await page.goto(`${origin}/${slug}/`);

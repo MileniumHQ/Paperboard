@@ -1,7 +1,8 @@
-import { Show, type ParentProps } from "solid-js";
+import { For, Show, type ParentProps } from "solid-js";
 import { MarketingButton, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingHeading } from "./MarketingHeading";
 import { Icon, Render } from "./Screenshot";
+import RENDERS from "./renders.json";
 import { listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
 import {
     docsDropdownHtml,
@@ -230,13 +231,76 @@ const COVER_SUB =
     "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
 const COVER_ALT = "A model downtown at sunset, seen from a corner, with a river and a bridge along one side, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
 const COVER_HINT = "Hover over a building to see its mission.";
+const COVER_HINT_TOUCH = "Tap a building to see its mission.";
+
+// What each panel's tower says when it is hovered or tapped, and where it
+// leads; a panel without a page of its own yet has no link.
+const MISSIONS: { icon: string; name: string; text: string; href?: string }[] = [
+    { icon: "drive", name: "Drive", text: "Manage backups and sync files across drives and devices.", href: "/docs/paperboard/backups/" },
+    { icon: "terminal", name: "Terminal", text: "Persistent processes accessible anywhere." },
+    { icon: "game-server", name: "Game Server", text: "Host Minecraft, Terraria, TF2, and more without a console.", href: "/game-server" },
+    { icon: "bot-creator", name: "Bot Creator", text: "Create Discord, Slack, and Telegram bots without code.", href: "/bot-creator" },
+    { icon: "blocks", name: "Blocks", text: "Link your panels together with familiar automation tools.", href: "/blocks" },
+];
+
+// Where each tower stands in the city's picture, as fractions of it
+// (recorded by scripts/render-models.mjs): its icon's middle and its box.
+const CITY_SPOTS: Record<string, { dot: number[]; box: number[] }> = RENDERS.city.spots;
+const pct = (fraction: number) => `${(fraction * 100).toFixed(2)}%`;
+
+/**
+ * The cover's city with a target over each panel's tower. Hovering one (or
+ * tapping it, or focusing it) puts a dot on its icon and a line up to a card
+ * with its mission; /js/city-map.js handles taps, Escape and keeping the card
+ * on screen. Without the script, hover still opens them.
+ */
+function CityMap() {
+    return (
+        <div class="city-map" data-city-map>
+            <Render name="city" alt={COVER_ALT} sizes="min(1120px, 150vw)" priority wide />
+            <For each={MISSIONS}>
+                {(mission) => {
+                    const spot = CITY_SPOTS[mission.icon];
+                    if (!spot) throw new Error(`paperdocs: the city has no tower for ${mission.icon}; run bun run renders`);
+                    const [left, top, right, bottom] = spot.box;
+                    return (
+                        <div class="city-spot" data-city-spot>
+                            <button
+                                type="button"
+                                class="city-spot-target"
+                                style={{ left: pct(left), top: pct(top), width: pct(right - left), height: pct(bottom - top) }}
+                                aria-expanded="false"
+                                aria-controls={`mission-${mission.icon}`}
+                            >
+                                <span class="sr-only">{mission.name}</span>
+                            </button>
+                            <div class="city-mission" id={`mission-${mission.icon}`} style={{ left: pct(spot.dot[0]), top: pct(spot.dot[1]) }}>
+                                <span class="city-mission-dot" aria-hidden="true" />
+                                <span class="city-mission-line" aria-hidden="true" />
+                                <div class="city-mission-card" data-city-card>
+                                    <p class="city-mission-name">{mission.name}</p>
+                                    <p class="city-mission-text">{mission.text}</p>
+                                    <Show when={mission.href}>
+                                        {(href) => <MarketingButton href={href()}>Learn more</MarketingButton>}
+                                    </Show>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }}
+            </For>
+        </div>
+    );
+}
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =
     "A desktop showing Paperboard's launcher beside an all-in-one installing Paperboard with npx @mileniumhq/paperboard and a laptop opening it, with a mini PC and a Raspberry Pi, each plugged in at the back, on an oak surface";
 
 export function Landing() {
     return (
-        <MarketingChrome text={[COVER_SUB, COVER_ALT, COVER_HINT, CONNECT_SUB, CONNECT_ALT]}>
+        <MarketingChrome
+            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), CONNECT_SUB, CONNECT_ALT]}
+        >
             <main class="page-layout landing">
                 <section class="cover">
                     <div class="cover-copy">
@@ -250,8 +314,11 @@ export function Landing() {
                         <DownloadCta />
                     </div>
                     <figure class="cover-city">
-                        <Render name="city" alt={COVER_ALT} sizes="min(1120px, 150vw)" priority wide />
-                        <figcaption class="cover-hint">{COVER_HINT}</figcaption>
+                        <CityMap />
+                        <figcaption class="cover-hint">
+                            <span class="cover-hint-hover">{COVER_HINT}</span>
+                            <span class="cover-hint-touch">{COVER_HINT_TOUCH}</span>
+                        </figcaption>
                     </figure>
                 </section>
 

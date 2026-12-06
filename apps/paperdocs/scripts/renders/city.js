@@ -517,6 +517,8 @@
     } else {
       holder.position.set(x, y, z + w / 2 + 0.08);
     }
+    // where the page puts the tower's hover target and the dot on its icon
+    holder.userData.spot = { name: tower.icon, box: [x - w / 2, 0, z - w / 2, x + w / 2, tower.height, z + w / 2] };
     city.add(holder);
   }
 

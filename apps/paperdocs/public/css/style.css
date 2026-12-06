@@ -517,6 +517,9 @@ body {
 /* As wide as a laptop's column, wider than a phone (cut evenly at both
    sides), with the hint on the pavement under it. */
 .cover-city {
+    /* over the copy, so a tower's card can rise across it */
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -526,12 +529,227 @@ body {
     padding-bottom: var(--paper-uigap-quadruple);
 }
 
-.cover-city .marketing-render {
-    display: block;
+.city-map {
+    position: relative;
     flex: none;
     width: min(1120px, 150vw);
+}
+
+.city-map .marketing-render {
+    display: block;
+    width: 100%;
     max-width: none;
     height: auto;
+}
+
+/* A panel's tower: an invisible target over it, and its mission, a dot on
+   the icon with a line up to a card, shown while the tower is hovered, or
+   focused or tapped (data-open, from /js/city-map.js). */
+.city-spot-target {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    border-radius: var(--paper-border-radius-half);
+    background: none;
+    cursor: pointer;
+}
+
+.city-spot-target:focus-visible {
+    outline: 2px solid var(--paper-on-color);
+    outline-offset: 2px;
+}
+
+.city-mission {
+    --line: clamp(36px, 7vw, 72px);
+    position: absolute;
+    z-index: 1;
+    width: 0;
+    height: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.city-mission-dot {
+    position: absolute;
+    left: -7px;
+    top: -7px;
+    width: 14px;
+    height: 14px;
+    border: 3px solid var(--paper-on-color);
+    border-radius: 50%;
+    background: var(--paper-site-accent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--paper-on-color) 30%, transparent);
+    scale: 0.4;
+}
+
+.city-mission-line {
+    position: absolute;
+    left: -1px;
+    bottom: 7px;
+    width: 2px;
+    height: var(--line);
+    background: var(--paper-on-color);
+    transform-origin: bottom;
+    scale: 1 0;
+}
+
+.city-mission-card {
+    position: absolute;
+    bottom: calc(var(--line) + 7px);
+    /* slid along by city-map.js to stay on screen; never animated */
+    left: var(--shift, 0px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--paper-uigap-half);
+    width: min(300px, calc(100vw - 32px));
+    padding: var(--paper-uigap) var(--paper-uigap-double) var(--paper-uigap-double);
+    border: 1px solid var(--site-glass-border);
+    border-radius: calc(var(--paper-border-radius) * 2);
+    /* solid: the card can sit over the copy, which must not read through */
+    background: var(--paper-marketing-ink);
+    box-shadow: 0 24px 50px -16px rgba(2, 8, 20, 0.6);
+    color: var(--site-glass-ink);
+    text-align: left;
+    translate: -50% 8px;
+    opacity: 0;
+}
+
+/* a bridge from the card down to the tower, so the pointer can cross the
+   line to the card without the card closing */
+.city-mission-card::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--line) + 7px);
+}
+
+/* with no room above it (under the topbar), the card hangs below the icon */
+.city-spot[data-below] .city-mission-line {
+    top: 7px;
+    bottom: auto;
+    transform-origin: top;
+}
+
+.city-spot[data-below] .city-mission-card {
+    top: calc(var(--line) + 7px);
+    bottom: auto;
+}
+
+.city-spot[data-below] .city-mission-card::after {
+    top: auto;
+    bottom: 100%;
+}
+
+.city-mission-name {
+    margin: 0;
+    font-size: var(--paper-text-size-6);
+    font-weight: var(--paper-weight-bold);
+}
+
+.city-mission-text {
+    margin: 0 0 var(--paper-uigap-half);
+    font-size: var(--paper-text-size-4);
+    line-height: var(--paper-leading-normal);
+}
+
+.city-mission-text:last-child {
+    margin-bottom: 0;
+}
+
+.city-spot[data-open] .city-mission {
+    visibility: visible;
+    pointer-events: auto;
+}
+
+@media (hover: hover) {
+    .city-spot:hover .city-mission {
+        visibility: visible;
+        pointer-events: auto;
+    }
+}
+
+.city-spot[data-open] .city-mission-dot,
+.city-spot[data-open] .city-mission-line {
+    scale: 1;
+}
+
+.city-spot[data-open] .city-mission-card {
+    translate: -50% 0;
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .city-spot:hover .city-mission-dot,
+    .city-spot:hover .city-mission-line {
+        scale: 1;
+    }
+
+    .city-spot:hover .city-mission-card {
+        translate: -50% 0;
+        opacity: 1;
+    }
+}
+
+/* the dot lands, the line draws up, then the card rises in */
+@media (prefers-reduced-motion: no-preference) {
+    .city-mission {
+        transition: visibility 0s linear 0.2s;
+    }
+
+    .city-mission-dot {
+        transition: scale 0.18s var(--paper-ease-emphasized);
+    }
+
+    .city-mission-line {
+        transition: scale 0.16s var(--paper-ease-emphasized);
+    }
+
+    .city-mission-card {
+        transition: opacity 0.16s ease, translate 0.16s ease;
+    }
+
+    .city-spot[data-open] .city-mission {
+        transition-delay: 0s;
+    }
+
+    .city-spot[data-open] .city-mission-line {
+        transition-delay: 0.08s;
+    }
+
+    .city-spot[data-open] .city-mission-card {
+        transition: opacity 0.2s ease 0.16s, translate 0.24s var(--paper-ease-emphasized) 0.16s;
+    }
+
+    @media (hover: hover) {
+        .city-spot:hover .city-mission {
+            transition-delay: 0s;
+        }
+
+        .city-spot:hover .city-mission-line {
+            transition-delay: 0.08s;
+        }
+
+        .city-spot:hover .city-mission-card {
+            transition: opacity 0.2s ease 0.16s, translate 0.24s var(--paper-ease-emphasized) 0.16s;
+        }
+    }
+}
+
+.cover-hint-touch {
+    display: none;
+}
+
+@media (hover: none) {
+    .cover-hint-hover {
+        display: none;
+    }
+
+    .cover-hint-touch {
+        display: inline;
+    }
 }
 
 .cover-hint {
@@ -548,7 +766,7 @@ body {
 /* The page's one unprompted motion: the city rises onto the horizon as the
    page opens. */
 @media (prefers-reduced-motion: no-preference) {
-    .cover-city .marketing-render {
+    .city-map {
         animation: cover-rise 1.1s var(--paper-ease-emphasized) 0.1s both;
     }
 }
