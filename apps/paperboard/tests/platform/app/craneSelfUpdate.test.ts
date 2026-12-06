@@ -56,6 +56,17 @@ async function serveRelease(binary: BuiltCrane, version: string): Promise<Releas
     return { url: `http://127.0.0.1:${feed.port}${route}`, sha256: packed.sha256, signature: packed.signature };
 }
 
+// What a service manager that starts the daemon again after a failure
+// tells it, as install-service's units do: launchd names the job by its
+// label; systemd names the invocation, and systemctl says the daemon is its
+// main process and restarts it on failure.
+function underServiceManager(): Record<string, string> {
+    if (process.platform === "darwin") return { ...RELEASE_ENV, XPC_SERVICE_NAME: "dev.paperboard.papercrane" };
+    const bin = tempDir("service-manager");
+    fs.writeFileSync(path.join(bin, "systemctl"), `#!/bin/sh\nprintf 'InvocationID=%s\\nRestart=on-failure\\nMainPID=%s\\n' "$INVOCATION_ID" "$PPID"\n`, { mode: 0o755 });
+    return { ...RELEASE_ENV, INVOCATION_ID: crypto.randomBytes(16).toString("hex"), PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+}
+
 // the installed daemon: its own copy, since an update replaces it in place
 function installDaemon(current: BuiltCrane): string {
     const file = path.join(tempDir("crane-install"), path.basename(current.file));
@@ -93,7 +104,7 @@ describe("daemon self-update", () => {
             await daemon.stop();
         }, WAIT_MS * 2);
     } else {
-    test("a signed release replaces the binary, and the restarted daemon reports it with tokens and workloads intact", async () => {
+    test("run as no service, a signed release replaces the binary and waits for a restart, and the restarted daemon reports it with tokens and workloads intact", async () => {
         const exe = installDaemon(current);
         const dataDir = tempDataDir("update");
         await installBuiltPanel(dataDir, PANEL);
@@ -114,8 +125,10 @@ describe("daemon self-update", () => {
 
         const release = await serveRelease(next, NEXT_VERSION);
         const outcome = await host.call("system:update", { downloadUrl: release.url, sha256: release.sha256, version: NEXT_VERSION, signature: release.signature });
-        expect(outcome).toMatchObject({ accepted: true, status: "awaiting-restart", restartRequired: true });
+        expect(outcome).toEqual({ status: "awaiting-restart" });
         expect(sha256(exe)).toBe(sha256(next.file));
+        // nothing would start it again: this daemon keeps running
+        expect((await host.call("system:info")).version).toBe(APP_PACKAGE.version);
         host.close();
 
         await daemon.stop();
@@ -132,6 +145,33 @@ describe("daemon self-update", () => {
             socket.close();
         }
         await daemon.stop();
+    }, WAIT_MS * 4);
+
+    test("under a service manager, the daemon stops for it after the swap with a failure code, leaving its workloads, and the started binary confirms the release", async () => {
+        const exe = installDaemon(current);
+        const dataDir = tempDataDir("update-service");
+        const env = underServiceManager();
+        const daemon = await startCrane(exe, dataDir, env);
+        const host = await CraneSocket.authed(daemon.handshake.port, daemon.handshake.token);
+        await host.call("process:run", { id: "service-workload", command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"] });
+
+        const release = await serveRelease(next, NEXT_VERSION);
+        const outcome = await host.call("system:update", { downloadUrl: release.url, sha256: release.sha256, version: NEXT_VERSION, signature: release.signature });
+        expect(outcome).toEqual({ status: "restarting" });
+        // a failure, which is what makes systemd and launchd start it again
+        expect(await daemon.exited).toEqual({ code: 75, signal: null });
+        host.close();
+        expect(sha256(exe)).toBe(sha256(next.file));
+
+        // the service manager starts the same path again
+        const restarted = await startCrane(exe, dataDir, env);
+        const after = await CraneSocket.authed(restarted.handshake.port, restarted.handshake.token);
+        expect((await after.call("system:info")).version).toBe(NEXT_VERSION);
+        expect(fs.existsSync(`${exe}.update`)).toBe(false);
+        expect(await after.call("process:exists", { id: "service-workload" })).toEqual({ running: true });
+        await after.call("process:kill", { id: "service-workload" });
+        after.close();
+        await restarted.stop();
     }, WAIT_MS * 4);
 
     test("a release whose binary cannot start is rolled back to the previous executable, byte for byte, and the daemon keeps answering", async () => {

@@ -297,7 +297,8 @@ interface DaemonParts {
 // - SIGTERM/SIGINT: ends the daemon, never the workloads it supervises: a
 //   service manager's stop or restart (an OS update, a crane update) must
 //   not take a game server down. The next daemon adopts them. Panel
-//   services get their grace to finish a write.
+//   services get their grace to finish a write. A crane update stops the
+//   same way, with its own exit code set (system:update).
 // - any other process exit: children must never outlive the daemon, so
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
@@ -328,7 +329,8 @@ function daemonLifecycle(parts: DaemonParts) {
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
-        process.exit(0);
+        // 0, unless a crane update set EXIT.RESTART for its service manager
+        process.exit();
     };
     const stop = () => {
         if (stopped) return;

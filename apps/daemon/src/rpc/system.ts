@@ -11,6 +11,8 @@ import { getGpuReport } from "../system/gpu";
 import { usageSampler, type UsageRoots } from "../system/usage";
 import { requireReleaseOrder } from "../packages/releasePolicy";
 import { installCraneRelease, confirmCraneUpdate } from "../packages/craneUpdate";
+import { restartsOnFailure } from "../system/serviceManager";
+import { EXIT } from "../cli/cli";
 import { daemonReleaseKey } from "@mileniumhq/release";
 
 // self-update URL must be https or loopback http
@@ -126,30 +128,33 @@ export const systemRpc = rpcModule({
         if (process.versions.electron) {
             // embedded daemon: "the crane binary" IS the running Electron
             // executable, which electron-updater owns. Swapping it here
-            // would replace the app beneath its own updater — the respawn
-            // guard below is not enough, the rename must never happen either.
+            // would replace the app beneath its own updater, so the rename
+            // must never happen.
             throw new Refusal("Self-update is not supported when the daemon runs embedded in Electron");
         }
         if (!version || /[\n\r]/.test(version)) throw new Refusal("Refusing update: the release version is required");
         // another app updated this computer first
-        if (version === PAPERCRANE_VERSION) return { accepted: true, status: "current", restartRequired: false, message: "Already up to date" };
+        if (version === PAPERCRANE_VERSION) return { status: "current" };
         try {
             requireReleaseOrder({ version }, [{ version: PAPERCRANE_VERSION }], { requireNewer: true });
         } catch {
             throw new Refusal(`Refusing update: ${version} is not newer than the running ${PAPERCRANE_VERSION}`);
         }
-        const outcome = await installCraneRelease({ downloadUrl, sha256, version, signature, execPath: process.execPath, releaseKey: daemonReleaseKey() });
-        // Saved, not activated. Starting a replacement before this daemon
-        // releases its listener races index.ts's stale-instance takeover.
-        // A restart supervisor must observe old exit and new authenticated
-        // readiness; until that exists, keep this daemon running and retain
-        // exactly one parked executable for recovery. The next generation's
-        // authenticated system:info removes it after version confirmation.
-        return {
-            accepted: true,
-            status: outcome.status,
-            restartRequired: true,
-            message: "Verified daemon replacement saved; restart the daemon to activate it",
-        };
+        // asked before anything changes: a manager that can't say refuses the update
+        const restarts = await restartsOnFailure();
+        await installCraneRelease({ downloadUrl, sha256, version, signature, execPath: process.execPath, releaseKey: daemonReleaseKey() });
+        // This daemon never starts its replacement itself: one started before
+        // this daemon lets go of its port races index.ts's stale-instance
+        // takeover. A service manager starts it once this one is gone; the
+        // new daemon's system:info confirms it and removes the parked binary.
+        if (!restarts) return { status: "awaiting-restart" };
+        logger.info(`[system] Paperboard Server ${version} is in place; stopping for the service manager to start it`);
+        // after this answer is on its way: stopped as for SIGTERM, workloads
+        // keep running for the new daemon
+        setImmediate(() => {
+            process.exitCode = EXIT.RESTART;
+            process.emit("SIGTERM");
+        });
+        return { status: "restarting" };
     },
 }, "System operation failed");
