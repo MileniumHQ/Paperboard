@@ -36,6 +36,14 @@ function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
             },
         };
     };
+    // the next sign-in written to the vault lands, then its writer waits here while the test holds it
+    let vaultHeld: { gate: Promise<void>; reached: boolean } | null = null;
+    const holdVaultWrite = () => {
+        let release!: () => void;
+        const hold = { gate: new Promise<void>((ok) => (release = ok)), reached: false };
+        vaultHeld = hold;
+        return { reached: () => hold.reached, release };
+    };
     const s = new McpServers({
         host: { ...host, findProgram },
         store: {
@@ -50,7 +58,15 @@ function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
         },
         vault: {
             get: async (n) => vault.get(n) ?? null,
-            set: async (n, v) => void vault.set(n, v),
+            set: async (n, v) => {
+                vault.set(n, v);
+                const hold = vaultHeld;
+                vaultHeld = null;
+                if (hold) {
+                    hold.reached = true;
+                    await hold.gate;
+                }
+            },
             delete: async (n) => {
                 if (n === o.refuseDelete) throw new Error("the keychain is locked");
                 return vault.delete(n);
@@ -64,7 +80,7 @@ function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
         await host.close();
         fs.rmSync(root, { recursive: true, force: true });
     });
-    return { root, host, s, vault, writes, views, holdWrites };
+    return { root, host, s, vault, writes, views, holdWrites, holdVaultWrite };
 }
 
 function serve(handler: http.RequestListener) {
@@ -352,8 +368,10 @@ describe("signing in to a tool server", () => {
                 }
                 if (p.get("grant_type") === "refresh_token" && p.get("refresh_token") === "r1") {
                     st.refreshes++;
+                    // the token valid when it was asked, however long it's held
+                    const access = st.valid;
                     await st.refreshHold;
-                    return json(res, 200, { access_token: st.valid, token_type: "Bearer", expires_in: 3600 });
+                    return json(res, 200, { access_token: access, token_type: "Bearer", expires_in: 3600 });
                 }
                 return json(res, 400, { error: "invalid_grant" });
             }
@@ -526,12 +544,40 @@ describe("signing in to a tool server", () => {
             const refreshes = st.refreshes;
             const call = s.callTool("web", "echo", {});
             await poll(() => st.refreshes > refreshes, "the renewal to reach the sign-in server");
-            const changed = change();
+            // the change doesn't wait out the request, whose answer it has already thrown away
+            await change();
             release();
-            await changed;
             expect((await call).isError).toBe(true);
             expect(vault.has("mcp.web.oauth")).toBe(false);
         }
+    });
+
+    test("signing in again while the old sign-in is being renewed keeps the new sign-in", async () => {
+        const { base, st } = await oauthServer();
+        const { s, vault, holdVaultWrite } = servers();
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+        await s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
+        await poll(() => s.status()[0]!.phase === "running", "the server to run");
+        // the running connection's token stops being let in, and its renewal is held
+        let release!: () => void;
+        st.refreshHold = new Promise<void>((ok) => (release = ok));
+        st.valid = "old-renewed";
+        const refreshes = st.refreshes;
+        const call = s.callTool("web", "echo", {});
+        await poll(() => st.refreshes > refreshes, "the renewal to reach the sign-in server");
+        // a new sign-in lands meanwhile, and the old renewal answers right after
+        st.valid = "new";
+        const written = holdVaultWrite();
+        const finished = s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
+        await poll(written.reached, "the new sign-in to be written");
+        release();
+        expect((await call).isError).toBe(true);
+        written.release();
+        await finished;
+        // it starts again with the new sign-in as it was written, not renewing an old one over it
+        expect(s.status()[0]!.phase).toBe("running");
+        expect(st.refreshes).toBe(refreshes + 1);
+        expect(JSON.parse(vault.get("mcp.web.oauth")!)).toMatchObject({ access: "new" });
     });
 
     test("a sign-in caught on another device is handed over and finishes the same", async () => {

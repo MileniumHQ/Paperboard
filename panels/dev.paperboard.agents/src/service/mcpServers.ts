@@ -61,7 +61,7 @@ interface Entry {
     needsSignIn: boolean;
     /** its spec is being saved: a turn doesn't start the one that's going */
     saving: boolean;
-    /** sign-ins being renewed for a connection it opened; a stop waits for them */
+    /** renewed sign-ins being written for a connection it opened; a stop waits for them */
     renewals: Set<Promise<unknown>>;
 }
 
@@ -490,32 +490,31 @@ export class McpServers {
         if (saved === null) throw new SignInNeeded("sign in to it first");
         let t = parseTokens(saved);
         if (fresh || stale(t, (this.deps.now ?? Date.now)())) {
-            const renewal = (async () => {
-                let renewed: Tokens;
-                try {
-                    renewed = await refresh(this.fetcher, t);
-                } catch (err) {
-                    if (err instanceof SignInNeeded) throw err;
-                    // refused, it takes a new sign-in; a server that couldn't be asked is tried again, as any failure to start is
-                    if (err instanceof TokenRefused) throw new SignInNeeded(`the sign-in couldn't be renewed (${err.message}); sign in again`);
-                    throw new Error(`the sign-in couldn't be renewed: ${errorMessage(err)}`);
-                }
-                // stopped meanwhile (moved, signed out, removed, restarted): the sign-in it renewed may be
-                // gone with its old address, and is never written back. A stop waits for this, so once
-                // checked, the write lands before the stop's caller deletes or moves anything
-                const spec = e.spec;
-                if (e.gen !== gen || this.entries.get(server) !== e || spec.transport !== "http" || !spec.oauth || spec.url !== url) {
-                    throw new Error("the server was changed while its sign-in was renewed");
-                }
-                await this.deps.vault.set(vaultName(server, OAUTH_SECRET), JSON.stringify(renewed));
-                return renewed;
-            })();
-            e.renewals.add(renewal);
+            let renewed: Tokens;
             try {
-                t = await renewal;
-            } finally {
-                e.renewals.delete(renewal);
+                renewed = await refresh(this.fetcher, t);
+            } catch (err) {
+                if (err instanceof SignInNeeded) throw err;
+                // refused, it takes a new sign-in; a server that couldn't be asked is tried again, as any failure to start is
+                if (err instanceof TokenRefused) throw new SignInNeeded(`the sign-in couldn't be renewed (${err.message}); sign in again`);
+                throw new Error(`the sign-in couldn't be renewed: ${errorMessage(err)}`);
             }
+            // stopped meanwhile (moved, signed out, signed in again, removed, restarted): the sign-in it
+            // renewed may be gone with its old address or replaced, and is never written back. A stop
+            // waits for the write, so once checked it lands before the stop's caller deletes, moves or
+            // writes anything; it's tracked in the same tick as the check, so no stop falls between
+            const spec = e.spec;
+            if (e.gen !== gen || this.entries.get(server) !== e || spec.transport !== "http" || !spec.oauth || spec.url !== url) {
+                throw new Error("the server was changed while its sign-in was renewed");
+            }
+            const write = this.deps.vault.set(vaultName(server, OAUTH_SECRET), JSON.stringify(renewed));
+            e.renewals.add(write);
+            try {
+                await write;
+            } finally {
+                e.renewals.delete(write);
+            }
+            t = renewed;
         }
         return `${/^bearer$/i.test(t.type) ? "Bearer" : t.type} ${t.access}`;
     }
@@ -634,6 +633,9 @@ export class McpServers {
             // this one writes nothing. Under the lock, so none of those lands mid-write
             const ended = await this.lock.run(async () => {
                 if (this.signIns.get(name) !== p) return true;
+                // a server signed in to before stops first, so a renewal of the old sign-in can't land over this one
+                const running = this.entries.get(name);
+                if (running) await this.stop(running);
                 await this.deps.vault.set(vaultName(name, OAUTH_SECRET), JSON.stringify(tokens));
                 this.cancelSignIn(name, fromListener);
                 return false;
@@ -648,7 +650,6 @@ export class McpServers {
         // it starts again with the tokens, now rather than at the next turn
         const e = this.entries.get(name);
         if (e && e.spec.enabled) {
-            e.needsSignIn = false;
             await this.lock.run(async () => {
                 await this.stop(e);
                 await this.start(e);
