@@ -228,7 +228,7 @@ export function MarketingChrome(props: ParentProps<{ text: string[] }>) {
 
 const COVER_SUB =
     "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
-const COVER_ALT = "A white model city at sunset, seen from a corner, with a river and a bridge along one side, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
+const COVER_ALT = "A model downtown at sunset, seen from a corner, with a river and a bridge along one side, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
 const COVER_HINT = "Hover over a building to see its mission.";
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =

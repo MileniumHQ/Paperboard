@@ -1,15 +1,15 @@
 (() => {
   // The landing cover's city (shots.mjs "city"), built in code: a square of
-  // flat-shaded blocks seen from a corner, asphalt streets between them and a
-  // river along one side under a bridge. The buildings are white, like a model
-  // maker's card city, though built in detail (punched windows on sills,
-  // offices in curtain walls, shopfronts under canopies, parapets and plant on
-  // the roofs). The colour is in the water, the trees, the cars and the
-  // towers that stand for panels: each tower takes its icon's colours, and wears the icon on one of
-  // the faces the camera sees, built as the branding's stacked tiles
-  // (branding/icons/README.md) with real thickness: the back tile against the
-  // wall, the front tile printed with its glyph, both slabs with softened
-  // edges.
+  // downtown blocks seen from a corner, asphalt streets between them and a
+  // river along one side under a bridge. Brick and sandstone walk-ups with
+  // awnings over their shops stand at the edges, glass and concrete offices,
+  // some set back on podiums, rise toward the core, with the odd pocket park
+  // (punched windows on sills, curtain walls, parapets and plant on the
+  // roofs). The towers that stand for panels take their icons' colours and
+  // wear the icon on one of the faces the camera sees, built as the
+  // branding's stacked tiles (branding/icons/README.md) with real thickness:
+  // the back tile against the wall, the front tile printed with its glyph,
+  // both slabs with softened edges.
 
   // One seeded sequence, so every render of the city is the same city.
   function random(seed) {
@@ -23,14 +23,34 @@
     };
   }
 
-  // the card city: walls in a few near-whites, so neighbours read apart,
-  // grey glass, darker shopfronts, and the plant on the roofs
+  // downtown: brick, sandstone and cream walk-ups with painted cornices and
+  // awnings over their shops, and offices in concrete, limestone and slate
+  // with tinted glass; dark shopfronts, and the plant on the roofs
   const C = {
-    walls: [0xf7f3ee, 0xefe9e2, 0xe8e4e0, 0xf3eee4, 0xe2dedb],
+    walkups: [
+      { wall: 0xb4614a, trim: 0xf2e8dc },
+      { wall: 0xc9805c, trim: 0xf6eee4 },
+      { wall: 0x9c5641, trim: 0xe9dccb },
+      { wall: 0xe0c49a, trim: 0xffffff },
+      { wall: 0xf1e6d2, trim: 0x8a6f58 },
+      { wall: 0xd8b98f, trim: 0xfaf4ea },
+      { wall: 0xa9c1c9, trim: 0xffffff },
+    ],
+    offices: [
+      { wall: 0xa8aeb6, glass: 0x7fb2d6 },
+      { wall: 0xdcd6cc, glass: 0x8cc7c0 },
+      { wall: 0x5c6470, glass: 0x9fc3e6 },
+      { wall: 0xc4c9cf, glass: 0x5f86ad },
+      { wall: 0xe9e4dc, glass: 0x6fa3c9 },
+      { wall: 0x74808d, glass: 0xa9d2df },
+    ],
+    windows: 0x5d7389,
+    awnings: [0xd9534f, 0x2f7d5b, 0x2c4a7a, 0xe0a83a, 0xffffff, 0x8b3a3a],
+    grass: 0x8fcf7f,
+    path: 0xe9dfcf,
     trim: 0xffffff,
-    glass: 0xb7bfca,
     shop: 0x6b707a,
-    roof: 0xdedad5,
+    roof: 0x8f8b88,
     plant: 0xb9b6b4,
     pavement: 0xfbf8f5,
     plinth: 0xe8e2dc,
@@ -218,7 +238,7 @@
   //   punched: rows of windows, each on a sill, over shopfronts
   //   curtain: a glass skin between slim mullions and floor lines
   //   bands:   ribbon windows wrapping it floor by floor
-  function building(THREE, p, rand, { x, z, w, d, h, style, wall, glass, trim, shop = true }) {
+  function building(THREE, p, rand, { x, z, w, d, h, style, wall, glass, trim, shop = true, awning = trim }) {
     p.box(wall, w, h, d, x, 0, z);
     const floors = Math.max(1, Math.floor((h - (shop ? SHOP : 0.12) - 0.2) / FLOOR));
     const base = shop ? SHOP : 0.12;
@@ -226,7 +246,7 @@
       if (shop) {
         // a shopfront along the street, under a canopy
         onFace(p, face, C.shop, 0, face.span - 0.16, SHOP - 0.12, 0.03, 0.04);
-        onFace(p, face, trim, 0, face.span - 0.08, 0.03, 0.14, SHOP - 0.06);
+        onFace(p, face, awning, 0, face.span - 0.08, 0.03, 0.16, SHOP - 0.06);
       }
       if (style === "curtain") {
         const top = base + floors * FLOOR;
@@ -255,7 +275,8 @@
       }
     }
     // the roof: a cap, a parapet round its edge, and the plant behind it
-    p.box(C.roof, w - 0.04, 0.02, d - 0.04, x, h, z);
+    // a tar roof, tinted toward the walls
+    p.box(new THREE.Color(C.roof).lerp(new THREE.Color(wall), 0.3).getHex(), w - 0.04, 0.02, d - 0.04, x, h, z);
     const rim = 0.05;
     p.box(trim, w + 0.04, 0.12, rim, x, h, z + d / 2 - rim / 2 + 0.02);
     p.box(trim, w + 0.04, 0.12, rim, x, h, z - d / 2 + rim / 2 - 0.02);
@@ -293,7 +314,6 @@
   const BRIDGE = 2;
   const SPAN = BLOCKS * BLOCK + (BLOCKS - 1) * STREET;
   const LOT = BLOCK / 2;
-  const STYLES = ["punched", "punched", "bands", "curtain"];
 
   async function createCity(THREE, opts = {}) {
     const rand = random(opts.seed ?? 20261205);
@@ -388,12 +408,32 @@
               pending.push(placeTower(THREE, p, rand, city, tower, x, z));
               continue;
             }
-            const w = LOT - 0.35 - rand() * 0.4;
-            const d = LOT - 0.35 - rand() * 0.4;
-            const h = 0.9 + rand() * (1.0 + centre * 3.0);
-            const style = h > 2.6 ? STYLES[Math.floor(rand() * STYLES.length)] : "punched";
-            const wall = C.walls[Math.floor(rand() * C.walls.length)];
-            building(THREE, p, rand, { x, z, w, d, h, style, wall, glass: C.glass, trim: C.trim });
+            if (centre < 0.75 && rand() < 0.07) {
+              park(p, rand, x, z);
+              continue;
+            }
+            const w = LOT - 0.3 - rand() * 0.35;
+            const d = LOT - 0.3 - rand() * 0.35;
+            // taller toward the middle, the core all offices
+            const h = 1.0 + rand() * (1.2 + centre * 4.0);
+            if (h < 2.6) {
+              const look = C.walkups[Math.floor(rand() * C.walkups.length)];
+              const awning = C.awnings[Math.floor(rand() * C.awnings.length)];
+              building(THREE, p, rand, { x, z, w, d, h, style: "punched", wall: look.wall, glass: C.windows, trim: look.trim, awning });
+              continue;
+            }
+            const look = C.offices[Math.floor(rand() * C.offices.length)];
+            const style = rand() < 0.55 ? "curtain" : "bands";
+            const trim = new THREE.Color(look.wall).lerp(new THREE.Color(0xffffff), 0.35).getHex();
+            const office = { style, wall: look.wall, glass: look.glass, trim, awning: look.wall };
+            if (h > 3.6 && rand() < 0.6) {
+              // a podium, and the tower set back on it
+              const base = Math.max(1.2, h * (0.3 + rand() * 0.2));
+              building(THREE, p, rand, { x, z, w, d, h: base, ...office });
+              building(THREE, lifted(p, base), rand, { x, z, w: w * 0.72, d: d * 0.72, h: h - base, ...office, shop: false });
+            } else {
+              building(THREE, p, rand, { x, z, w, d, h, ...office });
+            }
           }
         }
       }
@@ -401,6 +441,25 @@
     await Promise.all(pending);
     for (const mesh of p.meshes()) city.add(mesh);
     return city;
+  }
+
+  // The same parts, raised by `y`, for a volume standing on another.
+  function lifted(p, y) {
+    return {
+      box: (color, w, h, d, x, y0, z) => p.box(color, w, h, d, x, y0 + y, z),
+      cylinder: (color, r, h, x, y0, z) => p.cylinder(color, r, h, x, y0 + y, z),
+    };
+  }
+
+  // A pocket park on a lot: lawn, a cross of paths and a few trees.
+  function park(p, rand, x, z) {
+    const size = LOT - 0.2;
+    p.box(C.grass, size, 0.04, size, x, 0, z);
+    p.box(C.path, size, 0.05, 0.16, x, 0, z);
+    p.box(C.path, 0.16, 0.05, size, x, 0, z);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if (rand() < 0.85) tree(p, rand, x + dx * size * 0.27, z + dz * size * 0.27);
+    }
   }
 
   // A car facing along x or z: a body, a cabin, and its windows.
