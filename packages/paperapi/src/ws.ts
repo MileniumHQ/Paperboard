@@ -110,6 +110,8 @@ export class CraneTransport {
     private connecting: Promise<void> | null = null;
     private reconnectAttempts = 0;
     private closedByUser = false;
+    // let go of by suspend() until something wants the connection back
+    private suspended = false;
     // bumped by suspend() and close(): an attempt to connect from before gives up
     private session = 0;
     private authenticated = false;
@@ -158,6 +160,12 @@ export class CraneTransport {
 
     public isDisposed(): boolean { return this.closedByUser; }
 
+    /**
+     * Let go of by suspend() (its computer was unpaired), and asked for
+     * nothing since: any call dials it again.
+     */
+    public isSuspended(): boolean { return this.suspended; }
+
     // Remote scope needs a live tunnel, not just a socket
     private isRoutingLive(): boolean {
         return this.computerId === "local" || !!this.tunnelId;
@@ -165,6 +173,7 @@ export class CraneTransport {
 
     public async ensureConnected(): Promise<void> {
         if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
+        this.suspended = false;
         if (this.connecting) return this.connecting;
         if (this.isConnected()) return;
         const connecting = this.open(this.session).finally(() => {
@@ -349,6 +358,7 @@ export class CraneTransport {
      */
     public suspend(): void {
         if (this.closedByUser) return;
+        this.suspended = true;
         this.letGo("PaperCrane connection was suspended");
         this.emitStatus(false);
     }

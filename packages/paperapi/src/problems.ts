@@ -4,6 +4,7 @@
 // Server keeps the newest few of each panel; the shell shows them by the
 // panel's name until they are fixed or dismissed.
 import { getTransport, RPC_ROUTES } from "./ipc";
+import type { CraneTransport } from "./ws";
 import type { EventPayload, RpcParams } from "./protocol";
 import { newClientId } from "./channels";
 import { errorCode, errorMessage } from "./errors";
@@ -32,11 +33,15 @@ const REFUSALS = new Set(["BAD_PROTOCOL", "NOT_FOUND", "INVALID_PARAMS", "FORBID
 // A newer one about the same problem takes the place of one still waiting,
 // and a clear of all a panel's problems takes the place of all of them, so
 // what waits is bounded by what the daemon would keep. One that could not
-// reach the daemon is sent again until it does.
+// reach the daemon is sent again until it does. While the computer is
+// unpaired (its connection suspended) the line holds what waits without
+// dialing it, and sends it once the computer is connected again.
 class Delivery {
     private waiting = new Map<string, Op>();
     private sending = false;
     private failures = 0;
+    // the suspended connection the line waits on, with its listener
+    private held: { transport: CraneTransport; resume: (status: { connected: boolean }) => void } | null = null;
 
     constructor(private readonly scope: string | undefined) {}
 
@@ -56,8 +61,13 @@ class Delivery {
         this.sending = true;
         while (this.waiting.size > 0) {
             const [slot, op] = this.waiting.entries().next().value!;
+            const transport = getTransport(this.scope);
+            if (transport.isSuspended()) {
+                this.hold(transport);
+                return;
+            }
+            this.letGoOfHold();
             try {
-                const transport = getTransport(this.scope);
                 if (op.action === "problems:report") await transport.call(op.action, op.params);
                 else if (op.action === "problems:clear") await transport.call(op.action, op.params);
                 else await transport.call(op.action, op.params);
@@ -77,6 +87,25 @@ class Delivery {
             if (this.waiting.get(slot) === op) this.waiting.delete(slot);
         }
         this.sending = false;
+    }
+
+    // a call would dial the unpaired computer again: wait until something
+    // that wants it connects it
+    private hold(transport: CraneTransport): void {
+        this.sending = false;
+        this.failures = 0;
+        if (this.held?.transport === transport) return;
+        this.letGoOfHold();
+        const resume = (status: { connected: boolean }) => {
+            if (status.connected && !this.sending) void this.send();
+        };
+        this.held = { transport, resume };
+        transport.onStatus(resume);
+    }
+
+    private letGoOfHold(): void {
+        this.held?.transport.offStatus(this.held.resume);
+        this.held = null;
     }
 }
 
