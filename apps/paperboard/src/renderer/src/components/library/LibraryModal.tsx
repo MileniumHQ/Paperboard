@@ -96,6 +96,7 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                                         <PaperMediaCard
                                             banner={bannerOf(panel)}
                                             bannerPosition="top"
+                                            plainIcon
                                             icon={<PaperLayeredIcon src={panel.picture} class={styles.icon}>{panelGlyph(panel)}</PaperLayeredIcon>}
                                             title={panel.name}
                                             description={panel.description}
