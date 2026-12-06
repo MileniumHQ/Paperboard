@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 const NAMING = { prefix: ".", replaceSpaces: true };
-const STEVE = "8667ba71-b85a-4004-af54-457a9734eed7";
+const PXLKT = "ae25e07a-7bf2-4b0b-89dc-2cad254f44f3";
 // new UUID(0, xuid), as Floodgate builds a Bedrock player's uuid
 const FLOODGATE_UUID = (() => {
     const hex = BigInt(XUID).toString(16).padStart(16, "0");
@@ -54,53 +54,53 @@ async function stop(mc: McServer): Promise<void> {
 describe("op and whitelist edits", () => {
     test("a stopped offline-mode server gets Mojang's file format with the OfflinePlayer uuid and the op level it grants", async () => {
         const mc = minecraftServer({ files: { "server.properties": "online-mode=false\nop-permission-level=3\n" } });
-        await flag(mc, "op", "Notch");
-        // the uuid Java's UUID.nameUUIDFromBytes("OfflinePlayer:Notch") gives
+        await flag(mc, "op", "CamMatcha");
+        // the uuid Java's UUID.nameUUIDFromBytes("OfflinePlayer:CamMatcha") gives
         expect(read(mc, "ops.json")).toBe(
-            `${JSON.stringify([{ uuid: "b50ad385-829d-3141-a216-7e7d7539ba7f", name: "Notch", level: 3, bypassesPlayerLimit: false }], null, 2)}\n`,
+            `${JSON.stringify([{ uuid: "26152035-b1e4-303d-9233-e2619ae2eee4", name: "CamMatcha", level: 3, bypassesPlayerLimit: false }], null, 2)}\n`,
         );
         // a second op of the same player changes nothing
-        await flag(mc, "op", "notch");
+        await flag(mc, "op", "cammatcha");
         expect(JSON.parse(read(mc, "ops.json"))).toHaveLength(1);
-        await flag(mc, "op", "Notch", false);
+        await flag(mc, "op", "CamMatcha", false);
         expect(JSON.parse(read(mc, "ops.json"))).toEqual([]);
     });
 
     test("a player the server has seen keeps the uuid in usercache.json and Mojang is never asked", async () => {
-        const uuid = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
+        const uuid = "97fa59e9-e7d2-4276-a0ec-2dbf067dc5db";
         const mc = minecraftServer({
             files: {
                 "server.properties": "online-mode=true\n",
-                "usercache.json": JSON.stringify([{ name: "Alex", uuid, expiresOn: "2030-01-01 00:00:00 +0000" }]),
+                "usercache.json": JSON.stringify([{ name: "AshDashes", uuid, expiresOn: "2030-01-01 00:00:00 +0000" }]),
                 "whitelist.json": JSON.stringify([{ uuid: "11111111-2222-3333-4444-555555555555", name: "Kept" }]),
             },
         });
-        await flag(mc, "whitelist", "alex");
+        await flag(mc, "whitelist", "ashdashes");
         expect(JSON.parse(read(mc, "whitelist.json"))).toEqual([
             { uuid: "11111111-2222-3333-4444-555555555555", name: "Kept" },
-            { uuid, name: "Alex" },
+            { uuid, name: "AshDashes" },
         ]);
         expect(mojang.requests).toEqual([]);
     });
 
     test("a damaged list fails the edit and is not overwritten", async () => {
-        const mc = minecraftServer({ files: { "server.properties": "online-mode=false\n", "whitelist.json": "[{\"name\": \"Steve\"," } });
-        await expect(flag(mc, "whitelist", "Steve")).rejects.toThrow("whitelist.json is not valid JSON");
-        expect(read(mc, "whitelist.json")).toBe("[{\"name\": \"Steve\",");
+        const mc = minecraftServer({ files: { "server.properties": "online-mode=false\n", "whitelist.json": "[{\"name\": \"pxlkt\"," } });
+        await expect(flag(mc, "whitelist", "pxlkt")).rejects.toThrow("whitelist.json is not valid JSON");
+        expect(read(mc, "whitelist.json")).toBe("[{\"name\": \"pxlkt\",");
     });
 
     test("a running server takes them through its console, done once it has, and a change it refuses fails with its words", async () => {
-        const mc = minecraftServer({ files: { "server.properties": "online-mode=true\n", "usercache.json": JSON.stringify([{ name: "Steve", uuid: STEVE, expiresOn: "2030-01-01 00:00:00 +0000" }]) } });
+        const mc = minecraftServer({ files: { "server.properties": "online-mode=true\n", "usercache.json": JSON.stringify([{ name: "pxlkt", uuid: PXLKT, expiresOn: "2030-01-01 00:00:00 +0000" }]) } });
         await running(mc);
-        await flag(mc, "op", "Steve");
+        await flag(mc, "op", "pxlkt");
         // the server wrote it, as it writes its own lists
-        expect(JSON.parse(read(mc, "ops.json"))).toEqual([{ uuid: STEVE, name: "Steve", level: 4, bypassesPlayerLimit: false }]);
-        await expect(flag(mc, "whitelist", "Steve", false)).rejects.toThrow("The server refused: Player is not whitelisted");
+        expect(JSON.parse(read(mc, "ops.json"))).toEqual([{ uuid: PXLKT, name: "pxlkt", level: 4, bypassesPlayerLimit: false }]);
+        await expect(flag(mc, "whitelist", "pxlkt", false)).rejects.toThrow("The server refused: Player is not whitelisted");
         // an online-mode server finds no account by that name
         await expect(flag(mc, "whitelist", "Nobody")).rejects.toThrow("The server refused: That player does not exist");
-        // Steve is not on it, so there is nobody to kick
-        await expect(punishPlayer(mc.server, "kick", "Steve")).rejects.toThrow("The server refused: No player was found");
-        expect(mc.commands().filter((c) => c !== "list")).toEqual(["op Steve", "whitelist remove Steve", "whitelist add Nobody", "kick Steve"]);
+        // pxlkt is not on it, so there is nobody to kick
+        await expect(punishPlayer(mc.server, "kick", "pxlkt")).rejects.toThrow("The server refused: No player was found");
+        expect(mc.commands().filter((c) => c !== "list")).toEqual(["op pxlkt", "whitelist remove pxlkt", "whitelist add Nobody", "kick pxlkt"]);
         expect(JSON.parse(read(mc, "whitelist.json"))).toEqual([]);
         await stop(mc);
     });
@@ -133,7 +133,7 @@ describe("op and whitelist edits", () => {
 
     test("a name lookup Mojang fails keeps the name on file and says why in the console", async () => {
         const mc = minecraftServer();
-        expect(await currentPlayerNames(mc.server, ["8667ba71-b85a-4004-af54-457a9734eed7"], null)).toEqual({});
+        expect(await currentPlayerNames(mc.server, ["ae25e07a-7bf2-4b0b-89dc-2cad254f44f3"], null)).toEqual({});
         expect(mc.server.state.serverEntries.map((e) => String(e.content))).toEqual([expect.stringMatching(/^\[Paperboard\] 1 player name lookup\(s\) failed: .*500/)]);
     });
 });

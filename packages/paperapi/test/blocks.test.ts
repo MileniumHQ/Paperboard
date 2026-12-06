@@ -131,14 +131,14 @@ describe("templates are data a panel registers on its own handle", () => {
 describe("commands and values run in their panel, checked at its boundary", () => {
     test("a command runs with valid inputs and returns its typed result", async () => {
         const before = await read("kicks");
-        expect(await run("kick", { player: { name: "Steve" }, reason: "griefing" })).toBe((before as number) + 1);
-        expect(await run("kick", { player: { name: "Alex" } })).toBe((before as number) + 2);
+        expect(await run("kick", { player: { name: "pxlkt" }, reason: "griefing" })).toBe((before as number) + 1);
+        expect(await run("kick", { player: { name: "AshDashes" } })).toBe((before as number) + 2);
     });
 
     test("inputs that are missing, mistyped, too long or unknown are refused before run, naming the input", async () => {
         const before = await read("kicks");
         await expect(run("kick", {})).rejects.toThrow('Kick Player: "Player" is required');
-        await expect(run("kick", { player: "Steve" })).rejects.toThrow('Kick Player: "Player": expected an object');
+        await expect(run("kick", { player: "pxlkt" })).rejects.toThrow('Kick Player: "Player": expected an object');
         await expect(run("kick", { player: { name: 3 } })).rejects.toThrow('"Player": the field "name": expected text');
         await expect(run("kick", { player: { name: "S" }, reason: "x".repeat(21) })).rejects.toThrow('"Reason" must be at most 20 characters');
         await expect(run("kick", { player: { name: "S" }, why: "x" })).rejects.toThrow('there is no input "why"');
@@ -176,27 +176,27 @@ describe("commands and values run in their panel, checked at its boundary", () =
 
 describe("properties read a field off the value, or ask its panel", () => {
     test("a stored field comes off the value and a resolved field is answered by the panel", async () => {
-        expect(await blocksApi.property(`${PANEL}:player`, "name", { name: "Steve" })).toBe("Steve");
-        expect(await blocksApi.property(`${PANEL}:player`, "shout", { name: "Steve" })).toBe("STEVE!");
+        expect(await blocksApi.property(`${PANEL}:player`, "name", { name: "pxlkt" })).toBe("pxlkt");
+        expect(await blocksApi.property(`${PANEL}:player`, "shout", { name: "pxlkt" })).toBe("PXLKT!");
     });
 
     test("an optional field a value doesn't have reads as nothing", async () => {
-        expect(await blocksApi.property(`${PANEL}:player`, "nickname", { name: "Steve" })).toBeNull();
-        expect(await blocksApi.property(`${PANEL}:player`, "nickname", { name: "Steve", nickname: "Stevie" })).toBe("Stevie");
-        await expect(blocksApi.property(`${PANEL}:player`, "nickname", { name: "Steve", nickname: 4 })).rejects.toThrow('the field "nickname": expected text');
+        expect(await blocksApi.property(`${PANEL}:player`, "nickname", { name: "pxlkt" })).toBeNull();
+        expect(await blocksApi.property(`${PANEL}:player`, "nickname", { name: "pxlkt", nickname: "Pxl" })).toBe("Pxl");
+        await expect(blocksApi.property(`${PANEL}:player`, "nickname", { name: "pxlkt", nickname: 4 })).rejects.toThrow('the field "nickname": expected text');
     });
 
     test("a per-project field is looked up in the project that asks, and refuses without one", async () => {
-        await run("join", { name: "Herobrine" });
-        expect(await blocksApi.property(`${PANEL}:player`, "online", { name: "Herobrine" }, { project: "s1" })).toBe(true);
-        expect(await blocksApi.property(`${PANEL}:player`, "online", { name: "Notch" }, { project: "s1" })).toBe(false);
-        await expect(blocksApi.property(`${PANEL}:player`, "online", { name: "Herobrine" })).rejects.toThrow("Online of Player is read in a project: say which one");
-        await expect(blocksApi.property(`${PANEL}:player`, "online", { name: "Herobrine" }, { project: "s9" })).rejects.toThrow('there is no project "s9"');
+        await run("join", { name: "KatPilot" });
+        expect(await blocksApi.property(`${PANEL}:player`, "online", { name: "KatPilot" }, { project: "s1" })).toBe(true);
+        expect(await blocksApi.property(`${PANEL}:player`, "online", { name: "CamMatcha" }, { project: "s1" })).toBe(false);
+        await expect(blocksApi.property(`${PANEL}:player`, "online", { name: "KatPilot" })).rejects.toThrow("Online of Player is read in a project: say which one");
+        await expect(blocksApi.property(`${PANEL}:player`, "online", { name: "KatPilot" }, { project: "s9" })).rejects.toThrow('there is no project "s9"');
     });
 
     test("an unknown field, or a value that isn't the type, is refused", async () => {
-        await expect(blocksApi.property(`${PANEL}:player`, "age", { name: "Steve" })).rejects.toThrow('Player has no field "age"');
-        await expect(blocksApi.property(`${PANEL}:player`, "shout", "Steve")).rejects.toThrow("Player: expected an object");
+        await expect(blocksApi.property(`${PANEL}:player`, "age", { name: "pxlkt" })).rejects.toThrow('Player has no field "age"');
+        await expect(blocksApi.property(`${PANEL}:player`, "shout", "pxlkt")).rejects.toThrow("Player: expected an object");
     });
 });
 
@@ -219,11 +219,11 @@ describe("events and changes reach whoever listens", () => {
         }, "s1");
         try {
             await getTransport().subscriptionsSettled();
-            await run("join", { name: "Alex" });
+            await run("join", { name: "AshDashes" });
             await until(() => fired.length === 1 && changes === 1);
-            expect(fired).toEqual([{ player: { name: "Alex" } }]);
+            expect(fired).toEqual([{ player: { name: "AshDashes" } }]);
             // the value read after the change holds the player who just joined
-            expect(((await read("online")) as unknown[]).at(-1)).toEqual({ name: "Alex" });
+            expect(((await read("online")) as unknown[]).at(-1)).toEqual({ name: "AshDashes" });
         } finally {
             offEvent();
             offChange();
@@ -231,7 +231,7 @@ describe("events and changes reach whoever listens", () => {
     });
 
     test("an optional value may be left out of a firing", async () => {
-        expect(await run("leave", { name: "Steve" })).toBeNull();
+        expect(await run("leave", { name: "pxlkt" })).toBeNull();
     });
 
     test("a payload the event doesn't declare is refused in the panel before anything is sent", async () => {
@@ -274,21 +274,21 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
             events: [{ id: "left", name: "Left", values: { who: { type: "player", name: "Who" }, reason: { type: "text", name: "Reason", optional: true } } }],
         });
         expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.greet", "s1/command.when", "s1/event.left", "s1/value.count", "type.player"]);
-        expect(await memory.run("greet", { who: "alex" }, { project: "s1" })).toBe("alex x2");
+        expect(await memory.run("greet", { who: "ashdashes" }, { project: "s1" })).toBe("ashdashes x2");
         await expect(memory.run("greet", {}, { project: "s1" })).rejects.toThrow('Greet: "Who" is required');
         // a Date isn't JSON: it arrives as the text the wire would carry
         expect(await memory.run("when", {}, { project: "s1" })).toEqual({ at: "1970-01-01T00:00:00.000Z" });
-        expect(await memory.property("player", "online", "alex", { project: "s1" })).toBe(true);
-        await expect(memory.property("player", "online", "alex")).rejects.toThrow("is read in a project");
-        await server.fire("left", { who: "alex" });
+        expect(await memory.property("player", "online", "ashdashes", { project: "s1" })).toBe(true);
+        await expect(memory.property("player", "online", "ashdashes")).rejects.toThrow("is read in a project");
+        await server.fire("left", { who: "ashdashes" });
         await expect(server.fire("left", { who: 4 } as never)).rejects.toThrow('Left value "who": expected text');
         await server.changed("count");
-        expect(fired).toEqual([["left", { who: "alex" }, "s1"]]);
+        expect(fired).toEqual([["left", { who: "ashdashes" }, "s1"]]);
         expect(changed).toEqual(["count"]);
     });
     test("a type lists its values, in a project when asked in one, so an input of it starts as a dropdown", async () => {
         const memory = memoryBlocks("dev.test.choices");
-        const online: Record<string, string[]> = { s1: ["alex", "sam"] };
+        const online: Record<string, string[]> = { s1: ["ashdashes", "azebuilds"] };
         await memory.panel.register({
             types: [
                 { id: "player", name: "Player", base: "text", choices: (ctx) => (online[ctx.project ?? ""] ?? Object.values(online).flat()).map((p) => ({ label: p, value: p })) },
@@ -298,13 +298,13 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
         await memory.defineProject({ id: "s1", name: "Survival" });
         expect(memory.list().find((b) => b.entry === "type.player")!.schema).toMatchObject({ dynamicChoices: true });
         expect(memory.list().find((b) => b.entry === "type.kit")!.schema).not.toHaveProperty("dynamicChoices");
-        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "alex", value: "alex" }, { label: "sam", value: "sam" }]);
+        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "ashdashes", value: "ashdashes" }, { label: "azebuilds", value: "azebuilds" }]);
         expect(await memory.typeChoices("player")).toHaveLength(2);
         await expect(memory.typeChoices("player", { project: "s9" })).rejects.toThrow('Player: there is no project "s9"');
         await expect(memory.typeChoices("kit")).rejects.toThrow("Kit doesn't list its values");
         // listed values follow the rule declared ones do: no value offered twice
-        online.s1 = ["alex", "alex"];
-        await expect(memory.typeChoices("player", { project: "s1" })).rejects.toThrow('Player offers the value "alex" twice');
+        online.s1 = ["ashdashes", "ashdashes"];
+        await expect(memory.typeChoices("player", { project: "s1" })).rejects.toThrow('Player offers the value "ashdashes" twice');
         expect(() => validateBlockDefinitions({ types: [{ id: "a", name: "A", base: "text", choices: [] as never }] }, "dev.test.choices")).toThrow("choices must be a function");
     });
 });

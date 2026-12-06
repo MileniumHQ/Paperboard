@@ -30,13 +30,13 @@ describe("servers in one service", () => {
         expect(new Set([survival, creative, island].map((s) => s.portName("game"))).size).toBe(3);
 
         // console lines arrive in pieces, interleaved: each server joins only its own
-        handleProcessData(survival, PAPER("Steve joi"));
-        handleProcessData(creative, `${PAPER("Alex joined the game")}\n`);
+        handleProcessData(survival, PAPER("pxlkt joi"));
+        handleProcessData(creative, `${PAPER("AshDashes joined the game")}\n`);
         handleProcessData(island, "<Bob> ahoy");
         handleProcessData(survival, "ned the game\n");
         handleProcessData(island, " there\n");
-        expect([survival, creative].map((s) => s.state.onlinePlayers)).toEqual([["steve"], ["alex"]]);
-        expect(survival.state.serverEntries.map((e) => e.content)).toEqual([PAPER("Steve joined the game")]);
+        expect([survival, creative].map((s) => s.state.onlinePlayers)).toEqual([["pxlkt"], ["ashdashes"]]);
+        expect(survival.state.serverEntries.map((e) => e.content)).toEqual([PAPER("pxlkt joined the game")]);
         expect(island.state.chatMessages.map((m) => m.text)).toEqual(["<Bob> ahoy there"]);
         const said = (s: typeof survival) => s.triggers.map((t) => t.id);
         expect([said(survival), said(creative), said(island)]).toEqual([[TRIGGER_IDS.playerJoined], [TRIGGER_IDS.playerJoined], [TRIGGER_IDS.chatMessage]]);

@@ -124,14 +124,14 @@ describe("fields read in a project", () => {
             {
                 type: BUILTIN.onRun,
                 inputs: {
-                    DO: steps({ type: BUILTIN.log, inputs: { TEXT: block(propertyBlockType(PLAYER, "s2"), { fields: { FIELD: "online" }, inputs: { VALUE: { shadow: { type: "text", fields: { TEXT: "alex" } } } } }) } }),
+                    DO: steps({ type: BUILTIN.log, inputs: { TEXT: block(propertyBlockType(PLAYER, "s2"), { fields: { FIELD: "online" }, inputs: { VALUE: { shadow: { type: "text", fields: { TEXT: "ashdashes" } } } } }) } }),
                 },
             },
         ]);
         const calls: unknown[][] = [];
         const logs: string[] = [];
         await runHat(top(ws, BUILTIN.onRun), null, ws, host(calls, logs));
-        expect(calls).toEqual([["property", PLAYER, "online", "alex", "s2"]]);
+        expect(calls).toEqual([["property", PLAYER, "online", "ashdashes", "s2"]]);
         expect(logs).toEqual(["true"]);
     });
 });
