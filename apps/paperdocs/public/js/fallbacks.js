@@ -52,32 +52,33 @@ document.addEventListener(
     let last = 0;
     let running = false;
     // frames only while the page is scrolling, since a still page draws
-    // nothing: a frame counts if the page scrolled during it (however long
-    // it took) or just before it, and the loop stops at the first frame that
-    // doesn't. The next scroll starts it again, timing its first frame from
-    // the scroll, until it has its samples.
+    // nothing. A scroll starts the loop, and its first callback, which runs
+    // in the same frame as the scroll event, only marks the time; each frame
+    // after that counts. The loop stops at the first frame with no scroll
+    // during it or in the 150 ms before, and the next scroll starts it again
+    // until it has its samples.
     const sample = (now) => {
+        if (last) frames.push(now - last);
+        if (frames.length >= SAMPLES) {
+            removeEventListener("scroll", onScroll);
+            const sorted = frames.sort((a, b) => a - b);
+            if (sorted[Math.floor(sorted.length * 0.75)] > SLOW_MS) goLite();
+            return;
+        }
         if (!moved && now - scrolled >= 150) {
             running = false;
+            last = 0;
             return;
         }
         moved = false;
-        frames.push(now - last);
         last = now;
-        if (frames.length < SAMPLES) {
-            requestAnimationFrame(sample);
-            return;
-        }
-        removeEventListener("scroll", onScroll);
-        const sorted = frames.sort((a, b) => a - b);
-        if (sorted[Math.floor(sorted.length * 0.75)] > SLOW_MS) goLite();
+        requestAnimationFrame(sample);
     };
     const onScroll = () => {
         moved = true;
         scrolled = performance.now();
         if (running) return;
         running = true;
-        last = scrolled;
         requestAnimationFrame(sample);
     };
     addEventListener("scroll", onScroll, { passive: true });
