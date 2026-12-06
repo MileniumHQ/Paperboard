@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, type Component } from "solid-js";
 import { PaperButton, PaperIcon, PaperPreviewModal, prefersReducedMotion, usePaper } from "@mileniumhq/paperui";
 import type { StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { shotPicture } from "./library";
 import styles from "./Library.module.css";
 
 /**
@@ -9,7 +10,7 @@ import styles from "./Library.module.css";
  */
 const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }> = (props) => {
     const paper = usePaper();
-    const picture = (shot: StoreScreenshot) => (paper?.resolvedTheme() === "dark" ? shot.dark ?? shot.light : shot.light);
+    const picture = (shot: StoreScreenshot) => shotPicture(shot, paper?.resolvedTheme() === "dark");
     const alt = (shot: StoreScreenshot, index: number) => shot.alt ?? `${props.panelName} screenshot ${index + 1}`;
     const [preview, setPreview] = createSignal<number | null>(null);
     const previewed = () => (preview() === null ? undefined : props.shots[preview()!]);

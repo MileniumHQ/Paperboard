@@ -63,7 +63,7 @@
             {
                 "light": "./store/1-light.png",
                 "dark": "./store/1-dark.png",
-                "alt": "Servers for Minecraft, Terraria, Palworld and Team Fortress 2"
+                "alt": "Servers for Minecraft, Valheim, Factorio, Rust and more, side by side"
             },
             {
                 "light": "./store/2-light.png",
@@ -73,7 +73,7 @@
             {
                 "light": "./store/3-light.png",
                 "dark": "./store/3-dark.png",
-                "alt": "Live map of a Minecraft world"
+                "alt": "A live map of a Minecraft world"
             },
             {
                 "light": "./store/4-light.png",
@@ -88,17 +88,12 @@
             {
                 "light": "./store/6-light.png",
                 "dark": "./store/6-dark.png",
-                "alt": "Picking Team Fortress 2 maps for the rotation"
+                "alt": "Valheim's world modifiers, and crossplay with Xbox and Game Pass players"
             },
             {
                 "light": "./store/7-light.png",
                 "dark": "./store/7-dark.png",
-                "alt": "Palworld server options"
-            },
-            {
-                "light": "./store/8-light.png",
-                "dark": "./store/8-dark.png",
-                "alt": "Backups on a schedule, kept on this computer"
+                "alt": "Backups on a schedule, kept on another computer or Google Drive"
             }
         ],
         "services": [

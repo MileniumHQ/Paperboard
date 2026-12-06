@@ -30,6 +30,7 @@ export const TRADEMARKS: Trademark[] = [
     { name: "Codex", match: /\bCodex\b/, owners: ["OpenAI"] },
     { name: "Gemini", match: /\bGemini\b/, owners: ["Google LLC"] },
     { name: "Google", match: /\bGoogle\b/, owners: ["Google LLC"] },
+    { name: "Dropbox", match: /\bDropbox\b/, owners: ["Dropbox, Inc."] },
     { name: "Claude", match: /\bClaude\b/, owners: ["Anthropic"] },
     { name: "OpenCode", match: /\bOpenCode\b/, owners: ["Anomaly"] },
 ];

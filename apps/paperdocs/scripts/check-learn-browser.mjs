@@ -70,14 +70,14 @@ try {
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
     // (a story page has none, and no outro)
-    const FEATURES = { "game-server": 0, "bot-creator": 4, agents: 6, blocks: 4 };
+    const FEATURES = { "game-server": 0, "bot-creator": 5, agents: 6, blocks: 5, drive: 5 };
     // the learn pages that tell a story (StoryPanel): they open on an intro
     const INTROS = ["game-server"];
     // and close on a finale
     const FINALES = ["game-server"];
     const logoColors = new Set();
     const buttonShadows = new Set();
-    for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
+    for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
         assert.equal((await page.goto(`${origin}/${slug}/`)).status(), 200);
         assert.equal(await page.locator("h1").count(), 1);
         assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/paperboard.png');
@@ -89,7 +89,7 @@ try {
         assert.ok(!(await page.locator("main").innerText()).includes("—"));
         if (!FINALES.includes(slug)) {
             assert.ok(await page.locator(".learn-outro h2").evaluate(element => element.classList.contains("marketing-heading")));
-            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${slug === "agents" ? "Agent" : slug === "bot-creator" ? "Bot Creator" : "Blocks"}`);
+            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${{ agents: "Agent", "bot-creator": "Bot Creator", blocks: "Blocks", drive: "Drive" }[slug]}`);
         }
         assert.ok(await page.locator(".learn-feature-copy").evaluateAll(elements => elements.every(element => getComputedStyle(element).textAlign === "center")));
         assert.ok(await page.locator(".site-topbar__trigger, .site-topbar__link").evaluateAll(elements => elements.every(element => {
@@ -219,7 +219,7 @@ try {
         });
         assert.equal(field.blended, slug === "blocks", `Only Blocks blends several panel colours (${slug})`);
         if (slug === "blocks") {
-            assert.equal(field.pools, 5, "The Blocks field must show a distinct pool for each of its five panel colours");
+            assert.equal(field.pools, 4, "The Blocks field must show a distinct pool for each of its four panel colours");
             assert.equal(field.accent, field.primary, "Blocks keeps the landing blue for its buttons");
         }
         assert.equal(await page.locator(".learn-feature").count(), FEATURES[slug]);
@@ -278,7 +278,7 @@ try {
         "rgb(255, 255, 255)",
         "The wordmark must use the white header glyph texture, not a recolored fill",
     );
-    assert.equal(buttonShadows.size, 4, "Download button shadows must follow each panel accent");
+    assert.equal(buttonShadows.size, Object.keys(FEATURES).length, "Download button shadows must follow each panel accent");
     await page.goto(`${origin}/`);
     await page.waitForFunction(() =>
         document
@@ -613,7 +613,7 @@ try {
     console.log("verified reduced motion keeps the outro icons still");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
+    for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
         await page.goto(`${origin}/${slug}/`);
         assert.equal(
             await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),

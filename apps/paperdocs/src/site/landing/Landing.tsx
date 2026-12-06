@@ -237,7 +237,7 @@ const COVER_HINT_TOUCH = "Tap a building to see its mission.";
 // What each panel's tower says when it is hovered or tapped, and where it
 // leads; a panel without a page of its own yet has no link.
 const MISSIONS: { icon: string; name: string; text: string; href?: string }[] = [
-    { icon: "drive", name: "Drive", text: "Manage backups and copy files across drives and computers.", href: "/docs/paperboard/backups/" },
+    { icon: "drive", name: "Drive", text: "Manage backups and copy files across drives and computers.", href: "/drive" },
     { icon: "terminal", name: "Terminal", text: "Persistent processes accessible anywhere." },
     { icon: "game-server", name: "Game Server", text: "Host Minecraft, Terraria, TF2, and more without a console.", href: "/game-server" },
     { icon: "bot-creator", name: "Bot Creator", text: "Create Discord, Slack, and Telegram bots without code.", href: "/bot-creator" },

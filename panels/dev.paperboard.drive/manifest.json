@@ -47,6 +47,38 @@
     ],
     "store": {
         "about": "./store/about.md",
+        "screenshots": [
+            {
+                "light": "./store/1-light.png",
+                "dark": "./store/1-dark.png",
+                "alt": "Your photos and files, with every computer's drives in one sidebar"
+            },
+            {
+                "light": "./store/2-light.png",
+                "dark": "./store/2-dark.png",
+                "alt": "A preview with what a file is, how big it is and where it is"
+            },
+            {
+                "light": "./store/3-light.png",
+                "dark": "./store/3-dark.png",
+                "alt": "Drag files onto another computer to copy them there"
+            },
+            {
+                "light": "./store/4-light.png",
+                "dark": "./store/4-dark.png",
+                "alt": "Look through a folder as it was, and bring back what you need"
+            },
+            {
+                "light": "./store/5-light.png",
+                "dark": "./store/5-dark.png",
+                "alt": "What you delete waits 30 days in the Trash"
+            },
+            {
+                "light": "./store/6-light.png",
+                "dark": "./store/6-dark.png",
+                "alt": "Room on your disks, recent and starred files, and a drop tile, on Home"
+            }
+        ],
         "services": []
     }
 }

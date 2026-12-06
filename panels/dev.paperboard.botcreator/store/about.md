@@ -4,4 +4,5 @@ Make Discord, Telegram and Slack bots without writing code. Pick a platform, fol
 - **Interactions** - Buttons, menus, pop-up forms and reactions. A button nobody's flow answers is still answered, so it never shows as failed.
 - **As many bots as you like** - Each one gets its own token, commands and Blocks project.
 - **Overview** - See whether your bot is online, its recent messages, and where it is.
+- **Your Discord servers** - See each server's channels, roles and members, and send a message.
 - **Home widgets** - Keep an eye on your bot and its commands from your Home tab.

@@ -20,6 +20,11 @@ export interface PaperMediaCardProps
     /** What the banner shows, for a picture or a tiled set of them. */
     bannerAlt?: string;
     bannerHeight?: string;
+    /**
+     * Which part of a banner picture shows when the area cuts it: its middle
+     * (the default), or its top, for a screenshot whose top says the most.
+     */
+    bannerPosition?: "center" | "top";
     icon?: string | JSX.Element;
     /**
      * Portrait cover art (2:3) in the icon's place. With a banner it
@@ -89,6 +94,7 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
         "banner",
         "bannerAlt",
         "bannerHeight",
+        "bannerPosition",
         "icon",
         "poster",
         "posterAlt",
@@ -217,7 +223,7 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
         >
             <Show when={hasBanner()}>
                 <div
-                    class={styles.bannerContainer}
+                    class={cx(styles.bannerContainer, local.bannerPosition === "top" ? styles.bannerTop : "")}
                     style={{
                         height: local.bannerHeight,
                     }}

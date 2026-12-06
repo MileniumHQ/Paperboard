@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type Component } from "solid-js";
-import { PaperBadge, PaperEmptyState, PaperError, PaperLayeredIcon, PaperMediaCard, PaperMediaCardGroup, PaperModal, PaperPage, PaperPresence, PaperProgress, PaperStagger, PaperText } from "@mileniumhq/paperui";
+import { PaperBadge, PaperEmptyState, PaperError, PaperLayeredIcon, PaperMediaCard, PaperMediaCardGroup, PaperModal, PaperPage, PaperPresence, PaperProgress, PaperStagger, PaperText, usePaper } from "@mileniumhq/paperui";
 import banner from "../../../../../../../branding/library-banners/beta-5/banner.webp";
 import { setPanelLaunch } from "../../motion/panelLaunch";
 import motion from "../../motion/library.module.css";
-import { panelGlyph, publisherLabel, type Library, type LibraryPanel } from "./library";
+import { panelGlyph, publisherLabel, shotPicture, type Library, type LibraryPanel } from "./library";
 import LibraryListing from "./LibraryListing";
 import styles from "./Library.module.css";
 
@@ -20,6 +20,12 @@ export interface LibraryModalProps {
 // over them.
 const LibraryModal: Component<LibraryModalProps> = (props) => {
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
+    const paper = usePaper();
+    // a card's banner is its panel's first screenshot, from the top
+    const bannerOf = (panel: LibraryPanel) => {
+        const shot = panel.store?.screenshots[0];
+        return shot && shotPicture(shot, paper?.resolvedTheme() === "dark");
+    };
     // where the opened panel's icon stood on its card, for its page's to come from
     const [from, setFrom] = createSignal<DOMRectReadOnly | undefined>();
     createEffect(on(() => props.open, (open) => {
@@ -88,6 +94,9 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                                 <For each={props.library.panels}>
                                     {(panel) => (
                                         <PaperMediaCard
+                                            banner={bannerOf(panel)}
+                                            bannerPosition="top"
+                                            plainIcon
                                             icon={<PaperLayeredIcon src={panel.picture} class={styles.icon}>{panelGlyph(panel)}</PaperLayeredIcon>}
                                             title={panel.name}
                                             description={panel.description}

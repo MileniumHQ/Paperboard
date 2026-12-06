@@ -1,5 +1,3 @@
-# Drive
-
 All your files in one place, on your own computers.
 
 - **Drop files in** - Drag files onto Drive, or press Upload. Big files are fine.
@@ -14,4 +12,4 @@ All your files in one place, on your own computers.
 - **Earlier versions** - Back a folder up on a schedule, to another computer or the cloud, then look through it as it was and bring back what you need.
 - **Your backups** - What your panels back up is in the sidebar too. Drag a backup out for a copy, or restore it from there.
 - **Home widgets** - See how much room your disks have and your recent and starred files, and drop files into Drive, all from Home.
-- **Automate it** - Flows in the Blocks panel can find, read, write, move, delete, star and back up files in Drive's own folder.
+- **Automate it** - Flows in the Blocks panel can find, read, write, move, delete, star and back up files in Drive's own folder, and start when a disk is plugged in.

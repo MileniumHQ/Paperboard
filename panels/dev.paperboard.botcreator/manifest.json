@@ -49,7 +49,7 @@
             {
                 "light": "./store/1-light.png",
                 "dark": "./store/1-dark.png",
-                "alt": "Several bots, each with its own token, commands and Blocks project"
+                "alt": "Bots for Discord, Telegram and Slack, each with its own commands"
             },
             {
                 "light": "./store/2-light.png",
@@ -59,22 +59,22 @@
             {
                 "light": "./store/3-light.png",
                 "dark": "./store/3-dark.png",
-                "alt": "The servers a bot is in, with their members, channels and roles"
+                "alt": "Commands a Telegram bot lists in its menu"
             },
             {
                 "light": "./store/4-light.png",
                 "dark": "./store/4-dark.png",
-                "alt": "A server's channels and roles, finding members and sending a message"
+                "alt": "A Discord server's channels and roles, finding members and sending a message"
             },
             {
                 "light": "./store/5-light.png",
                 "dark": "./store/5-dark.png",
-                "alt": "The slash commands the bot registers with Discord"
+                "alt": "A Slack command answered with buttons, built in Blocks"
             },
             {
                 "light": "./store/6-light.png",
                 "dark": "./store/6-dark.png",
-                "alt": "A bot's games built in Blocks: a slash command answered with buttons"
+                "alt": "Your bot's status and command activity on Home"
             }
         ],
         "services": [
