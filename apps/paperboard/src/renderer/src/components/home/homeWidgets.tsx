@@ -7,6 +7,7 @@ import type { LibraryEntry } from "./WidgetLibrary";
 import PanelWidgetFrame, { type FrameFacts } from "./PanelWidgetFrame";
 import { BuiltinView, builtinWidget } from "./builtins";
 import { namesComputer } from "./builtins/systemFigures";
+import type { Handoff } from "../../lib/panelHandoffs";
 import { tileStatus } from "./tileStatus";
 
 /** What a widget is drawn from: a placed item, or a gallery entry being dragged. */
@@ -17,7 +18,7 @@ export interface HomeWidgetsOptions {
     panelsByComputer: () => Record<string, PanelItem[]>;
     panelsLoadFailed: () => Record<string, boolean>;
     refreshPanels: (computerId: string) => void;
-    openPanel: (computerId: string, panelId: string) => void;
+    openPanel: (computerId: string, panelId: string, handoff?: Handoff) => void;
     openComputer: (computerId: string) => void;
     /** bumped when a panel is restarted, by `computerId::panelId` */
     reloadTokens: () => Record<string, number>;
@@ -96,7 +97,7 @@ export function createHomeWidgets(options: HomeWidgetsOptions) {
                 visible={visible()}
                 label={label()}
                 queue={options.queue}
-                onOpenPanel={() => options.openPanel(from.computerId, panelId)}
+                onOpenPanel={(handoff) => options.openPanel(from.computerId, panelId, handoff)}
             />
         );
     };

@@ -1,9 +1,10 @@
 import { PaperButton, PaperText, playHaptic } from "@mileniumhq/paperui";
 import { type Component, createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { HAPTIC_MESSAGE, type WidgetOptionValues, type WidgetSize } from "@mileniumhq/paperapi";
+import { HAPTIC_MESSAGE, WIDGET_HANDOFF_RESULT_MESSAGE, type WidgetOptionValues, type WidgetSize } from "@mileniumhq/paperapi";
 import { panelUrl } from "../../lib/shell";
 import { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, frameLook, mobileMode, requireFrameState } from "../../lib/frameLook";
 import type { LoadQueue } from "../../lib/loadQueue";
+import type { Handoff, HandoffAnswer } from "../../lib/panelHandoffs";
 import styles from "./Home.module.css";
 
 // A widget that never answers the readiness challenge is a failure the
@@ -33,8 +34,8 @@ export interface PanelWidgetFrameProps {
     visible: boolean;
     label: string;
     queue: LoadQueue;
-    /** absent in gallery previews, which don't navigate */
-    onOpenPanel?: () => void;
+    /** absent in gallery previews, which don't navigate; with what the widget handed its panel, if anything */
+    onOpenPanel?: (handoff?: Handoff) => void;
 }
 
 // One panel widget: the panel's widget.html in a frame, through the
@@ -80,7 +81,18 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
             if (mine.cancelled || event.source !== frame?.contentWindow || event.data?.generation !== mine.generation) return;
             if (event.data.type === "paperboard:ready" && event.data.panelId === props.panelId) settle();
             else if (event.data.type === "paperboard:failed") settle(String(event.data.message || "The widget failed to start"));
-            else if (event.data.type === "paperboard:widget-open-panel") props.onOpenPanel?.();
+            else if (event.data.type === "paperboard:widget-open-panel") {
+                const requestId: unknown = event.data.requestId;
+                // the answer goes to this document, not one loaded after it
+                const answer =
+                    typeof requestId === "string"
+                        ? (result: HandoffAnswer) => {
+                              if (attempt === mine) post({ type: WIDGET_HANDOFF_RESULT_MESSAGE, requestId, ...result });
+                          }
+                        : undefined;
+                if (!props.onOpenPanel) answer?.({ taken: false, error: "Put the widget on Home first." });
+                else props.onOpenPanel(answer && typeof requestId === "string" ? { requestId, handoff: event.data.handoff, answer } : undefined);
+            }
             // frames can't vibrate; the shell plays it, if it is a kind it knows
             else if (event.data.type === HAPTIC_MESSAGE && props.visible) playHaptic(event.data.kind);
         };

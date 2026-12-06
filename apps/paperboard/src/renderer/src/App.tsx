@@ -39,6 +39,7 @@ import { useComputers } from "./hooks/useComputers";
 import { usePanels } from "./hooks/usePanels";
 import { usePanelRestarts } from "./hooks/usePanelRestarts";
 import { useShellNavigation } from "./hooks/useShellNavigation";
+import { handOff, type Handoff } from "./lib/panelHandoffs";
 import { useStartUp } from "./hooks/useStartUp";
 
 /** what the shell is placed in: the desktop app's window by default */
@@ -191,7 +192,9 @@ const App: Component<AppProps> = (props) => {
 
     // the computer asked about when what was opened is on one that's off, and what it was
     const [offline, setOffline] = createSignal<{ computer: ComputerInfo; panelId: string } | null>(null);
-    const openPanel = (compId: string, panelId: string) => {
+    // what a widget handed the panel waits for that one frame, opened now or after a question
+    const openPanel = (compId: string, panelId: string, handoff?: Handoff) => {
+        if (handoff) handOff(`${compId}::${panelId}`, handoff);
         const computer = computers().find((c) => c.id === compId);
         if (computer && !computer.isLocal && !computer.status.connected) setOffline({ computer: { ...computer, status: { ...computer.status } }, panelId });
         else openReached(compId, panelId);

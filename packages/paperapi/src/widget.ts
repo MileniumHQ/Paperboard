@@ -8,6 +8,7 @@
 //
 // A mount function returns its cleanup (Solid's render already does).
 
+import { HANDOFF_WAIT_MS, WIDGET_HANDOFF_RESULT_MESSAGE } from "./panelHandoff";
 import { parseWidgetOptionValues, parseWidgetSize, isWidgetId, type WidgetOptionValues, type WidgetSize } from "./widgetManifest";
 
 export interface WidgetContext {
@@ -28,8 +29,13 @@ export interface WidgetContext {
     visible(): boolean;
     onResize(callback: (size: WidgetSize) => void): () => void;
     onVisibilityChange(callback: (visible: boolean) => void): () => void;
-    /** Asks the shell to open this widget's panel. */
-    openPanel(): void;
+    /**
+     * Asks the shell to open this widget's panel, on this widget's computer.
+     * With a handoff (anything a structured clone carries, such as files),
+     * that panel's page receives it through onPanelHandoff, and the promise
+     * settles once the page took it; it rejects with why it wasn't taken.
+     */
+    openPanel(handoff?: unknown): Promise<void>;
 }
 
 export type WidgetMount = (root: HTMLElement, widget: WidgetContext) => (() => void) | void;
@@ -96,6 +102,9 @@ export async function mountRequestedWidget(panelId: string, generation: string, 
     const resizeListeners = new Set<(size: WidgetSize) => void>();
     const visibilityListeners = new Set<(visible: boolean) => void>();
 
+    // what this widget handed its panel, until the shell says whether it was taken
+    const handoffs = new Map<string, { resolve: () => void; reject: (err: Error) => void }>();
+
     const context: WidgetContext = {
         panelId,
         widgetId: request.id,
@@ -105,13 +114,39 @@ export async function mountRequestedWidget(panelId: string, generation: string, 
         visible: () => visible,
         onResize: (callback) => bounded(resizeListeners, callback),
         onVisibilityChange: (callback) => bounded(visibilityListeners, callback),
-        openPanel: () => {
-            window.parent.postMessage({ type: "paperboard:widget-open-panel", generation }, "*");
+        openPanel: (handoff) => {
+            if (handoff === undefined) {
+                window.parent.postMessage({ type: "paperboard:widget-open-panel", generation }, "*");
+                return Promise.resolve();
+            }
+            const requestId = crypto.randomUUID();
+            const answered = new Promise<void>((resolve, reject) => {
+                // the shell answers in HANDOFF_WAIT_MS; one that doesn't know handoffs never does
+                const late = setTimeout(() => {
+                    handoffs.delete(requestId);
+                    reject(new Error("Paperboard didn't answer. Update it, then try again."));
+                }, HANDOFF_WAIT_MS + 5_000);
+                const settled = (then: () => void) => () => {
+                    clearTimeout(late);
+                    then();
+                };
+                handoffs.set(requestId, { resolve: settled(resolve), reject: (err) => settled(() => reject(err))() });
+            });
+            window.parent.postMessage({ type: "paperboard:widget-open-panel", generation, requestId, handoff }, "*");
+            return answered;
         },
     };
 
     const receive = (event: MessageEvent) => {
-        if (event.source !== window.parent || event.data?.type !== "paperboard:widget-update" || event.data.generation !== generation) return;
+        if (event.source !== window.parent || event.data?.generation !== generation) return;
+        if (event.data.type === WIDGET_HANDOFF_RESULT_MESSAGE && typeof event.data.requestId === "string") {
+            const waiting = handoffs.get(event.data.requestId);
+            handoffs.delete(event.data.requestId);
+            if (event.data.taken === true) waiting?.resolve();
+            else waiting?.reject(new Error(typeof event.data.error === "string" ? event.data.error : "The panel didn't take it."));
+            return;
+        }
+        if (event.data.type !== "paperboard:widget-update") return;
         const nextSize = event.data.size ? parseWidgetSize(`${event.data.size.w}x${event.data.size.h}`) : null;
         if (nextSize && (nextSize.w !== size.w || nextSize.h !== size.h)) {
             size = nextSize;
@@ -133,6 +168,8 @@ export async function mountRequestedWidget(panelId: string, generation: string, 
     window.addEventListener("pagehide", () => {
         window.removeEventListener("message", receive);
         resizeListeners.clear();
+        for (const waiting of handoffs.values()) waiting.reject(new Error("The widget closed before its panel took it."));
+        handoffs.clear();
         visibilityListeners.clear();
         if (typeof cleanup === "function") cleanup();
     }, { once: true });

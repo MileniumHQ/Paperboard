@@ -7,9 +7,17 @@ export interface FrameSession {
 }
 
 let session: FrameSession | null = null;
+const listeners = new Set<(session: FrameSession) => void>();
 
 export function setFrameSession(next: FrameSession): void {
     session = next;
+    for (const listener of [...listeners]) listener(next);
+}
+
+/** Hears each session the shell gives this document, whichever message listener runs first. */
+export function onFrameSession(listener: (session: FrameSession) => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
 }
 
 export function currentFrameSession(): FrameSession | null {

@@ -53,4 +53,5 @@ export * from "./shell";
 export * from "./widgetManifest";
 export * from "./endpointManifest";
 export { defineWidgets, type WidgetContext, type WidgetMount } from "./widget";
+export { HANDOFF_LISTEN_MESSAGE, HANDOFF_MESSAGE, HANDOFF_TAKEN_MESSAGE, HANDOFF_WAIT_MS, onPanelHandoff, WIDGET_HANDOFF_RESULT_MESSAGE, type PanelHandoffHandler } from "./panelHandoff";
 export { getWidgetChoices } from "./widgetChoices";

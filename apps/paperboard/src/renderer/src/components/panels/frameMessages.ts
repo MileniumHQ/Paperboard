@@ -6,12 +6,14 @@
 // the protocols: ready and failed, the swipe back, unsaved work and the
 // question whether to leave it, haptics, the places open in it, a panel's
 // page in the Panel Library, the backup location window, a
-// sign-in redirect to catch, and save and open dialogs.
-import { errorMessage, FRAME_BACKGROUND_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, isPanelId, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, OPEN_LIBRARY_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
+// sign-in redirect to catch, save and open dialogs, and what a widget
+// handed the panel as it opened it.
+import { errorMessage, FRAME_BACKGROUND_MESSAGE, HANDOFF_LISTEN_MESSAGE, HANDOFF_MESSAGE, HANDOFF_TAKEN_MESSAGE, HAPTIC_MESSAGE, isFrameBackgroundColor, isPanelId, LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, OPEN_LIBRARY_MESSAGE, PAGE_CRUMBS_MESSAGE, panelPlaces, type PanelPlaces, SWIPE_BACK_MESSAGE, UNSAVED_CHANGES_MESSAGE } from "@mileniumhq/paperapi";
 import { FILE_TRANSFER_RESULT, parseFileTransferMessage, runPanelFileTransfer } from "../../lib/panelFileTransfer";
 import { createFrameLoopbackRedirects, LOOPBACK_REDIRECT_CANCEL, LOOPBACK_REDIRECT_REQUEST, LOOPBACK_REDIRECT_RESULT, parseLoopbackRedirectMessage } from "../../lib/panelLoopbackRedirect";
 import { BACKUP_LOCATION_REQUEST, BACKUP_LOCATION_RESULT, parseBackupLocationRequest } from "../../lib/backupLocationRequest";
 import { setPanelUnsaved, type LeaveAnswer } from "../../lib/unsavedPanels";
+import { onHandoff, takeHandoffs, type Handoff } from "../../lib/panelHandoffs";
 import { computerNamed } from "../../lib/sharedComputer";
 import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
 
@@ -65,6 +67,19 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             post(target, { type: LEAVE_REQUEST_MESSAGE, requestId });
         });
 
+    // what widgets handed the panel: given once the page takes them, answered when it says it did
+    let takesHandoffs = false;
+    const handedOver = new Map<string, Handoff>();
+    const giveHandoffs = () => {
+        const target = options.window();
+        if (!takesHandoffs || !target) return;
+        for (const held of takeHandoffs(options.panelKey)) {
+            handedOver.set(held.requestId, held);
+            post(target, { type: HANDOFF_MESSAGE, requestId: held.requestId, handoff: held.handoff });
+        }
+    };
+    const offHandoffs = onHandoff(options.panelKey, giveHandoffs);
+
     let closed = false;
     const listener = (event: MessageEvent) => {
         const target = options.window();
@@ -87,6 +102,16 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 const resolve = leaving.get(data.requestId);
                 leaving.delete(data.requestId);
                 resolve?.({ leave: data.leave === true, error: typeof data.error === "string" ? data.error : undefined });
+                return;
+            }
+            case HANDOFF_LISTEN_MESSAGE:
+                takesHandoffs = true;
+                giveHandoffs();
+                return;
+            case HANDOFF_TAKEN_MESSAGE: {
+                const held = handedOver.get(data.requestId);
+                handedOver.delete(data.requestId);
+                held?.answer(typeof data.error === "string" ? { taken: false, error: data.error } : { taken: true });
                 return;
             }
             case HAPTIC_MESSAGE:
@@ -146,10 +171,14 @@ export function createFrameDocument(options: FrameDocumentOptions) {
 
     return {
         // the document is gone: its sign-in redirect stops being caught, and
-        // its unsaved work is gone with it, so nothing is left to ask
+        // its unsaved work is gone with it, so nothing is left to ask, and
+        // what it was handed but hadn't taken fails
         close() {
             closed = true;
             window.removeEventListener("message", listener);
+            offHandoffs();
+            for (const held of handedOver.values()) held.answer({ taken: false, error: "The panel closed before it took it." });
+            handedOver.clear();
             loopback.closeAll();
             setPanelUnsaved(options.panelKey, null);
             for (const resolve of leaving.values()) resolve({ leave: true });

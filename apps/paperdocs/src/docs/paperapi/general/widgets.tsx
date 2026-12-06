@@ -215,8 +215,8 @@ interface WidgetContext {
     visible(): boolean;
     onResize(callback: (size: { w: number; h: number }) => void): () => void;
     onVisibilityChange(callback: (visible: boolean) => void): () => void;
-    /** asks the shell to open this widget's panel */
-    openPanel(): void;
+    /** asks the shell to open this widget's panel, handing it something if given */
+    openPanel(handoff?: unknown): Promise<void>;
 }`}
             </PaperCode>
             <PaperTable>
@@ -247,8 +247,35 @@ interface WidgetContext {
                         <td><PaperCode>visible</PaperCode></td>
                         <td>Pause timers and polling while it is false.</td>
                     </tr>
+                    <tr>
+                        <td><PaperCode>openPanel</PaperCode></td>
+                        <td>Opens the panel on the widget's computer. Without a handoff it settles at once. With one, see <PaperLink href="#handoff">Handing the panel something</PaperLink>.</td>
+                    </tr>
                 </tbody>
             </PaperTable>
+
+            <PaperText preset="subheader" as="h3" id="handoff">Handing the panel something</PaperText>
+            <PaperText preset="body" as="p">
+                Context: widget page, then panel page. A widget can open its panel with something to start from, such as files dropped on it. The handoff is anything a structured clone carries, <PaperCode>File</PaperCode> objects included. Only the panel page that opens, on the widget's computer, receives it.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`// widget page: the forecast's city opens in Weather
+await widget.openPanel({ city: widget.options.city });
+
+// panel page
+function onPanelHandoff(take: (handoff: unknown) => void | Promise<void>): () => void;
+
+onPanelHandoff((handoff) => {
+    if (!isCityHandoff(handoff)) throw new Error("Weather opens a city it is handed.");
+    showCity(handoff.city);
+});`}
+            </PaperCode>
+            <PaperTextList>
+                <li>The promise <PaperCode>openPanel</PaperCode> returns settles once the panel page's handler has run. It rejects with the handler's error, or when the page doesn't take it within 15 seconds, opening included.</li>
+                <li>A handoff made before the panel page opened arrives once the page calls <PaperCode>onPanelHandoff</PaperCode>. Call it as the page starts.</li>
+                <li>The handoff arrives as <PaperCode>unknown</PaperCode>: check it is what your widget sends before using it.</li>
+                <li>A widget in the gallery's preview hasn't been placed, so its handoff fails.</li>
+            </PaperTextList>
 
             <PaperText preset="subheader" as="h3" id="widget-choices">Choices from the service</PaperText>
             <PaperText preset="body" as="p">
@@ -287,6 +314,9 @@ widgetChoices?: Record<string, Record<string, (ctx: ServiceContext<TState>) => W
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>defineWidgets can only be called once per page</PaperCode></td><td>A second call.</td></tr>
+                    <tr><td><PaperCode>onPanelHandoff can only be set once per page</PaperCode></td><td>A second handler while the first is set.</td></tr>
+                    <tr><td><PaperCode>{"The panel didn't open in time. Open it, then try again."}</PaperCode></td><td><PaperCode>openPanel</PaperCode>'s handoff wasn't taken within 15 seconds, such as by a panel page that doesn't call <PaperCode>onPanelHandoff</PaperCode>.</td></tr>
+                    <tr><td><PaperCode>{"Paperboard didn't answer. Update it, then try again."}</PaperCode></td><td>An app from before handoffs opened the panel and never answered.</td></tr>
                     <tr><td><PaperCode>{"\"<key>\" is not a widget id; use lowercase letters, digits and dashes"}</PaperCode></td><td>A key breaks the widget id rule.</td></tr>
                     <tr><td><PaperCode>{"widget \"<id>\" must be a mount function"}</PaperCode></td><td>A value is not a function.</td></tr>
                     <tr><td><PaperCode>{"This panel's widget page does not define \"<id>\""}</PaperCode></td><td>The shell asked for a widget the page has no mount function for. The frame shows this as its failure.</td></tr>
