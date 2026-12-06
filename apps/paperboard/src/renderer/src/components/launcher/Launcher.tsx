@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, mapArray, on, onCleanup, onMount, Show, type Component } from "solid-js";
-import { getVarCss, haptic, motionTiming, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
+import { getVarCss, haptic, motionTiming, prefersReducedMotion, PaperButton, PaperError, PaperFlex, PaperIcon, PaperLayeredIcon, PaperLoader, PaperStagger, PaperText } from "@mileniumhq/paperui";
 import { problemsApi, type InvalidPanel, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, shellApi, type ComputerInfo } from "../../lib/shell";
 import { setPanelLaunch } from "../../motion/panelLaunch";
@@ -12,6 +12,7 @@ import { createHomeGesture } from "./homeGesture";
 import { createLauncherRows, type LauncherRow } from "./launcherPanels";
 import PanelProblems, { type PlacedProblem } from "./PanelProblems";
 import PaperboardLogo from "./PaperboardLogo";
+import LogoDrop from "./logoDrop/LogoDrop";
 import styles from "./Launcher.module.css";
 
 export interface LauncherProps {
@@ -161,6 +162,41 @@ const Launcher: Component<LauncherProps> = (props) => {
         onCleanup(() => clearTimeout(timer));
     }, { defer: true }));
 
+    // clicking the logo this many times running drops it (LogoDrop)
+    const DROP_CLICKS = 67;
+    let logo: HTMLDivElement | undefined;
+    let clicks = 0;
+    let lastClick = 0;
+    const [drop, setDrop] = createSignal<{ from: DOMRect; floor: number; audio: AudioContext } | null>(null);
+    const [logoAway, setLogoAway] = createSignal(false);
+    const clickLogo = () => {
+        if (drop() || prefersReducedMotion(root)) return;
+        const now = performance.now();
+        clicks = now - lastClick < 1000 ? clicks + 1 : 1;
+        lastClick = now;
+        if (clicks < DROP_CLICKS) return;
+        clicks = 0;
+        const drawing = logo?.querySelector("svg");
+        if (!drawing) throw new Error("The launcher's logo has no drawing to drop.");
+        const box = drawing.getBoundingClientRect();
+        // the icon is the drawing's square left end; the sound is made here, in the click, so it may play
+        setDrop({
+            from: new DOMRect(box.left, box.top, box.height, box.height),
+            // the camera goes down past all of Home, not just the row that peeks
+            floor: sheet!.getBoundingClientRect().bottom,
+            audio: new AudioContext(),
+        });
+        setLogoAway(true);
+    };
+    // the logo comes back together, as it does when the launcher shows
+    const logoReturns = () => {
+        setLogoAway(false);
+        logo?.getAnimations({ subtree: true }).forEach((animation) => {
+            animation.cancel();
+            animation.play();
+        });
+    };
+
     const open = ({ id, computerId, state }: LauncherRow, event: MouseEvent) => {
         haptic("paper");
         if (state !== "ready") {
@@ -178,8 +214,8 @@ const Launcher: Component<LauncherProps> = (props) => {
         <div
             ref={root}
             class={styles.launcher}
-            classList={{ [motion.leaving]: phase() === "leaving", [styles.wide]: !props.mobile, [styles.raised]: raised() }}
-            inert={props.away}
+            classList={{ [motion.leaving]: phase() === "leaving", [styles.wide]: !props.mobile, [styles.raised]: raised(), [styles.dropping]: logoAway() }}
+            inert={props.away || drop() !== null}
             onFocusIn={(event) => {
                 lastFocused = event.target as HTMLElement;
                 followFocus(event.target);
@@ -196,7 +232,10 @@ const Launcher: Component<LauncherProps> = (props) => {
             <div class={styles.drag} aria-hidden="true" />
             <div ref={front} class={styles.front}>
                 <div ref={scroll} class={styles.scroll}>
-                    <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
+                    <PaperboardLogo ref={(el) => (logo = el)} class={`${styles.logo} ${motion.fades}`} onClick={clickLogo} iconAway={logoAway()} />
+                    <Show when={drop()} keyed>
+                        {(dropping) => <LogoDrop from={dropping.from} floor={dropping.floor} audio={dropping.audio} stage={root!} onReturn={logoReturns} onDone={() => setDrop(null)} />}
+                    </Show>
                     <div class={styles.content}>
                         <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label="Loading panels…" />}>
                             <PaperStagger class={styles.grid} delay={80}>

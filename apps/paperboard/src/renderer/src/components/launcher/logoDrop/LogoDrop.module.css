@@ -1,0 +1,160 @@
+/* paper-literal-ok-file: the level is drawn in the video's own units and
+   strengths, measured off its frames */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--paper-z-ghost);
+    overflow: hidden;
+    cursor: default;
+    user-select: none;
+    transition: opacity var(--paper-long-transition) var(--paper-ease-standard);
+}
+
+.leaving {
+    opacity: 0;
+}
+
+.stage {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+/* under the launcher and Home as they rise */
+.ground {
+    fill: var(--paper-surface-app);
+}
+
+.fill {
+    fill: var(--paper-danger-deep);
+    opacity: 0.6;
+}
+
+.facet {
+    fill: var(--paper-danger);
+    opacity: 0.3;
+}
+
+.outline {
+    fill: none;
+    stroke: var(--paper-attention);
+    stroke-width: 6;
+}
+
+.plate {
+    fill: var(--paper-warning);
+    opacity: 0.14;
+}
+
+.mark {
+    fill: var(--paper-attention);
+}
+
+.cross {
+    stroke: var(--paper-surface-app);
+    stroke-width: 4;
+}
+
+.chip {
+    fill: var(--paper-primary);
+}
+
+.wire,
+.redWire {
+    fill: none;
+    stroke: var(--paper-warning);
+    stroke-width: 3;
+}
+
+.redWire {
+    stroke: var(--paper-danger);
+}
+
+.maze {
+    fill: none;
+    stroke: var(--paper-attention);
+    stroke-width: 6;
+    opacity: 0.3;
+}
+
+.arrow {
+    fill: var(--paper-attention);
+}
+
+.chevron {
+    fill: var(--paper-success);
+    stroke: var(--paper-text);
+    stroke-width: 4;
+    stroke-linejoin: round;
+}
+
+.speck {
+    fill: var(--paper-success);
+}
+
+.dust {
+    fill: var(--paper-danger);
+}
+
+/* the drop: the level turns */
+.flash .outline,
+.flash .wire,
+.flash .redWire {
+    stroke: var(--paper-extra-3);
+}
+
+.flash .mark,
+.flash .arrow {
+    fill: var(--paper-extra-3);
+}
+
+.flash .plate {
+    fill: var(--paper-extra-3);
+    opacity: 0.5;
+}
+
+.flash .chip {
+    fill: var(--paper-success);
+}
+
+.flash .maze {
+    stroke: var(--paper-extra-2);
+    opacity: 0.45;
+}
+
+.player {
+    position: absolute;
+    top: 0;
+    left: 0;
+    will-change: transform;
+}
+
+.player svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.warning {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--paper-uigap-triple) + var(--paper-safe-area-bottom));
+    margin: 0;
+    text-align: center;
+    animation: appear var(--paper-long-transition) var(--paper-ease-standard) both;
+}
+
+.blank {
+    position: absolute;
+    inset: 0;
+    background: var(--paper-surface-app);
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}

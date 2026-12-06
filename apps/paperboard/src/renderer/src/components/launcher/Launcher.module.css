@@ -74,6 +74,20 @@
     -webkit-app-region: no-drag;
 }
 
+/* the logo is dropping (LogoDrop): the camera goes down past Home's widgets,
+   which hang below the launcher, so all of them show */
+.dropping {
+    overflow: visible;
+}
+
+.dropping .sheet {
+    background: var(--paper-surface-app);
+}
+
+.dropping .peekFade {
+    visibility: hidden;
+}
+
 .launcher[hidden] {
     display: none;
 }
@@ -111,6 +125,8 @@
 .logo {
     flex-shrink: 0;
     width: min(100%, calc(var(--paper-uigap) * 20));
+    /* tapped fast, it doesn't zoom the page */
+    touch-action: manipulation;
 }
 
 /* centred in the window, not in what the logo leaves */
