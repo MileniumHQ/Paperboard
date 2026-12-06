@@ -70,7 +70,7 @@ function HoldRow(props: { group: UpdateHoldGroup; onRelease: (keys: string[]) =>
 
 /**
  * The update button: a small loader counting the updates left.
- * It opens a popover listing them; a finished batch shows its check, then
+ * It opens a popover listing them; a finished batch shows how it went, then
  * the button goes, unless updates are held back by what is using them.
  */
 const UpdatesButton: Component<{
@@ -102,6 +102,8 @@ const UpdatesButton: Component<{
 
     const loaderStatus = () => {
         const done = finished();
+        // an update that runs once its computer restarts still waits
+        if (done === "awaiting-restart") return "waiting" as const;
         if (done) return done;
         if (pending() === 0) return "waiting" as const;
         return batchPercent(props.state) === null ? ("indeterminate" as const) : ("loading" as const);
@@ -109,7 +111,9 @@ const UpdatesButton: Component<{
     const count = () => (finished() ? undefined : pending() > 0 ? pending() : groups().length);
     const label = () => {
         if (pending() > 0) return pending() === 1 ? "1 update left" : `${pending()} updates left`;
-        if (finished()) return finished() === "error" ? "Some updates failed" : "Updates finished";
+        if (finished() === "error") return "Some updates failed";
+        if (finished() === "awaiting-restart") return "Some updates finish after a restart";
+        if (finished()) return "Updates finished";
         return groups().length === 1 ? "1 update is waiting" : `${groups().length} updates are waiting`;
     };
 
