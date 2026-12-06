@@ -1,4 +1,4 @@
-import { haptic, PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperModal, PaperPresence, PaperText, showToast, sameData } from "@mileniumhq/paperui";
+import { haptic, PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPresence, PaperText, showToast, sameData } from "@mileniumhq/paperui";
 import {
     batch,
     type Component,
@@ -17,6 +17,7 @@ import type { ComputerInfo } from "../../lib/shell";
 import {
     findFreeSpot,
     findPhoneSpot,
+    computeGeometry,
     glanceComputerId,
     MAX_HOME_ITEMS,
     pageOf,
@@ -46,6 +47,8 @@ import styles from "./Home.module.css";
 const CONCURRENT_LOADS = 4;
 export interface HomeViewProps {
     visible: boolean;
+    /** risen over the launcher; until then only its first row peeks from below */
+    raised: boolean;
     computers: ComputerInfo[];
     panelsByComputer: Record<string, PanelItem[]>;
     panelsLoadFailed: Record<string, boolean>;
@@ -56,15 +59,26 @@ export interface HomeViewProps {
     reloadTokens: Record<string, number>;
     /** the phone layout: pages of one column, its own arrangement. Fixed for Home's life. */
     mobile?: boolean;
+    /** Home is being arranged */
+    onEditing: (editing: boolean) => void;
+    /** what scrolls Home up and down */
+    scrollerRef: (el: HTMLDivElement) => void;
+    /** how tall a row of Home is drawn, in px, as it changes */
+    onRowHeight: (px: number) => void;
 }
 
 const HomeView: Component<HomeViewProps> = (props) => {
     const phone = () => !!props.mobile;
     // the layout and its saves (homePersistence.ts)
-    const layout = createHomePersistence(phone, () => glanceComputerId(props.computers));
+    const layout = createHomePersistence(phone, () => props.computers.some((computer) => computer.isLocal));
     const items = layout.items;
     const loadState = layout.loadState;
     const itemsById = createMemo(() => new Map(items().map((item) => [item.id, item])));
+    // which of the rows widgets start on each top is: Home rises one such row at a time
+    const rowOrder = createMemo(() => {
+        const tops = [...new Set(items().map((item) => item.y))].sort((a, b) => a - b);
+        return new Map(tops.map((y, order) => [y, order]));
+    });
     const itemIds = createMemo(
         () => items().map((item) => item.id),
         [],
@@ -83,6 +97,7 @@ const HomeView: Component<HomeViewProps> = (props) => {
         clearTimeout(easeTimer);
         easeTimer = setTimeout(() => setEasing(false), (Number.isFinite(seconds) ? seconds : 0) * 1000);
         setEditingNow(next);
+        props.onEditing(next);
     };
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
     // the room inside Home's scroller, less its padding
@@ -150,18 +165,23 @@ const HomeView: Component<HomeViewProps> = (props) => {
         fits,
         rectOf,
     } = createHomeGeometry({ phone, items, viewport, gutter, editing, dragging, galleryOpen, galleryWidth });
-    // a phone shows only paired computers, so it starts with the first one at
-    // a glance and leaves out widgets of computers it doesn't show. Compared
-    // as a string: a status update re-sends the same computers
+    // Compared as a string: a status update re-sends the same computers
     const shownIds = createMemo(() => props.computers.map((c) => c.id).join("\n"));
-    const phoneDefaults = createMemo(() => {
-        const first = shownIds().split("\n")[0];
-        return first ? defaultHomeItems(first) : [];
-    });
-    // a phone Home never arranged follows the window's layout and the screen
-    createEffect(on([layout.unarranged, phoneDefaults, phoneRows, shownIds], ([from, defaults, rows, shown]) => {
+    // this computer, or on a host without one (a phone), the first it lists
+    const glance = createMemo(() => glanceComputerId(props.computers));
+    // the columns the window fits; none until Home is measured
+    const fitAcross = createMemo(() => (viewport().width > 0 ? computeGeometry(viewport().width, []).across : 0));
+    // A Home never arranged shows the computer at a glance, filling the
+    // window's columns, and follows the window as it is resized. A phone
+    // shows the window's layout if it was arranged, on pages as tall as the
+    // screen, leaving out widgets of computers it doesn't show.
+    createEffect(on([layout.unarranged, glance, fitAcross, phoneRows, shownIds], ([from, computerId, across, rows, shown]) => {
         if (!from) return;
-        layout.show(phoneLayoutFrom(from === "default" ? defaults : from, rows, new Set(shown.split("\n"))));
+        if (!phone()) {
+            if (across > 0) layout.show(defaultHomeItems(computerId, across));
+            return;
+        }
+        layout.show(phoneLayoutFrom(from === "default" ? defaultHomeItems(computerId, PHONE_COLUMNS) : from, rows, new Set(shown.split("\n"))));
     }));
 
     // ── what each widget shows (homeWidgets.tsx) ──────────────────────────
@@ -177,21 +197,6 @@ const HomeView: Component<HomeViewProps> = (props) => {
         // a widget being arranged doesn't navigate when pressed
         navigates: () => !editing(),
     });
-
-    // ── panel lists for every computer ───────────────────────────────────
-    // Home spans every paired computer, so it asks each one for its panels
-    // once; a failure is shown with a retry on the tile and in the library.
-    const requested = new Set<string>();
-    // tracks the computers only: the lists it asks for land in panelsByComputer
-    createEffect(on(shownIds, () => {
-        const ids = new Set(props.computers.map((c) => c.id));
-        for (const id of [...requested]) if (!ids.has(id)) requested.delete(id);
-        for (const id of ids) {
-            if (requested.has(id) || props.panelsByComputer[id]) continue;
-            requested.add(id);
-            props.onRefreshPanels(id);
-        }
-    }));
 
     onMount(() => {
         void layout.load();
@@ -346,7 +351,13 @@ const HomeView: Component<HomeViewProps> = (props) => {
         onCleanup(() => window.removeEventListener("keydown", leave, true));
     }));
 
-    onCleanup(() => clearTimeout(easeTimer));
+    createEffect(on(() => geometry().cell * scale(), (row) => props.onRowHeight(row)));
+
+    onCleanup(() => {
+        clearTimeout(easeTimer);
+        // a Home that goes while arranged (the other layout is drawn) leaves the launcher free to move
+        if (editing()) props.onEditing(false);
+    });
 
     // what the ghost draws; the same widget stays the same object while the
     // pointer moves, so the ghost's content isn't rebuilt on every move
@@ -385,10 +396,13 @@ const HomeView: Component<HomeViewProps> = (props) => {
         };
     };
     return (
-        <div class={styles.home} classList={{ [styles.phone]: phone(), [styles.away]: !props.visible }}>
+        <div class={styles.home} classList={{ [styles.phone]: phone(), [styles.away]: !props.visible, [styles.raised]: props.raised }}>
             <div class={styles.canvasArea}>
                 <div
-                    ref={scroller}
+                    ref={(el) => {
+                        scroller = el;
+                        props.scrollerRef(el);
+                    }}
                     class={styles.scroller}
                     classList={{ [styles.editing]: editing(), [styles.dragging]: dragging() }}
                     // arranging Home: a sideways swipe turns pages, it doesn't leave Home
@@ -444,7 +458,7 @@ const HomeView: Component<HomeViewProps> = (props) => {
                                             editing={editing()}
                                             selected={selectedId() === id}
                                             lifted={carrying.lifted(id)}
-                                            style={px(rectOf(placementOf(item())))}
+                                            style={{ ...px(rectOf(placementOf(item()))), "--home-row": String(rowOrder().get(item().y) ?? 0) }}
                                             label={labelOf(item())}
                                             sizeLabel={sizeLabel(item().size)}
                                             oneCell={sizeOf(item()).w === 1}
@@ -508,7 +522,10 @@ const HomeView: Component<HomeViewProps> = (props) => {
 
                 <Show when={loadState() === "ready" && !editing() && items().length > 0}>
                     <div class={styles.toolbar}>
-                        <PaperButton ref={editButton} size="small" onClick={startEditing}>Edit Home</PaperButton>
+                        <PaperButton ref={editButton} size="tiny" variant="text" aria-label="Edit Home" onClick={startEditing}>
+                            <PaperIcon>edit</PaperIcon>
+                            Edit
+                        </PaperButton>
                     </div>
                 </Show>
                 {/* a phone's gallery is a sheet, so arranging needs its own way back to it and out */}
