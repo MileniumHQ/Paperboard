@@ -17,6 +17,11 @@ export default function PairingDoc() {
                 Both computers have to be on and able to reach each other, such as on the same network, with Paperboard up to date. A code waits for 10 minutes in the app, and works once.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="home">Home</PaperText>
+            <PaperText preset="body" as="p">
+                Home is the same on every paired computer: arrange it on one, and the others show it too. The computer where you enter the code takes the Home of the one showing it, and keeps its own only if that one has none.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="more">More than two</PaperText>
             <PaperText preset="body" as="p">
                 All of your computers pair with each other. Add a third to any one of them, and the others have it too. If the computer you add has others of its own, you see them first, and they're added with it. One that's off pairs when it's back on.

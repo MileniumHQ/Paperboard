@@ -171,7 +171,7 @@ export default function WidgetsGuideDoc() {
                 At the end, the widget declares its city option and sizes, and says what is wrong when it can't show a reading.
             </PaperText>
             <PaperText preset="body" as="p">
-                Paperboard doesn't show Home, so a widget can't be placed or seen in it. The panel still builds, declares and ships its widgets.
+                Home sits under the launcher: scroll down to raise it, and press Edit to place widgets. It is the same on every paired computer.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
