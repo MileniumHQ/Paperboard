@@ -387,6 +387,34 @@ describe("signing in to a tool server", () => {
         expect(seen.every((a) => a === undefined)).toBe(true);
     });
 
+    test("a finished sign-in stays with its address: moving the server deletes it, and the new address is never sent its token", async () => {
+        const { base, st } = await oauthServer();
+        const seen: (string | undefined)[] = [];
+        const elsewhere = await serve((req, res) => {
+            seen.push(req.headers.authorization);
+            res.writeHead(401).end();
+        });
+        const { s, vault, views } = servers();
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+        await s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
+        await poll(() => s.status()[0]!.phase === "running", "the server to run");
+        // a change that keeps the address keeps the sign-in
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true, headers: { "X-Team": "acme" } });
+        expect(vault.has("mcp.web.oauth")).toBe(true);
+
+        await s.save({ name: "web", transport: "http", url: `${elsewhere}/mcp`, oauth: true });
+        expect(vault.has("mcp.web.oauth")).toBe(false);
+        expect((await s.view()).secrets).toEqual({});
+        // whoever is looking hears it's gone, not just the one who saved
+        await poll(() => views.at(-1)?.secrets.web === undefined && views.at(-1)?.config.servers[0]?.transport === "http", "the view without the sign-in");
+        await s.warm();
+        expect(s.status()[0]).toMatchObject({ phase: "failed", needsSignIn: true });
+        // with nothing saved for it, the new address is asked for a sign-in before anything is sent there
+        expect(seen).toEqual([]);
+        // and the old sign-in server isn't asked to renew it
+        expect(st.refreshes).toBe(0);
+    });
+
     test("a sign-in caught on another device is handed over and finishes the same", async () => {
         const { base } = await oauthServer();
         const { s, vault } = servers();

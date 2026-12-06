@@ -357,8 +357,9 @@ export class McpServers {
     }
 
     /**
-     * Save a server's spec. The secrets the old spec named and this one doesn't are deleted. A sign-in
-     * under way belongs to the address it started at: one that moves, or stops signing in, ends it.
+     * Save a server's spec. The secrets the old spec named and this one doesn't are deleted. A sign-in,
+     * under way or finished, belongs to the address it was made for: one that moves ends it, and so
+     * does one that stops signing in.
      */
     private async put(spec: ServerSpec) {
         const existing = this.entries.get(spec.name);
@@ -368,7 +369,12 @@ export class McpServers {
         const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
         await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
-        await this.deleteSecrets(spec.name, old ? secretNames(old).filter((s) => !kept.includes(s)) : [], "was saved");
+        const gone = old ? secretNames(old).filter((s) => !kept.includes(s)) : [];
+        // the old address's tokens (its token endpoint, its resource) never go to the new one: the user signs in again
+        if (old?.transport === "http" && address(spec) !== old.url && !gone.includes(OAUTH_SECRET)) gone.push(OAUTH_SECRET);
+        await this.deleteSecrets(spec.name, gone, "was saved");
+        // the view published on commit still listed them
+        if (gone.length) this.changed();
     }
 
     /** Remove a server: it stops (observed), then its entry and every secret saved for it go. */
