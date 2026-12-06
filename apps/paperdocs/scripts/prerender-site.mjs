@@ -2,12 +2,13 @@ import { siteMetadata } from "./site-metadata.mjs";
 import { withDownloadWarningAssets } from './download-warning-assets.mjs';
 import { referencedVariants, writeMarketingImages } from "./marketing-images.mjs";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
     DOCS_ALIASES,
     MOVED_LEARN_PAGES,
+    STILLS,
     docsRoutes,
     metaSections,
     paths,
@@ -16,6 +17,7 @@ import {
     subsectionsFor,
 } from "../dist-ssr/entry-server.js";
 import { docsPageMarkdown, markdownPath } from "./docs-markdown.mjs";
+import { worldFingerprint } from "./world-fingerprint.mjs";
 
 // Prerenders every root page, docs page, and the landing into dist/. Run after
 // the two Vite builds:
@@ -52,7 +54,8 @@ function isDocsPath(path) {
 
 // Marketing pages share the landing document shell. Both load the shared
 // chrome scripts and PaperUI Marketing's elements, which also run the main
-// landing's draggable outro icons; learn pages add the screenshot lightbox.
+// landing's draggable outro icons; learn pages add the screenshot lightbox,
+// and those with a world (learn/world/) the script that draws it.
 // Scroll reveals on both are CSS, and every image is a static file.
 function landingDocument(page, path) {
     return `<!doctype html>
@@ -79,6 +82,7 @@ ${stripSsrArtifacts(page.html)}
         <script src="/js/topbar.js"></script>
         <script src="/js/download-button.js"></script>
         ${page.learn ? '<script src="/js/learn-lightbox.js"></script>' : ""}
+        ${page.learn && page.html.includes("data-world=") ? '<script src="/js/learn-world.js"></script>' : ""}
         <script src="/js/footer.js"></script>
     </body>
 </html>
@@ -255,6 +259,17 @@ for (const alias of DOCS_ALIASES) {
     await writeFile(file, aliasDocument(alias.target));
     console.log(`alias ${alias.path} -> ${alias.target}`);
 }
+// A world's stills stand in for it where WebGL can't draw it; one drawn from
+// an older world would show the reader something else.
+{
+    const renders = JSON.parse(await readFile(join(root, "src", "site", "landing", "renders.json"), "utf8"));
+    for (const still of STILLS) {
+        if (renders[still.name]?.world !== worldFingerprint(still.name)) {
+            throw new Error(`prerender: public/renders/${still.name}.png is older than its world or its renderer; run bun run worlds`);
+        }
+    }
+}
+
 // A learn page that moved keeps its old address as a redirect, so links to it
 // still land. A page still in the site under that address is a mistake.
 for (const moved of MOVED_LEARN_PAGES) {

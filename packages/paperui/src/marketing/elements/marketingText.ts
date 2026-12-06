@@ -9,7 +9,10 @@
 //
 // Attributes: `text` (the words; the element's own text when unset), `size`
 // (font size in px, which the shadows and grain scale with), and `fluid`
-// (the page sets the font size, so a heading's wrapped lines share one size).
+// (the page sets the font size, so a heading's wrapped lines share one size),
+// and `deep` (the rounded relief, for the one line a screen opens on).
+
+import { reliefFilters, reliefStyles } from "./relief";
 
 export const MARKETING_TEXT_TAG = "marketing-text";
 
@@ -57,53 +60,19 @@ text {
 .face {
     fill: var(--paper-on-color);
 }
-.grain {
-    fill: var(--paper-marketing-ink);
-    pointer-events: none;
-}
-.drop {
-    flood-color: var(--paper-marketing-ink);
-}
-.inner {
-    flood-color: var(--marketing-accent);
-}
-.ink {
-    flood-color: var(--paper-marketing-ink);
-}
-`;
+${reliefStyles()}`;
 
 const escape = (value: string) =>
     value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-const round = (value: number) => +value.toFixed(2);
-
-function drawing(id: string, text: string, size: number, width: number, height: number): string {
-    const ratio = size / 200;
+function drawing(id: string, text: string, size: number, width: number, height: number, deep: boolean): string {
     const words = escape(text);
     const glyphs = (className: string, filter: string) =>
         `<text class="${className}" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-size="${size}" filter="url(#${id}-${filter})">${words}</text>`;
     // the text attribute alone still names it, through the slot's fallback
     return `<span class="label"><slot>${words}</slot></span><svg aria-hidden="true" width="${width}" height="${height}" viewBox="${-width / 2} ${-height / 2} ${width} ${height}" preserveAspectRatio="xMidYMid meet">
     <defs>
-        <filter id="${id}-drop" x="-50%" y="-50%" width="200%" height="200%">
-            <feDropShadow class="drop" dx="0" dy="0" stdDeviation="${round(19 * ratio)}" flood-opacity="0.35" />
-        </filter>
-        <filter id="${id}-inner" x="-30%" y="-30%" width="160%" height="160%">
-            <feComponentTransfer in="SourceAlpha" result="inverted"><feFuncA type="linear" slope="-1" intercept="1" /></feComponentTransfer>
-            <feOffset in="inverted" dx="${round(6 * ratio)}" dy="${round(6 * ratio)}" result="shifted" />
-            <feGaussianBlur in="shifted" stdDeviation="${round(2 * ratio)}" result="blurred" />
-            <feComposite in="blurred" in2="SourceAlpha" operator="in" result="edge" />
-            <feFlood class="inner" flood-opacity="0.4" result="tint" />
-            <feComposite in="tint" in2="edge" operator="in" result="tinted" />
-            <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="tinted" /></feMerge>
-        </filter>
-        <filter id="${id}-grain" x="0%" y="0%" width="100%" height="100%">
-            <feTurbulence type="fractalNoise" baseFrequency="${round(0.8 * Math.max(0.4, Math.min(3, 200 / size)))}" numOctaves="3" stitchTiles="stitch" result="noise" />
-            <feColorMatrix type="matrix" in="noise" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.033 0.033 0.033 0 0" result="speckle" />
-            <feFlood class="ink" result="ink" />
-            <feComposite in="ink" in2="speckle" operator="in" result="inkSpeckle" />
-            <feComposite in="inkSpeckle" in2="SourceAlpha" operator="in" />
-        </filter>
+        ${reliefFilters(id, size, deep)}
     </defs>
     <g filter="url(#${id}-drop)">
         ${glyphs("face", "inner")}
@@ -119,7 +88,7 @@ export function defineMarketingText(): void {
     let next = 0;
 
     class MarketingTextElement extends HTMLElement {
-        static observedAttributes = ["size", "text", "fluid"];
+        static observedAttributes = ["size", "text", "fluid", "deep"];
         readonly #id = `marketing-text-${++next}`;
         // late answers lose: a font load for words that have since changed is dropped
         #version = 0;
@@ -164,7 +133,7 @@ export function defineMarketingText(): void {
                     height = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
                 }
             }
-            root.innerHTML = `<style>${STYLES}</style>${drawing(this.#id, text, size, Math.ceil(width), Math.ceil(height))}`;
+            root.innerHTML = `<style>${STYLES}</style>${drawing(this.#id, text, size, Math.ceil(width), Math.ceil(height), this.hasAttribute("deep"))}`;
 
             // Fit the box to the rendered glyphs now, so the first paint has it,
             // and again once the web font is in.

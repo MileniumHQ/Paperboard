@@ -11,10 +11,12 @@ import {
 } from "@mileniumhq/paperui";
 import {
     MarketingButton,
+    MarketingGlyph,
     MarketingSurface,
     MarketingText,
     createIconPlay,
 } from "@mileniumhq/paperui/marketing";
+import gameServerGlyph from "../../../site/learn/glyphs/game-server.svg?raw";
 
 // A demo surface is a stage of its own, a fixed height so the icons have room to play.
 const stage = (rows: number) => ({ "min-height": `calc(${getVarCss("uigap")} * ${rows})`, "border-radius": getVarCss("border-radius") });
@@ -154,6 +156,39 @@ export function Welcome(props: { onNext: () => void }) {
                     ["size", "number", "Required", "Font size in pixels; the shadows and grain scale with it."],
                     ["as", '"h1" | "h2" | "h3" | "p" | "span"', '"span"', "The element that carries the words."],
                     ["fluid", "boolean", "false", "The page sets the font size instead, so a heading's wrapped lines share one size."],
+                    ["deep", "boolean", "false", "A rounded relief: lit from above, the face fills toward the accent and darkens at its lowest edges, under a heavier grain, over a dark contact shadow in an accent glow. For the one line a screen opens on."],
+                ]}
+            />
+
+            <PaperText preset="subheader" as="h2" id="glyph">MarketingGlyph</PaperText>
+            <PaperText preset="body" as="p">
+                A symbol printed like <PaperCode>MarketingText</PaperCode>: its shapes take the lettering's white face, inner edge, drop and grain, so it reads as one more letter beside the words.
+                Pass a standalone SVG cropped to the symbol, such as a <PaperCode>?raw</PaperCode> import; its <PaperCode>viewBox</PaperCode> is the glyph's box.
+                It needs no script, so a prerendered page shows it as it loads.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <MarketingSurface style={stage(18)}>
+                    <div style={centered}>
+                        <PaperFlex direction="row" gap="normal" wrap justify="center" align="center">
+                            <MarketingText text="Game" size={72} deep />
+                            <MarketingGlyph svg={gameServerGlyph} alt="" size={100} deep />
+                            <MarketingText text="Server" size={72} deep />
+                        </PaperFlex>
+                    </div>
+                </MarketingSurface>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`import glyph from "./game-server.svg?raw";
+
+<MarketingGlyph svg={glyph} alt="" size={100} deep />`}
+            </PaperCode>
+            <PropTable
+                rows={[
+                    ["svg", "string", "Required", "A standalone SVG's markup, cropped to the glyph."],
+                    ["alt", "string", "Required", "What the glyph shows; empty when the words beside it already say it."],
+                    ["size", "number", "Required", "Height in pixels."],
+                    ["fluid", "boolean", "false", "The page sets the height instead, so the glyph grows with the lettering beside it."],
+                    ["deep", "boolean", "false", "The rounded relief, as on MarketingText."],
                 ]}
             />
 
@@ -252,7 +287,7 @@ export function Welcome(props: { onNext: () => void }) {
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
                 <li>Under reduced motion the icons stay where they are put, and presses and color changes snap.</li>
-                <li>A surface's accent recolors every component inside it: the text's inner edge and the brand button's face and edge.</li>
+                <li>A surface's accent recolors every component inside it: the text's and glyph's inner edge and the brand button's face and edge.</li>
                 <li>The grain is part of each component, so there is nothing else to load.</li>
             </PaperTextList>
         </PaperFlex>

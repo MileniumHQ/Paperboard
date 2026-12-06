@@ -14,8 +14,8 @@ export const TRADEMARKS: Trademark[] = [
     { name: "Minecraft", match: /\bMinecraft\b/, owners: ["Mojang Studios", "Microsoft"] },
     { name: "Terraria", match: /\bTerraria\b/, owners: ["Re-Logic"] },
     { name: "Palworld", match: /\bPalworld\b/, owners: ["Pocketpair"] },
-    { name: "Team Fortress 2", match: /\bTeam Fortress 2\b|\bTF2\b/, owners: ["Valve"] },
-    { name: "Counter-Strike 2", match: /\bCounter-Strike 2\b|\bCS2\b/, owners: ["Valve"] },
+    { name: "Team Fortress 2", match: /\bTeam Fortress\s2\b|\bTF2\b/, owners: ["Valve"] },
+    { name: "Counter-Strike 2", match: /\bCounter-Strike\s2\b|\bCS2\b/, owners: ["Valve"] },
     { name: "Garry's Mod", match: /\bGarry's Mod\b/, owners: ["Facepunch Studios"] },
     { name: "Rust", match: /\bRust\b/, owners: ["Facepunch Studios"] },
     { name: "Valheim", match: /\bValheim\b/, owners: ["Iron Gate AB"] },
@@ -48,6 +48,18 @@ export function trademarkNotice(texts: string[]): TrademarkNotice | undefined {
 
 /** Every piece of copy a panel's learn page shows, alt text included. */
 export function learnPageText(panel: LearnPanel): string[] {
+    if (panel.kind === "story") {
+        return [
+            panel.name,
+            panel.intro.subtitle,
+            ...panel.chapters.steps.flatMap((chapter) => [chapter.title, chapter.body, chapter.image.alt]),
+            panel.integrations.title,
+            ...panel.integrations.items.flatMap((item) => [item.title, "image" in item ? item.image.alt : ""]),
+            panel.finale.title,
+            panel.finale.body,
+            ...panel.finale.supported,
+        ];
+    }
     return [
         panel.name,
         panel.headline,
