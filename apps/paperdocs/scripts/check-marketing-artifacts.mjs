@@ -27,8 +27,8 @@ function assertNotice(name, html, { owners, absent = [] }) {
 }
 const NOTICES = {
     landing: {
-        owners: ["Mojang Studios, Microsoft, Re-Logic, Pocketpair, Valve, Facepunch Studios, Iron Gate AB, Wube Software, Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."],
-        absent: ["Anthropic", "OpenAI", "Rinth, Inc."],
+        owners: ["Mojang Studios, Microsoft, Re-Logic, Valve, Wube Software, Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."],
+        absent: ["Anthropic", "OpenAI", "Rinth, Inc.", "Pocketpair", "Facepunch Studios"],
     },
     "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
     "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
@@ -39,7 +39,7 @@ const NOTICES = {
 const landing = flatten(await read("index.html"));
 assertNotice("the landing page", landing, NOTICES.landing);
 assert.ok(
-    landing.includes("Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim, Factorio, Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
+    landing.includes("Minecraft, Terraria, Team Fortress 2, Factorio, Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
     "the landing page must name the trademarks it disclaims",
 );
 

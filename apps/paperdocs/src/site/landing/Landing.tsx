@@ -2,7 +2,7 @@ import { For, Show, type ParentProps } from "solid-js";
 import { MarketingButton, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingHeading } from "./MarketingHeading";
 import { Icon, Render, Screenshot } from "./Screenshot";
-import { LEARN_PANELS, type LearnPanel } from "../learn/panels";
+import { LEARN_PANELS } from "../learn/panels";
 import RENDERS from "./renders.json";
 import { listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
 import {
@@ -294,18 +294,42 @@ function CityMap() {
     );
 }
 // The panels the cover's towers lead to, as a grid of cards under the city:
-// the ones with a page of their own, in the site's order. Their copy and
-// screenshots come from the learn pages, so a claim is written (and
-// corrected) in one place.
-const GRID_PANELS = ["game-server", "bot-creator", "blocks"].map((slug) => {
-    const panel = LEARN_PANELS.find((candidate) => candidate.slug === slug);
-    if (!panel) throw new Error(`paperdocs: the landing features ${slug}, which has no learn page`);
-    return panel;
+// the ones with a page of their own, in the site's order. Each card has its
+// own copy, its descriptions kept to one length so the cards match, and a
+// close crop of the panel as it is now (public/screens/landing-*.png); its
+// name, icon and colour come from the learn page.
+const GRID_PANELS = [
+    {
+        slug: "game-server",
+        headline: "A server in minutes",
+        text: "Host Minecraft, Terraria, Team Fortress 2 and more. Pick a game, and Paperboard sets up the rest.",
+        image: "/screens/landing-gameserver.png",
+        alt: "Game Server's servers: Minecraft, Terraria and Factorio servers, four online and two offline",
+    },
+    {
+        slug: "bot-creator",
+        headline: "Bots for every chat",
+        text: "Make Discord, Slack and Telegram bots with commands, buttons and polls, without writing code.",
+        image: "/screens/landing-botcreator.png",
+        alt: "A Discord bot's slash commands in Bot Creator: welcome, rules, status, poll, roll, leaderboard and ping",
+    },
+    {
+        slug: "blocks",
+        headline: "Connect your panels",
+        text: "Snap blocks together to automate any panel, like greeting players or restarting a crashed server.",
+        image: "/screens/landing-blocks.png",
+        alt: "A Blocks project that welcomes players who join, restarts the server when it crashes, and restarts it every night at 4:00",
+    },
+].map((card) => {
+    const panel = LEARN_PANELS.find((candidate) => candidate.slug === card.slug);
+    if (!panel) throw new Error(`paperdocs: the landing features ${card.slug}, which has no learn page`);
+    return { ...card, panel };
 });
+type GridPanel = (typeof GRID_PANELS)[number];
 const PANELS_SUB =
     "Paperboard's apps, called panels, turn things that usually take a server and a terminal into simple, clean interfaces that run entirely on your computer. No programming experience needed, and each one is set up faster than you can read this paragraph.";
 // every card's headline at one size: the size the longest one fits at
-const PANEL_HEADLINE_FIT = Math.max(...GRID_PANELS.map((panel) => panel.headline.length));
+const PANEL_HEADLINE_FIT = Math.max(...GRID_PANELS.map((card) => card.headline.length));
 // three across from 900px, one under another below it
 const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 400px";
 
@@ -314,23 +338,23 @@ const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 400px";
  * panel's colour, and its copy on an ink card overlapping the window's lower
  * edge.
  */
-function PanelCard(props: { panel: LearnPanel }) {
+function PanelCard(props: { card: GridPanel }) {
     return (
-        <article class="panel-card" style={{ "--panel-accent": props.panel.accent }}>
+        <article class="panel-card" style={{ "--panel-accent": props.card.panel.accent }}>
             <figure class="panel-card-shot screenshot-card">
-                <Screenshot src={props.panel.image} alt={props.panel.alt} sizes={PANEL_SHOT_SIZES} />
+                <Screenshot src={props.card.image} alt={props.card.alt} sizes={PANEL_SHOT_SIZES} />
             </figure>
             <div class="panel-card-copy">
                 <p class="panel-card-name">
-                    <Icon src={props.panel.icon} size={32} lazy />
-                    {props.panel.name}
+                    <Icon src={props.card.panel.icon} size={32} lazy />
+                    {props.card.panel.name}
                 </p>
-                <MarketingHeading level={3} text={props.panel.headline} fitLength={PANEL_HEADLINE_FIT} size={32} />
-                <p class="panel-card-text">{props.panel.description}</p>
-                <MarketingButton class="panel-card-button" href={`/${props.panel.slug}/`}>
+                <MarketingHeading level={3} text={props.card.headline} fitLength={PANEL_HEADLINE_FIT} size={32} />
+                <p class="panel-card-text">{props.card.text}</p>
+                <MarketingButton class="panel-card-button" href={`/${props.card.slug}/`}>
                     {/* "Learn more", with the panel named for screen readers */}
                     <span>Learn more</span>
-                    <span class="sr-only"> about {props.panel.name}</span>
+                    <span class="sr-only"> about {props.card.panel.name}</span>
                 </MarketingButton>
             </div>
         </article>
@@ -344,7 +368,7 @@ const CONNECT_ALT =
 export function Landing() {
     return (
         <MarketingChrome
-            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), PANELS_SUB, ...GRID_PANELS.flatMap((panel) => [panel.name, panel.headline, panel.description, panel.alt]), CONNECT_SUB, CONNECT_ALT]}
+            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), PANELS_SUB, ...GRID_PANELS.flatMap((card) => [card.panel.name, card.headline, card.text, card.alt]), CONNECT_SUB, CONNECT_ALT]}
         >
             <main class="page-layout landing">
                 <section class="cover">
@@ -379,7 +403,7 @@ export function Landing() {
                         <p>{PANELS_SUB}</p>
                     </div>
                     <div class="panel-grid">
-                        <For each={GRID_PANELS}>{(panel) => <PanelCard panel={panel} />}</For>
+                        <For each={GRID_PANELS}>{(card) => <PanelCard card={card} />}</For>
                     </div>
                 </section>
 
