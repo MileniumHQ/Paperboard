@@ -314,6 +314,9 @@
   const BRIDGE = 2;
   const SPAN = BLOCKS * BLOCK + (BLOCKS - 1) * STREET;
   const LOT = BLOCK / 2;
+  // a panel tower's width, and its icon's, which stands a little wider
+  const TOWER = LOT - 0.3;
+  const TOWER_ICON = TOWER * 1.3;
 
   async function createCity(THREE, opts = {}) {
     const rand = random(opts.seed ?? 20261205);
@@ -392,7 +395,10 @@
     }
 
     const towers = new Map((opts.towers ?? []).map((tower) => [tower.at.join(","), tower]));
-    const pending = [];
+    // the towers are placed after the rest, in the order they're met, once
+    // every icon has loaded, so they draw from the seed in the same order
+    // whichever icon loads first
+    const placed = [];
     for (let bx = 0; bx < BLOCKS; bx++) {
       for (let bz = 0; bz < BLOCKS; bz++) {
         const x0 = origin + bx * (BLOCK + STREET);
@@ -405,7 +411,7 @@
             const z = z0 + LOT * (lz + 0.5);
             const tower = towers.get([bx, bz, lx, lz].join(","));
             if (tower) {
-              pending.push(placeTower(THREE, p, rand, city, tower, x, z));
+              placed.push({ tower, x, z });
               continue;
             }
             if (centre < 0.75 && rand() < 0.07) {
@@ -438,7 +444,8 @@
         }
       }
     }
-    await Promise.all(pending);
+    const icons = await Promise.all(placed.map(({ tower }) => panelIcon(THREE, tower.icon, TOWER_ICON)));
+    placed.forEach(({ tower, x, z }, index) => placeTower(THREE, p, rand, city, tower, icons[index], x, z));
     for (const mesh of p.meshes()) city.add(mesh);
     return city;
   }
@@ -504,10 +511,11 @@
   // A panel's tower: an office in its icon's colours, the back tile's for
   // the walls and mullions, the front tile's deepened toward it for the glass, with
   // the icon on the named face, near the top.
-  async function placeTower(THREE, p, rand, city, tower, x, z) {
-    const w = LOT - 0.3;
-    const size = w * 1.3;
-    const { holder, front, back } = await panelIcon(THREE, tower.icon, size);
+  // `icon` is panelIcon's, at TOWER_ICON.
+  function placeTower(THREE, p, rand, city, tower, icon, x, z) {
+    const w = TOWER;
+    const size = TOWER_ICON;
+    const { holder, front, back } = icon;
     const glass = front.clone().lerp(back, 0.35);
     building(THREE, p, rand, { x, z, w, d: w, h: tower.height, style: "curtain", wall: back, glass, trim: back.clone().lerp(new THREE.Color(0xffffff), 0.15), shop: false });
     const y = tower.height - size - 0.45;
