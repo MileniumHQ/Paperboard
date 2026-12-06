@@ -386,23 +386,36 @@ function daemonLifecycle(parts: DaemonParts) {
     };
 }
 
+// The process that started this one, read as the module loads: by the time
+// the daemon is ready, a parent that died during startup has already been
+// replaced by init or a subreaper, and process.ppid would name that instead
+const launchedBy = process.ppid;
+
 // A Windows user task runs the daemon under conhost --headless, and ending
 // the task ends only conhost: the daemon then stops the way a signal stops
 // it, leaving its workloads for the next daemon
 function followParent(): void {
-    const parent = process.ppid;
-    const timer = setInterval(() => {
+    const stop = () => {
+        clearInterval(timer);
+        logger.info(`[Paperboard Server] the process that started the daemon (PID ${launchedBy}) is gone; stopping`);
+        process.emit("SIGTERM");
+    };
+    const check = () => {
+        // POSIX hands an orphan to init or a subreaper, so a changed (or
+        // init's) parent PID is a parent that is gone
+        if (launchedBy <= 1 || process.ppid !== launchedBy) return stop();
         try {
-            process.kill(parent, 0);
+            process.kill(launchedBy, 0);
         } catch (err) {
             // quiet: EPERM is a parent that is there, only not ours to signal
             if (errorCode(err) === "EPERM") return;
-            clearInterval(timer);
-            logger.info(`[Paperboard Server] the process that started the daemon (PID ${parent}) is gone; stopping`);
-            process.emit("SIGTERM");
+            stop();
         }
-    }, 2000);
+    };
+    const timer = setInterval(check, 2000);
     timer.unref();
+    // soon, not now: a stop that starts in the middle of startup would race it
+    setImmediate(check);
 }
 
 // One attempt to listen on a port. Builds the attempt's own engine, auth and
