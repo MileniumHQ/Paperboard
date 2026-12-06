@@ -73,6 +73,20 @@ const Launcher: Component<LauncherProps> = (props) => {
         if (sheet?.contains(target)) setRaised(true);
         else if (front?.contains(target)) setRaised(false);
     };
+    // Escape lowers Home, wherever focus is, once whatever is open over it has had it
+    createEffect(on(() => raised() && !props.away && !arranging(), (listening) => {
+        if (!listening) return;
+        const lower = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            const open = document.querySelectorAll('[role="dialog"][aria-modal="true"], [role="menu"], [role="listbox"]');
+            // a closed menu stays mounted, hidden
+            if (Array.from(open).some((el) => el.getAttribute("aria-hidden") !== "true" && el.getClientRects().length > 0)) return;
+            event.preventDefault();
+            setRaised(false);
+        };
+        window.addEventListener("keydown", lower);
+        onCleanup(() => window.removeEventListener("keydown", lower));
+    }));
     const panelsLoadFailed = () => Object.fromEntries(Object.entries(props.panelsLoadError).map(([id, why]) => [id, why !== ""]));
     const [versionLabel, setVersionLabel] = createSignal<string | null>(null);
     onMount(() => {
@@ -174,94 +188,89 @@ const Launcher: Component<LauncherProps> = (props) => {
             onTouchMove={gesture.onTouchMove}
             onTouchEnd={gesture.onTouchEnd}
             onTouchCancel={gesture.onTouchEnd}
-            onKeyDown={(event) => {
-                // Escape lowers Home, once whatever is open over it has had it
-                if (event.key !== "Escape" || event.defaultPrevented || !raised() || arranging()) return;
-                event.preventDefault();
-                setRaised(false);
-            }}
             hidden={phase() === "away" && !props.mobile}
+            // how much of Home's first row shows under the launcher: half of it, above the device's home indicator
             style={{ "--home-peek": `calc(${rowHeight() / 2}px + ${getVarCss("safe-area-bottom")})` }}
         >
             <div class={styles.drag} aria-hidden="true" />
             <div ref={front} class={styles.front}>
-            <div ref={scroll} class={styles.scroll}>
-                <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
-                <div class={styles.content}>
-                    <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label="Loading panels…" />}>
-                        <PaperStagger class={styles.grid} delay={80}>
-                            <For each={panels}>
-                                {(panel) => (
-                                    <div class={`${styles.place} ${motion.fades}`}>
-                                        <button
-                                            type="button"
-                                            class={styles.tile}
-                                            classList={{ [motion.launched]: launched() === panel.id, [styles.resting]: panel.state !== "ready" }}
-                                            disabled={updating(panel)}
-                                            title={updating(panel) ? `${panel.name} is updating` : why(panel)}
-                                            onClick={(event) => open(panel, event)}
-                                            onContextMenu={(event) => {
-                                                event.preventDefault();
-                                                const listed = panelOf(panel);
-                                                if (listed) props.onPanelContextMenu(panel.computerId, listed, event);
-                                            }}
-                                        >
-                                            <PanelTile computerId={panel.computerId} panel={panelOf(panel)} />
-                                            <span class={styles.name}>
-                                                <Show when={panel.state !== "ready"}>
-                                                    <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? "Off" : "Disabled"}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>
-                                                </Show>
-                                                <PaperText weight={700} breakWord>{panel.name}</PaperText>
+                <div ref={scroll} class={styles.scroll}>
+                    <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
+                    <div class={styles.content}>
+                        <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label="Loading panels…" />}>
+                            <PaperStagger class={styles.grid} delay={80}>
+                                <For each={panels}>
+                                    {(panel) => (
+                                        <div class={`${styles.place} ${motion.fades}`}>
+                                            <button
+                                                type="button"
+                                                class={styles.tile}
+                                                classList={{ [motion.launched]: launched() === panel.id, [styles.resting]: panel.state !== "ready" }}
+                                                disabled={updating(panel)}
+                                                title={updating(panel) ? `${panel.name} is updating` : why(panel)}
+                                                onClick={(event) => open(panel, event)}
+                                                onContextMenu={(event) => {
+                                                    event.preventDefault();
+                                                    const listed = panelOf(panel);
+                                                    if (listed) props.onPanelContextMenu(panel.computerId, listed, event);
+                                                }}
+                                            >
+                                                <PanelTile computerId={panel.computerId} panel={panelOf(panel)} />
+                                                <span class={styles.name}>
+                                                    <Show when={panel.state !== "ready"}>
+                                                        <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? "Off" : "Disabled"}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>
+                                                    </Show>
+                                                    <PaperText weight={700} breakWord>{panel.name}</PaperText>
+                                                </span>
+                                            </button>
+                                            <span class={styles.problems}>
+                                                <PanelProblems
+                                                    panelName={panel.name}
+                                                    problems={problemsOf(panel.id)}
+                                                    several={props.computers.length > 1}
+                                                    onDismiss={(problem) => problemsApi.clear(panel.id, problem.key, problem.computerId)}
+                                                />
                                             </span>
-                                        </button>
-                                        <span class={styles.problems}>
-                                            <PanelProblems
-                                                panelName={panel.name}
-                                                problems={problemsOf(panel.id)}
-                                                several={props.computers.length > 1}
-                                                onDismiss={(problem) => problemsApi.clear(panel.id, problem.key, problem.computerId)}
-                                            />
-                                        </span>
-                                    </div>
+                                        </div>
+                                    )}
+                                </For>
+                                <button
+                                    type="button"
+                                    class={`${styles.tile} ${motion.fades}`}
+                                    title="Panel Library"
+                                    aria-label="Panel Library"
+                                    onClick={() => props.onOpenLibrary()}
+                                >
+                                    <PaperLayeredIcon dotted>add</PaperLayeredIcon>
+                                </button>
+                            </PaperStagger>
+                        </Show>
+                        <PaperFlex direction="column" gap="half" class={`${styles.errors} ${motion.fades}`}>
+                            <Show when={props.computersLoadFailed}>
+                                <PaperError title="Couldn't load your computers" error="Paperboard couldn't read its list of computers." action={{ label: "Try again", onClick: () => props.onRetryComputers() }} />
+                            </Show>
+                            <For each={failed()}>
+                                {(computer) => (
+                                    <PaperError
+                                        title={`Couldn't list the panels on ${computer.name}`}
+                                        error={props.panelsLoadError[computer.id]}
+                                        action={{ label: "Try again", onClick: () => props.onRefreshPanels(computer.id) }}
+                                    />
                                 )}
                             </For>
-                            <button
-                                type="button"
-                                class={`${styles.tile} ${motion.fades}`}
-                                title="Panel Library"
-                                aria-label="Panel Library"
-                                onClick={() => props.onOpenLibrary()}
-                            >
-                                <PaperLayeredIcon dotted>add</PaperLayeredIcon>
-                            </button>
-                        </PaperStagger>
-                    </Show>
-                    <PaperFlex direction="column" gap="half" class={`${styles.errors} ${motion.fades}`}>
-                        <Show when={props.computersLoadFailed}>
-                            <PaperError title="Couldn't load your computers" error="Paperboard couldn't read its list of computers." action={{ label: "Try again", onClick: () => props.onRetryComputers() }} />
-                        </Show>
-                        <For each={failed()}>
-                            {(computer) => (
-                                <PaperError
-                                    title={`Couldn't list the panels on ${computer.name}`}
-                                    error={props.panelsLoadError[computer.id]}
-                                    action={{ label: "Try again", onClick: () => props.onRefreshPanels(computer.id) }}
-                                />
-                            )}
-                        </For>
-                        <Show when={missing()}>{(why) => <PaperError title="Couldn't add some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
-                        <Show when={refused()}>{(why) => <PaperError title="Couldn't load some panels" error={why()} />}</Show>
-                    </PaperFlex>
+                            <Show when={missing()}>{(why) => <PaperError title="Couldn't add some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
+                            <Show when={refused()}>{(why) => <PaperError title="Couldn't load some panels" error={why()} />}</Show>
+                        </PaperFlex>
+                    </div>
                 </div>
-            </div>
-            <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
-            <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
-                <PaperIcon>settings</PaperIcon>
-                Settings
-            </PaperButton>
-            {/* the row of Home that peeks, fading into the launcher: pressing it raises Home, as scrolling does */}
-            <div class={styles.peekFade} aria-hidden="true" />
-            <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />
+                <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
+                <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
+                    <PaperIcon>settings</PaperIcon>
+                    Settings
+                </PaperButton>
+                {/* the row of Home that peeks, fading into the launcher: pressing it raises Home, as scrolling does */}
+                <div class={styles.peekFade} aria-hidden="true" />
+                <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />
             </div>
             <div ref={sheet} class={`${styles.sheet} ${motion.fades}`}>
                 {/* each layout has its own Home arrangement: a layout change draws the other */}
@@ -272,6 +281,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                             visible={!props.away}
                             raised={raised()}
                             computers={props.computers}
+                            computersLoaded={props.computersLoaded}
                             panelsByComputer={props.panelsByComputer}
                             panelsLoadFailed={panelsLoadFailed()}
                             onRefreshPanels={props.onRefreshPanels}

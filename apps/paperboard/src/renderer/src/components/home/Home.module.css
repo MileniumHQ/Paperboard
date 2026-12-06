@@ -87,6 +87,11 @@
     transition-delay: calc(var(--home-row) * var(--paper-tiny-transition));
 }
 
+/* arranging, a widget lifts and lands at once: the rise is only the rise */
+.editing .tile {
+    transition: none;
+}
+
 .card {
     position: absolute;
     inset: 0;
