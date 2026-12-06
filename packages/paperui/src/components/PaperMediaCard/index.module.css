@@ -67,6 +67,10 @@
     display: block;
 }
 
+.bannerTop .bannerImage {
+    object-position: top;
+}
+
 /* a few pictures as one: two columns, a lone last picture across the row */
 .bannerMosaic {
     display: grid;
