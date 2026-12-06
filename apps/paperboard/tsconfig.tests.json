@@ -14,5 +14,5 @@
     "types": ["node", "bun", "@cloudflare/workers-types"],
     "noEmit": true
   },
-  "include": ["tests/**/*", "src/preload/*.d.ts", "../../services/origami/src/installScripts.d.ts"]
+  "include": ["tests/**/*", "scripts/**/*", "src/preload/*.d.ts", "../../services/origami/src/installScripts.d.ts"]
 }

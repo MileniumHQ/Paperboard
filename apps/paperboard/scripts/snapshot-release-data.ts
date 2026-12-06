@@ -48,7 +48,7 @@ async function compileCrane(): Promise<string> {
     const file = path.join(work, process.platform === "win32" ? "papercrane.exe" : "papercrane");
     const result = await Bun.build({
         entrypoints: [path.join(APP_DIR, "..", "daemon", "src", "main.ts")],
-        compile: { target: `bun-${target}` as Bun.Build.Target, outfile: file },
+        compile: { target: `bun-${target}` as Bun.Build.CompileTarget, outfile: file },
     });
     if (!result.success) fail(`crane compile failed:\n${result.logs.map(String).join("\n")}`);
     return file;
@@ -109,7 +109,7 @@ class Socket {
 async function main(): Promise<void> {
     const crane = await compileCrane();
     writeSnapshotPanel();
-    const env = { ...process.env, PAPERBOARD_DIR: dataDir };
+    const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOARD_DIR: dataDir };
     delete env.PAPERCRANE_PORT;
     delete env.PAPERCRANE_HOST;
     const child = spawn(crane, ["--headless", "--port", "0", "--host", "127.0.0.1"], { env, stdio: ["ignore", "pipe", "pipe"] });
