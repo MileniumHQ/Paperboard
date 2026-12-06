@@ -10,11 +10,12 @@ export function updateWhere(item: { computerName: string | null }): string {
 
 /**
  * The update queue main runs: what is updating, what is held back, and
- * Stop and update. A failure is said in a toast as it happens.
+ * Stop and update. A failure, or an update that waits for a restart, is
+ * said in a toast as it happens.
  */
 export function useUpdateQueue() {
     const [state, setState] = createSignal<UpdateQueueState>({ ...initialUpdateQueueState });
-    // what each item was when last seen, so a failure is told once
+    // what each item was when last seen, so each outcome is told once
     const seen = new Map<string, UpdateItem["status"]>();
     let lastCheckError: string | null = null;
     let lastHoldsError: string | null = null;
@@ -26,6 +27,13 @@ export function useUpdateQueue() {
                     variant: "danger",
                     title: `${item.name} couldn't update${updateWhere(item)}`,
                     message: item.error ?? undefined,
+                });
+            }
+            if (item.status === "awaiting-restart" && seen.get(item.key) !== "awaiting-restart") {
+                showToast({
+                    variant: "warning",
+                    title: `Restart ${item.name}${updateWhere(item)} to finish updating`,
+                    message: `Version ${item.version} is installed.`,
                 });
             }
             seen.set(item.key, item.status);

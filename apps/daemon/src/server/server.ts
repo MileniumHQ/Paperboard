@@ -21,7 +21,7 @@ import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
 import { writeFileAtomicSync } from "../core/storage";
 import { getDisplayHost } from "../core/util";
-import { DEFAULT_LISTEN_PORT } from "../cli/cli";
+import { DEFAULT_LISTEN_PORT, EXIT } from "../cli/cli";
 import { getLocalDir, getPaperboardDir, ensurePrivateDir } from "../core/paths";
 import {
     craneHandshakePath, removeCraneHandshake,
@@ -183,7 +183,7 @@ export async function startPaperCraneServer(
 // plaintext loopback server beside a TLS one, and the WebSocket server both
 // upgrade into.
 // A network port opened later (NetworkPort) is served the same way.
-function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void) {
+function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void, exitForUpdate: () => void) {
     const { tlsIdentity, staticToken } = config;
     const sessions = new DavSessionStore();
     const onRequest = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
@@ -274,6 +274,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         peers,
         keeper,
         networkOpen: () => network.current() !== null,
+        exitForUpdate,
     });
     return { server, localServer, wss, network, peers, keeper };
 }
@@ -297,7 +298,9 @@ interface DaemonParts {
 // - SIGTERM/SIGINT: ends the daemon, never the workloads it supervises: a
 //   service manager's stop or restart (an OS update, a crane update) must
 //   not take a game server down. The next daemon adopts them. Panel
-//   services get their grace to finish a write.
+//   services get their grace to finish a write. exitForUpdate()
+//   (system:update) stops the same way, exiting with EXIT.RESTART for the
+//   service manager to start the new binary.
 // - any other process exit: children must never outlive the daemon, so
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
@@ -317,7 +320,7 @@ function daemonLifecycle(parts: DaemonParts) {
             else engine.killAllClients();
         }
     };
-    const onSignal = async () => {
+    const leave = async (code: number) => {
         removeHandshake();
         leavingWorkloads = true;
         engine.releaseAllClients();
@@ -328,8 +331,9 @@ function daemonLifecycle(parts: DaemonParts) {
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
-        process.exit(0);
+        process.exit(code);
     };
+    const onSignal = () => leave(EXIT.OK);
     const stop = () => {
         if (stopped) return;
         stopped = true;
@@ -382,6 +386,11 @@ function daemonLifecycle(parts: DaemonParts) {
         },
         advertise(handle: AdvertisementHandle | null) {
             advertisement = handle;
+        },
+        exitForUpdate() {
+            process.off("SIGTERM", onSignal);
+            process.off("SIGINT", onSignal);
+            void leave(EXIT.RESTART);
         },
     };
 }
@@ -437,7 +446,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 ? { host: NETWORK_HOST, port: open.port, secure: true }
                 : { host, port: (server.address() as { port: number }).port, secure: tlsIdentity !== null });
         };
-        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged);
+        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
         const lifecycle = daemonLifecycle({

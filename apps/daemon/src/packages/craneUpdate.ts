@@ -53,11 +53,9 @@ export async function confirmCraneUpdate(execPath: string, runningVersion: strin
     return true;
 }
 
-// The restart supervisor still needs wiring. Its restoration entry point
-// atomically renames
-// the parked inode over the replacement, even if activation removed it.
-// Do not erase recovery bytes if restoring them fails.
-export async function restoreCraneUpdate(execPath: string): Promise<void> {
+// Puts the parked executable back when an install fails after the swap.
+// The rename is atomic; recovery bytes are never erased if it fails.
+async function restoreCraneUpdate(execPath: string): Promise<void> {
     const directory = `${execPath}.update`;
     const previous = path.join(directory, "previous");
     if (fs.existsSync(previous)) await fs.promises.rename(previous, execPath);
@@ -95,13 +93,17 @@ async function probeReplacement(file: string, version: string): Promise<void> {
     }
 }
 
-type CraneInstall = Promise<{ status: "activated" | "awaiting-restart" }>;
-
 // the install under way for each executable: a second app updating the same
 // computer to the same release gets the first's outcome, not an error
-const installing = new Map<string, { version: string; done: CraneInstall }>();
+const installing = new Map<string, { version: string; done: Promise<void> }>();
 
-export function installCraneRelease(release: CraneRelease, activate?: () => Promise<void>): CraneInstall {
+/**
+ * Puts a signed release in place of the executable and parks the old one.
+ * The new binary runs from the daemon's next start; its own system:info
+ * confirms it (confirmCraneUpdate). Resolves at once when that release
+ * already waits for its start.
+ */
+export function installCraneRelease(release: CraneRelease): Promise<void> {
     const current = installing.get(release.execPath);
     if (current) {
         if (current.version !== release.version) {
@@ -109,31 +111,29 @@ export function installCraneRelease(release: CraneRelease, activate?: () => Prom
         }
         return current.done;
     }
-    const done = installOnce(release, activate).finally(() => installing.delete(release.execPath));
+    const done = installOnce(release).finally(() => installing.delete(release.execPath));
     installing.set(release.execPath, { version: release.version, done });
     return done;
 }
 
-async function installOnce(release: CraneRelease, activate?: () => Promise<void>): CraneInstall {
+async function installOnce(release: CraneRelease): Promise<void> {
     if (!verifyRelease(releaseMessage.crane(release.version, release.sha256), release.signature, release.releaseKey ?? RELEASE_PUBLIC_KEY)) {
         throw new Error("Refusing update: the binary is not signed by the Paperboard release key");
     }
-    // Windows cannot replace a running executable. Keep its existing refusal
-    // until a restart supervisor owns it.
+    // Windows cannot replace a running executable
     if (process.platform === "win32") throw new Error("Self-update is not supported on Windows yet");
     const name = `papercrane-${hostPlatformKey()}`;
     if (packageArchiveSuffix(release.downloadUrl) !== ".tar.gz") throw new Error("Expected a published crane .tar.gz archive");
 
     // already in place, waiting for the restart that starts it
     const pending = readPending(release.execPath);
-    if (pending?.version === release.version) return { status: "awaiting-restart" };
+    if (pending?.version === release.version) return;
     if (pending) throw new Error(`Refusing update: Paperboard Server ${pending.version} is installed and waits for a restart`);
 
     // Exclusive, fixed per executable: at most one download/replacement and
     // one parked release. A retry cannot overwrite unconfirmed recovery bytes.
     const directory = `${release.execPath}.update`;
     await fs.promises.mkdir(directory, { mode: 0o700 });
-    let activated = false;
     try {
         const archive = path.join(directory, "release.tar.gz");
         const contents = path.join(directory, "contents");
@@ -156,18 +156,11 @@ async function installOnce(release: CraneRelease, activate?: () => Promise<void>
         // Both paths are beside the executable, so the replacement is atomic.
         await fs.promises.link(release.execPath, path.join(directory, "previous"));
         await fs.promises.rename(replacement, release.execPath);
-        if (!activate) return { status: "awaiting-restart" };
-        await activate(); // must observe new behaviour/readiness, never just spawn
-        activated = true;
-        await confirmCraneUpdate(release.execPath, release.version);
-        return { status: "activated" };
     } catch (err) {
-        if (!activated) {
-            try {
-                await restoreCraneUpdate(release.execPath);
-            } catch (rollbackError) {
-                throw new AggregateError([err, rollbackError], "Daemon update failed and could not restore the previous executable");
-            }
+        try {
+            await restoreCraneUpdate(release.execPath);
+        } catch (rollbackError) {
+            throw new AggregateError([err, rollbackError], "Daemon update failed and could not restore the previous executable");
         }
         throw err;
     }

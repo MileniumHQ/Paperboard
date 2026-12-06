@@ -146,8 +146,8 @@ export class PaperCraneClient extends PaperCraneConnection {
         downloadUrl: string,
         sha256: string,
         signature: string,
-    ): Promise<void> {
-        await this.call("system:update", { version, downloadUrl, sha256, signature });
+    ): Promise<RpcResult<"system:update">["status"]> {
+        return (await this.call("system:update", { version, downloadUrl, sha256, signature })).status;
     }
 
     public async getSystemInfo(): Promise<CraneSystemInfo> {
