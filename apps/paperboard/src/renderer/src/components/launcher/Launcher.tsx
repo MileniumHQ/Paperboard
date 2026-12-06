@@ -84,8 +84,9 @@ const Launcher: Component<LauncherProps> = (props) => {
             event.preventDefault();
             setRaised(false);
         };
-        window.addEventListener("keydown", lower);
-        onCleanup(() => window.removeEventListener("keydown", lower));
+        // capture: what is open is seen before Escape closes it
+        window.addEventListener("keydown", lower, true);
+        onCleanup(() => window.removeEventListener("keydown", lower, true));
     }));
     const panelsLoadFailed = () => Object.fromEntries(Object.entries(props.panelsLoadError).map(([id, why]) => [id, why !== ""]));
     const [versionLabel, setVersionLabel] = createSignal<string | null>(null);
