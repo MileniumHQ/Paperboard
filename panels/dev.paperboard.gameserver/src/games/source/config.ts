@@ -26,6 +26,9 @@ export function chatText(value: unknown): string {
 const RESERVED_COMMANDS = new Set(["rcon_password", "sv_setsteamaccount", "quit", "exit"]);
 // characters the engine's tokenizer makes tokens of their own, so quit: is quit
 const BREAKS = new Set("{}()':");
+// what ends a word: the engine reads a signed char and stops at anything
+// up to a space, so control characters and every byte of a non-ASCII one too
+const isGap = (c: string) => c <= " " || c > "~";
 // how deep an alias's own alias is read before the line is refused
 const ALIAS_DEPTH = 8;
 
@@ -52,7 +55,7 @@ function consoleWords(command: string): string[] {
     let i = 0;
     while (i < command.length) {
         const c = command[i]!;
-        if (/\s/.test(c)) i++;
+        if (isGap(c)) i++;
         else if (c === '"') {
             const end = command.indexOf('"', i + 1);
             words.push(command.slice(i + 1, end < 0 ? undefined : end));
@@ -62,7 +65,7 @@ function consoleWords(command: string): string[] {
             i++;
         } else {
             let end = i;
-            while (end < command.length && !/\s/.test(command[end]!) && command[end] !== '"' && !BREAKS.has(command[end]!)) end++;
+            while (end < command.length && !isGap(command[end]!) && command[end] !== '"' && !BREAKS.has(command[end]!)) end++;
             words.push(command.slice(i, end));
             i = end;
         }

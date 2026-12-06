@@ -43,7 +43,7 @@ describe("other games' inputs", () => {
     });
 
     test("a Source or CS2 console line can't run a reserved command after a semicolon or through an alias", () => {
-        for (const bad of ["quit", " EXIT", "status; quit", "status;rcon_password x", 'echo "x"; sv_setsteamaccount y', "alias q quit; q", 'alias q "rcon_password x"', '"alias" q quit; q', "quit:", "rcon_password'x'", 'alias a "alias b quit"', "status\nquit", 7]) {
+        for (const bad of ["quit", " EXIT", "status; quit", "status;rcon_password x", 'echo "x"; sv_setsteamaccount y', "alias q quit; q", 'alias q "rcon_password x"', '"alias" q quit; q', "quit:", "rcon_password'x'", 'alias a "alias b quit"', "quit\u0001", "quité", "rcon_password\u007fx", "status\nquit", 7]) {
             expect(() => consoleCommand(bad)).toThrow();
         }
         expect(consoleCommand(" status; mp_restartgame 1 ")).toBe("status; mp_restartgame 1");
