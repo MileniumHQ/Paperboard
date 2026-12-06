@@ -116,21 +116,27 @@ function checkLinkPaths(members: TreeMember[]): void {
             if (links.has(linkKey(member.parts.slice(0, i)))) throw new Error(`Archive member is written through a link: ${member.name}`);
         }
         if (member.linkpath === undefined) continue;
-        const current = member.type === "SymbolicLink" ? member.parts.slice(0, -1) : [];
-        const target = member.linkpath.split(/[\\/]/);
-        for (let i = 0; i < target.length; i++) {
-            const part = target[i]!;
-            if (!part || part === ".") continue;
-            if (part === "..") {
-                if (!current.length) throw new Error(`Archive link escapes destination: ${member.name}`);
-                current.pop();
-                continue;
-            }
-            current.push(part);
-            if (i < target.length - 1 && links.has(linkKey(current))) {
-                throw new Error(`Archive link passes through another link: ${member.name}`);
-            }
+        const from = member.type === "SymbolicLink" ? member.parts.slice(0, -1) : [];
+        walkLinkTarget(from, member.linkpath, member.name, (parts) => links.has(linkKey(parts)));
+    }
+}
+
+// A link's target, walked from `from` (its folder, or the root for a
+// hardlink): it stays under the root and passes through no link, though it
+// may end at one. `isLink` says what a link is, by name or on disk
+function walkLinkTarget(from: string[], linkpath: string, name: string, isLink: (parts: string[]) => boolean): void {
+    const current = [...from];
+    const target = linkpath.split(/[\\/]/);
+    for (let i = 0; i < target.length; i++) {
+        const part = target[i]!;
+        if (!part || part === ".") continue;
+        if (part === "..") {
+            if (!current.length) throw new Error(`Archive link escapes destination: ${name}`);
+            current.pop();
+            continue;
         }
+        current.push(part);
+        if (i < target.length - 1 && isLink(current)) throw new Error(`Archive link passes through another link: ${name}`);
     }
 }
 
@@ -142,7 +148,9 @@ function lstatOrNull(file: string): fs.Stats | null {
     try {
         return fs.lstatSync(file);
     } catch (err) {
-        if (errorCode(err) === "ENOENT") return null;
+        // nothing there, or a file where a folder would be
+        const code = errorCode(err);
+        if (code === "ENOENT" || code === "ENOTDIR") return null;
         throw err;
     }
 }
@@ -159,24 +167,10 @@ function makeFoldersOnDisk(root: string, parts: string[], name: string): void {
     }
 }
 
-// walks a link's target on disk from its folder: it stays under root and
-// passes through no link (it may end at one); a missing folder ends the walk
+// a link's target walked on disk; a folder that isn't there is no link, and
+// the walk goes on past it, since a ".." can step back out
 function checkLinkTargetOnDisk(root: string, parts: string[], linkpath: string): void {
-    const current = parts.slice(0, -1);
-    const target = linkpath.split(/[\\/]/);
-    for (let i = 0; i < target.length - 1; i++) {
-        const part = target[i]!;
-        if (!part || part === ".") continue;
-        if (part === "..") {
-            if (!current.length) throw new Error(`Archive link escapes destination: ${parts.join("/")}`);
-            current.pop();
-            continue;
-        }
-        current.push(part);
-        const stat = lstatOrNull(path.join(root, ...current));
-        if (!stat) return;
-        if (stat.isSymbolicLink()) throw new Error(`Archive link passes through another link: ${parts.join("/")}`);
-    }
+    walkLinkTarget(parts.slice(0, -1), linkpath, parts.join("/"), (at) => lstatOrNull(path.join(root, ...at))?.isSymbolicLink() ?? false);
 }
 
 /** After a recipe has moved members, every link must still hold where it now is. */

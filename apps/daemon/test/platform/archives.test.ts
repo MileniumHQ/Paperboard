@@ -87,6 +87,8 @@ describe("archives cannot write outside their destination", () => {
 				{ name: "alias/planted", type: "symlink", target: "y" },
 				{ name: "alias/deeper/planted", type: "symlink", target: "y" },
 				{ name: "through", type: "symlink", target: "alias/planted" },
+				// a missing folder doesn't end the walk: ".." steps back out of it
+				{ name: "through", type: "symlink", target: "missing/../alias/planted" },
 			] as const) {
 				const { parent, dest } = sandbox();
 				fs.symlinkSync("..", path.join(dest, "alias"));
@@ -94,6 +96,15 @@ describe("archives cannot write outside their destination", () => {
 				await expect(extractTarSafely(file, dest)).rejects.toThrow("link");
 				expect(fs.readdirSync(parent)).toEqual(["dest"]);
 			}
+		});
+	}
+
+	if (process.platform !== "win32") {
+		test("a link whose target runs under a file installs, dangling, as it did", async () => {
+			const { dest } = sandbox();
+			const file = archiveFile("dangling.tar", tar([{ name: "file.txt", content: "x" }, { name: "l", type: "symlink", target: "file.txt/foo" }]));
+			await extractTarSafely(file, dest);
+			expect(fs.readlinkSync(path.join(dest, "l"))).toBe("file.txt/foo");
 		});
 	}
 
