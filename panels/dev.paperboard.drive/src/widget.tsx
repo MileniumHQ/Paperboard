@@ -25,7 +25,6 @@ import {
     errorMessage,
     everywhere,
     onComputer,
-    type Everywhere,
     type PanelComputer,
     type ServiceClient,
     type StateOf,
@@ -42,19 +41,24 @@ type DriveComputer = PanelComputer<StateOf<typeof driveContract>>;
 
 /** Drive on every computer, as one tile sees it. */
 interface Drives {
-    all: Everywhere<typeof driveContract>;
-    /** the computers that have Drive, this one first */
+    /** the computers that have Drive, by name: the same wherever Home is opened */
     computers: () => readonly DriveComputer[];
     /** the ones that can be asked now */
     connected: () => readonly DriveComputer[];
+    /** why none can be asked, once none is connected or still connecting; null otherwise */
+    unreachable: () => string | null;
     /** the service on one of them */
     on: (id: string) => ServiceClient<typeof driveContract>;
 }
 
 function createDrives(): Drives {
     const all = everywhere(driveContract);
-    // one that doesn't have Drive, or doesn't run it, has nothing to show
-    const shown = (list: readonly DriveComputer[]) => list.filter(({ status, isThis }) => isThis || (status !== "missing" && status !== "disabled"));
+    // Home is the same on every computer, so the tile doesn't put the one it
+    // is opened on first, or keep it when it doesn't have Drive or doesn't run it
+    const shown = (list: readonly DriveComputer[]) =>
+        list
+            .filter(({ status }) => status !== "missing" && status !== "disabled")
+            .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const [computers, setComputers] = createSignal<readonly DriveComputer[]>(shown(all.computers()));
     const stop = all.subscribe((next) => setComputers(shown(next)));
     const clients = new Map<string, ServiceClient<typeof driveContract>>();
@@ -63,10 +67,16 @@ function createDrives(): Drives {
         for (const client of clients.values()) client.state.dispose();
         all.dispose();
     });
+    const connected = createMemo(() => computers().filter(({ status }) => status === "connected"));
     return {
-        all,
         computers,
-        connected: createMemo(() => computers().filter(({ status }) => status === "connected")),
+        connected,
+        unreachable: createMemo(() => {
+            const list = computers();
+            if (list.length === 0 || list.some(({ status }) => status === "connected" || status === "connecting")) return null;
+            const first = list[0]!;
+            return first.error ?? `${first.name} can't be reached`;
+        }),
         on: (id) => {
             let client = clients.get(id);
             if (!client) clients.set(id, (client = onComputer(id).service(driveContract)));
@@ -87,21 +97,6 @@ function createSize(widget: WidgetContext) {
     return size;
 }
 
-/** This computer's Drive has answered once: until then the tile is loading; if it can't, it says why. */
-function createReady(drives: Drives) {
-    const [ready, setReady] = createSignal(false);
-    const [failed, setFailed] = createSignal<string | null>(null);
-    const wait = () => {
-        setFailed(null);
-        drives.all.ready().then(
-            () => setReady(true),
-            (err: unknown) => setFailed(errorMessage(err)),
-        );
-    };
-    wait();
-    return { ready, failed, retry: wait };
-}
-
 /** A widget whose service isn't answering, or hasn't yet: the same header, a message in the body. */
 function Notice(props: { title: string; icon: string; message: string; why?: string | null; retry?: () => void }) {
     return (
@@ -118,7 +113,6 @@ function Notice(props: { title: string; icon: string; message: string; why?: str
 }
 
 function Storage(props: { widget: WidgetContext; drives: Drives }) {
-    const status = createReady(props.drives);
     // each computer's places, as one list: a disk is known by its computer and its volume
     const disks = createMemo(() => {
         const several = props.drives.computers().length > 1;
@@ -146,10 +140,10 @@ function Storage(props: { widget: WidgetContext; drives: Drives }) {
     );
     return (
         <Switch>
-            <Match when={status.failed()}>
-                {(why) => <Notice title="Storage" icon="hard_drive" message="Drive isn't answering" why={why()} retry={status.retry} />}
+            <Match when={props.drives.unreachable()}>
+                {(why) => <Notice title="Storage" icon="hard_drive" message="Drive isn't answering" why={why()} />}
             </Match>
-            <Match when={!status.ready() || disks().length === 0}>
+            <Match when={disks().length === 0}>
                 <Notice title="Storage" icon="hard_drive" message="Loading…" />
             </Match>
             <Match when={disks().length === 1 && disks()[0]}>
@@ -223,6 +217,9 @@ function FileList<T>(props: {
     const rows = () => read.value() ?? [];
     return (
         <Switch>
+            <Match when={props.drives.unreachable()}>
+                {(why) => <Notice title={props.title} icon={props.icon} message="Drive isn't answering" why={why()} />}
+            </Match>
             <Match when={!read.loading() && read.error()}>
                 <Notice title={props.title} icon={props.icon} message="Drive isn't answering" why={read.error()} retry={() => void read.reload()} />
             </Match>
