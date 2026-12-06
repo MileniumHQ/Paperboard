@@ -364,8 +364,14 @@ function windowsTaskState(task: string): WindowsTaskState {
 /** an account as Task Scheduler names it: DOMAIN\user */
 function windowsAccount(runAs: string | undefined): string {
     // DOMAIN\user and user@domain are whole already
-    if (runAs) return /[\\@]/.test(runAs) ? runAs : `${process.env.USERDOMAIN || os.hostname()}\\${runAs}`;
-    return `${process.env.USERDOMAIN || os.hostname()}\\${os.userInfo().username}`;
+    if (runAs && /[\\@]/.test(runAs)) return runAs;
+    // whoami names this account as Windows maps it: USERDOMAIN over SSH is
+    // the workgroup's name on a computer in no domain, which maps to no one
+    const who = tryRun(["whoami"]);
+    const self = who.stdout.trim();
+    if (who.status !== 0 || !/^[^\\]+\\[^\\]+$/.test(self)) throw new Error(`Windows didn't say which account this is (whoami: ${(who.stderr || self).trim() || `exit ${who.status}`})`);
+    // another account is looked up where this one comes from: this computer, or its domain
+    return runAs ? `${self.split("\\")[0]}\\${runAs}` : self;
 }
 
 /** one argument as the program's command line carries it (CommandLineToArgvW's rules) */
@@ -578,7 +584,12 @@ function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => s
         commands: [
             ["schtasks", "/Create", "/TN", task, "/XML", windowsTaskFile(target.scope, target.name), "/F"],
             ...(firewallRule
-                ? [["netsh", "advfirewall", "firewall", "add", "rule", `name=${firewallRule}`, "dir=in", "action=allow", `program=${command}`, "enable=yes", "profile=any"]]
+                ? [
+                    // Windows blocks a program whose first-run firewall prompt was
+                    // dismissed, and a block outweighs any allow: those go first
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq '${command.replace(/'/g, "''")}' } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule`],
+                    ["netsh", "advfirewall", "firewall", "add", "rule", `name=${firewallRule}`, "dir=in", "action=allow", `program=${command}`, "enable=yes", "profile=any"],
+                ]
                 : []),
             ["schtasks", "/Run", "/TN", task],
         ],
