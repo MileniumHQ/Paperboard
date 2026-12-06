@@ -19,7 +19,7 @@
     },
     "apps/daemon": {
       "name": "daemon",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/release": "workspace:*",
@@ -43,7 +43,7 @@
     },
     "apps/paperboard": {
       "name": "paperboard",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@electron-toolkit/preload": "^3.0.2",
         "@electron-toolkit/utils": "^4.0.0",
@@ -85,7 +85,7 @@
     },
     "apps/paperdocs": {
       "name": "paperdocs",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/paperui": "workspace:*",
         "solid-js": "^1.9.19",
@@ -104,7 +104,7 @@
     },
     "packages/create-panel": {
       "name": "@mileniumhq/create-panel",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "bin": {
         "create-panel": "./dist/cli.js",
       },
@@ -121,7 +121,7 @@
     },
     "packages/npx": {
       "name": "@mileniumhq/paperboard",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "bin": {
         "paperboard": "./dist/cli.js",
       },
@@ -137,7 +137,7 @@
     },
     "packages/paperapi": {
       "name": "@mileniumhq/paperapi",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "bin": {
         "paperapi": "./dist/cli.js",
       },
@@ -157,7 +157,7 @@
     },
     "packages/paperui": {
       "name": "@mileniumhq/paperui",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "anser": "^2.3.5",
         "marked": "^18.2.1",
@@ -186,7 +186,7 @@
     },
     "packages/release": {
       "name": "@mileniumhq/release",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "semver": "^7.8.6",
       },
@@ -198,7 +198,7 @@
     },
     "packages/testkit": {
       "name": "testkit",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/release": "workspace:*",
         "adm-zip": "^0.6.1",
@@ -326,7 +326,7 @@
     },
     "services/arilink": {
       "name": "arilink",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261117.1",
         "@types/bun": "latest",
@@ -338,7 +338,7 @@
     },
     "services/issues": {
       "name": "issues",
-      "version": "0.1.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/paperui": "workspace:*",
         "solid-js": "^1.9.19",
@@ -356,7 +356,7 @@
     },
     "services/library": {
       "name": "paperboard-panel-library",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/paperui": "workspace:*",
@@ -376,7 +376,7 @@
     },
     "services/origami": {
       "name": "origami",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/paperboard": "workspace:*",
@@ -393,7 +393,7 @@
     },
     "services/panelapis": {
       "name": "panelapis",
-      "version": "0.1.0",
+      "version": "0.5.0",
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261117.1",
         "@types/bun": "latest",

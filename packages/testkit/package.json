@@ -1,6 +1,6 @@
 {
     "name": "testkit",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "private": true,
     "type": "module",
     "description": "The shared test harness: headless Chrome, a real compiled daemon, panel UIs served like the shell serves them, signed fixture releases and archives, and waits with deadlines.",
