@@ -10,7 +10,7 @@ export interface PaperLayeredIconProps extends JSX.HTMLAttributes<HTMLSpanElemen
     src?: string;
     /** any CSS length; default seven gaps (84px) */
     size?: string;
-    /** without `src`: an outline in place of the front tile, for an empty place to fill */
+    /** without `src`: a dashed outline on quieter tiles, for an empty place to fill */
     dotted?: boolean;
     /** a Material icon name, drawn on the front tile without `src`, or when its picture can't be loaded */
     children?: JSX.Element;
@@ -37,16 +37,11 @@ export function PaperLayeredIcon(props: PaperLayeredIconProps) {
                 when={local.src !== missing() && local.src}
                 fallback={
                     <>
-                        <Show when={local.dotted} fallback={<span class={cx(styles.back, styles.backTile)} />}>
-                            {/* the back tile, less what the front one covers at rest */}
-                            <svg class={styles.outline} viewBox="0 0 875 875">
-                                <path class={styles.rimFill} fill-rule="evenodd" d="M75 786V725C75 807.843 142.157 875 225 875H650C774.264 875 875 774.264 875 650V225C875 162 838 112 789 89Q800 118 800 150V650C800 732.843 732.843 800 650 800H150Q111 800 75 786Z" />
-                            </svg>
-                        </Show>
+                        <span class={cx(styles.back, styles.backTile)} />
                         <span class={cx(styles.front, motion.front, styles.frontTile)}>
                             <Show when={local.dotted}>
                                 <svg class={styles.outline} viewBox="0 0 875 875">
-                                    <rect class={styles.dots} x="18" y="18" width="764" height="764" rx="132" />
+                                    <rect class={styles.dots} x="14" y="14" width="772" height="772" rx="136" />
                                 </svg>
                             </Show>
                             <PaperIcon>{local.children}</PaperIcon>

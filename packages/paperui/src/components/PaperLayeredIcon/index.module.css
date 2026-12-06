@@ -51,31 +51,29 @@
     font-size: calc(var(--size) * 0.5);
 }
 
-/* an empty place: only the rim of the back tile, and an outline for the front */
+/* an empty place: quieter solid tiles, so the front still hides the back as
+   it lifts and presses, and a dashed outline on the front */
+.dotted .backTile {
+    background: var(--paper-border-subtle);
+}
+
+.dotted .frontTile {
+    background: var(--paper-surface);
+    color: var(--paper-text-subtle);
+}
+
 .outline {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    overflow: visible;
     fill: none;
 }
 
-.rimFill {
-    fill: color-mix(in srgb, var(--paper-contrast) 12%, transparent);
-}
-
 .dots {
-    fill: color-mix(in srgb, var(--paper-contrast) 5%, transparent);
     stroke: var(--paper-text-faint);
     stroke-width: 28;
     stroke-linecap: round;
-    /* 24 dashes around the 2832 of the outline */
-    stroke-dasharray: 50 68;
-}
-
-.dotted .frontTile {
-    background: none;
-    color: var(--paper-text-subtle);
-    clip-path: none;
+    /* on the tile's edge: 24 dashes around the 2855 of the outline */
+    stroke-dasharray: 50 68.95;
 }
