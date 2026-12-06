@@ -12,6 +12,7 @@ import { sanitizeId } from "daemon/core/storage";
 import { lookupMime } from "daemon/core/mime";
 import {
     resolveLocalPanelFile,
+    decodePathSegments,
     buildCraneCredentialPayload,
     panelCspNonce,
     buildPanelCsp,
@@ -113,15 +114,8 @@ async function serve(
             });
         }
 
-        // the URL's path names files percent-encoded ("my%20image.png"),
-        // segment by segment: an encoded "/" never becomes a separator
-        let segments: string[];
-        try {
-            segments = pathname.replace(/^\/+/, "").split("/").map(decodeURIComponent);
-        } catch (err) {
-            if (!(err instanceof URIError)) throw err;
-            return new Response(`Invalid panel file path`, { status: 400 });
-        }
+        let segments = decodePathSegments(pathname.replace(/^\/+/, ""));
+        if (!segments) return new Response(`Invalid panel file path`, { status: 400 });
         if (segments.join("") === "") segments = ["index.html"];
         const subpath = segments.join("/");
 

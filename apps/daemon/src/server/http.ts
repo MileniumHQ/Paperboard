@@ -9,7 +9,7 @@ import { isAllowedOrigin } from "./ws";
 
 import { lookupMime } from "../core/mime";
 import { buildPanelCsp } from "../panels/panelNet";
-import { resolveLocalPanelFile } from "../panels/panelAssets";
+import { decodePathSegments, resolveLocalPanelFile } from "../panels/panelAssets";
 import { isMissingPathError } from "../core/pathContainment";
 import { DAV_PREFIX, handleDavRequest, handleDavSessionIssue, handleDavSessionRevoke, sendFileStream } from "./dav";
 import { type DavSessionStore, isMainBearer } from "./davAuth";
@@ -114,10 +114,8 @@ export function handleHttpRequest(
         // the URL path is percent-encoded: a file named "my notes.html"
         // arrives as my%20notes.html. The resolver below refuses traversal
         // in the decoded path.
-        let parts: string[];
-        try {
-            parts = pathname.slice("/panel/".length).split("/").map(decodeURIComponent);
-        } catch {
+        const parts = decodePathSegments(pathname.slice("/panel/".length));
+        if (!parts) {
             res.writeHead(400, { "Content-Type": "text/plain" });
             res.end("Malformed panel file path");
             return;

@@ -54,7 +54,8 @@ function refuseOnComputer(req: PanelFileTransferRequest): void {
 function filePath(req: PanelFileTransferRequest): string {
     // an absolute path rides in the query: its spelling is the computer's, and a URL path would normalize it
     if (req.onComputer) return `/panel-files/${encodeURIComponent(req.panelId)}?path=${encodeURIComponent(req.path)}`;
-    const segments = req.path.replace(/^[/\\]+/, "").split("/").map(encodeURIComponent);
+    // either slash separates, as the daemon refuses an encoded one
+    const segments = req.path.replace(/^[/\\]+/, "").split(/[/\\]/).map(encodeURIComponent);
     return `/panel-files/${encodeURIComponent(req.panelId)}/${segments.join("/")}`;
 }
 
