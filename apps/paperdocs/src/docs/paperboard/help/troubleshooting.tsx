@@ -210,7 +210,7 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="title" as="h3" id="server-update-restart">Restart Paperboard Server to finish updating</PaperText>
             <PaperText preset="body" as="p">
-                The new server daemon is in place on that computer, but the daemon doesn't run as a service, so nothing starts it again.
+                The new server daemon is in place on that computer, but nothing there restarts the daemon without also stopping its game servers.
                 Stop the daemon there and start it again. To have updates finish on their own, <PaperLink href="/docs/paperboard/run-as-service/">run it as a service</PaperLink>.
             </PaperText>
 

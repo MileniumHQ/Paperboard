@@ -1,6 +1,7 @@
 // A crane update stops the daemon for its service manager to start the new
-// binary only when that manager starts it again after a failure: a daemon
-// that stopped for nothing would stay down.
+// binary only when that manager starts it again after a failure and leaves
+// its workloads running: a daemon that stopped for nothing would stay down,
+// and one whose manager stops the rest of its unit takes the game servers.
 import { describe, expect, test } from "bun:test";
 import { restartsOnFailure, type ServiceFacts } from "../src/system/serviceManager";
 
@@ -8,8 +9,8 @@ const INVOCATION = "2b6316ea365644bdbd47d18e07eae4c4";
 const PID = 4242;
 
 // systemctl show over the loaded services, as systemd prints it
-const shown = (units: Array<{ invocation: string; restart: string; pid: number }>) =>
-	units.map((u) => `InvocationID=${u.invocation}\nRestart=${u.restart}\nMainPID=${u.pid}\n`).join("\n");
+const shown = (units: Array<{ invocation: string; restart: string; pid: number; killMode?: string }>) =>
+	units.map((u) => `InvocationID=${u.invocation}\nRestart=${u.restart}\nMainPID=${u.pid}\nKillMode=${u.killMode ?? "process"}\n`).join("\n");
 
 function linux(env: NodeJS.ProcessEnv, output: string, asked: string[][] = []): ServiceFacts {
 	return {
@@ -47,6 +48,13 @@ describe("whether a service manager starts the daemon again", () => {
 		}
 		expect(await restartsOnFailure(linux(env, shown([{ invocation: INVOCATION, restart: "on-failure", pid: 1759 }])))).toBe(false);
 		expect(await restartsOnFailure(linux(env, shown([{ invocation: "0ce29222898848c2a356e3d27cba65e7", restart: "on-failure", pid: PID }])))).toBe(false);
+	});
+
+	test("a unit that would stop its workloads with the daemon (systemd's default KillMode) doesn't", async () => {
+		const env = { INVOCATION_ID: INVOCATION };
+		for (const killMode of ["control-group", "mixed"]) {
+			expect(await restartsOnFailure(linux(env, shown([{ invocation: INVOCATION, restart: "on-failure", pid: PID, killMode }])))).toBe(false);
+		}
 	});
 
 	test("a daemon systemd doesn't run isn't asked about, and a systemctl that fails is the update's failure", async () => {

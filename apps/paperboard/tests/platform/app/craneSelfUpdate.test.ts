@@ -60,7 +60,7 @@ async function serveRelease(binary: BuiltCrane, version: string): Promise<Releas
 // tells it, as install-service's units do: launchd names the job by its
 // label and launchctl says the daemon is the job's process; systemd names
 // the invocation, and systemctl says the daemon is its main process and
-// restarts it on failure.
+// restarts it on failure, stopping only the daemon.
 function underServiceManager(): Record<string, string> {
     const bin = tempDir("service-manager");
     const path_ = `${bin}${path.delimiter}${process.env.PATH}`;
@@ -68,7 +68,7 @@ function underServiceManager(): Record<string, string> {
         fs.writeFileSync(path.join(bin, "launchctl"), `#!/bin/sh\nprintf '%s = {\\n\\tpid = %s\\n}\\n' "$2" "$PPID"\n`, { mode: 0o755 });
         return { ...RELEASE_ENV, XPC_SERVICE_NAME: "dev.paperboard.papercrane", PATH: path_ };
     }
-    fs.writeFileSync(path.join(bin, "systemctl"), `#!/bin/sh\nprintf 'InvocationID=%s\\nRestart=on-failure\\nMainPID=%s\\n' "$INVOCATION_ID" "$PPID"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "systemctl"), `#!/bin/sh\nprintf 'InvocationID=%s\\nRestart=on-failure\\nKillMode=process\\nMainPID=%s\\n' "$INVOCATION_ID" "$PPID"\n`, { mode: 0o755 });
     return { ...RELEASE_ENV, INVOCATION_ID: crypto.randomBytes(16).toString("hex"), PATH: path_ };
 }
 
@@ -187,7 +187,7 @@ describe("daemon self-update", () => {
         const host = await CraneSocket.authed(daemon.handshake.port, daemon.handshake.token);
         const release = await serveRelease(broken, NEXT_VERSION);
         const reply = await host.send("system:update", { downloadUrl: release.url, sha256: release.sha256, version: NEXT_VERSION, signature: release.signature });
-        expect(reply.result?.accepted).not.toBe(true);
+        expect(reply.result).toBeNull();
         expect(reply.error).toBeString();
         expect(fs.readFileSync(exe).equals(before)).toBe(true);
         expect(fs.existsSync(`${exe}.update`)).toBe(false);

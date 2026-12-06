@@ -1,7 +1,8 @@
 // Whether the computer's service manager starts this daemon again once it
-// exits with a failure, which is how a crane update starts its new binary
-// (system:update). The services install-service writes do: systemd
-// Restart=on-failure, launchd KeepAlive with SuccessfulExit false. Services
+// exits with a failure, and leaves its workloads running as it does, which
+// is how a crane update starts its new binary (system:update). The services
+// install-service writes do: systemd Restart=on-failure with
+// KillMode=process, launchd KeepAlive with SuccessfulExit false. Services
 // already installed are read as they are, so this asks the manager itself
 // instead of looking for anything a newer unit would carry.
 import { execFile } from "child_process";
@@ -44,6 +45,9 @@ const RESTARTS_ON_FAILURE = new Set(["on-failure", "always"]);
 
 export async function restartsOnFailure(facts: ServiceFacts = { platform: process.platform, env: process.env, pid: process.pid, systemctl, launchctl, uid: process.getuid?.() ?? -1 }): Promise<boolean> {
     if (facts.platform === "darwin") {
+        // launchd stops only the job's process group as it exits, and every
+        // supervisor runs in a session of its own (detached), so workloads
+        // outlive the daemon whatever the job says about AbandonProcessGroup.
         // launchd names each job's processes by its label, and every label
         // install-service writes is dev.paperboard.<name>. What a job starts
         // (a terminal it runs) inherits the name too, so launchd must say
@@ -64,14 +68,16 @@ export async function restartsOnFailure(facts: ServiceFacts = { platform: proces
     if (!invocation) return false;
     // set only by a per-user manager
     const scope = facts.env.MANAGERPID ? ["--user"] : [];
-    const shown = await facts.systemctl([...scope, "show", "--property=InvocationID,MainPID,Restart", "--", "*.service"]);
+    const shown = await facts.systemctl([...scope, "show", "--property=InvocationID,MainPID,Restart,KillMode", "--", "*.service"]);
     for (const block of shown.split(/\n\s*\n/)) {
         const unit = Object.fromEntries(block.split("\n").map((line) => {
             const at = line.indexOf("=");
             return [line.slice(0, at), line.slice(at + 1)];
         }));
         if (unit.InvocationID !== invocation) continue;
-        return unit.MainPID === String(facts.pid) && RESTARTS_ON_FAILURE.has(unit.Restart);
+        // any other KillMode stops everything left in the unit's cgroup
+        // before the restart, supervisors and their game servers included
+        return unit.MainPID === String(facts.pid) && RESTARTS_ON_FAILURE.has(unit.Restart) && unit.KillMode === "process";
     }
     return false;
 }
