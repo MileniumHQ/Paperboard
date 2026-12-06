@@ -21,6 +21,9 @@ export const MAX_PROJECT_IMAGE = 512 * 1024;
 export const BACKUP_LABEL_MAX = 100;
 /** How a workload's input is encoded on its way in. */
 export const INPUT_ENCODINGS = ["utf8", "utf16le"] as const;
+/** Home's two arrangements, which every paired computer shows the same: a window's, and a phone's. */
+export const HOME_LAYOUTS = ["window", "phone"] as const;
+export type HomeLayoutName = (typeof HOME_LAYOUTS)[number];
 /** The computer's own folder, the backup location every computer has. */
 export const LOCAL_LOCATION_ID = "local";
 /** the longest a backup location's name may be */
@@ -372,6 +375,9 @@ export const RPC = {
     "computers:list": { params: nothing },
     "shared:list": { params: object({ panelId: panelId() }) },
     "shared:set": { params: object({ panelId: panelId(), field: text(64), name: text(128), value: typed<unknown>() }) },
+    // Paperboard's Home, the same on every paired computer: the layout itself is the app's to read
+    "home:get": { params: nothing, host: true },
+    "home:set": { params: object({ layout: typed<HomeLayoutName>(), value: typed<unknown>() }), host: true },
 
     // the paired computers. group, join, sync and call-back answer a computer that
     // paired here; the rest only this computer's own app
@@ -550,6 +556,9 @@ export interface RpcResults {
     "devices:eject": Ack;
     "shared:list": { values: SharedValues };
     "shared:set": Success;
+    /** each arrangement as it was last saved on any of them, null where none was; `computerId` is this computer's */
+    "home:get": { layouts: Record<HomeLayoutName, unknown>; computerId: string };
+    "home:set": Success;
     "computers:list": { computers: { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] };
     "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };

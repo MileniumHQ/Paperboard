@@ -336,4 +336,30 @@ describe("pairing both ways", () => {
 		expect(fs.existsSync(local(mine, "network.json"))).toBe(false);
 		expect(pool.listComputers().map((c) => c.id)).toEqual(["local"]);
 	});
+	// Inventory: Core contracts — Home arranged on one computer is every computer's, stays with one that leaves, and no panel arranges it.
+	test("Home arranged on one computer shows on the other, stays on one that leaves, and a panel can't arrange it", async () => {
+		const { far, pool, paired } = await pair();
+		const local = pool.getClient("local");
+		const there = await far.rpc();
+		const window = { version: 2, items: [{ id: "clock-1", source: "builtin", computerId: (await local.call("home:get", {})).computerId, widgetId: "clock", size: "4x1", x: 0, y: 0 }] };
+		await local.call("home:set", { layout: "window", value: window });
+		await waitFor("Home to reach the other", async () => JSON.stringify((await there.ok("home:get")).layouts.window) === JSON.stringify(window));
+		expect((await there.ok("home:get")).layouts.phone).toBeNull();
+		const phone = { version: 2, items: [] };
+		await there.ok("home:set", { layout: "phone", value: phone });
+		await waitFor("the phone's to come back", async () => JSON.stringify((await local.call("home:get", {})).layouts.phone) === JSON.stringify(phone));
+
+		expect((await there.fail("home:set", { layout: "tablet", value: phone })).error).toContain("no \"tablet\" layout");
+		expect((await there.fail("home:set", { layout: "window", value: "not a layout" })).error).toContain("must be an object");
+		const { token } = await there.ok("auth:panel-token", { panelId: "test.home" });
+		const panel = await Rpc.authed(far.url, token);
+		expect((await panel.fail("home:set", { layout: "window", value: phone })).code).toBe("FORBIDDEN");
+		expect((await panel.fail("home:get")).code).toBe("FORBIDDEN");
+		await panel.close();
+
+		await pool.unpairComputer(paired.id);
+		await waitFor("the other to be forgotten", async () => (await there.ok("peer:list")).peers.length === 0);
+		expect(JSON.stringify((await there.ok("home:get")).layouts.window)).toBe(JSON.stringify(window));
+		await there.close();
+	});
 });

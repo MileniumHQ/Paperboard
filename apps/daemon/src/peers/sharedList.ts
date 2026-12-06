@@ -13,7 +13,8 @@ import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storag
 import { logger } from "../core/logger";
 
 const LINES_MAX = 2000;
-const VALUE_MAX = 16 * 1024;
+/** the most a line's value may say, as JSON */
+export const LINE_VALUE_MAX = 16 * 1024;
 // far past any real count, and far below where counting by one stops working
 const COUNT_MAX = 2 ** 48;
 
@@ -23,7 +24,7 @@ function isLine(line: SharedLine): boolean {
     return !!line && typeof line.key === "string" && line.key.length > 0 && line.key.length <= 256
         && typeof line.by === "string" && line.by.length <= 128
         && isCount(line.count) && isCount(line.life)
-        && line.value !== undefined && JSON.stringify(line.value).length <= VALUE_MAX;
+        && line.value !== undefined && JSON.stringify(line.value).length <= LINE_VALUE_MAX;
 }
 
 /** whether a is what stands when both are known */

@@ -9,7 +9,7 @@
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
-import { panelList, readValue, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -29,11 +29,12 @@ import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
+import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
 import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
-import { SharedList, wins } from "./sharedList";
+import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
 
 interface Where {
     host: string;
@@ -473,6 +474,24 @@ export class Peers extends EventEmitter {
         if (this.list.end(locationKey(id), this.ownPrint())) this.settle();
     }
 
+    // ── Home ──
+
+    /** Each of Home's arrangements, as last saved on any computer; null where none was. */
+    home(): Record<HomeLayoutName, unknown> {
+        return Object.fromEntries(HOME_LAYOUTS.map((layout) => {
+            const line = this.list.get(homeKey(layout));
+            return [layout, line && !line.gone ? line.value : null];
+        })) as Record<HomeLayoutName, unknown>;
+    }
+
+    /** Arranges Home, for every computer. */
+    setHome(layout: HomeLayoutName, value: unknown): void {
+        const key = homeKey(layout);
+        if (!isRecord(value)) throw new Refusal("Home's layout must be an object");
+        if (JSON.stringify(value).length > LINE_VALUE_MAX) throw new Refusal(`Home's layout holds at most ${LINE_VALUE_MAX / 1024} KB`);
+        if (this.isPresent(key) ? this.list.set(key, value, this.ownPrint()) : (this.list.start(key, value, this.ownPrint()), true)) this.settle();
+    }
+
     /** Asks a listed computer something; says where it answered. */
     askComputer(id: string, action: string, params?: Record<string, unknown>): Promise<{ answer: unknown; host: string; port: number; cert: string; token: string }> {
         const line = this.others().find((other) => computerId(printIn(other)) === id);
@@ -616,12 +635,13 @@ export class Peers extends EventEmitter {
     }
 
     // Only this computer's own line stays, so that it comes back as more than
-    // was removed, and the backup locations, which its backups still go to.
+    // was removed, the backup locations, which its backups still go to, and
+    // Home as it was arranged.
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         this.list.end(key, this.ownPrint());
-        this.list.keepOnly([key, ...this.list.all().filter(isLocationLine).map((line) => line.key)]);
+        this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
         this.settle(left);
     }
 
@@ -852,7 +872,8 @@ export class Peers extends EventEmitter {
     }
 }
 
-const lineMakesSense = (line: SharedLine): boolean => (isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : makesSense(line));
+const lineMakesSense = (line: SharedLine): boolean =>
+    isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line) : makesSense(line);
 
 /** what two computers' lists say together once they pair, whatever one of them removed before */
 const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line);
