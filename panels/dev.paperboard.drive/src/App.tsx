@@ -29,6 +29,7 @@ import {
     useContextMenuState,
     type PaperFileViewFiles,
 } from "@mileniumhq/paperui";
+import { onPanelHandoff } from "@mileniumhq/paperapi";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 import { createBackups, backupsPanel, UNREAD_BACKUPS } from "./backups";
@@ -40,9 +41,9 @@ import { createDownloads } from "./downloads";
 import { createDrops, trash } from "./drops";
 import { elsewhere, mod } from "./keys";
 import AddFiles from "./AddFiles";
+import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
-import { takeDropOffers } from "./lib/dropHandoff";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
 import ProtectedView from "./ProtectedView";
@@ -269,10 +270,11 @@ export default function App() {
     // files dropped on the Drop files widget: where they go is asked here
     const [adding, setAdding] = createSignal<PaperFileViewFiles | null>(null);
     onCleanup(
-        takeDropOffers((files) =>
+        onPanelHandoff((handoff) => {
+            if (!isHandedFiles(handoff)) throw new Error("Drive can only add files handed to it.");
             // more dropped before the first were placed go with them
-            setAdding((waiting) => (waiting ? { files: [...waiting.files, ...files.files], folders: [...waiting.folders, ...files.folders] } : files)),
-        ),
+            setAdding((waiting) => (waiting ? { files: [...waiting.files, ...handoff.files], folders: [...waiting.folders, ...handoff.folders] } : handoff));
+        }),
     );
     const addFiles = (place: PlacedPlace, folder: string) => {
         const files = adding();

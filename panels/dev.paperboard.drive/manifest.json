@@ -11,7 +11,7 @@
         {
             "id": "storage",
             "name": "Storage",
-            "description": "How much room is left on this computer's disks",
+            "description": "How much room is left on your computers' disks",
             "sizes": [
                 "2x1",
                 "2x2"
@@ -20,7 +20,7 @@
         {
             "id": "recents",
             "name": "Recent files",
-            "description": "The files opened or added here lately",
+            "description": "The files opened or added lately",
             "sizes": [
                 "2x1",
                 "2x2"

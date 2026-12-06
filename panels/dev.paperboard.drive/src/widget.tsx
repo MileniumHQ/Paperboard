@@ -34,7 +34,6 @@ import "@mileniumhq/paperui/style.css";
 import "./widget.css";
 import styles from "./Widget.module.css";
 import { driveContract } from "./lib/contract";
-import { createDropOffers } from "./lib/dropHandoff";
 import { diskSpace, fullness, whenLabel, type DiskSpace } from "./lib/widgetFigures";
 
 type DriveComputer = PanelComputer<StateOf<typeof driveContract>>;
@@ -84,9 +83,6 @@ function createDrives(): Drives {
         },
     };
 }
-
-/** How long the Drop files tile waits for Drive to take what was dropped. */
-const TAKE_WAIT_MS = 15_000;
 
 const FULLNESS_ROLE: Record<ReturnType<typeof fullness>, PaperRole> = { ok: "success", filling: "warning", full: "danger" };
 
@@ -292,33 +288,29 @@ function DropFiles(props: { widget: WidgetContext }) {
     const [over, setOver] = createSignal(false);
     const [opening, setOpening] = createSignal(false);
     const [failure, setFailure] = createSignal<{ title: string; why: string } | null>(null);
-    // Drive that doesn't take them in this long didn't open
-    let late: ReturnType<typeof setTimeout> | undefined;
-    const offers = createDropOffers(() => {
-        clearTimeout(late);
-        setOpening(false);
-    });
-    onCleanup(() => {
-        clearTimeout(late);
-        offers.dispose();
-    });
+    // a newer drop's answer is the one that counts
+    let latest = 0;
 
     const send = (files: PaperFileViewFiles) => {
         if (files.files.length === 0 && files.folders.length === 0) return;
+        const mine = ++latest;
         batch(() => {
             setFailure(null);
             setOpening(true);
         });
-        offers.offer(files);
-        props.widget.openPanel();
-        clearTimeout(late);
-        late = setTimeout(() => {
-            if (!offers.waiting()) return;
-            batch(() => {
-                setOpening(false);
-                setFailure({ title: "Drive didn't open", why: "Open Drive, then drop them again." });
-            });
-        }, TAKE_WAIT_MS);
+        // Drive opens on this tile's computer and asks where they go
+        props.widget.openPanel(files).then(
+            () => {
+                if (mine === latest) setOpening(false);
+            },
+            (err: unknown) => {
+                if (mine !== latest) return;
+                batch(() => {
+                    setOpening(false);
+                    setFailure({ title: "Drive didn't take them", why: errorMessage(err) });
+                });
+            },
+        );
     };
     let input: HTMLInputElement | undefined;
     const holdsFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"));
