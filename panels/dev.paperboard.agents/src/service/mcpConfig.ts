@@ -144,14 +144,21 @@ export function parseToolsConfig(raw: unknown): ToolsConfig {
     return { blocks: blocks as boolean, servers };
 }
 
+/** the header or env names whose value is the secret a sign-in is saved under */
+export function namesSignIn(s: ServerSpec): string[] {
+    const values = Object.entries(s.transport === "stdio" ? s.env : s.headers);
+    return values.flatMap(([name, v]) => (typeof v !== "string" && v.secret.toLowerCase() === OAUTH_SECRET ? [name] : []));
+}
+
 /**
- * A server as someone enters it now: no header or env value names the secret its sign-in is saved
- * under. Checked where a server is saved, not where tools.json is read, since v0.4 allowed the name.
+ * A server as someone enters it: no header or env value newly names the secret its sign-in is saved
+ * under. One `old` already had keeps working, so a switch or another change still saves it.
+ * TODO(remove after v0.6): v0.4 allowed the name; from then on parseValues refuses it outright.
  */
-export function checkEnteredServer(s: ServerSpec): ServerSpec {
-    for (const [name, v] of Object.entries(s.transport === "stdio" ? s.env : s.headers)) {
-        if (typeof v !== "string" && v.secret.toLowerCase() === OAUTH_SECRET) fail(`${s.transport === "stdio" ? "environment" : "headers"} ${name}: ${SIGN_IN_RESERVED}`);
-    }
+export function checkEnteredServer(s: ServerSpec, old: ServerSpec | null | undefined): ServerSpec {
+    const had = old && old.transport === s.transport ? namesSignIn(old) : [];
+    const added = namesSignIn(s).find((name) => !had.includes(name));
+    if (added) fail(`${s.transport === "stdio" ? "environment" : "headers"} ${added}: ${SIGN_IN_RESERVED}`);
     return s;
 }
 

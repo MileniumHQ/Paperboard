@@ -17,7 +17,7 @@ import { LIMITS, type ToolServerEntry, type ToolSignInEntry } from "../contract"
 import { OAUTH_SECRET, type ServerSpec, type ServerStatus, type ServerValue, type ToolsView } from "../toolsContract";
 import type { ToolResult } from "./computerMcp";
 import type { ToolSpec } from "./computerTools";
-import { parseServer, secretNames } from "./mcpConfig";
+import { checkEnteredServer, parseServer, secretNames } from "./mcpConfig";
 import type { McpServers } from "./mcpServers";
 import type { Launch } from "./which";
 import { fault, type Toolset } from "./toolsets";
@@ -389,8 +389,11 @@ function specFrom(args: Record<string, unknown>, base: ServerSpec | null): Serve
     const kept: Record<string, unknown> = base && base.transport === transport ? { ...base } : {};
     const pick = (k: string, fallback: unknown) => (args[k] !== undefined ? args[k] : (kept[k] ?? fallback));
     const common = { name: args.name, where: "host", transport, enabled: pick("enabled", base?.enabled ?? true) };
-    if (transport === "http") return parseServer({ ...common, url: pick("url", undefined), headers: pick("headers", {}), oauth: pick("oauth", false), sse: pick("sse", false) });
-    return parseServer({ ...common, command: pick("command", undefined), args: pick("args", []), env: pick("env", {}) });
+    const spec = transport === "http"
+        ? parseServer({ ...common, url: pick("url", undefined), headers: pick("headers", {}), oauth: pick("oauth", false), sse: pick("sse", false) })
+        : parseServer({ ...common, command: pick("command", undefined), args: pick("args", []), env: pick("env", {}) });
+    // refused now, not once the user approves it
+    return checkEnteredServer(spec, base);
 }
 
 function statusText(s: ServerStatus): string {

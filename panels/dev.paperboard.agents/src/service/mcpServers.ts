@@ -20,7 +20,7 @@ import {
     DEFAULT_TOOLS,
 } from "../toolsContract";
 import type { ToolResult } from "./computerMcp";
-import { checkEnteredServer, checkSecretName, parseServer, parseToolsConfig, secretNames, vaultName } from "./mcpConfig";
+import { checkEnteredServer, checkSecretName, namesSignIn, parseServer, parseToolsConfig, secretNames, vaultName } from "./mcpConfig";
 import { McpClient, type McpTool } from "./mcpClient";
 import { HttpWire, SseWire, Unauthorized } from "./mcpHttp";
 import { StdioWire, type ProcessHost } from "./mcpStdio";
@@ -269,7 +269,7 @@ export class McpServers {
             for (const [k, x] of Object.entries(v)) {
                 if (typeof x === "string") out[k] = x;
                 else {
-                    // a v0.4 tools.json could name it: the whole sign-in, refresh token and all, never goes out as a value
+                    // TODO(remove after v0.6): a v0.4 tools.json could name it: the whole sign-in, refresh token and all, never goes out as a value
                     if (spec.transport === "http" && spec.oauth && x.secret.toLowerCase() === OAUTH_SECRET) {
                         throw new Error(`${k} names the secret ${spec.name}'s sign-in is saved under; give it another one on the Tools page`);
                     }
@@ -333,7 +333,8 @@ export class McpServers {
     save(raw: unknown, o: { keepAddress?: boolean } = {}): Promise<ToolsView> {
         return this.lock.run(async () => {
             this.writable();
-            const spec = checkEnteredServer(parseServer(raw));
+            const parsed = parseServer(raw);
+            const spec = checkEnteredServer(parsed, this.config.servers.find((s) => s.name === parsed.name));
             if (o.keepAddress && (await this.movesSecrets(spec))) throw new Error(`${spec.name} has a key or sign-in saved for its current address, and it never goes to another one`);
             await this.put(spec);
             return this.view();
@@ -491,6 +492,9 @@ export class McpServers {
             const spec = this.config.servers.find((s) => s.name === name);
             if (!spec) throw new Error("there's no such server");
             if (spec.transport !== "http") throw new Error(`${spec.name} is a program on this computer; it has nothing to sign in to`);
+            // TODO(remove after v0.6): a v0.4 header can name where the sign-in would be saved, over the user's key
+            const clash = namesSignIn(spec);
+            if (clash.length) throw new Error(`${spec.name}'s header ${clash[0]} names the secret its sign-in would be saved under; give it another one on the Tools page first`);
             this.cancelSignIn(spec.name);
             if (!spec.oauth) await this.put({ ...spec, oauth: true });
             const listener = new Callback();

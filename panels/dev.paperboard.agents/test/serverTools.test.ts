@@ -132,6 +132,8 @@ describe("the agent's own tool servers", () => {
 
         // a key written into the config is refused
         expect((await r.call("add_tool_server", { name: "linear", url: keyed.url, headers: { Authorization: `Bearer ${KEY}` } })).text).toContain("looks like a secret");
+        // where a sign-in is saved is refused at once, not when a program's card is allowed
+        expect((await r.call("add_tool_server", { name: "gh", command: "gh-server", env: { TOKEN: { secret: "oauth" } } })).text).toContain('"oauth" is where a server\'s sign-in is saved');
         const added = await r.call("add_tool_server", { name: "linear", url: keyed.url, headers: { Authorization: { secret: "api-key" } } });
         expect(added.text).toContain('It needs "api-key" before it can start: ask the user with ask_user');
         // it wasn't started without its key

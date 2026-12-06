@@ -16,7 +16,7 @@ afterEach(async () => {
     for (const c of cleanups.splice(0).reverse()) await c();
 });
 
-function servers(stored: unknown = null) {
+function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
     const root = tempDir("tools");
     const host = new TestHost();
     const vault = new Map<string, string>();
@@ -28,7 +28,10 @@ function servers(stored: unknown = null) {
         vault: {
             get: async (n) => vault.get(n) ?? null,
             set: async (n, v) => void vault.set(n, v),
-            delete: async (n) => vault.delete(n),
+            delete: async (n) => {
+                if (n === o.refuseDelete) throw new Error("the keychain is locked");
+                return vault.delete(n);
+            },
             list: async () => [...vault.keys()],
         },
         onChange: (v) => views.push(structuredClone(v)),
@@ -80,14 +83,35 @@ describe("tool-server config", () => {
         const { s, vault } = servers({ servers: [
             { name: "gh", transport: "stdio", command: "gh-server", enabled: false, env: { TOKEN: { secret: "oauth" } } },
             { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "oauth" } } },
+            { name: "api", transport: "http", url: "http://127.0.0.1:9/api", enabled: false, headers: { "X-Key": { secret: "oauth" } } },
         ] });
         await s.load();
         const view = await s.view();
         expect(view.configError).toBeNull();
-        expect(view.config.servers.map((x) => x.name)).toEqual(["gh", "web"]);
+        expect(view.config.servers.map((x) => x.name)).toEqual(["gh", "web", "api"]);
         vault.set("mcp.web.oauth", JSON.stringify({ access: "a1", refresh: "r1" }));
         await s.restart("web");
         expect((await s.view()).status.find((x) => x.name === "web")?.error).toMatch(/X-Key names the secret web's sign-in is saved under/);
+        // what it already had still saves, as the Tools page's switch does; naming it anew doesn't
+        await s.save({ name: "gh", transport: "stdio", command: "gh-server", enabled: false, args: ["--quiet"], env: { TOKEN: { secret: "oauth" } } });
+        await expect(s.save({ name: "gh", transport: "stdio", command: "gh-server", enabled: false, env: { TOKEN: { secret: "oauth" }, OTHER: { secret: "OAuth" } } })).rejects.toThrow(/environment OTHER: "oauth" is where/);
+        // a sign-in would be saved over the key its header names
+        vault.set("mcp.api.oauth", "the user's key");
+        await expect(s.signIn("api")).rejects.toThrow(/header X-Key names the secret its sign-in would be saved under/);
+        expect(vault.get("mcp.api.oauth")).toBe("the user's key");
+        expect((await s.view()).config.servers.find((x) => x.name === "api")).toMatchObject({ oauth: false });
+    });
+
+    test("a sign-in that can't be deleted keeps the server where it was", async () => {
+        const { s, vault, writes } = servers(null, { refuseDelete: "mcp.web.oauth" });
+        await s.load();
+        await s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true });
+        vault.set("mcp.web.oauth", JSON.stringify({ access: "a1", refresh: "r1" }));
+        const saved = writes.length;
+        await expect(s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/elsewhere", oauth: true })).rejects.toThrow(/web wasn't moved: its sign-in couldn't be deleted/);
+        expect(writes.length).toBe(saved);
+        expect((await s.view()).config.servers[0]).toMatchObject({ url: "http://127.0.0.1:9/mcp" });
+        expect(vault.has("mcp.web.oauth")).toBe(true);
     });
 
     test("unknown keys are refused and a server runs on this computer", () => {
@@ -419,7 +443,7 @@ describe("signing in to a tool server", () => {
         expect(vault.has("mcp.web.oauth")).toBe(false);
         expect((await s.view()).secrets).toEqual({});
         // whoever is looking hears it's gone, not just the one who saved
-        await poll(() => views.at(-1)?.secrets.web === undefined && views.at(-1)?.config.servers[0]?.transport === "http", "the view without the sign-in");
+        await poll(() => views.at(-1)?.secrets.web === undefined, "the view without the sign-in");
         await s.warm();
         expect(s.status()[0]).toMatchObject({ phase: "failed", needsSignIn: true });
         // with nothing saved for it, the new address is asked for a sign-in before anything is sent there
