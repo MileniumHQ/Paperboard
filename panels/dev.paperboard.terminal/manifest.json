@@ -2,6 +2,7 @@
     "name": "Terminal",
     "id": "dev.paperboard.terminal",
     "version": "0.5.0",
+    "minPaperboard": "0.5.0",
     "description": "The command line of every computer, in tabs",
     "publisher": "Paperboard",
     "base": "./dist/index.html",

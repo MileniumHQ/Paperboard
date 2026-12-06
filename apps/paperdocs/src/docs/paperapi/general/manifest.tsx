@@ -62,6 +62,12 @@ export default function ManifestDoc() {
                         <td>Names the archive <PaperCode>&lt;id&gt;-&lt;version&gt;.tar.gz</PaperCode>. An install from the registry refuses an archive whose version differs from the one the registry lists. Backups record it, and a restore refuses a backup from a newer version.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>minPaperboard</PaperCode></td>
+                        <td><PaperCode>string</PaperCode>, a version like <PaperCode>0.5.0</PaperCode></td>
+                        <td>No</td>
+                        <td>The oldest Paperboard the panel runs on. A computer with an older Paperboard doesn&apos;t install or start this release: it updates Paperboard first, then the panel. Raise it when the panel uses something new in PaperAPI.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>description</PaperCode></td>
                         <td><PaperCode>string</PaperCode>, up to 2048</td>
                         <td>No</td>
@@ -161,7 +167,7 @@ export default function ManifestDoc() {
             </PaperTable>
             <PaperText preset="body" as="p">
                 When the service starts, a <PaperCode>service</PaperCode> path that is not a file fails with <PaperCode>Service entry is not a file: &lt;id&gt;</PaperCode>.
-                The packer refuses a missing <PaperCode>name</PaperCode> (<PaperCode>Panel manifest must specify a 'name'</PaperCode>), a missing <PaperCode>version</PaperCode>, and a non-boolean <PaperCode>unlisted</PaperCode>.{" "}
+                The packer refuses a missing <PaperCode>name</PaperCode> (<PaperCode>Panel manifest must specify a 'name'</PaperCode>), a missing <PaperCode>version</PaperCode>, a <PaperCode>minPaperboard</PaperCode> that isn&apos;t a version, and a non-boolean <PaperCode>unlisted</PaperCode>.{" "}
                 <PaperCode>paperapi doctor</PaperCode> runs the same checks and reports them all at once.
             </PaperText>
 

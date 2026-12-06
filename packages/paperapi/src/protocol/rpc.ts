@@ -65,6 +65,8 @@ export interface PanelManifest {
     downloadUrl?: string;
     description?: string;
     version?: string;
+    /** the oldest Paperboard it runs on; an older computer installs, updates to and starts it only once its own Paperboard updates */
+    minPaperboard?: string;
     publisher?: string;
     size?: string;
     updatedAt?: string;

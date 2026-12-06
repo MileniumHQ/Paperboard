@@ -5,6 +5,7 @@ import * as crypto from "crypto";
 import { logger } from "../core/logger";
 import { getPaperboardDir } from "../core/paths";
 import { validatePanelManifest } from "./panelManifest";
+import { needsNewerPaperboard } from "./panelNeeds";
 import { DisabledPanels } from "./disabledPanels";
 import { DEFAULT_LISTEN_PORT } from "../cli/cli";
 import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
@@ -198,6 +199,9 @@ export class PanelServicesManager {
         if (this.disabled.has(id)) return false;
         const manifest = this.manifest(id);
         if (!manifest?.service) return false;
+        // a panel newer than this Paperboard would fail on what it doesn't have yet
+        const tooNew = manifest && needsNewerPaperboard(manifest);
+        if (tooNew) throw new Error(tooNew);
         const cwd = path.join(this.baseDir, "panels", id);
         const script = path.resolve(cwd, String(manifest.service));
         if (!fs.statSync(script).isFile()) throw new Error(`Service entry is not a file: ${id}`);
