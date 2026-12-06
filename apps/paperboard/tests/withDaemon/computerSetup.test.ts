@@ -246,6 +246,55 @@ esac
 			await web.close();
 		}
 	});
+	// Inventory: Updates — a setup stopped halfway (this release's file in place, the older server still running) is finished by the next one.
+	test("a current server file with an older server still running from before is updated too", async () => {
+		const box = computer();
+		const calls = path.join(box.home, "calls");
+		fs.writeFileSync(path.join(box.bin, "loginctl"), `#!/bin/sh\necho yes\n`, { mode: 0o755 });
+		// this Paperboard is 1.5.0; the running server says the compiled crane's own version, which is older
+		const current = "1.5.0";
+		const started = path.join(box.home, "started");
+		const wrapper = (note: string) => `#!/bin/sh
+case "$1" in
+  --version) echo "${current}" ;;
+  install-service) echo "${note} $*" >> "${calls}"; until [ -e "${started}" ]; do sleep 0.1; done ;;
+  *) exec "${craneFile}" "$@" ;;
+esac
+`;
+		const craneFile = await craneBinary();
+		fs.writeFileSync(path.join(box.bin, "papercrane"), wrapper("found"), { mode: 0o755 });
+		const binary = Buffer.from(wrapper("updated"));
+		const archive = release(binary);
+		const web = serve({ "/crane.tar.gz": archive });
+		const old = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		cranes.push(old);
+		let oldStoppedFirst = false;
+		const service = waitFor("the service to be installed", () => fs.existsSync(calls), { timeoutMs: 60_000 }).then(async () => {
+			oldStoppedFirst = old.proc.exitCode !== null || old.proc.signalCode !== null;
+			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+			fs.writeFileSync(started, "");
+		});
+		const server = await startServer({ env: box.env });
+		try {
+			const { states, result } = await run(server, {
+				version: current,
+				craneIndex: async () => ({
+					entries: { [target]: { version: current, sha256: sha256(archive), signature: signCrane(current, sha256(archive)), downloadUrl: `${web.url}/crane.tar.gz` } },
+					downloadUrl: () => `${web.url}/crane.tar.gz`,
+				}),
+			});
+			expect(result).toEqual({ paired: { id: expect.any(String) } });
+			const steps = Object.fromEntries(states.at(-1)!.steps.map((step) => [step.id, step.label]));
+			expect(steps.check).toBe(`Found Paperboard Server ${PAPERCRANE_VERSION}, an older version`);
+			expect(steps.install).toBe("Updated Paperboard Server");
+			await service;
+			expect(oldStoppedFirst).toBe(true);
+			expect(fs.readFileSync(calls, "utf8")).toBe("updated install-service\n");
+		} finally {
+			await web.close();
+		}
+	});
+
 	// Inventory: Updates — an earlier beta's server found over SSH is updated by the setup, not refused.
 	test("an older Paperboard Server is updated to this one's release, started again, and then pairs", async () => {
 		const box = computer();
@@ -260,18 +309,27 @@ case "$1" in
   pair) echo "error: unknown option '--json'" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
-		// this release: its service start is noted, and the server it starts is the one running here
+		// this release: its service start is noted, and returns once the test has started the server it would run
+		const started = path.join(box.home, "started");
 		const binary = Buffer.from(`#!/bin/sh
 case "$1" in
   --version) echo "${PAPERCRANE_VERSION}" ;;
-  install-service) echo "updated $*" >> "${calls}" ;;
+  install-service) echo "updated $*" >> "${calls}"; until [ -e "${started}" ]; do sleep 0.1; done ;;
   *) exec "${await craneBinary()}" "$@" ;;
 esac
 `);
 		const archive = release(binary);
 		const web = serve({ "/crane.tar.gz": archive });
-		const crane = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
-		cranes.push(crane);
+		// the older server, running for this computer's data
+		const old = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		cranes.push(old);
+		let oldStoppedFirst = false;
+		// the service install starts this release's server, once the older one has stopped
+		const service = waitFor("the service to be installed", () => fs.existsSync(calls), { timeoutMs: 60_000 }).then(async () => {
+			oldStoppedFirst = old.proc.exitCode !== null || old.proc.signalCode !== null;
+			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+			fs.writeFileSync(started, "");
+		});
 		const server = await startServer({ env: box.env });
 		try {
 			const { states, result } = await run(server, {
@@ -285,6 +343,8 @@ esac
 			expect(steps.check).toBe("Found Paperboard Server 0.4.0, an older version");
 			expect(steps.install).toBe("Updated Paperboard Server");
 			expect(fs.readFileSync(path.join(box.home, ".local", "bin", "papercrane")).equals(binary)).toBe(true);
+			await service;
+			expect(oldStoppedFirst).toBe(true);
 			expect(fs.readFileSync(calls, "utf8")).toBe("updated install-service\n");
 		} finally {
 			await web.close();
