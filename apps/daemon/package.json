@@ -1,6 +1,6 @@
 {
     "name": "daemon",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "private": true,
     "description": "The Paperboard server daemon: runs panels, their services and workloads on a computer, and serves the computers paired with it. Built into the desktop app and compiled on its own for remote machines.",
     "exports": {

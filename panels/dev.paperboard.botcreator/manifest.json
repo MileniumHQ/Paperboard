@@ -1,7 +1,7 @@
 {
     "name": "Bot Creator",
     "id": "dev.paperboard.botcreator",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Make Discord, Telegram and Slack bots without writing code",
     "publisher": "Paperboard",
     "base": "./dist/index.html",

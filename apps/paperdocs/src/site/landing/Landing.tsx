@@ -73,7 +73,7 @@ export function DownloadCta() {
         <div class="download-cta">
             <DownloadButton size="large" />
             <p class="download-note">
-                <a href="/downloads">Looking for downloads for other OSes?</a>
+                Paperboard is in beta, things may break.<br /><a href="/downloads">Looking for downloads for other OSes?</a>
             </p>
         </div>
     );
