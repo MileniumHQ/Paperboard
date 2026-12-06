@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { GLYPHS, glyphFor, glyphsDir } from "./glyphs.mjs";
 const dist = new URL("../dist/", import.meta.url);
 const read = (name) => readFile(new URL(name, dist), "utf8");
 // Whitespace is collapsed before matching so a disclaimer sentence that the
@@ -25,7 +27,7 @@ function assertNotice(name, html, { owners, absent = [] }) {
 }
 const NOTICES = {
     landing: { owners: ["Mojang Studios, Microsoft, Re-Logic, Pocketpair, Valve, Facepunch Studios, Iron Gate AB, Wube Software, or Discord Inc."], absent: ["Anthropic", "Rinth, Inc."] },
-    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Rinth, Inc."], absent: ["Discord Inc.", "Anthropic"] },
+    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc."], absent: ["Rinth, Inc.", "Anthropic"] },
     "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
     agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
     blocks: { owners: [] },
@@ -57,8 +59,11 @@ assertElementsInHead("the landing", await read("index.html"));
 
 // Images reserve their box before they load (no layout shift), only the one
 // largest above-the-fold screenshot is fetched eagerly at high priority, and
-// every responsive copy a page offers is in the build.
+// every responsive copy a page offers is in the build. A page that opens on
+// an intro (StoryPanel.intro) has no screenshot above the fold: it
+// prioritizes none and loads them all as the reader scrolls.
 async function assertImages(name, raw) {
+    const eager = raw.includes("learn-cover") ? 0 : 1;
     // The lightbox <img> has no source until a screenshot opens in it.
     const images = (raw.match(/<img\b[^>]*>/g) || []).filter((img) => /\ssrc="/.test(img));
     assert.ok(images.length > 0, `${name} renders images`);
@@ -67,14 +72,14 @@ async function assertImages(name, raw) {
         assert.match(img, /\sheight="\d+"/, `${name}: every image declares its height: ${img}`);
     }
     const priority = images.filter((img) => img.includes('fetchpriority="high"'));
-    assert.equal(priority.length, 1, `${name} prioritizes exactly one image`);
-    assert.ok(!priority[0].includes('loading="lazy"'), `${name}'s priority image is not lazy`);
+    assert.equal(priority.length, eager, `${name} prioritizes ${eager ? "exactly one image" : "no image"}`);
+    for (const img of priority) assert.ok(!img.includes('loading="lazy"'), `${name}'s priority image is not lazy`);
     // Screenshots and device renders are the large images: only the one
     // above the fold may load before the reader scrolls to the rest.
     const large = images.filter((img) => /marketing-(screenshot|render)/.test(img));
     assert.ok(
-        large.filter((img) => !img.includes('loading="lazy"')).length === 1,
-        `${name} loads only its first screenshot or render eagerly`,
+        large.filter((img) => !img.includes('loading="lazy"')).length === eager,
+        `${name} loads ${eager ? "only its first screenshot or render" : "no screenshot or render"} eagerly`,
     );
     for (const match of raw.matchAll(/\ssrcset="([^"]+)"/g)) {
         for (const candidate of match[1].split(",")) {
@@ -113,6 +118,16 @@ await assertImages("the landing", await read("index.html"));
     assert.ok(!sitemap.includes("https://paperboard.dev/ai/"), "/ai/ is not in the sitemap");
 }
 
+// An intro's glyph is its branding icon's own layer-3, cropped by
+// `bun run glyphs`; it may not drift from the icon.
+for (const name of GLYPHS) {
+    assert.equal(
+        await readFile(join(glyphsDir, `${name}.svg`), "utf8"),
+        await glyphFor(name),
+        `src/site/learn/glyphs/${name}.svg no longer matches branding/icons/${name}.svg: run bun run glyphs`,
+    );
+}
+
 for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);
@@ -127,6 +142,11 @@ for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
     assert.ok(html.includes('href="/css/learn.css"'), `${slug} needs its styles`);
     assert.ok(!html.includes("learn-reveal.js"), `${slug} must not hide content behind a reveal script`);
     assert.ok(html.includes('src="/js/learn-lightbox.js"'), `${slug} needs full-screen screenshots`);
+    assert.equal(
+        html.includes('src="/js/learn-world.js"'),
+        html.includes("data-world="),
+        `${slug} loads the worlds' script exactly when it shows a world`,
+    );
     assert.ok(!html.includes('src="/js/card-scroll.js"'), `${slug} must not capture scrolling`);
     assertNotice(slug, html, NOTICES[slug]);
     assert.ok(

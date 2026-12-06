@@ -57,7 +57,8 @@ try {
     browser = await chromium.launch({
         ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
         headless: true,
-        args: ["--force-color-profile=srgb"],
+        // WebGL, in software where there is no GPU, for the learn pages' worlds
+        args: ["--force-color-profile=srgb", "--enable-unsafe-swiftshader"],
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
     const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
@@ -68,7 +69,12 @@ try {
             failures.push(`${response.status()} ${response.url()}`);
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
-    const FEATURES = { "game-server": 6, "bot-creator": 4, agents: 6, blocks: 4 };
+    // (a story page has none, and no outro)
+    const FEATURES = { "game-server": 0, "bot-creator": 4, agents: 6, blocks: 4 };
+    // the learn pages that tell a story (StoryPanel): they open on an intro
+    const INTROS = ["game-server"];
+    // and close on a finale
+    const FINALES = ["game-server"];
     const logoColors = new Set();
     const buttonShadows = new Set();
     for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
@@ -79,10 +85,12 @@ try {
         assert.equal(await page.locator('meta[name="twitter:description"]').getAttribute('content'), await page.locator('meta[name="description"]').getAttribute('content'));
         assert.equal(await page.locator('.site-topbar__item-text').first().evaluate(element => getComputedStyle(element).textAlign), 'left');
         assert.equal(await page.locator(".learn-kicker, .learn-eyebrow").count(), 0);
-        assert.equal(await page.locator("h1.marketing-heading, .learn-feature h2.marketing-heading, .learn-outro h2.marketing-heading").count(), FEATURES[slug] + 2, "a headline, one per feature, and the outro");
+        assert.equal(await page.locator("h1.marketing-heading, h1.learn-lockup, .learn-feature h2.marketing-heading, .learn-outro h2.marketing-heading, .learn-finale h2.marketing-heading").count(), FEATURES[slug] + 2, "a headline, one per feature, and the outro or finale");
         assert.ok(!(await page.locator("main").innerText()).includes("—"));
-        assert.ok(await page.locator(".learn-outro h2").evaluate(element => element.classList.contains("marketing-heading")));
-        assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${slug === "agents" ? "Agent" : slug === "game-server" ? "Game Server" : slug === "bot-creator" ? "Bot Creator" : "Blocks"}`);
+        if (!FINALES.includes(slug)) {
+            assert.ok(await page.locator(".learn-outro h2").evaluate(element => element.classList.contains("marketing-heading")));
+            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${slug === "agents" ? "Agent" : slug === "bot-creator" ? "Bot Creator" : "Blocks"}`);
+        }
         assert.ok(await page.locator(".learn-feature-copy").evaluateAll(elements => elements.every(element => getComputedStyle(element).textAlign === "center")));
         assert.ok(await page.locator(".site-topbar__trigger, .site-topbar__link").evaluateAll(elements => elements.every(element => {
             const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1;
@@ -105,17 +113,23 @@ try {
             ["none", true, true],
             "The bar's glass must sit on its ::before layer: a backdrop-filter on the bar itself makes it the dropdowns' backdrop root, so they could not blur the page",
         );
-        const heroTilt = await page.locator(".learn-hero-shot").evaluate(element => new DOMMatrix(getComputedStyle(element).transform));
-        assert.ok(
-            heroTilt.m11 === 1 && heroTilt.m12 === 0 && heroTilt.m13 === 0 && heroTilt.m23 > 0.05,
-            "The hero screenshot only leans back",
-        );
+        // A page with an intro opens on its icon between its name's words;
+        // every other page leans its hero screenshot back.
+        if (INTROS.includes(slug)) {
+            assert.equal(await page.locator(".learn-hero-shot").count(), 0, `${slug} opens on its intro, not a screenshot`);
+        } else {
+            const heroTilt = await page.locator(".learn-hero-shot").evaluate(element => new DOMMatrix(getComputedStyle(element).transform));
+            assert.ok(
+                heroTilt.m11 === 1 && heroTilt.m12 === 0 && heroTilt.m13 === 0 && heroTilt.m23 > 0.05,
+                "The hero screenshot only leans back",
+            );
+            assert.equal(await page.locator(".learn-hero-shot").evaluate(element => getComputedStyle(element, "::before").transform), "matrix(1, 0, 0, 1, 14, 16)");
+        }
         const featureTilt = await page.locator(".learn-feature-shot").evaluateAll(elements => elements.map(element => new DOMMatrix(getComputedStyle(element).transform)));
         assert.ok(
             featureTilt.every((matrix, index) => matrix.m12 === 0 && matrix.m21 === 0 && matrix.m23 === 0 && (index % 2 ? matrix.m13 > 0.05 : matrix.m13 < -0.05)),
             "Feature screenshots turn on their vertical axis only, toward their copy, with no lean or skew",
         );
-        assert.equal(await page.locator(".learn-hero-shot").evaluate(element => getComputedStyle(element, "::before").transform), "matrix(1, 0, 0, 1, 14, 16)");
         assert.equal(
             await page.locator(".site-topbar__download .download-label").innerText(),
             "Download",
@@ -212,23 +226,35 @@ try {
         // Reveals are scroll-driven CSS: the hero is shown on arrival, a
         // section below the fold waits for the reader to scroll to it.
         assert.equal(await page.locator(".learn-hero").evaluate(element => getComputedStyle(element).opacity), "1");
-        assert.notEqual(await page.locator(".learn-outro").evaluate(element => getComputedStyle(element).opacity), "1");
-        await page.locator(".learn-feature").first().scrollIntoViewIfNeeded();
-        await page.waitForFunction(
-            () => getComputedStyle(document.querySelector(".learn-feature")).opacity === "1",
-        );
-        await page.locator(".learn-outro").scrollIntoViewIfNeeded();
+        if (FINALES.includes(slug)) await page.locator(".learn-supported").scrollIntoViewIfNeeded();
+        else {
+            assert.notEqual(await page.locator(".learn-outro").evaluate(element => getComputedStyle(element).opacity), "1");
+            await page.locator(".learn-feature").first().scrollIntoViewIfNeeded();
+            await page.waitForFunction(
+                () => getComputedStyle(document.querySelector(".learn-feature")).opacity === "1",
+            );
+            await page.locator(".learn-outro").scrollIntoViewIfNeeded();
+        }
         // Wait for every image the next check reads, including the outro's
-        // lazy related-panel icons, which can still be in flight here.
-        await page
-            .locator("main img")
-            .evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+        // lazy related-panel icons, which can still be in flight here, and
+        // lazy ones the scroll above skipped past (a page's chapters). A
+        // hidden lazy image never loads (a live world's stills), and needn't.
+        await page.locator("main img").evaluateAll((images) =>
+            Promise.all(
+                images
+                    .filter((image) => image.checkVisibility())
+                    .map((image) => {
+                        image.loading = "eager";
+                        return image.decode();
+                    }),
+            ),
+        );
         assert.deepEqual(
             await page
                 .locator("main img")
                 .evaluateAll((images) =>
                     images
-                        .filter((image) => !image.complete || !image.naturalWidth)
+                        .filter((image) => image.checkVisibility() && (!image.complete || !image.naturalWidth))
                         .map((image) => image.src),
                 ),
             [],
@@ -547,8 +573,232 @@ try {
         }
     }
     console.log("verified the topbar keeps Download spaced from the menu toggle and inside the bar from 320px to 900px");
+    // An intro: the panel's glyph, printed like the lettering, between the
+    // two words of its name, all on the first screen. Side by
+    // side where the screen is wider than tall, stacked where it is taller.
+    for (const [width, height, row] of [[1440, 900, true], [1920, 640, true], [844, 390, true], [768, 1024, false], [390, 844, false], [320, 568, false]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${origin}/game-server/`);
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await page.getByRole("heading", { level: 1, name: "Game Server", exact: true }).count(), 1, "The intro reads as one heading, the panel's name");
+        const lockup = await page.locator(".learn-lockup-art").evaluate((art) => {
+            const [first, glyph, second] = [...art.children].map((child) => child.getBoundingClientRect());
+            // where a word tucks under the glyph, the glyph is on top
+            const overlap = (word) => {
+                const x = Math.max(word.left, glyph.left) + Math.min(word.right, glyph.right);
+                const y = Math.max(word.top, glyph.top) + Math.min(word.bottom, glyph.bottom);
+                return document.elementFromPoint(x / 2, y / 2)?.closest(".learn-lockup-glyph") !== null;
+            };
+            const filters = [...art.querySelectorAll(".learn-lockup-glyph filter")].map((filter) => filter.id.split("-").at(-1));
+            const face = art.querySelector(".learn-lockup-glyph .face path");
+            const cta = document.querySelector(".learn-cover [data-download-button]").getBoundingClientRect();
+            return { first, glyph, second, filters, onTop: overlap(first) && overlap(second), cta: cta.bottom, face: face && getComputedStyle(face).fill, words: [...art.querySelectorAll("marketing-text")].map((text) => text.getAttribute("text")) };
+        });
+        assert.deepEqual(lockup.words, ["Game", "Server"]);
+        assert.deepEqual(lockup.filters, ["drop", "inner", "grain"], "The glyph is printed with the lettering's relief");
+        assert.equal(lockup.face, "rgb(255, 255, 255)", "The glyph alone, with the lettering's white face and no tiles");
+        assert.ok(lockup.glyph.height > lockup.first.height * 0.8, `The glyph is enlarged at ${width} × ${height} (${lockup.glyph.height}px)`);
+        if (row) {
+            const tucks = [lockup.first.right - lockup.glyph.left, lockup.glyph.right - lockup.second.left];
+            assert.ok(tucks.every((tuck) => tuck > 0 && tuck < lockup.glyph.width * 0.12), `The words flank the glyph, slightly behind it, at ${width} × ${height} (${tucks})`);
+        } else {
+            const tucks = [lockup.first.bottom - lockup.glyph.top, lockup.glyph.bottom - lockup.second.top];
+            assert.ok(tucks.every((tuck) => tuck > 0 && tuck < lockup.glyph.height * 0.15), `The words sit above and below the glyph, slightly behind it, at ${width} × ${height} (${tucks})`);
+        }
+        assert.ok(lockup.onTop, `The glyph sits in front of the words at ${width} × ${height}`);
+        for (const box of [lockup.first, lockup.glyph, lockup.second]) {
+            assert.ok(box.left >= 0 && box.right <= width, `The intro fits a ${width}px wide screen`);
+        }
+        assert.ok(Math.max(lockup.first.bottom, lockup.glyph.bottom, lockup.second.bottom) <= height, `The intro fits the first screen at ${width} × ${height}`);
+        // a landscape or small phone keeps the download one scroll away
+        if (height >= 640) assert.ok(lockup.cta <= height, `The intro and its download fit the first screen at ${width} × ${height}`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `No sideways scroll at ${width}px`);
+    }
+    console.log("verified the Game Server intro: its glyph between its words, side by side or stacked, on the first screen");
+    // The chapters share one world, drawn live with WebGL: it holds still
+    // beside them (at the foot of a phone's screen) while their copy scrolls
+    // past, builds once it comes on screen, turns as the page scrolls, and
+    // gains each chapter's pieces as the reader reaches it, losing them again
+    // on the way back up. It draws only while something moves.
+    // Each canvas's frames, and how much of its world stands (the sum of
+    // every vertex's scale in the last frame), counted at WebGL's boundary.
+    const COUNT_FRAMES = () => {
+        window.worldFrames = new Map();
+        const clear = WebGLRenderingContext.prototype.clear;
+        WebGLRenderingContext.prototype.clear = function (mask) {
+            const known = window.worldFrames.get(this.canvas) ?? { frames: 0, standing: 0 };
+            window.worldFrames.set(this.canvas, { ...known, frames: known.frames + 1 });
+            return clear.call(this, mask);
+        };
+        const upload = WebGLRenderingContext.prototype.bufferSubData;
+        WebGLRenderingContext.prototype.bufferSubData = function (target, offset, data) {
+            let standing = 0;
+            for (let i = 0; i < data.length; i += 3) standing += data[i];
+            const known = window.worldFrames.get(this.canvas) ?? { frames: 0, standing: 0 };
+            window.worldFrames.set(this.canvas, { ...known, standing: Math.round(standing) });
+            return upload.call(this, target, offset, data);
+        };
+    };
+    const frames = (target, selector) => target.evaluate((selector) => window.worldFrames.get(document.querySelector(selector)) ?? { frames: 0, standing: 0 }, selector);
+    const CHAPTERS_CANVAS = ".learn-chapters-stage canvas";
+    // a world at rest draws nothing more
+    const settles = async (target, selector) => {
+        let last = (await frames(target, selector)).frames;
+        for (let tries = 0; tries < 40; tries++) {
+            await target.waitForTimeout(250);
+            const now = (await frames(target, selector)).frames;
+            if (now === last) return;
+            last = now;
+        }
+        assert.fail(`${selector} never stops drawing`);
+    };
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        const chapterPage = await browser.newPage({ viewport: { width, height } });
+        try {
+            const errors = [];
+            chapterPage.on("pageerror", (error) => errors.push(error.message));
+            await chapterPage.addInitScript(COUNT_FRAMES);
+            await chapterPage.goto(`${origin}/game-server/`);
+            await chapterPage.evaluate(() => document.fonts.ready);
+            assert.equal(await chapterPage.locator(".learn-chapter h2 .marketing-heading-label").first().innerText(), "Start playing in seconds");
+            assert.equal(await chapterPage.locator(".learn-chapters[data-live]").count(), 1, "The chapters draw their world live");
+            assert.equal(await chapterPage.locator(CHAPTERS_CANVAS).count(), 1, "The chapters share one world");
+            assert.ok(await chapterPage.locator(".learn-chapter .learn-world-still").first().isHidden(), "A live world hides the chapters' stills");
+            assert.equal((await frames(chapterPage, CHAPTERS_CANVAS)).frames, 0, "A world below the fold draws nothing");
+            const world = chapterPage.locator(".learn-chapters-stage .learn-world");
+            const chapterTop = (index) => chapterPage.evaluate((index) => document.querySelectorAll(".learn-chapter")[index].getBoundingClientRect().top + scrollY, index);
+            const standing = {};
+            const reach = async (index) => {
+                await chapterPage.evaluate((y) => scrollTo(0, y), await chapterTop(index));
+                await settles(chapterPage, CHAPTERS_CANVAS);
+                return (await frames(chapterPage, CHAPTERS_CANVAS)).standing;
+            };
+            standing[1] = await reach(0);
+            assert.ok((await frames(chapterPage, CHAPTERS_CANVAS)).frames > 10, `The world builds as it comes on screen at ${width}px`);
+            if (width > 900) {
+                const copy = await chapterPage.locator(".learn-chapter-copy").first().boundingBox();
+                assert.ok(copy.x + copy.width <= (await world.boundingBox()).x, "On a wide screen the copy sits left of the world");
+                // centred in the room under the topbar, not in the whole window
+                const room = await chapterPage.evaluate(() => {
+                    const copy = document.querySelector(".learn-chapter-copy");
+                    const [top, bottom] = [copy.firstElementChild.getBoundingClientRect().top, copy.lastElementChild.getBoundingClientRect().bottom];
+                    return { middle: (top + bottom) / 2, under: document.querySelector(".site-topbar__bar").getBoundingClientRect().bottom };
+                });
+                assert.ok(Math.abs(room.middle - (room.under + height) / 2) < 12, `The copy is centred under the topbar (${room.middle} vs ${(room.under + height) / 2})`);
+            } else {
+                const stage = await chapterPage.locator(".learn-chapters-stage").boundingBox();
+                assert.ok(Math.abs(stage.y + stage.height - height) < 1, `On a phone the world holds at the foot of the screen (${stage.y + stage.height})`);
+                assert.equal(
+                    await chapterPage.locator(".learn-chapter-copy").first().evaluate((element) => getComputedStyle(element).zIndex),
+                    "2",
+                    "On a phone the copy passes over the world",
+                );
+            }
+            // the world holds still and turns while the copy scrolls past
+            const before = { world: await world.boundingBox(), copy: await chapterPage.locator(".learn-chapter-copy").first().boundingBox(), frames: (await frames(chapterPage, CHAPTERS_CANVAS)).frames };
+            await chapterPage.evaluate(() => scrollBy(0, innerHeight * 0.25));
+            await settles(chapterPage, CHAPTERS_CANVAS);
+            const after = { world: await world.boundingBox(), copy: await chapterPage.locator(".learn-chapter-copy").first().boundingBox(), frames: (await frames(chapterPage, CHAPTERS_CANVAS)).frames };
+            assert.ok(after.frames > before.frames, `The world turns as the page scrolls at ${width}px`);
+            assert.ok(Math.abs(after.world.y - before.world.y) < 1, `The world holds still at ${width}px (${before.world.y} -> ${after.world.y})`);
+            assert.ok(after.copy.y < before.copy.y - height * 0.2, `The copy scrolls past the world at ${width}px`);
+            // each chapter adds its pieces
+            for (const index of [1, 2, 3]) {
+                standing[index + 1] = await reach(index);
+                assert.ok(standing[index + 1] > standing[index], `Chapter ${index + 1} adds to the world at ${width}px (${standing[index]} -> ${standing[index + 1]})`);
+            }
+            // back up a chapter, and what the later ones added goes
+            assert.equal(await reach(1), standing[2], `Scrolling back takes the later pieces away at ${width}px`);
+            assert.deepEqual(errors, [], `The world draws without errors at ${width}px`);
+        } finally { await chapterPage.close(); }
+    }
+    // Under reduced motion the world is drawn finished and holds still.
+    {
+        const stillPage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+        try {
+            await stillPage.addInitScript(COUNT_FRAMES);
+            await stillPage.goto(`${origin}/game-server/`);
+            await stillPage.evaluate(() => scrollTo(0, document.querySelector(".learn-chapter").getBoundingClientRect().top + scrollY));
+            await settles(stillPage, CHAPTERS_CANVAS);
+            const first = await frames(stillPage, CHAPTERS_CANVAS);
+            assert.ok(first.frames >= 1 && first.frames <= 2, `Under reduced motion the world draws once (${first.frames})`);
+            await stillPage.evaluate(() => scrollBy(0, innerHeight));
+            await settles(stillPage, CHAPTERS_CANVAS);
+            assert.equal((await frames(stillPage, CHAPTERS_CANVAS)).frames, first.frames, "Under reduced motion the world doesn't turn");
+        } finally { await stillPage.close(); }
+    }
+    // Without scripts, or without WebGL, each chapter shows its still beside
+    // its copy, and the finale its wide one.
+    const NO_WEBGL = () => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+            return kind === "webgl" ? null : getContext.call(this, kind, ...rest);
+        };
+    };
+    for (const [label, options, init] of [["without scripts", { javaScriptEnabled: false }], ["without WebGL", {}, NO_WEBGL]]) {
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+            const stillPage = await browser.newPage({ viewport: { width, height }, ...options });
+            try {
+                const errors = [];
+                stillPage.on("pageerror", (error) => errors.push(error.message));
+                if (init) await stillPage.addInitScript(init);
+                await stillPage.goto(`${origin}/game-server/`);
+                assert.equal(await stillPage.locator("[data-live]").count(), 0, `${label}: nothing is drawn live`);
+                assert.ok(await stillPage.locator(".learn-chapters-stage").isHidden(), `${label}: the live stage is hidden`);
+                const stills = stillPage.locator(".learn-chapter .learn-world-still img");
+                assert.equal(await stills.count(), 4, `${label}: a still for each chapter`);
+                for (let index = 0; index < 4; index++) {
+                    const still = stills.nth(index);
+                    await still.scrollIntoViewIfNeeded();
+                    await stillPage.waitForFunction((element) => element.complete && element.naturalWidth > 0, await still.elementHandle());
+                    assert.match(await still.evaluate((element) => element.currentSrc), new RegExp(`world-growing-${index + 1}`), `${label}: chapter ${index + 1} shows its own stage`);
+                    if (width > 900) {
+                        const [copy, box] = [await stillPage.locator(".learn-chapter-copy").nth(index).boundingBox(), await still.boundingBox()];
+                        assert.ok(copy.x + copy.width <= box.x + box.width / 14, `${label}: the still sits right of its copy`);
+                    }
+                }
+                const finale = stillPage.locator(".learn-finale .learn-world-still img");
+                await finale.scrollIntoViewIfNeeded();
+                assert.ok(await finale.isVisible(), `${label}: the finale shows its still`);
+                assert.equal(await stillPage.evaluate(() => document.documentElement.scrollWidth), width, `${label}: no sideways scroll at ${width}px`);
+                assert.deepEqual(errors, [], `${label}: no errors`);
+            } finally { await stillPage.close(); }
+        }
+    }
+    console.log("verified the Game Server chapters: one world that holds still, builds once, turns, grows and shrinks with the chapter in view, rests between, and has stills without WebGL");
+    // The close: the whole world, wide and still, under a sunset with the
+    // download, then every game the panel runs, checked off; no features or
+    // outro after it.
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        const finalePage = await browser.newPage({ viewport: { width, height } });
+        try {
+            await finalePage.addInitScript(COUNT_FRAMES);
+            await finalePage.goto(`${origin}/game-server/`);
+            const finale = finalePage.locator(".learn-finale");
+            assert.equal(await finale.locator("h2 .marketing-heading-label").innerText(), "Make your server look like this one");
+            assert.equal(await finale.locator(".learn-finale-sky .download-cta").count(), 1, "The sky holds the download");
+            assert.deepEqual(
+                await finale.locator(".learn-supported li").allInnerTexts(),
+                ["Minecraft", "Terraria", "Palworld", "Team Fortress 2", "Counter-Strike 2", "Garry's Mod", "Rust", "Valheim", "Factorio"],
+                "Every game is listed",
+            );
+            assert.equal(await finale.locator(".learn-supported .icon-check").count(), 9, "Each game is checked off");
+            assert.equal(await finalePage.locator(".learn-features, .learn-outro").count(), 0, "The finale replaces the features and outro");
+            await finale.locator(".learn-world").scrollIntoViewIfNeeded();
+            const canvas = ".learn-finale canvas";
+            await settles(finalePage, canvas);
+            assert.equal(await finale.locator(".learn-world[data-live]").count(), 1, "The wide world is drawn live");
+            assert.ok(await finale.locator(".learn-world-still").isHidden(), "Its still steps aside");
+            const drawn = await frames(finalePage, canvas);
+            assert.ok(drawn.frames >= 1 && drawn.frames <= 2, `The wide world draws once and holds still (${drawn.frames})`);
+            const box = await finalePage.locator(canvas).boundingBox();
+            assert.ok(Math.abs(box.x) < 1 && Math.abs(box.width - width) < 1, `The world spans the page at ${width}px`);
+            assert.equal(await finalePage.evaluate(() => document.documentElement.scrollWidth), width, `No sideways scroll at ${width}px`);
+        } finally { await finalePage.close(); }
+    }
+    console.log("verified the Game Server closes wide under its sunset, with every game checked off");
     await page.setViewportSize({ width: 1440, height: 1080 });
-    await page.goto(`${origin}/game-server/`);
+    await page.goto(`${origin}/agents/`);
     const shot = page.locator(".learn-feature-shot").first();
     await shot.scrollIntoViewIfNeeded();
     const restingTilt = await shot.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m13);
@@ -561,7 +811,7 @@ try {
     await shotLink.click();
     const lightbox = page.getByRole("dialog", { name: shotAlt });
     await lightbox.waitFor();
-    assert.equal(page.url(), `${origin}/game-server/`, "Clicking a screenshot opens it in place instead of navigating");
+    assert.equal(page.url(), `${origin}/agents/`, "Clicking a screenshot opens it in place instead of navigating");
     await page.waitForFunction(() => document.querySelector(".learn-lightbox-image").complete);
     const opened = await page.locator(".learn-lightbox-image").evaluate(element => {
         const box = element.getBoundingClientRect();
