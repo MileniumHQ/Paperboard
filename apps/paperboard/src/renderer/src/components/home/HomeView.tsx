@@ -40,6 +40,7 @@ import { createHomeDrag } from "./homeDrag";
 import { createHomeGeometry, px } from "./homeGeometry";
 import { createPhonePages } from "./homePages";
 import { createHomeWidgets, type WidgetRef } from "./homeWidgets";
+import type { Handoff } from "../../lib/panelHandoffs";
 import styles from "./Home.module.css";
 
 // Loading more than this many frames at once stalled the shell's own
@@ -53,7 +54,8 @@ export interface HomeViewProps {
     panelsByComputer: Record<string, PanelItem[]>;
     panelsLoadFailed: Record<string, boolean>;
     onRefreshPanels: (computerId: string) => void;
-    onOpenPanel: (computerId: string, panelId: string) => void;
+    /** with what a widget handed the panel as it opened it, if anything */
+    onOpenPanel: (computerId: string, panelId: string, handoff?: Handoff) => void;
     onOpenComputer: (computerId: string) => void;
     /** bumped when a panel is restarted, by `computerId::panelId` */
     reloadTokens: Record<string, number>;
@@ -195,7 +197,7 @@ const HomeView: Component<HomeViewProps> = (props) => {
         panelsByComputer: () => props.panelsByComputer,
         panelsLoadFailed: () => props.panelsLoadFailed,
         refreshPanels: (computerId) => props.onRefreshPanels(computerId),
-        openPanel: (computerId, panelId) => props.onOpenPanel(computerId, panelId),
+        openPanel: (computerId, panelId, handoff) => props.onOpenPanel(computerId, panelId, handoff),
         openComputer: (computerId) => props.onOpenComputer(computerId),
         reloadTokens: () => props.reloadTokens,
         queue,

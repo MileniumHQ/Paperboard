@@ -339,6 +339,7 @@ export function Path(props: { folders: string[]; go: (folder: string) => void; d
                 <li><PaperCode>paperFileViewSize(entry)</PaperCode> and <PaperCode>paperFileViewDate(ms)</PaperCode> give the Size and Modified texts.</li>
                 <li><PaperCode>sortPaperFileViewEntries(entries, sort)</PaperCode> sorts as the view does.</li>
                 <li><PaperCode>paperFileViewPicked(files)</PaperCode> gives the files of an <PaperCode>{`<input type="file">`}</PaperCode>, one with <PaperCode>webkitdirectory</PaperCode> included, as a drop gives them.</li>
+                <li><PaperCode>readPaperFileViewDrop(dataTransfer)</PaperCode> reads the files and folders of a drop on something other than the view, in the same shape. Call it while the drop is handled; it is null when the drop holds no files.</li>
                 <li><PaperCode>paperFileViewParent(path)</PaperCode> and <PaperCode>paperFileViewInside(path, folder)</PaperCode> read paths.</li>
             </PaperTextList>
         </PaperFlex>

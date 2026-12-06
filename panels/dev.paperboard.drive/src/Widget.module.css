@@ -1,0 +1,69 @@
+/* Drop files: the tile is one drop zone, its words in the middle, laid out
+   across a wide tile and down a square one */
+.drop {
+    position: relative;
+    height: 100%;
+}
+
+.zone {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    padding: var(--paper-uigap-half);
+    border: var(--paper-thick-border-width) dashed var(--paper-border);
+    border-radius: var(--paper-border-radius-half);
+    color: var(--paper-text-subtle);
+    text-align: center;
+    transition:
+        border-color var(--paper-tiny-transition) var(--paper-ease-standard),
+        background-color var(--paper-tiny-transition) var(--paper-ease-standard),
+        color var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.zone[data-over] {
+    border-color: var(--paper-primary);
+    background: color-mix(in srgb, var(--paper-primary) 10%, transparent);
+    color: var(--paper-primary-ink);
+}
+
+.zone[data-failed] {
+    border-color: var(--paper-danger);
+    color: var(--paper-danger);
+}
+
+.icon {
+    flex-shrink: 0;
+    font-size: clamp(var(--paper-icon-size-medium), 40cqmin, var(--paper-icon-size-xlarge));
+}
+
+.label {
+    min-width: 0;
+    font-size: var(--paper-text-size-2);
+    font-weight: var(--paper-weight-bold);
+    color: var(--paper-text);
+}
+
+/* a wide tile: the icon beside the words */
+@container (min-aspect-ratio: 3 / 2) {
+    .zone {
+        flex-direction: row;
+        gap: var(--paper-uigap-half);
+        text-align: left;
+    }
+}
+
+/* a one-cell tile: its name on one line */
+@container (max-width: 140px) {
+    .label {
+        font-size: var(--paper-text-size-1);
+        white-space: nowrap;
+    }
+}
+
+.zone[data-failed] .label {
+    color: inherit;
+}

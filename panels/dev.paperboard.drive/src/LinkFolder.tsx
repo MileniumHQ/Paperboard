@@ -1,11 +1,11 @@
-// Picks folders on one of the computers and links them into Drive.
+// Picks folders on any of the computers and links them into Drive.
 // The folders come from the service, so this works from a phone or another
-// computer as well as on this one. It opens in the home folder, and says
-// why a folder can't be linked (it holds Drive's own files) before Link is pressed.
+// computer as well as on this one. It opens in this computer's home folder,
+// with the computers one step up when there are several, and says why a
+// folder can't be linked (it holds Drive's own files) before Link is pressed.
 import { batch, createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import {
     PaperButton,
-    PaperComputerSelect,
     PaperEmptyState,
     PaperFileView,
     PaperFlex,
@@ -35,6 +35,7 @@ type Pick = HostFolder["folders"][number];
 type Crumb = { name: string; path: string };
 
 export default function LinkFolder(props: LinkFolderProps) {
+    // the computer whose folders show; null for the computers themselves
     const [id, setId] = createSignal<string | null>(null);
     const computer = createMemo(() => props.places.computers().find((one) => one.id === id()));
     const [picks, setPicks] = createSignal<readonly Pick[]>([]);
@@ -42,10 +43,17 @@ export default function LinkFolder(props: LinkFolderProps) {
     const refusal = () => picks().find(({ cannotLink }) => cannotLink)?.cannotLink;
     const linkable = () => picks().length > 0 && !refusal();
 
-    // each time it opens, or its computer is unpaired, it starts on the one Drive can ask
+    // each time it opens it starts on the one Drive can ask, this one first;
+    // when the one open is unpaired, the computers show
     const start = () => setId(props.places.reachable()[0] ?? props.places.here());
     createEffect(on(() => props.open, (open) => open && start()));
-    createEffect(on([() => props.open, computer], ([open, at]) => open && !at && start(), { defer: true }));
+    createEffect(on([() => props.open, computer], ([open, at]) => open && id() !== null && !at && (props.places.several() ? setId(null) : start()), { defer: true }));
+    const toComputers = () => {
+        batch(() => {
+            setPicks([]);
+            setId(null);
+        });
+    };
     // each opening, and each computer, looks afresh from its home folder; a closing dialog keeps what it shows
     const [look, setLook] = createSignal(0);
     createEffect(on([() => props.open, id], ([open, at]) => open && at !== null && setLook((n) => n + 1)));
@@ -85,21 +93,16 @@ export default function LinkFolder(props: LinkFolderProps) {
             }
         >
             <PaperFlex direction="column" fullWidth class={styles.picker}>
-                <Show when={props.places.several()}>
-                    <PaperFlex direction="column" fullWidth padding="threefourths">
-                        <PaperComputerSelect computers={props.places.computers()} value={id() ?? undefined} onValueChange={setId} fullWidth />
-                    </PaperFlex>
-                </Show>
-                <Show when={computer()}>
+                <Show when={computer()} fallback={<Show when={props.open && id() === null}><Computers places={props.places} onOpen={setId} /></Show>}>
                     {(at) => (
                         <Show when={look()} keyed>
-                            <Folders computer={at().id} name={at().name} onPick={setPicks} />
+                            <Folders computer={at().id} name={at().name} onPick={setPicks} onComputers={props.places.several() ? toComputers : undefined} />
                         </Show>
                     )}
                 </Show>
                 <PaperFlex direction="column" fullWidth class={styles.note}>
                     <PaperText preset="body" color="text-muted" role="status">
-                        {refusal() ?? `${picks().length > 1 ? "Their" : "Its"} files show in Drive where they are. Nothing is copied or moved.`}
+                        {id() === null ? "Open a computer to choose its folders." : (refusal() ?? `${picks().length > 1 ? "Their" : "Its"} files show in Drive where they are. Nothing is copied or moved.`)}
                     </PaperText>
                 </PaperFlex>
             </PaperFlex>
@@ -108,7 +111,7 @@ export default function LinkFolder(props: LinkFolderProps) {
 }
 
 /** A computer's folders: the ones chosen are picked, or else the one that's open. */
-function Folders(props: { computer: string; name: string; onPick: (picks: readonly Pick[]) => void }) {
+function Folders(props: { computer: string; name: string; onPick: (picks: readonly Pick[]) => void; onComputers?: () => void }) {
     let view: PaperFileViewRef | undefined;
     const [folder, setFolder] = createSignal("");
     // from the computer's top to the folder the view is at, whether or not it opens
@@ -133,6 +136,7 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
         });
     const goUp = () => {
         if (trail().length > 1) go(trail().slice(0, -1), [trail().at(-1)!.path]);
+        else props.onComputers?.();
     };
 
     async function list(asked: string): Promise<PaperFileViewEntry[]> {
@@ -160,13 +164,16 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
 
     return (
         <>
+            {/* with several computers, they are the trail's first step: "Computers › Mac › Users" */}
             <PaperPageBar
                 dense
-                title={props.name}
-                crumbs={trail()
-                    .slice(1)
-                    .map(({ name }) => name)}
-                onSelectCrumb={(index) => go(trail().slice(0, index + 2))}
+                title={props.onComputers ? "Computers" : props.name}
+                crumbs={[...(props.onComputers ? [props.name] : []), ...trail().slice(1).map(({ name }) => name)]}
+                onSelectCrumb={(index) => {
+                    const step = props.onComputers ? index - 1 : index;
+                    if (step < -1) props.onComputers?.();
+                    else go(trail().slice(0, step + 2));
+                }}
             >
                 <PaperButton icon size="tiny" variant="text" title="Home folder" aria-label="Home folder" onClick={goHome}>
                     home
@@ -194,6 +201,29 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
                     onOpen={({ name, path }) => opened() && go([...opened()!.at.parents, opened()!.at, { name, path }])}
                     empty={<PaperEmptyState icon="folder_open" title="No folders in here" description={at()?.cannotLink ? undefined : "You can still link this one."} />}
                     ref={(v) => (view = v)}
+                />
+            </PaperFlex>
+        </>
+    );
+}
+
+/** The computers whose folders can be linked: each opens at its home folder. */
+function Computers(props: { places: Places; onOpen: (computer: string) => void }) {
+    const shown = () => props.places.computers().filter(({ id }) => props.places.reachable().includes(id));
+    const [selection, setSelection] = createSignal<string[]>([]);
+    return (
+        <>
+            <PaperPageBar dense title="Computers" />
+            <PaperFlex direction="column" flex fullWidth minHeight={0}>
+                <PaperFileView
+                    aria-label="Computers"
+                    folder=""
+                    list={async () => shown().map(({ id, name }) => ({ name, path: id, kind: "folder" as const }))}
+                    flat
+                    selection={selection()}
+                    onSelectionChange={setSelection}
+                    onOpen={({ path }) => props.onOpen(path)}
+                    empty={<PaperEmptyState icon="cloud_off" title="No computer can be asked now" description="The computers with Drive aren't connected." />}
                 />
             </PaperFlex>
         </>

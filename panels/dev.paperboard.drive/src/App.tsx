@@ -27,7 +27,9 @@ import {
     showError,
     showToast,
     useContextMenuState,
+    type PaperFileViewFiles,
 } from "@mileniumhq/paperui";
+import { onPanelHandoff } from "@mileniumhq/paperapi";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 import { createBackups, backupsPanel, UNREAD_BACKUPS } from "./backups";
@@ -38,6 +40,8 @@ import { createClipboard } from "./clipboard";
 import { createDownloads } from "./downloads";
 import { createDrops, trash } from "./drops";
 import { elsewhere, mod } from "./keys";
+import AddFiles from "./AddFiles";
+import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
@@ -263,6 +267,23 @@ export default function App() {
             .join(" ");
     }, "");
 
+    // files dropped on the Drop files widget: where they go is asked here
+    const [adding, setAdding] = createSignal<PaperFileViewFiles | null>(null);
+    onCleanup(
+        onPanelHandoff((handoff) => {
+            if (!isHandedFiles(handoff)) throw new Error("Drive can only add files handed to it.");
+            // more dropped before the first were placed go with them
+            setAdding((waiting) => (waiting ? { files: [...waiting.files, ...handoff.files], folders: [...waiting.folders, ...handoff.folders] } : handoff));
+        }),
+    );
+    const addFiles = (place: PlacedPlace, folder: string) => {
+        const files = adding();
+        if (!files) return;
+        setAdding(null);
+        show(place, folder);
+        void viewOf(place.key).upload(files, folder);
+    };
+
     const linked = (computer: string, places: Place[]) => {
         setLinking(false);
         choose(placeKey(computer, places[0].id));
@@ -478,6 +499,7 @@ export default function App() {
             </PaperModal>
             <VersionsWindow of={versionsOf()} places={places} drops={drops} mode={mode()} onMode={setMode} onClose={() => setVersionsOf(null)} />
             <Taken drops={drops} />
+            <AddFiles files={adding()} places={places} onClose={() => setAdding(null)} onAdd={addFiles} />
             <LinkFolder open={linking()} places={places} onClose={() => setLinking(false)} onLinked={linked} />
         </PaperPanel>
     );
