@@ -12,7 +12,6 @@ import { usageSampler, type UsageRoots } from "../system/usage";
 import { requireReleaseOrder } from "../packages/releasePolicy";
 import { installCraneRelease, confirmCraneUpdate } from "../packages/craneUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
-import { EXIT } from "../cli/cli";
 import { daemonReleaseKey } from "@mileniumhq/release";
 
 // self-update URL must be https or loopback http
@@ -140,21 +139,19 @@ export const systemRpc = rpcModule({
         } catch {
             throw new Refusal(`Refusing update: ${version} is not newer than the running ${PAPERCRANE_VERSION}`);
         }
-        // asked before anything changes: a manager that can't say refuses the update
-        const restarts = await restartsOnFailure();
+        // asked before anything changes: a manager that can't say refuses the
+        // update. A server without a daemon's lifecycle never stops for one
+        const exitForUpdate = ctx.exitForUpdate && await restartsOnFailure() ? ctx.exitForUpdate : null;
         await installCraneRelease({ downloadUrl, sha256, version, signature, execPath: process.execPath, releaseKey: daemonReleaseKey() });
         // This daemon never starts its replacement itself: one started before
         // this daemon lets go of its port races index.ts's stale-instance
         // takeover. A service manager starts it once this one is gone; the
         // new daemon's system:info confirms it and removes the parked binary.
-        if (!restarts) return { status: "awaiting-restart" };
+        if (!exitForUpdate) return { status: "awaiting-restart" };
         logger.info(`[system] Paperboard Server ${version} is in place; stopping for the service manager to start it`);
         // after this answer is on its way: stopped as for SIGTERM, workloads
         // keep running for the new daemon
-        setImmediate(() => {
-            process.exitCode = EXIT.RESTART;
-            process.emit("SIGTERM");
-        });
+        setImmediate(exitForUpdate);
         return { status: "restarting" };
     },
 }, "System operation failed");

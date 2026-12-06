@@ -27,6 +27,10 @@ export interface RpcContext {
     keeper: PanelKeeper | null;
     // other computers can reach this daemon
     networkOpen: () => boolean;
+    /** stops the daemon as a signal does, leaving its workloads, with the exit
+     *  code that has its service manager start it again; null for a server
+     *  without a daemon's lifecycle */
+    exitForUpdate: (() => void) | null;
     // an event the contract declares carries its payload (PaperAPI's protocol/events.ts)
     sendEvent: <E extends string>(event: E, payload: EventPayload<E>) => void;
     broadcastEvent: <E extends string>(event: E, payload: EventPayload<E>) => void;
