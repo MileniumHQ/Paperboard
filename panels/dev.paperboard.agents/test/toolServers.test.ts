@@ -296,7 +296,7 @@ describe("tool-server config", () => {
 describe("signing in to a tool server", () => {
     /** an MCP server that wants a bearer token, and its own authorization server */
     async function oauthServer(o: { refuseRegistration?: boolean; secretOnly?: boolean } = {}) {
-        const st = { valid: "a1", issued: 0, registered: [] as string[], challenge: "", refreshes: 0, resource: "", asked: "", secretSeen: false, tokenDown: false, trades: 0, hold: null as Promise<void> | null };
+        const st = { valid: "a1", issued: 0, registered: [] as string[], challenge: "", refreshes: 0, resource: "", asked: "", secretSeen: false, tokenDown: false, trades: 0, hold: null as Promise<void> | null, refreshHold: null as Promise<void> | null };
         let base = "";
         const json = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
             res.writeHead(status, { "Content-Type": "application/json", ...headers });
@@ -352,6 +352,7 @@ describe("signing in to a tool server", () => {
                 }
                 if (p.get("grant_type") === "refresh_token" && p.get("refresh_token") === "r1") {
                     st.refreshes++;
+                    await st.refreshHold;
                     return json(res, 200, { access_token: st.valid, token_type: "Bearer", expires_in: 3600 });
                 }
                 return json(res, 400, { error: "invalid_grant" });
@@ -505,6 +506,32 @@ describe("signing in to a tool server", () => {
         expect(seen).toEqual([]);
         // and the old sign-in server isn't asked to renew it
         expect(st.refreshes).toBe(0);
+    });
+
+    test("a renewal under way when its server moves or is removed doesn't write the old sign-in back", async () => {
+        const { base, st } = await oauthServer();
+        const { s, vault } = servers();
+        const changes = [
+            () => s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/elsewhere", oauth: true }),
+            () => s.remove("web"),
+        ];
+        for (const [i, change] of changes.entries()) {
+            await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+            await s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
+            await poll(() => s.status()[0]!.phase === "running", "the server to run");
+            // its token stops being let in: the next call renews it, and the renewal is held
+            let release!: () => void;
+            st.refreshHold = new Promise<void>((ok) => (release = ok));
+            st.valid = `renewed-${i}`;
+            const refreshes = st.refreshes;
+            const call = s.callTool("web", "echo", {});
+            await poll(() => st.refreshes > refreshes, "the renewal to reach the sign-in server");
+            const changed = change();
+            release();
+            await changed;
+            expect((await call).isError).toBe(true);
+            expect(vault.has("mcp.web.oauth")).toBe(false);
+        }
     });
 
     test("a sign-in caught on another device is handed over and finishes the same", async () => {
