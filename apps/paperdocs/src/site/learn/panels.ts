@@ -246,6 +246,7 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/drive.png",
         accent: "var(--paper-panel-drive)",
         headline: "Your own cloud",
+        headlineLines: ["Your own", "cloud"],
         description:
             "Every file on every one of your computers, in one place. Preview anything, find anything, and get back what you deleted.",
         image: "/screens/drive-1.png",
