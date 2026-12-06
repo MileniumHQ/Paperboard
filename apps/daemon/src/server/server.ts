@@ -414,7 +414,8 @@ function followParent(): void {
     };
     const timer = setInterval(check, 2000);
     timer.unref();
-    check();
+    // soon, not now: a stop that starts in the middle of startup would race it
+    setImmediate(check);
 }
 
 // One attempt to listen on a port. Builds the attempt's own engine, auth and
