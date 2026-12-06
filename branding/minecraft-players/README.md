@@ -4,7 +4,7 @@ Placeholder Minecraft players for tests, fixtures, docs and screenshots. Use onl
 | --- | --- |
 | `pxlkt` | Pxl: pink, with his bow |
 | `AshDashes` | Ash: coral |
-| `azebuilds` | Aze: deep blue, with his contour lines |
+| `_aze0` | Aze: deep blue, with his contour lines |
 | `CamMatcha` | Cam: matcha green |
 | `KatPilot` | Kat: sky blue, with his captain hat |
 | `NineToFiver` | The yellow one from the Agent ad |

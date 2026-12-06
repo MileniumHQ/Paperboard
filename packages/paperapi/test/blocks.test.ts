@@ -288,7 +288,7 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
     });
     test("a type lists its values, in a project when asked in one, so an input of it starts as a dropdown", async () => {
         const memory = memoryBlocks("dev.test.choices");
-        const online: Record<string, string[]> = { s1: ["ashdashes", "azebuilds"] };
+        const online: Record<string, string[]> = { s1: ["ashdashes", "_aze0"] };
         await memory.panel.register({
             types: [
                 { id: "player", name: "Player", base: "text", choices: (ctx) => (online[ctx.project ?? ""] ?? Object.values(online).flat()).map((p) => ({ label: p, value: p })) },
@@ -298,7 +298,7 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
         await memory.defineProject({ id: "s1", name: "Survival" });
         expect(memory.list().find((b) => b.entry === "type.player")!.schema).toMatchObject({ dynamicChoices: true });
         expect(memory.list().find((b) => b.entry === "type.kit")!.schema).not.toHaveProperty("dynamicChoices");
-        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "ashdashes", value: "ashdashes" }, { label: "azebuilds", value: "azebuilds" }]);
+        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "ashdashes", value: "ashdashes" }, { label: "_aze0", value: "_aze0" }]);
         expect(await memory.typeChoices("player")).toHaveLength(2);
         await expect(memory.typeChoices("player", { project: "s9" })).rejects.toThrow('Player: there is no project "s9"');
         await expect(memory.typeChoices("kit")).rejects.toThrow("Kit doesn't list its values");
