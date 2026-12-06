@@ -19,10 +19,15 @@ export function glanceComputerId(computers: readonly { id: string; isLocal?: boo
 
 /**
  * Home as every computer stores it names each computer by the id they all
- * know it by; the shell calls the one it runs on "local". `from` becomes `to`.
+ * know it by; each shell has its own ids for them. `rename` turns one into
+ * the other. A list it changes nothing in is the same list.
  */
-export function renamedComputer(items: HomeItem[], from: string, to: string): HomeItem[] {
-    return from === to || !items.some((item) => item.computerId === from) ? items : items.map((item) => (item.computerId === from ? { ...item, computerId: to } : item));
+export function renamedComputers(items: HomeItem[], rename: (computerId: string) => string): HomeItem[] {
+    const renamed = items.map((item) => {
+        const computerId = rename(item.computerId);
+        return computerId === item.computerId ? item : { ...item, computerId };
+    });
+    return renamed.every((item, index) => item === items[index]) ? items : renamed;
 }
 export const HOME_LAYOUT_VERSION = 2;
 /** The window gains and loses cells this many at a time, so cells stay a steady size. */

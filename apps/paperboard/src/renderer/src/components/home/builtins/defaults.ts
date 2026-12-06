@@ -44,12 +44,20 @@ const LAYOUTS: Record<number, Spot[]> = {
     ],
 };
 
+// a short, stable tag of `text` an id can carry
+function tag(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return (hash >>> 0).toString(36);
+}
+
 /**
  * What a Home that was never arranged shows, filling `across` columns. Each
  * widget keeps its id at every width, so a resize moves it rather than
- * drawing it anew.
+ * drawing it anew; the ids carry `seed`, the id every computer knows the
+ * computer by, so another computer's defaults are never taken for these.
  */
-export function defaultHomeItems(computerId: string, across: number): HomeItem[] {
+export function defaultHomeItems(computerId: string, across: number, seed: string): HomeItem[] {
     const fits = Math.max(4, Math.min(16, Math.floor(across / 4) * 4));
-    return LAYOUTS[fits]!.map(([widgetId, size, x, y]) => ({ id: `default-${widgetId}`, source: "builtin", computerId, widgetId, size, x, y }));
+    return LAYOUTS[fits]!.map(([widgetId, size, x, y]) => ({ id: `default-${widgetId}-${tag(seed)}`, source: "builtin", computerId, widgetId, size, x, y }));
 }

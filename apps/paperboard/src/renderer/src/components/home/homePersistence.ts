@@ -1,12 +1,12 @@
 import { type Accessor, batch, createSignal, onCleanup } from "solid-js";
 import { config, errorMessage, HOME_LAYOUTS, homeApi, type HomeLayoutName } from "@mileniumhq/paperapi";
 import { sameData } from "@mileniumhq/paperui";
-import { logToMain } from "../../lib/shell";
+import { logToMain, type ComputerInfo } from "../../lib/shell";
 import {
     OLD_HOME_LAYOUT_IDS,
     parseHomeLayout,
     parsePhoneLayout,
-    renamedComputer,
+    renamedComputers,
     serializeHomeLayout,
     THIS_COMPUTER,
     type HomeItem,
@@ -33,6 +33,8 @@ export interface HomePersistence {
     /** shows `next` and saves it, a moment later, after the changes that follow it */
     commit(next: HomeItem[]): void;
     load(): Promise<void>;
+    /** reads Home again, as it stands, when what names the computers changed */
+    refresh(): void;
     /** saves again what failed to save */
     retrySave(): void;
     /** replaces a layout that can't be read with an empty one: only when the person asks */
@@ -51,31 +53,43 @@ const parse = (layout: HomeLayoutName, raw: unknown) => (layout === "phone" ? pa
 // it. Saves are debounced and run one at a time, in order; whatever is still
 // unsaved when Home goes is saved then. A change heard while one made here
 // is unsaved waits for that save, which is the newest.
-export function createHomePersistence(phone: Accessor<boolean>, listsThisComputer: Accessor<boolean>): HomePersistence {
+export function createHomePersistence(phone: Accessor<boolean>, computers: Accessor<readonly Pick<ComputerInfo, "id" | "sharedId" | "isLocal">[]>): HomePersistence {
     const layout = (): HomeLayoutName => (phone() ? "phone" : "window");
     const [items, setItems] = createSignal<HomeItem[]>([]);
     const [loadState, setLoadState] = createSignal<HomeLoadState>("loading");
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const [unarranged, setUnarranged] = createSignal<HomeItem[] | "default" | null>(null);
-    // the id the other computers know this one by, once read
+    // the id every computer knows this one by, as its daemon says, until the shell's list does
     let self: string | null = null;
-    const fromShared = (list: HomeItem[]) => (self && listsThisComputer() ? renamedComputer(list, self, THIS_COMPUTER) : list);
-    const toShared = (list: HomeItem[]) => (self ? renamedComputer(list, THIS_COMPUTER, self) : list);
+    const sharedIdOf = (computer: Pick<ComputerInfo, "sharedId" | "isLocal">) => computer.sharedId ?? (computer.isLocal ? self : null) ?? undefined;
+    // a computer the shell doesn't know by a shared id (paired one way) keeps the id it has
+    const toShared = (list: HomeItem[]) =>
+        renamedComputers(list, (id) => {
+            const computer = computers().find((c) => c.id === id);
+            return (computer && sharedIdOf(computer)) ?? id;
+        });
+    const fromShared = (list: HomeItem[]) => renamedComputers(list, (id) => computers().find((c) => sharedIdOf(c) === id)?.id ?? id);
 
     // a layout that says the same keeps its tiles
     const keep = <T,>(set: (next: T) => void, before: T, next: T) => {
         if (!sameData(before, next)) set(next);
     };
     // TODO(remove after v0.6): Home as v0.4 kept it, in this computer's own
-    // settings, becomes every computer's the first time it is read
-    const bringOldHome = async (layouts: Record<HomeLayoutName, unknown>, computerId: string) => {
-        for (const name of HOME_LAYOUTS) {
-            const old = await config.get(OLD_HOME_LAYOUT_IDS[name], undefined, THIS_COMPUTER);
-            if (old === null || old === undefined) continue;
-            const shared = serializeHomeLayout(renamedComputer(parse(name, old), THIS_COMPUTER, computerId));
-            await homeApi.set(name, shared);
-            layouts[name] = shared;
+    // settings, becomes every computer's when they have none yet. Looked for
+    // once, on the first read that answers.
+    let lookedForOld = false;
+    const bringOldHome = async (layouts: Record<HomeLayoutName, unknown>) => {
+        if (lookedForOld) return;
+        if (layouts.window === null && layouts.phone === null) {
+            for (const name of HOME_LAYOUTS) {
+                const old = await config.get(OLD_HOME_LAYOUT_IDS[name], undefined, THIS_COMPUTER);
+                if (old === null || old === undefined) continue;
+                const shared = serializeHomeLayout(toShared(parse(name, old)));
+                await homeApi.set(name, shared);
+                layouts[name] = shared;
+            }
         }
+        lookedForOld = true;
     };
 
     const show = (layouts: Record<HomeLayoutName, unknown>) => {
@@ -108,7 +122,7 @@ export function createHomePersistence(phone: Accessor<boolean>, listsThisCompute
             const answer = await homeApi.get();
             self = answer.computerId;
             layouts = answer.layouts;
-            if (layouts.window === null && layouts.phone === null) await bringOldHome(layouts, answer.computerId);
+            await bringOldHome(layouts);
         } catch (err) {
             if (mine !== reads) return;
             logToMain("error", "Failed to load the Home layout:", err);
@@ -192,6 +206,9 @@ export function createHomePersistence(phone: Accessor<boolean>, listsThisCompute
         show: setItems,
         commit,
         load: () => read(true),
+        refresh: () => {
+            if (loadState() !== "loading") void read(false);
+        },
         retrySave: () => {
             setSaveError(null);
             void flush();

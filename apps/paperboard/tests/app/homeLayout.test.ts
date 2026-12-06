@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HOME_LAYOUT_VERSION, parseHomeLayout, parsePhoneLayout, renamedComputer, serializeHomeLayout, type HomeItem } from "../../src/renderer/src/lib/homeLayout";
+import { HOME_LAYOUT_VERSION, parseHomeLayout, parsePhoneLayout, renamedComputers, serializeHomeLayout, type HomeItem } from "../../src/renderer/src/lib/homeLayout";
 
 const clock: HomeItem = { id: "clock-1", source: "builtin", computerId: "local", widgetId: "clock", size: "4x1", x: 0, y: 0 };
 const pinned: HomeItem = {
@@ -40,13 +40,15 @@ describe("Home layout", () => {
         expect(() => parsePhoneLayout(doc([{ ...clock, x: 2 }]))).toThrow(/spans two pages/);
     });
 
-    // Every computer stores Home by the ids they all know; each shell calls itself "local".
-    test("a shared Home names this computer by its own id, and the shell's copy calls it local", () => {
-        const far: HomeItem = { ...clock, id: "clock-2", computerId: "c-far", x: 4 };
-        const shared = renamedComputer([clock, far], "local", "c-self");
-        expect(shared.map((item) => item.computerId)).toEqual(["c-self", "c-far"]);
-        expect(renamedComputer(shared, "c-self", "local")).toEqual([clock, far]);
+    // Every computer stores Home by the ids they all know; each shell has its own ids for them.
+    test("a shared Home names each computer by its shared id, and the shell's copy by the shell's", () => {
+        const far: HomeItem = { ...clock, id: "clock-2", computerId: "old-far", x: 4 };
+        const shared = new Map([["local", "c-self"], ["old-far", "c-far"]]);
+        const stored = renamedComputers([clock, far], (id) => shared.get(id) ?? id);
+        expect(stored.map((item) => item.computerId)).toEqual(["c-self", "c-far"]);
+        const back = new Map([...shared].map(([shell, id]) => [id, shell]));
+        expect(renamedComputers(stored, (id) => back.get(id) ?? id)).toEqual([clock, far]);
         const untouched = [far];
-        expect(renamedComputer(untouched, "local", "c-self")).toBe(untouched);
+        expect(renamedComputers(untouched, (id) => (id === "local" ? "c-self" : id))).toBe(untouched);
     });
 });

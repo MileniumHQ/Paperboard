@@ -362,4 +362,28 @@ describe("pairing both ways", () => {
 		expect(JSON.stringify((await there.ok("home:get")).layouts.window)).toBe(JSON.stringify(window));
 		await there.close();
 	});
+
+	// Inventory: Data loss — two computers that each have a Home pair by a rule, not by whose list was busier.
+	test("a computer that enters another's code takes that group's Home, and brings its own only where the group has none", async () => {
+		const far = await crane(dataDir());
+		const there = await far.rpc();
+		const home = (computerId: string, widgetId: string) => ({ version: 2, items: [{ id: `${widgetId}-1`, source: "builtin", computerId, widgetId, size: "2x2", x: 0, y: 0 }] });
+		const groups = home((await there.ok("home:get")).computerId, "cpu");
+		await there.ok("home:set", { layout: "window", value: groups });
+
+		process.env.PAPERBOARD_DIR = dataDir();
+		const pool = openPool();
+		await pool.init();
+		const local = pool.getClient("local");
+		const self = (await local.call("home:get", {})).computerId;
+		// arranged here far more often, so a count would pick this one
+		for (const widgetId of ["memory", "network", "disk", "panels", "clock", "memory"]) await local.call("home:set", { layout: "window", value: home(self, widgetId) });
+		const phone = home(self, "clock");
+		await local.call("home:set", { layout: "phone", value: phone });
+
+		await pool.pairComputer("127.0.0.1", far.port, await code(far));
+		const same = (layouts: { window: unknown; phone: unknown }) => JSON.stringify(layouts) === JSON.stringify({ window: groups, phone });
+		await waitFor("both to hold the group's Home and this one's phone Home", async () => same((await local.call("home:get", {})).layouts) && same((await there.ok("home:get")).layouts));
+		await there.close();
+	});
 });

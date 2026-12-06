@@ -57,6 +57,8 @@ export interface HomeViewProps {
     onOpenComputer: (computerId: string) => void;
     /** bumped when a panel is restarted, by `computerId::panelId` */
     reloadTokens: Record<string, number>;
+    /** the computers are known; until then `computers` is a placeholder */
+    computersLoaded: boolean;
     /** the phone layout: pages of one column, its own arrangement. Fixed for Home's life. */
     mobile?: boolean;
     /** Home is being arranged */
@@ -70,7 +72,7 @@ export interface HomeViewProps {
 const HomeView: Component<HomeViewProps> = (props) => {
     const phone = () => !!props.mobile;
     // the layout and its saves (homePersistence.ts)
-    const layout = createHomePersistence(phone, () => props.computers.some((computer) => computer.isLocal));
+    const layout = createHomePersistence(phone, () => props.computers);
     const items = layout.items;
     const loadState = layout.loadState;
     const itemsById = createMemo(() => new Map(items().map((item) => [item.id, item])));
@@ -169,19 +171,22 @@ const HomeView: Component<HomeViewProps> = (props) => {
     const shownIds = createMemo(() => props.computers.map((c) => c.id).join("\n"));
     // this computer, or on a host without one (a phone), the first it lists
     const glance = createMemo(() => glanceComputerId(props.computers));
+    // what every computer knows the one at a glance by: the defaults' ids say it, so
+    // another computer's defaults, arranged and heard here, are new tiles, not these
+    const glanceShared = createMemo(() => props.computers.find((computer) => computer.id === glance())?.sharedId ?? glance());
     // the columns the window fits; none until Home is measured
     const fitAcross = createMemo(() => (viewport().width > 0 ? computeGeometry(viewport().width, []).across : 0));
     // A Home never arranged shows the computer at a glance, filling the
     // window's columns, and follows the window as it is resized. A phone
     // shows the window's layout if it was arranged, on pages as tall as the
     // screen, leaving out widgets of computers it doesn't show.
-    createEffect(on([layout.unarranged, glance, fitAcross, phoneRows, shownIds], ([from, computerId, across, rows, shown]) => {
+    createEffect(on([layout.unarranged, glance, glanceShared, fitAcross, phoneRows, shownIds], ([from, computerId, seed, across, rows, shown]) => {
         if (!from) return;
         if (!phone()) {
-            if (across > 0) layout.show(defaultHomeItems(computerId, across));
+            if (across > 0) layout.show(defaultHomeItems(computerId, across, seed));
             return;
         }
-        layout.show(phoneLayoutFrom(from === "default" ? defaultHomeItems(computerId, PHONE_COLUMNS) : from, rows, new Set(shown.split("\n"))));
+        layout.show(phoneLayoutFrom(from === "default" ? defaultHomeItems(computerId, PHONE_COLUMNS, seed) : from, rows, new Set(shown.split("\n"))));
     }));
 
     // ── what each widget shows (homeWidgets.tsx) ──────────────────────────
@@ -198,8 +203,15 @@ const HomeView: Component<HomeViewProps> = (props) => {
         navigates: () => !editing(),
     });
 
+    // read once the computers are known, so the ids Home is stored by can be told apart;
+    // read again when what names them changes (a computer paired, or the list read anew)
+    const names = createMemo(() => props.computers.map((computer) => `${computer.id}=${computer.sharedId ?? ""}`).join("\n"));
+    createEffect(on(() => props.computersLoaded, (loaded) => {
+        if (loaded) void layout.load();
+    }));
+    createEffect(on(names, () => layout.refresh(), { defer: true }));
+
     onMount(() => {
-        void layout.load();
         if (!scroller) return;
         const resize = new ResizeObserver(() => {
             // a hidden Home measures 0; keep the last real size
