@@ -296,6 +296,8 @@ export class CraneTransport {
                 // the daemon names why it closed a socket (an auth timeout, a slow consumer): say it
                 const why = `${code}${String(reason) ? ` ${String(reason)}` : ""}`;
                 fail(new Error(`PaperCrane closed before connecting (${why})`));
+                // a tunnel still opening on it is answered by nothing anymore
+                this.cancelConnection?.(`PaperCrane connection closed (${why})`);
                 this.ws = null;
                 this.authenticated = false;
                 // Tunnel died with the socket; open() re-establishes it
