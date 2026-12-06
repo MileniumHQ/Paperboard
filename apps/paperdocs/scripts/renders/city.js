@@ -1,10 +1,11 @@
 (() => {
   // The landing cover's city (shots.mjs "city"), built in code: a square of
-  // flat-shaded blocks seen from a corner, streets between them. Everything is
-  // white, like a model maker's card city, though built in detail (punched
-  // windows on sills, offices in curtain walls, shopfronts under canopies,
-  // parapets and plant on the roofs), except the towers that stand
-  // for panels: each takes its icon's colours, and wears the icon on one of
+  // flat-shaded blocks seen from a corner, asphalt streets between them and a
+  // river along one side under a bridge. The buildings are white, like a model
+  // maker's card city, though built in detail (punched windows on sills,
+  // offices in curtain walls, shopfronts under canopies, parapets and plant on
+  // the roofs). The colour is in the water, the trees, the cars and the
+  // towers that stand for panels: each tower takes its icon's colours, and wears the icon on one of
   // the faces the camera sees, built as the branding's stacked tiles
   // (branding/icons/README.md) with real thickness: the back tile against the
   // wall, the front tile printed with its glyph, both slabs with softened
@@ -33,8 +34,13 @@
     plant: 0xb9b6b4,
     pavement: 0xfbf8f5,
     plinth: 0xe8e2dc,
-    road: 0xc4c2c6,
+    road: 0x5c5f67,
     marking: 0xffffff,
+    water: 0x4f9edb,
+    trunk: 0x9b7b5e,
+    leaves: [0x7cc47f, 0x5fb36a, 0x93d08a],
+    // the cars are the one colour on the streets, kept soft
+    cars: [0xffffff, 0xe7e3df, 0xe5675a, 0x5b8fd6, 0xf2c14e, 0xffffff],
   };
 
   function std(THREE, color, extra = {}) {
@@ -156,6 +162,17 @@
       cylinder(color, r, h, x, y, z) {
         add(color, new THREE.CylinderGeometry(r, r, h, 10).translate(x, y + h / 2, z));
       },
+      ball(color, r, x, y, z) {
+        add(color, new THREE.IcosahedronGeometry(r, 0).translate(x, y, z));
+      },
+      // a square rod from point a to point b ([x, y, z] each)
+      rod(color, t, a, b) {
+        const from = new THREE.Vector3(...a);
+        const to = new THREE.Vector3(...b);
+        const geometry = new THREE.BoxGeometry(t, t, from.distanceTo(to));
+        geometry.applyMatrix4(new THREE.Matrix4().lookAt(to, from, new THREE.Vector3(0, 1, 0)));
+        add(color, geometry.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2));
+      },
       meshes() {
         return [...byColor].map(([color, list]) => {
           const geometry = new THREE.BufferGeometry();
@@ -260,14 +277,20 @@
   // ---- the city ----
 
   // A square of BLOCKS × BLOCKS blocks, each split into a 2 × 2 of lots, with
-  // streets between and a pavement round the edge. Buildings rise toward the
+  // streets between and a ring road round them, along a river on the side
+  // toward the camera's left (+z) with a far bank of trees, one street
+  // crossing to it on a cable-stayed bridge. Buildings rise toward the
   // middle. A tower stands on its lot (`at`: block column and row, then lot
   // column and row) and wears its icon on the face toward the camera's left
   // (+z, "front") or right (+x, "side").
   const BLOCKS = 5;
   const BLOCK = 4.2;
   const STREET = 1.2;
-  const EDGE = 0.9;
+  const EDGE = 1.8;
+  const RIVER = 3.4;
+  const BANK = 2.6;
+  // which street crosses the river
+  const BRIDGE = 2;
   const SPAN = BLOCKS * BLOCK + (BLOCKS - 1) * STREET;
   const LOT = BLOCK / 2;
   const STYLES = ["punched", "punched", "bands", "curtain"];
@@ -279,17 +302,73 @@
     const p = parts(THREE);
     const half = SPAN / 2 + EDGE;
 
+    // the city's ground, then the river, then the far bank
+    const bank = half + RIVER;
     p.box(C.plinth, half * 2, 0.6, half * 2, 0, -0.62, 0);
     p.box(C.pavement, half * 2, 0.02, half * 2, 0, -0.02, 0);
+    p.box(C.plinth, half * 2, 0.6, BANK, 0, -0.62, bank + BANK / 2);
+    p.box(C.pavement, half * 2, 0.02, BANK, 0, -0.02, bank + BANK / 2);
+    p.box(C.plinth, half * 2, 0.18, RIVER, 0, -0.62, half + RIVER / 2);
+    const water = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.22, RIVER), std(THREE, C.water, { roughness: 0.25, metalness: 0.1, flatShading: false }));
+    water.position.set(0, -0.44 + 0.11, half + RIVER / 2);
+    water.receiveShadow = true;
+    city.add(water);
+
     const origin = -SPAN / 2;
-    for (let i = 0; i < BLOCKS - 1; i++) {
-      const at = origin + (i + 1) * BLOCK + i * STREET + STREET / 2;
-      p.box(C.road, STREET, 0.02, SPAN, at, 0, 0);
-      p.box(C.road, SPAN, 0.02, STREET, 0, 0, at);
-      for (let t = origin + 0.3; t < SPAN / 2 - 0.3; t += 1.1) {
-        p.box(C.marking, 0.08, 0.03, 0.5, at, 0, t + 0.25);
-        p.box(C.marking, 0.5, 0.03, 0.08, t + 0.25, 0, at);
+    const ring = SPAN / 2 + 0.2 + STREET / 2;
+    const reach = ring + STREET / 2;
+    const streets = Array.from({ length: BLOCKS - 1 }, (_, i) => origin + (i + 1) * BLOCK + i * STREET + STREET / 2);
+    // a road along x at z (or along z at x), dashed down the middle, from -len to len
+    const road = (along, at, from, to) => {
+      const mid = (from + to) / 2;
+      const len = to - from;
+      if (along === "x") p.box(C.road, len, 0.02, STREET, mid, 0, at);
+      else p.box(C.road, STREET, 0.02, len, at, 0, mid);
+      for (let t = from + 0.3; t < to - 0.5; t += 1.1) {
+        if (along === "x") p.box(C.marking, 0.5, 0.03, 0.08, t + 0.25, 0, at);
+        else p.box(C.marking, 0.08, 0.03, 0.5, at, 0, t + 0.25);
       }
+    };
+    for (const at of streets) {
+      road("x", at, -reach, reach);
+      road("z", at, -reach, reach);
+    }
+    for (const at of [-ring, ring]) {
+      road("x", at, -reach, reach);
+      road("z", at, -reach, reach);
+    }
+    // the bridge's street runs on to the river's edge, and the far bank has
+    // its own road along the water
+    const cross = streets[BRIDGE];
+    road("z", cross, reach, half);
+    const far = bank + 0.4 + STREET / 2;
+    road("x", far, -half, half);
+    road("z", cross, bank, far - STREET / 2);
+    bridge(p, cross, half, bank);
+
+    // cars, a few to a street, in their lanes and clear of the crossings
+    const lanes = [];
+    for (const at of [...streets, -ring, ring]) {
+      for (const side of [-1, 1]) {
+        lanes.push({ along: "x", at: at + side * 0.3, dir: side });
+        lanes.push({ along: "z", at: at + side * 0.3, dir: -side });
+      }
+    }
+    for (const lane of lanes) {
+      for (let bi = 0; bi < BLOCKS; bi++) {
+        if (rand() > 0.35) continue;
+        const t = origin + bi * (BLOCK + STREET) + 0.6 + rand() * (BLOCK - 1.2);
+        car(p, rand, lane.along, lane.along === "x" ? t : lane.at, lane.along === "x" ? lane.at : t, 0);
+      }
+    }
+    car(p, rand, "z", cross - 0.3, half + RIVER * 0.3, 0.14);
+    car(p, rand, "z", cross + 0.3, half + RIVER * 0.7, 0.14);
+    for (const t of [-8, -1.5, 6.5]) car(p, rand, "x", t, far + (t > 0 ? 0.3 : -0.3), 0);
+
+    // a row of trees along the far bank
+    for (let x = -half + 0.5; x < half - 0.3; x += 0.85) {
+      if (Math.abs(x - cross) < STREET) continue;
+      tree(p, rand, x + (rand() - 0.5) * 0.25, far + STREET / 2 + 0.55 + (rand() - 0.5) * 0.2);
     }
 
     const towers = new Map((opts.towers ?? []).map((tower) => [tower.at.join(","), tower]));
@@ -322,6 +401,45 @@
     await Promise.all(pending);
     for (const mesh of p.meshes()) city.add(mesh);
     return city;
+  }
+
+  // A car facing along x or z: a body, a cabin, and its windows.
+  function car(p, rand, along, x, z, y) {
+    const color = C.cars[Math.floor(rand() * C.cars.length)];
+    const [L, W] = along === "x" ? [0.52, 0.26] : [0.26, 0.52];
+    p.box(color, L, 0.14, W, x, y + 0.04, z);
+    p.box(C.shop, L * (along === "x" ? 0.55 : 0.92), 0.11, W * (along === "x" ? 0.92 : 0.55), x, y + 0.18, z);
+    p.box(color, L * (along === "x" ? 0.5 : 0.86), 0.03, W * (along === "x" ? 0.86 : 0.5), x, y + 0.29, z);
+  }
+
+  function tree(p, rand, x, z) {
+    p.cylinder(C.trunk, 0.05, 0.25, x, 0, z);
+    const r = 0.26 + rand() * 0.1;
+    p.ball(C.leaves[Math.floor(rand() * C.leaves.length)], r, x, 0.25 + r * 0.8, z);
+  }
+
+  // A white cable-stayed bridge carrying the street at x across the river
+  // (z from `from` to `to`): its deck with parapets, an H pylon mid-river,
+  // and fans of stays down to the deck either side.
+  function bridge(p, x, from, to) {
+    const width = STREET + 0.3;
+    const mid = (from + to) / 2;
+    const deck = 0.14;
+    p.box(C.plinth, width, deck, to - from, x, -deck + 0.02, mid);
+    p.box(C.road, STREET, 0.02, to - from, x, 0, mid);
+    for (const side of [-1, 1]) p.box(C.trim, 0.06, 0.12, to - from, x + side * (width / 2 - 0.03), 0, mid);
+    const top = 3.6;
+    const legs = [-1, 1].map((side) => x + side * (width / 2 + 0.12));
+    for (const lx of legs) p.box(C.trim, 0.2, top + 0.44, 0.24, lx, -0.44, mid);
+    p.box(C.trim, width + 0.44, 0.16, 0.2, x, top - 0.6, mid);
+    p.box(C.trim, width + 0.44, 0.14, 0.2, x, -0.2, mid);
+    for (const lx of legs) {
+      for (let k = 1; k <= 4; k++) {
+        for (const dir of [-1, 1]) {
+          p.rod(C.trim, 0.025, [lx, top - 0.15 - k * 0.12, mid], [lx - Math.sign(lx - x) * 0.05, 0.1, mid + dir * k * ((to - from) / 2 - 0.2) / 4]);
+        }
+      }
+    }
   }
 
   // A panel's tower: an office in its icon's colours, the back tile's for
