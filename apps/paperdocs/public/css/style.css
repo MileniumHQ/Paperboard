@@ -1332,6 +1332,92 @@ body {
     color: rgba(234, 242, 255, 0.86);
 }
 
+.outro-section {
+    position: relative;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 48px;
+    padding: clamp(96px, 14vh, 140px) 24px;
+    overflow: hidden;
+    z-index: 20;
+}
+
+.outro-copy {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+}
+
+/* The icons stand in a still row under the download: without the script,
+   on phones (no room around the copy), under reduced motion, or when their
+   shapes can't be read. */
+.play-icons {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(4, 56px);
+    gap: 18px;
+    justify-content: center;
+}
+
+/* the WebP <source> beside each icon would take a cell of its own */
+.play-icons source {
+    display: none;
+}
+
+.play-icon {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 16px 24px rgba(2, 26, 62, 0.35));
+}
+
+/* Otherwise they are a toy: scattered around the copy, never over it, and
+   drag one to toss it (PaperUI Marketing's createIconPlay, started by
+   src/site/marketingElements.ts, which marks the field "starting" first). */
+[data-play-state="starting"].outro-section,
+[data-play-state="moving"].outro-section,
+[data-play-state="resting"].outro-section {
+    min-height: max(100vh, 560px);
+    padding-block: 140px;
+}
+
+:is([data-play-state="starting"], [data-play-state="moving"], [data-play-state="resting"]) .play-icons {
+    display: contents;
+}
+
+:is([data-play-state="starting"], [data-play-state="moving"], [data-play-state="resting"]) .play-icon {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    width: 84px;
+    height: 84px;
+    cursor: grab;
+    touch-action: none;
+    will-change: transform;
+}
+
+/* until they are scattered, they'd sit piled in the corner */
+[data-play-state="starting"] .play-icon {
+    visibility: hidden;
+}
+
+.play-icon[data-dragging] {
+    cursor: grabbing;
+    filter: drop-shadow(0 22px 30px rgba(2, 26, 62, 0.45));
+}
+
 .site-footer {
     position: relative;
     width: 100%;

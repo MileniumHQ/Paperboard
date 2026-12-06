@@ -302,8 +302,8 @@ try {
     assert.equal(await page.locator("canvas").count(), 0, "The landing must not draw with WebGL");
     assert.deepEqual(
         await page.locator(".landing h2 .marketing-heading-label").allTextContents(),
-        ["A panel for every job.", "Connect your computers together"],
-        "After the cover, the landing shows its panels, then connects your computers",
+        ["A panel for every job.", "Connect your computers together", "All this and more."],
+        "After the cover, the landing shows its panels, connects your computers, and closes on its icons",
     );
     // The panels' cards: one for each panel with a page, Agent left out,
     // each leading to its page.
@@ -420,6 +420,150 @@ try {
         await tapPage.locator("#mission-drive [data-city-card]").waitFor({ state: "hidden" });
     } finally { await touch.close(); }
     console.log("verified the city's towers open their missions on hover, focus and tap");
+
+    // The outro's icons: a toy around the copy on wide screens, a still row
+    // under it on phones and without the script, never over the copy, and
+    // never outside their section.
+    const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    for (const [width, height] of [[2560, 1080], [1440, 900], [1024, 768], [844, 390], [390, 844], [320, 568]]) {
+        const outroPage = await browser.newPage({ viewport: { width, height } });
+        try {
+            await outroPage.goto(`${origin}/`);
+            await outroPage.locator("[data-play-field]").scrollIntoViewIfNeeded();
+            const still = width <= 600;
+            if (still) await outroPage.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
+            else await outroPage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
+            const outro = await outroPage.evaluate(() => ({
+                copy: [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect().toJSON()),
+                icons: [...document.querySelectorAll(".play-icon")].map(element => ({ box: element.getBoundingClientRect().toJSON(), transform: element.style.transform })),
+                field: document.querySelector("[data-play-field]").getBoundingClientRect().toJSON(),
+            }));
+            assert.equal(outro.icons.length, 8);
+            if (still) assert.ok(outro.icons.every(icon => icon.transform === ""), `Phones show the icons as a still row at ${width} × ${height}`);
+            assert.ok(outro.icons.every(icon => icon.box.width > 0 && outro.copy.every(copy => !overlaps(icon.box, copy))), `Outro icons show and clear the heading and download at ${width} × ${height}`);
+            assert.ok(outro.icons.every(icon => icon.box.top >= outro.field.top - 1 && icon.box.bottom <= outro.field.bottom + 1), `Outro icons stay inside their section at ${width} × ${height}`);
+        } finally { await outroPage.close(); }
+    }
+    const scriptless = await browser.newPage({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+    try {
+        await scriptless.goto(`${origin}/`);
+        const row = await scriptless.locator(".play-icon").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
+        assert.ok(row.length === 8 && row.every(box => box.width === 56) && new Set(row.map(box => Math.round(box.top))).size === 2, "Without the script the outro icons stand in two still rows");
+    } finally { await scriptless.close(); }
+    console.log("verified the outro icons across six screen shapes and without the script");
+
+    // The icons are solid against the copy: one thrown or dragged onto the
+    // heading ends up beside it, and pushing one into another moves it.
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.goto(`${origin}/`);
+    await page.locator("[data-play-field]").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
+    assert.equal(await page.locator('[data-play-state="unavailable"]').count(), 0);
+    // Watch every frame from the first push until the icons come to rest:
+    // none may cover the copy on any frame, not only where it lands.
+    await page.evaluate(() => {
+        window.__overCopy = [];
+        const sample = () => {
+            const copy = [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect());
+            for (const [index, icon] of [...document.querySelectorAll(".play-icon")].entries()) {
+                const box = icon.getBoundingClientRect();
+                if (copy.some(part => box.left < part.right - 1 && part.left < box.right - 1 && box.top < part.bottom - 1 && part.top < box.bottom - 1))
+                    window.__overCopy.push(`icon ${index}: ${icon.style.transform}`);
+            }
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    });
+    const icons = page.locator(".play-icon");
+    const a = await icons.nth(0).boundingBox(), b = await icons.nth(1).boundingBox();
+    assert.ok(a && b);
+    const before = await icons.nth(1).getAttribute("style");
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    await page.waitForFunction(previous => document.querySelectorAll(".play-icon")[1].getAttribute("style") !== previous, before);
+    await page.mouse.up();
+    const heading = await page.locator(".outro-copy .marketing-heading-lines").boundingBox();
+    const thrown = await icons.nth(2).boundingBox();
+    await page.mouse.move(thrown.x + thrown.width / 2, thrown.y + thrown.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2, { steps: 16 });
+    await page.mouse.up();
+    // Friction acts per second, so a glide lasts about half a minute at 30 fps
+    // and up; below that the step is capped and the glide stretches, which is
+    // the slow runner the deadline leaves room for.
+    await page.locator('[data-play-field][data-play-state="resting"]').waitFor({ state: "attached", timeout: 90_000 });
+    assert.deepEqual(await page.evaluate(() => [...new Set(window.__overCopy)]), [], "No frame may show an icon over the copy");
+    const outroCopy = await page.evaluate(() => [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect().toJSON()));
+    const landed = await icons.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
+    assert.ok(landed.every(icon => outroCopy.every(copy => !overlaps(icon, copy))), "An icon dragged onto the heading must end up beside it, not over it");
+    console.log("verified dragging pushes icons apart and never leaves one over the copy");
+
+    // A throw glides the same on every display: the same flick, stepped by
+    // hand at three refresh rates, rests as soon.
+    const glides = [];
+    for (const hz of [30, 60, 120]) {
+        const glidePage = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+        try {
+            // The icons scatter with Math.random, and the flick's rest time
+            // depends on the neighbours it hits: seed it so every rate starts
+            // from the same scatter.
+            await glidePage.addInitScript(() => {
+                let seed = 0x9e3779b9;
+                Math.random = () => {
+                    seed = (seed + 0x6d2b79f5) | 0;
+                    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+            });
+            await glidePage.goto(`${origin}/`);
+            await glidePage.locator("[data-play-field]").scrollIntoViewIfNeeded();
+            await glidePage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
+            await glidePage.locator('[data-play-field][data-play-state="resting"]').waitFor({ state: "attached" });
+            // Take the frame clock over so the test, not the machine, picks the refresh rate.
+            await glidePage.evaluate(() => {
+                const queue = [];
+                window.requestAnimationFrame = callback => queue.push(callback);
+                window.__clock = performance.now();
+                window.__pump = (hz, seconds) => {
+                    const field = document.querySelector("[data-play-field]");
+                    for (let frame = 0; frame < seconds * hz && field.dataset.playState !== "resting"; frame += 1) {
+                        window.__clock += 1000 / hz;
+                        for (const callback of queue.splice(0)) callback(window.__clock);
+                    }
+                    return field.dataset.playState === "resting";
+                };
+            });
+            const flick = await glidePage.locator(".play-icon").first().boundingBox();
+            assert.ok(flick);
+            await glidePage.mouse.move(flick.x + flick.width / 2, flick.y + flick.height / 2);
+            await glidePage.mouse.down();
+            await glidePage.mouse.move(flick.x + flick.width / 2 - 1200, flick.y + flick.height / 2);
+            await glidePage.mouse.up();
+            const seconds = await glidePage.evaluate(([rate]) => {
+                let elapsed = 0;
+                while (!window.__pump(rate, 0.25) && elapsed < 120) elapsed += 0.25;
+                return elapsed;
+            }, [hz]);
+            glides.push({ hz, seconds });
+        } finally { await glidePage.close(); }
+    }
+    console.log("icon glide by refresh rate", JSON.stringify(glides));
+    for (const glide of glides) {
+        assert.ok(Math.abs(glide.seconds / glides[1].seconds - 1) < 0.15, `A throw rests as soon at ${glide.hz} Hz as at 60 Hz (${JSON.stringify(glides)})`);
+    }
+    console.log("verified an icon's glide does not depend on the refresh rate");
+
+    // Reduced motion: no toy, the icons sit in their still row.
+    const calm = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    try {
+        await calm.goto(`${origin}/`);
+        await calm.locator("[data-play-field]").scrollIntoViewIfNeeded();
+        await calm.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
+        assert.ok(await calm.locator(".play-icon").evaluateAll(elements => elements.every(element => element.style.transform === "" && getComputedStyle(element).position === "static")), "Reduced motion leaves the icons still");
+    } finally { await calm.close(); }
+    console.log("verified reduced motion keeps the outro icons still");
 
     await page.setViewportSize({ width: 390, height: 844 });
     for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {

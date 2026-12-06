@@ -361,6 +361,19 @@ function PanelCard(props: { card: GridPanel }) {
     );
 }
 
+// The outro's toy: the panels and the rest of Paperboard's family, to throw
+// around the closing download.
+const PLAY_ICONS = [
+    "/pictures/game-server.png",
+    "/pictures/discord-bot.png",
+    "/pictures/blocks.png",
+    "/pictures/drive.png",
+    "/pictures/terminal.png",
+    "/pictures/crane.png",
+    "/pictures/panel-library.png",
+    "/pictures/paperapi.png",
+];
+
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =
     "A desktop showing Paperboard's launcher beside an all-in-one installing Paperboard with npx @mileniumhq/paperboard and a laptop opening it, with a mini PC and a Raspberry Pi, each plugged in at the back, on an oak surface";
@@ -421,6 +434,23 @@ export function Landing() {
                     <figure class="connect-desk">
                         <Render name="desk" alt={CONNECT_ALT} sizes="100vw" wide />
                     </figure>
+                </section>
+
+                <section class="outro-section" data-play-field>
+                    <div class="outro-copy">
+                        <MarketingHeading
+                            level={2}
+                            text="All this and more."
+                            lines={["All this", "and more."]}
+                            size={72}
+                        />
+                        <DownloadCta />
+                    </div>
+                    <div class="play-icons">
+                        <For each={PLAY_ICONS}>
+                            {(src) => <Icon class="play-icon" src={src} size={84} draggable={false} />}
+                        </For>
+                    </div>
                 </section>
             </main>
         </MarketingChrome>
