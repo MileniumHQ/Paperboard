@@ -302,8 +302,15 @@ try {
     assert.equal(await page.locator("canvas").count(), 0, "The landing must not draw with WebGL");
     assert.deepEqual(
         await page.locator(".landing h2 .marketing-heading-label").allTextContents(),
-        ["Connect your computers together"],
-        "After the cover, the landing connects your computers",
+        ["A panel for every job.", "Connect your computers together"],
+        "After the cover, the landing shows its panels, then connects your computers",
+    );
+    // The panels' cards: one for each panel with a page, Agent left out,
+    // each leading to its page.
+    assert.deepEqual(
+        await page.locator(".panel-card a").evaluateAll(links => links.map(link => new URL(link.href).pathname)),
+        ["/game-server/", "/bot-creator/", "/blocks/"],
+        "The landing's panel cards lead to Game Server, Bot Creator and Blocks",
     );
     assert.ok(!(await page.locator("main").innerText()).toLowerCase().includes("all-in-one"), "The landing must not call Paperboard an all-in-one toolkit");
     // Scroll the whole page so every lazy image loads, then prove each one

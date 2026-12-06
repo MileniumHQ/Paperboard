@@ -1,7 +1,8 @@
 import { For, Show, type ParentProps } from "solid-js";
 import { MarketingButton, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingHeading } from "./MarketingHeading";
-import { Icon, Render } from "./Screenshot";
+import { Icon, Render, Screenshot } from "./Screenshot";
+import { LEARN_PANELS, type LearnPanel } from "../learn/panels";
 import RENDERS from "./renders.json";
 import { listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
 import {
@@ -292,6 +293,50 @@ function CityMap() {
         </div>
     );
 }
+// The panels the cover's towers lead to, as a grid of cards under the city:
+// the ones with a page of their own, in the site's order. Their copy and
+// screenshots come from the learn pages, so a claim is written (and
+// corrected) in one place.
+const GRID_PANELS = ["game-server", "bot-creator", "blocks"].map((slug) => {
+    const panel = LEARN_PANELS.find((candidate) => candidate.slug === slug);
+    if (!panel) throw new Error(`paperdocs: the landing features ${slug}, which has no learn page`);
+    return panel;
+});
+const PANELS_SUB =
+    "Paperboard's apps, called panels, turn things that usually take a server and a terminal into simple, clean interfaces that run entirely on your computer. No programming experience needed, and each one is set up faster than you can read this paragraph.";
+// every card's headline at one size: the size the longest one fits at
+const PANEL_HEADLINE_FIT = Math.max(...GRID_PANELS.map((panel) => panel.headline.length));
+// three across from 900px, one under another below it
+const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 400px";
+
+/**
+ * A panel's card: its real window on a paper card whose offset sheet is the
+ * panel's colour, and its copy on an ink card overlapping the window's lower
+ * edge.
+ */
+function PanelCard(props: { panel: LearnPanel }) {
+    return (
+        <article class="panel-card" style={{ "--panel-accent": props.panel.accent }}>
+            <figure class="panel-card-shot screenshot-card">
+                <Screenshot src={props.panel.image} alt={props.panel.alt} sizes={PANEL_SHOT_SIZES} />
+            </figure>
+            <div class="panel-card-copy">
+                <p class="panel-card-name">
+                    <Icon src={props.panel.icon} size={32} lazy />
+                    {props.panel.name}
+                </p>
+                <MarketingHeading level={3} text={props.panel.headline} fitLength={PANEL_HEADLINE_FIT} size={32} />
+                <p class="panel-card-text">{props.panel.description}</p>
+                <MarketingButton class="panel-card-button" href={`/${props.panel.slug}/`}>
+                    {/* "Learn more", with the panel named for screen readers */}
+                    <span>Learn more</span>
+                    <span class="sr-only"> about {props.panel.name}</span>
+                </MarketingButton>
+            </div>
+        </article>
+    );
+}
+
 const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
 const CONNECT_ALT =
     "A desktop showing Paperboard's launcher beside an all-in-one installing Paperboard with npx @mileniumhq/paperboard and a laptop opening it, with a mini PC and a Raspberry Pi, each plugged in at the back, on an oak surface";
@@ -299,7 +344,7 @@ const CONNECT_ALT =
 export function Landing() {
     return (
         <MarketingChrome
-            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), CONNECT_SUB, CONNECT_ALT]}
+            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), PANELS_SUB, ...GRID_PANELS.flatMap((panel) => [panel.name, panel.headline, panel.description, panel.alt]), CONNECT_SUB, CONNECT_ALT]}
         >
             <main class="page-layout landing">
                 <section class="cover">
@@ -320,6 +365,22 @@ export function Landing() {
                             <span class="cover-hint-touch">{COVER_HINT_TOUCH}</span>
                         </figcaption>
                     </figure>
+                </section>
+
+                <section class="landing-section panels-section" aria-labelledby="panels-heading">
+                    <div class="section-intro">
+                        <MarketingHeading
+                            id="panels-heading"
+                            level={2}
+                            text="A panel for every job."
+                            lines={["A panel for", "every job."]}
+                            size={60}
+                        />
+                        <p>{PANELS_SUB}</p>
+                    </div>
+                    <div class="panel-grid">
+                        <For each={GRID_PANELS}>{(panel) => <PanelCard panel={panel} />}</For>
+                    </div>
                 </section>
 
                 <section class="landing-section connect" aria-labelledby="connect-heading">

@@ -871,15 +871,6 @@ body {
     align-items: center;
     gap: clamp(var(--paper-uigap-double), 5vh, calc(var(--paper-uigap) * 5));
     padding-bottom: clamp(72px, 12vh, 140px);
-    /* the turn happens in the gap above the heading, so it reads on blue */
-    padding-top: clamp(160px, 24vh, 260px);
-    background: linear-gradient(
-        180deg,
-        #ffd98e 0,
-        var(--bg-top) clamp(60px, 9vh, 110px),
-        var(--paper-site-accent) clamp(150px, 22vh, 240px),
-        transparent 100%
-    );
 }
 
 /* The surface runs the screen's whole width, past the section's gutters,
@@ -899,6 +890,113 @@ body {
     width: var(--desk-width);
     max-width: none;
     height: auto;
+}
+
+/* The panels under the city: the sky turns from the cover's gold back to
+   blue in the gap above the heading, so the heading reads on blue, then a
+   card a panel, three across. */
+.panels-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(var(--paper-uigap-triple), 7vh, calc(var(--paper-uigap) * 7));
+    padding-top: clamp(160px, 24vh, 260px);
+    background: linear-gradient(
+        180deg,
+        #ffd98e 0,
+        var(--bg-top) clamp(60px, 9vh, 110px),
+        var(--paper-site-accent) clamp(150px, 22vh, 240px),
+        transparent 100%
+    );
+}
+
+.panel-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--paper-uigap-triple);
+    width: min(1280px, 100%);
+}
+
+/* A panel's card (PanelCard in Landing.tsx): its window on a paper card
+   whose offset sheet is the panel's colour, and its copy on an ink card (the
+   topbar's material) overlapping the window's lower edge. */
+.panel-card {
+    /* a white sheet of a button with the panel's colour under it */
+    --marketing-button-face: var(--paper-on-color);
+    --marketing-button-ink: var(--paper-marketing-ink);
+    --marketing-button-deep: color-mix(in srgb, var(--panel-accent) 80%, var(--paper-marketing-ink));
+    display: flex;
+    flex-direction: column;
+}
+
+.panel-card-shot {
+    --paper-site-accent: var(--panel-accent);
+    /* room for the card's offset sheet */
+    margin: 0 14px 16px 0;
+}
+
+.panel-card-copy {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--paper-uigap);
+    margin: calc(var(--paper-uigap-double) * -1) var(--paper-uigap) 0;
+    padding: var(--paper-uigap-double);
+    color: var(--paper-on-color);
+    /* the topbar's ink, nearly opaque: over a window, a clear glass would
+       smear the window's edge into the copy */
+    background: color-mix(in srgb, var(--paper-marketing-ink) 92%, transparent);
+    -webkit-backdrop-filter: var(--site-glass-menu-filter);
+    backdrop-filter: var(--site-glass-menu-filter);
+    border: 1px solid var(--site-glass-border);
+    border-radius: 20px;
+    box-shadow: 0 40px 80px -30px var(--paper-scrim);
+}
+
+.panel-card-copy .marketing-heading {
+    width: 100%;
+    text-align: left;
+}
+
+.panel-card-copy .marketing-heading-lines {
+    justify-content: flex-start;
+}
+
+.panel-card-name {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-threefourths);
+    margin: 0;
+    font-size: var(--paper-text-size-6);
+    font-weight: var(--paper-weight-black);
+}
+
+.panel-card-name img {
+    object-fit: contain;
+}
+
+.panel-card-text {
+    margin: 0;
+    font-size: var(--site-copy-size);
+    line-height: var(--paper-leading-relaxed);
+    color: var(--site-copy-ink);
+    font-weight: var(--paper-weight-medium);
+    text-wrap: pretty;
+}
+
+/* the buttons line up along the cards' feet, however long the copy */
+.panel-card-button {
+    margin-top: auto;
+}
+
+@media (max-width: 900px) {
+    .panel-grid {
+        grid-template-columns: minmax(0, 1fr);
+        width: min(560px, 100%);
+    }
 }
 
 /* The host wrapper for the landing's one remaining custom element. The
