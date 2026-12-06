@@ -63,25 +63,25 @@ async function loadModel(spec) {
     return { root: gltf.scene, flipped: true };
 }
 
-// A power cable (shots.mjs `cables`): plugged into the back of an item, where
-// a line from the surface's back edge toward `aim` ([x, z], the item's middle
-// by default) at `y` above the wood meets the model; then down to the wood,
-// back through `via` ([x, z] points) and over the back edge.
+// A power cable (shots.mjs `cables`): plugged into an item where a line at `y`
+// above the wood, coming from `side` ([x, z], the back by default) toward
+// `aim` ([x, z], the item's middle by default), meets the model; then down to
+// the wood, through `via` ([x, z] points) and over the surface's back edge.
 const RADIUS = 0.045;
 function cable(group, spec, edge) {
     group.updateMatrixWorld(true);
     const model = group.children[spec.item].children[0];
     const box = new THREE.Box3().expandByObject(model);
-    const aim = spec.aim ? new THREE.Vector2(spec.aim[0], spec.aim[1]) : new THREE.Vector2((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
-    const y = box.min.y + (spec.y ?? Math.min(0.15, (box.max.y - box.min.y) * 0.4));
-    const origin = new THREE.Vector3(aim.x, y, edge);
-    const dir = new THREE.Vector3(0, 0, aim.y - edge).normalize();
-    const [hit] = new THREE.Raycaster(origin, dir).intersectObject(model, true);
-    if (!hit) throw new Error(`render: the cable for item ${spec.item} misses it; change its aim or y`);
-    const at = hit.point.addScaledVector(dir, 0.02);
-    // the plug points back, so the cable leaves straight out of it and falls
-    const back = (d, h) => new THREE.Vector3(at.x, h, at.z - d);
-    const points = [at, back(0.25, at.y), back(0.6, Math.max(RADIUS, at.y * 0.35)), back(1.0, RADIUS)];
+    const aim = spec.aim ? new THREE.Vector3(spec.aim[0], 0, spec.aim[1]) : box.getCenter(new THREE.Vector3());
+    aim.y = box.min.y + (spec.y ?? Math.min(0.15, (box.max.y - box.min.y) * 0.4));
+    const out = new THREE.Vector3(...(spec.side ? [spec.side[0], 0, spec.side[1]] : [0, 0, -1])).normalize();
+    const origin = aim.clone().addScaledVector(out, 40);
+    const [hit] = new THREE.Raycaster(origin, out.clone().negate()).intersectObject(model, true);
+    if (!hit) throw new Error(`render: the cable for item ${spec.item} misses it; change its aim, side or y`);
+    const at = hit.point.addScaledVector(out, -0.02);
+    // straight out of the plug, then falling to the wood
+    const away = (d, h) => at.clone().addScaledVector(out, d).setY(h);
+    const points = [at, away(0.25, at.y), away(0.6, Math.max(RADIUS, at.y * 0.35)), away(1.0, RADIUS)];
     for (const [x, z] of spec.via ?? []) points.push(new THREE.Vector3(x, RADIUS, z));
     const last = points[points.length - 1];
     points.push(new THREE.Vector3(last.x, RADIUS, edge + 0.4), new THREE.Vector3(last.x, -0.1, edge - 0.1), new THREE.Vector3(last.x, -1.5, edge - 0.25));

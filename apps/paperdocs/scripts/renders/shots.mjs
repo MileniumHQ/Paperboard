@@ -6,9 +6,10 @@
 // (positive looks from its right), pitch raises it. light replaces the studio's
 // blue sky with the shot's own: the sky and ground tints, their strength
 // (ambient), the key light's colour and strength, and its shadow's normalBias.
-// cables are power cables: plugged into the back of an item (where a line
-// toward aim, [x, z], at y above the surface meets it), then along the surface
-// through via ([x, z] points) and off its back edge.
+// cables are power cables: plugged into an item where a line at y above the
+// surface, coming from side ([x, z], the back by default) toward aim ([x, z]),
+// meets it, then along the surface through via ([x, z] points) and off its
+// back edge.
 
 // What packages/npx prints: opening the installed app, and a first run on a
 // Mac that installs it.
@@ -85,11 +86,14 @@ export const SHOTS = [
             { model: "dev-board", x: 4.0, z: 3.2, rotY: -0.3, scale: 0.42 },
         ],
         cables: [
-            { item: 1, aim: [-9.3, -1.6] },
-            { item: 1, aim: [-4.8, -1.6], y: 2.2 },
+            // the tower's power supply, low at its back
+            { item: 1, aim: [-9.8, -1.6], y: 0.6 },
+            // into the back of the monitor's stand
+            { item: 1, aim: [-5.1, -1.75], y: 0.6 },
             { item: 2 },
-            { item: 4, via: [[-2.3, -0.4], [-1.9, -3.4], [-2.6, -5.4]] },
-            { item: 5, via: [[4.5, 0.4], [4.1, -2.8], [4.8, -5.2]] },
+            { item: 4, via: [[-2.2, -1.0], [-2.4, -5.0]] },
+            // the Pi's USB-C power port, on its side
+            { item: 5, aim: [3.31, 3.14], side: [-0.955, -0.296], y: 0.085, via: [[3.3, 1.6], [4.2, -0.6], [4.5, -5.0]] },
         ],
     },
 ];
