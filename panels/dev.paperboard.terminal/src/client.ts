@@ -19,7 +19,7 @@ export function terminalOn(computer: string): ServiceClient<typeof terminalContr
 
 /** Reads one computer's tabs again, for every mirror of them in this window. */
 export async function refreshTabs(computer: string): Promise<void> {
-    // let go of at once: a mirror kept past the computer's unpairing would be the dead one it pairs again with
+    // let go of at once: a one-off refresh doesn't keep the mirror going after it
     const { state } = onComputer(computer).service(terminalContract);
     try {
         await state.refresh();

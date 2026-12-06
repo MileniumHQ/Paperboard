@@ -17,11 +17,11 @@ setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const LISTS = "test.lists";
 const definition = `{
-	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing(), changes: true } },
 	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
 }`;
 const lists = defineContract(LISTS, {
-	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing(), changes: true } },
 	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
 	shared: { notes: shape.object({ text: shape.text() }) },
 });
@@ -157,7 +157,7 @@ describe("a panel on every paired computer", () => {
 		await waitFor("what was last seen", () => row(later, idOf(other))?.state?.items.length === 2);
 		expect(row(later, idOf(other))?.stale).toBe(true);
 
-		await crane(other, port);
+		const back = await crane(other, port);
 		await waitFor("it to be back, with what it has now", () => {
 			const now = row(all, idOf(other));
 			return now?.status === "connected" && now.state?.items.join() === "other";
@@ -166,8 +166,20 @@ describe("a panel on every paired computer", () => {
 
 		await pool.renameComputer(added.id, "Workshop");
 		await waitFor("its new name", () => row(all, idOf(other))?.name === "Workshop");
+		// a client of it kept while it leaves and is paired again hears it again
+		const client = onComputer(idOf(other)).service(lists);
+		let changed = 0;
+		const offChanged = client.onChanged(() => changed++);
+		ends.push(offChanged);
 		await pool.unpairComputer(added.id);
 		await waitFor("it to leave", () => row(all, idOf(other)) === undefined);
+		await add(pool, back);
+		await waitFor("it to be back", () => row(all, idOf(other))?.status === "connected");
+		// coming back may say it changed once: what counts is what comes after
+		await waitFor("it to be heard back", () => changed > 0);
+		const before = changed;
+		await client.calls.add({ item: "again" });
+		await waitFor("its change to be heard", () => changed > before);
 	});
 
 	test("what it shares is heard by the others, kept while one is off, and read by what each can read", async () => {
