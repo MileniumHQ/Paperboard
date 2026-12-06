@@ -27,10 +27,12 @@ export interface UpdateJob {
     // panel holds back): they run together and finish together
     items: UpdateItemIdentity[];
     /**
-     * Resolves with a hold when what the update replaces is in use. report
-     * names the item it is about; with no key it is the job's first.
+     * Resolves with a hold when what the update replaces is in use, and
+     * with awaiting-restart when it is in place but runs only once its
+     * program restarts. report names the item it is about; with no key it
+     * is the job's first.
      */
-    run(report: (progress: UpdateProgress, key?: string) => void): Promise<UpdateHold | void>;
+    run(report: (progress: UpdateProgress, key?: string) => void): Promise<UpdateHold | "awaiting-restart" | void>;
 }
 
 /** Some of a job's items failed and the others finished: why, by item key. */
@@ -165,11 +167,12 @@ export class UpdateQueue {
                 const finished = new Map<string, Partial<UpdateItem>>();
                 const done: Partial<UpdateItem> = { status: "done", stage: null, percent: 100 };
                 try {
-                    const held = await job.run((progress, key = keys[0]) => {
+                    const outcome = await job.run((progress, key = keys[0]) => {
                         if (!keys.includes(key)) throw new Error(`${key} is not part of this update`);
                         this.patch(key, clean(progress));
                     });
-                    for (const key of keys) finished.set(key, done);
+                    for (const key of keys) finished.set(key, outcome === "awaiting-restart" ? { ...done, status: "awaiting-restart" } : done);
+                    const held = outcome === "awaiting-restart" ? undefined : outcome;
                     if (held) {
                         finished.set(held.key, { status: "held", stage: null });
                         const source: HoldSource = held.kind === "package" ? "packages" : "panels";

@@ -59,6 +59,15 @@ describe("update queue", () => {
         expect(q.snapshot().holds).toEqual([]);
     });
 
+    test("a job in place that waits for a restart ends as its own outcome: not pending, not failed, no hold", async () => {
+        const { q } = queue();
+        const [item] = await q.enqueue({ items: [identity("server")], run: async () => "awaiting-restart" });
+        expect(item).toMatchObject({ status: "awaiting-restart", stage: null, error: null });
+        expect(pendingUpdates(q.snapshot())).toEqual([]);
+        expect(q.snapshot().holds).toEqual([]);
+        expect(batchPercent(q.snapshot())).toBe(100);
+    });
+
     test("one job runs several items together; a partial failure fails only its own items", async () => {
         const { q } = queue();
         const g = gate();

@@ -21,6 +21,8 @@ export function itemDetail(item: UpdateItem): string {
             return item.version ? `Updated to ${item.version}` : "Updated";
         case "held":
             return "Waiting for what is using it";
+        case "awaiting-restart":
+            return "Restart it to finish updating";
         case "failed":
             return item.error ?? "Couldn't update";
     }
@@ -34,7 +36,7 @@ export function itemDetail(item: UpdateItem): string {
 function itemLoader(item: UpdateItem) {
     if (item.status === "done") return "success" as const;
     if (item.status === "failed") return "error" as const;
-    if (item.status === "queued" || item.status === "held") return "waiting" as const;
+    if (item.status === "queued" || item.status === "held" || item.status === "awaiting-restart") return "waiting" as const;
     return item.percent === null ? ("indeterminate" as const) : ("loading" as const);
 }
 
