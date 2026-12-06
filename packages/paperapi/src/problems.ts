@@ -73,6 +73,11 @@ class Delivery {
                 else await transport.call(op.action, op.params);
                 this.failures = 0;
             } catch (err) {
+                // unpaired while it travelled: held as it is, not retried
+                if (transport.isSuspended()) {
+                    this.hold(transport);
+                    return;
+                }
                 if (!REFUSALS.has(errorCode(err) ?? "")) {
                     const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** this.failures++);
                     console.error(`[paperapi] A problem could not reach the Paperboard Server, trying again in ${delay} ms: ${errorMessage(err)}`);

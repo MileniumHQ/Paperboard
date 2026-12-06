@@ -34,9 +34,17 @@ test("a problem for a computer that is unpaired waits without dialing it, and is
     problemsApi.report(PANEL, { key: "poll", title: "The poll failed", message: "It timed out" }, "unpaired-problem");
     await server.next("the report", isAction("problems:report"));
 
-    // unpaired while it travelled: the call is rejected, and the line holds it
-    far.suspend();
-    await waitOutRetries();
+    // unpaired while it travelled: the call is rejected, and the line holds it at once, not as a failure to retry
+    const logged: string[] = [];
+    const error = console.error;
+    console.error = (...said: unknown[]) => void logged.push(said.map(String).join(" "));
+    try {
+        far.suspend();
+        await waitOutRetries();
+    } finally {
+        console.error = error;
+    }
+    expect(logged.filter((line) => line.includes("could not reach"))).toEqual([]);
     expect(dials()).toBe(1);
     expect(server.connections()).toBe(0);
 
