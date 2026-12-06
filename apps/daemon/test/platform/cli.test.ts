@@ -134,13 +134,19 @@ describe("the daemon command line works headless", () => {
 		const port = (free.address() as net.AddressInfo).port;
 		await new Promise<void>((resolve) => free.close(() => resolve()));
 		const launch = [await craneBinary(), "--headless", "--host", "127.0.0.1", "--port", String(port), "--exit-with-parent"];
-		const parent = spawnChild(process.execPath, ["-e", `const [bin, ...args] = JSON.parse(process.argv[1]); require("node:child_process").spawn(bin, args, { stdio: "ignore", detached: true }); setInterval(() => {}, 1000);`, JSON.stringify(launch)], childEnv(dir));
+		// the daemon writes to a file, so a failure shows whether it saw its parent go
+		const log = path.join(tempDir(), "daemon.log");
+		const parent = spawnChild(process.execPath, ["-e", `const [log, bin, ...args] = JSON.parse(process.argv[1]); const out = require("node:fs").openSync(log, "a"); require("node:child_process").spawn(bin, args, { stdio: ["ignore", out, out], detached: true }); setInterval(() => {}, 1000);`, JSON.stringify([log, ...launch])], childEnv(dir));
 		let daemon: number | undefined;
 		try {
+			// crane.json can be written before the daemon is ready, so the
+			// parent may go while the daemon is still starting
 			daemon = await waitFor("the daemon to start", () => fs.existsSync(path.join(dir, "local", "crane.json")) && (JSON.parse(fs.readFileSync(path.join(dir, "local", "crane.json"), "utf8")) as { pid: number }).pid, { timeoutMs: 30_000 });
 			parent.proc.kill("SIGKILL");
 			await parent.exited;
-			await waitFor("the daemon to stop with its parent", () => !isAlive(daemon!), { timeoutMs: 15_000 });
+			await waitFor("the daemon to stop with its parent", () => !isAlive(daemon!), { timeoutMs: 15_000 }).catch((err: Error) => {
+				throw new Error(`${err.message}\n--- daemon output ---\n${fs.readFileSync(log, "utf8")}`);
+			});
 		} finally {
 			parent.proc.kill("SIGKILL");
 			if (daemon !== undefined && isAlive(daemon)) process.kill(daemon, "SIGKILL");
