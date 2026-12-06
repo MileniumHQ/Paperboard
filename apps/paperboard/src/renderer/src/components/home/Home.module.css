@@ -9,7 +9,8 @@
     height: 100%;
     position: relative;
     overflow: hidden;
-    background: var(--paper-surface-app);
+    /* on the launcher's own surface, which it rises over (Launcher.tsx) */
+    background: none;
 }
 
 /* Home stays mounted while another layer shows */
@@ -32,8 +33,9 @@
     /* a scrollbar appearing must not shrink the grid and reflow it */
     scrollbar-gutter: stable;
     padding: var(--paper-uigap-double);
-    /* the grid starts below the toolbar so the Edit Home button never covers a widget */
-    padding-top: var(--paper-size-bar);
+    /* the grid starts below the toolbar so the Edit button never covers a
+       widget; the launcher keeps this band above the row that peeks */
+    padding-top: var(--home-top);
     box-sizing: border-box;
 }
 
@@ -67,6 +69,27 @@
 .tile {
     position: absolute;
     box-sizing: border-box;
+    /* Home rises a row at a time (--home-row counts the rows widgets start
+       on): each row below the first waits a row further down, unseen, and
+       comes up and in after the row above */
+    transition:
+        transform calc(var(--paper-long-transition) + var(--paper-short-transition)) var(--paper-ease-symmetric),
+        opacity calc(var(--paper-long-transition) + var(--paper-short-transition)) var(--paper-ease-standard);
+}
+
+.home:not(.raised) .tile {
+    transform: translateY(calc(var(--home-row) * var(--home-cell)));
+    opacity: calc(1 - min(var(--home-row), 1));
+}
+
+/* motion's own token: no wait either where motion is off */
+.raised .tile {
+    transition-delay: calc(var(--home-row) * var(--paper-tiny-transition));
+}
+
+/* arranging, a widget lifts and lands at once: the rise is only the rise */
+.editing .tile {
+    transition: none;
 }
 
 .card {
@@ -233,11 +256,20 @@
     pointer-events: auto;
 }
 
+/* under the shell's controls in the window's corner; only once Home has risen */
 .toolbar {
     position: absolute;
-    top: var(--paper-uigap);
+    top: var(--paperboard-titlebar-height);
     right: var(--paper-uigap-double);
     z-index: calc(var(--paper-z-raised) + 2);
+    transition:
+        opacity var(--paper-short-transition) var(--paper-ease-standard),
+        visibility var(--paper-short-transition);
+}
+
+.home:not(.raised) .toolbar {
+    opacity: 0;
+    visibility: hidden;
 }
 
 /* a save that failed floats over Home's corner until a save goes through */
@@ -252,10 +284,11 @@
     box-shadow: var(--paper-element-shadow);
 }
 
-/* the widget gallery floats over the canvas's right edge while Home is edited */
+/* the widget gallery floats over the canvas's right edge while Home is
+   edited, under the shell's controls in the window's corner */
 .library {
     position: absolute;
-    top: var(--paper-uigap);
+    top: var(--paperboard-titlebar-height);
     right: var(--paper-uigap);
     bottom: var(--paper-uigap);
     z-index: calc(var(--paper-z-raised) + 3);
@@ -453,7 +486,7 @@
 .phone .scroller {
     /* pages are the screen's width, so nothing pads them sideways; the
        page dots sit below the last row */
-    padding: var(--paper-size-bar) 0 calc(var(--paper-control-size-tiny) + var(--paper-uigap));
+    padding: var(--home-top) 0 calc(var(--paper-control-size-tiny) + var(--paper-uigap));
     scrollbar-width: none;
     scrollbar-gutter: auto;
     scroll-snap-type: x mandatory;

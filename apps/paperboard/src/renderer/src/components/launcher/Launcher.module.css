@@ -1,15 +1,84 @@
 .launcher {
-    --launcher-foot: calc(var(--paper-uigap) * 4 + var(--paper-safe-area-bottom));
+    /* Home's band above its first row: the title bar, then its Edit button */
+    --home-top: calc(var(--paperboard-titlebar-height) + var(--paper-control-size-tiny) + var(--paper-uigap));
+    /* where Home's sheet rests, and how far it rises */
+    --home-rest: calc(100% - var(--home-peek) - var(--home-top));
+    --launcher-foot: calc(var(--paper-uigap) * 4 + var(--home-peek));
     position: absolute;
     inset: 0;
+    overflow: hidden;
+    /* what Home and the launcher stack is theirs: a panel open over it stays on top */
+    isolation: isolate;
     background: var(--paper-surface-app);
+}
+
+/* the launcher, which Home rises over; it fades as it goes up */
+.front,
+.sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 100%;
+    transition:
+        transform calc(var(--paper-long-transition) + var(--paper-short-transition)) var(--paper-ease-symmetric),
+        opacity calc(var(--paper-long-transition) + var(--paper-short-transition)) var(--paper-ease-standard);
+}
+
+.front {
+    top: 0;
+    z-index: var(--paper-z-raised);
+}
+
+.raised .front {
+    transform: translateY(calc(var(--home-rest) * -1));
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Home, its first row peeking from under the launcher's foot. The launcher
+   is drawn over it, so only what peeks takes the pointer. Where it rests
+   and where it rises are one property, so a resize never makes it jump */
+.sheet {
+    top: 0;
+    transform: translateY(var(--home-rest));
+    pointer-events: none;
+}
+
+.raised .sheet {
+    z-index: calc(var(--paper-z-raised) + 1);
+    transform: none;
+    pointer-events: auto;
+}
+
+/* the peeking row fades into the launcher's surface */
+.peekFade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--home-peek);
+    background: linear-gradient(to bottom, transparent, var(--paper-surface-app));
+    pointer-events: none;
+}
+
+.peek {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--home-peek);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
 }
 
 .launcher[hidden] {
     display: none;
 }
 
-/* the window's title bar, with nothing drawn */
+/* the window's title bar, with nothing drawn, under what scrolls past it */
 .drag {
     position: absolute;
     inset: 0 0 auto;
@@ -20,9 +89,10 @@
     -webkit-app-region: drag;
 }
 
-/* scrolled under the title bar, a tile is still pressed, not dragged */
+/* scrolled under the title bar, a tile or widget is still pressed, not dragged */
 .wide .place,
-.wide .tile {
+.wide .tile,
+.wide [data-home-item] {
     -webkit-app-region: no-drag;
 }
 
@@ -129,7 +199,7 @@
 .version,
 .settings {
     position: absolute;
-    bottom: calc(var(--paper-uigap-half) + var(--paper-safe-area-bottom));
+    bottom: calc(var(--paper-uigap-half) + var(--home-peek));
     display: flex;
     align-items: center;
     height: var(--paper-control-size-small);
@@ -150,7 +220,7 @@
 @media (pointer: coarse) {
     .version,
     .settings {
-        bottom: var(--paper-safe-area-bottom);
+        bottom: var(--home-peek);
         height: var(--paper-control-size-large);
     }
 }

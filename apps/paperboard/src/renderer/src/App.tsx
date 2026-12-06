@@ -304,6 +304,11 @@ const App: Component<AppProps> = (props) => {
                         onPanelContextMenu={panelDialogs.openPanelMenu}
                         onOpenLibrary={() => openLibrary()}
                         onOpenSettings={() => setSettingsOpen(true)}
+                        onOpenComputer={(computerId) => batch(() => {
+                            setSettingsPlace({ section: "computers", computerId });
+                            setSettingsOpen(true);
+                        })}
+                        reloadTokens={panelState.reloadTokens()}
                     />
 
                     <div

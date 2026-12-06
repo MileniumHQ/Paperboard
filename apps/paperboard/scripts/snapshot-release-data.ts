@@ -24,7 +24,7 @@ import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
 import { loadOrCreateTlsIdentity } from "daemon/security/tlsIdentity";
 import { defaultHomeItems } from "../src/renderer/src/components/home/builtins/defaults";
-import { HOME_LAYOUT_ID, serializeHomeLayout } from "../src/renderer/src/lib/homeLayout";
+import { serializeHomeLayout } from "../src/renderer/src/lib/homeLayout";
 import { pairWith } from "testkit/pairing";
 
 const APP_DIR = path.resolve(import.meta.dir, "..");
@@ -139,7 +139,9 @@ async function main(): Promise<void> {
 
     await host.call("config:set", { id: SNAPSHOT_PANEL, data: { greeting: "hello from 0.3.0", count: 3, nested: { list: [1, 2, 3] } } });
     await host.call("config:set", { id: SNAPSHOT_PANEL, path: "worlds/main.json", data: { seed: 1234, name: "Main" } });
-    await host.call("config:set", { id: HOME_LAYOUT_ID, data: serializeHomeLayout(defaultHomeItems("local")) });
+    // Home, on the list every paired computer holds, naming this computer by the id they know it by
+    const { computerId } = await host.call("home:get");
+    await host.call("home:set", { layout: "window", value: serializeHomeLayout(defaultHomeItems(computerId, 8, computerId)) });
 
     // a port claim in the registry
     const probe = net.createServer();

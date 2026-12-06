@@ -45,6 +45,7 @@ export * from "./computers";
 export * from "./devices";
 export * from "./everywhere";
 export * from "./shared";
+export * from "./home";
 export * from "./bridge";
 export * from "./channels";
 export { LOCATION_LABEL_MAX, PROTOCOL_VERSION, type TerminalShell } from "./protocol";

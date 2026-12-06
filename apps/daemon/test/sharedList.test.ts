@@ -168,6 +168,25 @@ describe("pairing two lists", () => {
 		expect(b.others()).toContain(a.cert);
 	});
 
+	// Inventory: Data loss — Home stays the group's when a computer it removed, and that hasn't heard, joins again.
+	test("a removed computer that rejoins before hearing it takes the group's Home, however far its own got", async () => {
+		const [a, j, t, u] = [computer(1), computer(2), computer(3), computer(4)];
+		const home = (widgetId: string) => ({ version: 2, items: [{ id: widgetId, widgetId }] });
+		a.peers.setHome("window", home("groups"));
+		await pair(j, a);
+		a.peers.remove(j.cert);
+		// it hasn't heard: it pairs into two other groups, whose Homes it takes, each a life further on
+		t.peers.setHome("window", home("t"));
+		await pair(j, t);
+		u.peers.setHome("window", home("u"));
+		await pair(j, u);
+		expect(j.peers.home().window).toEqual(home("u"));
+		// back to the first, which knows it as removed: a fresh start, with only itself brought
+		await pair(j, a);
+		expect(a.peers.home().window).toEqual(home("groups"));
+		expect(j.peers.home().window).toEqual(home("groups"));
+	});
+
 	test("a joining computer's line with a life that is no count changes nothing here", async () => {
 		const [a, b] = [computer(1), computer(2)];
 		const { lines, cert } = await a.peers.invite();

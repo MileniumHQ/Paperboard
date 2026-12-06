@@ -52,7 +52,7 @@ export default function GuidesOverviewDoc() {
                     </tr>
                     <tr>
                         <td>Widget page</td>
-                        <td>Small live tiles for Home, which Paperboard doesn't show.</td>
+                        <td>Small live tiles for Home, under the launcher.</td>
                         <td><PaperLink href="/docs/developers/widgets/">Add a Home widget</PaperLink></td>
                     </tr>
                     <tr>

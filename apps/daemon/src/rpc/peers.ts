@@ -5,6 +5,7 @@ import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
 import { forbidden, Refusal } from "./errors";
+import { isHomeLayout } from "../peers/homeLine";
 
 function peersFor(ctx: RpcContext) {
     if (!ctx.peers) throw new Refusal("This daemon keeps no peers");
@@ -29,6 +30,15 @@ export const peersRpc = rpcModule({
     "shared:list": ({ panelId }, ctx) => ({ values: peersFor(ctx).shared(ownerOf(panelId, ctx)) }),
     "shared:set": ({ panelId, field, name, value }, ctx) => {
         peersFor(ctx).setShared(ownerOf(panelId, ctx), field, name, value);
+        return { success: true };
+    },
+    "home:get": (_, ctx) => {
+        const peers = peersFor(ctx);
+        return { layouts: peers.home(), computerId: peers.ownId() };
+    },
+    "home:set": ({ layout, value }, ctx) => {
+        if (!isHomeLayout(layout)) throw new Refusal(`Home has no "${String(layout).slice(0, 64)}" layout`);
+        peersFor(ctx).setHome(layout, value);
         return { success: true };
     },
     "peer:list": (_, ctx, action) => ({ ...own(ctx, action).peers(), open: ctx.networkOpen() }),

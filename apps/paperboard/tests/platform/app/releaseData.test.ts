@@ -52,6 +52,9 @@ describe("release data from a shipped release", () => {
             const layout = await host.call("config:get", { id: "shell-home-layout" });
             expect(layout).toEqual({ data: readJson(snapshot, "local/shell-home-layout.json") });
             expect(parseHomeLayout(layout.data)).toHaveLength(layout.data.items.length);
+            // Home isn't every computer's yet: the app moves it there
+            const { layouts, computerId } = await host.call("home:get");
+            expect(layouts).toEqual({ window: null, phone: null });
             const { claims } = await host.call("ports:all");
             // a claim from before runs of ports holds the one port it named
             expect(claims).toEqual(readJson(snapshot, "ports.json").claims.map((claim: object) => ({ ...claim, count: 1 })));
@@ -70,6 +73,12 @@ describe("release data from a shipped release", () => {
             const paired = readJson(snapshot, "local/paired_computers.json").computers[0];
             expect(listed.computers.find((c: any) => c.id === paired.id)).toMatchObject({ name: paired.name, host: paired.host, port: paired.port });
             expect(await electron.evalMain(`return electron.nativeTheme.themeSource`)).toBe("dark");
+            // TODO(remove after v0.6): v0.4's Home moved onto the list every paired computer holds, naming this computer by the id they know it by
+            const moved = () => (fs.existsSync(path.join(dataDir, "local", "shared.json")) ? readJson(dataDir, "local/shared.json").lines.find((line: any) => line.key === "home/window")?.value : undefined);
+            const until = Date.now() + WAIT_MS;
+            while (!moved() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100)); // quiet: the app writes it as it starts, and there is no event to wait on here
+            const old = readJson(snapshot, "local/shell-home-layout.json");
+            expect(moved()).toEqual({ ...old, items: old.items.map((item: any) => ({ ...item, computerId: item.computerId === "local" ? computerId : item.computerId })) });
             expect(electron.failures()).toEqual([]);
             await electron.quit();
 
