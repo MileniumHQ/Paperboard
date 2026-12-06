@@ -57,7 +57,7 @@ export interface StatReply {
 }
 
 // "<path> on <entity> after scale factor of <scale> is <int>", after the
-// log prefix's brackets only, so a chat line ("... <Steve> Health on ...")
+// log prefix's brackets only, so a chat line ("... <pxlkt> Health on ...")
 // can never pass for one
 const STAT_REPLY_RE = /^(?:\[[^\]]*\][\s:]*)*(?:System chat:\s*)?([A-Za-z_]+) on (.+) after scale factor of (\d+(?:\.\d+)?) is (-?\d+)\s*$/;
 
@@ -87,7 +87,7 @@ export function normalizePlayerKey(name: string): string {
 
 // the server's own line: the message starts the line or right after the log
 // prefix's brackets and their colon (26.3 adds "System chat: "), so a chat
-// line ("<Mallory> Steve joined the game") or a /say ("[Mallory] ...") can
+// line ("<Mallory> pxlkt joined the game") or a /say ("[Mallory] ...") can
 // never pass for one
 const SERVER_MESSAGE = String.raw`^(?:(?:\[[^\]]*\]\s*)+:\s*)?(?:System chat:\s*)?`;
 const JOINED_RE = new RegExp(`${SERVER_MESSAGE}(${NAME_IN_LINE})(?: \\(formerly known as ${NAME_IN_LINE}\\))? joined the game\\s*$`, "i");

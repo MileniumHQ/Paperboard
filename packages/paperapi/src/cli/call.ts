@@ -106,7 +106,7 @@ export async function runCall(panelArg: string, name: string | undefined, inputT
     const input = parseInputs(inputText);
     const block = name !== undefined && BLOCK_ENTRY.test(name);
     if (block && input !== undefined && (typeof input !== "object" || input === null || Array.isArray(input))) {
-        throw usageError("A block's inputs are one JSON object", `Name each input: '{"player":"Steve"}'.`);
+        throw usageError("A block's inputs are one JSON object", `Name each input: '{"player":"pxlkt"}'.`);
     }
     let entry: string | undefined;
     if (name !== undefined) {

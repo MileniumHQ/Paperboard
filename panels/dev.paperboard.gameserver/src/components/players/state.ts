@@ -76,7 +76,7 @@ export function createPlayers() {
     });
     const setOpenName = (name: string | undefined) => setOpenKey(name === undefined ? undefined : (find(name)?.key ?? name.toLowerCase()));
 
-    // a failed change is a toast whose title names what did not happen: "Couldn't ban Steve"
+    // a failed change is a toast whose title names what did not happen: "Couldn't ban pxlkt"
     const attempt = async (failure: string, run: () => Promise<unknown>): Promise<boolean> => {
         try {
             await run();
