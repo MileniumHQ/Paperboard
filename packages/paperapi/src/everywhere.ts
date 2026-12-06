@@ -8,7 +8,7 @@ import { clientOn, type PanelContract, type StateOf } from "./contract";
 import { debugErr } from "./debug";
 import { errorCode, errorMessage } from "./errors";
 import { thisComputerId } from "./identity";
-import { closeTransport, getTransport } from "./ipc";
+import { getTransport } from "./ipc";
 import { announcePage } from "./pages";
 
 /**
@@ -218,7 +218,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
             old.stop();
             if (old.entry.isThis) continue;
             keep(contract.panelId, id, undefined);
-            closeTransport(id);
+            // stop dialing it; what else listens there hears it again once it is paired again
+            getTransport(id).suspend();
         }
         for (const computer of computers) {
             const known = watched.get(computer.id);

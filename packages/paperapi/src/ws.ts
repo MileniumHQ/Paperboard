@@ -110,6 +110,8 @@ export class CraneTransport {
     private connecting: Promise<void> | null = null;
     private reconnectAttempts = 0;
     private closedByUser = false;
+    // bumped by suspend() and close(): an attempt to connect from before gives up
+    private session = 0;
     private authenticated = false;
     private cancelConnection: (() => void) | null = null;
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -164,13 +166,20 @@ export class CraneTransport {
         if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
         if (this.connecting) return this.connecting;
         if (this.isConnected()) return;
-        this.connecting = this.open().finally(() => {
-            this.connecting = null;
+        const connecting = this.open(this.session).finally(() => {
+            if (this.connecting === connecting) this.connecting = null;
         });
-        return this.connecting;
+        this.connecting = connecting;
+        return connecting;
     }
 
-    private async open(): Promise<void> {
+    // throws once the attempt started in `session` is no longer wanted
+    private stillWanted(session: number): void {
+        if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
+        if (session !== this.session) throw new Error("PaperCrane connection was suspended");
+    }
+
+    private async open(session: number): Promise<void> {
         const creds = await resolveCredentials({
             port: this.opts.port,
             token: this.opts.token,
@@ -179,36 +188,41 @@ export class CraneTransport {
             provider: this.credentialProvider,
             craneJsonPath: this.opts.craneJsonPath,
         });
+        this.stillWanted(session);
         this.token = creds.token;
-        if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
 
         // Reuse a live socket when only the tunnel is missing
-        if (!this.socketOpen()) await this.openSocket(creds);
+        if (!this.socketOpen()) await this.openSocket(creds, session);
 
         if (!this.authenticated) {
             try {
                 await this.request("auth:verify", {}, 10_000, false);
+                this.stillWanted(session);
                 this.authenticated = true;
             } catch (err) {
-                this.ws?.close();
-                this.ws = null;
+                // a suspended attempt's socket is already gone, and a newer one's isn't its to close
+                if (session === this.session) {
+                    this.ws?.close();
+                    this.ws = null;
+                }
                 throw err;
             }
         }
 
         // Remote scope requires a live tunnel before "connected"
         if (this.computerId !== "local" && !this.tunnelId) {
-            await this.openTunnel(this.computerId);
+            await this.openTunnel(this.computerId, session);
         }
 
         await this.resubscribe();
+        this.stillWanted(session);
         this.emitStatus(true);
     }
 
-    private async openSocket(creds: ResolvedCredentials): Promise<void> {
+    private async openSocket(creds: ResolvedCredentials, session: number): Promise<void> {
         const challenge = creds.challenge;
         const Ws = await webSocketImpl(!!challenge);
-        if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
+        this.stillWanted(session);
         await new Promise<void>((resolve, reject) => {
             const ws = challenge ? new Ws(creds.endpoint, { headers: challenge.headers }) : new Ws(creds.endpoint);
             let settled = false;
@@ -312,7 +326,10 @@ export class CraneTransport {
      */
     public keepConnected(): void {
         if (this.closedByUser) return;
+        const session = this.session;
         this.ensureConnected().catch((err) => {
+            // suspended or closed meanwhile: whoever wants it back asks again
+            if (session !== this.session) return;
             // a paired computer that is off is not an error: its status says so
             if (this.computerId === "local") debugErr(`reconnect to ${this.computerId} failed`, err);
             else console.warn("[transport] %s:", `reconnect to ${this.computerId} failed`, errorMessage(err));
@@ -321,9 +338,43 @@ export class CraneTransport {
         });
     }
 
+    /**
+     * Lets go of the connection and stops reconnecting (the computer was
+     * unpaired), keeping every listener, subscription and registration: the
+     * next call or keepConnected() connects again and replays them, and the
+     * status listeners hear it come back, as after any lost connection.
+     */
+    public suspend(): void {
+        if (this.closedByUser) return;
+        this.session++;
+        this.connecting = null;
+        this.cancelConnection?.();
+        this.cancelConnection = null;
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+        if (this.subRetryTimer) {
+            clearTimeout(this.subRetryTimer);
+            this.subRetryTimer = null;
+        }
+        this.reconnectAttempts = 0;
+        this.subRetryAttempts = 0;
+        this.ws?.close();
+        this.ws = null;
+        this.authenticated = false;
+        this.tunnelId = null;
+        // an announcement it rejects below is not sent again until it connects
+        this.lastSubscribedEvents = null;
+        this.rejectAllPending("PaperCrane connection was suspended");
+        this.emitStatus(false);
+    }
+
     /** Stops the transport for good; safe to call repeatedly. */
     public close(): void {
         this.closedByUser = true;
+        // an attempt still out gives up without a word
+        this.session++;
         this.cancelConnection?.();
         this.cancelConnection = null;
         if (this.reconnectTimer) {
@@ -352,7 +403,7 @@ export class CraneTransport {
         this.lastSubscribedEvents = null;
     }
 
-    private async openTunnel(computerId: string): Promise<void> {
+    private async openTunnel(computerId: string, session: number): Promise<void> {
         const id = newClientId("t");
         debug(`target=${computerId} opening tunnel ${id}`);
         try {
@@ -383,9 +434,10 @@ export class CraneTransport {
                     computerId,
                 });
             });
+            this.stillWanted(session);
         } catch (err) {
             debug(`target=${computerId} tunnel open FAILED: ${errorMessage(err)}`);
-            this.tunnelId = null;
+            if (session === this.session) this.tunnelId = null;
             throw err;
         }
         this.tunnelId = id;
