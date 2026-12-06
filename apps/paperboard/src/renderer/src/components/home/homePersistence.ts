@@ -1,16 +1,16 @@
 import { type Accessor, batch, createSignal, onCleanup } from "solid-js";
-import { config, errorMessage } from "@mileniumhq/paperapi";
+import { config, errorMessage, HOME_LAYOUTS, homeApi, type HomeLayoutName } from "@mileniumhq/paperapi";
+import { sameData } from "@mileniumhq/paperui";
 import { logToMain } from "../../lib/shell";
 import {
-    HOME_LAYOUT_COMPUTER,
-    HOME_LAYOUT_ID,
-    HOME_PHONE_LAYOUT_ID,
+    OLD_HOME_LAYOUT_IDS,
     parseHomeLayout,
     parsePhoneLayout,
+    renamedComputer,
     serializeHomeLayout,
+    THIS_COMPUTER,
     type HomeItem,
 } from "../../lib/homeLayout";
-import { defaultHomeItems } from "./builtins";
 
 const SAVE_DEBOUNCE_MS = 250;
 
@@ -23,9 +23,9 @@ export interface HomePersistence {
     /** why the last save failed, until a save goes through */
     saveError: Accessor<string | null>;
     /**
-     * A phone Home never arranged follows the window's layout ("default":
-     * the window's Home was never arranged either), laid out by the caller
-     * with show(); null once it is arranged.
+     * A Home never arranged: "default", this computer at a glance, or on a
+     * phone the window's layout when that was arranged. The caller lays it
+     * out for the room it has with show(); null once it is arranged.
      */
     unarranged: Accessor<HomeItem[] | "default" | null>;
     /** shows a layout that is not saved until it is changed */
@@ -39,54 +39,102 @@ export interface HomePersistence {
     startOver(): Promise<void>;
 }
 
-// Home's layout lives in the local daemon's shell document: the window's,
-// or the phone's (`phone`, fixed for Home's life), its own arrangement. An
-// unreadable layout is shown as an error and never saved over by accident:
-// nothing is saved until it is read, and only Start over replaces it.
-// Saves are debounced and run one at a time, in order; whatever is still
-// unsaved when Home goes is saved then. `glance` is the computer a Home
-// never arranged starts with at a glance.
-export function createHomePersistence(phone: Accessor<boolean>, glance: Accessor<string>): HomePersistence {
-    const layoutId = () => (phone() ? HOME_PHONE_LAYOUT_ID : HOME_LAYOUT_ID);
+const parse = (layout: HomeLayoutName, raw: unknown) => (layout === "phone" ? parsePhoneLayout(raw) : parseHomeLayout(raw));
+
+// Home is the same on every paired computer: its window and phone layouts
+// are on the list they all hold (homeApi), and a change made on one shows on
+// the others as they hear of it. That list names each computer by the id they
+// all know it by, which the shell calls "local" on the computer it runs on.
+//
+// An unreadable layout is shown as an error and never saved over by
+// accident: nothing is saved until it is read, and only Start over replaces
+// it. Saves are debounced and run one at a time, in order; whatever is still
+// unsaved when Home goes is saved then. A change heard while one made here
+// is unsaved waits for that save, which is the newest.
+export function createHomePersistence(phone: Accessor<boolean>, listsThisComputer: Accessor<boolean>): HomePersistence {
+    const layout = (): HomeLayoutName => (phone() ? "phone" : "window");
     const [items, setItems] = createSignal<HomeItem[]>([]);
     const [loadState, setLoadState] = createSignal<HomeLoadState>("loading");
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const [unarranged, setUnarranged] = createSignal<HomeItem[] | "default" | null>(null);
+    // the id the other computers know this one by, once read
+    let self: string | null = null;
+    const fromShared = (list: HomeItem[]) => (self && listsThisComputer() ? renamedComputer(list, self, THIS_COMPUTER) : list);
+    const toShared = (list: HomeItem[]) => (self ? renamedComputer(list, THIS_COMPUTER, self) : list);
 
-    const load = async () => {
-        setLoadState("loading");
-        try {
-            const raw = await config.get(layoutId(), undefined, HOME_LAYOUT_COMPUTER);
-            setUnarranged(null);
-            if (raw !== null && raw !== undefined) setItems(phone() ? parsePhoneLayout(raw) : parseHomeLayout(raw));
-            else if (!phone()) {
-                // a Home never arranged starts with this computer at a glance
-                // (on a host without one, the first computer it lists);
-                // nothing is saved until it is changed
-                setItems(defaultHomeItems(glance()));
-            } else {
-                // a phone never arranged shows the window's Home, laid out on
-                // pages as tall as the screen, until it is changed
-                const window = await config.get(HOME_LAYOUT_ID, undefined, HOME_LAYOUT_COMPUTER);
-                setUnarranged(window === null || window === undefined ? "default" : parseHomeLayout(window));
-            }
-            setLoadState("ready");
-        } catch (err) {
-            logToMain("error", "Failed to load the Home layout:", err);
-            setLoadState({ error: errorMessage(err) });
+    // a layout that says the same keeps its tiles
+    const keep = <T,>(set: (next: T) => void, before: T, next: T) => {
+        if (!sameData(before, next)) set(next);
+    };
+    // TODO(remove after v0.6): Home as v0.4 kept it, in this computer's own
+    // settings, becomes every computer's the first time it is read
+    const bringOldHome = async (layouts: Record<HomeLayoutName, unknown>, computerId: string) => {
+        for (const name of HOME_LAYOUTS) {
+            const old = await config.get(OLD_HOME_LAYOUT_IDS[name], undefined, THIS_COMPUTER);
+            if (old === null || old === undefined) continue;
+            const shared = serializeHomeLayout(renamedComputer(parse(name, old), THIS_COMPUTER, computerId));
+            await homeApi.set(name, shared);
+            layouts[name] = shared;
         }
+    };
+
+    const show = (layouts: Record<HomeLayoutName, unknown>) => {
+        const raw = layouts[layout()];
+        const window = layouts.window;
+        // parsed before anything changes: a layout that can't be read changes nothing
+        const next = raw !== null ? fromShared(parse(layout(), raw)) : null;
+        // a phone never arranged shows the window's Home, laid out on pages
+        // as tall as the screen, until it is changed; nothing is saved until then
+        const follows = raw !== null ? null : phone() && window !== null ? fromShared(parseHomeLayout(window)) : "default";
+        batch(() => {
+            keep(setUnarranged, unarranged(), follows);
+            if (next) keep(setItems, items(), next);
+            setLoadState("ready");
+        });
     };
 
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     let saving = false;
     let dirty = false;
+    // each change made here; a read that began before one doesn't undo it
+    let edits = 0;
+    let reads = 0;
+    const read = async (first: boolean) => {
+        const mine = ++reads;
+        const editsBefore = edits;
+        if (first) setLoadState("loading");
+        let layouts: Record<HomeLayoutName, unknown>;
+        try {
+            const answer = await homeApi.get();
+            self = answer.computerId;
+            layouts = answer.layouts;
+            if (layouts.window === null && layouts.phone === null) await bringOldHome(layouts, answer.computerId);
+        } catch (err) {
+            if (mine !== reads) return;
+            logToMain("error", "Failed to load the Home layout:", err);
+            // Home as it stands stays: the next change, or the connection coming back, reads it again
+            if (!first && loadState() === "ready") return;
+            setLoadState({ error: errorMessage(err) });
+            return;
+        }
+        // a newer read, or a change here, has what this one would
+        if (mine !== reads || edits !== editsBefore || dirty || saving) return;
+        try {
+            show(layouts);
+        } catch (err) {
+            // never shown over, or saved over: Home says it can't read it
+            logToMain("error", "Failed to read the Home layout:", err);
+            setLoadState({ error: errorMessage(err) });
+        }
+    };
+
     const flush = async () => {
         clearTimeout(saveTimer);
         if (saving || !dirty || loadState() !== "ready") return;
         saving = true;
         dirty = false;
         try {
-            await config.set(serializeHomeLayout(items()), layoutId(), undefined, HOME_LAYOUT_COMPUTER);
+            await homeApi.set(layout(), serializeHomeLayout(toShared(items())));
             setSaveError(null);
         } catch (err) {
             logToMain("error", "Failed to save the Home layout:", err);
@@ -100,6 +148,7 @@ export function createHomePersistence(phone: Accessor<boolean>, glance: Accessor
     };
 
     const commit = (next: HomeItem[]) => {
+        edits++;
         batch(() => {
             setUnarranged(null);
             setItems(next);
@@ -111,7 +160,8 @@ export function createHomePersistence(phone: Accessor<boolean>, glance: Accessor
 
     const startOver = async () => {
         try {
-            await config.set(serializeHomeLayout([]), layoutId(), undefined, HOME_LAYOUT_COMPUTER);
+            await homeApi.set(layout(), serializeHomeLayout([]));
+            edits++;
             batch(() => {
                 setUnarranged(null);
                 setItems([]);
@@ -123,7 +173,13 @@ export function createHomePersistence(phone: Accessor<boolean>, glance: Accessor
         }
     };
 
+    // another computer arranged Home, or this one's connection came back
+    const offChanged = homeApi.onChanged(() => {
+        if (loadState() !== "loading") void read(false);
+    });
+
     onCleanup(() => {
+        offChanged();
         clearTimeout(saveTimer);
         void flush();
     });
@@ -135,7 +191,7 @@ export function createHomePersistence(phone: Accessor<boolean>, glance: Accessor
         unarranged,
         show: setItems,
         commit,
-        load,
+        load: () => read(true),
         retrySave: () => {
             setSaveError(null);
             void flush();

@@ -6,14 +6,23 @@
 
 import { parseWidgetOptionValues, parseWidgetSize, WIDGET_MAX_WIDTH, isWidgetId, type WidgetOptionValues, type WidgetSize } from "@mileniumhq/paperapi";
 
-export const HOME_LAYOUT_ID = "shell-home-layout";
-/** Home spans every computer, so its layout is this machine's, never a remote's. */
-export const HOME_LAYOUT_COMPUTER = "local";
+/** TODO(remove after v0.6): where v0.4 kept Home, in this computer's own settings, before every computer shared it */
+export const OLD_HOME_LAYOUT_IDS = { window: "shell-home-layout", phone: "shell-home-phone-layout" } as const;
+/** what the shell calls the computer it runs on, which the other computers know by its own id */
+export const THIS_COMPUTER = "local";
 
 /** The computer a Home never arranged shows at a glance: this computer, or
  * on a host without one, the first computer it lists. */
 export function glanceComputerId(computers: readonly { id: string; isLocal?: boolean }[]): string {
-    return computers.find((c) => c.isLocal)?.id ?? computers[0]?.id ?? HOME_LAYOUT_COMPUTER;
+    return computers.find((c) => c.isLocal)?.id ?? computers[0]?.id ?? THIS_COMPUTER;
+}
+
+/**
+ * Home as every computer stores it names each computer by the id they all
+ * know it by; the shell calls the one it runs on "local". `from` becomes `to`.
+ */
+export function renamedComputer(items: HomeItem[], from: string, to: string): HomeItem[] {
+    return from === to || !items.some((item) => item.computerId === from) ? items : items.map((item) => (item.computerId === from ? { ...item, computerId: to } : item));
 }
 export const HOME_LAYOUT_VERSION = 2;
 /** The window gains and loses cells this many at a time, so cells stay a steady size. */
@@ -250,7 +259,6 @@ export function stepPlacement(p: Placement, dx: number, dy: number): Placement {
 // page is a band of PHONE_COLUMNS cells, so item x = page * PHONE_COLUMNS
 // + column, and the same item format and rules hold.
 
-export const HOME_PHONE_LAYOUT_ID = "shell-home-phone-layout";
 /** One column of the widest widget; the window grows by this many cells too. */
 export const PHONE_COLUMNS = WIDGET_MAX_WIDTH;
 export const MAX_PHONE_PAGES = Math.floor(MAX_CELLS_ACROSS / PHONE_COLUMNS);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HOME_LAYOUT_VERSION, parseHomeLayout, parsePhoneLayout, serializeHomeLayout, type HomeItem } from "../../src/renderer/src/lib/homeLayout";
+import { HOME_LAYOUT_VERSION, parseHomeLayout, parsePhoneLayout, renamedComputer, serializeHomeLayout, type HomeItem } from "../../src/renderer/src/lib/homeLayout";
 
 const clock: HomeItem = { id: "clock-1", source: "builtin", computerId: "local", widgetId: "clock", size: "4x1", x: 0, y: 0 };
 const pinned: HomeItem = {
@@ -38,5 +38,15 @@ describe("Home layout", () => {
         expect(damaged).toHaveLength(14);
         // a phone layout also refuses a widget across two pages
         expect(() => parsePhoneLayout(doc([{ ...clock, x: 2 }]))).toThrow(/spans two pages/);
+    });
+
+    // Every computer stores Home by the ids they all know; each shell calls itself "local".
+    test("a shared Home names this computer by its own id, and the shell's copy calls it local", () => {
+        const far: HomeItem = { ...clock, id: "clock-2", computerId: "c-far", x: 4 };
+        const shared = renamedComputer([clock, far], "local", "c-self");
+        expect(shared.map((item) => item.computerId)).toEqual(["c-self", "c-far"]);
+        expect(renamedComputer(shared, "c-self", "local")).toEqual([clock, far]);
+        const untouched = [far];
+        expect(renamedComputer(untouched, "local", "c-self")).toBe(untouched);
     });
 });
