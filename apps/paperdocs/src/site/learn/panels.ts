@@ -35,6 +35,8 @@ interface LearnPanelBase {
 export interface FeaturesPanel extends LearnPanelBase {
     kind: "features";
     headline: string;
+    /** where the headline may wrap (MarketingHeading) */
+    headlineLines?: string[];
     /** the hero screenshot under the headline */
     image: string;
     alt: string;
@@ -135,46 +137,49 @@ export const LEARN_PANELS: LearnPanel[] = [
     {
         slug: "bot-creator",
         kind: "features",
-        summary: "Your own Discord bots, without code",
+        summary: "Discord, Telegram and Slack bots, without code",
         name: "Bot Creator",
-        seoTitle: "Discord bot builder and automation | Paperboard",
+        seoTitle: "Discord, Telegram and Slack bot builder | Paperboard",
         icon: "/pictures/discord-bot.png",
         accent: "var(--paper-panel-botcreator)",
-        headline: "Your own Discord bot",
-        description:
-            "Make slash commands, buttons, and polls without writing code, then decide what they do in Blocks, from starting a server to asking your agent.",
+        headline: "Bots without code",
+        headlineLines: ["Bots without", "code"],
+        description: "Make Discord, Telegram and Slack bots with commands, buttons and polls, then decide what they do in Blocks.",
         image: "/screens/botcreator-2.png",
-        alt: "A bot's overview: whether it is connected, how fast it answers, and the latest messages it heard",
+        alt: "A bot's health and the latest messages it heard",
         features: [
             {
-                title: "Run several bots",
-                description: "Each bot gets its own token and commands. Turn any of them off with one switch.",
+                title: "Every platform",
+                description: "Run bots on Discord, Telegram and Slack side by side. Each gets its own token and commands, and turns off with one switch.",
                 image: "/screens/botcreator-1.png",
-                alt: "Several bots, each with its own token and commands",
+                alt: "Bots for Discord, Telegram and Slack, each with its own commands",
             },
             {
                 title: "Create commands",
-                description:
-                    "Build slash commands and buttons. Use Blocks for the logic behind them.",
-                image: "/screens/botcreator-5.png",
-                alt: "Slash commands the bot registers with Discord",
+                description: "Build commands, buttons and menus on every platform. Use Blocks for the logic behind them.",
+                image: "/screens/botcreator-3.png",
+                alt: "Commands a Telegram bot lists in its menu",
             },
             {
                 title: "Browse your servers",
-                description:
-                    "See channels, roles, and members, and send a message from the panel.",
+                description: "On Discord, see each server's channels, roles and members, and send a message from the panel.",
                 image: "/screens/botcreator-4.png",
-                alt: "A server's channels and roles, finding members and sending a message",
+                alt: "A Discord server's channels and roles, finding members and sending a message",
             },
             {
                 title: "Decide what it does",
-                description:
-                    "Answer a slash command with buttons, start a game server, or ask your agent. Each bot has its own Blocks project.",
+                description: "Answer a command with buttons, post a poll, or start a game server. Each bot has its own Blocks project.",
+                image: "/screens/botcreator-5.png",
+                alt: "A Slack command answered with buttons, built in Blocks",
+            },
+            {
+                title: "On your Home",
+                description: "Keep an eye on your bots and how often their commands run, right from Home.",
                 image: "/screens/botcreator-6.png",
-                alt: "A bot's games built in Blocks: a slash command answered with buttons",
+                alt: "Your bot's status and command activity on Home",
             },
         ],
-        note: "You'll need a Discord application and a bot token to connect. Visual workflows use the Blocks panel.",
+        note: "You'll need a bot token from Discord, Telegram or Slack. What a bot does is built in the Blocks panel.",
     },
     {
         slug: "blocks",
@@ -186,15 +191,14 @@ export const LEARN_PANELS: LearnPanel[] = [
         accent: "var(--paper-primary)",
         headline: "Connect your panels",
         description:
-            "Snap blocks together to automate every panel. Welcome a player who joins your server, and start it again if it crashes.",
-        image: "/screens/blocks-2.png",
-        alt: "Blocks that welcome players and restart a game server that crashed",
+            "Snap blocks together to automate every panel. Welcome a player who joins, restart a server every night, and remember counts between runs.",
+        image: "/screens/blocks-1.png",
+        alt: "Welcome players, and restart the server every night at 04:00",
         blend: [
             "var(--paper-panel-gameserver)",
             "var(--paper-panel-botcreator)",
-            "var(--paper-panel-actions)",
-            "var(--paper-panel-ai)",
             "var(--paper-panel-agents)",
+            "var(--paper-panel-blocks)",
         ],
         features: [
             {
@@ -205,25 +209,31 @@ export const LEARN_PANELS: LearnPanel[] = [
                 alt: "The Library, with blocks from every panel",
             },
             {
-                title: "Keep flows in projects",
+                title: "Start from a template",
                 description:
-                    "Every server and bot gets a project of its own, and you can make more. Each one shows a preview of its flows.",
-                image: "/screens/blocks-1.png",
-                alt: "Projects, each with a preview of its flows",
+                    "Begin with a ready-made flow, like restarting a game server every night at 04:00, and pick which of your computers runs it.",
+                image: "/screens/blocks-2.png",
+                alt: "Start from a ready-made flow, on any of your computers",
+            },
+            {
+                title: "Remember between runs",
+                description: "Data keeps counts and values through restarts, like how many times a page was visited.",
+                image: "/screens/blocks-4.png",
+                alt: "Data keeps counts and values between runs",
             },
             {
                 title: "Run it and watch",
                 description:
                     "Press Run to try a flow, and read what each block did in the console.",
-                image: "/screens/blocks-4.png",
-                alt: "Running a flow and reading its console",
+                image: "/screens/blocks-5.png",
+                alt: "Run a flow and read its console",
             },
             {
-                title: "Plan for what goes wrong",
+                title: "Runs on its own",
                 description:
-                    "Restart a server that crashed or bring a bot back, and say what happens if that fails too.",
-                image: "/screens/blocks-5.png",
-                alt: "Bringing a bot back, and handling it if that fails",
+                    "Each project runs in the background with Blocks closed, when something happens or on a schedule, like every day at 04:00. Each one shows a preview of its flows.",
+                image: "/screens/blocks-6.png",
+                alt: "Projects, each with a preview of its flows",
             },
         ],
     },

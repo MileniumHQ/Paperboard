@@ -70,7 +70,7 @@ function FeaturesPage(props: { panel: FeaturesPanel }) {
                     <Icon src={props.panel.icon} size={44} />
                     <span>{props.panel.name}</span>
                 </div>
-                <MarketingHeading level={1} text={props.panel.headline} size={76} />
+                <MarketingHeading level={1} text={props.panel.headline} lines={props.panel.headlineLines} size={76} />
                 <p class="learn-intro">{props.panel.description}</p>
                 <DownloadCta />
                 <figure class="learn-hero-shot screenshot-card">
