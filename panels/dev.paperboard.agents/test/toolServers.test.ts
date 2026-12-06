@@ -100,6 +100,9 @@ describe("tool-server config", () => {
         await expect(s.signIn("api")).rejects.toThrow(/header X-Key names the secret its sign-in would be saved under/);
         expect(vault.get("mcp.api.oauth")).toBe("the user's key");
         expect((await s.view()).config.servers.find((x) => x.name === "api")).toMatchObject({ oauth: false });
+        // moved, it keeps that key like any other header's: it was never a sign-in
+        await s.save({ name: "api", transport: "http", url: "http://127.0.0.1:9/elsewhere", enabled: false, headers: { "X-Key": { secret: "oauth" } } });
+        expect(vault.get("mcp.api.oauth")).toBe("the user's key");
     });
 
     test("a sign-in that can't be deleted keeps the server where it was", async () => {

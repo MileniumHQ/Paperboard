@@ -374,7 +374,8 @@ export class McpServers {
         // the old address's tokens (its token endpoint, its resource) never go to the new one: gone
         // before the new address is saved, so neither a failed delete nor a turn that connects
         // meanwhile can send them there. A save that then fails only asks the user to sign in again
-        const moved = old?.transport === "http" && address(spec) !== old.url;
+        // (only while signing in is on: off, nothing of a sign-in is saved, and the name may be a v0.4 key)
+        const moved = old?.transport === "http" && old.oauth && address(spec) !== old.url;
         if (moved) {
             await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
                 throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
