@@ -353,9 +353,10 @@ export class Peers extends EventEmitter {
             }
             // The computer that entered the code takes this group's Home; its
             // own comes only where the group has none. A new life of each
-            // Home line here outlives whatever the two lists counted.
+            // Home line here outlives what it handed over, all of it, even on
+            // a fresh start that brings only itself.
             for (const home of homes) {
-                const came = brought.find((line) => line.key === home.key);
+                const came = theirs.find((line) => line.key === home.key);
                 this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
             }
         }
