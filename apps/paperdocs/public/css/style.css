@@ -1070,7 +1070,7 @@ body {
     text-align: center;
 }
 
-/* lines up with the link's padded text below it */
+/* in the left-aligned hero, lines up with the link's padded text below it */
 .download-beta {
     padding: 0 4px;
 }
