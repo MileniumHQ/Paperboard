@@ -26,8 +26,11 @@ function assertNotice(name, html, { owners, absent = [] }) {
     for (const owner of absent) assert.ok(!legal.includes(owner), `${name} names no ${owner} product, so it must not disclaim one`);
 }
 const NOTICES = {
-    landing: { owners: ["Mojang Studios, Microsoft, Re-Logic, Pocketpair, Valve, Facepunch Studios, Iron Gate AB, Wube Software, or Discord Inc."], absent: ["Anthropic", "Rinth, Inc."] },
-    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc."], absent: ["Rinth, Inc.", "Anthropic"] },
+    landing: {
+        owners: ["Mojang Studios, Microsoft, Re-Logic, Valve, Wube Software, Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."],
+        absent: ["Anthropic", "OpenAI", "Rinth, Inc.", "Pocketpair", "Facepunch Studios"],
+    },
+    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
     "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
     agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
     blocks: { owners: [] },
@@ -36,7 +39,7 @@ const NOTICES = {
 const landing = flatten(await read("index.html"));
 assertNotice("the landing page", landing, NOTICES.landing);
 assert.ok(
-    landing.includes("Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim, Factorio, and Discord are trademarks of their respective owners."),
+    landing.includes("Minecraft, Terraria, Team Fortress 2, Factorio, Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
     "the landing page must name the trademarks it disclaims",
 );
 
@@ -98,7 +101,7 @@ await assertImages("the landing", await read("index.html"));
     for (const gone of ["three", "aio-stage", "flight.js", "card-scroll.js", "dots-bar.js", "cta.js", "data-reveal", "<canvas", "importmap"]) {
         assert.ok(!raw.includes(gone), `the landing must not ship ${gone}`);
     }
-    for (const name of ["hero", "laptop", "mini-pc", "dev-board", "desktop"]) {
+    for (const name of ["city", "desk"]) {
         assert.ok(raw.includes(`/renders/${name}.png`), `the landing shows the ${name} render`);
     }
     for (const dir of ["models", "js/vendor"]) {

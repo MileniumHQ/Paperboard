@@ -1,6 +1,6 @@
 (() => {
-  // matches models/all-in-one.glb dims and palette (built in code so the
-  // studio can set its screen like the GLB devices)
+  // the all-in-one, built in code so the studio can set its screen like
+  // the other devices'
   const C = {
     shell: 0x173763,
     fascia: 0x2a6fd6,

@@ -22,8 +22,8 @@ tiles, enlarged and printed like the lettering (PaperUI's `MarketingGlyph`),
 between the two `words` of its name, over the `subtitle` and the download.
 `bun run glyphs` crops each listed icon's `layer-3` from `branding/icons` into
 `glyphs/`; the build fails while one no longer matches its icon. The words flank the icon on a screen
-wider than tall and sit above and below it on a taller one. `headline`,
-`description` and `image` still describe the panel on the main landing.
+wider than tall and sit above and below it on a taller one. `description`
+still describes the page to search engines.
 
 After its intro, a page scrolls through its `chapters`: one `world` beside
 their `steps`. Each step's copy (a title, a paragraph and a 4:3 screenshot)

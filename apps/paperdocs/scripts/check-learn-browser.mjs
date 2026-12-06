@@ -296,33 +296,21 @@ try {
         "The landing wordmark must use the same blue as every panel page",
     );
     assert.equal(await page.locator('.chart-section, script[src="/js/bar-chart.js"]').count(), 0);
-    // The developer section shows the first-panel tutorial's real commands.
-    // The prompt is drawn by CSS, so copying a line copies only the command.
-    assert.deepEqual(
-        await page.locator(".devs-command").allInnerTexts(),
-        ["npm create @mileniumhq/panel", "cd dev.example.hello", "bun install", "bun run build"],
-    );
-    assert.equal(
-        await page.locator(".devs-command").first().evaluate(element => getComputedStyle(element, "::before").userSelect),
-        "none",
-    );
-    // The landing is static: real screenshots and pre-rendered device art,
+    // The landing is static: its city and computers are pre-rendered,
     // no WebGL, so every browser and screen gets the same page.
     assert.equal(await page.locator("h1").count(), 1);
     assert.equal(await page.locator("canvas").count(), 0, "The landing must not draw with WebGL");
     assert.deepEqual(
-        await page.locator(".panel-row-button a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-        ["/agents/", "/game-server/", "/bot-creator/", "/blocks/"],
-        "The landing walks through three panels, then the one that connects them, each linking to its page",
+        await page.locator(".landing h2 .marketing-heading-label").allTextContents(),
+        ["A panel for every job.", "Connect your computers together", "All this and more."],
+        "After the cover, the landing shows its panels, connects your computers, and closes on its icons",
     );
+    // The panels' cards: one for each panel with a page, Agent left out,
+    // each leading to its page.
     assert.deepEqual(
-        await page.locator(".panel-row h3 .marketing-heading-label").allTextContents(),
-        ["An agent you text", "A server in minutes", "Your own Discord bot", "Connect your panels"],
-        "Panel rows reuse their learn page headlines",
-    );
-    assert.deepEqual(
-        await page.locator(".device-label").allInnerTexts(),
-        ["Your desktop", "An old laptop", "A mini PC", "A Raspberry Pi"],
+        await page.locator(".panel-card a").evaluateAll(links => links.map(link => new URL(link.href).pathname)),
+        ["/game-server/", "/bot-creator/", "/blocks/"],
+        "The landing's panel cards lead to Game Server, Bot Creator and Blocks",
     );
     assert.ok(!(await page.locator("main").innerText()).toLowerCase().includes("all-in-one"), "The landing must not call Paperboard an all-in-one toolkit");
     // Scroll the whole page so every lazy image loads, then prove each one
@@ -351,72 +339,165 @@ try {
     await page.mouse.move(720, 450);
     await page.mouse.wheel(0, 100);
     await page.waitForFunction(() => scrollY === 100);
-    console.log("verified the static landing: panels, device row, loaded art, no 3D engine, and native scrolling");
+    console.log("verified the static landing: its sections, loaded art, no 3D engine, and native scrolling");
 
-    // Every screen shape: nothing runs off the side, the hero heading keeps
-    // one type size and shares the copy's left edge, the computer stands above
-    // the fold beside the copy, each panel's copy card covers only a corner of
-    // its window and the cards trade sides, every panel headline is one size,
-    // the device row fits without devices overlapping, and the outro icons
-    // clear the copy.
-    const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    // Every screen shape: nothing runs off the side, the cover heading keeps
+    // one type size, the city stands under the copy with its towers above
+    // the fold, and the computers' table fits the screen under its copy.
     for (const [width, height] of [[2560, 1080], [1440, 900], [1280, 720], [1024, 768], [820, 1180], [844, 390], [390, 844], [360, 640], [320, 568]]) {
         const shapePage = await browser.newPage({ viewport: { width, height } });
         try {
             await shapePage.goto(`${origin}/`);
             await shapePage.evaluate(() => document.fonts.ready);
             assert.equal(await shapePage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `No horizontal scroll at ${width} × ${height}`);
-            const lineSizes = await shapePage.locator(".hero-section marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
-            assert.equal(new Set(lineSizes).size, 1, `Hero heading lines share one size at ${width} × ${height}: ${lineSizes}`);
-            const hero = await shapePage.locator(".hero-render img").boundingBox();
-            assert.ok(hero.x >= 0 && hero.x + hero.width <= width && hero.height <= height * 1.05, `The hero art fits the screen at ${width} × ${height}`);
-            const heroLefts = await shapePage.locator(".hero-copy .marketing-heading-lines, .hero-sub, .hero-copy a[data-download-button]").evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().left)));
-            assert.ok(Math.max(...heroLefts) - Math.min(...heroLefts) <= 2, `The hero heading, copy and download share one left edge at ${width} × ${height}: ${heroLefts}`);
-            if (width > 900) {
-                const copy = await shapePage.locator(".hero-copy").boundingBox();
-                assert.ok(hero.y >= 0 && hero.y + hero.height <= height, `The computer stands above the fold at ${width} × ${height}`);
-                assert.ok(hero.x >= copy.x + copy.width, `The computer sits beside the hero copy at ${width} × ${height}`);
-            }
-            const rows = await shapePage.locator(".panel-row").evaluateAll(features => features.map(feature => ({
-                shot: feature.querySelector(".panel-row-shot").getBoundingClientRect().toJSON(),
-                copy: feature.querySelector(".panel-row-copy").getBoundingClientRect().toJSON(),
-            })));
-            assert.equal(rows.length, 4);
-            const area = box => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
-            const shared = (a, b) => area({ left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) });
-            // A window stays on screen and mostly visible: its copy card covers
-            // a corner, never the window.
-            assert.ok(rows.every(row => row.shot.left >= 0 && row.shot.right <= width && row.copy.left >= 0 && row.copy.right <= width), `Panel windows and their copy stay on screen at ${width} × ${height}`);
-            assert.ok(rows.every(row => shared(row.shot, row.copy) <= area(row.shot) * 0.3), `A panel's copy covers at most a corner of its window at ${width} × ${height}`);
-            if (width > 900) {
-                const sides = rows.map(row => (row.copy.left + row.copy.right) / 2 > (row.shot.left + row.shot.right) / 2 ? "right" : "left");
-                assert.deepEqual(sides, ["right", "left", "right", "left"], `Panel copy trades sides at ${width} × ${height}`);
-            }
-            const headlineSizes = await shapePage.locator(".panel-row marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
-            assert.equal(new Set(headlineSizes).size, 1, `Panel headlines share one size at ${width} × ${height}: ${headlineSizes}`);
-            const devices = await shapePage.locator(".device .marketing-render").evaluateAll(images => images.map(image => image.getBoundingClientRect().toJSON()));
-            assert.equal(devices.length, 4);
-            assert.ok(devices.every(box => box.left >= 0 && box.right <= width && box.height > 20), `The device row fits at ${width} × ${height}`);
-            for (const [index, a] of devices.entries()) for (const b of devices.slice(index + 1)) {
-                assert.ok(!overlaps(a, b), `Devices must not overlap at ${width} × ${height}`);
-            }
-            const link = await shapePage.locator(".device-link").boundingBox();
-            assert.ok(link && Math.max(link.width, link.height) >= 24, `The dash between hosts and desktop needs a legible run at ${width} × ${height}`);
-            await shapePage.locator("[data-play-field]").scrollIntoViewIfNeeded();
+            const lineSizes = await shapePage.locator(".cover marketing-text").evaluateAll(elements => elements.map(element => Math.round(element.shadowRoot.querySelector("svg").getBoundingClientRect().height)));
+            assert.equal(new Set(lineSizes).size, 1, `Cover heading lines share one size at ${width} × ${height}: ${lineSizes}`);
+            // The city stands under the cover's copy, centred, its towers
+            // rising above the fold; a screen narrower than the city cuts it
+            // at both sides evenly.
+            await shapePage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+            const copy = await shapePage.locator(".cover-copy").boundingBox();
+            const city = await shapePage.locator(".cover-city img").boundingBox();
+            assert.ok(city.y >= copy.y + copy.height, `The city stays under the cover's copy at ${width} × ${height}`);
+            assert.ok(Math.abs(city.x + city.width / 2 - width / 2) <= 1, `The city is centred at ${width} × ${height}`);
+            if (height >= 720) assert.ok(city.y + city.height * 0.2 <= height, `The city's towers rise above the fold at ${width} × ${height}`);
+            const intro = await shapePage.locator(".connect .section-intro").boundingBox();
+            const desk = await shapePage.locator(".connect-desk img").boundingBox();
+            assert.ok(desk.y >= intro.y + intro.height, `The computers stand under their copy at ${width} × ${height}`);
+            assert.ok(Math.abs(desk.x + desk.width / 2 - width / 2) <= 1 && desk.width >= width - 1, `The computers' surface spans the screen, centred, at ${width} × ${height}`);
+        } finally { await shapePage.close(); }
+    }
+    console.log("verified the landing cover and computers across nine screen shapes");
+
+    // The city's towers: hovering one puts a dot on its icon and its card
+    // above it, a tap opens and closes it, a tap elsewhere or Escape closes
+    // it, and every card but Terminal's leads on. The card stays on screen
+    // at phone width.
+    const missions = { drive: true, terminal: false, "game-server": true, "bot-creator": true, blocks: true };
+    const towerPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await towerPage.goto(`${origin}/`);
+        await towerPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+        for (const [icon, leads] of Object.entries(missions)) {
+            const card = towerPage.locator(`#mission-${icon} [data-city-card]`);
+            assert.equal(await card.isVisible(), false, `${icon}'s card waits for its tower`);
+            // the icon itself, where a reader points, not the middle of the
+            // tower's box: towers overlap, so this is where stacking shows
+            const mark = await towerPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            await towerPage.mouse.move(mark.x + mark.width / 2, mark.y + mark.height / 2);
+            await card.waitFor({ state: "visible" });
+            assert.equal(await towerPage.locator(".city-spot[data-open], .city-spot:hover").count(), 1, `${icon}'s icon opens only its own tower`);
+            assert.equal(await card.locator("a").count(), leads ? 1 : 0, `${icon}'s card ${leads ? "has" : "has no"} Learn more`);
+            const dot = await towerPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            const box = await card.boundingBox();
+            assert.ok(box.y + box.height < dot.y, `${icon}'s card stands above its icon`);
+            await towerPage.mouse.move(4, 890);
+            await card.waitFor({ state: "hidden" });
+        }
+        await towerPage.locator('[aria-controls="mission-blocks"]').focus();
+        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "visible" });
+        await towerPage.keyboard.press("Escape");
+        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "hidden" });
+    } finally { await towerPage.close(); }
+    const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+        const tapPage = await touch.newPage();
+        await tapPage.goto(`${origin}/`);
+        await tapPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+        assert.equal(await tapPage.locator(".cover-hint").innerText(), "Tap a building to see its mission.");
+        for (const icon of Object.keys(missions)) {
+            const target = tapPage.locator(`[aria-controls="mission-${icon}"]`);
+            const card = tapPage.locator(`#mission-${icon} [data-city-card]`);
+            const dot = await tapPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            await tapPage.touchscreen.tap(dot.x + dot.width / 2, dot.y + dot.height / 2);
+            await card.waitFor({ state: "visible" });
+            assert.equal(await target.getAttribute("aria-expanded"), "true");
+            const box = await card.boundingBox();
+            const bar = await tapPage.locator(".site-topbar__bar").boundingBox();
+            assert.ok(box.x >= 0 && box.x + box.width <= 390, `${icon}'s card stays inside a phone's width`);
+            assert.ok(box.y >= bar.y + bar.height, `${icon}'s card stays clear of the topbar`);
+            await tapPage.touchscreen.tap(20, 830);
+            await card.waitFor({ state: "hidden" });
+        }
+        const drive = tapPage.locator('[aria-controls="mission-drive"]');
+        await drive.tap();
+        await drive.tap();
+        await tapPage.locator("#mission-drive [data-city-card]").waitFor({ state: "hidden" });
+    } finally { await touch.close(); }
+    console.log("verified the city's towers open their missions on hover, focus and tap");
+
+    // The outro's icons: a toy around the copy on wide screens, a still row
+    // under it on phones and without the script, never over the copy, and
+    // never outside their section.
+    const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    for (const [width, height] of [[2560, 1080], [1440, 900], [1024, 768], [844, 390], [390, 844], [320, 568]]) {
+        const outroPage = await browser.newPage({ viewport: { width, height } });
+        try {
+            await outroPage.goto(`${origin}/`);
+            await outroPage.locator("[data-play-field]").scrollIntoViewIfNeeded();
             const still = width <= 600;
-            if (still) await shapePage.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
-            else await shapePage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
-            const outro = await shapePage.evaluate(() => ({
+            if (still) await outroPage.locator('[data-play-field][data-play-state="still"]').waitFor({ state: "attached" });
+            else await outroPage.waitForFunction(() => [...document.querySelectorAll(".play-icon")].every(icon => icon.style.transform.includes("translate3d")));
+            const outro = await outroPage.evaluate(() => ({
                 copy: [...document.querySelectorAll(".outro-copy .marketing-heading-line, .outro-copy .download-cta")].map(element => element.getBoundingClientRect().toJSON()),
                 icons: [...document.querySelectorAll(".play-icon")].map(element => ({ box: element.getBoundingClientRect().toJSON(), transform: element.style.transform })),
                 field: document.querySelector("[data-play-field]").getBoundingClientRect().toJSON(),
             }));
+            assert.equal(outro.icons.length, 8);
             if (still) assert.ok(outro.icons.every(icon => icon.transform === ""), `Phones show the icons as a still row at ${width} × ${height}`);
-            assert.ok(outro.icons.every(icon => outro.copy.every(copy => !overlaps(icon.box, copy))), `Outro icons must clear the heading and download at ${width} × ${height}`);
+            assert.ok(outro.icons.every(icon => icon.box.width > 0 && outro.copy.every(copy => !overlaps(icon.box, copy))), `Outro icons show and clear the heading and download at ${width} × ${height}`);
             assert.ok(outro.icons.every(icon => icon.box.top >= outro.field.top - 1 && icon.box.bottom <= outro.field.bottom + 1), `Outro icons stay inside their section at ${width} × ${height}`);
-        } finally { await shapePage.close(); }
+        } finally { await outroPage.close(); }
     }
-    console.log("verified the landing hero, panel rows, device row and outro icons across nine screen shapes");
+    const scriptless = await browser.newPage({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+    try {
+        await scriptless.goto(`${origin}/`);
+        const row = await scriptless.locator(".play-icon").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
+        assert.ok(row.length === 8 && row.every(box => box.width === 56) && new Set(row.map(box => Math.round(box.top))).size === 2, "Without the script the outro icons stand in two still rows");
+    } finally { await scriptless.close(); }
+    console.log("verified the outro icons across six screen shapes and without the script");
+
+    // Fallbacks (public/js/fallbacks.js): a picture that fails keeps its box
+    // and hides its broken mark; a machine whose first scroll paints under
+    // 25 fps drops the grain and blur for the rest of the visit, and a fast
+    // one keeps them.
+    const broken = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await broken.route(/\.(png|webp)(\?.*)?$/, route => route.abort());
+        await broken.goto(`${origin}/`);
+        await broken.waitForFunction(() => document.querySelector(".city-map img")?.hasAttribute("data-failed"));
+        const city = await broken.locator(".city-map").boundingBox();
+        assert.ok(Math.abs(city.width / city.height - 3591 / 2239) < 0.02, "A failed city keeps its box, so its towers' targets keep their places");
+        assert.equal(await broken.locator(".city-map img").evaluate(image => getComputedStyle(image).opacity), "0", "A failed picture hides its broken mark");
+    } finally { await broken.close(); }
+    const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        // every frame takes 80 ms, as on a machine that can't keep up
+        await slow.addInitScript(() => { window.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 80); });
+        await slow.goto(`${origin}/`);
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), false);
+        await slow.mouse.move(700, 450);
+        for (let step = 0; step < 40 && !(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite"))); step += 1) {
+            await slow.mouse.wheel(0, 120);
+            await slow.waitForTimeout(100); // quiet: wheel steps a human would scroll at
+        }
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), true, "A slow first scroll turns the page lite");
+        assert.equal(await slow.locator(".bg-overlay-host").evaluate(element => getComputedStyle(element).display), "none", "Lite drops the film grain");
+        assert.equal(await slow.locator(".site-topbar__bar").evaluate(element => getComputedStyle(element, "::before").backdropFilter ?? "none"), "none", "Lite drops the glass blur");
+        await slow.goto(`${origin}/game-server/`);
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), true, "Lite holds for the rest of the visit");
+    } finally { await slow.close(); }
+    const fast = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await fast.goto(`${origin}/`);
+        await fast.mouse.move(700, 450);
+        for (let step = 0; step < 20; step += 1) {
+            await fast.mouse.wheel(0, 120);
+            await fast.waitForTimeout(60); // quiet: wheel steps a human would scroll at
+        }
+        assert.equal(await fast.evaluate(() => document.documentElement.hasAttribute("data-lite")), false, "A fast machine keeps the grain and blur");
+    } finally { await fast.close(); }
+    console.log("verified failed pictures keep their boxes, and slow machines go lite");
 
     // The icons are solid against the copy: one thrown or dragged onto the
     // heading ends up beside it, and pushing one into another moves it.
@@ -530,6 +611,7 @@ try {
         assert.ok(await calm.locator(".play-icon").evaluateAll(elements => elements.every(element => element.style.transform === "" && getComputedStyle(element).position === "static")), "Reduced motion leaves the icons still");
     } finally { await calm.close(); }
     console.log("verified reduced motion keeps the outro icons still");
+
     await page.setViewportSize({ width: 390, height: 844 });
     for (const slug of ["blocks", "game-server", "bot-creator", "agents"]) {
         await page.goto(`${origin}/${slug}/`);

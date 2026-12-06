@@ -26,19 +26,18 @@ interface LearnPanelBase {
     seoTitle: string;
     icon: string;
     accent: string;
-    headline: string;
-    /** where the headline may wrap; every panel's headline is set at one size */
-    headlineLines: string[];
     description: string;
     summary: string;
-    image: string;
-    alt: string;
     /** colours the page's field blends, top to bottom, for a panel that stands for several others; any count. Without it the field is the accent alone. The accent still drives the buttons. */
     blend?: string[];
 }
 /** A page that opens on its headline and hero screenshot, then shows its features and an outro with the download, a `note` and the other panels. */
 export interface FeaturesPanel extends LearnPanelBase {
     kind: "features";
+    headline: string;
+    /** the hero screenshot under the headline */
+    image: string;
+    alt: string;
     features: PanelFeature[];
     note?: string;
 }
@@ -70,64 +69,6 @@ export function featuresOf(panel: LearnPanel): FeaturesPanel | undefined {
 // in this order: the site lists the panels this way everywhere.
 export const LEARN_PANELS: LearnPanel[] = [
     {
-        slug: "agents",
-        kind: "features",
-        summary: "An agent you text, with a computer of its own",
-        name: "Agent",
-        seoTitle: "Your own AI agent | Paperboard",
-        icon: "/pictures/agents.png",
-        accent: "var(--paper-panel-agents)",
-        headline: "An agent you text",
-        headlineLines: ["An agent", "you text"],
-        description:
-            "Text it like a friend. It makes you apps, browses the web, and asks before it touches your computer.",
-        image: "/screens/agents-5.png",
-        alt: "Texting your agent to wipe a game server, and the new map it sends back",
-        features: [
-            {
-                title: "It makes you apps",
-                description:
-                    "Ask for a planner, a tracker, or a list, and it builds a small app that opens beside the chat.",
-                image: "/screens/agents-1.png",
-                alt: "An app the agent made, open beside the chat",
-            },
-            {
-                title: "It has a computer of its own",
-                description: "It browses the web in its own browser, which you can watch and use yourself.",
-                image: "/screens/agents-2.png",
-                alt: "The agent's computer, a web browser you can watch and use",
-            },
-            {
-                title: "It remembers what matters",
-                description: "It keeps facts and notes as you talk. Read them all, and make it forget anything.",
-                image: "/screens/agents-6.png",
-                alt: "What the agent remembers: short facts and longer notes",
-            },
-            {
-                title: "It asks before it touches your computer",
-                description:
-                    "To open a folder or a shell on your computer, it asks first. Allow it once, always, or decline. A command that needs sudo shows on a card, exactly as it runs: you type your password for it, and it never sees it. Close its shells and change your mind on the Access page.",
-                image: "/screens/agents-3.png",
-                alt: "The agent asking permission to remove files in a folder, with Allow this time, Always allow and Decline",
-            },
-            {
-                title: "It adds its own tools",
-                description:
-                    "Ask it to connect a service, or add a tool server yourself. Their keys stay safe in Paperboard's vault.",
-                image: "/screens/agents-tools.png",
-                alt: "The agent's tool servers, each with its own switch, and a way to add another",
-            },
-            {
-                title: "It keeps your routines",
-                description:
-                    "Ask for a reminder or a daily check-in, and it runs on a schedule you can see and delete.",
-                image: "/screens/agents-7.png",
-                alt: "Routines: what the agent does on a schedule",
-            },
-        ],
-        note: "You'll need a ChatGPT, Google, or Claude account, or another provider through OpenCode, which has free models too.",
-    },
-    {
         slug: "game-server",
         kind: "story",
         summary: "Servers for Minecraft, Counter-Strike 2, Rust & more",
@@ -135,8 +76,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         seoTitle: "Game server manager for Minecraft, Rust and more | Paperboard",
         icon: "/pictures/game-server.png",
         accent: "var(--paper-panel-gameserver)",
-        headline: "A server in minutes",
-        headlineLines: ["A server", "in minutes"],
         description:
             "Run servers for Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim and Factorio on your own computer. Pick a game, and Paperboard sets up the rest. No terminal needed.",
         intro: {
@@ -192,8 +131,6 @@ export const LEARN_PANELS: LearnPanel[] = [
             world: "wide",
             supported: ["Minecraft", "Terraria", "Palworld", "Team Fortress\u00a02", "Counter-Strike\u00a02", "Garry's Mod", "Rust", "Valheim", "Factorio"],
         },
-        image: "/screens/gameserver-hero.png",
-        alt: "Servers for Minecraft, Terraria, Palworld, Garry's Mod, Rust, Team Fortress 2 and Counter-Strike 2",
     },
     {
         slug: "bot-creator",
@@ -204,7 +141,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/discord-bot.png",
         accent: "var(--paper-panel-botcreator)",
         headline: "Your own Discord bot",
-        headlineLines: ["Your own", "Discord bot"],
         description:
             "Make slash commands, buttons, and polls without writing code, then decide what they do in Blocks, from starting a server to asking your agent.",
         image: "/screens/botcreator-2.png",
@@ -249,7 +185,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         icon: "/pictures/blocks.png",
         accent: "var(--paper-primary)",
         headline: "Connect your panels",
-        headlineLines: ["Connect", "your panels"],
         description:
             "Snap blocks together to automate every panel. Welcome a player who joins your server, and start it again if it crashes.",
         image: "/screens/blocks-2.png",
@@ -292,6 +227,63 @@ export const LEARN_PANELS: LearnPanel[] = [
             },
         ],
     },
+    {
+        slug: "agents",
+        kind: "features",
+        summary: "An agent you text, with a computer of its own",
+        name: "Agent",
+        seoTitle: "Your own AI agent | Paperboard",
+        icon: "/pictures/agents.png",
+        accent: "var(--paper-panel-agents)",
+        headline: "An agent you text",
+        description:
+            "Text it like a friend. It makes you apps, browses the web, and asks before it touches your computer.",
+        image: "/screens/agents-5.png",
+        alt: "Texting your agent to wipe a game server, and the new map it sends back",
+        features: [
+            {
+                title: "It makes you apps",
+                description:
+                    "Ask for a planner, a tracker, or a list, and it builds a small app that opens beside the chat.",
+                image: "/screens/agents-1.png",
+                alt: "An app the agent made, open beside the chat",
+            },
+            {
+                title: "It has a computer of its own",
+                description: "It browses the web in its own browser, which you can watch and use yourself.",
+                image: "/screens/agents-2.png",
+                alt: "The agent's computer, a web browser you can watch and use",
+            },
+            {
+                title: "It remembers what matters",
+                description: "It keeps facts and notes as you talk. Read them all, and make it forget anything.",
+                image: "/screens/agents-6.png",
+                alt: "What the agent remembers: short facts and longer notes",
+            },
+            {
+                title: "It asks before it touches your computer",
+                description:
+                    "To open a folder or a shell on your computer, it asks first. Allow it once, always, or decline. A command that needs sudo shows on a card, exactly as it runs: you type your password for it, and it never sees it. Close its shells and change your mind on the Access page.",
+                image: "/screens/agents-3.png",
+                alt: "The agent asking permission to remove files in a folder, with Allow this time, Always allow and Decline",
+            },
+            {
+                title: "It adds its own tools",
+                description:
+                    "Ask it to connect a service, or add a tool server yourself. Their keys stay safe in Paperboard's vault.",
+                image: "/screens/agents-tools.png",
+                alt: "The agent's tool servers, each with its own switch, and a way to add another",
+            },
+            {
+                title: "It keeps your routines",
+                description:
+                    "Ask for a reminder or a daily check-in, and it runs on a schedule you can see and delete.",
+                image: "/screens/agents-7.png",
+                alt: "Routines: what the agent does on a schedule",
+            },
+        ],
+        note: "You'll need a ChatGPT, Google, or Claude account, or another provider through OpenCode, which has free models too.",
+    },
 ];
 
 // Learn pages that moved, kept as redirects so old links still land.
@@ -299,6 +291,3 @@ export const MOVED_LEARN_PAGES: { path: string; target: string }[] = [
     { path: "/ai/", target: "/agents/" },
     { path: "/actions/", target: "/blocks/" },
 ];
-
-/** The longest headline line of any panel: their headlines share one size. */
-export const HEADLINE_FIT_LENGTH = Math.max(...LEARN_PANELS.flatMap((panel) => panel.headlineLines.map((line) => line.length)));

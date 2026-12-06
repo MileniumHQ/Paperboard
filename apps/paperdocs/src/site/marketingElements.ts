@@ -6,7 +6,7 @@ import { createIconPlay, defineMarketingText, type IconPlay } from "@mileniumhq/
 defineMarketingText();
 
 // Phones have no room around the copy for a toy, and reduced motion asks for
-// none: style.css sets the icons in a still row under the same query.
+// none: the icons keep style.css's still row there.
 const STILL_QUERY = "(max-width: 600px), (prefers-reduced-motion: reduce)";
 
 function startOutro() {
@@ -26,10 +26,13 @@ function startOutro() {
             return;
         }
         if (play) return;
+        // the toy's layout (style.css) until it scatters them; it says
+        // "unavailable" if it can't, and the still row comes back
+        field.dataset.playState = "starting";
         const current = createIconPlay(field, icons, { size: 84, avoid: copy, reduceMotion: false });
         play = current;
         current.ready.catch((error: unknown) => {
-            // quiet: the field says the toy is unavailable, and style.css hides the icons
+            // quiet: the field says the toy is unavailable, and style.css sets the icons in their still row
             console.error("Icon playground unavailable", error);
         });
     };

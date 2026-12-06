@@ -21,6 +21,9 @@ export const TRADEMARKS: Trademark[] = [
     { name: "Valheim", match: /\bValheim\b/, owners: ["Iron Gate AB"] },
     { name: "Factorio", match: /\bFactorio\b/, owners: ["Wube Software"] },
     { name: "Discord", match: /\bDiscord\b/, owners: ["Discord Inc."] },
+    { name: "Slack", match: /\bSlack\b/, owners: ["Slack Technologies"] },
+    { name: "Telegram", match: /\bTelegram\b/, owners: ["Telegram Group Inc."] },
+    { name: "Raspberry Pi", match: /\bRaspberry Pi\b/, owners: ["Raspberry Pi Ltd"] },
     { name: "Scratch", match: /\bScratch\b/, owners: ["MIT"] },
     { name: "Modrinth", match: /\bModrinth\b/, owners: ["Rinth, Inc."] },
     { name: "ChatGPT", match: /\bChatGPT\b/, owners: ["OpenAI"] },
@@ -68,11 +71,6 @@ export function learnPageText(panel: LearnPanel): string[] {
         panel.note ?? "",
         ...panel.features.flatMap((feature) => [feature.title, feature.description, feature.alt]),
     ];
-}
-
-/** The copy the landing's chapter for a panel shows. */
-export function landingRowText(panel: LearnPanel): string[] {
-    return [panel.name, panel.headline, panel.description, panel.alt];
 }
 
 /** "a", "a or b", "a, b, or c" */

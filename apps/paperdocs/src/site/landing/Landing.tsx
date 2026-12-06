@@ -2,8 +2,9 @@ import { For, Show, type ParentProps } from "solid-js";
 import { MarketingButton, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingHeading } from "./MarketingHeading";
 import { Icon, Render, Screenshot } from "./Screenshot";
-import { HEADLINE_FIT_LENGTH, LEARN_PANELS, type LearnPanel } from "../learn/panels";
-import { landingRowText, listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
+import { LEARN_PANELS } from "../learn/panels";
+import RENDERS from "./renders.json";
+import { listOf, sentence, trademarkNotice, type TrademarkNotice } from "../trademarks";
 import {
     docsDropdownHtml,
     footerDocsHtml,
@@ -16,50 +17,13 @@ import {
 // The site landing (/). It ships as its own static document
 // (scripts/prerender-site.mjs gives it /css/style.css and the public/js/*.js
 // chrome scripts), not through SitePage. Every image is a static file: the
-// device art is rendered ahead of time from the models (scripts/renders/), so
+// cover's city and the computers on their table are rendered ahead of time (scripts/renders/), so
 // the page needs no WebGL and looks the same on every browser and screen.
 //
 // Lettering and buttons are PaperUI Marketing: buttons are plain markup, and
 // MarketingText's <marketing-text> is defined by /js/marketing-elements.js in
 // the head. BgOverlay is still a custom element, so its markup is handed to
 // Solid as innerHTML inside .bg-overlay-host.
-
-// The panels the landing walks through, one row each, their copy alternating
-// sides, in the site's panel order: three that each do a job, then the one
-// that connects them. Their
-// copy and screenshots come from the learn pages, so a claim is written (and
-// corrected) in one place.
-function learnPanel(slug: string) {
-    const panel = LEARN_PANELS.find((candidate) => candidate.slug === slug);
-    if (!panel) throw new Error(`paperdocs: the landing features ${slug}, which has no learn page`);
-    return panel;
-}
-const LANDING_PANELS = ["agents", "game-server", "bot-creator", "blocks"].map(learnPanel);
-
-// A panel's window spans three quarters of the column (see .panel-row in
-// style.css); on phones it takes the full width, its copy under it.
-const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 900px";
-
-// The machines Paperboard can live on. Each sits in an equal slot, so a
-// flat board reads as clearly as a laptop.
-const HOSTS = [
-    { name: "laptop", label: "An old laptop" },
-    { name: "mini-pc", label: "A mini PC" },
-    { name: "dev-board", label: "A Raspberry Pi" },
-] as const;
-
-// The first-panel tutorial's opening commands (docs/developers/start/first-panel).
-const PANEL_COMMANDS = ["npm create @mileniumhq/panel", "cd dev.example.hello", "bun install", "bun run build"];
-
-const PLAY_ICONS = [
-    "/pictures/agents.png",
-    "/pictures/game-server.png",
-    "/pictures/discord-bot.png",
-    "/pictures/blocks.png",
-    "/pictures/crane.png",
-    "/pictures/panel-library.png",
-    "/pictures/paperapi.png",
-];
 
 function XIcon() {
     return (
@@ -264,68 +228,190 @@ export function MarketingChrome(props: ParentProps<{ text: string[] }>) {
     );
 }
 
-// A panel's chapter: its real window, large, on a paper card whose offset
-// sheet is the panel's colour, with its copy on an ink card (the topbar's
-// material) floating over the window's lower corner. Chapters trade
-// sides down the page.
-function PanelRow(props: { panel: LearnPanel; flip: boolean }) {
+const COVER_SUB =
+    "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers.";
+const COVER_ALT = "A model downtown at sunset, seen from a corner, with a river and a bridge along one side, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
+const COVER_HINT = "Hover over a building to see its mission.";
+const COVER_HINT_TOUCH = "Tap a building to see its mission.";
+
+// What each panel's tower says when it is hovered or tapped, and where it
+// leads; a panel without a page of its own yet has no link.
+const MISSIONS: { icon: string; name: string; text: string; href?: string }[] = [
+    { icon: "drive", name: "Drive", text: "Manage backups and copy files across drives and computers.", href: "/docs/paperboard/backups/" },
+    { icon: "terminal", name: "Terminal", text: "Persistent processes accessible anywhere." },
+    { icon: "game-server", name: "Game Server", text: "Host Minecraft, Terraria, TF2, and more without a console.", href: "/game-server" },
+    { icon: "bot-creator", name: "Bot Creator", text: "Create Discord, Slack, and Telegram bots without code.", href: "/bot-creator" },
+    { icon: "blocks", name: "Blocks", text: "Link your panels together with familiar automation tools.", href: "/blocks" },
+];
+
+// Where each tower stands in the city's picture, as fractions of it
+// (recorded by scripts/render-models.mjs): its icon's middle and its box.
+const CITY_SPOTS: Record<string, { dot: number[]; box: number[] }> = RENDERS.city.spots;
+const pct = (fraction: number) => `${(fraction * 100).toFixed(2)}%`;
+// Towers overlap in the picture, so a nearer tower's target (lower in the
+// picture) lies over a farther one's: each target stacks by its box's bottom.
+const DEPTH = Object.fromEntries(
+    Object.entries(CITY_SPOTS)
+        .sort(([, a], [, b]) => a.box[3] - b.box[3])
+        .map(([icon], index) => [icon, index + 1]),
+);
+
+/**
+ * The cover's city with a target over each panel's tower. Hovering one (or
+ * tapping it, or focusing it) puts a dot on its icon and a line up to a card
+ * with its mission; /js/city-map.js handles taps, Escape and keeping the card
+ * on screen. Without the script, hover still opens them.
+ */
+function CityMap() {
     return (
-        <article
-            class={props.flip ? "panel-row panel-row--flip" : "panel-row"}
-            style={{ "--panel-accent": props.panel.accent }}
-        >
-            <figure class="panel-row-shot screenshot-card">
-                <Screenshot src={props.panel.image} alt={props.panel.alt} sizes={PANEL_SHOT_SIZES} />
+        <div class="city-map" data-city-map>
+            <Render name="city" alt={COVER_ALT} sizes="min(1120px, 150vw)" priority wide />
+            <For each={MISSIONS}>
+                {(mission) => {
+                    const spot = CITY_SPOTS[mission.icon];
+                    if (!spot) throw new Error(`paperdocs: the city has no tower for ${mission.icon}; run bun run renders`);
+                    const [left, top, right, bottom] = spot.box;
+                    return (
+                        <div class="city-spot" data-city-spot>
+                            <button
+                                type="button"
+                                class="city-spot-target"
+                                style={{ left: pct(left), top: pct(top), width: pct(right - left), height: pct(bottom - top), "z-index": DEPTH[mission.icon] }}
+                                aria-expanded="false"
+                                aria-controls={`mission-${mission.icon}`}
+                            >
+                                <span class="sr-only">{mission.name}</span>
+                            </button>
+                            <div class="city-mission" id={`mission-${mission.icon}`} style={{ left: pct(spot.dot[0]), top: pct(spot.dot[1]) }}>
+                                <span class="city-mission-dot" aria-hidden="true" />
+                                <span class="city-mission-line" aria-hidden="true" />
+                                <div class="city-mission-card" data-city-card>
+                                    <p class="city-mission-name">{mission.name}</p>
+                                    <p class="city-mission-text">{mission.text}</p>
+                                    <Show when={mission.href}>
+                                        {(href) => (
+                                            <MarketingButton href={href()}>
+                                                Learn more<span class="sr-only"> about {mission.name}</span>
+                                            </MarketingButton>
+                                        )}
+                                    </Show>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }}
+            </For>
+        </div>
+    );
+}
+// The panels the cover's towers lead to, as a grid of cards under the city:
+// the ones with a page of their own, in the site's order. Each card has its
+// own copy, its descriptions kept to one length so the cards match, and a
+// close crop of the panel as it is now (public/screens/landing-*.png); its
+// name, icon and colour come from the learn page.
+const GRID_PANELS = [
+    {
+        slug: "game-server",
+        headline: "A server in minutes",
+        text: "Host Minecraft, Terraria, Team Fortress 2 and more. Pick a game, and Paperboard sets up the rest.",
+        image: "/screens/landing-gameserver.png",
+        alt: "Game Server's servers: Minecraft, Terraria and Factorio servers, four online and two offline",
+    },
+    {
+        slug: "bot-creator",
+        headline: "Bots for every chat",
+        text: "Make Discord, Slack and Telegram bots with commands, buttons and polls, without writing code.",
+        image: "/screens/landing-botcreator.png",
+        alt: "A Discord bot's slash commands in Bot Creator: welcome, rules, status, poll, roll, leaderboard and ping",
+    },
+    {
+        slug: "blocks",
+        headline: "Connect your panels",
+        text: "Snap blocks together to automate any panel, like greeting players or restarting a crashed server.",
+        image: "/screens/landing-blocks.png",
+        alt: "A Blocks project that welcomes players who join, restarts the server when it crashes, and restarts it every night at 4:00",
+    },
+].map((card) => {
+    const panel = LEARN_PANELS.find((candidate) => candidate.slug === card.slug);
+    if (!panel) throw new Error(`paperdocs: the landing features ${card.slug}, which has no learn page`);
+    return { ...card, panel };
+});
+type GridPanel = (typeof GRID_PANELS)[number];
+const PANELS_SUB =
+    "Paperboard's apps, called panels, turn things that usually take a server and a terminal into simple, clean interfaces that run entirely on your computer. No programming experience needed, and each one is set up faster than you can read this paragraph.";
+// every card's headline at one size: the size the longest one fits at
+const PANEL_HEADLINE_FIT = Math.max(...GRID_PANELS.map((card) => card.headline.length));
+// three across from 900px, one under another below it
+const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 400px";
+
+/**
+ * A panel's card: its real window on a paper card whose offset sheet is the
+ * panel's colour, and its copy on an ink card overlapping the window's lower
+ * edge.
+ */
+function PanelCard(props: { card: GridPanel }) {
+    return (
+        <article class="panel-card" style={{ "--panel-accent": props.card.panel.accent }}>
+            <figure class="panel-card-shot screenshot-card">
+                <Screenshot src={props.card.image} alt={props.card.alt} sizes={PANEL_SHOT_SIZES} />
             </figure>
-            <div class="panel-row-copy">
-                <p class="panel-row-name">
-                    <Icon src={props.panel.icon} size={40} lazy />
-                    {props.panel.name}
+            <div class="panel-card-copy">
+                <p class="panel-card-name">
+                    <Icon src={props.card.panel.icon} size={32} lazy />
+                    {props.card.panel.name}
                 </p>
-                <MarketingHeading
-                    level={3}
-                    text={props.panel.headline}
-                    lines={props.panel.headlineLines}
-                    fitLength={HEADLINE_FIT_LENGTH}
-                    size={48}
-                />
-                <p>{props.panel.description}</p>
-                <MarketingButton class="panel-row-button" href={`/${props.panel.slug}/`}>
+                <MarketingHeading level={3} text={props.card.headline} fitLength={PANEL_HEADLINE_FIT} size={32} />
+                <p class="panel-card-text">{props.card.text}</p>
+                <MarketingButton class="panel-card-button" href={`/${props.card.slug}/`}>
                     {/* "Learn more", with the panel named for screen readers */}
                     <span>Learn more</span>
-                    <span class="sr-only"> about {props.panel.name}</span>
+                    <span class="sr-only"> about {props.card.panel.name}</span>
                 </MarketingButton>
             </div>
         </article>
     );
 }
 
-const HERO_SUB =
-    "Text your own AI agent, host a game server, and run a Discord bot, all from one app on your own computer. No terminal required.";
-const HERO_ALT = "A computer showing Paperboard's Home, with a game server's status and console beside the system widgets";
+// The outro's toy: the panels and the rest of Paperboard's family, to throw
+// around the closing download.
+const PLAY_ICONS = [
+    "/pictures/game-server.png",
+    "/pictures/discord-bot.png",
+    "/pictures/blocks.png",
+    "/pictures/drive.png",
+    "/pictures/terminal.png",
+    "/pictures/crane.png",
+    "/pictures/panel-library.png",
+    "/pictures/paperapi.png",
+];
+
+const CONNECT_SUB = "Manage files, spawn servers, create backups and run commands across all your computers.";
+const CONNECT_ALT =
+    "A desktop showing Paperboard's launcher beside an all-in-one installing Paperboard with npx @mileniumhq/paperboard and a laptop opening it, with a mini PC and a Raspberry Pi, each plugged in at the back, on an oak surface";
 
 export function Landing() {
     return (
-        <MarketingChrome text={[HERO_SUB, HERO_ALT, ...LANDING_PANELS.flatMap(landingRowText)]}>
+        <MarketingChrome
+            text={[COVER_SUB, COVER_ALT, COVER_HINT, COVER_HINT_TOUCH, ...MISSIONS.flatMap((mission) => [mission.name, mission.text]), PANELS_SUB, ...GRID_PANELS.flatMap((card) => [card.panel.name, card.headline, card.text, card.alt]), CONNECT_SUB, CONNECT_ALT]}
+        >
             <main class="page-layout landing">
-                <section class="hero-section">
-                    <div class="hero-copy">
+                <section class="cover">
+                    <div class="cover-copy">
                         <MarketingHeading
                             level={1}
                             text="Do more with your computer."
                             lines={["Do more with", "your computer."]}
-                            size={88}
+                            size={84}
                         />
-                        <p class="hero-sub">{HERO_SUB}</p>
+                        <p class="cover-sub">{COVER_SUB}</p>
                         <DownloadCta />
                     </div>
-                    <figure class="hero-render">
-                        <Render
-                            name="hero"
-                            alt={HERO_ALT}
-                            sizes="(max-width: 900px) 88vw, 46vw"
-                            priority
-                        />
+                    <figure class="cover-city">
+                        <CityMap />
+                        <figcaption class="cover-hint">
+                            <span class="cover-hint-hover">{COVER_HINT}</span>
+                            <span class="cover-hint-touch">{COVER_HINT_TOUCH}</span>
+                        </figcaption>
                     </figure>
                 </section>
 
@@ -338,83 +424,27 @@ export function Landing() {
                             lines={["A panel for", "every job."]}
                             size={60}
                         />
-                        <p>
-                            Paperboard's apps, called panels, turn things that usually take a server
-                            and a terminal into simple, clean interfaces that run entirely on your
-                            computer. No programming experience needed, and each one is set up faster
-                            than you can read this paragraph.
-                        </p>
+                        <p>{PANELS_SUB}</p>
                     </div>
-                    <For each={LANDING_PANELS}>
-                        {(panel, index) => <PanelRow panel={panel} flip={index() % 2 === 1} />}
-                    </For>
+                    <div class="panel-grid">
+                        <For each={GRID_PANELS}>{(card) => <PanelCard card={card} />}</For>
+                    </div>
                 </section>
 
-                <section class="landing-section anywhere-section" aria-labelledby="anywhere-heading">
+                <section class="landing-section connect" aria-labelledby="connect-heading">
                     <div class="section-intro">
                         <MarketingHeading
-                            id="anywhere-heading"
+                            id="connect-heading"
                             level={2}
-                            text="Paperboard runs anywhere."
-                            lines={["Paperboard", "runs anywhere."]}
-                            size={60}
+                            text="Connect your computers together"
+                            lines={["Connect your", "computers together"]}
+                            size={64}
                         />
-                        <p>
-                            Paperboard is 100% compatible with macOS, Windows, and Linux on x86, and
-                            macOS and Linux on ARM. You can run Paperboard on a VPS, an old laptop, or a
-                            Raspberry Pi and control it as if it were running locally on your primary
-                            desktop. It works on your phone too, and it updates itself in the
-                            background.
-                        </p>
+                        <p>{CONNECT_SUB}</p>
                     </div>
-                    <div class="device-map">
-                        <figure class="device device--desktop">
-                            <Render name="desktop" alt="" sizes="(max-width: 760px) 80vw, 420px" device />
-                            <figcaption class="device-label">Your desktop</figcaption>
-                        </figure>
-                        <div class="device-link" aria-hidden="true" />
-                        <ul class="device-hosts">
-                            <For each={HOSTS}>
-                                {(host) => (
-                                    <li class="device">
-                                        <span class="device-slot">
-                                            <Render name={host.name} alt="" sizes="(max-width: 760px) 30vw, 220px" device />
-                                        </span>
-                                        <span class="device-label">{host.label}</span>
-                                    </li>
-                                )}
-                            </For>
-                        </ul>
-                    </div>
-                </section>
-
-                <section class="landing-section devs-section" aria-labelledby="devs-heading">
-                    <div class="devs-copy">
-                        <MarketingHeading
-                            id="devs-heading"
-                            level={2}
-                            text="Devs: We're Open!"
-                            lines={["Devs:", "We're Open!"]}
-                            size={60}
-                        />
-                        <p>
-                            Paperboard's APIs are completely documented and MIT licensed, so
-                            developers can create their own panels with ease. Just run a command
-                            and get started with a panel template in seconds.
-                        </p>
-                        <div class="devs-actions">
-                            <MarketingButton href="/docs/">View Docs</MarketingButton>
-                            <MarketingButton variant="black" href="https://github.com/MileniumHQ/Paperboard" target="_blank" rel="noopener noreferrer">
-                                <span class="icon icon-github" aria-hidden="true" />
-                                <span>GitHub</span>
-                            </MarketingButton>
-                        </div>
-                    </div>
-                    <pre class="devs-sheet" aria-label="Commands that make, install and build a new panel">
-                        <code>
-                            <For each={PANEL_COMMANDS}>{(command) => <span class="devs-command">{command}</span>}</For>
-                        </code>
-                    </pre>
+                    <figure class="connect-desk">
+                        <Render name="desk" alt={CONNECT_ALT} sizes="100vw" wide />
+                    </figure>
                 </section>
 
                 <section class="outro-section" data-play-field>

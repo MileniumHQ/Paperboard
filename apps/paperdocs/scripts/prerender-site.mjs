@@ -76,11 +76,15 @@ function landingDocument(page, path) {
              fallbacks and then swapped them in, shifting everything below. -->
         <script src="/js/bg-overlay.js"></script>
         <script src="/js/marketing-elements.js"></script>
+        <!-- in the head, so a failed image is caught as it fails, and a visit
+             already found too slow paints lite from the start -->
+        <script src="/js/fallbacks.js"></script>
     </head>
     <body>
 ${stripSsrArtifacts(page.html)}
         <script src="/js/topbar.js"></script>
         <script src="/js/download-button.js"></script>
+        ${page.html.includes("data-city-map") ? '<script src="/js/city-map.js"></script>' : ""}
         ${page.learn ? '<script src="/js/learn-lightbox.js"></script>' : ""}
         ${page.learn && page.html.includes("data-world=") ? '<script src="/js/learn-world.js"></script>' : ""}
         <script src="/js/footer.js"></script>
