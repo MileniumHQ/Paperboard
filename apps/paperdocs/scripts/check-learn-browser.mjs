@@ -381,8 +381,12 @@ try {
         for (const [icon, leads] of Object.entries(missions)) {
             const card = towerPage.locator(`#mission-${icon} [data-city-card]`);
             assert.equal(await card.isVisible(), false, `${icon}'s card waits for its tower`);
-            await towerPage.locator(`[aria-controls="mission-${icon}"]`).hover();
+            // the icon itself, where a reader points, not the middle of the
+            // tower's box: towers overlap, so this is where stacking shows
+            const mark = await towerPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            await towerPage.mouse.move(mark.x + mark.width / 2, mark.y + mark.height / 2);
             await card.waitFor({ state: "visible" });
+            assert.equal(await towerPage.locator(".city-spot[data-open], .city-spot:hover").count(), 1, `${icon}'s icon opens only its own tower`);
             assert.equal(await card.locator("a").count(), leads ? 1 : 0, `${icon}'s card ${leads ? "has" : "has no"} Learn more`);
             const dot = await towerPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
             const box = await card.boundingBox();
@@ -404,7 +408,8 @@ try {
         for (const icon of Object.keys(missions)) {
             const target = tapPage.locator(`[aria-controls="mission-${icon}"]`);
             const card = tapPage.locator(`#mission-${icon} [data-city-card]`);
-            await target.tap();
+            const dot = await tapPage.locator(`#mission-${icon} .city-mission-dot`).boundingBox();
+            await tapPage.touchscreen.tap(dot.x + dot.width / 2, dot.y + dot.height / 2);
             await card.waitFor({ state: "visible" });
             assert.equal(await target.getAttribute("aria-expanded"), "true");
             const box = await card.boundingBox();

@@ -248,6 +248,13 @@ const MISSIONS: { icon: string; name: string; text: string; href?: string }[] = 
 // (recorded by scripts/render-models.mjs): its icon's middle and its box.
 const CITY_SPOTS: Record<string, { dot: number[]; box: number[] }> = RENDERS.city.spots;
 const pct = (fraction: number) => `${(fraction * 100).toFixed(2)}%`;
+// Towers overlap in the picture, so a nearer tower's target (lower in the
+// picture) lies over a farther one's: each target stacks by its box's bottom.
+const DEPTH = Object.fromEntries(
+    Object.entries(CITY_SPOTS)
+        .sort(([, a], [, b]) => a.box[3] - b.box[3])
+        .map(([icon], index) => [icon, index + 1]),
+);
 
 /**
  * The cover's city with a target over each panel's tower. Hovering one (or
@@ -269,7 +276,7 @@ function CityMap() {
                             <button
                                 type="button"
                                 class="city-spot-target"
-                                style={{ left: pct(left), top: pct(top), width: pct(right - left), height: pct(bottom - top) }}
+                                style={{ left: pct(left), top: pct(top), width: pct(right - left), height: pct(bottom - top), "z-index": DEPTH[mission.icon] }}
                                 aria-expanded="false"
                                 aria-controls={`mission-${mission.icon}`}
                             >
@@ -282,7 +289,11 @@ function CityMap() {
                                     <p class="city-mission-name">{mission.name}</p>
                                     <p class="city-mission-text">{mission.text}</p>
                                     <Show when={mission.href}>
-                                        {(href) => <MarketingButton href={href()}>Learn more</MarketingButton>}
+                                        {(href) => (
+                                            <MarketingButton href={href()}>
+                                                Learn more<span class="sr-only"> about {mission.name}</span>
+                                            </MarketingButton>
+                                        )}
                                     </Show>
                                 </div>
                             </div>
