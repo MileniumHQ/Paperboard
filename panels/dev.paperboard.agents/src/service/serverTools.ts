@@ -17,7 +17,7 @@ import { LIMITS, type ToolServerEntry, type ToolSignInEntry } from "../contract"
 import { OAUTH_SECRET, type ServerSpec, type ServerStatus, type ServerValue, type ToolsView } from "../toolsContract";
 import type { ToolResult } from "./computerMcp";
 import type { ToolSpec } from "./computerTools";
-import { parseServer, secretNames } from "./mcpConfig";
+import { checkEnteredServer, parseServer, secretNames } from "./mcpConfig";
 import type { McpServers } from "./mcpServers";
 import type { Launch } from "./which";
 import { fault, type Toolset } from "./toolsets";
@@ -113,8 +113,8 @@ interface ProgramAsk {
 
 export class ServerTools {
     private pending: ProgramAsk | null = null;
-    /** servers with a sign-in card out, told about when they come up */
-    private awaiting = new Set<string>();
+    /** servers with a sign-in card out, by the address it signs in at, told about when they come up there */
+    private awaiting = new Map<string, string>();
 
     constructor(private deps: ServerToolsDeps) {}
 
@@ -260,15 +260,17 @@ export class ServerTools {
 
     private postSignIn(spec: ServerSpec) {
         if (spec.transport !== "http") return;
-        this.awaiting.add(spec.name);
+        this.awaiting.set(spec.name, spec.url);
         this.deps.post({ id: crypto.randomBytes(8).toString("hex"), at: Date.now(), kind: "tool-sign-in", server: spec.name, url: spec.url });
     }
 
     /** The tools changed: a server the user was asked to sign in to that's up now is told to the agent. */
     seen(view: ToolsView) {
-        for (const name of [...this.awaiting]) {
+        for (const [name, url] of [...this.awaiting]) {
             const s = view.status.find((x) => x.name === name);
-            if (!s) {
+            const spec = view.config.servers.find((x) => x.name === name);
+            // removed, or moved: the card's sign-in isn't the one it would come up with
+            if (!s || spec?.transport !== "http" || spec.url !== url) {
                 this.awaiting.delete(name);
                 continue;
             }
@@ -387,8 +389,11 @@ function specFrom(args: Record<string, unknown>, base: ServerSpec | null): Serve
     const kept: Record<string, unknown> = base && base.transport === transport ? { ...base } : {};
     const pick = (k: string, fallback: unknown) => (args[k] !== undefined ? args[k] : (kept[k] ?? fallback));
     const common = { name: args.name, where: "host", transport, enabled: pick("enabled", base?.enabled ?? true) };
-    if (transport === "http") return parseServer({ ...common, url: pick("url", undefined), headers: pick("headers", {}), oauth: pick("oauth", false), sse: pick("sse", false) });
-    return parseServer({ ...common, command: pick("command", undefined), args: pick("args", []), env: pick("env", {}) });
+    const spec = transport === "http"
+        ? parseServer({ ...common, url: pick("url", undefined), headers: pick("headers", {}), oauth: pick("oauth", false), sse: pick("sse", false) })
+        : parseServer({ ...common, command: pick("command", undefined), args: pick("args", []), env: pick("env", {}) });
+    // refused now, not once the user approves it
+    return checkEnteredServer(spec, base);
 }
 
 function statusText(s: ServerStatus): string {
