@@ -226,9 +226,10 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                                         <WidgetCard
                                             {...props}
                                             widget={widget}
+                                            sourceName="Paperboard"
+                                            home={localId()}
                                             // CPU and its like show one computer: the computers are what they offer
                                             homes={builtinWidget(widget.id)?.perComputer ? props.computers.map(({ id }) => id) : [localId()]}
-                                            entryAt={(size, computerId) => ({ source: "builtin", computerId, widget, size, sourceName: "Paperboard" })}
                                         />
                                     )}
                                 </For>
@@ -236,23 +237,27 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                         >
                             {(panelId) => (
                                 <For each={panelOf(panelId())?.widgets ?? []}>
-                                    {(widget) => (
-                                        <WidgetCard
-                                            {...props}
-                                            widget={widget}
-                                            homes={homesOf(panelId()).filter((computerId) =>
+                                    {(widget) => {
+                                        // the computers whose panel declares this widget, this one first
+                                        const homes = () =>
+                                            homesOf(panelId()).filter((computerId) =>
                                                 widgetPanels(computerId).some((panel) => panel.id === panelId() && panel.widgets?.some((w) => w.id === widget.id)),
-                                            )}
-                                            entryAt={(size, computerId) => ({
-                                                source: "panel",
-                                                computerId,
-                                                panelId: panelId(),
-                                                widget,
-                                                size,
-                                                sourceName: panelOf(panelId())?.name ?? panelId(),
-                                            })}
-                                        />
-                                    )}
+                                            );
+                                        return (
+                                            <Show when={homes()[0]}>
+                                                {(home) => (
+                                                    <WidgetCard
+                                                        {...props}
+                                                        widget={widget}
+                                                        panelId={panelId()}
+                                                        sourceName={panelOf(panelId())?.name ?? panelId()}
+                                                        home={home()}
+                                                        homes={homes()}
+                                                    />
+                                                )}
+                                            </Show>
+                                        );
+                                    }}
                                 </For>
                             )}
                         </Show>
@@ -289,9 +294,14 @@ type OfferedChoice = { key: string; computer: string; value: string; label: stri
 const WidgetCard: Component<
     WidgetLibraryProps & {
         widget: WidgetDeclaration;
-        /** the computers that can show it, the one it goes on unless a choice says another first */
+        /** the panel it is from; a built-in has none */
+        panelId?: string;
+        /** what the gallery calls where it is from */
+        sourceName: string;
+        /** the computer it goes on unless a choice says another */
+        home: string;
+        /** every computer that can show it, `home` among them */
         homes: string[];
-        entryAt: (size: string, computerId: string) => LibraryEntry;
     }
 > = (props) => {
     const [size, setSize] = createSignal(props.widget.sizes[0]);
@@ -303,19 +313,23 @@ const WidgetCard: Component<
     // a built-in's are its own. A computer that doesn't answer leaves its
     // choices out. Until every option has a value there is nothing to add.
     const declared = () => props.widget.options ?? [];
-    const isBuiltin = props.entryAt(props.widget.sizes[0], props.homes[0] ?? "").source === "builtin";
-    const perComputer = isBuiltin && Boolean(builtinWidget(props.widget.id)?.perComputer);
+    const perComputer = () => props.panelId === undefined && Boolean(builtinWidget(props.widget.id)?.perComputer);
+    const entryAt = (size: string, computerId: string): LibraryEntry => {
+        const panelId = props.panelId;
+        return panelId === undefined
+            ? { source: "builtin", computerId, widget: props.widget, size, sourceName: props.sourceName }
+            : { source: "panel", computerId, panelId, widget: props.widget, size, sourceName: props.sourceName };
+    };
     const choices = createRead(async () => {
-        if (isBuiltin) {
+        const panelId = props.panelId;
+        if (panelId === undefined) {
             const values = Object.fromEntries(declared().map((option) => [option.id, builtinWidget(props.widget.id)?.choices?.[option.id] ?? []]));
-            return { offers: [{ computer: props.homes[0] ?? "", values }], silent: [] as string[] };
+            return { offers: [{ computer: props.home, values }], silent: [] as string[] };
         }
         if (declared().length === 0) return { offers: props.homes.map((computer) => ({ computer, values: {} })), silent: [] as string[] };
-        // the panel is the same at every size, so a size switch asks nothing again
-        const from = props.entryAt(props.widget.sizes[0], props.homes[0] ?? "") as Extract<LibraryEntry, { source: "panel" }>;
         const answers = await Promise.allSettled(
             props.homes.map(async (computer): Promise<Offer> => {
-                const lists = await Promise.all(declared().map((option) => getWidgetChoices(computer, from.panelId, props.widget.id, option.id)));
+                const lists = await Promise.all(declared().map((option) => getWidgetChoices(computer, panelId, props.widget.id, option.id)));
                 return { computer, values: Object.fromEntries(declared().map((option, index) => [option.id, lists[index]!])) };
             }),
         );
@@ -330,19 +344,26 @@ const WidgetCard: Component<
     // what was picked stays picked while it is still offered; else the first choice
     const [picked, setPicked] = createSignal<Record<string, string>>({});
     const [pickedComputer, setPickedComputer] = createSignal<string | null>(null);
-    /** an option's choices: the first one's from every computer, the rest from the computer the first was chosen on */
+    /**
+     * An option's choices: the first one's from every computer, the rest
+     * from the computer the first was chosen on. Each computer's are its
+     * own, even with the same value: a shared saved command runs on the
+     * computer it is pinned on. Only a name more than one computer offers
+     * says which computer it is on.
+     */
     const listOf = (index: number): OfferedChoice[] => {
         const option = declared()[index]!;
         const from = index === 0 ? offers() : offers().filter((offer) => offer.computer === computer());
-        // a choice every computer offers (one shared between them) shows once, from the first that offers it
-        const seen = new Set<string>();
-        return from.flatMap((offer) =>
-            (offer.values[option.id] ?? []).flatMap((choice) => {
-                if (seen.has(choice.value)) return [];
-                seen.add(choice.value);
-                return [{ key: `${offer.computer}\n${choice.value}`, computer: offer.computer, value: choice.value, label: choice.label }];
-            }),
-        );
+        const all = from.flatMap((offer) => (offer.values[option.id] ?? []).map((choice) => ({ computer: offer.computer, ...choice })));
+        const computersBy = new Map<string, Set<string>>();
+        for (const { label, computer: at } of all) computersBy.set(label, (computersBy.get(label) ?? new Set()).add(at));
+        const nameOf = (id: string) => props.computers.find((c) => c.id === id)?.name ?? id;
+        return all.map(({ computer: at, value, label }) => ({
+            key: `${at}\n${value}`,
+            computer: at,
+            value,
+            label: (computersBy.get(label)?.size ?? 0) > 1 ? `${label} · ${nameOf(at)}` : label,
+        }));
     };
     const chosenAt = (index: number): OfferedChoice | undefined => {
         const list = listOf(index);
@@ -350,12 +371,12 @@ const WidgetCard: Component<
     };
     /** the computer the tile goes on */
     const computer = createMemo(() => {
-        if (perComputer) {
+        if (perComputer()) {
             const chosen = pickedComputer();
-            return chosen !== null && props.homes.includes(chosen) ? chosen : (props.homes[0] ?? "");
+            return chosen !== null && props.homes.includes(chosen) ? chosen : props.home;
         }
-        if (isBuiltin || declared().length === 0) return props.homes[0] ?? "";
-        return chosenAt(0)?.computer ?? props.homes[0] ?? "";
+        if (props.panelId === undefined || declared().length === 0) return props.home;
+        return chosenAt(0)?.computer ?? props.home;
     });
     /** the chosen values once every declared option has one; null until then */
     const options = createMemo<WidgetOptionValues | null>(() => {
@@ -371,7 +392,7 @@ const WidgetCard: Component<
     });
     const unavailable = () => props.full || options() === null;
     const entry = (): LibraryEntry => {
-        const at = props.entryAt(size(), computer());
+        const at = entryAt(size(), computer());
         const values = options();
         return values && Object.keys(values).length > 0 ? { ...at, options: values } : at;
     };
@@ -498,7 +519,7 @@ const WidgetCard: Component<
                     </For>
                 </div>
             </Show>
-            <Show when={perComputer && props.homes.length > 1}>
+            <Show when={perComputer() && props.homes.length > 1}>
                 <div class={styles.optionRow} role="group" aria-label="Computer">
                     <PaperText preset="hint">Computer</PaperText>
                     <PaperSelectMenu name={`${previewId}-computer`} fullWidth value={computer()} onValueChange={(value) => setPickedComputer(String(value))}>

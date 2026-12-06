@@ -274,8 +274,8 @@ export default function WidgetsGuideDoc() {
             </PaperCode>
             <PaperText preset="body" as="p">
                 The value is what the widget receives in <PaperCode>options</PaperCode>, and the label is what the dropdown shows.
-                The gallery asks the service on every computer that has the panel and shows their answers as one list. A value more than one computer gives, such as something they share, shows once.
-                The widget is then placed on the computer whose answer was chosen, this one first, and reads that computer's service. A second option lists only what that computer offers.
+                The gallery asks the service on every computer that has the panel and shows their answers as one list, without saying which computer each is on. Only a label more than one computer gives is followed by the computer's name.
+                The widget is then placed on the computer whose answer was chosen, and reads that computer's service. A second option lists only what that computer offers.
                 The rules for the answer are under <PaperLink href="/docs/paperapi/widgets/#widget-choices">Widget choices</PaperLink>.
             </PaperText>
 
