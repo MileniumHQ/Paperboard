@@ -8,3 +8,9 @@
 .logo :global(#wordmark) {
     fill: var(--paper-text);
 }
+
+.iconAway :global(#layer-1),
+.iconAway :global(#layer-2),
+.iconAway :global(#layer-3) {
+    visibility: hidden;
+}
