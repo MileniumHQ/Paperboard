@@ -29,6 +29,7 @@ export {
     paperFileViewParent,
     paperFileViewPicked,
     paperFileViewSize,
+    readPaperFileViewDrop,
     sortPaperFileViewEntries,
     type PaperFileViewKind,
 } from "./files";
