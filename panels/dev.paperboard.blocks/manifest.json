@@ -13,12 +13,12 @@
             {
                 "light": "./store/1-light.png",
                 "dark": "./store/1-dark.png",
-                "alt": "Projects, each with a preview of its flows"
+                "alt": "Welcome players, and restart the server every night at 04:00"
             },
             {
                 "light": "./store/2-light.png",
                 "dark": "./store/2-dark.png",
-                "alt": "Welcome players and restart a crashed game server"
+                "alt": "Start from a ready-made flow, on any of your computers"
             },
             {
                 "light": "./store/3-light.png",
@@ -28,12 +28,17 @@
             {
                 "light": "./store/4-light.png",
                 "dark": "./store/4-dark.png",
-                "alt": "Run a flow and read its console"
+                "alt": "Data keeps counts and values between runs"
             },
             {
                 "light": "./store/5-light.png",
                 "dark": "./store/5-dark.png",
-                "alt": "Bring a Discord bot back, and handle it if that fails"
+                "alt": "Run a flow and read its console"
+            },
+            {
+                "light": "./store/6-light.png",
+                "dark": "./store/6-dark.png",
+                "alt": "Projects, each with a preview of its flows"
             }
         ],
         "credits": [

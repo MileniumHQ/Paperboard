@@ -37,6 +37,11 @@ export function publisherLabel(panel: PanelItem): string {
     return panel.publisher || "Publisher not provided";
 }
 
+/** a screenshot as the theme on screen shows it: one with no dark picture shows its light one */
+export function shotPicture(shot: StoreScreenshot, dark: boolean): string {
+    return dark ? shot.dark ?? shot.light : shot.light;
+}
+
 /** what stands for a panel with no picture: its icon when that is a glyph's name */
 export function panelGlyph(panel: PanelItem): string {
     return panel.icon && !/[./]/.test(panel.icon) ? panel.icon : "dashboard";

@@ -167,6 +167,12 @@ export function Example(props: { onOpen: () => void }) {
                         <td>A CSS height for the banner area, such as <PaperCode>"12rem"</PaperCode>. Without it the area is eight times the base gap tall.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>bannerPosition</PaperCode></td>
+                        <td><PaperCode>"center" | "top"</PaperCode></td>
+                        <td><PaperCode>"center"</PaperCode></td>
+                        <td>Which part of a banner picture shows when the area cuts it. Use <PaperCode>"top"</PaperCode> for a screenshot, whose top says the most. An element banner ignores it.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>string | JSX.Element</PaperCode></td>
                         <td>No default</td>
