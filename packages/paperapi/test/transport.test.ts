@@ -479,18 +479,33 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
     test("suspend() while a tunnel is opening rejects its wait at once and leaves no timer", async () => {
         const t = transport({ computerId: "remote-1" });
         server.holdTunnels = true;
-        const connecting = track(t.ensureConnected());
-        await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
-        jest.useFakeTimers();
+        // the tunnel's 5 s deadline, and whether it was let go of
+        const realSet = globalThis.setTimeout;
+        const realClear = globalThis.clearTimeout;
+        const deadlines = new Set<unknown>();
+        const cleared = new Set<unknown>();
+        globalThis.setTimeout = ((handler: () => void, ms?: number) => {
+            const timer = realSet(handler, ms);
+            if (ms === 5_000) deadlines.add(timer);
+            return timer;
+        }) as typeof setTimeout;
+        globalThis.clearTimeout = ((timer?: ReturnType<typeof setTimeout>) => {
+            cleared.add(timer);
+            realClear(timer);
+        }) as typeof clearTimeout;
         try {
+            const connecting = track(t.ensureConnected());
+            await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
+            expect(deadlines.size).toBe(1);
             t.suspend();
             await flushMicrotasks();
-            // well short of the 5 s tunnel deadline: settled by the suspend, not the timer
+            // well short of the 5 s deadline: settled by the suspend, not the timer
             expect(connecting.settled).toBe(true);
             expect(connecting.error?.message).toBe("PaperCrane connection was suspended");
-            expect(jest.getTimerCount()).toBe(0);
+            expect([...deadlines].every((timer) => cleared.has(timer))).toBe(true);
         } finally {
-            jest.useRealTimers();
+            globalThis.setTimeout = realSet;
+            globalThis.clearTimeout = realClear;
         }
         server.holdTunnels = false;
         await t.ensureConnected();
