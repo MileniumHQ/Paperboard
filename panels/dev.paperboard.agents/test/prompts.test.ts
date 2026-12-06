@@ -83,6 +83,9 @@ describe("asking the user for things", () => {
         const s = setup();
         expect((await s.call({ title: "x", reason: "y", fields: [{ label: "Key", secret: { server: "nope", name: "k" } }] })).text).toContain("isn't one of your tool servers");
         expect((await s.call({ title: "x", reason: "y", fields: [{ label: "Key", secret: { server: "linear", name: "a b" } }] })).isError).toBe(true);
+        // the name a server's sign-in is saved under is never asked for
+        const signIn = await s.call({ title: "x", reason: "y", fields: [{ label: "Key", secret: { server: "linear", name: "oauth" } }] });
+        expect(signIn).toMatchObject({ isError: true, text: expect.stringContaining("where a server's sign-in is saved") });
         expect(s.posted).toEqual([]);
     });
 

@@ -14,6 +14,8 @@ const RESERVED_NAMES = new Set(["mcp", "paperboard", "computer", "blocks", "bloc
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 const SECRET_NAME = /^[A-Za-z0-9_.-]+$/;
+// a server's whole sign-in (refresh token, client secret) is saved under OAUTH_SECRET: never sent as a value, never set by hand
+const SIGN_IN_RESERVED = `"${OAUTH_SECRET}" is where a server's sign-in is saved; pick another name`;
 // the daemon refuses these in a child's env anyway (the credential is issued, not chosen); refuse early and clearly
 const RESERVED_ENV = /^(PAPERCRANE_|PAPERBOARD_)/i;
 const HEADERS_WE_SET = new Set(["host", "content-length", "content-type", "accept", "mcp-session-id", "transfer-encoding", "connection"]);
@@ -142,6 +144,24 @@ export function parseToolsConfig(raw: unknown): ToolsConfig {
     return { blocks: blocks as boolean, servers };
 }
 
+/** the header or env names whose value is the secret a sign-in is saved under */
+export function namesSignIn(s: ServerSpec): string[] {
+    const values = Object.entries(s.transport === "stdio" ? s.env : s.headers);
+    return values.flatMap(([name, v]) => (typeof v !== "string" && v.secret.toLowerCase() === OAUTH_SECRET ? [name] : []));
+}
+
+/**
+ * A server as someone enters it: no header or env value newly names the secret its sign-in is saved
+ * under. One `old` already had keeps working, so a switch or another change still saves it.
+ * TODO(remove after v0.6): v0.4 allowed the name; from then on parseValues refuses it outright.
+ */
+export function checkEnteredServer(s: ServerSpec, old: ServerSpec | null | undefined): ServerSpec {
+    const had = old && old.transport === s.transport ? namesSignIn(old) : [];
+    const added = namesSignIn(s).find((name) => !had.includes(name));
+    if (added) fail(`${s.transport === "stdio" ? "environment" : "headers"} ${added}: ${SIGN_IN_RESERVED}`);
+    return s;
+}
+
 /** the vault entry a server's secret lives in */
 export const vaultName = (server: string, secret: string) => `mcp.${server}.${secret}`;
 
@@ -155,5 +175,6 @@ export function secretNames(s: ServerSpec): string[] {
 export function checkSecretName(name: unknown): string {
     const s = text(name, "the secret's name", L.secretName);
     if (!s || !SECRET_NAME.test(s)) fail("a secret's name uses letters, digits, . _ -");
+    if (s.toLowerCase() === OAUTH_SECRET) fail(SIGN_IN_RESERVED);
     return s;
 }

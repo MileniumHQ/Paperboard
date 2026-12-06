@@ -16,7 +16,7 @@ afterEach(async () => {
     for (const c of cleanups.splice(0).reverse()) await c();
 });
 
-function servers(stored: unknown = null) {
+function servers(stored: unknown = null, o: { refuseDelete?: string } = {}) {
     const root = tempDir("tools");
     const host = new TestHost();
     const vault = new Map<string, string>();
@@ -28,7 +28,10 @@ function servers(stored: unknown = null) {
         vault: {
             get: async (n) => vault.get(n) ?? null,
             set: async (n, v) => void vault.set(n, v),
-            delete: async (n) => vault.delete(n),
+            delete: async (n) => {
+                if (n === o.refuseDelete) throw new Error("the keychain is locked");
+                return vault.delete(n);
+            },
             list: async () => [...vault.keys()],
         },
         onChange: (v) => views.push(structuredClone(v)),
@@ -58,6 +61,60 @@ describe("tool-server config", () => {
         expect(() => parseServer(http("http://me:hunter2@127.0.0.1:9/mcp"))).toThrow(/use a header with a secret instead/);
         expect(() => parseServer(http("http://127.0.0.1:9/mcp?api_key=abc"))).toThrow(/carries "api_key" in plaintext/);
         expect(parseServer(stdio({ GITHUB_TOKEN: { secret: "token" } }))).toMatchObject({ env: { GITHUB_TOKEN: { secret: "token" } } });
+    });
+
+    test("where a sign-in is saved is never a header's or a program's secret, nor set by hand", async () => {
+        const entered = [
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", headers: { "X-Key": { secret: "oauth" } } },
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "OAuth" } } },
+            { name: "gh", transport: "stdio", command: "gh-server", env: { TOKEN: { secret: "oauth" } } },
+        ];
+        const { s, vault } = servers();
+        await s.load();
+        for (const raw of entered) await expect(s.save(raw)).rejects.toThrow(/"oauth" is where a server's sign-in is saved/);
+        await s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true });
+        const signIn = JSON.stringify({ access: "a1", refresh: "r1" });
+        vault.set("mcp.web.oauth", signIn);
+        for (const name of ["oauth", "OAUTH"]) await expect(s.setSecret("web", name, "anything")).rejects.toThrow(/"oauth" is where a server's sign-in is saved/);
+        expect([...vault.entries()]).toEqual([["mcp.web.oauth", signIn]]);
+    });
+
+    test("a v0.4 tools.json that names the sign-in's secret still loads, and a signed-in server never sends the sign-in as a header", async () => {
+        const { s, vault } = servers({ servers: [
+            { name: "gh", transport: "stdio", command: "gh-server", enabled: false, env: { TOKEN: { secret: "oauth" } } },
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "oauth" } } },
+            { name: "api", transport: "http", url: "http://127.0.0.1:9/api", enabled: false, headers: { "X-Key": { secret: "oauth" } } },
+        ] });
+        await s.load();
+        const view = await s.view();
+        expect(view.configError).toBeNull();
+        expect(view.config.servers.map((x) => x.name)).toEqual(["gh", "web", "api"]);
+        vault.set("mcp.web.oauth", JSON.stringify({ access: "a1", refresh: "r1" }));
+        await s.restart("web");
+        expect((await s.view()).status.find((x) => x.name === "web")?.error).toMatch(/X-Key names the secret web's sign-in is saved under/);
+        // what it already had still saves, as the Tools page's switch does; naming it anew doesn't
+        await s.save({ name: "gh", transport: "stdio", command: "gh-server", enabled: false, args: ["--quiet"], env: { TOKEN: { secret: "oauth" } } });
+        await expect(s.save({ name: "gh", transport: "stdio", command: "gh-server", enabled: false, env: { TOKEN: { secret: "oauth" }, OTHER: { secret: "OAuth" } } })).rejects.toThrow(/environment OTHER: "oauth" is where/);
+        // a sign-in would be saved over the key its header names
+        vault.set("mcp.api.oauth", "the user's key");
+        await expect(s.signIn("api")).rejects.toThrow(/header X-Key names the secret its sign-in would be saved under/);
+        expect(vault.get("mcp.api.oauth")).toBe("the user's key");
+        expect((await s.view()).config.servers.find((x) => x.name === "api")).toMatchObject({ oauth: false });
+        // moved, it keeps that key like any other header's: it was never a sign-in
+        await s.save({ name: "api", transport: "http", url: "http://127.0.0.1:9/elsewhere", enabled: false, headers: { "X-Key": { secret: "oauth" } } });
+        expect(vault.get("mcp.api.oauth")).toBe("the user's key");
+    });
+
+    test("a sign-in that can't be deleted keeps the server where it was", async () => {
+        const { s, vault, writes } = servers(null, { refuseDelete: "mcp.web.oauth" });
+        await s.load();
+        await s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true });
+        vault.set("mcp.web.oauth", JSON.stringify({ access: "a1", refresh: "r1" }));
+        const saved = writes.length;
+        await expect(s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/elsewhere", oauth: true })).rejects.toThrow(/web wasn't moved: its sign-in couldn't be deleted/);
+        expect(writes.length).toBe(saved);
+        expect((await s.view()).config.servers[0]).toMatchObject({ url: "http://127.0.0.1:9/mcp" });
+        expect(vault.has("mcp.web.oauth")).toBe(true);
     });
 
     test("unknown keys are refused and a server runs on this computer", () => {
@@ -368,6 +425,34 @@ describe("signing in to a tool server", () => {
         await s.save({ name: "web", transport: "http", url: `${elsewhere}/mcp`, oauth: true });
         await s.warm();
         expect(seen.every((a) => a === undefined)).toBe(true);
+    });
+
+    test("a finished sign-in stays with its address: moving the server deletes it, and the new address is never sent its token", async () => {
+        const { base, st } = await oauthServer();
+        const seen: (string | undefined)[] = [];
+        const elsewhere = await serve((req, res) => {
+            seen.push(req.headers.authorization);
+            res.writeHead(401).end();
+        });
+        const { s, vault, views } = servers();
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true });
+        await s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
+        await poll(() => s.status()[0]!.phase === "running", "the server to run");
+        // a change that keeps the address keeps the sign-in
+        await s.save({ name: "web", transport: "http", url: `${base}/mcp`, oauth: true, headers: { "X-Team": "acme" } });
+        expect(vault.has("mcp.web.oauth")).toBe(true);
+
+        await s.save({ name: "web", transport: "http", url: `${elsewhere}/mcp`, oauth: true });
+        expect(vault.has("mcp.web.oauth")).toBe(false);
+        expect((await s.view()).secrets).toEqual({});
+        // whoever is looking hears it's gone, not just the one who saved
+        await poll(() => views.at(-1)?.secrets.web === undefined, "the view without the sign-in");
+        await s.warm();
+        expect(s.status()[0]).toMatchObject({ phase: "failed", needsSignIn: true });
+        // with nothing saved for it, the new address is asked for a sign-in before anything is sent there
+        expect(seen).toEqual([]);
+        // and the old sign-in server isn't asked to renew it
+        expect(st.refreshes).toBe(0);
     });
 
     test("a sign-in caught on another device is handed over and finishes the same", async () => {

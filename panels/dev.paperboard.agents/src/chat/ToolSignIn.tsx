@@ -4,13 +4,20 @@ import type { ToolSignInEntry } from "../contract";
 import type { Agent } from "../lib/agent";
 import { createTools } from "../tools/api";
 import SignInSteps from "../tools/SignInSteps";
-import { hostOf, stateOf, stateText } from "../tools/status";
+import { hostOf, stateOf, stateText, whereText } from "../tools/status";
 
 /** The agent asking the user to sign in to one of its tool servers. How it's going is read live, so an old card says how it is now. */
 export default function ToolSignIn(props: { agent: Agent; entry: ToolSignInEntry; name: string }) {
     const tools = createTools(props.agent);
     const e = () => props.entry;
     const spec = () => tools.view()?.config.servers.find((s) => s.name === e().server) ?? null;
+    /** where the server is now, when that isn't the address this card asked to sign in at: Sign in would go there instead */
+    const moved = () => {
+        const s = spec();
+        if (!s || (s.transport === "http" && s.url === e().url)) return null;
+        // the same host at another path says the whole address, or the card would name one host twice
+        return s.transport === "http" && hostOf(s.url) === hostOf(e().url) ? s.url : whereText(s);
+    };
     const state = () => {
         const v = tools.view();
         const s = spec();
@@ -45,6 +52,7 @@ export default function ToolSignIn(props: { agent: Agent; entry: ToolSignInEntry
                     <Match when={!spec()}>
                         <PaperText preset="hint">{e().server} was removed.</PaperText>
                     </Match>
+                    <Match when={moved()}>{(where) => <PaperText preset="hint" breakWord>{e().server} moved to {where()} after this was asked.</PaperText>}</Match>
                     <Match when={state()?.kind === "signing-in"}>
                         <SignInSteps tools={tools} name={e().server} />
                     </Match>
