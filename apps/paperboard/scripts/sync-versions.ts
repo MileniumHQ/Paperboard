@@ -20,12 +20,15 @@ const targets: Array<{ file: string; pattern: RegExp }> = [
   { file: "services/origami/package.json", pattern: JSON_VERSION },
   { file: "services/library/package.json", pattern: JSON_VERSION },
   { file: "services/arilink/package.json", pattern: JSON_VERSION },
+  { file: "services/issues/package.json", pattern: JSON_VERSION },
+  { file: "services/panelapis/package.json", pattern: JSON_VERSION },
   { file: "packages/paperapi/package.json", pattern: JSON_VERSION },
   { file: "packages/paperui/package.json", pattern: JSON_VERSION },
   { file: "packages/create-panel/package.json", pattern: JSON_VERSION },
   // the npx launcher runs daemons this version or newer
   { file: "packages/npx/package.json", pattern: JSON_VERSION },
   { file: "packages/testkit/package.json", pattern: JSON_VERSION },
+  { file: "packages/release/package.json", pattern: JSON_VERSION },
   { file: "panels/dev.paperboard.gameserver/src/lib/userAgent.ts", pattern: USER_AGENT },
 ];
 
