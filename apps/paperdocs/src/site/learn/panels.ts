@@ -1,10 +1,26 @@
+import type { Component } from "solid-js";
+import gameServerGlyph from "./glyphs/game-server.svg?raw";
+import { BotChat } from "./BotChat";
+import type { WorldName } from "./world/World";
+
 export interface PanelFeature {
     title: string;
     description: string;
     image: string;
     alt: string;
 }
-export interface LearnPanel {
+/** A step of a story page's scroll: its copy passes beside the chapters' one world (over it on a phone), which takes the step's stage as it comes up. */
+export interface LearnChapter {
+    title: string;
+    /** where a long title wraps, so it keeps the size of the others (MarketingHeading) */
+    lines?: string[];
+    body: string;
+    /** 4:3, as every screenshot */
+    image: { src: string; alt: string };
+}
+/** One way a panel works with the others: a picture of it (a screenshot, or a scene drawn on the page) over its title. */
+export type LearnIntegration = { title: string } & ({ image: { src: string; alt: string } } | { scene: Component });
+interface LearnPanelBase {
     slug: string;
     name: string;
     seoTitle: string;
@@ -17,10 +33,36 @@ export interface LearnPanel {
     summary: string;
     image: string;
     alt: string;
-    features: PanelFeature[];
-    note?: string;
     /** colours the page's field blends, top to bottom, for a panel that stands for several others; any count. Without it the field is the accent alone. The accent still drives the buttons. */
     blend?: string[];
+}
+/** A page that opens on its headline and hero screenshot, then shows its features and an outro with the download, a `note` and the other panels. */
+export interface FeaturesPanel extends LearnPanelBase {
+    kind: "features";
+    features: PanelFeature[];
+    note?: string;
+}
+/** A page that tells its panel as a story: its intro, the chapters beside one world, the integrations, then the finale. */
+export interface StoryPanel extends LearnPanelBase {
+    kind: "story";
+    /** A page of its own opens with the panel's glyph, the symbol of its icon printed like the lettering, between the words of its name, over `subtitle`, instead of the headline and hero screenshot. `glyph` is from `bun run glyphs` (learn/glyphs/). */
+    intro: { words: [string, string]; glyph: string; subtitle: string };
+    /** What a story page scrolls through after its intro: one `world` (learn/world/) that holds still beside the `steps` and grows with them, a stage a step. Without WebGL each step shows its own still, `world-<name>-<step>` in public/renders. */
+    chapters: { world: WorldName; steps: LearnChapter[] };
+    /** After the chapters: how the panel works with the rest of Paperboard. */
+    integrations: { title: string; lines?: string[]; items: LearnIntegration[] };
+    /** The page's close: a world as wide as the page (still: `world-<name>` in public/renders) under a sky with the download, then what the panel works with, each checked off. */
+    finale: { title: string; lines?: string[]; body: string; world: WorldName; supported: string[] };
+}
+export type LearnPanel = FeaturesPanel | StoryPanel;
+
+/** The panel's story, when its page tells one. */
+export function storyOf(panel: LearnPanel): StoryPanel | undefined {
+    return panel.kind === "story" ? panel : undefined;
+}
+/** The panel's features, when its page lists them. */
+export function featuresOf(panel: LearnPanel): FeaturesPanel | undefined {
+    return panel.kind === "features" ? panel : undefined;
 }
 
 // Editorial summaries of each panel's store/about.md. Keep claims aligned with
@@ -29,6 +71,7 @@ export interface LearnPanel {
 export const LEARN_PANELS: LearnPanel[] = [
     {
         slug: "agents",
+        kind: "features",
         summary: "An agent you text, with a computer of its own",
         name: "Agent",
         seoTitle: "Your own AI agent | Paperboard",
@@ -86,6 +129,7 @@ export const LEARN_PANELS: LearnPanel[] = [
     },
     {
         slug: "game-server",
+        kind: "story",
         summary: "Servers for Minecraft, Counter-Strike 2, Rust & more",
         name: "Game Server",
         seoTitle: "Game server manager for Minecraft, Rust and more | Paperboard",
@@ -95,53 +139,65 @@ export const LEARN_PANELS: LearnPanel[] = [
         headlineLines: ["A server", "in minutes"],
         description:
             "Run servers for Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim and Factorio on your own computer. Pick a game, and Paperboard sets up the rest. No terminal needed.",
+        intro: {
+            words: ["Game", "Server"],
+            glyph: gameServerGlyph,
+            subtitle: "The easiest way to manage Minecraft, Terraria, Team Fortress\u00a02, and more.",
+        },
+        chapters: {
+            world: "growing",
+            steps: [
+                {
+                    title: "Start playing in seconds",
+                    body: "Just like the rest of Paperboard, Game Server has a simple and intuitive setup experience. It's as simple as selecting a version and playing!",
+                    image: { src: "/screens/gameserver-versions.png", alt: "Choosing a Minecraft version for a new Paper server" },
+                },
+                {
+                    title: "Manage players without managing a console",
+                    lines: ["Manage players without", "managing a console"],
+                    body: "View and whitelist online players, send messages in chat, and moderate quicker than damage can be done.",
+                    image: { src: "/screens/gameserver-player.png", alt: "pxlkt online on Block Builders SMP, with Kick, Ban and Kill, and their health, food and stats" },
+                },
+                {
+                    title: "Back up your worlds securely",
+                    body: "Your playtime is important - save it with automatic backups to Google Drive, Dropbox, or even other computers and drives on your network.",
+                    image: { src: "/screens/gameserver-routine-backups.png", alt: "Daily routine backups of Block Builders SMP kept in Google Drive" },
+                },
+                {
+                    title: "Add plugins in just a click",
+                    body: "Update a server, switch loaders, and install maps, plugins, mods, plus more without even leaving the app.",
+                    image: { src: "/screens/gameserver-plugin-install.png", alt: "The Chunky plugin, one Install button away" },
+                },
+            ],
+        },
+        integrations: {
+            title: "Integrate with the rest of Paperboard",
+            lines: ["Integrate with", "the rest of Paperboard"],
+            items: [
+                { title: "Create a Discord bot", scene: BotChat },
+                {
+                    title: "View your backups in Drive",
+                    image: { src: "/screens/gameserver-drive-backups.png", alt: "A week of nightly Block Builders SMP backups under Game Server in Drive" },
+                },
+                {
+                    title: "Create flows in Blocks",
+                    image: { src: "/screens/gameserver-blocks-flow.png", alt: "Blocks that send Kat a Telegram message when Cam joins" },
+                },
+            ],
+        },
+        finale: {
+            title: "Make your server look like this one",
+            lines: ["Make your server", "look like this one"],
+            body: "Download Paperboard and get started in seconds",
+            world: "wide",
+            supported: ["Minecraft", "Terraria", "Palworld", "Team Fortress\u00a02", "Counter-Strike\u00a02", "Garry's Mod", "Rust", "Valheim", "Factorio"],
+        },
         image: "/screens/gameserver-hero.png",
         alt: "Servers for Minecraft, Terraria, Palworld, Garry's Mod, Rust, Team Fortress 2 and Counter-Strike 2",
-        features: [
-            {
-                title: "Watch it live",
-                description:
-                    "Start, stop, and talk to a server from its overview, with its console and players right there.",
-                image: "/screens/gameserver-2.png",
-                alt: "A Minecraft server's overview and live console",
-            },
-            {
-                title: "See your world",
-                description: "Explore a live map of your Minecraft world while people play.",
-                image: "/screens/gameserver-3.png",
-                alt: "Live map of a Minecraft world",
-            },
-            {
-                title: "Manage your players",
-                description: "See player stats, manage the whitelist, and handle moderation.",
-                image: "/screens/gameserver-4.png",
-                alt: "Players with their stats, whitelist and operator controls",
-            },
-            {
-                title: "Find your plugins",
-                description:
-                    "Search Modrinth, install plugins and mods, and keep them updated from the panel.",
-                image: "/screens/gameserver-5.png",
-                alt: "Plugins installed from Modrinth",
-            },
-            {
-                title: "More than Minecraft",
-                description:
-                    "Set a Rust map's size and seed and see it from above, pick maps for Counter-Strike 2 and Garry's Mod from their pictures, and wipe a Rust server in one click.",
-                image: "/screens/gameserver-rust.png",
-                alt: "A Rust server's map from above, with its size and seed and a Wipe button",
-            },
-            {
-                title: "Greet every player",
-                description:
-                    "When someone joins, say a welcome in chat. Build it in Blocks.",
-                image: "/screens/blocks-2.png",
-                alt: "Blocks that welcome a player who joins a server",
-            },
-        ],
     },
     {
         slug: "bot-creator",
+        kind: "features",
         summary: "Your own Discord bots, without code",
         name: "Bot Creator",
         seoTitle: "Discord bot builder and automation | Paperboard",
@@ -186,6 +242,7 @@ export const LEARN_PANELS: LearnPanel[] = [
     },
     {
         slug: "blocks",
+        kind: "features",
         summary: "Automate every panel with blocks",
         name: "Blocks",
         seoTitle: "Visual block automation | Paperboard",

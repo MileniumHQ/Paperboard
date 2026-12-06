@@ -3,6 +3,7 @@
 // and the others are reached through that daemon.
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { configureHostConnection, defineContract, everywhere, onComputer, shape, sharedBy, type Everywhere } from "@mileniumhq/paperapi";
 import { computerId, printOf } from "daemon/peers/computerLine";
@@ -17,11 +18,11 @@ setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const LISTS = "test.lists";
 const definition = `{
-	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing(), changes: true } },
 	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
 }`;
 const lists = defineContract(LISTS, {
-	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing() } },
+	calls: { add: { input: shape.object({ item: shape.text() }), output: shape.nothing(), changes: true } },
 	state: { shape: shape.object({ items: shape.list(shape.text()) }), initial: { items: [] as string[] } },
 	shared: { notes: shape.object({ text: shape.text() }) },
 });
@@ -157,7 +158,7 @@ describe("a panel on every paired computer", () => {
 		await waitFor("what was last seen", () => row(later, idOf(other))?.state?.items.length === 2);
 		expect(row(later, idOf(other))?.stale).toBe(true);
 
-		await crane(other, port);
+		const back = await crane(other, port);
 		await waitFor("it to be back, with what it has now", () => {
 			const now = row(all, idOf(other));
 			return now?.status === "connected" && now.state?.items.join() === "other";
@@ -166,8 +167,20 @@ describe("a panel on every paired computer", () => {
 
 		await pool.renameComputer(added.id, "Workshop");
 		await waitFor("its new name", () => row(all, idOf(other))?.name === "Workshop");
+		// a client of it kept while it leaves and is paired again hears it again
+		const client = onComputer(idOf(other)).service(lists);
+		let changed = 0;
+		const offChanged = client.onChanged(() => changed++);
+		ends.push(offChanged);
 		await pool.unpairComputer(added.id);
 		await waitFor("it to leave", () => row(all, idOf(other)) === undefined);
+		await add(pool, back);
+		await waitFor("it to be back", () => row(all, idOf(other))?.status === "connected");
+		// coming back may say it changed once: what counts is what comes after
+		await waitFor("it to be heard back", () => changed > 0);
+		const before = changed;
+		await client.calls.add({ item: "again" });
+		await waitFor("its change to be heard", () => changed > before);
 	});
 
 	test("what it shares is heard by the others, kept while one is off, and read by what each can read", async () => {
@@ -206,6 +219,56 @@ describe("a panel on every paired computer", () => {
 		await shared.fields.notes.set("two", { text: "while it was off" });
 		const back = await crane(other, port);
 		await waitFor("what it missed", async () => JSON.stringify(await theirs(back)) === JSON.stringify({ two: { text: "while it was off" }, odd: 12 }));
+	});
+
+	test("one its computer knows is off is off at once on a page opened after, and is followed again once it's back", async () => {
+		const { other, here, there } = await three();
+		const host = await here.rpc();
+		ends.push(() => void host.close());
+		const standing = async () => (await host.ok("peer:list")).peers.find((p: { id: string }) => p.id === idOf(other));
+		const all = open();
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+		const port = there.port;
+		await there.stop();
+		// the page's computer dialed it and found nothing there, and its list of computers says so too
+		await waitFor("it to be off", () => row(all, idOf(other))?.error === "Remote tunnel failed: unreachable");
+		expect(await standing()).toMatchObject({ state: "waiting", error: expect.any(String) });
+
+		// now nothing answers at its address, as a computer that is off doesn't: a dial waits out its whole timeout
+		const held: net.Socket[] = [];
+		const silent = net.createServer((socket) => void held.push(socket));
+		await new Promise<void>((resolve) => silent.listen(port, "0.0.0.0", resolve));
+		try {
+			const later = open();
+			const opened = Date.now();
+			await waitFor("it to be off on the new page", () => row(later, idOf(other))?.status === "off");
+			// well short of the 5 s the page gives a tunnel to open, which a dial to it would take
+			expect(Date.now() - opened).toBeLessThan(2_000);
+		} finally {
+			for (const socket of held) socket.destroy();
+			await new Promise<void>((resolve) => silent.close(() => resolve()));
+		}
+
+		await crane(other, port);
+		await waitFor("it to be back", () => row(all, idOf(other))?.status === "connected");
+		expect((await standing()).state).toBe("paired");
+	});
+
+	test("one the app reached somewhere new isn't refused as off, before its computer has asked it again", async () => {
+		const { other, here, there } = await three();
+		const host = await here.rpc();
+		ends.push(() => void host.close());
+		const all = open();
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+		const port = there.port;
+		await there.stop();
+		await waitFor("it to be off", () => row(all, idOf(other))?.status === "off");
+		await crane(other, port);
+		// the app found it with its certificate, and says where
+		await host.ok("peer:moved", { cert: readTlsCert(path.join(other, "local"))!, host: "127.0.0.1", port });
+		const later = open();
+		await waitFor("the new page to hear of it", () => ["connected", "off"].includes(row(later, idOf(other))?.status ?? ""));
+		expect(row(later, idOf(other))?.status).toBe("connected");
 	});
 
 	test("a state this page can't read is outdated, and says what it says no more", async () => {

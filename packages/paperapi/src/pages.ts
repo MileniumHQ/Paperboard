@@ -18,6 +18,8 @@ export function announcePage(panelId: string, computer?: string): void {
         transport.call("pages:open", { panelId }).catch((err: unknown) => {
             // quiet: a Paperboard Server from before pages were counted doesn't know the call, and there is nothing to count with
             if (errorCode(err) === "NOT_FOUND") return;
+            // quiet: the connection failed, not the call; it is announced again once it is back, and a problem sent over it would dial it again
+            if (!transport.isConnected()) return;
             problemsApi.report(panelId, { key: "paperapi:pages", title: "The panel's service couldn't be told its page is open", message: errorMessage(err) }, computer);
         });
     transport.onStatus((status) => {

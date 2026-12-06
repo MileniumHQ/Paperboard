@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as tar from "tar";
 import { LimitError } from "../core/storage";
+import { errorCode } from "@mileniumhq/paperapi/errors";
 
 // the one extraction budget, enforced by the pre-extract scan; the filter
 // only drops members rather than throwing, because tar@7 turns filter
@@ -115,22 +116,61 @@ function checkLinkPaths(members: TreeMember[]): void {
             if (links.has(linkKey(member.parts.slice(0, i)))) throw new Error(`Archive member is written through a link: ${member.name}`);
         }
         if (member.linkpath === undefined) continue;
-        const current = member.type === "SymbolicLink" ? member.parts.slice(0, -1) : [];
-        const target = member.linkpath.split(/[\\/]/);
-        for (let i = 0; i < target.length; i++) {
-            const part = target[i]!;
-            if (!part || part === ".") continue;
-            if (part === "..") {
-                if (!current.length) throw new Error(`Archive link escapes destination: ${member.name}`);
-                current.pop();
-                continue;
-            }
-            current.push(part);
-            if (i < target.length - 1 && links.has(linkKey(current))) {
-                throw new Error(`Archive link passes through another link: ${member.name}`);
-            }
-        }
+        const from = member.type === "SymbolicLink" ? member.parts.slice(0, -1) : [];
+        walkLinkTarget(from, member.linkpath, member.name, (parts) => links.has(linkKey(parts)));
     }
+}
+
+// A link's target, walked from `from` (its folder, or the root for a
+// hardlink): it stays under the root and passes through no link, though it
+// may end at one. `isLink` says what a link is, by name or on disk
+function walkLinkTarget(from: string[], linkpath: string, name: string, isLink: (parts: string[]) => boolean): void {
+    const current = [...from];
+    const target = linkpath.split(/[\\/]/);
+    for (let i = 0; i < target.length; i++) {
+        const part = target[i]!;
+        if (!part || part === ".") continue;
+        if (part === "..") {
+            if (!current.length) throw new Error(`Archive link escapes destination: ${name}`);
+            current.pop();
+            continue;
+        }
+        current.push(part);
+        if (i < target.length - 1 && isLink(current)) throw new Error(`Archive link passes through another link: ${name}`);
+    }
+}
+
+// The checks above compare names, and a filesystem can give one entry many:
+// NTFS 8.3 short names (AAAAAA~1), and whatever the next one adds. So as
+// links are written, the disk itself is asked: no folder on the way to a
+// link is a link, and no link's target passes through one.
+function lstatOrNull(file: string): fs.Stats | null {
+    try {
+        return fs.lstatSync(file);
+    } catch (err) {
+        // nothing there, or a file where a folder would be
+        const code = errorCode(err);
+        if (code === "ENOENT" || code === "ENOTDIR") return null;
+        throw err;
+    }
+}
+
+// makes each folder of `parts` under root, refusing one that is a link on disk
+function makeFoldersOnDisk(root: string, parts: string[], name: string): void {
+    let at = root;
+    for (const part of parts) {
+        at = path.join(at, part);
+        const stat = lstatOrNull(at);
+        if (!stat) fs.mkdirSync(at);
+        else if (stat.isSymbolicLink()) throw new Error(`Archive member is written through a link: ${name}`);
+        else if (!stat.isDirectory()) throw new Error(`Archive member is written under a file: ${name}`);
+    }
+}
+
+// a link's target walked on disk; a folder that isn't there is no link, and
+// the walk goes on past it, since a ".." can step back out
+function checkLinkTargetOnDisk(root: string, parts: string[], linkpath: string): void {
+    walkLinkTarget(parts.slice(0, -1), linkpath, parts.join("/"), (at) => lstatOrNull(path.join(root, ...at))?.isSymbolicLink() ?? false);
 }
 
 /** After a recipe has moved members, every link must still hold where it now is. */
@@ -152,6 +192,7 @@ export function validateExtractedLinks(root: string): void {
     };
     visit([]);
     checkLinkPaths(members);
+    for (const link of members) checkLinkTargetOnDisk(root, link.parts, link.linkpath!);
 }
 
 // Pre-extract scan of a tar archive: every member is checked against its
@@ -250,8 +291,10 @@ export async function extractTarSafely(archive: string, dest: string, strip = 0)
     });
     if (warning) throw warning;
     for (const link of symlinks) {
-        const target = path.join(dest, link.path);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.symlinkSync(link.linkpath, target);
+        const parts = link.path.split(path.sep);
+        makeFoldersOnDisk(dest, parts.slice(0, -1), link.path);
+        fs.symlinkSync(link.linkpath, path.join(dest, link.path));
     }
+    // once all are there: a later link can be the one an earlier target passes through
+    for (const link of symlinks) checkLinkTargetOnDisk(dest, link.path.split(path.sep), link.linkpath);
 }

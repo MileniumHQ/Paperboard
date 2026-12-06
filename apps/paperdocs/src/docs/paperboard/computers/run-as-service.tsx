@@ -194,8 +194,9 @@ schtasks /Run /TN \\Paperboard\\papercrane`}
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
             <PaperText preset="body" as="p">
                 When Paperboard checks for updates, it sends a newer server daemon to each connected Linux and macOS computer.
-                The daemon checks the release signature and checksum, then puts the new program in place of the old one.
-                The new version runs from the next start: restart the service.
+                The daemon checks the release signature and checksum, puts the new program in place of the old one, and restarts into it.
+                Game servers keep running through the restart.
+                A daemon that doesn't run as a service keeps the old version until you restart it, and the updates list says so.
             </PaperText>
             <PaperText preset="body" as="p">
                 A daemon on Windows does not update itself. Stop the service, replace the files with the ones from the new zip, then start it.

@@ -208,11 +208,17 @@ export default function TroubleshootingDoc() {
 
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
 
+            <PaperText preset="title" as="h3" id="server-update-restart">Restart Paperboard Server to finish updating</PaperText>
+            <PaperText preset="body" as="p">
+                The new server daemon is in place on that computer, but nothing there restarts the daemon without also stopping its game servers.
+                Stop the daemon there and start it again. To have updates finish on their own, <PaperLink href="/docs/paperboard/run-as-service/">run it as a service</PaperLink>.
+            </PaperText>
+
             <PaperText preset="title" as="h3" id="server-update-no-report">Paperboard Server update did not report back</PaperText>
             <PaperText preset="body" as="p">
-                The new server daemon was put in place on that computer, but it only runs after the daemon restarts.
-                Restart the daemon there, for example with <PaperCode>systemctl --user restart papercrane</PaperCode> for a Linux user service.
-                The next update check finds the new version running.
+                The daemon stopped so its service would start the new version, and that version didn't answer within 90 seconds.
+                Check the service's log there, for example with <PaperCode>journalctl --user -u papercrane</PaperCode> for a Linux user service.
+                The next update check finds the new version once it runs.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="windows-self-update">Self-update is not supported on Windows yet</PaperText>

@@ -107,4 +107,5 @@ export const paths = [
 
 export { DOCS_ALIASES, docsRoutes } from "./docsRoutes";
 export { MOVED_LEARN_PAGES } from "./learn/panels";
+export { STILLS } from "./learn/world/stills";
 export { metaSections, subsectionsFor } from "../docs/structure";

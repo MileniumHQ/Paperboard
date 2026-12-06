@@ -96,6 +96,7 @@ interface ServerOptions extends TunnelOptions {
     peers?: Peers;
     keeper?: PanelKeeper;
     networkOpen?: () => boolean;
+    exitForUpdate?: () => void;
 }
 
 const MAX_LOGGED_TEXT = 500;
@@ -210,7 +211,12 @@ export function setupWebSocketServer(
             if (!identity.authenticated) ws.close(4401, "Authentication timed out");
         }, HANDSHAKE_TIMEOUT_MS);
         handshakeTimer.unref?.();
-        const tunnels = socketTunnels(ws, identity, { ...options, listed: (id) => options.peers?.remote(id) });
+        const tunnels = socketTunnels(ws, identity, {
+            ...options,
+            listed: (id) => options.peers?.remote(id),
+            down: (id) => options.peers?.isDown(id) ?? false,
+            missed: (id, why) => options.peers?.missed(id, why),
+        });
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
@@ -308,6 +314,7 @@ export function setupWebSocketServer(
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,
                     networkOpen: () => options.networkOpen?.() ?? false,
+                    exitForUpdate: options.exitForUpdate ?? null,
                     sendEvent,
                     broadcastEvent,
                     reply: send,

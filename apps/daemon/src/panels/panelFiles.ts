@@ -20,6 +20,7 @@ import { receiveFileAtomic, UploadTargetExistsError, UploadTooLargeError } from 
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { logger } from "../core/logger";
 import { isMissingPathError, openResolvedFile } from "../core/pathContainment";
+import { decodePathSegments } from "./panelAssets";
 
 export const PANEL_FILES_PREFIX = "/panel-files/";
 export const PANEL_FILE_PATH_MAX = 1024;
@@ -59,15 +60,10 @@ export function parsePanelFileTarget(url: string): PanelFileTarget | null {
 export function parsePanelFilePath(rest: string): { panelId: string; filePath: string } | null {
     const slash = rest.indexOf("/");
     if (slash <= 0) return null;
-    let panelId: string;
-    let filePath: string;
-    try {
-        panelId = decodeURIComponent(rest.slice(0, slash));
-        filePath = rest.slice(slash + 1).split("/").map(decodeURIComponent).join("/");
-    } catch (err) {
-        logger.debug("[panel-files] undecodable path:", err);
-        return null;
-    }
+    const segments = decodePathSegments(rest);
+    if (!segments) return null;
+    const [panelId = "", ...file] = segments;
+    const filePath = file.join("/");
     if (!isPanelId(panelId) || !filePath || filePath.length > PANEL_FILE_PATH_MAX || filePath.includes("\0")) return null;
     return { panelId, filePath };
 }

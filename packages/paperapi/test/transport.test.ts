@@ -433,6 +433,100 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
         expect(heard).toEqual([1]);
     });
 
+    test("suspend() lets go of an unpaired computer and dials it no more, then connects again with every listener", async () => {
+        const t = transport({ computerId: "remote-1" });
+        const heard: unknown[] = [];
+        const statuses: boolean[] = [];
+        t.onStatus(({ connected }) => statuses.push(connected));
+        t.subscribeEvent("ping", (p) => heard.push(p));
+        await t.subscriptionsSettled();
+        const firstTunnel = (await server.next("the first tunnel", (f) => f.msg?.type === "remote:open")).msg.id;
+
+        // unpaired: the daemon closes the tunnel and refuses to open another
+        server.refuseTunnels = true;
+        server.closeTunnel();
+        await server.next("the refused reopen", (f) => f.msg?.type === "remote:open" && f.msg.id !== firstTunnel);
+        const asked = server.frames.length;
+        t.suspend();
+        await server.connectionClosed(0);
+        // past the first reconnect delays: nothing was dialed
+        await new Promise((resolve) => setTimeout(resolve, 1_500)); // quiet: waits out the reconnect backoff to see nothing happen
+        expect(server.connections()).toBe(0);
+        expect(server.frames.length).toBe(asked);
+        expect(statuses.at(-1)).toBe(false);
+
+        // paired again
+        server.refuseTunnels = false;
+        await t.subscriptionsSettled();
+        expect(statuses.at(-1)).toBe(true);
+        server.emit("ping", 1);
+        // answered after the event, on the same connection
+        await t.call("term:write", { id: "ping", data: "" });
+        expect(heard).toEqual([1]);
+    });
+
+    test("suspend() while connecting gives the attempt up, without a reconnect", async () => {
+        const t = transport({ computerId: "remote-1" });
+        t.keepConnected();
+        t.suspend();
+        await new Promise((resolve) => setTimeout(resolve, 1_500)); // quiet: waits out the reconnect backoff to see nothing happen
+        expect(server.frames).toEqual([]);
+        expect(server.connections()).toBe(0);
+        await t.ensureConnected();
+        expect(t.isConnected()).toBe(true);
+    });
+
+    test("suspend() while a tunnel is opening rejects its wait at once and leaves no timer", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.holdTunnels = true;
+        // the tunnel's 5 s deadline, and whether it was let go of
+        const realSet = globalThis.setTimeout;
+        const realClear = globalThis.clearTimeout;
+        const deadlines = new Set<unknown>();
+        const cleared = new Set<unknown>();
+        globalThis.setTimeout = ((handler: () => void, ms?: number) => {
+            const timer = realSet(handler, ms);
+            if (ms === 5_000) deadlines.add(timer);
+            return timer;
+        }) as typeof setTimeout;
+        globalThis.clearTimeout = ((timer?: ReturnType<typeof setTimeout>) => {
+            cleared.add(timer);
+            realClear(timer);
+        }) as typeof clearTimeout;
+        try {
+            const connecting = track(t.ensureConnected());
+            await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
+            expect(deadlines.size).toBe(1);
+            t.suspend();
+            await flushMicrotasks();
+            // well short of the 5 s deadline: settled by the suspend, not the timer
+            expect(connecting.settled).toBe(true);
+            expect(connecting.error?.message).toBe("PaperCrane connection was suspended");
+            expect([...deadlines].every((timer) => cleared.has(timer))).toBe(true);
+        } finally {
+            globalThis.setTimeout = realSet;
+            globalThis.clearTimeout = realClear;
+        }
+        server.holdTunnels = false;
+        await t.ensureConnected();
+        expect(t.isConnected()).toBe(true);
+    });
+
+    test("a socket that closes while its tunnel opens rejects the wait at once, with why", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.holdTunnels = true;
+        const connecting = t.ensureConnected();
+        const held = await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
+        server.holdTunnels = false;
+        await server.dropConnections({ code: 4000, reason: "going away" });
+        // the close's reason, not the tunnel's 5 s "Tunnel open timed out"
+        await expect(connecting).rejects.toThrow("PaperCrane connection closed (4000 going away)");
+        // the reconnect the close scheduled opens a fresh tunnel, not the stale wait
+        await server.next("the reconnect's tunnel", (f) => f.msg?.type === "remote:open" && f.conn === held.conn + 1);
+        await t.ensureConnected();
+        expect(t.isConnected()).toBe(true);
+    });
+
     test("close() cancels a pending reconnect", async () => {
         const closed = transport();
         const control = transport();

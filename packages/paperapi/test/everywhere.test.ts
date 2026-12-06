@@ -16,6 +16,7 @@ setDefaultTimeout(30_000);
 const LISTS = "test.lists";
 const lists = defineContract(LISTS, {
     calls: {},
+    events: { finished: shape.object({ item: shape.text() }) },
     state: { shape: shape.object({ items: shape.list(shape.text()), done: shape.boolean() }), initial: { items: [] as string[], done: false } },
     shared: { notes: shape.text() },
 });
@@ -138,6 +139,42 @@ describe("another computer's mirror", () => {
         push({ items: ["pushed"] });
         await waitFor("its push", () => far()?.state?.items[0] === "pushed");
         kept.state.dispose();
+        all.dispose();
+    });
+
+    test("a client of one that was unpaired and paired again hears its changes and events again", async () => {
+        const { all, far, set } = await open(() => ({ items: ["far"], done: false }));
+        const client = onComputer("far").service(lists);
+        let changed = 0;
+        const finished: string[] = [];
+        const offChanged = client.onChanged(() => changed++);
+        const offFinished = client.events.finished(({ item }) => finished.push(item));
+        await waitFor("its state", () => far()?.status === "connected");
+        await getTransport("far").subscriptionsSettled();
+        const connections = server.connections();
+
+        set([COMPUTERS[0]!]);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("it to leave", () => far() === undefined);
+        await waitFor("its connection to close", () => server.connections() === connections - 1);
+        // past the first reconnect delays, nothing dials it while it is gone
+        await new Promise((resolve) => setTimeout(resolve, 1_500)); // quiet: waits out the reconnect backoff to see nothing happen
+        expect(server.connections()).toBe(connections - 1);
+
+        set(COMPUTERS);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("it to be back", () => far()?.status === "connected");
+        await getTransport("far").subscriptionsSettled();
+        // what changed while it was gone was pushed to nobody
+        await waitFor("it to be said changed once back", () => changed > 0);
+        const before = changed;
+        server.emit(`blocks:${LISTS}:event.${STATE_EVENT}`, { state: { done: true }, changed: [null] });
+        server.emit(`blocks:${LISTS}:event.emit-finished`, { payload: { item: "milk" } });
+        await waitFor("its change", () => changed === before + 1);
+        await waitFor("its event", () => finished.length === 1);
+        expect(finished).toEqual(["milk"]);
+        offChanged();
+        offFinished();
         all.dispose();
     });
 

@@ -102,6 +102,10 @@ describe("the master token goes only to a daemon that proves itself", () => {
 			// a host the cookie alone reaches gates on this, whatever the address
 			expect(carriesCredential(page)).toBe(true);
 			expect(carriesCredential(await servePanelAsset("local", "test.page", "/index.ht%6Dl", () => null))).toBe(true);
+			// an encoded separator is refused, not served as the file it would name
+			for (const alias of ["/index.html%2F.", "/x%2F..%2Findex.html", "/x%5C..%5Cindex.html"]) {
+				expect((await servePanelAsset("local", "test.page", alias, () => null)).status).toBe(400);
+			}
 			const html = await page.text();
 			// a page that can't be served says why itself, with no credential and no markup of the reason's own
 			const missing = await servePanelAsset("local", "test.gone", "/", () => null);

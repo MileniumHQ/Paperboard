@@ -124,7 +124,7 @@ export function runUpdateOrchestrator(): Promise<UpdateCheckOutcome> {
 }
 
 async function runOrchestrator(): Promise<UpdateCheckOutcome> {
-    let outcome: UpdateCheckOutcome = { updated: 0, held: 0, failed: 0, linked: 0, problem: null };
+    let outcome: UpdateCheckOutcome = { updated: 0, held: 0, awaitingRestart: 0, failed: 0, linked: 0, problem: null };
     let appRun: Promise<AppUpdateState> | null = null;
     updateQueue.setChecking(true);
     try {
@@ -257,6 +257,7 @@ async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
     const outcome: UpdateCheckOutcome = {
         updated: 0,
         held: 0,
+        awaitingRestart: 0,
         failed: unavailable + installed.failures + refused.length,
         // a linked panel runs from its source folder: there is nothing to install over it
         linked: reached.reduce((sum, comp) => sum + comp.panels.filter((p) => p.isDevLink || p.isLinked).length, 0),
@@ -266,6 +267,7 @@ async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
     for (const item of results) {
         if (item.status === "done") outcome.updated++;
         else if (item.status === "held") outcome.held++;
+        else if (item.status === "awaiting-restart") outcome.awaitingRestart++;
         else if (item.status === "failed") {
             outcome.failed++;
             outcome.problem ??= `${item.name} didn't update: ${item.error ?? "the update failed"}`;

@@ -41,7 +41,7 @@ html:has(.learn-page) {
         var(--learn-field),
         color-mix(in srgb, var(--paper-site-accent) 10%, var(--paper-marketing-ink));
 }
-.learn-main {
+.learn-column {
     position: relative;
     z-index: 2;
     width: min(1160px, 100%);
@@ -72,6 +72,64 @@ html:has(.learn-page) {
     font-weight: 900;
     text-wrap: balance;
 
+}
+/* A story page (StoryPanel.intro) opens on one screen: the panel's glyph,
+   enlarged and printed like the lettering, between the words of its
+   name, which tuck slightly behind it. Side by side where the screen is
+   wider than tall, stacked where it is taller; either way the group is sized
+   to fit the screen's width and height at once. */
+.learn-cover {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100svh - 125px);
+    padding-bottom: 40px;
+    box-sizing: border-box;
+}
+.learn-lockup {
+    margin: 0;
+    font-weight: 800;
+}
+.learn-lockup-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.learn-lockup-art {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    font-size: min(140px, 10.5vw, 21svh);
+    line-height: 0;
+}
+.learn-lockup-glyph {
+    position: relative;
+    z-index: 1;
+    height: 1.6em;
+    margin-inline: -0.1em;
+}
+.learn-cover .learn-intro {
+    max-width: 760px;
+    margin-top: 48px;
+    font-size: clamp(20px, 2.5vw, 28px);
+    line-height: 1.5;
+    text-wrap: balance;
+}
+@media (max-aspect-ratio: 1/1) {
+    .learn-lockup-art {
+        flex-direction: column;
+        gap: 0;
+        font-size: min(120px, 24vw, 10.5svh);
+    }
+    .learn-lockup-glyph {
+        height: 2em;
+        margin: -0.14em 0;
+    }
 }
 .learn-intro {
     font-size: clamp(18px, 2vw, 22px);
@@ -130,8 +188,391 @@ html:has(.learn-page) {
     outline: 2px solid var(--paper-on-color);
     outline-offset: 6px;
 }
+/* A story page's chapters (StoryPanel.chapters). Live (data-live, which
+   learn/world/page.ts sets once WebGL draws), each chapter's copy scrolls
+   past on the left while their one world holds still on the right, growing
+   as each comes up; on a phone the world holds at the foot of the screen and
+   the copy passes over it on the topbar's glass. Without it, each chapter
+   shows its own still of the world beside its copy (under it on a phone),
+   in the same columns, so the copy sits where it would. */
+.learn-chapters {
+    text-align: left;
+}
+.learn-chapters[data-live] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 56px;
+}
+.learn-chapter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 56px;
+    align-items: center;
+    justify-items: center;
+    min-height: 100svh;
+    padding-top: var(--site-topbar-room);
+    box-sizing: border-box;
+}
+.learn-chapters[data-live] .learn-chapter {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.learn-chapters[data-live] .learn-chapter > .learn-world,
+.learn-chapters:not([data-live]) .learn-chapters-stage {
+    display: none;
+}
+.learn-chapter-copy {
+    position: relative;
+    z-index: 2;
+    justify-self: stretch;
+}
+.learn-chapter-copy .marketing-heading {
+    margin: 0 0 18px;
+    text-align: left;
+}
+.learn-chapter-copy .marketing-heading-lines {
+    justify-content: flex-start;
+}
+.learn-chapter-copy p {
+    margin: 0;
+    font-size: clamp(17px, 1.6vw, 20px);
+    line-height: 1.6;
+    color: color-mix(in srgb, var(--paper-on-color) 82%, transparent);
+}
+.learn-chapter-shot {
+    aspect-ratio: 4 / 3;
+    margin: 32px 16px 0 0;
+}
+.learn-chapters-stage {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100svh;
+    padding-top: var(--site-topbar-room);
+    box-sizing: border-box;
+}
+@media (max-width: 900px) {
+    .learn-chapter {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        padding-top: 124px;
+    }
+    /* the world may rise no higher than the foot of the screen once the
+       first chapter's top reaches the top: it comes up under that copy, not
+       behind it */
+    .learn-chapters[data-live] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+        padding-top: 54svh;
+    }
+    .learn-chapters[data-live] .learn-chapters-steps {
+        margin-top: -54svh;
+    }
+    .learn-chapters[data-live] .learn-chapter {
+        justify-content: flex-start;
+    }
+    .learn-chapter-copy {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        padding: 20px 20px 24px;
+        border: 1px solid var(--site-glass-border);
+        border-radius: 22px;
+        background: var(--site-glass);
+        -webkit-backdrop-filter: var(--site-glass-filter);
+        backdrop-filter: var(--site-glass-filter);
+    }
+    .learn-chapter-shot {
+        margin: 20px 10px 0 0;
+    }
+    /* a still sits under its copy, its tallest pieces reaching up behind it */
+    .learn-chapter > .learn-world {
+        margin-top: calc(var(--block) * 3);
+    }
+    /* last in the column, it sticks to the foot of the screen from the
+       chapters' top down, and is left behind under the last one */
+    .learn-chapters-stage {
+        top: auto;
+        bottom: 0;
+        height: 46svh;
+        padding-top: 0;
+    }
+}
+
+/* A world (learn/world/World.tsx): a box a world's ground fits, whose
+   canvas, or the still standing in for it, reaches past it (four blocks
+   above, for what stands tallest, and a block to each side and below) so
+   nothing is cut off. --block is one of the ground's blocks. */
+.learn-world {
+    --block: clamp(24px, 3.3vw, 46px);
+    position: relative;
+    flex: none;
+    width: calc(var(--block) * 12);
+    height: calc(var(--block) * 10);
+}
+.learn-world-canvas,
+.learn-world-still {
+    position: absolute;
+    top: calc(var(--block) * -4);
+    left: calc(var(--block) * -1);
+    display: block;
+    width: calc(var(--block) * 14);
+    height: calc(var(--block) * 15);
+}
+.learn-world-still img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.learn-world:not([data-live]) > .learn-world-canvas {
+    visibility: hidden;
+}
+.learn-world[data-live] > .learn-world-still {
+    display: none;
+}
+/* The wide world: as wide as the page, its ground wider still, so its ends
+   fall off the page's sides. */
+.learn-world.is-wide {
+    --block: max(26px, round(down, calc(100vw / 25), 1px));
+    width: 100%;
+    height: calc(var(--block) * 9);
+    margin-bottom: calc(var(--block) * -2);
+}
+.learn-world.is-wide > :is(.learn-world-canvas, .learn-world-still) {
+    left: 0;
+    width: 100%;
+    height: calc(var(--block) * 13);
+}
+
+/* How a panel works with the others: a row of pictures, each over its
+   title, that stack on a narrow screen. */
+.learn-integrations {
+    padding: clamp(96px, 16vh, 180px) 0 40px;
+    text-align: center;
+}
+/* Cards keep one width, so a scene drawn in them (the Discord chat) always
+   fits; a row that can't hold them all wraps, centred. */
+.learn-integrations-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 56px 32px;
+    margin-top: 56px;
+    text-align: left;
+}
+.learn-integration {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+    width: min(100%, 330px);
+}
+.learn-integration .marketing-heading {
+    margin: 0;
+}
+.learn-integration-shot {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    aspect-ratio: 4 / 3;
+    /* the box keeps its shape: a scene in it fits it, not the other way */
+    min-height: 0;
+    container: integration / inline-size;
+    margin-right: 14px;
+}
 .learn-features {
     padding: 80px 0;
+}
+/* A story page's close (StoryPanel.finale): the page's colour warms into a
+   sunset sky with the download in it, the world sits on its horizon as wide
+   as the page, and the page's colour comes back under it for what the panel runs. */
+.learn-finale {
+    --finale-base: color-mix(in srgb, var(--paper-site-accent) 10%, var(--paper-marketing-ink));
+    --finale-horizon: #ffb46a;
+    position: relative;
+    z-index: 2;
+}
+.learn-finale-sky {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    padding: 220px 24px 64px;
+    background: linear-gradient(
+        180deg,
+        transparent,
+        #4a1d48 18%,
+        #8f2f5c 42%,
+        #e0583f 72%,
+        var(--finale-horizon)
+    );
+}
+.learn-finale-sky .marketing-heading {
+    margin: 0;
+}
+.learn-finale-lead {
+    margin: 0;
+    text-wrap: balance;
+    font-size: 22px;
+    line-height: 1.4;
+}
+.learn-finale-world {
+    display: flex;
+    justify-content: center;
+    /* the sky turns back to the page behind the ground, between the
+       grass's far edge and the foot of its dirt, so nothing shows it */
+    background: linear-gradient(180deg, var(--finale-horizon) 40%, var(--finale-base) 40%);
+}
+.learn-supported {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px 32px;
+    box-sizing: border-box;
+    width: min(900px, 100%);
+    margin: 0 auto;
+    padding: 24px 24px 120px;
+    list-style: none;
+    font-size: 20px;
+}
+.learn-supported li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.learn-supported .icon-check {
+    color: var(--paper-site-accent);
+}
+/* A chat in the style of a Discord channel (learn/BotChat.tsx). Its
+   colours are that app's, not the site's: it shows where the bot lives. */
+.bot-chat {
+    --chat: #313338;
+    --chat-ink: #dbdee1;
+    --chat-faint: #949ba4;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 11px;
+    background: var(--chat);
+    color: var(--chat-ink);
+    font-size: 14px;
+    line-height: 1.375;
+}
+.bot-chat-channel {
+    padding: 8px 14px;
+    border-bottom: 1px solid #26282c;
+    font-weight: 600;
+    color: #f2f3f5;
+}
+.bot-chat-hash {
+    margin-right: 4px;
+    color: var(--chat-faint);
+    font-weight: 400;
+}
+.bot-chat-log {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 14px;
+    padding: 10px 14px;
+}
+.bot-chat-message {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    column-gap: 14px;
+}
+.bot-chat-used {
+    display: flex;
+    grid-column: 2;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: var(--chat-faint);
+}
+.bot-chat-portrait {
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #3a1f2a, #160b10);
+}
+.bot-chat-used b {
+    color: #c9cdd2;
+    font-weight: 500;
+}
+.bot-chat-command {
+    color: #00a8fc;
+}
+.bot-chat-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+}
+.bot-chat-author {
+    font-weight: 500;
+    color: #f2f3f5;
+}
+.bot-chat-time {
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--chat-faint);
+}
+.bot-chat-tag {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #5865f2;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    vertical-align: 1px;
+}
+.bot-chat-embed {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 4px;
+    padding: 8px 12px 10px;
+    border-left: 4px solid var(--paper-panel-gameserver);
+    border-radius: 4px;
+    background: #2b2d31;
+}
+.bot-chat-embed-title {
+    font-weight: 600;
+    color: #f2f3f5;
+}
+.bot-chat-embed-players {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+.bot-chat-embed-players span {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #1e1f22;
+    font-size: 13px;
+}
+.bot-chat-input {
+    margin: 0 14px 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #383a40;
+    color: #6d6f78;
+}
+/* the smallest phones: the chat keeps the answer and drops the extras */
+@container integration (max-width: 300px) {
+    .bot-chat-channel,
+    .bot-chat-input,
+    .bot-chat-time {
+        display: none;
+    }
 }
 .learn-feature {
     display: grid;
@@ -296,7 +737,7 @@ html:has(.learn-lightbox[open]) body {
     }
 }
 @media (max-width: 760px) {
-    .learn-main {
+    .learn-column {
         padding: 115px 24px 0;
     }
     .learn-feature,

@@ -14,6 +14,7 @@ export function updateOutcomeText(outcome: UpdateCheckOutcome): string {
     const said: string[] = [];
     if (outcome.updated) said.push(`Installed ${count(outcome.updated, "update", "updates")}.`);
     if (outcome.held) said.push(`${count(outcome.held, "update waits", "updates wait")} until what uses it stops. They are listed at the top right.`);
+    if (outcome.awaitingRestart) said.push(`Restart Paperboard Server on ${count(outcome.awaitingRestart, "computer", "computers")} to finish updating.`);
     if (outcome.failed) said.push(sentence(outcome.problem ?? `${count(outcome.failed, "update", "updates")} failed`));
     if (!said.length) said.push("Everything is up to date.");
     if (outcome.linked) {

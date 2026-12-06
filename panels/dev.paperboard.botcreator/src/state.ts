@@ -1,14 +1,13 @@
 // The bots of every paired computer, as one list, and the changes a person
 // makes to one. Each is changed on the computer it is on, whose service saves
 // it and announces it.
-import { createComputed, createMemo, on, onCleanup } from "solid-js";
+import { createComputed, createMemo, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { onComputer, type ComputerIcon, type PanelComputer } from "@mileniumhq/paperapi";
 import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { byCreation, createBotId, newTokenName, PANEL_ID, tokenName, type BotSummary, type BotsServiceState } from "./bots";
 import { botOn, botsEverywhere } from "./client";
-import { forgetPictures } from "./picture";
 import type { Platform } from "./platforms";
 
 /** the panel's name, where one is said */
@@ -41,15 +40,6 @@ export function createBots() {
     onCleanup(all.dispose);
     const [computers, setComputers] = createStateSignal<readonly BotsComputer[]>(all.computers());
     all.subscribe((next) => setComputers(next));
-    // a computer that left takes its pictures' listeners with it: paired again, it has a new connection
-    createComputed(
-        on(
-            () => computers().map((computer) => computer.id),
-            (ids, before) => {
-                for (const id of before ?? []) if (!ids.includes(id)) forgetPictures(id);
-            },
-        ),
-    );
     // reconciled by key, so a bot keeps its object across announcements and
     // its card stays mounted: a remounted switch would skip its slide
     const [state, setState] = createStore<{ bots: PlacedBot[] }>({ bots: [] });

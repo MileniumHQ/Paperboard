@@ -57,6 +57,15 @@ test("a batch that starts while the last one's check shows keeps the button and 
     expect(shown).toEqual([false, true]);
 });
 
+test("a batch that leaves an update for a restart ends as that, not as a success, and a failure says first", () => {
+    const { batch, setState } = follow();
+    setState(queue([item("running", "server")]));
+    setState(queue([item("done"), item("awaiting-restart", "server")]));
+    expect(batch.finished()).toBe("awaiting-restart");
+    setState(queue([item("failed"), item("awaiting-restart", "server")]));
+    expect(batch.finished()).toBe("error");
+});
+
 test("updates that only wait keep the button, with no check", () => {
     const { batch, setState, shown } = follow();
     setState(queue([], [held]));

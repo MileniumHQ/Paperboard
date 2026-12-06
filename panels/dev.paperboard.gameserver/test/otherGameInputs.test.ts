@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as net from "node:net";
 import { SourceRcon } from "../src/games/source/rcon";
 import { steamId } from "../src/games/source/log";
-import { chatText, cvarValue, mapName } from "../src/games/source/config";
+import { chatText, consoleCommand, cvarValue, mapName } from "../src/games/source/config";
 import { checkRotation } from "../src/games/source/mapcycle";
 import { configText, validateOptions, worldName } from "../src/games/terraria/config";
 import { playerName } from "../src/games/terraria/roster";
@@ -40,6 +40,16 @@ describe("other games' inputs", () => {
     test("a Source or CS2 chat message can't carry a second console command", () => {
         for (const bad of ["hi; rcon_password x", "hi;quit", 'hi" ; kickall "', "hi\nquit", "hi\rquit", "hi\0quit", 7]) expect(() => chatText(bad)).toThrow("A chat message can't hold");
         expect(chatText("gg, well played!")).toBe("gg, well played!");
+    });
+
+    test("a Source or CS2 console line can't run a reserved command after a semicolon or through an alias", () => {
+        for (const bad of ["quit", " EXIT", "status; quit", "status;rcon_password x", 'echo "x"; sv_setsteamaccount y', "alias q quit; q", 'alias q "rcon_password x"', '"alias" q quit; q', "quit:", "rcon_password'x'", 'alias a "alias b quit"', "quit\u0001", "quité", "status\nquit", 7]) {
+            expect(() => consoleCommand(bad)).toThrow();
+        }
+        expect(consoleCommand(" status; mp_restartgame 1 ")).toBe("status; mp_restartgame 1");
+        expect(consoleCommand("say we quit at ten")).toBe("say we quit at ten");
+        expect(consoleCommand('say "quit camping"; hostname "Exit 9; the server"')).toBe('say "quit camping"; hostname "Exit 9; the server"');
+        expect(consoleCommand("alias r mp_restartgame")).toBe("alias r mp_restartgame");
     });
 
     test("map names must be installed names, with no traversal, .bsp, newline or foreign slash", () => {

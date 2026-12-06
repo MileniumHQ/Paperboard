@@ -392,6 +392,11 @@ body {
     mask-image: url('../icons/close.svg');
 }
 
+.icon-check {
+    -webkit-mask-image: url('../icons/check.svg');
+    mask-image: url('../icons/check.svg');
+}
+
 @media (max-width: 900px) {
     .site-topbar__mobile-toggle {
         display: inline-flex;
@@ -1362,7 +1367,10 @@ body {
     min-width: 0;
 }
 
+/* A heading's lettering centres in its box, so the box hugs it and starts
+   where the links do. */
 .site-footer__heading {
+    align-self: flex-start;
     margin-bottom: 6px;
 }
 

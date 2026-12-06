@@ -4,6 +4,7 @@
 // A page without Solid uses "@mileniumhq/paperui/marketing/elements".
 export { MarketingSurface, type MarketingSurfaceProps } from "./MarketingSurface";
 export { MarketingText, type MarketingTextProps } from "./MarketingText";
+export { MarketingGlyph, type MarketingGlyphProps } from "./MarketingGlyph";
 export { MarketingButton, type MarketingButtonProps, type MarketingButtonVariant } from "./MarketingButton";
 export { createIconPlay, type IconPlay, type IconPlayOptions } from "./iconPlay";
 export { defineMarketingText, MARKETING_TEXT_TAG } from "./elements/marketingText";

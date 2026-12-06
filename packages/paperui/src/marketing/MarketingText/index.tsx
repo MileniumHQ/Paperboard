@@ -11,7 +11,7 @@ declare module "solid-js" {
     namespace JSX {
         interface IntrinsicElements {
             // set as attributes: the element renders from them, on the server too
-            "marketing-text": JSX.HTMLAttributes<HTMLElement> & { "attr:text"?: string; "attr:size"?: string; "attr:fluid"?: "" };
+            "marketing-text": JSX.HTMLAttributes<HTMLElement> & { "attr:text"?: string; "attr:size"?: string; "attr:fluid"?: ""; "attr:deep"?: "" };
         }
     }
 }
@@ -27,6 +27,8 @@ export interface MarketingTextProps extends Omit<JSX.HTMLAttributes<HTMLElement>
     as?: "h1" | "h2" | "h3" | "p" | "span";
     /** The page sets the font size instead (`size` still scales the shadows), so a heading's wrapped lines share one size. */
     fluid?: boolean;
+    /** A rounded relief: lit from above, the face fills toward the accent and darkens at its lowest edges, under a heavier grain, over a dark contact shadow in an accent glow. For the one line a screen opens on. */
+    deep?: boolean;
 }
 
 /**
@@ -35,10 +37,10 @@ export interface MarketingTextProps extends Omit<JSX.HTMLAttributes<HTMLElement>
  * <marketing-text> element, which a page without Solid uses directly.
  */
 export function MarketingText(props: MarketingTextProps) {
-    const [local, rest] = splitProps(props, ["text", "size", "as", "fluid", "class"]);
+    const [local, rest] = splitProps(props, ["text", "size", "as", "fluid", "deep", "class"]);
     return (
         <Dynamic component={local.as ?? "span"} {...rest} class={cx(styles.text, local.class)}>
-            <marketing-text attr:text={local.text} attr:size={String(local.size)} attr:fluid={local.fluid ? "" : undefined}>
+            <marketing-text attr:text={local.text} attr:size={String(local.size)} attr:fluid={local.fluid ? "" : undefined} attr:deep={local.deep ? "" : undefined}>
                 {local.text}
             </marketing-text>
         </Dynamic>
