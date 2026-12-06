@@ -57,7 +57,11 @@ export function createHomeGeometry(options: HomeGeometryOptions) {
     const geometry = createMemo(() =>
         phone() ? { cell: phoneCell(), across: pages() * PHONE_COLUMNS } : computeGeometry(viewport().width, items()),
     );
-    const gridWidth = () => (phone() ? pages() * pageWidth() : geometry().across * geometry().cell);
+    // at rest, the canvas is only as wide as the widgets, so it sits in the
+    // middle of the window under the launcher; arranging, it is the whole
+    // window's, so there is room to drop beside them
+    const gridWidth = () =>
+        phone() ? pages() * pageWidth() : (editing() ? geometry().across : Math.max(1, usedColumns(items()))) * geometry().cell;
     // The gallery floats over Home's right edge. Home keeps its size while
     // its widgets, and a spare column pair to drop beside them, clear it.
     const keptWidth = () => Math.min(geometry().across, usedColumns(items()) + GALLERY_SPARE_COLUMNS) * geometry().cell;
