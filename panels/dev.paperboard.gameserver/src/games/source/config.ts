@@ -26,9 +26,10 @@ export function chatText(value: unknown): string {
 const RESERVED_COMMANDS = new Set(["rcon_password", "sv_setsteamaccount", "quit", "exit"]);
 // characters the engine's tokenizer makes tokens of their own, so quit: is quit
 const BREAKS = new Set("{}()':");
-// what ends a word: the engine reads a signed char and stops at anything
-// up to a space, so control characters and every byte of a non-ASCII one too
-const isGap = (c: string) => c <= " " || c > "~";
+// what ends a word: the engine reads a signed char and stops at anything up
+// to a space, so a control character, and every byte of a non-ASCII one
+// (negative as a signed char); DEL is 127 and stays in the word
+const isGap = (c: string) => c <= " " || c > "\u007f";
 // how deep an alias's own alias is read before the line is refused
 const ALIAS_DEPTH = 8;
 
