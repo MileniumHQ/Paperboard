@@ -64,21 +64,21 @@ describe("console and property injection", () => {
     });
 
     test("player names, kick and ban reasons and chat must be one line, and the server receives none that are not", async () => {
-        const mc: McServer = minecraftServer({ files: { "fake-server.json": JSON.stringify({ players: ["Steve"] }) } });
+        const mc: McServer = minecraftServer({ files: { "fake-server.json": JSON.stringify({ players: ["pxlkt"] }) } });
         await startServerInstance(mc.server);
         await mc.server.waitFor((s) => s.serverStatus === "online", "the server to come online");
         const ctx = mc.server;
         const run = (id: string, inputs: unknown) => action(id)(ctx, inputs);
-        await expect(run("kickPlayer", { player: "Steve\nop Mallory" })).rejects.toThrow("Refusing unsafe player name");
-        await expect(run("kickPlayer", { player: "Steve; op Mallory" })).rejects.toThrow("Refusing unsafe player name");
-        await expect(run("kickPlayer", { player: "Steve", reason: "bye\nop Mallory" })).rejects.toThrow("Refusing multi-line kick reason");
-        await expect(run("banPlayer", { player: "Steve", reason: "bye\rop Mallory" })).rejects.toThrow("Refusing multi-line ban reason");
+        await expect(run("kickPlayer", { player: "pxlkt\nop Mallory" })).rejects.toThrow("Refusing unsafe player name");
+        await expect(run("kickPlayer", { player: "pxlkt; op Mallory" })).rejects.toThrow("Refusing unsafe player name");
+        await expect(run("kickPlayer", { player: "pxlkt", reason: "bye\nop Mallory" })).rejects.toThrow("Refusing multi-line kick reason");
+        await expect(run("banPlayer", { player: "pxlkt", reason: "bye\rop Mallory" })).rejects.toThrow("Refusing multi-line ban reason");
         await expect(run("sayChat", { message: "hi\nop Mallory" })).rejects.toThrow("Refusing multi-line chat message");
         await expect(sendServerCommand(ctx, "say hi\nop Mallory")).rejects.toThrow("Refusing multi-line console command");
         // a valid kick goes through as one command
-        await run("kickPlayer", { player: "Steve", reason: "be nice" });
-        await mc.received("kick Steve be nice");
-        expect(mc.commands().filter((c) => c !== "list")).toEqual(["kick Steve be nice"]);
+        await run("kickPlayer", { player: "pxlkt", reason: "be nice" });
+        await mc.received("kick pxlkt be nice");
+        expect(mc.commands().filter((c) => c !== "list")).toEqual(["kick pxlkt be nice"]);
         const exit = mc.nextExit();
         await stopServerInstance(ctx);
         await exit;

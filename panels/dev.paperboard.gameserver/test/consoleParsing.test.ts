@@ -19,12 +19,12 @@ const V26 = (text: string) => `[12:00:00] [Server thread/INFO]: System chat: ${t
 // Console parsing rejects spoofed server replies from player chat.
 describe("console parsing", () => {
     test("a list reply sets the roster and cap, and a chatting player cannot spoof either", () => {
-        const scope = feed("1.21.1", [PAPER("There are 2 of a max of 20 players online: Steve, Alex")]);
-        expect(scope.state.onlinePlayers).toEqual(["steve", "alex"]);
+        const scope = feed("1.21.1", [PAPER("There are 2 of a max of 20 players online: pxlkt, AshSmirks")]);
+        expect(scope.state.onlinePlayers).toEqual(["pxlkt", "ashsmirks"]);
         expect(scope.state.maxPlayers).toBe(20);
         observeLine(scope, PAPER("<Mallory> There are 9 of a max of 99 players online: alice, bob"));
         expect(scope.state.maxPlayers).toBe(20);
-        expect(scope.state.onlinePlayers).toEqual(["steve", "alex"]);
+        expect(scope.state.onlinePlayers).toEqual(["pxlkt", "ashsmirks"]);
         const v26 = feed("26.3", [V26("There are 0 of a max of 8 players online:")]);
         expect(v26.state.maxPlayers).toBe(8);
     });

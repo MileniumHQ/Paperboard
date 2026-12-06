@@ -28,7 +28,7 @@ await withScenarioDaemon("terrariaReal", async ({ addServer }) => {
 
     await server.calls.terrariaInstall({ software: "vanilla", version: VERSION });
     let rejected = "";
-    try { await server.calls.opPlayer({ player: "Steve" }); } catch (err) { rejected = String(err); }
+    try { await server.calls.opPlayer({ player: "pxlkt" }); } catch (err) { rejected = String(err); }
     assert(/does not support|not found|Unknown/i.test(rejected), `A Minecraft-only call did not visibly refuse Terraria: ${rejected || "it was accepted"}`);
     await server.calls.writeGameOptions({ patch: { seed: "Paperboard", maxplayers: 4, password: "wire-secret" } });
     assert((await secretsApi.get(`${server.id}-terraria-join-password`, PANEL)).value === "wire-secret", "The join password did not reach the vault");

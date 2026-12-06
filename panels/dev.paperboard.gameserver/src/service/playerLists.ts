@@ -110,7 +110,7 @@ export async function isListed(ctx: Server, list: keyof typeof LIST_FILES, name:
 }
 
 // A running server writes its list as it takes a change (op, whitelist, ban),
-// then says so: "Made Steve a server operator", "Banned Steve: reason". A
+// then says so: "Made pxlkt a server operator", "Banned pxlkt: reason". A
 // refusal is a line of its own, which the call fails with. A plugin may say
 // it in words of its own, so the list it wrote is the record: watched while
 // the line is awaited, and read once more when none came. A kick or a kill
@@ -404,7 +404,7 @@ export function playerFlagCommand(flag: PlayerFlag, name: string, on: boolean): 
 /** Ops or whitelists a Java player on a running server, or takes it back; resolves once the server has, fails with its refusal. */
 async function flagThroughConsole(ctx: Server, flag: PlayerFlag, name: string, on: boolean): Promise<void> {
     const who = nameInAnswer(name);
-    // "Made Steve a server operator", "Added Steve to the whitelist"; 1.12 says "Opped Steve" and "De-opped Steve"
+    // "Made pxlkt a server operator", "Added pxlkt to the whitelist"; 1.12 says "Opped pxlkt" and "De-opped pxlkt"
     const done = flag === "op"
         ? new RegExp(on ? `\\b(Made ${who} a server operator|Opped ${who})\\b` : `\\b(Made ${who} no longer a server operator|De-opped ${who})\\b`, "i")
         : new RegExp(`\\b${on ? `Added ${who} to` : `Removed ${who} from`} the whitelist\\b`, "i");

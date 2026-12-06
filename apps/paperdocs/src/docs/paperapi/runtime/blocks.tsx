@@ -75,7 +75,7 @@ await server.register({
 });
 
 // later, as things happen
-await server.fire("player-joined", { player: "Steve" });
+await server.fire("player-joined", { player: "pxlkt" });
 await server.changed("player-count");`}
             </PaperCode>
 
@@ -374,9 +374,9 @@ await blocks.panel.register({ types });
 const server = await blocks.defineProject({ id: "s1", name: "Survival" });
 await server.register(serverBlocks);
 
-await blocks.run("kick-player", { player: "Steve" }, { project: "s1" });
+await blocks.run("kick-player", { player: "pxlkt" }, { project: "s1" });
 await blocks.read("player-count", {}, { project: "s1" });
-await blocks.property("player", "online", "Steve", { project: "s1" });
+await blocks.property("player", "online", "pxlkt", { project: "s1" });
 await blocks.choices("s1/command.set-game-rule", "rule");
 blocks.templates(); // the templates registered, as blocksApi.templates() lists them`}
             </PaperCode>

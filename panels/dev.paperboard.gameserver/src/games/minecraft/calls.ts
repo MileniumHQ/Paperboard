@@ -70,7 +70,7 @@ const bedrockNaming = (ctx: Server) =>
 
 // What the calls and the blocks of a Minecraft server both run.
 
-// "Banned Steve: reason" and "Unbanned Steve" (1.12 adds "player")
+// "Banned pxlkt: reason" and "Unbanned pxlkt" (1.12 adds "player")
 async function banCommand(ctx: Server, verb: "ban" | "pardon", name: string, command: string): Promise<void> {
     const done = new RegExp(`\\b${verb === "ban" ? "Banned" : "Unbanned"} (player )?${nameInAnswer(name)}\\b`, "i");
     await answeredCommand(ctx, command, done, verb === "ban" ? `the ban of ${name}` : `the pardon of ${name}`, { list: "banned", name, on: verb === "ban" });
@@ -82,7 +82,7 @@ export async function punishPlayer(ctx: Server, verb: "kick" | "ban", player: un
     const why = reason ? assertSingleLine(String(reason).trim(), `${verb} reason`) : "";
     const command = why ? `${verb} ${name} ${why}` : `${verb} ${name}`;
     if (verb === "ban") await banCommand(ctx, "ban", name, command);
-    // "Kicked Steve: reason"; 1.12 says "Kicked Steve from the game"
+    // "Kicked pxlkt: reason"; 1.12 says "Kicked pxlkt from the game"
     else await answeredCommand(ctx, command, new RegExp(`\\bKicked ${nameInAnswer(name)}\\b`, "i"), `the kick of ${name}`);
 }
 
