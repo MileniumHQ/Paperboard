@@ -94,7 +94,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         const { id, isThis } = computer;
         const last = isThis ? undefined : readKept(contract.panelId, id);
         const usable = last !== undefined && shape.check(last, "", false) === null;
-        // one mirror for as long as it is watched: asked again, the client could give another
+        // one hold on the computer's mirror for as long as it is watched, let go in stop():
+        // every client asked for its state holds the mirror again, and keeps it until disposed
         const mirror = clientOn(contract, undefined, id).state!;
         const transport = getTransport(id);
         let retry: ReturnType<typeof setTimeout> | undefined;
