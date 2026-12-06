@@ -11,7 +11,7 @@ import {
     getVarCss,
     createRead,
 } from "@mileniumhq/paperui";
-import { type Component, createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { type Component, createMemo, createSignal, For, Index, type JSX, onCleanup, onMount, Show } from "solid-js";
 import {
     getWidgetChoices,
     parseWidgetSize,
@@ -50,9 +50,7 @@ export function sizeLabel(size: string): string {
 const PREVIEW_CELL = 88;
 const PREVIEW_WIDTH = 252;
 
-type Source =
-    | { key: "paperboard"; kind: "builtin" }
-    | { key: string; kind: "panel"; computer: ComputerInfo; panel: PanelItem };
+type Source = { key: "paperboard"; kind: "builtin" } | { key: string; kind: "panel"; panelId: string };
 
 export interface WidgetLibraryProps {
     computers: ComputerInfo[];
@@ -84,37 +82,40 @@ export interface WidgetLibraryProps {
 // source's widgets as live previews. Pick a size, then drag a preview onto
 // Home or press it to drop it in the first free spot. With one source
 // there is nothing to choose, so its widgets are shown straight away.
+//
+// Paperboard is one across the computers, so a panel is listed once,
+// whichever computers have it, and a widget's choices are what all of them
+// offer as one list. The tile is placed on the computer that has what was
+// chosen; nothing asks which computer.
 const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
     const [openKey, setOpenKey] = createSignal<string | null>(null);
     const localId = () => props.computers.find((c) => c.isLocal)?.id ?? props.computers[0]?.id ?? "local";
-    const [chosenComputer, setChosenComputer] = createSignal<string | null>(null);
-    // the computer CPU and Memory show; this one unless another was picked
-    const builtinComputer = () => {
-        const chosen = chosenComputer();
-        return chosen && props.computers.some((c) => c.id === chosen) ? chosen : localId();
-    };
 
-    // The panels and computers keep their objects across refreshes, so the
-    // lists below are walked over them, not over sources made afresh: a
-    // refresh then leaves each row and card (its preview, its chosen size
-    // and options) as it was.
-    const widgetPanels = (computer: ComputerInfo): PanelItem[] =>
-        (props.panelsByComputer[computer.id] ?? []).filter((panel) => (panel.widgets?.length ?? 0) > 0);
-    const panelSourceKey = (computer: ComputerInfo, panel: PanelItem) => `${computer.id}::${panel.id}`;
-    const sources = createMemo<Source[]>(() => [
-        { key: "paperboard", kind: "builtin" },
-        ...props.computers.flatMap((computer) =>
-            widgetPanels(computer).map((panel) => ({ key: panelSourceKey(computer, panel), kind: "panel" as const, computer, panel })),
-        ),
-    ]);
-    const choosing = () => sources().length > 1 || props.computers.some((c) => props.panelsLoadFailed[c.id]);
+    // The panels keep their objects across refreshes, and the lists below
+    // are walked over panel ids, not over sources made afresh: a refresh
+    // then leaves each row and card (its preview, its chosen size and
+    // options) as it was.
+    const widgetPanels = (computerId: string): PanelItem[] =>
+        (props.panelsByComputer[computerId] ?? []).filter((panel) => (panel.widgets?.length ?? 0) > 0);
+    /** each panel with widgets, once, in the order the computers list them, this one first */
+    const panelIds = createMemo(() => [...new Set(props.computers.flatMap((computer) => widgetPanels(computer.id).map((panel) => panel.id)))]);
+    /** the computers that have a panel, this one first */
+    const homesOf = (panelId: string) => props.computers.filter((computer) => widgetPanels(computer.id).some((panel) => panel.id === panelId)).map(({ id }) => id);
+    /** the panel as the first computer that has it declares it */
+    const panelOf = (panelId: string) => {
+        const home = homesOf(panelId)[0];
+        return home === undefined ? undefined : widgetPanels(home).find((panel) => panel.id === panelId);
+    };
+    const failedComputers = () => props.computers.filter((computer) => props.panelsLoadFailed[computer.id]);
+    const sources = createMemo<Source[]>(() => [{ key: "paperboard", kind: "builtin" }, ...panelIds().map((panelId) => ({ key: panelId, kind: "panel" as const, panelId }))]);
+    const choosing = () => sources().length > 1 || failedComputers().length > 0;
     const open = createMemo<Source | null>(() => {
         if (!choosing()) return sources()[0];
         return sources().find((s) => s.key === openKey()) ?? null;
     });
     const openName = () => {
         const source = open();
-        return source?.kind === "panel" ? source.panel.name : "Paperboard";
+        return source?.kind === "panel" ? (panelOf(source.panelId)?.name ?? source.panelId) : "Paperboard";
     };
     let root: HTMLElement | undefined;
     let backButton: HTMLButtonElement | undefined;
@@ -189,31 +190,26 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                                 name="Paperboard"
                                 detail={BUILTIN_WIDGETS.filter((w) => !w.unlisted).map((w) => w.declaration.name).join(", ")}
                             />
-                            <For each={props.computers}>
+                            <For each={panelIds()}>
+                                {(panelId) => (
+                                    <Show when={panelOf(panelId)}>
+                                        {(panel) => (
+                                            <SourceRow
+                                                key={panelId}
+                                                icon={<PanelIcon computerId={homesOf(panelId)[0]!} panel={panel()} />}
+                                                name={panel().name}
+                                                detail={(panel().widgets ?? []).map((w) => w.name).join(", ")}
+                                            />
+                                        )}
+                                    </Show>
+                                )}
+                            </For>
+                            <For each={failedComputers()}>
                                 {(computer) => (
-                                    <>
-                                        <Show when={props.computers.length > 1 && (widgetPanels(computer).length > 0 || props.panelsLoadFailed[computer.id])}>
-                                            <PaperText preset="section" class={styles.libraryComputer}>
-                                                {computer.name}
-                                            </PaperText>
-                                        </Show>
-                                        <Show when={props.panelsLoadFailed[computer.id]}>
-                                            <div class={styles.libraryNote}>
-                                                <PaperText preset="hint">Widgets from {computer.name} didn't load.</PaperText>
-                                                <PaperButton size="tiny" variant="text" onClick={() => props.onRetry(computer.id)}>Retry</PaperButton>
-                                            </div>
-                                        </Show>
-                                        <For each={widgetPanels(computer)}>
-                                            {(panel) => (
-                                                <SourceRow
-                                                    key={panelSourceKey(computer, panel)}
-                                                    icon={<PanelIcon computerId={computer.id} panel={panel} />}
-                                                    name={panel.name}
-                                                    detail={(panel.widgets ?? []).map((w) => w.name).join(", ")}
-                                                />
-                                            )}
-                                        </For>
-                                    </>
+                                    <div class={styles.libraryNote}>
+                                        <PaperText preset="hint">Widgets from {computer.name} didn't load.</PaperText>
+                                        <PaperButton size="tiny" variant="text" onClick={() => props.onRetry(computer.id)}>Retry</PaperButton>
+                                    </div>
                                 )}
                             </For>
                         </PaperList>
@@ -222,46 +218,44 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
             >
                 {(source) => (
                     <div class={styles.libraryList}>
-                        <Show when={source().kind === "builtin" && props.computers.length > 1}>
-                            <div class={styles.chipRow} role="group" aria-label="CPU and Memory show">
-                                <For each={props.computers}>
-                                    {(computer) => (
-                                        <PaperChip selected={builtinComputer() === computer.id} onClick={() => setChosenComputer(computer.id)}>
-                                            {computer.name}
-                                        </PaperChip>
+                        <Show
+                            when={source().kind === "panel" && (source() as Extract<Source, { kind: "panel" }>).panelId}
+                            fallback={
+                                <For each={BUILTIN_WIDGETS.map((w) => w.declaration)}>
+                                    {(widget) => (
+                                        <WidgetCard
+                                            {...props}
+                                            widget={widget}
+                                            // CPU and its like show one computer: the computers are what they offer
+                                            homes={builtinWidget(widget.id)?.perComputer ? props.computers.map(({ id }) => id) : [localId()]}
+                                            entryAt={(size, computerId) => ({ source: "builtin", computerId, widget, size, sourceName: "Paperboard" })}
+                                        />
                                     )}
                                 </For>
-                            </div>
-                        </Show>
-                        <For
-                            each={
-                                source().kind === "builtin"
-                                    ? BUILTIN_WIDGETS.map((w) => w.declaration)
-                                    : ((source() as Extract<Source, { kind: "panel" }>).panel.widgets ?? [])
                             }
                         >
-                            {(widget) => {
-                                const s = source();
-                                const entryAt = (size: string): LibraryEntry =>
-                                    s.kind === "builtin"
-                                        ? {
-                                              source: "builtin",
-                                              computerId: builtinWidget(widget.id)?.perComputer ? builtinComputer() : localId(),
-                                              widget,
-                                              size,
-                                              sourceName: "Paperboard",
-                                          }
-                                        : {
-                                              source: "panel",
-                                              computerId: s.computer.id,
-                                              panelId: s.panel.id,
-                                              widget,
-                                              size,
-                                              sourceName: s.panel.name,
-                                          };
-                                return <WidgetCard {...props} widget={widget} entryAt={entryAt} />;
-                            }}
-                        </For>
+                            {(panelId) => (
+                                <For each={panelOf(panelId())?.widgets ?? []}>
+                                    {(widget) => (
+                                        <WidgetCard
+                                            {...props}
+                                            widget={widget}
+                                            homes={homesOf(panelId()).filter((computerId) =>
+                                                widgetPanels(computerId).some((panel) => panel.id === panelId() && panel.widgets?.some((w) => w.id === widget.id)),
+                                            )}
+                                            entryAt={(size, computerId) => ({
+                                                source: "panel",
+                                                computerId,
+                                                panelId: panelId(),
+                                                widget,
+                                                size,
+                                                sourceName: panelOf(panelId())?.name ?? panelId(),
+                                            })}
+                                        />
+                                    )}
+                                </For>
+                            )}
+                        </Show>
                     </div>
                 )}
             </Show>
@@ -287,45 +281,97 @@ function declaredSize(size: string): WidgetSize {
     return parsed;
 }
 
-const WidgetCard: Component<WidgetLibraryProps & { widget: WidgetDeclaration; entryAt: (size: string) => LibraryEntry }> = (props) => {
+/** What one computer offers for a widget's options. */
+type Offer = { computer: string; values: Record<string, WidgetChoice[]> };
+/** A choice in a dropdown, and the computer that offers it. */
+type OfferedChoice = { key: string; computer: string; value: string; label: string };
+
+const WidgetCard: Component<
+    WidgetLibraryProps & {
+        widget: WidgetDeclaration;
+        /** the computers that can show it, the one it goes on unless a choice says another first */
+        homes: string[];
+        entryAt: (size: string, computerId: string) => LibraryEntry;
+    }
+> = (props) => {
     const [size, setSize] = createSignal(props.widget.sizes[0]);
     const parsed = () => declaredSize(size());
     const tallest = () => Math.max(...props.widget.sizes.map((s) => declaredSize(s).h));
     const widest = () => Math.max(...props.widget.sizes.map((s) => declaredSize(s).w));
-    // what a panel widget's options offer comes from the panel's service, asked
-    // when the card appears; a built-in's are its own. Until every option has
-    // a value there is nothing to add
+    // What a panel widget's options offer comes from the panel's service on
+    // every computer that has it, asked when the card appears, as one list;
+    // a built-in's are its own. A computer that doesn't answer leaves its
+    // choices out. Until every option has a value there is nothing to add.
     const declared = () => props.widget.options ?? [];
+    const isBuiltin = props.entryAt(props.widget.sizes[0], props.homes[0] ?? "").source === "builtin";
+    const perComputer = isBuiltin && Boolean(builtinWidget(props.widget.id)?.perComputer);
     const choices = createRead(async () => {
-        const from = props.entryAt(size());
-        const offered =
-            from.source === "builtin"
-                ? declared().map((option) => builtinWidget(props.widget.id)?.choices?.[option.id] ?? [])
-                : await Promise.all(declared().map((option) => getWidgetChoices(from.computerId, from.panelId, props.widget.id, option.id)));
-        return Object.fromEntries(declared().map((option, index) => [option.id, offered[index]])) as Record<string, WidgetChoice[]>;
-    }, { key: "value" });
-    const phase = () => (choices.loading() ? "loading" : choices.error() ? "failed" : choices.value() ? "ready" : "loading");
-    const listOf = (optionId: string) => (phase() === "ready" ? (choices.value()?.[optionId] ?? []) : []);
-    // what was picked stays picked while it is still offered; else the first choice
-    const [picked, setPicked] = createSignal<WidgetOptionValues>({});
-    const chosen = createMemo<WidgetOptionValues>(() => {
-        const next: WidgetOptionValues = {};
-        for (const option of declared()) {
-            const list = listOf(option.id);
-            const kept = list.find((choice) => choice.value === picked()[option.id]) ?? list[0];
-            if (kept) next[option.id] = kept.value;
+        if (isBuiltin) {
+            const values = Object.fromEntries(declared().map((option) => [option.id, builtinWidget(props.widget.id)?.choices?.[option.id] ?? []]));
+            return { offers: [{ computer: props.homes[0] ?? "", values }], silent: [] as string[] };
         }
-        return next;
+        if (declared().length === 0) return { offers: props.homes.map((computer) => ({ computer, values: {} })), silent: [] as string[] };
+        // the panel is the same at every size, so a size switch asks nothing again
+        const from = props.entryAt(props.widget.sizes[0], props.homes[0] ?? "") as Extract<LibraryEntry, { source: "panel" }>;
+        const answers = await Promise.allSettled(
+            props.homes.map(async (computer): Promise<Offer> => {
+                const lists = await Promise.all(declared().map((option) => getWidgetChoices(computer, from.panelId, props.widget.id, option.id)));
+                return { computer, values: Object.fromEntries(declared().map((option, index) => [option.id, lists[index]!])) };
+            }),
+        );
+        const offers = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+        const failed = answers.find((answer): answer is PromiseRejectedResult => answer.status === "rejected");
+        if (offers.length === 0 && failed) throw failed.reason;
+        const silent = props.homes.filter((computer) => !offers.some((offer) => offer.computer === computer));
+        return { offers, silent };
+    }, { key: "computer" });
+    const phase = () => (choices.loading() ? "loading" : choices.error() ? "failed" : choices.value() ? "ready" : "loading");
+    const offers = (): Offer[] => (phase() === "ready" ? (choices.value()?.offers ?? []) : []);
+    // what was picked stays picked while it is still offered; else the first choice
+    const [picked, setPicked] = createSignal<Record<string, string>>({});
+    const [pickedComputer, setPickedComputer] = createSignal<string | null>(null);
+    /** an option's choices: the first one's from every computer, the rest from the computer the first was chosen on */
+    const listOf = (index: number): OfferedChoice[] => {
+        const option = declared()[index]!;
+        const from = index === 0 ? offers() : offers().filter((offer) => offer.computer === computer());
+        // a choice every computer offers (one shared between them) shows once, from the first that offers it
+        const seen = new Set<string>();
+        return from.flatMap((offer) =>
+            (offer.values[option.id] ?? []).flatMap((choice) => {
+                if (seen.has(choice.value)) return [];
+                seen.add(choice.value);
+                return [{ key: `${offer.computer}\n${choice.value}`, computer: offer.computer, value: choice.value, label: choice.label }];
+            }),
+        );
+    };
+    const chosenAt = (index: number): OfferedChoice | undefined => {
+        const list = listOf(index);
+        return list.find((choice) => choice.key === picked()[declared()[index]!.id]) ?? list[0];
+    };
+    /** the computer the tile goes on */
+    const computer = createMemo(() => {
+        if (perComputer) {
+            const chosen = pickedComputer();
+            return chosen !== null && props.homes.includes(chosen) ? chosen : (props.homes[0] ?? "");
+        }
+        if (isBuiltin || declared().length === 0) return props.homes[0] ?? "";
+        return chosenAt(0)?.computer ?? props.homes[0] ?? "";
     });
     /** the chosen values once every declared option has one; null until then */
     const options = createMemo<WidgetOptionValues | null>(() => {
         if (declared().length === 0) return {};
-        const values = chosen();
-        return phase() === "ready" && declared().every((option) => values[option.id]) ? values : null;
+        if (phase() !== "ready") return null;
+        const values: WidgetOptionValues = {};
+        for (const [index, option] of declared().entries()) {
+            const chosen = chosenAt(index);
+            if (!chosen) return null;
+            values[option.id] = chosen.value;
+        }
+        return values;
     });
     const unavailable = () => props.full || options() === null;
     const entry = (): LibraryEntry => {
-        const at = props.entryAt(size());
+        const at = props.entryAt(size(), computer());
         const values = options();
         return values && Object.keys(values).length > 0 ? { ...at, options: values } : at;
     };
@@ -452,22 +498,42 @@ const WidgetCard: Component<WidgetLibraryProps & { widget: WidgetDeclaration; en
                     </For>
                 </div>
             </Show>
+            <Show when={perComputer && props.homes.length > 1}>
+                <div class={styles.optionRow} role="group" aria-label="Computer">
+                    <PaperText preset="hint">Computer</PaperText>
+                    <PaperSelectMenu name={`${previewId}-computer`} fullWidth value={computer()} onValueChange={(value) => setPickedComputer(String(value))}>
+                        <For each={props.homes}>
+                            {(id) => <PaperSelectMenuItem value={id}>{props.computers.find((c) => c.id === id)?.name ?? id}</PaperSelectMenuItem>}
+                        </For>
+                    </PaperSelectMenu>
+                </div>
+            </Show>
             <For each={declared()}>
-                {(option) => (
+                {(option, index) => (
                     <div class={styles.optionRow} role="group" aria-label={option.label}>
                         <PaperText preset="hint">{option.label}</PaperText>
                         <PaperSelectMenu
                             name={`${previewId}-${option.id}`}
                             fullWidth
-                            value={chosen()[option.id]}
+                            value={chosenAt(index())?.key}
                             onValueChange={(value) => setPicked((previous) => ({ ...previous, [option.id]: String(value) }))}
-                            disabled={listOf(option.id).length === 0}
+                            disabled={listOf(index()).length === 0}
                             placeholder={phase() === "loading" ? "Loading…" : "Nothing to choose yet"}
                         >
-                            <For each={listOf(option.id)}>
-                                {(choice) => <PaperSelectMenuItem value={choice.value}>{choice.label}</PaperSelectMenuItem>}
-                            </For>
+                            <Index each={listOf(index())}>
+                                {(choice) => <PaperSelectMenuItem value={choice().key}>{choice().label}</PaperSelectMenuItem>}
+                            </Index>
                         </PaperSelectMenu>
+                    </div>
+                )}
+            </For>
+            <For each={choices.value()?.silent ?? []}>
+                {(id) => (
+                    <div class={styles.optionNote} role="status">
+                        <PaperText preset="hint">{props.computers.find((c) => c.id === id)?.name ?? id} didn't answer, so what it has isn't listed.</PaperText>
+                        <PaperButton size="tiny" variant="text" onClick={() => void choices.reload()}>
+                            Retry
+                        </PaperButton>
                     </div>
                 )}
             </For>
@@ -476,7 +542,7 @@ const WidgetCard: Component<WidgetLibraryProps & { widget: WidgetDeclaration; en
                     <PaperText preset={phase() === "failed" ? "error" : "hint"}>
                         {phase() === "failed"
                             ? `Couldn't load this widget's choices: ${choices.error()}`
-                            : `There is nothing to choose yet. Set this up in ${props.entryAt(size()).sourceName}, then check again.`}
+                            : `There is nothing to choose yet. Set this up in ${entry().sourceName}, then check again.`}
                     </PaperText>
                     <PaperButton size="tiny" variant="text" onClick={() => void choices.reload()}>
                         {phase() === "failed" ? "Retry" : "Check again"}

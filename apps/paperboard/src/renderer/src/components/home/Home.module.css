@@ -371,10 +371,6 @@
     gap: var(--paper-uigap);
 }
 
-.libraryComputer {
-    margin-top: var(--paper-uigap-half);
-}
-
 @media (hover: hover) {
     .preview:focus-visible {
         outline: var(--paper-focus-ring);
@@ -389,7 +385,6 @@
     display: flex;
 }
 
-.librarySources .libraryComputer,
 .librarySources .libraryNote {
     margin: var(--paper-uigap-half) var(--paper-uigap);
 }
