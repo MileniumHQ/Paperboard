@@ -60,6 +60,23 @@ describe("tool-server config", () => {
         expect(parseServer(stdio({ GITHUB_TOKEN: { secret: "token" } }))).toMatchObject({ env: { GITHUB_TOKEN: { secret: "token" } } });
     });
 
+    test("where a sign-in is saved is never a header's or a program's secret, nor set by hand", async () => {
+        for (const raw of [
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", headers: { "X-Key": { secret: "oauth" } } },
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "OAuth" } } },
+            { name: "gh", transport: "stdio", command: "gh-server", env: { TOKEN: { secret: "oauth" } } },
+        ]) {
+            expect(() => parseServer(raw)).toThrow(/"oauth" is where a server's sign-in is saved/);
+        }
+        const { s, vault } = servers();
+        await s.load();
+        await s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true });
+        const signIn = JSON.stringify({ access: "a1", refresh: "r1" });
+        vault.set("mcp.web.oauth", signIn);
+        for (const name of ["oauth", "OAUTH"]) await expect(s.setSecret("web", name, "anything")).rejects.toThrow(/"oauth" is where a server's sign-in is saved/);
+        expect([...vault.entries()]).toEqual([["mcp.web.oauth", signIn]]);
+    });
+
     test("unknown keys are refused and a server runs on this computer", () => {
         expect(() => parseServer({ name: "gh", transport: "stdio", command: "gh-server", shell: true })).toThrow('gh: "shell" isn\'t a setting');
         expect(() => parseServer({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", proxy: "x" })).toThrow('web: "proxy" isn\'t a setting');

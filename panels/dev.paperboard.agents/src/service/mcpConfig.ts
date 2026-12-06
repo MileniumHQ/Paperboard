@@ -14,6 +14,8 @@ const RESERVED_NAMES = new Set(["mcp", "paperboard", "computer", "blocks", "bloc
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 const SECRET_NAME = /^[A-Za-z0-9_.-]+$/;
+// a server's whole sign-in (refresh token, client secret) is saved under OAUTH_SECRET: never sent as a value, never set by hand
+const SIGN_IN_RESERVED = `"${OAUTH_SECRET}" is where a server's sign-in is saved; pick another name`;
 // the daemon refuses these in a child's env anyway (the credential is issued, not chosen); refuse early and clearly
 const RESERVED_ENV = /^(PAPERCRANE_|PAPERBOARD_)/i;
 const HEADERS_WE_SET = new Set(["host", "content-length", "content-type", "accept", "mcp-session-id", "transfer-encoding", "connection"]);
@@ -56,6 +58,7 @@ function parseValues(raw: unknown, what: string, kind: "env" | "headers", max: n
             exactKeys(v, ["secret"], `${what} ${name}`);
             const secret = text(v.secret, `${what} ${name}'s secret name`, L.secretName);
             if (!secret || !SECRET_NAME.test(secret)) fail(`${what} ${name}: a secret's name uses letters, digits, . _ -`);
+            if (secret.toLowerCase() === OAUTH_SECRET) fail(`${what} ${name}: ${SIGN_IN_RESERVED}`);
             out[name] = { secret };
             continue;
         }
@@ -155,5 +158,6 @@ export function secretNames(s: ServerSpec): string[] {
 export function checkSecretName(name: unknown): string {
     const s = text(name, "the secret's name", L.secretName);
     if (!s || !SECRET_NAME.test(s)) fail("a secret's name uses letters, digits, . _ -");
+    if (s.toLowerCase() === OAUTH_SECRET) fail(SIGN_IN_RESERVED);
     return s;
 }
