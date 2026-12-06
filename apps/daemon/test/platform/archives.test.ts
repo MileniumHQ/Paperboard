@@ -79,6 +79,24 @@ describe("archives cannot write outside their destination", () => {
 		expect(fs.existsSync(path.join(dest, "wrap"))).toBe(false);
 	});
 
+	// A link the scan can't see by name (an NTFS short name like AAAAAA~1 is
+	// one) stands here as a link already in the destination: the disk is asked
+	if (process.platform !== "win32") {
+		test("a link no name in the archive matches is found on disk: nothing is written through it", async () => {
+			for (const member of [
+				{ name: "alias/planted", type: "symlink", target: "y" },
+				{ name: "alias/deeper/planted", type: "symlink", target: "y" },
+				{ name: "through", type: "symlink", target: "alias/planted" },
+			] as const) {
+				const { parent, dest } = sandbox();
+				fs.symlinkSync("..", path.join(dest, "alias"));
+				const file = archiveFile("aliased.tar", tar([member]));
+				await expect(extractTarSafely(file, dest)).rejects.toThrow("link");
+				expect(fs.readdirSync(parent)).toEqual(["dest"]);
+			}
+		});
+	}
+
 	test("zip members with ../ or absolute names are refused", async () => {
 		for (const name of ["../evil.txt", "/abs/evil.txt"]) {
 			const { parent, dest } = sandbox();
