@@ -71,14 +71,14 @@ describe("op and whitelist edits", () => {
         const mc = minecraftServer({
             files: {
                 "server.properties": "online-mode=true\n",
-                "usercache.json": JSON.stringify([{ name: "AshDashes", uuid, expiresOn: "2030-01-01 00:00:00 +0000" }]),
+                "usercache.json": JSON.stringify([{ name: "AshSmirks", uuid, expiresOn: "2030-01-01 00:00:00 +0000" }]),
                 "whitelist.json": JSON.stringify([{ uuid: "11111111-2222-3333-4444-555555555555", name: "Kept" }]),
             },
         });
-        await flag(mc, "whitelist", "ashdashes");
+        await flag(mc, "whitelist", "ashsmirks");
         expect(JSON.parse(read(mc, "whitelist.json"))).toEqual([
             { uuid: "11111111-2222-3333-4444-555555555555", name: "Kept" },
-            { uuid, name: "AshDashes" },
+            { uuid, name: "AshSmirks" },
         ]);
         expect(mojang.requests).toEqual([]);
     });

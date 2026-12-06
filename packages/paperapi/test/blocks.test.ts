@@ -132,7 +132,7 @@ describe("commands and values run in their panel, checked at its boundary", () =
     test("a command runs with valid inputs and returns its typed result", async () => {
         const before = await read("kicks");
         expect(await run("kick", { player: { name: "pxlkt" }, reason: "griefing" })).toBe((before as number) + 1);
-        expect(await run("kick", { player: { name: "AshDashes" } })).toBe((before as number) + 2);
+        expect(await run("kick", { player: { name: "AshSmirks" } })).toBe((before as number) + 2);
     });
 
     test("inputs that are missing, mistyped, too long or unknown are refused before run, naming the input", async () => {
@@ -219,11 +219,11 @@ describe("events and changes reach whoever listens", () => {
         }, "s1");
         try {
             await getTransport().subscriptionsSettled();
-            await run("join", { name: "AshDashes" });
+            await run("join", { name: "AshSmirks" });
             await until(() => fired.length === 1 && changes === 1);
-            expect(fired).toEqual([{ player: { name: "AshDashes" } }]);
+            expect(fired).toEqual([{ player: { name: "AshSmirks" } }]);
             // the value read after the change holds the player who just joined
-            expect(((await read("online")) as unknown[]).at(-1)).toEqual({ name: "AshDashes" });
+            expect(((await read("online")) as unknown[]).at(-1)).toEqual({ name: "AshSmirks" });
         } finally {
             offEvent();
             offChange();
@@ -274,21 +274,21 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
             events: [{ id: "left", name: "Left", values: { who: { type: "player", name: "Who" }, reason: { type: "text", name: "Reason", optional: true } } }],
         });
         expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.greet", "s1/command.when", "s1/event.left", "s1/value.count", "type.player"]);
-        expect(await memory.run("greet", { who: "ashdashes" }, { project: "s1" })).toBe("ashdashes x2");
+        expect(await memory.run("greet", { who: "ashsmirks" }, { project: "s1" })).toBe("ashsmirks x2");
         await expect(memory.run("greet", {}, { project: "s1" })).rejects.toThrow('Greet: "Who" is required');
         // a Date isn't JSON: it arrives as the text the wire would carry
         expect(await memory.run("when", {}, { project: "s1" })).toEqual({ at: "1970-01-01T00:00:00.000Z" });
-        expect(await memory.property("player", "online", "ashdashes", { project: "s1" })).toBe(true);
-        await expect(memory.property("player", "online", "ashdashes")).rejects.toThrow("is read in a project");
-        await server.fire("left", { who: "ashdashes" });
+        expect(await memory.property("player", "online", "ashsmirks", { project: "s1" })).toBe(true);
+        await expect(memory.property("player", "online", "ashsmirks")).rejects.toThrow("is read in a project");
+        await server.fire("left", { who: "ashsmirks" });
         await expect(server.fire("left", { who: 4 } as never)).rejects.toThrow('Left value "who": expected text');
         await server.changed("count");
-        expect(fired).toEqual([["left", { who: "ashdashes" }, "s1"]]);
+        expect(fired).toEqual([["left", { who: "ashsmirks" }, "s1"]]);
         expect(changed).toEqual(["count"]);
     });
     test("a type lists its values, in a project when asked in one, so an input of it starts as a dropdown", async () => {
         const memory = memoryBlocks("dev.test.choices");
-        const online: Record<string, string[]> = { s1: ["ashdashes", "_aze0"] };
+        const online: Record<string, string[]> = { s1: ["ashsmirks", "_aze0"] };
         await memory.panel.register({
             types: [
                 { id: "player", name: "Player", base: "text", choices: (ctx) => (online[ctx.project ?? ""] ?? Object.values(online).flat()).map((p) => ({ label: p, value: p })) },
@@ -298,13 +298,13 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
         await memory.defineProject({ id: "s1", name: "Survival" });
         expect(memory.list().find((b) => b.entry === "type.player")!.schema).toMatchObject({ dynamicChoices: true });
         expect(memory.list().find((b) => b.entry === "type.kit")!.schema).not.toHaveProperty("dynamicChoices");
-        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "ashdashes", value: "ashdashes" }, { label: "_aze0", value: "_aze0" }]);
+        expect(await memory.typeChoices("player", { project: "s1" })).toEqual([{ label: "ashsmirks", value: "ashsmirks" }, { label: "_aze0", value: "_aze0" }]);
         expect(await memory.typeChoices("player")).toHaveLength(2);
         await expect(memory.typeChoices("player", { project: "s9" })).rejects.toThrow('Player: there is no project "s9"');
         await expect(memory.typeChoices("kit")).rejects.toThrow("Kit doesn't list its values");
         // listed values follow the rule declared ones do: no value offered twice
-        online.s1 = ["ashdashes", "ashdashes"];
-        await expect(memory.typeChoices("player", { project: "s1" })).rejects.toThrow('Player offers the value "ashdashes" twice');
+        online.s1 = ["ashsmirks", "ashsmirks"];
+        await expect(memory.typeChoices("player", { project: "s1" })).rejects.toThrow('Player offers the value "ashsmirks" twice');
         expect(() => validateBlockDefinitions({ types: [{ id: "a", name: "A", base: "text", choices: [] as never }] }, "dev.test.choices")).toThrow("choices must be a function");
     });
 });

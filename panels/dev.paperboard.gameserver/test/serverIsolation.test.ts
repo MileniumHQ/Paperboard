@@ -31,11 +31,11 @@ describe("servers in one service", () => {
 
         // console lines arrive in pieces, interleaved: each server joins only its own
         handleProcessData(survival, PAPER("pxlkt joi"));
-        handleProcessData(creative, `${PAPER("AshDashes joined the game")}\n`);
+        handleProcessData(creative, `${PAPER("AshSmirks joined the game")}\n`);
         handleProcessData(island, "<Bob> ahoy");
         handleProcessData(survival, "ned the game\n");
         handleProcessData(island, " there\n");
-        expect([survival, creative].map((s) => s.state.onlinePlayers)).toEqual([["pxlkt"], ["ashdashes"]]);
+        expect([survival, creative].map((s) => s.state.onlinePlayers)).toEqual([["pxlkt"], ["ashsmirks"]]);
         expect(survival.state.serverEntries.map((e) => e.content)).toEqual([PAPER("pxlkt joined the game")]);
         expect(island.state.chatMessages.map((m) => m.text)).toEqual(["<Bob> ahoy there"]);
         const said = (s: typeof survival) => s.triggers.map((t) => t.id);

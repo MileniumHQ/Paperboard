@@ -19,7 +19,7 @@ const PXLKT = "ae25e07a-7bf2-4b0b-89dc-2cad254f44f3";
 const ASH = "fe17be61-793a-4681-a84c-be78965e698b";
 const usercache = JSON.stringify([
     { name: "pxlkt", uuid: PXLKT, expiresOn: "2030-01-01 00:00:00 +0000" },
-    { name: "AshDashes", uuid: ASH, expiresOn: "2030-01-01 00:00:00 +0000" },
+    { name: "AshSmirks", uuid: ASH, expiresOn: "2030-01-01 00:00:00 +0000" },
 ]);
 
 /** both players' files in the 26.x layout and the pre-26 one, in the level server.properties names */
@@ -46,7 +46,7 @@ describe("deleting a player", () => {
     test("removes their files from both layouts to the trash, and their usercache entry and roster state", async () => {
         const mc = minecraftServer({
             files: { "server.properties": "level-name=survival\n", "usercache.json": usercache, ...playerFiles("survival") },
-            state: { seenPlayers: ["pxlkt", "ashdashes"], playerStats: { pxlkt: { health: 20 } } },
+            state: { seenPlayers: ["pxlkt", "ashsmirks"], playerStats: { pxlkt: { health: 20 } } },
         });
         await deletePlayerData(mc.server, "pxlkt");
         const live = liveFiles(mc);
@@ -56,9 +56,9 @@ describe("deleting a player", () => {
         expect(trashed(mc).map((f) => f.replace(/^\.trash-[^/]+\//, "")).sort()).toEqual(
             Object.keys(playerFiles("survival")).filter((f) => f.includes(PXLKT)).sort(),
         );
-        expect(JSON.parse(fs.readFileSync(path.join(mc.dir, "usercache.json"), "utf8")).map((e: { name: string }) => e.name)).toEqual(["AshDashes"]);
+        expect(JSON.parse(fs.readFileSync(path.join(mc.dir, "usercache.json"), "utf8")).map((e: { name: string }) => e.name)).toEqual(["AshSmirks"]);
         const state = mc.server.state;
-        expect(state.seenPlayers).toEqual(["ashdashes"]);
+        expect(state.seenPlayers).toEqual(["ashsmirks"]);
         expect(state.playerStats).toEqual({});
     });
 
