@@ -1,5 +1,6 @@
 import type { SourceOption } from "./index";
 import { PAPERBOARD_MAPCYCLE } from "./mapcycle";
+import { singleLine } from "../options";
 
 // Source config files and RCON commands are console lines: a quote ends a
 // value and a semicolon or newline starts another command, and neither can be
@@ -18,6 +19,27 @@ export function cvarValue(value: unknown, label: string): string {
 export function chatText(value: unknown): string {
     if (typeof value !== "string" || /["\r\n;\0]/.test(value)) throw new Error("A chat message can't hold quotes, semicolons or line breaks");
     return value;
+}
+
+// what the console leaves to Paperboard: the RCON password it signs in with,
+// the Steam account token it writes, and stopping the server
+const RESERVED_COMMANDS = new Set(["rcon_password", "sv_setsteamaccount", "quit", "exit"]);
+
+/**
+ * A console line someone typed, for Source and CS2. The console runs every
+ * command a semicolon separates, and an alias runs the command it names
+ * (quoted or not), so each of those is checked, not just the first word.
+ */
+export function consoleCommand(value: unknown): string {
+    const line = singleLine(value, "Command").trim();
+    for (const part of line.split(/[;"]/)) {
+        const [name = "", ...rest] = part.trim().toLowerCase().split(/\s+/);
+        const runs = name === "alias" ? rest.slice(1) : [name];
+        if (runs.some((word) => RESERVED_COMMANDS.has(word))) {
+            throw new Error("Paperboard keeps the server's passwords and stops it; use Options and Stop");
+        }
+    }
+    return line;
 }
 
 /** The value an option has: its saved one, else its default. */

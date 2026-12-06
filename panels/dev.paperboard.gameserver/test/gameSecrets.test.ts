@@ -100,7 +100,9 @@ describe("game server secrets and inputs", () => {
         await expect(call(server, "sourceMapCycleSet", { maps: ["../../cfg/server"] })).rejects.toThrow("Choose a map by its name");
         await expect(call(server, "sourcePluginRemove", { file: "../../../server.cfg" })).rejects.toThrow();
         await expect(call(server, "sourceBan", { steamId: "[U:1:1]; quit" })).rejects.toThrow("Steam id");
-        await expect(sendServerCommand(server.server, "rcon_password stolen")).rejects.toThrow("Paperboard manages the RCON password");
+        for (const command of ["rcon_password stolen", "status; rcon_password stolen", "sv_setsteamaccount x"]) {
+            await expect(sendServerCommand(server.server, command)).rejects.toThrow("Paperboard keeps the server's passwords");
+        }
         await expect(service.assertFileAccess!("install/tf/cfg/paperboard_secrets.cfg", false)).rejects.toThrow("holds Team Fortress 2's passwords");
         expect(JSON.stringify(server.server.settings)).toBe(settingsBefore);
         expect(fs.readFileSync(path.join(server.dir, "install", "tf", "cfg", "server.cfg"), "utf8")).not.toContain("rcon_password y");

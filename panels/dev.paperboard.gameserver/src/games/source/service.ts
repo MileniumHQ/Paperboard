@@ -10,7 +10,7 @@ import { isLinked, offlineBackup, redact, report, settingPort } from "../service
 import type { GameDefinition } from "../types";
 import type { GameService } from "../serviceTypes";
 import { rotatesMaps, type SourceGameSpec } from "./index";
-import { chatText, cvarValue, mapName } from "./config";
+import { chatText, consoleCommand, cvarValue, mapName } from "./config";
 import { consoleLine, isErrorLine, isShaderNoise, linePlayer, parseLogLine } from "./log";
 import { passwordReadAsTls, SourceRcon, RconError, RconNoAnswer } from "./rcon";
 import { SourceRoster } from "./roster";
@@ -127,11 +127,7 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                     if (!(err instanceof RconError && /closed the RCON connection/.test(err.message))) throw err;
                 }
             },
-            commandLine(command) {
-                if (/[\r\n\0]/.test(command)) throw new Error("A command must be a single line");
-                if (/^\s*(rcon_password|quit|exit)\b/i.test(command)) throw new Error("Paperboard manages the RCON password; use Options for it and Stop to quit");
-                return command.trim();
-            },
+            commandLine: consoleCommand,
             async sendCommand(command) {
                 // the server prints the reply to its console, which the console view shows
                 await game.rcon().exec(command);
