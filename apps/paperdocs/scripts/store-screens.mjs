@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 // scripts/renders/shots.mjs.
 
 const PANELS = {
-    "dev.paperboard.gameserver": "gameserver",
     "dev.paperboard.botcreator": "botcreator",
     "dev.paperboard.agents": "agents",
     "dev.paperboard.blocks": "blocks",
