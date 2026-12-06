@@ -570,6 +570,9 @@ describe("signing in to a tool server", () => {
         const written = holdVaultWrite();
         const finished = s.finishSignIn("web", await browse((await s.signIn("web")).signIns.web!.url));
         await poll(written.reached, "the new sign-in to be written");
+        // a turn meanwhile doesn't start it on the old sign-in
+        await s.warm();
+        expect(s.status()[0]!.phase).toBe("stopped");
         release();
         expect((await call).isError).toBe(true);
         written.release();

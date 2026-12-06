@@ -633,10 +633,16 @@ export class McpServers {
             // this one writes nothing. Under the lock, so none of those lands mid-write
             const ended = await this.lock.run(async () => {
                 if (this.signIns.get(name) !== p) return true;
-                // a server signed in to before stops first, so a renewal of the old sign-in can't land over this one
+                // a server signed in to before stops first, so a renewal of the old sign-in can't land
+                // over this one; saving until written, so a turn's warm() doesn't start it on the old one
                 const running = this.entries.get(name);
-                if (running) await this.stop(running);
-                await this.deps.vault.set(vaultName(name, OAUTH_SECRET), JSON.stringify(tokens));
+                if (running) running.saving = true;
+                try {
+                    if (running) await this.stop(running);
+                    await this.deps.vault.set(vaultName(name, OAUTH_SECRET), JSON.stringify(tokens));
+                } finally {
+                    if (running) running.saving = false;
+                }
                 this.cancelSignIn(name, fromListener);
                 return false;
             });
