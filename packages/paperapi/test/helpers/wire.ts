@@ -4,7 +4,7 @@
 // replayed registration), which the real daemon does not expose.
 //
 // Requests ({ id, action, params }) are answered by `answer`; remote:open
-// opens a tunnel unless `refuseTunnels` is set; frames inside a tunnel are
+// opens a tunnel unless `refuseTunnels` or `holdTunnels` is set; frames inside a tunnel are
 // unwrapped, recorded with their tunnel id and answered inside it.
 import { WebSocketServer, type WebSocket } from "ws";
 import type { AddressInfo } from "node:net";
@@ -26,6 +26,8 @@ export interface WireServer {
     // set to change how requests are answered; throw to answer with an error
     answer: Answer;
     refuseTunnels: boolean;
+    // leaves remote:open unanswered, as a computer that is slow to answer does
+    holdTunnels: boolean;
     // resolves with the first frame (past or future) that matches
     next(what: string, match: (frame: Frame) => boolean, timeoutMs?: number): Promise<Frame>;
     // frames that are requests for this action
@@ -85,6 +87,7 @@ export async function startWireServer(token = "test-token", port = 0): Promise<W
         frames,
         answer: () => ({}),
         refuseTunnels: false,
+        holdTunnels: false,
         next: (what, match, timeoutMs = 10_000) => {
             const seen = frames.find(match);
             if (seen) return Promise.resolve(seen);
@@ -175,6 +178,7 @@ export async function startWireServer(token = "test-token", port = 0): Promise<W
             const msg = JSON.parse(raw.toString());
             if (msg.type === "remote:open") {
                 record({ conn, tunnel: null, msg });
+                if (server.holdTunnels) return;
                 if (server.refuseTunnels) {
                     ws.send(JSON.stringify({ type: "tunnel-closed", id: msg.id, reason: "refused by test" }));
                 } else {

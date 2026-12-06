@@ -113,7 +113,8 @@ export class CraneTransport {
     // bumped by suspend() and close(): an attempt to connect from before gives up
     private session = 0;
     private authenticated = false;
-    private cancelConnection: (() => void) | null = null;
+    // gives up the socket or tunnel being opened, rejecting its wait with why
+    private cancelConnection: ((reason: string) => void) | null = null;
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     private attachedTerminals = new Set<string>();
     private attachedProcesses = new Set<string>();
@@ -241,9 +242,9 @@ export class CraneTransport {
                 fail(new Error("PaperCrane connection timed out"));
                 ws.close();
             }, 10_000);
-            this.cancelConnection = () => {
+            this.cancelConnection = (reason) => {
                 if (settled) return;
-                fail(new Error("PaperCrane transport disposed during connection"));
+                fail(new Error(reason));
                 ws.close();
             };
             const accept = () => {
@@ -346,9 +347,32 @@ export class CraneTransport {
      */
     public suspend(): void {
         if (this.closedByUser) return;
+        this.letGo("PaperCrane connection was suspended");
+        this.emitStatus(false);
+    }
+
+    /** Stops the transport for good; safe to call repeatedly. */
+    public close(): void {
+        this.closedByUser = true;
+        this.letGo("PaperCrane transport closed");
+        // Full teardown: the transport is stopped for good, so its callback
+        // registries are released, not muted — a closed transport must not
+        // hold references that keep panels (or their handlers) alive.
+        // Re-subscription on a replacement transport re-attaches from a
+        // clean slate.
+        this.statusListeners.clear();
+        this.listeners.clear();
+        this.rawListeners.clear();
+        this.attachedTerminals.clear();
+        this.attachedProcesses.clear();
+    }
+
+    // drops the connection, any attempt still out and every timer, and
+    // rejects whatever waits on them with `reason`
+    private letGo(reason: string): void {
         this.session++;
         this.connecting = null;
-        this.cancelConnection?.();
+        this.cancelConnection?.(reason);
         this.cancelConnection = null;
         if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer);
@@ -366,41 +390,7 @@ export class CraneTransport {
         this.tunnelId = null;
         // an announcement it rejects below is not sent again until it connects
         this.lastSubscribedEvents = null;
-        this.rejectAllPending("PaperCrane connection was suspended");
-        this.emitStatus(false);
-    }
-
-    /** Stops the transport for good; safe to call repeatedly. */
-    public close(): void {
-        this.closedByUser = true;
-        // an attempt still out gives up without a word
-        this.session++;
-        this.cancelConnection?.();
-        this.cancelConnection = null;
-        if (this.reconnectTimer) {
-            clearTimeout(this.reconnectTimer);
-            this.reconnectTimer = null;
-        }
-        if (this.subRetryTimer) {
-            clearTimeout(this.subRetryTimer);
-            this.subRetryTimer = null;
-        }
-        this.ws?.close();
-        this.ws = null;
-        this.authenticated = false;
-        this.tunnelId = null;
-        this.rejectAllPending("PaperCrane transport closed");
-        // Full teardown: the transport is stopped for good, so its callback
-        // registries are released, not muted — a closed transport must not
-        // hold references that keep panels (or their handlers) alive.
-        // Re-subscription on a replacement transport re-attaches from a
-        // clean slate.
-        this.statusListeners.clear();
-        this.listeners.clear();
-        this.rawListeners.clear();
-        this.attachedTerminals.clear();
-        this.attachedProcesses.clear();
-        this.lastSubscribedEvents = null;
+        this.rejectAllPending(reason);
     }
 
     private async openTunnel(computerId: string, session: number): Promise<void> {
@@ -408,25 +398,28 @@ export class CraneTransport {
         debug(`target=${computerId} opening tunnel ${id}`);
         try {
             await new Promise<void>((resolve, reject) => {
-                // teardown on timeout: a refused tunnel must not leak its
-                // handshake listener every retry
-                const timeout = setTimeout(() => {
-                    this.removeMessageListener(listener);
-                    reject(new Error("Tunnel open timed out"));
-                }, 5_000);
-                const listener = (frame: Frame) => {
-                    const answers = frame.type === "tunnel-open" || frame.type === "tunnel-closed" || (frame.type === "response" && !!frame.error);
-                    if (!answers || frame.id !== id) return;
-                    clearTimeout(timeout);
-                    this.removeMessageListener(listener);
-                    if (frame.type === "tunnel-open") resolve();
-                    else reject(new Error(`Remote tunnel failed: ${(frame.type === "tunnel-closed" ? frame.reason : frame.error) ?? "closed"}`));
-                };
                 if (!this.ws) {
-                    clearTimeout(timeout);
                     reject(new Error("Remote tunnel failed: PaperCrane is not connected"));
                     return;
                 }
+                // every way it ends lets go of the handshake listener and its
+                // timer: a refused tunnel must not leak them every retry
+                const settle = (err?: Error) => {
+                    clearTimeout(timeout);
+                    this.removeMessageListener(listener);
+                    if (this.cancelConnection === cancel) this.cancelConnection = null;
+                    if (err) reject(err);
+                    else resolve();
+                };
+                const timeout = setTimeout(() => settle(new Error("Tunnel open timed out")), 5_000);
+                const listener = (frame: Frame) => {
+                    const answers = frame.type === "tunnel-open" || frame.type === "tunnel-closed" || (frame.type === "response" && !!frame.error);
+                    if (!answers || frame.id !== id) return;
+                    if (frame.type === "tunnel-open") settle();
+                    else settle(new Error(`Remote tunnel failed: ${(frame.type === "tunnel-closed" ? frame.reason : frame.error) ?? "closed"}`));
+                };
+                const cancel = (reason: string) => settle(new Error(reason));
+                this.cancelConnection = cancel;
                 this.addRawListener(listener);
                 this.rawSend({
                     type: "remote:open",

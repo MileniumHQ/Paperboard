@@ -476,6 +476,27 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
         expect(t.isConnected()).toBe(true);
     });
 
+    test("suspend() while a tunnel is opening rejects its wait at once and leaves no timer", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.holdTunnels = true;
+        const connecting = track(t.ensureConnected());
+        await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
+        jest.useFakeTimers();
+        try {
+            t.suspend();
+            await flushMicrotasks();
+            // well short of the 5 s tunnel deadline: settled by the suspend, not the timer
+            expect(connecting.settled).toBe(true);
+            expect(connecting.error?.message).toBe("PaperCrane connection was suspended");
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+        server.holdTunnels = false;
+        await t.ensureConnected();
+        expect(t.isConnected()).toBe(true);
+    });
+
     test("close() cancels a pending reconnect", async () => {
         const closed = transport();
         const control = transport();
