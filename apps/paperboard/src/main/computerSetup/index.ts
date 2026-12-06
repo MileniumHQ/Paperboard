@@ -10,11 +10,13 @@ import { ComputerSetups, defaultTempDir, type CraneIndexEntry } from "./setup";
 import { openSsh } from "./ssh";
 import { resolveSshTarget } from "./sshConfig";
 import { bareHost } from "../communication/papercrane/probeTarget";
+import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 
 const sshDir = () => path.join(os.homedir(), ".ssh");
 const localUser = () => os.userInfo().username;
 
 export const computerSetups = new ComputerSetups(() => ({
+    version: PAPERCRANE_VERSION,
     openSsh: (options) => openSsh({ ...options, host: bareHost(options.host), sshDir: sshDir(), localUser: localUser() }),
     defaultUsername: (host) => resolveSshTarget(bareHost(host), { sshDir: sshDir(), localUser: localUser() }).user,
     craneIndex: async () => {

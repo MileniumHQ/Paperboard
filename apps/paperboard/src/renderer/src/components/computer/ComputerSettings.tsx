@@ -17,7 +17,7 @@ import { systemApi } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
 import ComputerPorts from "./ComputerPorts";
-import ComputerState, { computerState, needsPairing } from "./ComputerState";
+import ComputerState, { computerState, EARLIER_PAPERBOARD, needsPairing } from "./ComputerState";
 import { computerFacts } from "./osBrand";
 
 export interface ComputerSettingsProps {
@@ -28,6 +28,8 @@ export interface ComputerSettingsProps {
     /** opens the Remove dialog */
     onForget: () => void;
     onChangeName: () => void;
+    /** opens Add Computer, where one an earlier Paperboard paired is set up again */
+    onSetUpAgain: () => void;
 }
 
 // where it answers: each address is one to copy
@@ -87,12 +89,13 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                         <PaperFlex direction="column" gap="double" fullWidth>
                             <Show when={needsPairing(computer())}>
                                 <PaperError
-                                    title={`${computer().name} needs to be re-paired`}
-                                    error="This computer needs to be re-paired, and potentially updated."
+                                    title={`${computer().name} needs to be set up again`}
+                                    error={EARLIER_PAPERBOARD}
+                                    action={{ label: "Add Computer", onClick: () => props.onSetUpAgain() }}
                                 />
                             </Show>
 
-                            <Show when={state() === "unavailable"}>
+                            <Show when={state() === "unavailable" && !needsPairing(computer())}>
                                 <PaperError
                                     title={`${computer().name} can't be reached`}
                                     error={reach.error() ?? undefined}

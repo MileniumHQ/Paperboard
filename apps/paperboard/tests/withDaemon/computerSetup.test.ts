@@ -6,6 +6,7 @@ import { ConnectionPool } from "../../src/main/communication/papercrane/Connecti
 import { ComputerSetupJob, type ComputerSetupDeps } from "../../src/main/computerSetup/setup";
 import { openSsh } from "../../src/main/computerSetup/ssh";
 import { readTlsCert } from "daemon/security/tlsIdentity";
+import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 import { certFingerprint } from "daemon/security/pinnedTls";
 import type { ComputerSetupState } from "../../src/shared/shellContract";
 import { craneBinary, startCrane, type CraneProcess } from "testkit/crane";
@@ -58,6 +59,7 @@ describe("setting a computer up over SSH", () => {
 		const sshDir = path.join(tempDir("pb-ssh-local-"), ".ssh");
 		const states: ComputerSetupState[] = [];
 		const job = new ComputerSetupJob("job", "127.0.0.1", {
+			version: PAPERCRANE_VERSION,
 			openSsh: (o) => openSsh({ ...o, port: server.port, sshDir, localUser: USER, agent: null }),
 			defaultUsername: () => USER,
 			craneIndex: async () => {
@@ -173,6 +175,7 @@ describe("setting a computer up over SSH", () => {
 		// a papercrane that names the real certificate but the impostor's port
 		fs.writeFileSync(path.join(box.bin, "papercrane"), `#!/bin/sh
 case "$1" in
+  --version) echo "${PAPERCRANE_VERSION}" ;;
   status) echo '{"running":true}' ;;
   pair) echo '{"code":"123456","listen":{"host":"0.0.0.0","port":${impostor.port}},"fingerprint":"${named}"}'; sleep 30 ;;
 esac
@@ -192,6 +195,7 @@ esac
 		// installed but stopped: setup starts it, and pairing is where this one ends
 		fs.writeFileSync(path.join(box.bin, "papercrane"), `#!/bin/sh
 case "$1" in
+  --version) echo "${PAPERCRANE_VERSION}" ;;
   status) exit 3 ;;
   install-service) echo "papercrane $*" >> "${calls}" ;;
   pair) echo "no pairing here" >&2; exit 1 ;;
@@ -238,6 +242,50 @@ esac
 			expect(fs.readFileSync(installed).equals(binary)).toBe(true);
 			expect(fs.statSync(installed).mode & 0o777).toBe(0o755);
 			expect(fs.existsSync(`${installed}.part`)).toBe(false);
+		} finally {
+			await web.close();
+		}
+	});
+	// Inventory: Updates — an earlier beta's server found over SSH is updated by the setup, not refused.
+	test("an older Paperboard Server is updated to this one's release, started again, and then pairs", async () => {
+		const box = computer();
+		const calls = path.join(box.home, "calls");
+		// lingering is on: nothing on this computer is changed for it
+		fs.writeFileSync(path.join(box.bin, "loginctl"), `#!/bin/sh\necho yes\n`, { mode: 0o755 });
+		// an earlier beta's papercrane, running: it can't pair with this Paperboard
+		fs.writeFileSync(path.join(box.bin, "papercrane"), `#!/bin/sh
+case "$1" in
+  --version) echo "0.4.0" ;;
+  status) echo '{"running":true}' ;;
+  pair) echo "error: unknown option '--json'" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+		// this release: its service start is noted, and the server it starts is the one running here
+		const binary = Buffer.from(`#!/bin/sh
+case "$1" in
+  --version) echo "${PAPERCRANE_VERSION}" ;;
+  install-service) echo "updated $*" >> "${calls}" ;;
+  *) exec "${await craneBinary()}" "$@" ;;
+esac
+`);
+		const archive = release(binary);
+		const web = serve({ "/crane.tar.gz": archive });
+		const crane = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		cranes.push(crane);
+		const server = await startServer({ env: box.env });
+		try {
+			const { states, result } = await run(server, {
+				craneIndex: async () => ({
+					entries: { [target]: { version: PAPERCRANE_VERSION, sha256: sha256(archive), signature: signCrane(PAPERCRANE_VERSION, sha256(archive)), downloadUrl: `${web.url}/crane.tar.gz` } },
+					downloadUrl: () => `${web.url}/crane.tar.gz`,
+				}),
+			});
+			expect(result).toEqual({ paired: { id: expect.any(String) } });
+			const steps = Object.fromEntries(states.at(-1)!.steps.map((step) => [step.id, step.label]));
+			expect(steps.check).toBe("Found Paperboard Server 0.4.0, an older version");
+			expect(steps.install).toBe("Updated Paperboard Server");
+			expect(fs.readFileSync(path.join(box.home, ".local", "bin", "papercrane")).equals(binary)).toBe(true);
+			expect(fs.readFileSync(calls, "utf8")).toBe("updated install-service\n");
 		} finally {
 			await web.close();
 		}

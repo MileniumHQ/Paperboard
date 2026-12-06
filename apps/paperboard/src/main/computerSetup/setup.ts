@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as crypto from "node:crypto";
-import { daemonReleaseKey, releaseMessage, verifyRelease } from "@mileniumhq/release";
+import { daemonReleaseKey, releaseMessage, semverGt, verifyRelease } from "@mileniumhq/release";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { extractArchive } from "daemon/engine/archives";
 import { streamToFileWithProgress } from "daemon/packages/download";
@@ -24,6 +24,8 @@ export interface CraneIndexEntry {
 }
 
 export interface ComputerSetupDeps {
+    /** this Paperboard's version: a server older than it is updated before it pairs */
+    version: string;
     openSsh(options: Pick<OpenSshOptions, "host" | "username" | "password">): Promise<SshSession>;
     /** the account SSH signs in as when none is given (~/.ssh/config's User, else this computer's) */
     defaultUsername(host: string): string;
@@ -183,21 +185,27 @@ export class ComputerSetupJob {
 
         this.begin("check");
         const remote = await this.detect(session);
-        let binary = await this.findCrane(remote);
-        const running = binary ? await this.isRunning(remote, binary) : false;
-        if (!binary && (await this.deps.probe(session.host, DEFAULT_PORT))) {
+        const found = await this.findCrane(remote);
+        let binary = found;
+        // an older server (an earlier beta's) is updated: it may not pair with this Paperboard at all
+        const older = found ? await this.olderVersion(remote, found) : null;
+        const running = found && older === null ? await this.isRunning(remote, found) : false;
+        if (!found && (await this.deps.probe(session.host, DEFAULT_PORT))) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
             throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
         }
-        this.done("check", binary ? (running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running") : "Paperboard Server isn't installed yet");
+        this.done("check", !binary ? "Paperboard Server isn't installed yet"
+            : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
+            : running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running");
 
-        if (!binary || !running) {
+        if (!binary || older !== null || !running) {
             this.begin("install");
-            const installed = !binary;
-            if (!binary) binary = await this.installCrane(remote);
+            const installed = !binary || older !== null;
+            // the update goes where Paperboard installs it; its service then runs that one
+            if (!binary || older !== null) binary = await this.installCrane(remote);
             await this.startService(remote, binary, session.username);
-            this.done("install", installed ? STEP_LABELS.install.done : "Started Paperboard Server");
+            this.done("install", older !== null ? "Updated Paperboard Server" : installed ? STEP_LABELS.install.done : "Started Paperboard Server");
         } else {
             this.skip("install", "Already installed");
         }
@@ -270,6 +278,15 @@ export class ComputerSetupJob {
 
     private crane(remote: Remote, binary: string, args: string): string {
         return remote.os === "windows" ? `& ${ps(binary)} ${args}` : `${sh(binary)} ${args}`;
+    }
+
+    // the version of a server older than this Paperboard ("" when it can't
+    // say, which only an old one doesn't); null when it's this one or newer
+    private async olderVersion(remote: Remote, binary: string): Promise<string | null> {
+        const answer = await remote.run(this.crane(remote, binary, "--version"));
+        const version = answer.code === 0 ? /\d+\.\d+\.\d+/.exec(answer.stdout)?.[0] : undefined;
+        if (!version) return "";
+        return semverGt(this.deps.version, version) ? version : null;
     }
 
     private async isRunning(remote: Remote, binary: string): Promise<boolean> {

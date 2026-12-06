@@ -28,7 +28,7 @@ export default function ConnectDoc() {
                 <li><b>Connecting.</b> Paperboard checks the computer&apos;s SSH host key against the known_hosts files <PaperCode>ssh</PaperCode> reads (<PaperCode>~/.ssh/known_hosts</PaperCode>, the system&apos;s, and any your <PaperCode>~/.ssh/config</PaperCode> names). The first time, it adds the key to <PaperCode>~/.ssh/known_hosts</PaperCode>. If the key ever changes, setup stops and sends nothing.</li>
                 <li><b>Signing in.</b> Paperboard tries your SSH agent and keys, as the user and keys in <PaperCode>~/.ssh/config</PaperCode>. If they don&apos;t work, it asks for a username and password. The password is used for this setup only and never saved.</li>
                 <li><b>Looking for Paperboard Server.</b> If the Paperboard app is open on that computer, setup stops and asks for that computer&apos;s pairing code instead.</li>
-                <li><b>Installing Paperboard Server.</b> Only if it isn&apos;t there. Paperboard downloads the signed release for that computer, checks its signature, copies it to <PaperCode>~/.local/bin/papercrane</PaperCode> (on Windows, <PaperCode>%LOCALAPPDATA%\Paperboard\bin</PaperCode>), and sets it up as a service. See below for what each system needs.</li>
+                <li><b>Installing Paperboard Server.</b> Only if it isn&apos;t there, or is older than your Paperboard. Paperboard downloads the signed release for that computer, checks its signature, copies it to <PaperCode>~/.local/bin/papercrane</PaperCode> (on Windows, <PaperCode>%LOCALAPPDATA%\Paperboard\bin</PaperCode>), and sets it up as a service. See below for what each system needs.</li>
                 <li><b>Pairing.</b> Paperboard opens pairing there and pairs with the certificate the server names over SSH, so no other computer can answer in its place.</li>
             </PaperTextList>
             <PaperTextList>
@@ -36,6 +36,9 @@ export default function ConnectDoc() {
                 <li>On macOS, with a password, the service starts at boot. Signed in with a key, it runs while you are signed in to that Mac.</li>
                 <li>On Windows, the account has to be an administrator, because the service starts at boot. For other accounts, setup asks for the pairing code instead.</li>
             </PaperTextList>
+            <PaperText preset="body" as="p">
+                A computer an earlier Paperboard paired shows <b>Needs to be set up again</b> in <b>Settings</b>, under <b>Computers</b>. Add it again over SSH: setup updates its server, and its panels and files stay.
+            </PaperText>
             <PaperText preset="body" as="p">
                 To skip SSH, select <b>Connect with pairing code</b> on the <b>Setting Up</b> step, then follow the steps below. It&apos;s there while setup runs, while it asks for a password, and after it stops.
             </PaperText>
