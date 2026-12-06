@@ -1,9 +1,9 @@
-// Drive's Home widgets: how full this computer's disks are, the files opened
-// or added here lately, the starred ones, and a tile to drop files on. Each
-// list reads the Drive service of the computer it is placed for; each tile
-// opens Drive when pressed.
+// Drive's Home widgets: how full the disks of every computer are, the files
+// opened or added lately, the starred ones, and a tile to drop files on.
+// Drive is one Drive across the computers, so each widget is too: nothing
+// asks which computer. Each tile opens Drive when pressed.
 import { render } from "solid-js/web";
-import { batch, createMemo, createSignal, Index, onCleanup, Match, Show, Switch, type JSX } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, Index, on, onCleanup, Match, Show, Switch, type JSX } from "solid-js";
 import {
     PaperButton,
     PaperIcon,
@@ -20,7 +20,17 @@ import {
     type PaperRole,
     type PaperWidgetRow,
 } from "@mileniumhq/paperui";
-import { defineWidgets, errorMessage, serviceClient, type ServiceClient, type WidgetContext } from "@mileniumhq/paperapi";
+import {
+    defineWidgets,
+    errorMessage,
+    everywhere,
+    onComputer,
+    type Everywhere,
+    type PanelComputer,
+    type ServiceClient,
+    type StateOf,
+    type WidgetContext,
+} from "@mileniumhq/paperapi";
 import "@mileniumhq/paperui/style.css";
 import "./widget.css";
 import styles from "./Widget.module.css";
@@ -28,7 +38,42 @@ import { driveContract } from "./lib/contract";
 import { createDropOffers } from "./lib/dropHandoff";
 import { diskSpace, fullness, whenLabel, type DiskSpace } from "./lib/widgetFigures";
 
-type Drive = ServiceClient<typeof driveContract>;
+type DriveComputer = PanelComputer<StateOf<typeof driveContract>>;
+
+/** Drive on every computer, as one tile sees it. */
+interface Drives {
+    all: Everywhere<typeof driveContract>;
+    /** the computers that have Drive, this one first */
+    computers: () => readonly DriveComputer[];
+    /** the ones that can be asked now */
+    connected: () => readonly DriveComputer[];
+    /** the service on one of them */
+    on: (id: string) => ServiceClient<typeof driveContract>;
+}
+
+function createDrives(): Drives {
+    const all = everywhere(driveContract);
+    // one that doesn't have Drive, or doesn't run it, has nothing to show
+    const shown = (list: readonly DriveComputer[]) => list.filter(({ status, isThis }) => isThis || (status !== "missing" && status !== "disabled"));
+    const [computers, setComputers] = createSignal<readonly DriveComputer[]>(shown(all.computers()));
+    const stop = all.subscribe((next) => setComputers(shown(next)));
+    const clients = new Map<string, ServiceClient<typeof driveContract>>();
+    onCleanup(() => {
+        stop();
+        for (const client of clients.values()) client.state.dispose();
+        all.dispose();
+    });
+    return {
+        all,
+        computers,
+        connected: createMemo(() => computers().filter(({ status }) => status === "connected")),
+        on: (id) => {
+            let client = clients.get(id);
+            if (!client) clients.set(id, (client = onComputer(id).service(driveContract)));
+            return client;
+        },
+    };
+}
 
 /** How long the Drop files tile waits for Drive to take what was dropped. */
 const TAKE_WAIT_MS = 15_000;
@@ -40,6 +85,21 @@ function createSize(widget: WidgetContext) {
     const [size, setSize] = createSignal(widget.size());
     onCleanup(widget.onResize(setSize));
     return size;
+}
+
+/** This computer's Drive has answered once: until then the tile is loading; if it can't, it says why. */
+function createReady(drives: Drives) {
+    const [ready, setReady] = createSignal(false);
+    const [failed, setFailed] = createSignal<string | null>(null);
+    const wait = () => {
+        setFailed(null);
+        drives.all.ready().then(
+            () => setReady(true),
+            (err: unknown) => setFailed(errorMessage(err)),
+        );
+    };
+    wait();
+    return { ready, failed, retry: wait };
 }
 
 /** A widget whose service isn't answering, or hasn't yet: the same header, a message in the body. */
@@ -57,11 +117,23 @@ function Notice(props: { title: string; icon: string; message: string; why?: str
     );
 }
 
-function Storage(props: { widget: WidgetContext; drive: Drive }) {
-    const read = createRead(() => props.drive.state.refresh(), {
-        follow: (land) => props.drive.state.subscribe((_, patch) => land((prev) => prev && { ...prev, ...patch })),
+function Storage(props: { widget: WidgetContext; drives: Drives }) {
+    const status = createReady(props.drives);
+    // each computer's places, as one list: a disk is known by its computer and its volume
+    const disks = createMemo(() => {
+        const several = props.drives.computers().length > 1;
+        return diskSpace(
+            props.drives.connected().flatMap(({ id, name, state }) =>
+                (state?.places ?? []).map((place) => ({
+                    ...place,
+                    id: `${id}/${place.id}`,
+                    volume: place.volume === undefined ? undefined : `${id}/${place.volume}`,
+                    // each computer's own drive goes by the computer's name, as in Drive
+                    name: place.kind === "own" && several ? name : place.name,
+                })),
+            ),
+        );
     });
-    const disks = createMemo(() => diskSpace(read.value()?.places ?? []));
     const size = createSize(props.widget);
     const open = () => props.widget.openPanel();
     // read through `disk`, so a new reading updates the stat rather than drawing it again
@@ -74,10 +146,10 @@ function Storage(props: { widget: WidgetContext; drive: Drive }) {
     );
     return (
         <Switch>
-            <Match when={!read.loading() && read.error()}>
-                <Notice title="Storage" icon="hard_drive" message="Drive isn't answering" why={read.error()} retry={() => void read.reload()} />
+            <Match when={status.failed()}>
+                {(why) => <Notice title="Storage" icon="hard_drive" message="Drive isn't answering" why={why()} retry={status.retry} />}
             </Match>
-            <Match when={!read.value() || disks().length === 0}>
+            <Match when={!status.ready() || disks().length === 0}>
                 <Notice title="Storage" icon="hard_drive" message="Loading…" />
             </Match>
             <Match when={disks().length === 1 && disks()[0]}>
@@ -106,23 +178,48 @@ function Storage(props: { widget: WidgetContext; drive: Drive }) {
     );
 }
 
-/** Recent files and Starred: a list the service answers, read again whenever it says it changed. */
-function FileList(props: {
+/**
+ * Recent files and Starred: what every connected computer's Drive answers,
+ * as one list, read again whenever one says it changed. A computer that
+ * can't answer leaves its rows out; when none can, the tile says why.
+ */
+function FileList<T>(props: {
     widget: WidgetContext;
-    drive: Drive;
+    drives: Drives;
     title: string;
     icon: string;
-    read: () => Promise<PaperWidgetRow[]>;
-    follow: (changed: () => void) => (() => void)[];
+    /** one computer's answer */
+    ask: (drive: ServiceClient<typeof driveContract>) => Promise<T[]>;
+    /** every answer, as rows, in the order they show */
+    rows: (answers: { computer: string; items: T[] }[]) => PaperWidgetRow[];
+    /** what says one computer's answer changed */
+    follow: (drive: ServiceClient<typeof driveContract>, changed: () => void) => (() => void)[];
     empty: string;
     emptyHint: string;
 }) {
-    const read = createRead(props.read, {
-        changed: (reload) => {
-            const off = [...props.follow(reload), props.drive.onChanged(reload)];
-            return () => off.forEach((stop) => stop());
+    const ids = createMemo(() => props.drives.connected().map(({ id }) => id).join("\n"));
+    const read = createRead(
+        async (joined: string) => {
+            const computers = joined.split("\n");
+            const answers = await Promise.allSettled(computers.map(async (computer) => ({ computer, items: await props.ask(props.drives.on(computer)) })));
+            const answered = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+            const failed = answers.find((answer): answer is PromiseRejectedResult => answer.status === "rejected");
+            if (answered.length === 0 && failed) throw failed.reason;
+            return props.rows(answered);
         },
-    });
+        // nothing is read until a computer can answer: an empty list would say there is nothing
+        { source: () => ids() || false },
+    );
+    // each connected computer's Drive says when its answer may have changed
+    createEffect(
+        on(ids, (joined) => {
+            for (const computer of joined === "" ? [] : joined.split("\n")) {
+                const drive = props.drives.on(computer);
+                const off = [...props.follow(drive, () => void read.reload()), drive.onChanged(() => void read.reload())];
+                onCleanup(() => off.forEach((stop) => stop()));
+            }
+        }),
+    );
     const rows = () => read.value() ?? [];
     return (
         <Switch>
@@ -146,7 +243,7 @@ function FileList(props: {
     );
 }
 
-function RecentFiles(props: { widget: WidgetContext; drive: Drive }) {
+function RecentFiles(props: { widget: WidgetContext; drives: Drives }) {
     return (
         <FileList
             {...props}
@@ -154,16 +251,20 @@ function RecentFiles(props: { widget: WidgetContext; drive: Drive }) {
             icon="schedule"
             empty="No recent files"
             emptyHint="Files you open or add show here."
-            read={async () => {
+            ask={(drive) => drive.calls.recents()}
+            rows={(answers) => {
                 const now = Date.now();
-                return (await props.drive.calls.recents()).map(({ place, at, entry }) => ({ id: `${place}//${entry.path}`, label: entry.name, detail: whenLabel(at, now) }));
+                return answers
+                    .flatMap(({ computer, items }) => items.map((recent) => ({ computer, ...recent })))
+                    .sort((a, b) => b.at - a.at)
+                    .map(({ computer, place, at, entry }) => ({ id: `${computer}/${place}//${entry.path}`, label: entry.name, detail: whenLabel(at, now) }));
             }}
-            follow={(changed) => [props.drive.events.recentsChanged(changed), props.drive.events.changed(changed)]}
+            follow={(drive, changed) => [drive.events.recentsChanged(changed), drive.events.changed(changed)]}
         />
     );
 }
 
-function Starred(props: { widget: WidgetContext; drive: Drive }) {
+function Starred(props: { widget: WidgetContext; drives: Drives }) {
     return (
         <FileList
             {...props}
@@ -171,14 +272,17 @@ function Starred(props: { widget: WidgetContext; drive: Drive }) {
             icon="star"
             empty="Nothing starred"
             emptyHint="Star files and folders in Drive to keep them here."
-            read={async () => {
-                return (await props.drive.calls.starred()).map(({ place, entry }) => ({
-                    id: `${place}//${entry.path}`,
-                    label: entry.name,
-                    detail: entry.kind === "folder" ? "Folder" : formatBytes(entry.size),
-                }));
-            }}
-            follow={(changed) => [props.drive.events.starredChanged(changed), props.drive.events.changed(changed)]}
+            ask={(drive) => drive.calls.starred()}
+            rows={(answers) =>
+                answers.flatMap(({ computer, items }) =>
+                    items.map(({ place, entry }) => ({
+                        id: `${computer}/${place}//${entry.path}`,
+                        label: entry.name,
+                        detail: entry.kind === "folder" ? "Folder" : formatBytes(entry.size),
+                    })),
+                )
+            }
+            follow={(drive, changed) => [drive.events.starredChanged(changed), drive.events.changed(changed)]}
         />
     );
 }
@@ -244,12 +348,12 @@ function DropFiles(props: { widget: WidgetContext }) {
         },
     };
 
+    // one line: what's wrong shows whole as the tooltip
     const face = () => {
         const failed = failure();
-        if (failed) return { icon: "error", label: failed.title, hint: failed.why };
-        if (over()) return { icon: "download", label: "Let go", hint: "Then choose where" };
-        if (opening()) return { icon: "folder_open", label: "Opening Drive", hint: "To choose where they go" };
-        return { icon: "upload", label: "Drop files", hint: "Or press to choose them" };
+        if (failed) return { icon: "error", label: failed.title, why: failed.why };
+        if (opening()) return { icon: "folder_open", label: "Opening Drive" };
+        return { icon: "upload", label: "Drop files" };
     };
 
     return (
@@ -265,13 +369,12 @@ function DropFiles(props: { widget: WidgetContext }) {
                 }}
             />
             <PaperWidget onPress={() => input?.click()} pressLabel="Add files to Drive">
-                <div class={styles.zone} data-over={over() ? "" : undefined} data-failed={failure() ? "" : undefined} title={face().hint}>
+                <div class={styles.zone} data-over={over() ? "" : undefined} data-failed={failure() ? "" : undefined} title={face().why}>
                     <PaperIcon class={styles.icon} aria-hidden="true">
                         {face().icon}
                     </PaperIcon>
-                    <span class={styles.words} aria-live="polite">
-                        <span class={styles.label}>{face().label}</span>
-                        <span class={styles.hint}>{face().hint}</span>
+                    <span class={styles.label} aria-live="polite">
+                        {face().label}
                     </span>
                 </div>
             </PaperWidget>
@@ -279,14 +382,12 @@ function DropFiles(props: { widget: WidgetContext }) {
     );
 }
 
-const mount = (Widget: (props: { widget: WidgetContext; drive: Drive }) => JSX.Element) => (root: HTMLElement, widget: WidgetContext) =>
+const mount = (Widget: (props: { widget: WidgetContext; drives: Drives }) => JSX.Element) => (root: HTMLElement, widget: WidgetContext) =>
     render(() => {
-        // each placed tile mirrors the service's state for as long as it is shown
-        const drive = serviceClient(driveContract);
-        onCleanup(() => drive.state.dispose());
+        const drives = createDrives();
         return (
             <PaperProvider fullWidth fullHeight>
-                <Widget widget={widget} drive={drive} />
+                <Widget widget={widget} drives={drives} />
             </PaperProvider>
         );
     }, root);

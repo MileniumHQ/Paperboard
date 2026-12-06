@@ -40,20 +40,11 @@
     font-size: clamp(var(--paper-icon-size-medium), 40cqmin, var(--paper-icon-size-xlarge));
 }
 
-.words {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
 .label {
+    min-width: 0;
     font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-bold);
     color: var(--paper-text);
-}
-
-.hint {
-    font-size: var(--paper-text-size-1);
 }
 
 /* a wide tile: the icon beside the words */
@@ -65,14 +56,14 @@
     }
 }
 
-/* a one-cell tile: its name on one line, the hint as the tooltip */
+/* a one-cell tile: its name on one line */
 @container (max-width: 140px) {
     .label {
         font-size: var(--paper-text-size-1);
         white-space: nowrap;
     }
+}
 
-    .hint {
-        display: none;
-    }
+.zone[data-failed] .label {
+    color: inherit;
 }
