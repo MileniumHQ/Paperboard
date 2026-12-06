@@ -1,6 +1,6 @@
 // Sets the app's version family: the app, its daemon's User-Agent (and the
 // gameserver panel's, which identifies the app), the shared libraries and the
-// registry. First-party panel manifests version independently and are bumped
+// services. First-party panel manifests version independently and are bumped
 // on their own. Only the version text changes; each file keeps its formatting.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
