@@ -20,7 +20,7 @@ import {
     DEFAULT_TOOLS,
 } from "../toolsContract";
 import type { ToolResult } from "./computerMcp";
-import { checkSecretName, parseServer, parseToolsConfig, secretNames, vaultName } from "./mcpConfig";
+import { checkEnteredServer, checkSecretName, parseServer, parseToolsConfig, secretNames, vaultName } from "./mcpConfig";
 import { McpClient, type McpTool } from "./mcpClient";
 import { HttpWire, SseWire, Unauthorized } from "./mcpHttp";
 import { StdioWire, type ProcessHost } from "./mcpStdio";
@@ -269,6 +269,10 @@ export class McpServers {
             for (const [k, x] of Object.entries(v)) {
                 if (typeof x === "string") out[k] = x;
                 else {
+                    // a v0.4 tools.json could name it: the whole sign-in, refresh token and all, never goes out as a value
+                    if (spec.transport === "http" && spec.oauth && x.secret.toLowerCase() === OAUTH_SECRET) {
+                        throw new Error(`${k} names the secret ${spec.name}'s sign-in is saved under; give it another one on the Tools page`);
+                    }
                     const got = await this.deps.vault.get(vaultName(spec.name, x.secret));
                     if (got === null) throw new Error(`the secret "${x.secret}" isn't saved; add it on the Tools page`);
                     out[k] = got;
@@ -329,7 +333,7 @@ export class McpServers {
     save(raw: unknown, o: { keepAddress?: boolean } = {}): Promise<ToolsView> {
         return this.lock.run(async () => {
             this.writable();
-            const spec = parseServer(raw);
+            const spec = checkEnteredServer(parseServer(raw));
             if (o.keepAddress && (await this.movesSecrets(spec))) throw new Error(`${spec.name} has a key or sign-in saved for its current address, and it never goes to another one`);
             await this.put(spec);
             return this.view();
@@ -366,12 +370,19 @@ export class McpServers {
         if (existing) await this.stop(existing);
         const old = this.config.servers.find((s) => s.name === spec.name);
         if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
+        // the old address's tokens (its token endpoint, its resource) never go to the new one: gone
+        // before the new address is saved, so neither a failed delete nor a turn that connects
+        // meanwhile can send them there. A save that then fails only asks the user to sign in again
+        const moved = old?.transport === "http" && address(spec) !== old.url;
+        if (moved) {
+            await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
+                throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
+            });
+        }
         const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
         await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
-        const gone = old ? secretNames(old).filter((s) => !kept.includes(s)) : [];
-        // the old address's tokens (its token endpoint, its resource) never go to the new one: the user signs in again
-        if (old?.transport === "http" && address(spec) !== old.url && !gone.includes(OAUTH_SECRET)) gone.push(OAUTH_SECRET);
+        const gone = old ? secretNames(old).filter((s) => !kept.includes(s) && !(moved && s === OAUTH_SECRET)) : [];
         await this.deleteSecrets(spec.name, gone, "was saved");
         // the view published on commit still listed them
         if (gone.length) this.changed();

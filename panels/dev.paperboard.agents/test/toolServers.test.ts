@@ -61,20 +61,33 @@ describe("tool-server config", () => {
     });
 
     test("where a sign-in is saved is never a header's or a program's secret, nor set by hand", async () => {
-        for (const raw of [
+        const entered = [
             { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", headers: { "X-Key": { secret: "oauth" } } },
             { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "OAuth" } } },
             { name: "gh", transport: "stdio", command: "gh-server", env: { TOKEN: { secret: "oauth" } } },
-        ]) {
-            expect(() => parseServer(raw)).toThrow(/"oauth" is where a server's sign-in is saved/);
-        }
+        ];
         const { s, vault } = servers();
         await s.load();
+        for (const raw of entered) await expect(s.save(raw)).rejects.toThrow(/"oauth" is where a server's sign-in is saved/);
         await s.save({ name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true });
         const signIn = JSON.stringify({ access: "a1", refresh: "r1" });
         vault.set("mcp.web.oauth", signIn);
         for (const name of ["oauth", "OAUTH"]) await expect(s.setSecret("web", name, "anything")).rejects.toThrow(/"oauth" is where a server's sign-in is saved/);
         expect([...vault.entries()]).toEqual([["mcp.web.oauth", signIn]]);
+    });
+
+    test("a v0.4 tools.json that names the sign-in's secret still loads, and a signed-in server never sends the sign-in as a header", async () => {
+        const { s, vault } = servers({ servers: [
+            { name: "gh", transport: "stdio", command: "gh-server", enabled: false, env: { TOKEN: { secret: "oauth" } } },
+            { name: "web", transport: "http", url: "http://127.0.0.1:9/mcp", oauth: true, headers: { "X-Key": { secret: "oauth" } } },
+        ] });
+        await s.load();
+        const view = await s.view();
+        expect(view.configError).toBeNull();
+        expect(view.config.servers.map((x) => x.name)).toEqual(["gh", "web"]);
+        vault.set("mcp.web.oauth", JSON.stringify({ access: "a1", refresh: "r1" }));
+        await s.restart("web");
+        expect((await s.view()).status.find((x) => x.name === "web")?.error).toMatch(/X-Key names the secret web's sign-in is saved under/);
     });
 
     test("unknown keys are refused and a server runs on this computer", () => {

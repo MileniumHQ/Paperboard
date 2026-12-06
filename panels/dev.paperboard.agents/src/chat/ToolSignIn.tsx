@@ -14,7 +14,9 @@ export default function ToolSignIn(props: { agent: Agent; entry: ToolSignInEntry
     /** where the server is now, when that isn't the address this card asked to sign in at: Sign in would go there instead */
     const moved = () => {
         const s = spec();
-        return s && (s.transport !== "http" || s.url !== e().url) ? whereText(s) : null;
+        if (!s || (s.transport === "http" && s.url === e().url)) return null;
+        // the same host at another path says the whole address, or the card would name one host twice
+        return s.transport === "http" && hostOf(s.url) === hostOf(e().url) ? s.url : whereText(s);
     };
     const state = () => {
         const v = tools.view();

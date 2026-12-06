@@ -58,7 +58,6 @@ function parseValues(raw: unknown, what: string, kind: "env" | "headers", max: n
             exactKeys(v, ["secret"], `${what} ${name}`);
             const secret = text(v.secret, `${what} ${name}'s secret name`, L.secretName);
             if (!secret || !SECRET_NAME.test(secret)) fail(`${what} ${name}: a secret's name uses letters, digits, . _ -`);
-            if (secret.toLowerCase() === OAUTH_SECRET) fail(`${what} ${name}: ${SIGN_IN_RESERVED}`);
             out[name] = { secret };
             continue;
         }
@@ -143,6 +142,17 @@ export function parseToolsConfig(raw: unknown): ToolsConfig {
         seen.add(s.name);
     }
     return { blocks: blocks as boolean, servers };
+}
+
+/**
+ * A server as someone enters it now: no header or env value names the secret its sign-in is saved
+ * under. Checked where a server is saved, not where tools.json is read, since v0.4 allowed the name.
+ */
+export function checkEnteredServer(s: ServerSpec): ServerSpec {
+    for (const [name, v] of Object.entries(s.transport === "stdio" ? s.env : s.headers)) {
+        if (typeof v !== "string" && v.secret.toLowerCase() === OAUTH_SECRET) fail(`${s.transport === "stdio" ? "environment" : "headers"} ${name}: ${SIGN_IN_RESERVED}`);
+    }
+    return s;
 }
 
 /** the vault entry a server's secret lives in */
