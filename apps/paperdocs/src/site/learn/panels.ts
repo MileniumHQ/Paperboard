@@ -26,17 +26,18 @@ interface LearnPanelBase {
     seoTitle: string;
     icon: string;
     accent: string;
-    headline: string;
     description: string;
     summary: string;
-    image: string;
-    alt: string;
     /** colours the page's field blends, top to bottom, for a panel that stands for several others; any count. Without it the field is the accent alone. The accent still drives the buttons. */
     blend?: string[];
 }
 /** A page that opens on its headline and hero screenshot, then shows its features and an outro with the download, a `note` and the other panels. */
 export interface FeaturesPanel extends LearnPanelBase {
     kind: "features";
+    headline: string;
+    /** the hero screenshot under the headline */
+    image: string;
+    alt: string;
     features: PanelFeature[];
     note?: string;
 }
@@ -75,7 +76,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         seoTitle: "Game server manager for Minecraft, Rust and more | Paperboard",
         icon: "/pictures/game-server.png",
         accent: "var(--paper-panel-gameserver)",
-        headline: "A server in minutes",
         description:
             "Run servers for Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim and Factorio on your own computer. Pick a game, and Paperboard sets up the rest. No terminal needed.",
         intro: {
@@ -131,8 +131,6 @@ export const LEARN_PANELS: LearnPanel[] = [
             world: "wide",
             supported: ["Minecraft", "Terraria", "Palworld", "Team Fortress\u00a02", "Counter-Strike\u00a02", "Garry's Mod", "Rust", "Valheim", "Factorio"],
         },
-        image: "/screens/gameserver-hero.png",
-        alt: "Servers for Minecraft, Terraria, Palworld, Garry's Mod, Rust, Team Fortress 2 and Counter-Strike 2",
     },
     {
         slug: "bot-creator",
