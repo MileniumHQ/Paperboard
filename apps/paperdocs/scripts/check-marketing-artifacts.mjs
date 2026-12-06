@@ -31,7 +31,7 @@ const NOTICES = {
         absent: ["Anthropic", "OpenAI", "Rinth, Inc.", "Pocketpair", "Facepunch Studios"],
     },
     "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
-    "bot-creator": { owners: ["Discord Inc."], absent: ["Mojang Studios", "Valve"] },
+    "bot-creator": { owners: ["Discord Inc.", "Slack Technologies", "Telegram Group Inc."], absent: ["Mojang Studios", "Valve"] },
     agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
     blocks: { owners: [] },
     drive: { owners: ["Google LLC", "Dropbox, Inc."], absent: ["Amazon.com, Inc.", "Valve", "Discord Inc."] },

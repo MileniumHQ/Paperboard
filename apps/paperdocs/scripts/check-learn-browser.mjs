@@ -70,7 +70,7 @@ try {
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
     // (a story page has none, and no outro)
-    const FEATURES = { "game-server": 0, "bot-creator": 4, agents: 6, blocks: 4, drive: 5 };
+    const FEATURES = { "game-server": 0, "bot-creator": 5, agents: 6, blocks: 5, drive: 5 };
     // the learn pages that tell a story (StoryPanel): they open on an intro
     const INTROS = ["game-server"];
     // and close on a finale
@@ -219,7 +219,7 @@ try {
         });
         assert.equal(field.blended, slug === "blocks", `Only Blocks blends several panel colours (${slug})`);
         if (slug === "blocks") {
-            assert.equal(field.pools, 5, "The Blocks field must show a distinct pool for each of its five panel colours");
+            assert.equal(field.pools, 4, "The Blocks field must show a distinct pool for each of its four panel colours");
             assert.equal(field.accent, field.primary, "Blocks keeps the landing blue for its buttons");
         }
         assert.equal(await page.locator(".learn-feature").count(), FEATURES[slug]);
