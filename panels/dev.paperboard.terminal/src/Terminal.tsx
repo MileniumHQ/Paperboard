@@ -171,7 +171,9 @@ export function TerminalComponent(props: TerminalComponentProps) {
         });
         // The history written back after a reload, at the sizes it was printed
         // at. It holds bells that rang long ago: only a bell rung now is news.
-        // The screen fits to its box once it is all written.
+        // It holds a program's old questions to the terminal too (vim asks for
+        // its colors): their answers are for a program long gone, and never
+        // reach the shell. The screen fits to its box once it is all written.
         let replaying = false;
         term.onBell(() => {
             if (!replaying) props.onBell?.();
@@ -363,6 +365,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
             });
         };
         term.onData((data) => {
+            if (replaying) return;
             const typed = withModifiers(data, props.modifiers?.() ?? { ctrl: false, alt: false });
             if (typed.consumed) props.onModifiersUsed?.();
             send(typed.data);
