@@ -21,6 +21,7 @@ import { spawnSync } from "child_process";
 import { EXIT, type ServiceTarget } from "./cli";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { locatedDataDir, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
+import { isCompiledCrane } from "../packages/selfUpdate";
 
 export interface InstallRequest {
     target: ServiceTarget;
@@ -58,9 +59,7 @@ const READY_TIMEOUT_MS = 20_000;
 // runtime is bare bun, which cannot re-invoke itself to run a panel's
 // service, so only a compiled papercrane can be a service.
 function daemonExecutable(): string {
-    const main = (globalThis as { Bun?: { main?: string } }).Bun?.main ?? "";
-    const compiled = main.startsWith("/$bunfs/") || /^[A-Za-z]:[\\/]~BUN[\\/]/.test(main);
-    if (!compiled) {
+    if (!isCompiledCrane()) {
         throw new Error("install-service needs the compiled papercrane binary (this is a source checkout). Build it in apps/daemon with `bun build --compile ./src/main.ts \`bun ../../scripts/build/supervisor.ts --path\` --outfile papercrane` and run that.");
     }
     return process.execPath;

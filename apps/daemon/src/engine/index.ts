@@ -25,6 +25,7 @@ import { errorCode } from "@mileniumhq/paperapi/errors";
 import type { ListedFileEntry } from "@mileniumhq/paperapi";
 import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
+import { ErrorCode } from "../core/protocol";
 import { isUploadPart } from "../server/atomicUpload";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
@@ -528,15 +529,40 @@ export class PaperCraneEngine {
         return setEndpointOverride(owner, declared, id, url === null ? null : endpointUrl(url), this.localDir);
     }
 
+    /** the registry this daemon installs from, and the key its releases are signed with */
+    public releaseSource(): ReleaseSource { return this.registry; }
     public listPanels(): Promise<{ panels: PanelManifest[]; invalid: Array<{ id: string; error: string }> }> { return this.panels.listPanels(); }
     public installPanel(panelId: string, expected: ExpectedPanelRelease = {}, onProgress?: ProgressCallback): Promise<PanelManifest> {
         return this.panels.installPanel(panelId, expected, onProgress);
     }
     public updateInUse(...args: Parameters<PanelInstaller["updateInUse"]>): ReturnType<PanelInstaller["updateInUse"]> { return this.panels.updateInUse(...args); }
+    /**
+     * An update nobody stood by for (the updater, or this computer catching
+     * up with the others): a panel running something people rely on
+     * (important or long running) is held, and the answer names those
+     * processes; anything else it runs stops for the install and is started
+     * again by the panel. Never brings back a panel removed meanwhile.
+     */
+    public async updatePanel(panelId: string, expected: ExpectedPanelRelease, onProgress?: ProgressCallback): Promise<{ panel: PanelManifest } | { held: { processes: string[] } }> {
+        // another computer's app already updated it
+        const current = (await this.listPanels()).panels.find((panel) => panel.id === panelId);
+        if (current && expected.version !== undefined && current.version === expected.version) return { panel: current };
+        const processes = this.panelWorkloads(panelId);
+        const holding = processes.filter((processId) => this.holdsUpdates(processId));
+        if (holding.length > 0) return { held: { processes: holding } };
+        if (processes.length > 0) {
+            const { installed, failures } = await this.updateInUse({ panels: [{ id: panelId, expected }] }, (_target, payload) => onProgress?.(payload));
+            const failure = failures[`panel:${panelId}`];
+            if (failure) throw new Error(failure);
+            return { panel: installed[0]! };
+        }
+        if (this.panelPlace(panelId) === null) throw new Refusal(`${panelId} was removed from this computer`, ErrorCode.NOT_FOUND);
+        return { panel: await this.installPanel(panelId, expected, onProgress) };
+    }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }
     public uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> { return this.panels.uninstallPanel(panelId, options); }
     public panelPlace(panelId: string): "installed" | "linked" | null { return this.panels.panelPlace(panelId); }
-    public installedPanels(): string[] { return this.panels.installedPanels(); }
+    public installedPanels(): { id: string; version: string }[] { return this.panels.installedPanels(); }
     public isPanelDisabled(panelId: string): boolean { return this.panels.isPanelDisabled(panelId); }
     public setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> { return this.panels.setPanelEnabled(panelId, enabled, stop); }
     public panelsChanged(): void { this.panels.changed(); }

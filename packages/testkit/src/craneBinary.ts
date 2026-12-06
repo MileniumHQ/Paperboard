@@ -55,6 +55,8 @@ export async function startCrane(binary: string, dataDir: string, host = "127.0.
         all_proxy: nowhere,
         NO_PROXY: "127.0.0.1,localhost",
         no_proxy: "127.0.0.1,localhost",
+        // it looks for its own updates as it starts: only at a registry the test runs
+        ORIGAMI_REGISTRY_URL: process.env.ORIGAMI_REGISTRY_URL ?? nowhere,
     };
     delete env.ELECTRON_RUN_AS_NODE;
     const child: ChildProcess = spawn(binary, ["--data-dir", dataDir, "--port", "0", "--host", host, "--headless"], {

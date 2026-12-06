@@ -24,6 +24,27 @@ export function craneBinary(): Promise<string> {
 	return compiled;
 }
 
+/**
+ * The compiled crane as the next release would be: the same build, reporting
+ * a newer version (its major one higher), at a path of its own. Answers the
+ * executable and the version it reports.
+ */
+export async function newerCraneBinary(): Promise<{ binary: string; version: string }> {
+	const bytes = fs.readFileSync(await craneBinary());
+	// the daemon's package.json, as the bundle carries it
+	const found = /name: "daemon",\s+version: "(\d)(\d*\.\d+\.\d+)"/.exec(bytes.toString("latin1"));
+	if (!found || found[1] === "9") throw new Error("The compiled crane's version wasn't found where a newer one can be written");
+	const version = `${Number(found[1]) + 1}${found[2]}`;
+	const at = found.index + found[0].length - found[1].length - found[2].length - 1;
+	const binary = path.join(tempDir("pb-crane-next-"), process.platform === "win32" ? "papercrane.exe" : "papercrane");
+	const patched = Buffer.from(bytes);
+	patched.write(String(Number(found[1]) + 1), at, "latin1");
+	fs.writeFileSync(binary, patched, { mode: 0o755 });
+	// a changed Mach-O must be signed again before macOS runs it
+	if (process.platform === "darwin") spawnSync("codesign", ["--force", "--sign", "-", binary]);
+	return { binary, version };
+}
+
 export { childEnv } from "./env";
 import { childEnv } from "./env";
 
@@ -58,6 +79,9 @@ export interface CraneProcess {
 	// SIGTERM (TerminateProcess on Windows) and wait for the exit
 	stop(): Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 }
+
+/** where nothing listens: the registry of a crane whose test gives it none */
+export const NO_REGISTRY = "http://127.0.0.1:9";
 
 export interface StartCraneOptions {
 	dataDir: string;
@@ -115,7 +139,10 @@ export async function startCrane(options: StartCraneOptions): Promise<CraneProce
 	const bin = options.binary ?? (await craneBinary());
 	const host = options.host ?? "127.0.0.1";
 	const args = [...(options.headless === false ? [] : ["--headless"]), "--host", host, "--port", String(options.port ?? 0), ...(options.args ?? [])];
-	const child = spawnChild(bin, args, childEnv(options.dataDir, options.env));
+	// a crane asks only the registry its test gives it: it looks for its own
+	// updates as it starts, and a test reaches no network
+	const env = { ORIGAMI_REGISTRY_URL: NO_REGISTRY, ...options.env };
+	const child = spawnChild(bin, args, childEnv(options.dataDir, env));
 	let exitedEarly = false;
 	void child.exited.then(() => {
 		exitedEarly = true;

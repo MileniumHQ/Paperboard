@@ -244,21 +244,21 @@ describe("pairing two lists", () => {
 	test("a panel removed and added again counts as added, with no other computer left too", async () => {
 		const [a, b] = [computer(1), computer(2)];
 		await pair(a, b);
-		a.peers.addPanel("test.notes");
+		a.peers.addPanel("test.notes", "1.0.0");
 		a.peers.remove(b.cert);
 		a.peers.removePanel("test.notes");
-		expect(a.peers.panels().get("test.notes")).toBe(false);
-		a.peers.addPanel("test.notes");
-		expect(a.peers.panels().get("test.notes")).toBe(true);
+		expect(a.peers.panels().get("test.notes")).toBeNull();
+		a.peers.addPanel("test.notes", "1.0.0");
+		expect(a.peers.panels().get("test.notes")).toBe("1.0.0");
 	});
 
 	test("a panel's line that makes no sense isn't taken in by pairing", async () => {
 		const [a, b] = [computer(1), computer(2)];
 		const { lines, cert } = await a.peers.invite();
 		await b.peers.invite();
-		b.peers.addPanel("test.notes");
+		b.peers.addPanel("test.notes", "1.0.0");
 		const panel = (key: string, value: unknown): SharedLine => ({ key, value, by: "x", count: 1, life: 1 });
-		b.peers.join(cert, [...lines, panel("panel/../x", true), panel("panel/test.odd", "odd")], "127.0.0.1");
+		b.peers.join(cert, [...lines, panel("panel/../x", { version: "1.0.0" }), panel("panel/test.odd", true), panel("panel/test.unversioned", {})], "127.0.0.1");
 		expect([...b.peers.panels().keys()].filter((id) => id !== "test.notes")).toEqual([]);
 		expect(() => b.peers.join(a.cert, [], "127.0.0.1")).toThrow("didn't say who it is");
 	});

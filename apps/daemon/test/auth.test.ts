@@ -77,7 +77,7 @@ describe("tokens persist and revocation is exact", () => {
 		await installPanelFiles(dir, { id: "test.gone" });
 		const shared = path.join(dir, "local", "shared.json");
 		fs.mkdirSync(path.dirname(shared), { recursive: true });
-		fs.writeFileSync(shared, JSON.stringify({ lines: [{ key: "panel/test.gone", value: true, by: "x", count: 1, life: 1 }] }));
+		fs.writeFileSync(shared, JSON.stringify({ lines: [{ key: "panel/test.gone", value: { version: "1.0.0" }, by: "x", count: 1, life: 1 }] }));
 		const daemon = await startDaemon({ dataDir: dir });
 		daemon.instance.engine.onPanelDataDeleted(() => { throw new Error("the disk is full"); });
 		const host = await daemon.rpc();

@@ -41,6 +41,8 @@ import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { readDaemonStatus } from "../cli/localControl";
 import { killStalePaperCrane, removePidFile, writePidFile } from "../core/pidFile";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
+import { restartsOnFailure } from "../system/serviceManager";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -289,6 +291,8 @@ interface DaemonParts {
     wss: WebSocketServer;
     peers: Peers;
     keeper: PanelKeeper;
+    /** the compiled papercrane's own updates; null in the desktop app, which updates itself */
+    selfUpdater: SelfUpdater | null;
     removeHandshake: () => void;
 }
 
@@ -305,7 +309,7 @@ interface DaemonParts {
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
 function daemonLifecycle(parts: DaemonParts) {
-    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, removeHandshake } = parts;
+    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
     let stopped = false;
@@ -328,6 +332,7 @@ function daemonLifecycle(parts: DaemonParts) {
             advertisement?.stop();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
         keeper.stop();
+        selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
@@ -359,6 +364,7 @@ function daemonLifecycle(parts: DaemonParts) {
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
+        step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
@@ -449,8 +455,15 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
+        // once a release of itself is in place it stops, when a service manager starts it again
+        const restartForUpdate = async () => {
+            if (!(await restartsOnFailure())) return false;
+            lifecycle.exitForUpdate();
+            return true;
+        };
+        const selfUpdater = isCompiledCrane() ? new SelfUpdater({ engine, execPath: process.execPath, restart: restartForUpdate }) : null;
         const lifecycle = daemonLifecycle({
-            config, engine, auth, panelServices, server, localServer, wss, peers, keeper,
+            config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater,
             removeHandshake: () => removeCraneHandshake(handshakeFile, startId),
         });
 
@@ -545,6 +558,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             backupServiceFor(engine).locations.start();
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
             keeper.start();
+            selfUpdater?.start();
 
             if (!headless) {
                 writePidFile();

@@ -14,9 +14,11 @@ import type { CredentialStore } from "../security/credentials";
 import { RpcError } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
 import { requireReleaseOrder } from "../packages/releasePolicy";
+import { needsNewerPaperboard } from "../panels/panelNeeds";
+import { isRecord } from "../core/storage";
 import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { fetchRegistryRecord } from "../packages/registryRecord";
-import { releaseMessage, requireReleaseSignature } from "@mileniumhq/release";
+import { releaseMessage, requireReleaseSignature, semverGt } from "@mileniumhq/release";
 import { recoverParked, swapParked } from "../packages/parkedSwap";
 import type { WorkloadRegistry } from "./workloads";
 import { sanitizeIdOrThrow, type PackageManager, type ReleaseSource } from "./packages";
@@ -28,6 +30,8 @@ export interface ExpectedPanelRelease {
     allowDowngrade?: boolean;
     version?: string;
     sha256?: string;
+    /** the registry's release, as long as it is this one or newer (the version the other computers run) */
+    atLeast?: string;
 }
 
 /**
@@ -288,6 +292,12 @@ export class PanelInstaller {
         if (expected.version !== undefined && expected.version !== raw.version) {
             throw new Error(`Install refused for "${id}": requested version ${expected.version}, the registry lists ${raw.version}`);
         }
+        if (expected.atLeast !== undefined && semverGt(expected.atLeast, raw.version)) {
+            throw new Error(`Install refused for "${id}": your other computers run ${expected.atLeast}, and the registry lists only ${raw.version}`);
+        }
+        // asked before the download: the archive's own manifest is checked again once it's here
+        const tooNew = needsNewerPaperboard({ ...(isRecord(raw.manifest) ? raw.manifest : {}), id, name: raw.name, version: raw.version });
+        if (tooNew) throw new RpcError(ErrorCode.UNAVAILABLE, tooNew);
         return { version: raw.version, sha256 };
     }
 
@@ -354,6 +364,8 @@ export class PanelInstaller {
                 throw new Error(`Install refused for "${cleanId}": the archive is version ${JSON.stringify(rawManifest.version)}, the registry lists ${release.version}`);
             }
             const manifest = validatePanelManifest(rawManifest, cleanId);
+            const tooNew = needsNewerPaperboard(manifest);
+            if (tooNew) throw new RpcError(ErrorCode.UNAVAILABLE, tooNew);
 
             await this.services.stopService(cleanId);
             await this.workloads.stopPanelWorkloads(cleanId);
@@ -414,18 +426,20 @@ export class PanelInstaller {
         return stat.isSymbolicLink() ? "linked" : "installed";
     }
 
-    /** The panels installed here from the registry. */
-    public installedPanels(): string[] {
-        return fs.readdirSync(this.panelsDir).filter((id) => {
-            if (!isPanelId(id) || this.panelPlace(id) !== "installed") return false;
+    /** The panels installed here from the registry, and their versions. */
+    public installedPanels(): { id: string; version: string }[] {
+        if (!fs.existsSync(this.panelsDir)) return [];
+        return fs.readdirSync(this.panelsDir).flatMap((id) => {
+            if (!isPanelId(id) || this.panelPlace(id) !== "installed") return [];
             const manifest = this.findManifestFile(path.join(this.panelsDir, id));
-            if (!manifest) return false;
+            if (!manifest) return [];
             try {
+                const read = JSON.parse(fs.readFileSync(manifest, "utf-8"));
                 // an unfinished install's folder isn't called what its panel is
-                return JSON.parse(fs.readFileSync(manifest, "utf-8"))?.id === id;
+                return read?.id === id && typeof read.version === "string" && read.version ? [{ id, version: read.version as string }] : [];
             } catch (err) {
                 logger.warn(`[engine] ${id} isn't given to other computers: its manifest is unreadable:`, err); // quiet: the panel list says so
-                return false;
+                return [];
             }
         });
     }
