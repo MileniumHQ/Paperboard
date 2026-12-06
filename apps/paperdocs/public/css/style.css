@@ -32,6 +32,43 @@
     --site-glass-highlight: inset 0 1px 0 color-mix(in srgb, var(--paper-on-color) 8%, transparent);
 }
 
+/* A picture that failed to load keeps its box, without the browser's broken
+   mark (public/js/fallbacks.js). */
+img[data-failed] {
+    opacity: 0;
+}
+
+/* A machine too slow to repaint the page while it scrolls (public/js/fallbacks.js
+   sets data-lite), or a reader who asks for less transparency: no film grain
+   and no blur, and the glass turns solid so it still reads. */
+:root[data-lite] {
+    --site-glass: var(--paper-marketing-ink);
+    --site-glass-menu: var(--paper-marketing-ink);
+    --site-glass-filter: none;
+    --site-glass-menu-filter: none;
+}
+
+:root[data-lite] .bg-overlay-host {
+    display: none;
+}
+
+/* the few blurs that don't take the glass's filter */
+:root[data-lite] *,
+:root[data-lite] *::before,
+:root[data-lite] *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root {
+        --site-glass: var(--paper-marketing-ink);
+        --site-glass-menu: var(--paper-marketing-ink);
+        --site-glass-filter: none;
+        --site-glass-menu-filter: none;
+    }
+}
+
 .paperui-root * { box-sizing: border-box; }
 body { margin: 0; }
 .page-layout, .learn-page, .site-topbar, .site-footer,

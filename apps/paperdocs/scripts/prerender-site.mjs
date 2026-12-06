@@ -76,6 +76,9 @@ function landingDocument(page, path) {
              fallbacks and then swapped them in, shifting everything below. -->
         <script src="/js/bg-overlay.js"></script>
         <script src="/js/marketing-elements.js"></script>
+        <!-- in the head, so a failed image is caught as it fails, and a visit
+             already found too slow paints lite from the start -->
+        <script src="/js/fallbacks.js"></script>
     </head>
     <body>
 ${stripSsrArtifacts(page.html)}

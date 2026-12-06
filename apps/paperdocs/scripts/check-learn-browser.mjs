@@ -452,6 +452,48 @@ try {
     } finally { await scriptless.close(); }
     console.log("verified the outro icons across six screen shapes and without the script");
 
+    // Fallbacks (public/js/fallbacks.js): a picture that fails keeps its box
+    // and hides its broken mark; a machine whose first scroll paints under
+    // 25 fps drops the grain and blur for the rest of the visit, and a fast
+    // one keeps them.
+    const broken = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await broken.route(/\.(png|webp)(\?.*)?$/, route => route.abort());
+        await broken.goto(`${origin}/`);
+        await broken.waitForFunction(() => document.querySelector(".city-map img")?.hasAttribute("data-failed"));
+        const city = await broken.locator(".city-map").boundingBox();
+        assert.ok(Math.abs(city.width / city.height - 3591 / 2239) < 0.02, "A failed city keeps its box, so its towers' targets keep their places");
+        assert.equal(await broken.locator(".city-map img").evaluate(image => getComputedStyle(image).opacity), "0", "A failed picture hides its broken mark");
+    } finally { await broken.close(); }
+    const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        // every frame takes 80 ms, as on a machine that can't keep up
+        await slow.addInitScript(() => { window.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 80); });
+        await slow.goto(`${origin}/`);
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), false);
+        await slow.mouse.move(700, 450);
+        for (let step = 0; step < 40 && !(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite"))); step += 1) {
+            await slow.mouse.wheel(0, 120);
+            await slow.waitForTimeout(100); // quiet: wheel steps a human would scroll at
+        }
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), true, "A slow first scroll turns the page lite");
+        assert.equal(await slow.locator(".bg-overlay-host").evaluate(element => getComputedStyle(element).display), "none", "Lite drops the film grain");
+        assert.equal(await slow.locator(".site-topbar__bar").evaluate(element => getComputedStyle(element, "::before").backdropFilter ?? "none"), "none", "Lite drops the glass blur");
+        await slow.goto(`${origin}/game-server/`);
+        assert.equal(await slow.evaluate(() => document.documentElement.hasAttribute("data-lite")), true, "Lite holds for the rest of the visit");
+    } finally { await slow.close(); }
+    const fast = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await fast.goto(`${origin}/`);
+        await fast.mouse.move(700, 450);
+        for (let step = 0; step < 20; step += 1) {
+            await fast.mouse.wheel(0, 120);
+            await fast.waitForTimeout(60); // quiet: wheel steps a human would scroll at
+        }
+        assert.equal(await fast.evaluate(() => document.documentElement.hasAttribute("data-lite")), false, "A fast machine keeps the grain and blur");
+    } finally { await fast.close(); }
+    console.log("verified failed pictures keep their boxes, and slow machines go lite");
+
     // The icons are solid against the copy: one thrown or dragged onto the
     // heading ends up beside it, and pushing one into another moves it.
     await page.setViewportSize({ width: 1440, height: 1080 });
