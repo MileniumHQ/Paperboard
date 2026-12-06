@@ -24,7 +24,7 @@ export interface TunnelOptions {
     /** whether a listed computer is known to be off: a tunnel to it is refused at once */
     down?: (id: string) => boolean;
     /** a tunnel to a listed computer couldn't reach it */
-    missed?: (id: string) => void;
+    missed?: (id: string, why: string) => void;
     /** upstream ping interval for remote tunnels (tests shorten it) */
     tunnelHeartbeatMs?: number;
 }
@@ -230,7 +230,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                 (err) => {
                     logger.debug(`[tunnel ${tunnelId}] upstream connection error:`, err);
                     // not one given up (closed, timed out) while it was dialed
-                    if (tunnels.get(tunnelId) === tunnel) options.missed?.(entry.id);
+                    if (tunnels.get(tunnelId) === tunnel) options.missed?.(entry.id, errorMessage(err));
                     closeTunnel(tunnelId, { reason: "unreachable" });
                 },
             );

@@ -51,8 +51,11 @@ interface Kept {
     untold: string[];
 }
 
-/** whether a computer knows this one, as its last answer had it; absent until it was asked */
-type Standing = { state: "paired" } | { state: "waiting"; error: string };
+/**
+ * whether a computer knows this one, as its last answer had it; absent until it was asked.
+ * One that couldn't be reached at all, asked or dialed, is unreachable until it answers
+ */
+type Standing = { state: "paired" } | { state: "waiting"; error: string; unreachable: boolean };
 
 const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
 const isKept = (read: unknown) =>
@@ -94,8 +97,6 @@ export class Peers extends EventEmitter {
     // tokens codes let in, until each is given back or taken back here
     private readonly ending = new Map<string, ReturnType<typeof setTimeout>>();
     private standing = new Map<string, Standing>();
-    // computers that couldn't be reached when last asked or dialed, until one answers
-    private readonly down = new Set<string>();
     private readonly tokens = new Map<string, PeerTokens>();
     // computers being asked, and those to ask again once that's done
     private asking = new Map<string, boolean>();
@@ -188,15 +189,18 @@ export class Peers extends EventEmitter {
      */
     isDown(id: string): boolean {
         const line = this.others().find((other) => computerId(printIn(other)) === id);
-        if (!line || !this.down.has(printIn(line))) return false;
-        if (!this.asking.has(printIn(line))) this.ask(printIn(line));
+        if (!line) return false;
+        const print = printIn(line);
+        const standing = this.standing.get(print);
+        if (standing?.state !== "waiting" || !standing.unreachable) return false;
+        if (!this.asking.has(print)) this.ask(print);
         return true;
     }
 
-    /** A tunnel to a listed computer couldn't reach it. */
-    missed(id: string): void {
+    /** A tunnel to a listed computer couldn't reach it, for `why`. */
+    missed(id: string, why: string): void {
         const line = this.others().find((other) => computerId(printIn(other)) === id);
-        if (line) this.down.add(printIn(line));
+        if (line) this.stand(printIn(line), { state: "waiting", error: why, unreachable: true });
     }
 
     /** how a listed computer is dialed, by its id */
@@ -415,7 +419,6 @@ export class Peers extends EventEmitter {
     // what the others knew was before this one joined: each is asked anew
     private joined(print: string): void {
         this.standing.clear();
-        this.down.clear();
         this.standing.set(print, { state: "paired" });
     }
 
@@ -426,7 +429,6 @@ export class Peers extends EventEmitter {
         const line = this.lineOf(token);
         if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
         const print = printIn(line);
-        this.down.delete(print);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
         // answered before it can end what carries the answer
@@ -634,6 +636,12 @@ export class Peers extends EventEmitter {
         if (!this.isPresent(computerKey(print))) return;
         this.save({ reach: { ...this.kept.reach, [print]: where } });
         this.learn(print, [where.host, where.address]);
+        // the app just reached it there: it isn't off, whatever it says once it's asked again
+        const standing = this.standing.get(print);
+        if (standing?.state === "waiting" && standing.unreachable) {
+            this.stand(print, { ...standing, unreachable: false });
+            this.ask(print);
+        }
     }
 
     private takeOut(print: string, tell: boolean): void {
@@ -690,7 +698,6 @@ export class Peers extends EventEmitter {
         for (const line of gone) {
             if (this.isPresent(line.key)) continue;
             this.standing.delete(printIn(line));
-            this.down.delete(printIn(line));
         }
         this.letInListed();
         this.emit("change");
@@ -748,16 +755,13 @@ export class Peers extends EventEmitter {
             const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
             if (!this.running || !this.isPresent(line.key)) return;
             lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
-            this.down.delete(print);
             this.reached(print, line, host, port);
             this.stand(print, { state: "paired" });
         } catch (err) {
             if (!this.running || !this.isPresent(line.key)) return;
-            // one that answered, refusing, is there
-            if (err instanceof PeerRefusal) this.down.delete(print);
-            else this.down.add(print);
             const unknown = err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED;
-            this.stand(print, { state: "waiting", error: unknown ? "It hasn't heard of this computer yet" : errorMessage(err) });
+            // one that answered, refusing, is there
+            this.stand(print, { state: "waiting", error: unknown ? "It hasn't heard of this computer yet" : errorMessage(err), unreachable: !(err instanceof PeerRefusal) });
             return;
         }
         this.take(lines);

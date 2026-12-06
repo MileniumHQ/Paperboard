@@ -222,13 +222,17 @@ describe("a panel on every paired computer", () => {
 	});
 
 	test("one its computer knows is off is off at once on a page opened after, and is followed again once it's back", async () => {
-		const { other, there } = await three();
+		const { other, here, there } = await three();
+		const host = await here.rpc();
+		ends.push(() => void host.close());
+		const standing = async () => (await host.ok("peer:list")).peers.find((p: { id: string }) => p.id === idOf(other));
 		const all = open();
 		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
 		const port = there.port;
 		await there.stop();
-		// the page's computer dialed it and found nothing there
+		// the page's computer dialed it and found nothing there, and its list of computers says so too
 		await waitFor("it to be off", () => row(all, idOf(other))?.error === "Remote tunnel failed: unreachable");
+		expect(await standing()).toMatchObject({ state: "waiting", error: expect.any(String) });
 
 		// now nothing answers at its address, as a computer that is off doesn't: a dial waits out its whole timeout
 		const held: net.Socket[] = [];
@@ -247,6 +251,24 @@ describe("a panel on every paired computer", () => {
 
 		await crane(other, port);
 		await waitFor("it to be back", () => row(all, idOf(other))?.status === "connected");
+		expect((await standing()).state).toBe("paired");
+	});
+
+	test("one the app reached somewhere new isn't refused as off, before its computer has asked it again", async () => {
+		const { other, here, there } = await three();
+		const host = await here.rpc();
+		ends.push(() => void host.close());
+		const all = open();
+		await waitFor("the other's state", () => row(all, idOf(other))?.status === "connected");
+		const port = there.port;
+		await there.stop();
+		await waitFor("it to be off", () => row(all, idOf(other))?.status === "off");
+		await crane(other, port);
+		// the app found it with its certificate, and says where
+		await host.ok("peer:moved", { cert: readTlsCert(path.join(other, "local"))!, host: "127.0.0.1", port });
+		const later = open();
+		await waitFor("the new page to hear of it", () => ["connected", "off"].includes(row(later, idOf(other))?.status ?? ""));
+		expect(row(later, idOf(other))?.status).toBe("connected");
 	});
 
 	test("a state this page can't read is outdated, and says what it says no more", async () => {

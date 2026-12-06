@@ -214,7 +214,7 @@ export function setupWebSocketServer(
             ...options,
             listed: (id) => options.peers?.remote(id),
             down: (id) => options.peers?.isDown(id) ?? false,
-            missed: (id) => options.peers?.missed(id),
+            missed: (id, why) => options.peers?.missed(id, why),
         });
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
