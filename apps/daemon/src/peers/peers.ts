@@ -338,6 +338,8 @@ export class Peers extends EventEmitter {
         const together = known !== undefined && !known.gone;
         const fresh = known?.gone === true && known.life >= theirSelf.life;
         const brought = fresh ? [theirSelf] : theirs;
+        // Home stays this group's: what was arranged here, before
+        const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
         this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
         // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
@@ -348,6 +350,13 @@ export class Peers extends EventEmitter {
             for (const line of theirs) {
                 const mine = this.list.get(line.key);
                 if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+            }
+            // The computer that entered the code takes this group's Home; its
+            // own comes only where the group has none. A new life of each
+            // Home line here outlives whatever the two lists counted.
+            for (const home of homes) {
+                const came = brought.find((line) => line.key === home.key);
+                this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
             }
         }
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
