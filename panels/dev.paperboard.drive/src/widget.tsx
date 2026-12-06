@@ -1,11 +1,12 @@
 // Drive's Home widgets: how full this computer's disks are, the files opened
 // or added here lately, the starred ones, and a tile to drop files on. Each
-// reads the Drive service of the computer it is placed for, and opens Drive
-// when pressed.
+// list reads the Drive service of the computer it is placed for; each tile
+// opens Drive when pressed.
 import { render } from "solid-js/web";
-import { createMemo, createSignal, Index, onCleanup, Match, Show, Switch, type JSX } from "solid-js";
+import { batch, createMemo, createSignal, Index, onCleanup, Match, Show, Switch, type JSX } from "solid-js";
 import {
     PaperButton,
+    PaperIcon,
     PaperProvider,
     PaperWidget,
     PaperWidgetMessage,
@@ -13,6 +14,9 @@ import {
     PaperWidgetStat,
     createRead,
     formatBytes,
+    paperFileViewPicked,
+    readPaperFileViewDrop,
+    type PaperFileViewFiles,
     type PaperRole,
     type PaperWidgetRow,
 } from "@mileniumhq/paperui";
@@ -20,15 +24,14 @@ import { defineWidgets, errorMessage, serviceClient, type ServiceClient, type Wi
 import "@mileniumhq/paperui/style.css";
 import "./widget.css";
 import styles from "./Widget.module.css";
-import { driveContract, OWN_PLACE } from "./lib/contract";
-import { createFiles } from "./lib/files";
-import { createUploads } from "./lib/uploads";
+import { driveContract } from "./lib/contract";
+import { createDropOffers } from "./lib/dropHandoff";
 import { diskSpace, fullness, whenLabel, type DiskSpace } from "./lib/widgetFigures";
 
 type Drive = ServiceClient<typeof driveContract>;
 
-/** How long the drop tile says what it added. */
-const ADDED_SHOWN_MS = 6000;
+/** How long the Drop files tile waits for Drive to take what was dropped. */
+const TAKE_WAIT_MS = 15_000;
 
 const FULLNESS_ROLE: Record<ReturnType<typeof fullness>, PaperRole> = { ok: "success", filling: "warning", full: "danger" };
 
@@ -180,42 +183,41 @@ function Starred(props: { widget: WidgetContext; drive: Drive }) {
     );
 }
 
-/** Files dropped on the tile, or chosen from it, go to the top of Drive's own folder. */
-function QuickDrop(props: { widget: WidgetContext; drive: Drive }) {
-    const files = createFiles(props.drive.calls, OWN_PLACE);
+/**
+ * Files dropped on the tile, or chosen from it, go to Drive, which opens and
+ * asks where they go (AddFiles). The tile holds them until Drive has them.
+ */
+function DropFiles(props: { widget: WidgetContext }) {
     const [over, setOver] = createSignal(false);
-    // a single cell has no room for a header: the tile says it all
-    const small = () => cells().w === 1;
-    const cells = createSize(props.widget);
-    const [added, setAdded] = createSignal(0);
-    const [failure, setFailure] = createSignal<{ name: string; why: string } | null>(null);
-    // "Added 3 files" stays a moment, then the tile asks for files again
-    let settle: ReturnType<typeof setTimeout> | undefined;
-    const uploads = createUploads(files, {
-        landed: () => setAdded((n) => n + 1),
-        failed: (name, err) => setFailure({ name, why: errorMessage(err) }),
-        finished: () => {
-            clearTimeout(settle);
-            settle = setTimeout(() => setAdded(0), ADDED_SHOWN_MS);
-        },
+    const [opening, setOpening] = createSignal(false);
+    const [failure, setFailure] = createSignal<{ title: string; why: string } | null>(null);
+    // Drive that doesn't take them in this long didn't open
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const offers = createDropOffers(() => {
+        clearTimeout(late);
+        setOpening(false);
     });
     onCleanup(() => {
-        uploads.cancel();
-        clearTimeout(settle);
+        clearTimeout(late);
+        offers.dispose();
     });
-    const sending = () => uploads.jobs().length > 0;
-    const sent = () => uploads.jobs().reduce((sum, job) => sum + job.sent, 0);
-    const size = () => uploads.jobs().reduce((sum, job) => sum + job.size, 0);
 
-    const add = (list: FileList | null | undefined) => {
-        const chosen = list ? Array.from(list) : [];
-        if (chosen.length === 0) return;
-        if (!sending()) {
-            clearTimeout(settle);
-            setAdded(0);
+    const send = (files: PaperFileViewFiles) => {
+        if (files.files.length === 0 && files.folders.length === 0) return;
+        batch(() => {
             setFailure(null);
-        }
-        uploads.add(chosen.map((file) => ({ file, folder: "" })));
+            setOpening(true);
+        });
+        offers.offer(files);
+        props.widget.openPanel();
+        clearTimeout(late);
+        late = setTimeout(() => {
+            if (!offers.waiting()) return;
+            batch(() => {
+                setOpening(false);
+                setFailure({ title: "Drive didn't open", why: "Open Drive, then drop them again." });
+            });
+        }, TAKE_WAIT_MS);
     };
     let input: HTMLInputElement | undefined;
     const holdsFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"));
@@ -234,49 +236,44 @@ function QuickDrop(props: { widget: WidgetContext; drive: Drive }) {
             if (event.relatedTarget === null || !(event.currentTarget as Node).contains(event.relatedTarget as Node)) setOver(false);
         },
         onDrop: (event) => {
-            if (!holdsFiles(event)) return;
+            if (!holdsFiles(event) || !event.dataTransfer) return;
             event.preventDefault();
             setOver(false);
-            add(event.dataTransfer?.files);
+            // what a drop is of can only be read while it is handled
+            readPaperFileViewDrop(event.dataTransfer)?.then(send, (err: unknown) => setFailure({ title: "Couldn't read them", why: errorMessage(err) }));
         },
     };
-    const plural = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+
+    const face = () => {
+        const failed = failure();
+        if (failed) return { icon: "error", label: failed.title, hint: failed.why };
+        if (over()) return { icon: "download", label: "Let go", hint: "Then choose where" };
+        if (opening()) return { icon: "folder_open", label: "Opening Drive", hint: "To choose where they go" };
+        return { icon: "upload", label: "Drop files", hint: "Or press to choose them" };
+    };
 
     return (
-        <div class={styles.drop} data-over={over() ? "" : undefined} {...dropProps}>
+        <div class={styles.drop} {...dropProps}>
             <input
                 ref={input}
                 type="file"
                 multiple
                 hidden
                 onChange={(event) => {
-                    add(event.currentTarget.files);
+                    send(paperFileViewPicked(event.currentTarget.files ?? []));
                     event.currentTarget.value = "";
                 }}
             />
-            <PaperWidget title={small() ? undefined : "Drop files"} icon={small() ? undefined : "upload"} onPress={() => input?.click()} pressLabel="Choose files to add to Drive">
-                <Switch>
-                    <Match when={over()}>
-                        <PaperWidgetMessage title="Let go to add" />
-                    </Match>
-                    <Match when={sending()}>
-                        <PaperWidgetStat
-                            value={size() > 0 ? `${Math.floor((sent() / size()) * 100)}%` : "0%"}
-                            caption={`Adding ${plural(uploads.jobs().length)}`}
-                            meter={{ value: sent(), max: Math.max(size(), 1) }}
-                            aria-live="polite"
-                        />
-                    </Match>
-                    <Match when={failure()}>
-                        {(failed) => <PaperWidgetMessage title={`“${failed().name}” wasn't added`} tone="danger" description={failed().why} hint={failed().why} />}
-                    </Match>
-                    <Match when={added() > 0}>
-                        <PaperWidgetStat value={`Added ${plural(added())}`} caption="Into Drive" tone="success" aria-live="polite" />
-                    </Match>
-                    <Match when={true}>
-                        <PaperWidgetMessage title={small() ? "Drop files" : "Into Drive"} description={small() ? "Into Drive" : "Or press to choose them"} />
-                    </Match>
-                </Switch>
+            <PaperWidget onPress={() => input?.click()} pressLabel="Add files to Drive">
+                <div class={styles.zone} data-over={over() ? "" : undefined} data-failed={failure() ? "" : undefined} title={face().hint}>
+                    <PaperIcon class={styles.icon} aria-hidden="true">
+                        {face().icon}
+                    </PaperIcon>
+                    <span class={styles.words} aria-live="polite">
+                        <span class={styles.label}>{face().label}</span>
+                        <span class={styles.hint}>{face().hint}</span>
+                    </span>
+                </div>
             </PaperWidget>
         </div>
     );
@@ -298,5 +295,14 @@ defineWidgets({
     storage: mount(Storage),
     recents: mount(RecentFiles),
     starred: mount(Starred),
-    drop: mount(QuickDrop),
+    // it holds files for Drive's page, and asks its service nothing
+    drop: (root, widget) =>
+        render(
+            () => (
+                <PaperProvider fullWidth fullHeight>
+                    <DropFiles widget={widget} />
+                </PaperProvider>
+            ),
+            root,
+        ),
 });
