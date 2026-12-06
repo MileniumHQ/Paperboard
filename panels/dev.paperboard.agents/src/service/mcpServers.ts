@@ -59,6 +59,10 @@ interface Entry {
     failedAt: number;
     /** it failed because the user has to sign in (again) */
     needsSignIn: boolean;
+    /** its spec is being saved: a turn doesn't start the one that's going */
+    saving: boolean;
+    /** renewed sign-ins being written for a connection it opened; a stop waits for them */
+    renewals: Set<Promise<unknown>>;
 }
 
 /** a sign-in waiting for the browser to come back */
@@ -109,7 +113,7 @@ export class McpServers {
         for (const spec of this.config.servers) {
             const entry = this.entries.get(spec.name);
             if (entry) entry.spec = spec;
-            else this.entries.set(spec.name, { spec, phase: "stopped", error: null, client: null, tools: [], starting: null, gen: 0, failedAt: 0, needsSignIn: false });
+            else this.entries.set(spec.name, { spec, phase: "stopped", error: null, client: null, tools: [], starting: null, gen: 0, failedAt: 0, needsSignIn: false, saving: false, renewals: new Set() });
         }
     }
 
@@ -176,7 +180,7 @@ export class McpServers {
         const now = (this.deps.now ?? Date.now)();
         const starts: Promise<void>[] = [];
         for (const e of this.entries.values()) {
-            if (!e.spec.enabled || e.phase === "running" || e.needsSignIn) continue;
+            if (!e.spec.enabled || e.phase === "running" || e.needsSignIn || e.saving) continue;
             if (e.phase === "failed" && now - e.failedAt < RETRY_AFTER_MS) continue;
             starts.push(this.start(e));
         }
@@ -199,7 +203,7 @@ export class McpServers {
         const run = (async () => {
             let client: McpClient | null = null;
             try {
-                client = new McpClient(await this.open(e.spec));
+                client = new McpClient(await this.open(e, gen));
                 const opened = client;
                 opened.onEnd((reason) => {
                     if (e.client !== opened) return;
@@ -253,6 +257,8 @@ export class McpServers {
     private async stop(e: Entry): Promise<void> {
         e.gen++;
         await e.starting;
+        // a renewal that passed its check before the bump finishes its write before the caller goes on
+        await Promise.allSettled(e.renewals);
         const client = e.client;
         e.client = null;
         e.tools = [];
@@ -263,7 +269,8 @@ export class McpServers {
         if (client) await client.close();
     }
 
-    private async open(spec: ServerSpec) {
+    private async open(e: Entry, gen: number) {
+        const spec = e.spec;
         const values = async (v: Record<string, string | { secret: string }>) => {
             const out: Record<string, string> = {};
             for (const [k, x] of Object.entries(v)) {
@@ -281,7 +288,7 @@ export class McpServers {
             return out;
         };
         if (spec.transport === "http") {
-            const authorize = spec.oauth ? (fresh: boolean) => this.authorization(spec.name, fresh) : undefined;
+            const authorize = spec.oauth ? (fresh: boolean) => this.authorization(e, gen, spec.url, fresh) : undefined;
             const o = { url: spec.url, headers: await values(spec.headers), fetch: this.deps.fetch, authorize };
             return spec.sse ? SseWire.open(o) : new HttpWire(o);
         }
@@ -368,21 +375,26 @@ export class McpServers {
      */
     private async put(spec: ServerSpec) {
         const existing = this.entries.get(spec.name);
-        if (existing) await this.stop(existing);
         const old = this.config.servers.find((s) => s.name === spec.name);
-        if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
         // the old address's tokens (its token endpoint, its resource) never go to the new one: gone
         // before the new address is saved, so neither a failed delete nor a turn that connects
         // meanwhile can send them there. A save that then fails only asks the user to sign in again
         // (only while signing in is on: off, nothing of a sign-in is saved, and the name may be a v0.4 key)
         const moved = old?.transport === "http" && old.oauth && address(spec) !== old.url;
-        if (moved) {
-            await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
-                throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
-            });
+        if (existing) existing.saving = true;
+        try {
+            if (existing) await this.stop(existing);
+            if (old?.transport === "http" && !(spec.transport === "http" && spec.url === old.url && spec.oauth)) this.cancelSignIn(spec.name);
+            if (moved) {
+                await this.deps.vault.delete(vaultName(spec.name, OAUTH_SECRET)).catch((e: unknown) => {
+                    throw new Error(`${spec.name} wasn't moved: its sign-in couldn't be deleted (${errorMessage(e)})`);
+                });
+            }
+            const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
+            await this.commit({ ...this.config, servers });
+        } finally {
+            if (existing) existing.saving = false;
         }
-        const servers = old ? this.config.servers.map((s) => (s === old ? spec : s)) : [...this.config.servers, spec];
-        await this.commit({ ...this.config, servers });
         const kept = secretNames(spec);
         const gone = old ? secretNames(old).filter((s) => !kept.includes(s) && !(moved && s === OAUTH_SECRET)) : [];
         await this.deleteSecrets(spec.name, gone, "was saved");
@@ -397,8 +409,14 @@ export class McpServers {
             const spec = this.config.servers.find((s) => s.name === name);
             if (!spec) throw new Error("there's no such server");
             this.cancelSignIn(spec.name);
-            await this.stop(this.entries.get(spec.name)!);
-            await this.commit({ ...this.config, servers: this.config.servers.filter((s) => s !== spec) });
+            const e = this.entries.get(spec.name)!;
+            e.saving = true;
+            try {
+                await this.stop(e);
+                await this.commit({ ...this.config, servers: this.config.servers.filter((s) => s !== spec) });
+            } finally {
+                e.saving = false;
+            }
             // by the server's own prefix, so a secret its spec stopped naming goes too
             const prefix = vaultName(spec.name, "");
             const saved = (await this.deps.vault.list()).filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
@@ -462,21 +480,41 @@ export class McpServers {
         return this.deps.fetch ?? fetch;
     }
 
-    /** The Authorization header for a signed-in server, refreshing its tokens when they're due (or `fresh` is asked for). */
-    private async authorization(server: string, fresh: boolean): Promise<string> {
+    /**
+     * The Authorization header for the connection that start `gen` of a signed-in server opened to `url`,
+     * refreshing its tokens when they're due (or `fresh` is asked for).
+     */
+    private async authorization(e: Entry, gen: number, url: string, fresh: boolean): Promise<string> {
+        const server = e.spec.name;
         const saved = await this.deps.vault.get(vaultName(server, OAUTH_SECRET));
         if (saved === null) throw new SignInNeeded("sign in to it first");
         let t = parseTokens(saved);
         if (fresh || stale(t, (this.deps.now ?? Date.now)())) {
+            let renewed: Tokens;
             try {
-                t = await refresh(this.fetcher, t);
-            } catch (e) {
-                if (e instanceof SignInNeeded) throw e;
+                renewed = await refresh(this.fetcher, t);
+            } catch (err) {
+                if (err instanceof SignInNeeded) throw err;
                 // refused, it takes a new sign-in; a server that couldn't be asked is tried again, as any failure to start is
-                if (e instanceof TokenRefused) throw new SignInNeeded(`the sign-in couldn't be renewed (${e.message}); sign in again`);
-                throw new Error(`the sign-in couldn't be renewed: ${errorMessage(e)}`);
+                if (err instanceof TokenRefused) throw new SignInNeeded(`the sign-in couldn't be renewed (${err.message}); sign in again`);
+                throw new Error(`the sign-in couldn't be renewed: ${errorMessage(err)}`);
             }
-            await this.deps.vault.set(vaultName(server, OAUTH_SECRET), JSON.stringify(t));
+            // stopped meanwhile (moved, signed out, signed in again, removed, restarted): the sign-in it
+            // renewed may be gone with its old address or replaced, and is never written back. A stop
+            // waits for the write, so once checked it lands before the stop's caller deletes, moves or
+            // writes anything; it's tracked in the same tick as the check, so no stop falls between
+            const spec = e.spec;
+            if (e.gen !== gen || this.entries.get(server) !== e || spec.transport !== "http" || !spec.oauth || spec.url !== url) {
+                throw new Error("the server was changed while its sign-in was renewed");
+            }
+            const write = this.deps.vault.set(vaultName(server, OAUTH_SECRET), JSON.stringify(renewed));
+            e.renewals.add(write);
+            try {
+                await write;
+            } finally {
+                e.renewals.delete(write);
+            }
+            t = renewed;
         }
         return `${/^bearer$/i.test(t.type) ? "Bearer" : t.type} ${t.access}`;
     }
@@ -595,7 +633,16 @@ export class McpServers {
             // this one writes nothing. Under the lock, so none of those lands mid-write
             const ended = await this.lock.run(async () => {
                 if (this.signIns.get(name) !== p) return true;
-                await this.deps.vault.set(vaultName(name, OAUTH_SECRET), JSON.stringify(tokens));
+                // a server signed in to before stops first, so a renewal of the old sign-in can't land
+                // over this one; saving until written, so a turn's warm() doesn't start it on the old one
+                const running = this.entries.get(name);
+                if (running) running.saving = true;
+                try {
+                    if (running) await this.stop(running);
+                    await this.deps.vault.set(vaultName(name, OAUTH_SECRET), JSON.stringify(tokens));
+                } finally {
+                    if (running) running.saving = false;
+                }
                 this.cancelSignIn(name, fromListener);
                 return false;
             });
@@ -609,7 +656,6 @@ export class McpServers {
         // it starts again with the tokens, now rather than at the next turn
         const e = this.entries.get(name);
         if (e && e.spec.enabled) {
-            e.needsSignIn = false;
             await this.lock.run(async () => {
                 await this.stop(e);
                 await this.start(e);

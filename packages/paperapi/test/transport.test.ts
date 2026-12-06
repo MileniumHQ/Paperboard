@@ -512,6 +512,21 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
         expect(t.isConnected()).toBe(true);
     });
 
+    test("a socket that closes while its tunnel opens rejects the wait at once, with why", async () => {
+        const t = transport({ computerId: "remote-1" });
+        server.holdTunnels = true;
+        const connecting = t.ensureConnected();
+        const held = await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
+        server.holdTunnels = false;
+        await server.dropConnections({ code: 4000, reason: "going away" });
+        // the close's reason, not the tunnel's 5 s "Tunnel open timed out"
+        await expect(connecting).rejects.toThrow("PaperCrane connection closed (4000 going away)");
+        // the reconnect the close scheduled opens a fresh tunnel, not the stale wait
+        await server.next("the reconnect's tunnel", (f) => f.msg?.type === "remote:open" && f.conn === held.conn + 1);
+        await t.ensureConnected();
+        expect(t.isConnected()).toBe(true);
+    });
+
     test("close() cancels a pending reconnect", async () => {
         const closed = transport();
         const control = transport();
