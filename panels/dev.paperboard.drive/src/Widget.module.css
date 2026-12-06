@@ -1,0 +1,14 @@
+/* Drop files: the tile says it takes the files while they are held over it */
+.drop {
+    position: relative;
+    height: 100%;
+}
+
+.drop[data-over]::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px dashed var(--paper-primary);
+    border-radius: var(--paper-border-radius-half);
+    pointer-events: none;
+}

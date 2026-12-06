@@ -7,6 +7,44 @@
     "base": "./dist/index.html",
     "service": "./dist/service.js",
     "icon": "./branding/icon.png",
+    "widgets": [
+        {
+            "id": "storage",
+            "name": "Storage",
+            "description": "How much room is left on this computer's disks",
+            "sizes": [
+                "2x1",
+                "2x2"
+            ]
+        },
+        {
+            "id": "recents",
+            "name": "Recent files",
+            "description": "The files opened or added here lately",
+            "sizes": [
+                "2x1",
+                "2x2"
+            ]
+        },
+        {
+            "id": "starred",
+            "name": "Starred",
+            "description": "The files and folders with a star",
+            "sizes": [
+                "2x1",
+                "2x2"
+            ]
+        },
+        {
+            "id": "drop",
+            "name": "Drop files",
+            "description": "Files dropped on it, or chosen from it, go into Drive",
+            "sizes": [
+                "1x1",
+                "2x1"
+            ]
+        }
+    ],
     "store": {
         "about": "./store/about.md",
         "services": []
