@@ -1,7 +1,7 @@
 // Making a bot: New bot asks which platform, then its setup fills the panel,
 // one step at a time, from making the bot on that platform to pasting its
 // token. The bot is added once it logs in; Cancel leaves nothing behind.
-import { For, Match, Show, Switch, createSignal, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onCleanup, type JSX } from "solid-js";
 import {
     PaperButton,
     PaperCenteredInterface,
@@ -134,11 +134,13 @@ export default function Setup(props: {
 }) {
     const { runsOn, choose } = createRunsOn(props.bots);
     const add = createAddBot(() => props.platform, (platform, credential) => addOn(props.bots, platform, credential, runsOn()), props.onAdded);
+    // Next was pressed on Slack's app-level token: an empty one says it is needed
+    const [appAsked, setAppAsked] = createSignal(false);
     const fields = (only?: "app" | "bot") => (
-        <CredentialFields platform={props.platform} credential={add.credential} error={add.error()} onInput={add.clearError} only={only} />
+        <CredentialFields platform={props.platform} credential={add.credential} error={add.error()} asked={only === "app" ? appAsked() : add.asked()} onInput={add.clearError} only={only} />
     );
     const tokenStep = (index: number, body: string, only?: "bot") => (
-        <PaperWizardStep index={index} canProceed={Boolean(add.credential.id() && runsOn()) && !add.busy()}>
+        <PaperWizardStep index={index} canProceed={Boolean(runsOn()) && !add.busy()}>
             <PaperCenteredInterface size="large">
                 <PaperFlex direction="column" gap="full" fullWidth>
                     <PaperFlex direction="column" gap="half" fullWidth>
@@ -152,6 +154,16 @@ export default function Setup(props: {
         </PaperWizardStep>
     );
     const [slackName, setSlackName] = createSignal("");
+    // Next was pressed on the Slack app's name: an empty one says it is needed
+    const [nameAsked, setNameAsked] = createSignal(false);
+    // Escape leaves the setup, as Cancel does, unless something open on it took the key first
+    const escape = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || e.defaultPrevented || add.busy()) return;
+        e.preventDefault();
+        props.onCancel();
+    };
+    document.addEventListener("keydown", escape);
+    onCleanup(() => document.removeEventListener("keydown", escape));
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight>
@@ -238,14 +250,34 @@ export default function Setup(props: {
                             {tokenStep(5, "It's kept in Paperboard's vault, not in the bot's files.")}
                         </Match>
                         <Match when={props.platform === "slack"}>
-                            <PaperWizardStep index={0} canProceed={Boolean(slackName().trim())}>
+                            <PaperWizardStep index={0} onNext={() => {
+                                setNameAsked(true);
+                                return Boolean(slackName().trim());
+                            }}>
                                 <Step
                                     title="Make the app"
                                     action={
                                         <PaperFlex direction="column" gap="half" fullWidth>
-                                            <PaperInput fullWidth autofocus label="Name" maxLength={SLACK_APP_NAME_MAX} value={slackName()} onInput={(e) => setSlackName(e.currentTarget.value)} />
+                                            <PaperInput
+                                                fullWidth
+                                                autofocus
+                                                label="Name"
+                                                maxLength={SLACK_APP_NAME_MAX}
+                                                value={slackName()}
+                                                error={nameAsked() && !slackName().trim() ? "Name the app to go on." : undefined}
+                                                onInput={(e) => setSlackName(e.currentTarget.value)}
+                                            />
                                             <PaperFlex>
-                                                <PaperButton size="small" variant="outline" disabled={!slackName().trim()} href={slackName().trim() ? slackCreateAppUrl(slackName()) : undefined} target="_blank" rel="noreferrer">
+                                                <PaperButton
+                                                    size="small"
+                                                    variant="outline"
+                                                    href={slackName().trim() ? slackCreateAppUrl(slackName()) : undefined}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    onClick={() => {
+                                                        if (!slackName().trim()) setNameAsked(true);
+                                                    }}
+                                                >
                                                     <PaperIcon>open_in_new</PaperIcon>
                                                     Create the app in Slack
                                                 </PaperButton>
@@ -266,7 +298,10 @@ export default function Setup(props: {
                                     In Basic Information, under App-Level Tokens, press Generate Token and Scopes. Name it, add the connections:write scope, then press Generate.
                                 </Step>
                             </PaperWizardStep>
-                            <PaperWizardStep index={3} canProceed={Boolean(slackAppId(add.credential.appToken())) && !add.busy()}>
+                            <PaperWizardStep index={3} canProceed={!add.busy()} onNext={() => {
+                                setAppAsked(true);
+                                return Boolean(slackAppId(add.credential.appToken()));
+                            }}>
                                 <Step title="Paste the app-level token" action={fields("app")}>
                                     Copy the new token and paste it here. It's kept in Paperboard's vault.
                                 </Step>

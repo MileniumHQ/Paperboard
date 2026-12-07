@@ -8,6 +8,7 @@ import type { DeleteBotResult } from "../bots";
 import { keyOf, type BotRef, type BotsState } from "../state";
 import { credentialId, isSlackBotToken, PLATFORM_INFO, slackAppId, slackCredential, type Platform } from "../platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { createHasBlocks } from "../blocksPresence";
 
 /** What a platform's token looks like, said when what was typed isn't one. */
 const NOT_A_TOKEN: Record<Exclude<Platform, "slack">, string> = {
@@ -38,7 +39,16 @@ export type Credential = ReturnType<typeof createCredential>;
  * token, that it names another bot, or `error`, why the service refused it.
  * A setup that asks for Slack's two tokens one at a time shows `only` one.
  */
-export function CredentialFields(props: { platform: Platform; credential: Credential; expectedId?: string; error?: string | null; onInput?: () => void; only?: "app" | "bot" }) {
+export function CredentialFields(props: {
+    platform: Platform;
+    credential: Credential;
+    expectedId?: string;
+    error?: string | null;
+    onInput?: () => void;
+    only?: "app" | "bot";
+    /** going on was asked for: an empty field says it is needed */
+    asked?: boolean;
+}) {
     const c = () => props.credential;
     const otherBot = () => {
         const id = c().id();
@@ -46,13 +56,14 @@ export function CredentialFields(props: { platform: Platform; credential: Creden
     };
     const tokenProblem = () => {
         const typed = c().token().trim();
-        if (!typed) return null;
+        if (!typed) return props.asked ? "Paste the bot token to go on." : null;
         if (props.platform === "slack") return isSlackBotToken(typed) ? null : "That isn't a bot token. Slack's bot token starts with xoxb-.";
         return c().id() ? null : NOT_A_TOKEN[props.platform];
     };
     const appTokenProblem = () => {
         const typed = c().appToken().trim();
-        return typed && !slackAppId(typed) ? "That isn't an app-level token. It starts with xapp-." : null;
+        if (!typed) return props.asked ? "Paste the app-level token to go on." : null;
+        return slackAppId(typed) ? null : "That isn't an app-level token. It starts with xapp-.";
     };
     const type = (set: (value: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
         set(e.currentTarget.value);
@@ -86,8 +97,12 @@ export function createAddBot(platform: () => Platform, onAdd: (platform: Platfor
     const credential = createCredential(platform);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
+    // Add was pressed: the fields say what is still missing
+    const [asked, setAsked] = createSignal(false);
     const submit = async () => {
-        if (busy() || !credential.id()) return;
+        if (busy()) return;
+        setAsked(true);
+        if (!credential.id()) return;
         setBusy(true);
         setError(null);
         try {
@@ -98,7 +113,7 @@ export function createAddBot(platform: () => Platform, onAdd: (platform: Platfor
             setBusy(false);
         }
     };
-    return { credential, busy, error, clearError: () => setError(null), submit };
+    return { credential, busy, error, asked, clearError: () => setError(null), submit };
 }
 
 /** Adds a bot on the computer chosen for it. */
@@ -117,6 +132,8 @@ export function ReplaceTokenModal(props: {
     const credential = createCredential(platform);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
+    // Replace was pressed: the fields say what is still missing
+    const [asked, setAsked] = createSignal(false);
     // what was asked can't be taken back: the dialog stays for its answer
     const close = () => {
         if (!busy()) props.onClose();
@@ -128,11 +145,14 @@ export function ReplaceTokenModal(props: {
         if (!id) return;
         credential.reset();
         setError(null);
+        setAsked(false);
         setBusy(false);
     }));
     const submit = async () => {
         const bot = props.bot;
-        if (!bot || busy() || !fits()) return;
+        if (!bot || busy()) return;
+        setAsked(true);
+        if (!fits()) return;
         setBusy(true);
         setError(null);
         try {
@@ -158,14 +178,14 @@ export function ReplaceTokenModal(props: {
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
                     <PaperButton variant="text" disabled={busy()} onClick={close}>Cancel</PaperButton>
-                    <PaperButton variant="primary" disabled={busy() || !fits()} onClick={() => void submit()}>Replace</PaperButton>
+                    <PaperButton variant="primary" disabled={busy()} onClick={() => void submit()}>Replace</PaperButton>
                 </PaperFlex>
             }
         >
             <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
                 <PaperFlex direction="column" gap="half">
                     <PaperText preset="text">{where[platform()]} Its commands and flows stay as they are.</PaperText>
-                    <CredentialFields platform={platform()} credential={credential} expectedId={props.bot?.applicationId || undefined} error={error()} onInput={() => setError(null)} />
+                    <CredentialFields platform={platform()} credential={credential} expectedId={props.bot?.applicationId || undefined} error={error()} asked={asked()} onInput={() => setError(null)} />
                 </PaperFlex>
             </form>
         </PaperModal>
@@ -207,6 +227,8 @@ export function DeleteBotModal(props: {
     };
     // Slack's commands live in the app's settings, which Bot Creator can't change
     const clearsCommands = () => props.bot?.hasToken && props.bot.commands.length > 0 && props.bot.platform !== "slack";
+    // the flows built on its blocks stay in Blocks, but have no bot to run them
+    const hasBlocks = createHasBlocks(() => props.bot?.computer);
     return (
         <PaperModal
             open={Boolean(props.bot)}
@@ -227,6 +249,7 @@ export function DeleteBotModal(props: {
                     {clearsCommands()
                         ? `${props.bot?.name} goes offline, its commands are removed from ${platformName()}, and its token is deleted.`
                         : `${props.bot?.name} goes offline and its token is deleted.`}
+                    {hasBlocks() ? " Flows in Blocks that use its blocks stop working." : ""}
                 </PaperText>
                 <Show when={refused()}>
                     <PaperQuote variant="warning" icon="cloud_off" title={`${platformName()} kept its commands`} role="alert">
