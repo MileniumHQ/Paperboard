@@ -13,12 +13,12 @@ import * as fs from "fs";
 import * as path from "path";
 import { setSupervisorBinary } from "./workloads/supervisorBinary";
 import { getPaperboardDir } from "./core/paths";
-import { errorCode } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isRecord } from "./core/storage";
 
 // clean one-line startup failures instead of raw stacks
 function fatalCliError(err: unknown): never {
-    const msg = err instanceof Error && err.message ? err.message : String(err);
+    const msg = errorMessage(err);
     const code = errorCode(err);
     const port = isRecord(err) ? err.port : undefined;
     if (code === "EADDRINUSE" && typeof port === "number") {

@@ -278,7 +278,7 @@ export function setupWebSocketServer(
                         return;
                     }
                     if (typeof maybe.callId === "string") {
-                        blocksRegistry.handleReply(maybe.callId, maybe.result, typeof maybe.error === "string" ? maybe.error : undefined, ws);
+                        blocksRegistry.handleReply(maybe.callId, maybe.result, maybe.error != null ? String(maybe.error) : undefined, ws);
                     }
                     return;
                 }

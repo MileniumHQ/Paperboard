@@ -275,8 +275,8 @@ export class SupervisedProcessClient {
         if (!isRecord(msg)) return;
         switch (msg.type) {
             case "status":
-                this.pid = msg.pid as number;
-                this.childPid = msg.childPid as number;
+                if (typeof msg.pid === "number") this.pid = msg.pid;
+                if (typeof msg.childPid === "number") this.childPid = msg.childPid;
                 this.isPty = Boolean(msg.isPty);
                 this.status = { error: typeof msg.error === "string" ? msg.error : undefined };
                 if (typeof msg.inputError === "string") this.inputError = msg.inputError;
