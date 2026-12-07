@@ -35,7 +35,7 @@ export function createCloseConfirm() {
         <PaperModal
             open={ask() !== null}
             onClose={() => ask()?.answer(false)}
-            title={commands().length === 1 ? `Close while ${shortTitle(commands()[0])} is running?` : `Close while ${commands().length} commands are running?`}
+            title={commands().length === 1 ? `Stop ${shortTitle(commands()[0])}?` : `Stop ${commands().length} commands?`}
             size="small"
             footer={
                 <>
@@ -47,9 +47,7 @@ export function createCloseConfirm() {
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="body">
                     {commands().length === 1 ? "It's still running." : "They're still running."}{" "}
-                    {ask()?.what === "split"
-                        ? "Closing the split hangs up its shell. A command that ignores hangup may keep running."
-                        : "Closing the tab hangs up its shells. A command that ignores hangup may keep running."}
+                    {ask()?.what === "split" ? "Closing the split stops its shell." : "Closing the tab stops every shell in it."}
                 </PaperText>
                 <For each={commands()}>{(command) => <PaperCode block>{command}</PaperCode>}</For>
             </PaperFlex>
