@@ -381,7 +381,11 @@ export function setupWebSocketServer(
                 } catch (replyErr) {
                     logger.debug("[Paperboard Server:RPC] error reply failed:", replyErr);
                 }
-                logger.error(`[Paperboard Server:RPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`, logText(String(err?.message || err)));
+                const failed = `[Paperboard Server:RPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`;
+                // a socket that hasn't signed in may be anyone who reaches the
+                // port: its junk is answered, never written to this computer's log
+                if (identity.authenticated) logger.error(failed, logText(String(err?.message || err)));
+                else logger.debug(failed, logText(String(err?.message || err)));
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {
                 inFlight--;
