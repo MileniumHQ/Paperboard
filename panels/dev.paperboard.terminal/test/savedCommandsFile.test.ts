@@ -151,4 +151,16 @@ describe("the saved-commands file is never overwritten blindly", () => {
         expect((await serviceState()).savedCommands.map((c: any) => c.label)).toEqual(["Keep"]);
         expect((await serviceState<{ savedCommands: any[] }>()).savedCommands.map((c) => c.id)).toEqual([kept]);
     });
+
+    test("a command name with a NUL or control character is refused and never synced", async () => {
+        const dir = await panelFiles();
+        await startService();
+        await expect(call.saveCommand({ label: "be\0fore", command: "echo null" })).rejects.toThrow("NUL");
+        await expect(call.saveCommand({ label: "line\nbreak", command: "echo nl" })).rejects.toThrow("control character");
+        await expect(call.saveCommand({ label: "esc\x1bseq", command: "echo esc" })).rejects.toThrow("control character");
+        expect(await sharedLabels()).toEqual([]);
+        expect((await serviceState()).savedCommands).toEqual([]);
+        const saved = path.join(dir, FILE);
+        if (fs.existsSync(saved)) expect(fs.readFileSync(saved, "utf8")).not.toContain("\\u0000");
+    });
 });
