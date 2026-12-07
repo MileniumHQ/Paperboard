@@ -17,7 +17,15 @@ export function createThumbnail(read: (entry: PaperFileViewEntry) => { entry: Dr
         if (options.edge <= SMALL_THUMBNAIL && kind !== "image" && kind !== "video" && kind !== "model") return null;
         const held = of.files.hold(of.entry, options.signal);
         try {
-            const src = await held.url;
+            let src: string;
+            try {
+                src = await held.url;
+            } catch (err) {
+                if (options.signal.aborted) throw err;
+                // quiet: a locked or unreadable file keeps its type icon instead of a broken-image glyph; opening it still shows why it couldn't be read
+                console.debug(`[drive] thumbnail skipped for unreadable file “${shown.name}”:`, err);
+                return null;
+            }
             return await paperPreviewThumbnail({ src, name: shown.name, type: previewMediaType(shown.name), kind }, { size: options.size, signal: options.signal });
         } finally {
             held.release();
