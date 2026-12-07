@@ -231,7 +231,7 @@ describe("a panel on every paired computer", () => {
 		const port = there.port;
 		await there.stop();
 		// the page's computer dialed it and found nothing there, and its list of computers says so too
-		await waitFor("it to be off", () => row(all, idOf(other))?.error === "Remote tunnel failed: unreachable");
+		await waitFor("it to be off", () => row(all, idOf(other))?.error === "The other computer can't be reached. It may be off or away from this network");
 		expect(await standing()).toMatchObject({ state: "waiting", error: expect.any(String) });
 
 		// now nothing answers at its address, as a computer that is off doesn't: a dial waits out its whole timeout

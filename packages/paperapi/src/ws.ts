@@ -87,6 +87,24 @@ const RECONNECT_BASE_MS = 400;
 const RECONNECT_MAX_MS = 5_000;
 /** said of a paired computer, by whoever was asking it something */
 const TUNNEL_CLOSED = "The other computer was disconnected";
+/** said of what was asked of a paired computer that stopped answering: it may have got there */
+const LOST_ANSWER = "The other computer stopped answering. What was asked may still happen once it's back";
+
+/** Why a paired computer couldn't be reached, as the daemon names it, in words a person reads. */
+function tunnelRefusal(reason: string | null | undefined): string {
+    switch (reason) {
+        case "unreachable":
+            return "The other computer can't be reached. It may be off or away from this network";
+        case "unknown-computer":
+            return "That computer isn't paired with this one anymore";
+        case "ambiguous-computer":
+            return "Two paired computers have that name, so it isn't clear which one to reach";
+        case "relay-scope":
+            return "This page can only reach the computer it came from";
+        default:
+            return `The other computer couldn't be reached: ${reason ?? "it closed the connection"}`;
+    }
+}
 
 export class CraneTransport {
     public readonly computerId: string;
@@ -411,7 +429,7 @@ export class CraneTransport {
         try {
             await new Promise<void>((resolve, reject) => {
                 if (!this.ws) {
-                    reject(new Error("Remote tunnel failed: PaperCrane is not connected"));
+                    reject(new Error("This computer's Paperboard Server isn't connected"));
                     return;
                 }
                 // every way it ends lets go of the handshake listener and its
@@ -428,7 +446,7 @@ export class CraneTransport {
                     const answers = frame.type === "tunnel-open" || frame.type === "tunnel-closed" || (frame.type === "response" && !!frame.error);
                     if (!answers || frame.id !== id) return;
                     if (frame.type === "tunnel-open") settle();
-                    else settle(new Error(`Remote tunnel failed: ${(frame.type === "tunnel-closed" ? frame.reason : frame.error) ?? "closed"}`));
+                    else settle(new Error(tunnelRefusal(frame.type === "tunnel-closed" ? frame.reason : frame.error)));
                 };
                 const cancel = (reason: string) => settle(new Error(reason));
                 this.cancelConnection = cancel;
@@ -490,8 +508,9 @@ export class CraneTransport {
                 if (frame.id !== this.tunnelId) return;
                 this.tunnelId = null;
                 this.emitStatus(false, TUNNEL_CLOSED);
-                // what was asked through it is answered by nothing anymore
-                this.rejectAllPending(TUNNEL_CLOSED);
+                // what was asked through it is answered by nothing anymore,
+                // though it may have got there and still happen
+                this.rejectAllPending(LOST_ANSWER);
                 this.keepConnected();
                 return;
             case "action_call":
@@ -592,7 +611,9 @@ export class CraneTransport {
                     ? undefined
                     : setTimeout(() => {
                           this.pending.delete(id);
-                          reject(new Error(`PaperCrane '${action}' timed out`));
+                          // it may be on its way still: the call is let go, not taken back
+                          debug(`target=${this.computerId} '${action}' timed out`);
+                          reject(new Error(`${this.computerId === "local" ? "Paperboard Server" : "The other computer"} didn't answer in time. What was asked may still happen`));
                       }, timeoutMs);
             this.pending.set(id, { resolve, reject, timer });
             try {
