@@ -21,6 +21,8 @@ export interface BotEntry {
     blocksChanged: (() => void) | null;
     /** online as of the last change Blocks heard of, for When a Bot Goes Online and Offline */
     online: boolean;
+    /** the next login, while its platform couldn't be reached; any other start or stop cancels it */
+    retry: ReturnType<typeof setTimeout> | null;
 }
 
 export const bots = new Map<string, BotEntry>();

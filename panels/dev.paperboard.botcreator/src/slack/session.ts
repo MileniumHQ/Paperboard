@@ -15,7 +15,7 @@ import type { BotBlocksContext, BotIdentity, BotSession, BotWidgetStatus, Connec
 import { CommandActivityRecorder, CommandUseCounter } from "../commandActivity";
 import { commandEventId } from "../blocks/events";
 import { readSlackCredential, slackAppId } from "../platforms";
-import { appendCapped, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
+import { appendCapped, liveCount, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
 import { fatalSlackReason, loadSlack, slackApiUrl, slackCall, slackError, slackResponseOrigins, slackWeb } from "./api";
 import type { SlackMessageRef } from "./blockTypes";
 import { slackBlocks, slackValueChanges, type SlackBlocksHost } from "./blocks";
@@ -79,6 +79,7 @@ export class SlackSession implements BotSession {
     readonly activity = new CommandActivityRecorder();
     readonly commandUses = new CommandUseCounter();
     commands: SlashCommandDefinition[] = [];
+    retrying = false;
 
     // only the newest start() may write session state; a losing attempt's
     // outcome never overwrites the winner's
@@ -205,7 +206,7 @@ export class SlackSession implements BotSession {
             // Socket Mode keeps its heartbeat to itself: no latency to show
             details: [
                 { icon: "workspaces", label: "Workspace", value: this.self?.team ?? "Not connected" },
-                { icon: "tag", label: "Channels", value: String(this.places().length) },
+                { icon: "tag", label: "Channels", value: liveCount(this.connected(), this.places().length) },
                 { icon: "pending", label: "Awaiting reply", value: String(this.pending.size) },
             ],
         };
@@ -415,7 +416,7 @@ export class SlackSession implements BotSession {
                 clientOptions: { slackApiUrl: slackApi, retryConfig: { retries: 0 } },
             });
         } catch (err) {
-            return this.loginFailed(attempt, errorMessage(err));
+            return this.loginFailed(attempt, errorMessage(err), err);
         }
         if (attempt !== this.connectSequence) return;
         this.web = web;
@@ -458,7 +459,7 @@ export class SlackSession implements BotSession {
             this.socket = null;
             this.web = null;
             await this.close(socket);
-            return this.loginFailed(attempt, message);
+            return this.loginFailed(attempt, message, err);
         }
         if (this.socket !== socket) {
             console.warn("[BotCreator] superseded Slack connect attempt discarded");
@@ -482,14 +483,15 @@ export class SlackSession implements BotSession {
         return why ? `Slack closed the connection before it was ready: ${why}` : "Slack closed the connection before it was ready";
     }
 
-    private loginFailed(attempt: number, message: string): never {
+    /** `cause`: what failed, kept so the service can tell a network that dropped from a refusal */
+    private loginFailed(attempt: number, message: string, cause?: unknown): never {
         if (attempt === this.connectSequence) {
             console.error("[BotCreator] Slack login failed:", message);
             this.connectionStatus = { connected: false, error: message };
             this.host.changed();
-            this.emit("on-connection-error", { error: message });
+            if (!this.retrying) this.emit("on-connection-error", { error: message });
         }
-        throw new Error(`Slack login failed: ${message}`);
+        throw new Error(`Slack login failed: ${message}`, { cause });
     }
 
     // a library that will not load is a failed connection like any other

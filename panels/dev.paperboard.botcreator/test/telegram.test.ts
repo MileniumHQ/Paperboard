@@ -8,6 +8,7 @@ import { tokenName, type BotsServiceState } from "../src/bots";
 import { commandEventId } from "../src/blocks/events";
 import { TelegramSession, AUTO_ANSWER_DELAY_MS } from "../src/telegram/session";
 import { GLOBAL_SCOPE } from "../src/types";
+import { FIRST_RETRY_MS } from "../src/lifecycle";
 import { startFakeTelegram, telegramMessage, telegramPress, telegramUser, type FakeTelegram } from "./helpers/telegram";
 import { call, PANEL_ID, savedBots, startService, stopServices, storedBot } from "./helpers/service";
 import { setEndpoint } from "./helpers/daemon";
@@ -33,6 +34,37 @@ async function forgotten(id: string) {
     expect((await secretsApi.get(tokenName(id), PANEL_ID)).found).toBe(false);
     expect((await blocksApi.projects(PANEL_ID)).map((p) => p.id)).not.toContain(id);
 }
+
+describe("a saved Telegram bot", () => {
+    afterEach(stopServices);
+
+    test("that couldn't reach Telegram at startup tries again on its own, and comes online once Telegram is back", async () => {
+        const fake = telegram.addBot({ username: "patient_bot" });
+        await savedBots([{ stored: storedBot("t-patient", String(fake.id), { platform: "telegram", name: "patient_bot" }), token: fake.token }]);
+        // nothing listens there: the network is down as the service starts
+        await startService({ telegramApi: "http://127.0.0.1:9/", trust: [telegram.api] });
+        const down = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.bots[0]?.lastError?.includes("tries again")), "the bot to say it tries again");
+        expect(down.bots[0]).toMatchObject({ connected: false });
+        expect(down.bots[0]!.lastError).toContain("Telegram couldn't be reached");
+        // Telegram is back, and no one touches the bot
+        await setEndpoint("telegram", telegram.api);
+        const up = await stateWhere<BotsServiceState>(PANEL_ID, (s) => s.bots[0]?.connected === true, "the bot to come online");
+        expect(up.bots[0]!.lastError).toBeNull();
+    });
+
+    test("whose token Telegram refuses is not logged in again", async () => {
+        await savedBots([{ stored: storedBot("t-refused", "123456789", { platform: "telegram", name: "refused_bot" }), token: `123456789:${"x".repeat(35)}` }]);
+        const service = await startService({ telegramApi: telegram.api });
+        const refused = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.bots[0]?.lastError), "the refusal");
+        expect(refused.bots[0]!.lastError).toBe("Telegram doesn't accept this bot's token. It was mistyped, reset or revoked in BotFather.");
+        const logins = () => telegram.calls.filter((c) => c.method === "getMe" && c.bot === null).length;
+        const before = logins();
+        // quiet: nothing to wait for; longer than the first retry would wait
+        await new Promise((resolve) => setTimeout(resolve, FIRST_RETRY_MS + 1_000));
+        expect(logins()).toBe(before);
+        expect(service.output().match(/\[BotCreator\] Telegram login failed/g)?.length).toBe(1);
+    });
+});
 
 describe("adding a Telegram bot", () => {
     afterEach(stopServices);
