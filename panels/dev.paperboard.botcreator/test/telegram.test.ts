@@ -45,7 +45,7 @@ describe("a saved Telegram bot", () => {
         await startService({ telegramApi: "http://127.0.0.1:9/", trust: [telegram.api] });
         const down = await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.bots[0]?.lastError?.includes("tries again")), "the bot to say it tries again");
         expect(down.bots[0]).toMatchObject({ connected: false });
-        expect(down.bots[0]!.lastError).toContain("Telegram couldn't be reached");
+        expect(down.bots[0]!.lastError).toStartWith("Telegram couldn't be reached, so Bot Creator tries again in 5 seconds. ");
         // Telegram is back, and no one touches the bot
         await setEndpoint("telegram", telegram.api);
         const up = await stateWhere<BotsServiceState>(PANEL_ID, (s) => s.bots[0]?.connected === true, "the bot to come online");

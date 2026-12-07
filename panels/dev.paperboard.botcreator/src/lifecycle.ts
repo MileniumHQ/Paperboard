@@ -54,8 +54,11 @@ async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
     } catch (err) {
         if (!couldntReach(err) || entry.deleting || !entry.stored.enabled || bots.get(entry.stored.id) !== entry) throw err;
         const wait = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures);
-        const why = entry.session.status().error ?? errorMessage(err);
-        entry.session.fail(`${/[.!?]$/.test(why) ? why : `${why}.`} Bot Creator tries again ${inTime(wait)}.`);
+        // what a person needs first, then the network's own words
+        const platform = PLATFORM_INFO[entry.stored.platform].name;
+        const detail = (entry.session.status().error ?? errorMessage(err)).replace(`${platform} couldn't be reached: `, "");
+        const sentence = `${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}`;
+        entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}. ${sentence}`);
         entry.retry = setTimeout(() => {
             entry.retry = null;
             connectRetrying(entry, failures + 1)
