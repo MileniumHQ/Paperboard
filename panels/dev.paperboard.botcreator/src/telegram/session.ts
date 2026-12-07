@@ -15,7 +15,7 @@ import { errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 import type { BotBlocksContext, BotIdentity, BotSession, BotWidgetStatus, ConnectionStatus, FiredEvent, Health, RecentMessage, SessionHost } from "../session";
 import { CommandActivityRecorder, CommandUseCounter } from "../commandActivity";
 import { commandEventId } from "../blocks/events";
-import { appendCapped, INTERACTION_TTL_MS, latency, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
+import { appendCapped, INTERACTION_TTL_MS, latency, liveCount, PENDING_INTERACTION_CAP, RECENT_MESSAGE_CAP, type GuildSummary, type SlashCommandDefinition } from "../types";
 import { CALL_TIMEOUT_SECONDS, fatalReason, loadGrammy, POLL_SECONDS, telegramApiRoot, telegramCall, telegramError, tokenApi, withoutToken } from "./api";
 import { fullName, ref, type TelegramMessageRef } from "./blockTypes";
 import { blockEvent, commandEvent, eventName } from "./events";
@@ -82,6 +82,7 @@ export class TelegramSession implements BotSession {
     readonly activity = new CommandActivityRecorder();
     readonly commandUses = new CommandUseCounter();
     commands: SlashCommandDefinition[] = [];
+    retrying = false;
 
     // only the newest start() may write session state; a losing attempt's
     // outcome never overwrites the winner's
@@ -192,7 +193,7 @@ export class TelegramSession implements BotSession {
             commandsReceived: this.commandsReceived,
             details: [
                 { icon: "speed", label: "Latency", value: latency(this.connected() ? this.ping : -1) },
-                { icon: "forum", label: "Chats", value: String(this.chats.size) },
+                { icon: "forum", label: "Chats", value: liveCount(this.connected(), this.chats.size) },
                 { icon: "inbox", label: "Updates", value: String(this.updatesReceived) },
                 { icon: "pending", label: "Unanswered presses", value: String([...this.presses.values()].filter((p) => !p.answered).length) },
             ],
@@ -362,7 +363,7 @@ export class TelegramSession implements BotSession {
         try {
             apiRoot = await telegramApiRoot();
         } catch (err) {
-            return this.loginFailed(attempt, `Telegram's address could not be read: ${errorMessage(err)}`);
+            return this.loginFailed(attempt, `Telegram's address could not be read: ${errorMessage(err)}`, err);
         }
         if (attempt !== this.connectSequence) {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded before login");
@@ -379,7 +380,7 @@ export class TelegramSession implements BotSession {
             api = new Api(token, { apiRoot, timeoutSeconds: CALL_TIMEOUT_SECONDS });
         } catch (err) {
             // a token grammY won't take
-            return this.loginFailed(attempt, telegramError(err));
+            return this.loginFailed(attempt, telegramError(err), err);
         }
         // each call's round trip, but a poll's: it waits for updates on purpose
         api.config.use(async (prev, method, payload, signal) => {
@@ -418,7 +419,7 @@ export class TelegramSession implements BotSession {
                 return;
             }
             this.api = null;
-            return this.loginFailed(attempt, telegramError(err));
+            return this.loginFailed(attempt, telegramError(err), err);
         }
         if (this.api !== api) {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded before its picture");
@@ -441,14 +442,15 @@ export class TelegramSession implements BotSession {
         await this.syncCommands();
     }
 
-    private loginFailed(attempt: number, message: string): never {
+    /** `cause`: what failed, kept so the service can tell a network that dropped from a refusal */
+    private loginFailed(attempt: number, message: string, cause?: unknown): never {
         if (attempt === this.connectSequence) {
             console.error("[BotCreator] Telegram login failed:", message);
             this.connectionStatus = { connected: false, error: message };
             this.host.changed();
-            this.emit("on-connection-error", { error: message });
+            if (!this.retrying) this.emit("on-connection-error", { error: message });
         }
-        throw new Error(`Telegram login failed: ${message}`);
+        throw new Error(`Telegram login failed: ${message}`, { cause });
     }
 
     // a library that will not load is a failed connection like any other

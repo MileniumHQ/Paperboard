@@ -320,6 +320,11 @@ export function latency(ms: number): string {
     return ms < 0 ? "—" : `${Math.round(ms)} ms`;
 }
 
+/** A count only a connected bot knows (the servers it is in, who it has seen): unknown ("—") while it is offline. */
+export function liveCount(connected: boolean, count: number): string {
+    return connected ? String(count) : "—";
+}
+
 // compact, honest durations: "4d 3h", "12m 30s", "0s"
 export function formatDuration(ms: number): string {
     if (!Number.isFinite(ms) || ms <= 0) return "0s";

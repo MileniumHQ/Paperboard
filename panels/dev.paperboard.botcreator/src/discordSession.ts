@@ -24,6 +24,7 @@ import { clearSlashCommands, syncSlashCommands } from "./commandSync";
 import {
     appendCapped,
     latency,
+    liveCount,
     RECENT_MESSAGE_CAP,
     INTERACTION_TTL_MS,
     PENDING_INTERACTION_CAP,
@@ -115,6 +116,7 @@ export class DiscordSession implements BotSession {
      * needs a synchronous lookup.
      */
     commands: SlashCommandDefinition[] = [];
+    retrying = false;
     /**
      * Slash commands run, per hour, for the Command activity widget. Fixed
      * size, outlives reconnects so a gateway blip does not wipe the day's chart.
@@ -295,8 +297,8 @@ export class DiscordSession implements BotSession {
             commandsReceived: this.commandsReceived,
             details: [
                 { icon: "speed", label: "Latency", value: latency(this.connected() ? bot?.ws?.ping ?? -1 : -1) },
-                { icon: "dns", label: "Servers", value: String(bot?.guilds?.cache?.size ?? 0) },
-                { icon: "group", label: "Users seen", value: String(bot?.users?.cache?.size ?? 0) },
+                { icon: "dns", label: "Servers", value: liveCount(this.connected(), bot?.guilds?.cache?.size ?? 0) },
+                { icon: "group", label: "Users seen", value: liveCount(this.connected(), bot?.users?.cache?.size ?? 0) },
                 { icon: "pending", label: "Awaiting reply", value: String([...this.pending.values()].filter((entry) => awaitsReply(entry.interaction)).length) },
             ],
         };
@@ -503,8 +505,8 @@ export class DiscordSession implements BotSession {
             this.client = null;
             this.connectionStatus = { connected: false, error: message };
             this.host.changed();
-            this.emit("on-connection-error", { error: message });
-            throw new Error(`Discord login failed: ${message}`);
+            if (!this.retrying) this.emit("on-connection-error", { error: message });
+            throw new Error(`Discord login failed: ${message}`, { cause: err });
         }
     }
 

@@ -398,6 +398,11 @@ export class PaperCraneEngine {
     public async setConfig(id: string, data: any, configPath?: string): Promise<boolean> {
         // service-owned boundary: traversal ids throw before touching disk
         sanitizeIdOrThrow(id, "config");
+        // null is no document: the file goes, and a read answers null as for one never saved
+        if (data === null) {
+            await fs.promises.rm(this.configFileFor(id, configPath), { force: true });
+            return true;
+        }
         // bounded payload: config is small structured state, never a blob
         // store — 1 MiB serialized refuses before the atomic write
         const serialized = JSON.stringify(data, null, 2);

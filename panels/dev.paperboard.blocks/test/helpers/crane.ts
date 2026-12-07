@@ -206,31 +206,39 @@ export interface BlocksService {
     /** from now on the relay answers the service's frames that `refusal` matches with its error; null passes all again */
     refuse(refusal: Refusal | null): void;
     output(): string;
+    /** stops the service and keeps its files, as a restart does */
+    stopProcess(): Promise<void>;
     /** stops the service and removes what it kept */
     stop(): Promise<void>;
 }
 
-/** Starts the Blocks service on daemon `d` over `seed`, written where it keeps its projects. */
-export async function startBlocksService(d: TestDaemon, seed: Seed): Promise<BlocksService> {
+/** Starts the Blocks service on daemon `d` over `seed`, written where it keeps its projects; null starts it over the files it kept before. */
+export async function startBlocksService(d: TestDaemon, seed: Seed | null): Promise<BlocksService> {
     const storage = path.join(d.dataDir, "files", PANEL_ID);
-    fs.rmSync(storage, { recursive: true, force: true });
-    fs.rmSync(path.join(d.dataDir, "configs", `${PANEL_ID}.json`), { force: true });
-    const write = (rel: string, value: unknown) => {
-        const file = path.join(storage, rel);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify(value));
-    };
-    write(PROJECTS_FILE, { version: PROJECTS_VERSION, projects: seed.projects });
-    for (const [id, flows] of Object.entries(seed.flows ?? {})) write(projectFlowsPath(id), flows);
+    if (seed) {
+        fs.rmSync(storage, { recursive: true, force: true });
+        fs.rmSync(path.join(d.dataDir, "configs", `${PANEL_ID}.json`), { force: true });
+        const write = (rel: string, value: unknown) => {
+            const file = path.join(storage, rel);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, JSON.stringify(value));
+        };
+        write(PROJECTS_FILE, { version: PROJECTS_VERSION, projects: seed.projects });
+        for (const [id, flows] of Object.entries(seed.flows ?? {})) write(projectFlowsPath(id), flows);
+    }
     const line = relay(d.port);
     const service = await startProcess(d, PANEL_ID, [SERVICE_ENTRY], "the Blocks service", line.port);
+    const stopProcess = async () => {
+        await service.stop();
+        line.stop();
+    };
     return {
         storage,
         refuse: line.refuse,
         output: service.output,
+        stopProcess,
         async stop() {
-            await service.stop();
-            line.stop();
+            await stopProcess();
             fs.rmSync(storage, { recursive: true, force: true });
         },
     };

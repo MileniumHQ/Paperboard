@@ -27,7 +27,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 Blocks opens on your projects. A project is one canvas of flows.
                 Select <b>New project</b> to start one, or select a project to open it.
-                With several computers, New project also asks which one the project runs on.
+                With several computers, New project also asks which one the project runs on, and the project's card and editor show it.
                 It asks what to start with: an empty project, or a template that is ready to run.
                 Blocks has <b>Count runs with Data</b>, and other panels add their own while they run, such as Game Server's <b>Restart a game server every night</b> and <b>Log when a backup fails</b>.
                 A template that can't be made yet is greyed out and says why, such as <b>Make a server in Game Server first</b>.
@@ -63,7 +63,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 The first sections are Blocks' own: <b>Flow</b> (waits, conditions, loops and <b>Try</b>), <b>Logic</b>, <b>Math</b>, <b>Text</b>, <b>Lists</b>, <b>Data</b>, <b>Time</b> (with the schedules), <b>Web</b>, <b>Variables</b> and <b>Functions</b>.
                 Under them, each installed panel has a section with its icon. Its blocks show the same icon and share a colour.
-                A panel with projects of its own, such as Game Server's servers, has a menu at the top of its section to pick which one the blocks use. Each project shows the picture its panel shows, such as a server's icon.
+                A panel with projects of its own, such as Game Server's servers, has a menu at the top of its section to pick which one the blocks use. Each project shows the picture its panel shows, such as a server's icon. A search finds the blocks of the project picked there.
             </PaperText>
             <PaperText preset="body" as="p">
                 For tidy output, <b>Text</b> has <b>pad</b> (7 becomes 007) and <b>with … decimals</b> (1234.5 becomes 1,234.50), and <b>Flow</b> has <b>For each … at …</b>, which gives each item and its position.
@@ -75,11 +75,12 @@ export default function BlocksDoc() {
             <PaperText preset="subheader" as="h2" id="run">Run and stop flows</PaperText>
             <PaperText preset="body" as="p">
                 Select <b>Run</b> (▶) at the top right to run the flows that start with <b>When Run is clicked</b>.
+                A project without one runs its schedules' flows once instead, so you can try them without waiting.
                 Flows that start on an event run on their own whenever it happens.
                 While flows are running, <b>Stop</b> stops them.
             </PaperText>
             <PaperText preset="body" as="p">
-                The <b>Console</b> under the canvas shows what <b>Log</b> blocks write, and every error.
+                The <b>Console</b> under the canvas shows what <b>Log</b> blocks write, and every error. It keeps each project's last 200 lines.
                 A block that fails also gets a warning on the canvas that says what went wrong.
                 To handle a failure inside a flow, put the steps in a <b>Try</b> block: the steps under <b>If it fails</b> run instead of the flow stopping, and <b>error message</b> holds the reason.
             </PaperText>
