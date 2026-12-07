@@ -17,7 +17,7 @@ export const needsPairing = (computer: Pick<ComputerInfo, "isLocal" | "via" | "s
 export const EARLIER_PAPERBOARD = "It was paired by an earlier Paperboard. Set it up again from Add Computer to update it; its panels and files stay.";
 
 /** Its .local name or IP, without the port. */
-const shortAddress = (computer: ComputerInfo) =>
+export const shortAddress = (computer: ComputerInfo) =>
     computer.via ? computerAddress(computer) : computer.isLocal ? computer.networkAddress || computer.host : computer.host;
 
 /** "Connected - studio.local", after a dot that says the same in color. */

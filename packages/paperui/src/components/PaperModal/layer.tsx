@@ -48,7 +48,7 @@ export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
 
 // open modals, newest last: only the top one answers the keyboard, so
 // Escape on a modal opened over another closes just that one. A modal
-// under another steps back out of sight, and the one over it brings no
+// under another steps back, dimmed, and the one over it brings no
 // scrim of its own, so the page is dimmed once however many are stacked.
 const [openModals, setOpenModals] = createSignal<{ place: number }[]>([]);
 

@@ -42,20 +42,36 @@
     backdrop-filter: none;
 }
 
-/* a modal with another over it steps back out of sight and takes no input;
-   it comes forward again when that one closes */
+/* a modal with another over it steps back, dimmed, and takes no input: the
+   one over it reads as asked from it (a confirm over Settings stays over
+   Settings). It comes forward again when that one closes */
 .covered {
     pointer-events: none;
 }
 
 .covered .dialog {
+    transform: scale(0.98);
+    transition: transform var(--paper-short-transition) ease-in;
+}
+
+.dialog::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--paper-scrim);
     opacity: 0;
-    transform: scale(0.96);
-    transition: opacity var(--paper-short-transition) ease-in, transform var(--paper-short-transition) ease-in;
+    pointer-events: none;
+    transition: opacity var(--paper-short-transition) ease-out;
+}
+
+.covered .dialog::after {
+    opacity: 1;
+    transition-timing-function: ease-in;
 }
 
 .backdrop:not(.covered) .dialog {
-    transition: opacity var(--paper-short-transition) ease-out, transform var(--paper-short-transition) var(--paper-ease-emphasized);
+    transition: transform var(--paper-short-transition) var(--paper-ease-emphasized);
 }
 
 /* a closed modal lingers for a frame and its fade: a press made then

@@ -217,7 +217,7 @@ export function Example() {
             </PaperText>
             <PaperText preset="body" as="p">
                 The page is dimmed once however many are open. A modal opened over another brings no scrim of its own,
-                and the one beneath steps back out of sight and takes no presses until it is on top again. Use this for
+                and the one beneath steps back, dimmed, and takes no presses until it is on top again. Use this for
                 a second step that Back returns from, such as naming what was just picked.
             </PaperText>
 
