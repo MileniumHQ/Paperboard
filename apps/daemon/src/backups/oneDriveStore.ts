@@ -3,6 +3,7 @@
 // out a new refresh token with every access token, good for 90 days.
 import { assertSecureUrl, expectOk, httpRequest, type HttpRequestInit, type HttpResult } from "./http";
 import { accessToken, patiently } from "./cloudToken";
+import { isRecord } from "../core/storage";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
 
 export interface OneDriveEndpoints {
@@ -56,13 +57,14 @@ export class OneDriveBackupStore implements BackupStore {
         return patiently(path.startsWith("http") ? path : `${this.endpoints.apiBase}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
     }
 
-    private async json(path: string, what: string): Promise<any> {
+    private async json(path: string, what: string): Promise<unknown> {
         return JSON.parse(expectOk(await this.api(path), what).body.toString("utf8"));
     }
 
     /** the drive Paperboard's folder is in */
     async driveId(): Promise<string> {
-        const id = (await this.json(ROOT, "Reaching the OneDrive folder")).parentReference?.driveId;
+        const body = await this.json(ROOT, "Reaching the OneDrive folder");
+        const id = isRecord(body) && isRecord(body.parentReference) ? body.parentReference.driveId : undefined;
         if (typeof id !== "string" || !id) throw new Error("OneDrive didn't say whose folder it is");
         return id;
     }

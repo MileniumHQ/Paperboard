@@ -12,7 +12,7 @@ import * as dgram from "dgram";
 import * as net from "net";
 import * as path from "path";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
-import { readStateFileSync, writeJsonAtomic } from "../core/storage";
+import { isRecord, readStateFileSync, writeJsonAtomic } from "../core/storage";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { ErrorCode } from "../core/protocol";
 import { RpcError, invalidParams } from "../rpc/errors";
@@ -50,13 +50,14 @@ function isProtocol(value: unknown): value is PortProtocol {
     return value === "tcp" || value === "udp" || value === "tcp+udp";
 }
 
-function parseClaim(raw: any): PortClaim | null {
-    if (!raw || typeof raw !== "object") return null;
-    if (!isPanelId(raw.panelId) || typeof raw.name !== "string" || !NAME_RE.test(raw.name)) return null;
-    if (typeof raw.label !== "string" || raw.label.length > LABEL_MAX || !isProtocol(raw.protocol) || !isPortNumber(raw.port)) return null;
+function parseClaim(raw: unknown): PortClaim | null {
+    if (!isRecord(raw)) return null;
+    const { panelId, name, label, protocol, port } = raw;
+    if (!isPanelId(panelId) || typeof name !== "string" || !NAME_RE.test(name)) return null;
+    if (typeof label !== "string" || label.length > LABEL_MAX || !isProtocol(protocol) || !isPortNumber(port)) return null;
     const count = raw.count ?? 1;
-    if (!isCount(count, raw.port)) return null;
-    return { panelId: raw.panelId, name: raw.name, label: raw.label, protocol: raw.protocol, port: raw.port, count };
+    if (!isCount(count, port)) return null;
+    return { panelId, name, label, protocol, port, count };
 }
 
 export class PortTakenError extends RpcError {
@@ -119,11 +120,12 @@ export class PortRegistry {
         private readonly probe: PortProbe = probeSystemPort,
     ) {
         this.file = path.join(dataDir, "ports.json");
-        const raw = readStateFileSync<any>(this.file, null, "ports.json");
+        const raw = readStateFileSync<unknown>(this.file, null, "ports.json");
+        const saved = isRecord(raw) ? raw : {};
         this.state = {
             version: 1,
-            policy: raw?.policy === "refuse" || raw?.policy === "next-free" ? raw.policy : DEFAULT_PORT_POLICY,
-            claims: Array.isArray(raw?.claims) ? raw.claims.map(parseClaim).filter((c: PortClaim | null): c is PortClaim => c !== null) : [],
+            policy: saved.policy === "refuse" || saved.policy === "next-free" ? saved.policy : DEFAULT_PORT_POLICY,
+            claims: Array.isArray(saved.claims) ? saved.claims.map(parseClaim).filter((c: PortClaim | null): c is PortClaim => c !== null) : [],
         };
     }
 

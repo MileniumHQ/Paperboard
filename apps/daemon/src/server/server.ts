@@ -136,11 +136,12 @@ export async function startPaperCraneServer(
     await refuseRunningDaemon();
 
     // a rejection nobody handled must never kill the daemon wordlessly
-    const g = globalThis as any;
+    const g = globalThis as typeof globalThis & { __papercraneRejectionGuard?: boolean };
     if (!g.__papercraneRejectionGuard) {
         g.__papercraneRejectionGuard = true;
-        process.on("unhandledRejection", (reason: any) => {
-            logger.error("[Paperboard Server] unhandled rejection (daemon stays up):", reason?.stack || reason?.message || reason);
+        process.on("unhandledRejection", (reason) => {
+            const detail = reason instanceof Error ? reason.stack || reason.message || reason : reason;
+            logger.error("[Paperboard Server] unhandled rejection (daemon stays up):", detail);
         });
     }
     const noAuth = options.noAuth ?? false;
@@ -161,8 +162,8 @@ export async function startPaperCraneServer(
     for (;;) {
         try {
             return await listenOnce(config, port);
-        } catch (err: any) {
-            const inUse = err?.code === "EADDRINUSE" || /already in use|in use/i.test(err?.message || "");
+        } catch (err) {
+            const inUse = errorCode(err) === "EADDRINUSE" || /already in use|in use/i.test(errorMessage(err));
             if (!inUse) throw err;
             if (await killStalePaperCrane(port)) continue;
             // Port is held by a foreign, non-PaperCrane application.
@@ -473,9 +474,9 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         // sync and async bind errors go through one handler; once the port
         // is ours a socket error never tears the server down
         let settled = false;
-        const onListenError = (err: any) => {
+        const onListenError = (err: unknown) => {
             if (settled) {
-                logger.debug("[Paperboard Server] server socket error after listen:", err?.message ?? err);
+                logger.debug("[Paperboard Server] server socket error after listen:", err instanceof Error ? err.message : err);
                 return;
             }
             settled = true;

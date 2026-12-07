@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { SupervisedProcessClient, supervisorPresent } from "../workloads/supervisor";
+import { SupervisedProcessClient, supervisorPresent, type SupervisorSpawnConfig } from "../workloads/supervisor";
 import { supervisorLaunch } from "../workloads/supervisorLaunch";
 import { supervisorBinary } from "../workloads/supervisorBinary";
 import { logger } from "../core/logger";
@@ -56,15 +56,18 @@ export interface PreListeners {
     onExit?: (code: number | null) => void;
     // runs on the new client before it connects, so a caller can attach
     // its own stream listeners without missing the first output
-    attach?: (client: any) => void;
+    attach?: (client: SupervisedProcessClient) => void;
 }
+
+/** what the supervisor is told to run: its id and kind, then the spawn's own fields */
+export type SupervisorSpawnRequest = SupervisorSpawnConfig & { id: string; type: "pty" | "child_process" };
 
 export async function spawnSupervisedClient(
     id: string,
-    supervisorConfig: any,
-    clientsMap: Map<string, any>,
+    supervisorConfig: SupervisorSpawnRequest,
+    clientsMap: Map<string, SupervisedProcessClient>,
     preListeners?: PreListeners,
-): Promise<any> {
+): Promise<SupervisedProcessClient> {
     const existing = clientsMap.get(id);
     if (existing && existing.isConnected()) throw new Error(`Process ${id} is already running`);
     if (existing) {

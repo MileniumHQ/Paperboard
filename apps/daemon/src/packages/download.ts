@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
 import { Readable, Transform } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
 import { PAPERBOARD_USER_AGENT } from "../core/userAgent";
 import { LimitError } from "../core/storage";
@@ -84,7 +85,8 @@ export async function streamToFileWithProgress(
                 callback(null, chunk);
             } catch (err) { callback(err as Error); }
         } });
-        await pipeline(Readable.fromWeb(res.body as any), meter, fs.createWriteStream(tempFilePath), { signal: controller.signal });
+        // fetch's body is the DOM stream type; Node's fromWeb takes its own, and it is the same stream
+        await pipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream<Uint8Array>), meter, fs.createWriteStream(tempFilePath), { signal: controller.signal });
         const actualSha1 = sha1.digest("hex");
         const actualSha256 = sha256.digest("hex");
         if (expectedSha1 && actualSha1 !== expectedSha1.toLowerCase()) throw new Error("SHA1 mismatch");

@@ -43,8 +43,17 @@ function quote(value: string): string {
 
 const OLD_NAME = /\/(\d{8}-\d{6}-[0-9a-f]{6})(\.json|\.pbbackup)$/;
 
+/** a file as Google Drive lists it: the fields asked for, unread until checked */
+interface DriveFile {
+    id?: unknown;
+    name?: unknown;
+    size?: unknown;
+    description?: unknown;
+    appProperties?: Record<string, unknown>;
+}
+
 /** a backup from before v0.5, as the record and archive any other location would hold */
-function oldNames(file: { size?: unknown; description?: unknown; appProperties: Record<string, unknown> }, listedDir: string): StoredFile[] {
+function oldNames(file: DriveFile, listedDir: string): StoredFile[] {
     const text = String(file.description ?? "");
     let base: string;
     try {
@@ -54,7 +63,7 @@ function oldNames(file: { size?: unknown; description?: unknown; appProperties: 
     } catch (err) {
         // quiet: it is listed under the name its properties say, and reading it there fails the listing
         logger.warn("[backups] a Google Drive backup has no readable record:", err);
-        const { pbPanel, pbTarget, pbBackup } = file.appProperties;
+        const { pbPanel, pbTarget, pbBackup } = file.appProperties ?? {};
         const ours = crypto.createHash("sha256").update(listedDir).digest("hex").slice(0, 40) === pbPanel;
         if (!ours) return [];
         base = `${listedDir}/${String(pbTarget)}/${String(pbBackup)}`;
@@ -82,8 +91,8 @@ export class DriveBackupStore implements BackupStore {
         return httpRequest(`${base}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
     }
 
-    private async files(query: string, fields: string): Promise<any[]> {
-        const out: any[] = [];
+    private async files(query: string, fields: string): Promise<DriveFile[]> {
+        const out: DriveFile[] = [];
         let pageToken = "";
         for (let page = 0; page < LIST_PAGES_MAX; page++) {
             const params = new URLSearchParams({ q: query, fields: `nextPageToken, files(${fields})`, pageSize: "1000", spaces: "drive" });

@@ -4,7 +4,7 @@
 import path from "path";
 import fs from "fs";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
-import { moveFileSafe, panelFilesDirName } from "../core/storage";
+import { isRecord, moveFileSafe, panelFilesDirName } from "../core/storage";
 import { validatePanelManifest } from "../panels/panelManifest";
 import { ProgressCallback, streamToFileWithProgress } from "../packages/download";
 import { logger } from "../core/logger";
@@ -265,13 +265,14 @@ export class PanelInstaller {
     // the registry record is the authority for the release; any caller
     // expectation that disagrees with it refuses the install
     private async resolvePanelRelease(id: string, expected: ExpectedPanelRelease): Promise<{ version: string; sha256: string }> {
-        let raw: any;
+        let raw: unknown;
         try {
             raw = await fetchRegistryRecord(`${this.registry.url}/panel/${encodeURIComponent(id)}.json`);
         } catch (err) {
             throw new Error(`Install refused for "${id}": registry record unavailable (${errorMessage(err)})`);
         }
-        if (raw?.id !== id) throw new Error(`Install refused for "${id}": the registry record names a different panel`);
+        if (!isRecord(raw)) throw new Error(`Install refused for "${id}": the registry record is not an object`);
+        if (raw.id !== id) throw new Error(`Install refused for "${id}": the registry record names a different panel`);
         if (typeof raw.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(raw.sha256)) {
             throw new Error(`Install refused for "${id}": registry did not provide a sha256 checksum`);
         }
@@ -376,9 +377,7 @@ export class PanelInstaller {
             return {
                 ...(manifest as PanelManifest),
                 id: manifest.id || cleanId,
-                publisher:
-                    (manifest as any).publisher ||
-                    (manifest as any).author,
+                publisher: manifest.publisher,
                 isInstalled: true,
             };
         } catch (err) {

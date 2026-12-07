@@ -4,6 +4,7 @@
 import * as path from "path";
 import { WebSocket } from "ws";
 import { getLocalDir } from "../core/paths";
+import { isRecord } from "../core/storage";
 import { readRemotes, remoteHosts, type RemoteEntry } from "../system/remotes";
 import { dialPinned, type PinnedDial } from "../security/pinnedDial";
 import { logger } from "../core/logger";
@@ -85,12 +86,12 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
         ws.close(4429, "Slow tunnel consumer");
     };
 
-    const open = (maybe: any) => {
+    const open = (frame: Record<string, unknown>) => {
         // relaying uses the host's stored remote token — an unauthenticated
         // LAN socket must never be able to open one. background-service
         // sockets authenticate at attach, so the legit path is unaffected.
         if (!identity.authenticated) {
-            const refusedId = maybe.tunnelId ?? maybe.id ?? null;
+            const refusedId = frame.tunnelId ?? frame.id ?? null;
             if (ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({
                     type: "tunnel-closed",
@@ -103,8 +104,8 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
             }
             return;
         }
-        const tunnelId = readValue(text(128), maybe.tunnelId ?? maybe.id, "tunnel id");
-        const computerId = readValue(text(128), maybe.computerId, "computerId");
+        const tunnelId = readValue(text(128), frame.tunnelId ?? frame.id, "tunnel id");
+        const computerId = readValue(text(128), frame.computerId, "computerId");
         if (tunnels.has(tunnelId)) throw new Error("Tunnel id is already open");
         // a relay credential reaches exactly the computer that served its
         // panel, by id — never another, never by name
@@ -174,7 +175,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                     tunnel.heartbeat.unref?.();
                     ws.send(JSON.stringify({ type: "tunnel-open", id: tunnelId }));
                 };
-                upstream.on("message", (data: any) => {
+                upstream.on("message", (data) => {
                     if (!tunnels.has(tunnelId) || upstream.readyState !== WebSocket.OPEN) return;
                     try {
                         const m = JSON.parse(data.toString("utf8"));
@@ -234,17 +235,17 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                     closeTunnel(tunnelId, { reason: "unreachable" });
                 },
             );
-        } catch (err: any) {
-            ws.send(JSON.stringify({ type: "tunnel-closed", id: tunnelId, reason: err?.message || "error" }));
+        } catch (err) {
+            ws.send(JSON.stringify({ type: "tunnel-closed", id: tunnelId, reason: errorMessage(err) || "error" }));
         }
     };
 
     // true when the frame was a tunnel frame, which bypasses the RPC pipeline
-    const handleFrame = (maybe: any): boolean => {
-        if (!maybe || typeof maybe !== "object") return false;
+    const handleFrame = (maybe: unknown): boolean => {
+        if (!isRecord(maybe)) return false;
         // tunneled frames bypass the local pipeline
         if (maybe.type === "tunnel") {
-            const tunnel = tunnels.get(maybe.id);
+            const tunnel = typeof maybe.id === "string" ? tunnels.get(maybe.id) : undefined;
             if (identity.authenticated && tunnel?.ready && tunnel.socket?.readyState === WebSocket.OPEN) {
                 forwardTunnel(tunnel.socket, typeof maybe.payload === "string" ? maybe.payload : JSON.stringify(maybe.payload));
             }
@@ -256,7 +257,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
         }
         if (maybe.type === "remote:close") {
             // client-initiated: tear down silently, no echo frame
-            closeTunnel(maybe.id, { notify: false });
+            if (typeof maybe.id === "string") closeTunnel(maybe.id, { notify: false });
             return true;
         }
         return false;
