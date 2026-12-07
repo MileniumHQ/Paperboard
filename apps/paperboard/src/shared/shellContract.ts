@@ -87,6 +87,8 @@ export interface ComputerProbeResult {
     error?: string;
     // what was typed is no address, so there is no port to name
     invalidAddress?: boolean;
+    /** the version of a server older than this Paperboard: it's updated before it pairs */
+    older?: string;
 }
 
 /** whether a paired computer answers, at any address it is known by, under its pinned certificate */

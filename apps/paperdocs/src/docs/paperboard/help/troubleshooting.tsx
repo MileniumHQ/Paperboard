@@ -38,7 +38,7 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 Another program, or another server daemon, already listens on that port.
                 Run <PaperCode>papercrane status</PaperCode> to see whether a daemon is running for this data directory. If one is, use it instead of starting another.
-                Otherwise start this one on another port with <PaperCode>--port 45465</PaperCode>, and use that port in <b>Server port</b> when you add the computer.
+                Otherwise start this one on another port with <PaperCode>--port 45465</PaperCode>, and use that port in <b>Paperboard Server port</b> when you add the computer.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="cannot-start">Cannot start, with Check the data directory is writable</PaperText>
