@@ -23,6 +23,8 @@ export interface PlacedPlace extends Place {
     computerIcon: ComputerIcon;
     /** what it's called here: each computer's own drive has the computer's name, when there are several */
     title: string;
+    /** where label prefix: includes the computer name for linked folders and disks when several computers are paired */
+    whereTitle: string;
     /** why its computer can't be asked; null while it can */
     away: PaperComputerAwayReason | null;
 }
@@ -41,8 +43,8 @@ export interface PlacedProtected extends Protected {
     placeKey: string;
 }
 
-/** The folder a file or folder is in, for people: its place, then each folder down to it. */
-export const whereOf = (place: PlacedPlace, path: string) => [place.title, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
+/** The folder a file or folder is in, for people: its computer/place, then each folder down to it. */
+export const whereOf = (place: PlacedPlace, path: string) => [place.whereTitle, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
 
 export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
 /** Which place a key names. */
@@ -79,6 +81,7 @@ export function createPlaces() {
                     computerName: computer.name,
                     computerIcon: computer.icon,
                     title: place.kind === "own" && several() ? computer.name : place.name,
+                    whereTitle: several() ? (place.kind === "own" ? computer.name : `${computer.name} › ${place.name}`) : place.name,
                     away,
                 }));
         });

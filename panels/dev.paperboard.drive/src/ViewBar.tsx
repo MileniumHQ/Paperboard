@@ -7,24 +7,25 @@ import styles from "./Browser.module.css";
 
 export type ViewMode = PaperFileViewMode;
 const MODE_KEY = "drive:view";
+const FOUND_MODE_KEY = "drive:found-view";
 
-function savedMode(): ViewMode {
+function savedMode(key: string, fallback: ViewMode): ViewMode {
     try {
-        return localStorage.getItem(MODE_KEY) === "list" ? "list" : "icons";
+        const stored = localStorage.getItem(key);
+        return stored === "list" || stored === "icons" ? stored : fallback;
     } catch (err) {
-        // quiet: a page without storage starts in icons, as a new one does
+        // quiet: a page without storage starts with the default view mode, as a new one does
         console.warn("[drive] the view mode couldn't be read:", err);
-        return "icons";
+        return fallback;
     }
 }
 
-/** How files show, for every view of the page. */
-export function createViewMode() {
-    const [mode, setMode] = createSignal<ViewMode>(savedMode());
+function createStoredViewMode(key: string, fallback: ViewMode) {
+    const [mode, setMode] = createSignal<ViewMode>(savedMode(key, fallback));
     const choose = (next: ViewMode) => {
         setMode(next);
         try {
-            localStorage.setItem(MODE_KEY, next);
+            localStorage.setItem(key, next);
         } catch (err) {
             // quiet: the view still switches; only the next visit forgets it
             console.warn("[drive] the view mode couldn't be saved:", err);
@@ -32,6 +33,12 @@ export function createViewMode() {
     };
     return [mode, choose] as const;
 }
+
+/** How folder views show files: icons by default. */
+export const createViewMode = () => createStoredViewMode(MODE_KEY, "icons");
+
+/** How cross-folder views (Search, Recents, Starred) show files: list by default so each item's folder and computer are visible. */
+export const createFoundViewMode = () => createStoredViewMode(FOUND_MODE_KEY, "list");
 
 const SORTS: Record<PaperFileViewSortKey, string> = { name: "Name", modified: "Modified", size: "Size", kind: "Kind" };
 const KEYS = Object.keys(SORTS) as PaperFileViewSortKey[];

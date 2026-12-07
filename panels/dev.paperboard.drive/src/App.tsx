@@ -43,7 +43,7 @@ import { elsewhere, mod } from "./keys";
 import AddFiles from "./AddFiles";
 import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
-import { baseOf, OWN_PLACE, type Place } from "./lib/contract";
+import { baseOf, OWN_PLACE, shortName, type Place } from "./lib/contract";
 import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
 import ProtectedView from "./ProtectedView";
@@ -56,7 +56,7 @@ import { createTrash } from "./trash";
 import { VERBS } from "./Transfers";
 import TrashView from "./TrashView";
 import { createUndo } from "./undo";
-import { createViewMode } from "./ViewBar";
+import { createFoundViewMode, createViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
 
 /** the entries of the sidebar that are of every computer */
@@ -93,6 +93,7 @@ export default function App() {
     const places = createPlaces();
     const backups = createBackups(places);
     const [mode, setMode] = createViewMode();
+    const [foundMode, setFoundMode] = createFoundViewMode();
 
     const undo = createUndo();
     const clipboard = createClipboard();
@@ -110,7 +111,7 @@ export default function App() {
                     onCleanup(
                         driveOn(id).events.unplugged((disk) => {
                             const computer = places.several() ? places.computers().find((c) => c.id === id)?.name : undefined;
-                            showToast({ title: `“${disk.name}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
+                            showToast({ title: `“${shortName(disk.name)}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
                         }),
                     );
                     onCleanup(driveOn(id).events.arrived((arrival) => drops.arrived(arrival)));
@@ -157,7 +158,13 @@ export default function App() {
             },
         ),
     );
+    // cancel in-flight uploads if the browser tab or window closes mid-upload
+    const onPageHide = () => {
+        for (const view of views.values()) view.uploads.cancel();
+    };
+    window.addEventListener("pagehide", onPageHide);
     onCleanup(() => {
+        window.removeEventListener("pagehide", onPageHide);
         for (const view of views.values()) view.dispose();
     });
     const drops = createDrops(places, backups, viewOf, undo, clipboard);
@@ -227,9 +234,9 @@ export default function App() {
     async function eject(place: PlacedPlace) {
         try {
             await driveOn(place.computer).calls.eject({ id: place.id });
-            showToast({ title: `“${place.name}” can be unplugged`, icon: "eject", variant: "success" });
+            showToast({ title: `“${shortName(place.name)}” can be unplugged`, icon: "eject", variant: "success" });
         } catch (err) {
-            showError(`Couldn't eject “${place.name}”`, err);
+            showError(`Couldn't eject “${shortName(place.name)}”`, err);
         }
     }
 
@@ -247,9 +254,9 @@ export default function App() {
         setUnlinking(null);
         try {
             await driveOn(place.computer).calls.unlink({ id: place.id });
-            showToast({ title: `Unlinked “${place.name}”`, message: stillOn(place), icon: "link_off" });
+            showToast({ title: `Unlinked “${shortName(place.name)}”`, message: stillOn(place), icon: "link_off" });
         } catch (err) {
-            showError(`Couldn't unlink “${place.name}”`, err);
+            showError(`Couldn't unlink “${shortName(place.name)}”`, err);
         }
     }
 
@@ -312,7 +319,7 @@ export default function App() {
                 const { cannot } = await trash(from, d.paths, undo);
                 if (cannot !== null) throw new Error(cannot);
             } catch (err) {
-                showError(d.paths.length === 1 ? `Couldn't delete “${baseOf(d.paths[0])}”` : `Couldn't delete ${d.paths.length} items`, err);
+                showError(d.paths.length === 1 ? `Couldn't delete “${shortName(baseOf(d.paths[0]))}”` : `Couldn't delete ${d.paths.length} items`, err);
             }
         },
     });
@@ -415,6 +422,8 @@ export default function App() {
                                         onVersions={setVersionsOf}
                                         mode={mode()}
                                         onMode={setMode}
+                                        foundMode={foundMode()}
+                                        onFoundMode={setFoundMode}
                                         onEject={() => void eject(place)}
                                     />
                                 </Show>
@@ -423,10 +432,10 @@ export default function App() {
                     )}
                 </For>
                 <PaperInterfaceItem value={RECENTS} variant="full">
-                    <RecentsView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={mode()} onMode={setMode} />
+                    <RecentsView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={foundMode()} onMode={setFoundMode} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={STARRED} variant="full">
-                    <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={mode()} onMode={setMode} />
+                    <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={foundMode()} onMode={setFoundMode} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />
@@ -482,7 +491,7 @@ export default function App() {
             <PaperModal
                 open={unlinking() !== null}
                 onClose={() => setUnlinking(null)}
-                title={`Unlink “${unlinkingShown()?.name ?? ""}”?`}
+                title={`Unlink “${shortName(unlinkingShown()?.name ?? "")}”?`}
                 size="small"
                 footer={
                     <>
@@ -500,7 +509,7 @@ export default function App() {
             <VersionsWindow of={versionsOf()} places={places} drops={drops} mode={mode()} onMode={setMode} onClose={() => setVersionsOf(null)} />
             <Taken drops={drops} />
             <AddFiles files={adding()} places={places} onClose={() => setAdding(null)} onAdd={addFiles} />
-            <LinkFolder open={linking()} places={places} onClose={() => setLinking(false)} onLinked={linked} />
+            <LinkFolder open={linking()} computer={places.find(open())?.computer ?? null} places={places} onClose={() => setLinking(false)} onLinked={linked} />
         </PaperPanel>
     );
 }
@@ -514,7 +523,7 @@ function Taken(props: { drops: ReturnType<typeof createDrops> }) {
         <PaperModal
             open={props.drops.question() !== null}
             onClose={() => props.drops.answer(null)}
-            title={names().length === 1 ? `“${names()[0]}” is already there` : `${names().length} items are already there`}
+            title={names().length === 1 ? `“${shortName(names()[0])}” is already there` : `${names().length} items are already there`}
             size="small"
             footer={
                 <>
