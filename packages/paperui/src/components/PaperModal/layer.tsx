@@ -52,6 +52,10 @@ export interface ModalLayerProps extends JSX.HTMLAttributes<HTMLDivElement> {
 // scrim of its own, so the page is dimmed once however many are stacked.
 const [openModals, setOpenModals] = createSignal<{ place: number }[]>([]);
 
+// how long after the first click a second still makes a double-click: the
+// longest most systems allow
+const DOUBLE_CLICK_MS = 500;
+
 // how long a closed dialog waits for a frame before it leaves without one
 const LEAVE_WITHOUT_FRAME_MS = 100;
 
@@ -186,8 +190,19 @@ export function ModalLayer(props: ModalLayerProps) {
         ),
     );
 
+    // when it last opened: the rest of a double-click begun before then was
+    // meant for what opened it, not for what is now under the pointer
+    let openedAt = -Infinity;
+    const swallowLeftoverClick = (e: MouseEvent) => {
+        if (e.detail > 1 && performance.now() - openedAt < DOUBLE_CLICK_MS) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    };
+
     createEffect(on(isOpen, (open) => {
         if (!open) return;
+        openedAt = performance.now();
 
         const previousActiveElement = opener();
         const top = untrack(openModals).at(-1);
@@ -290,6 +305,8 @@ export function ModalLayer(props: ModalLayerProps) {
                     style={{ "z-index": place() ? `calc(${getVarCss("z-menu")} + ${place()})` : undefined }}
                     aria-hidden={local.concealed ? "true" : undefined}
                     onClick={handleBackdropClick}
+                    // before anything in it hears the click; the element lives as long as the listener
+                    ref={(el) => el.addEventListener("click", swallowLeftoverClick, { capture: true })}
                 >
                     <div
                         ref={(el) => {

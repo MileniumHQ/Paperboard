@@ -375,7 +375,10 @@ export default function Browser(props: BrowserProps) {
                         </PaperButton>
                     </PaperFlex>
                 </Show>
-                <PaperButton icon variant="text" size="small" aria-label="New folder" title={`New folder (${keyName("Shift+N")})`} disabled={search.active()} onClick={() => void newFolder()}>
+                <PaperButton icon variant="text" size="small" aria-label="New folder" title={`New folder (${keyName("Shift+N")})`} disabled={search.active()} onClick={(e) => {
+                    // a double-click is one folder, as on a desktop
+                    if (e.detail < 2) void newFolder();
+                }}>
                     create_new_folder
                 </PaperButton>
                 <PaperButton variant="primary" size="small" aria-label="Upload" disabled={search.active()} onClick={() => uploadInput.click()}>

@@ -38,3 +38,20 @@ test("Escape a control in the dialog already used leaves the dialog open", () =>
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(closed).toBe(1);
 });
+
+test("the second click of a double-click that opened a dialog does nothing in it; a click of its own does", () => {
+    let picked = 0;
+    let closed = 0;
+    render(() => (
+        <PaperModal open title="New server" onClose={() => closed++}>
+            <button type="button" onClick={() => picked++}>Counter-Strike 2</button>
+        </PaperModal>
+    ));
+    const item = screen.getByText("Counter-Strike 2");
+    // the rest of the double-click that opened it, landing on what's now under the pointer
+    fireEvent.click(item, { detail: 2 });
+    fireEvent.click(screen.getByRole("dialog").parentElement!, { detail: 2 });
+    expect([picked, closed]).toEqual([0, 0]);
+    fireEvent.click(item, { detail: 1 });
+    expect(picked).toBe(1);
+});
