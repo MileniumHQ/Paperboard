@@ -9,7 +9,7 @@ import styles from "./Home.module.css";
 
 // A widget that never answers the readiness challenge is a failure the
 // user can see and retry, the same budget a panel frame gets.
-const READY_TIMEOUT_MS = 25_000;
+const READY_TIMEOUT_MS = 120_000;
 
 /** What a panel's widget frames load against, from its installed manifest. */
 export interface FrameFacts {

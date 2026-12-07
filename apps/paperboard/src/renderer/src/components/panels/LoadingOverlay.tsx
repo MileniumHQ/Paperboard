@@ -1,5 +1,5 @@
 import { type Component, type JSX, onMount, Show } from "solid-js";
-import { flyFrom, PaperError, PaperProgress } from "@mileniumhq/paperui";
+import { flyFrom, PaperError, PaperProgress, PaperText } from "@mileniumhq/paperui";
 import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
 
@@ -12,6 +12,8 @@ export interface LoadingOverlayProps {
     onArrived?: () => void;
     /** accessible name for the bar; never rendered as visible text */
     label?: string;
+    /** said under the bar while it takes longer than it should */
+    note?: string;
     /** when set, replaces the bar with the failure and its recovery */
     error?: string;
     /** what failed, as "Couldn't …", over the failure's reason */
@@ -40,7 +42,14 @@ const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
                 <div class={styles.stageFoot}>
                     <Show
                         when={props.error}
-                        fallback={<PaperProgress aria-label={props.label ?? "Loading"} class={`${styles.overlayProgress} ${motion.progress}`} />}
+                        fallback={
+                            <>
+                                <PaperProgress aria-label={props.label ?? "Loading"} class={`${styles.overlayProgress} ${motion.progress}`} />
+                                <Show when={props.note}>
+                                    {(note) => <PaperText preset="hint" role="status">{note()}</PaperText>}
+                                </Show>
+                            </>
+                        }
                     >
                         {(error) => (
                             <div class={`${styles.overlayError} ${motion.error}`}>

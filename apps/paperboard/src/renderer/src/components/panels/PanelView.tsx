@@ -54,12 +54,17 @@ export const noPlaces = (): PanelPlaces => ({ places: [], back: false, reachable
 
 // a panel still opening after this long gets its bar, and the way back on it
 const SLOW_OPEN_MS = 2_000;
+// one not connected after this long is said to be still connecting; a computer far away or busy can take a while
+const STILL_CONNECTING_MS = 25_000;
+// and one not connected after this long has failed
+const GIVE_UP_MS = 120_000;
 
 /** leaves a panel's innermost place, or goes back to the one at `index` (-1 is the panel itself) */
 export type PlaceBack = (index?: number) => void;
 
 interface Overlay {
     label: string;
+    note?: string;
     error?: string;
     errorTitle: string;
     retryLabel: string;
@@ -92,6 +97,8 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     const panelId = () => props.panelKey.split("::")[1];
     const [ready, setReady] = createSignal(false);
     const [failure, setFailure] = createSignal("");
+    // past STILL_CONNECTING_MS without an answer: a slow computer, said under the bar until it answers
+    const [still, setStill] = createSignal(false);
     let frame: HTMLIFrameElement | undefined;
     let layer: HTMLDivElement | undefined;
     let generation = "";
@@ -107,18 +114,20 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     createEffect(on(reloadToken, (reload) => {
         generation = crypto.randomUUID();
         const current = generation;
-        setReady(false); setFailure("");
+        setReady(false); setFailure(""); setStill(false);
         if (frame) frame.src = panelUrl(computerId(), panelId(), `?_r=${reload}&generation=${generation}`);
-        const timer = setTimeout(() => setFailure("The panel did not finish connecting to its service."), 25_000);
+        const stillTimer = setTimeout(() => setStill(true), STILL_CONNECTING_MS);
+        const timer = setTimeout(() => setFailure("The panel did not finish connecting to its service."), GIVE_UP_MS);
+        const settled = () => { clearTimeout(timer); clearTimeout(stillTimer); setStill(false); };
         const doc = createFrameDocument({
             computerId: computerId(),
             panelId: panelId(),
             panelKey: props.panelKey,
             generation: current,
             window: () => frame?.contentWindow,
-            onReady: () => { clearTimeout(timer); setReady(true); setFailure(""); },
+            onReady: () => { settled(); setReady(true); setFailure(""); },
             onFailed: (message) => {
-                clearTimeout(timer);
+                settled();
                 setFailure(message);
             },
             // the panel's list had no page to go back from: this frame's page goes back
@@ -143,7 +152,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         // and a document that goes mid-swipe leaves its page where it was
         onCleanup(() => {
             if (frame) swipeFromFrame(frame, { phase: "cancel", dx: 0, velocity: 0 });
-            clearTimeout(timer); setChooser(null); doc.close();
+            settled(); setChooser(null); doc.close();
             props.backs.delete(props.panelKey); props.onPlaces(noPlaces()); props.onFootColor(undefined);
         });
     }));
@@ -170,6 +179,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         const stopped = failure() ? props.heading.serviceError : undefined;
         return {
             label: "Connecting panel…",
+            note: still() && !failure() ? "Still connecting to its service…" : undefined,
             // what the page made of its service's absence says nothing more
             error: stopped ? `Its service stopped: ${stopped}` : failure() || undefined,
             errorTitle: `Couldn't load ${props.heading.name}`,
@@ -216,6 +226,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
                 from={takePanelLaunch(props.panelKey)}
                 onArrived={() => setArrived(true)}
                 label={shownOverlay().label}
+                note={shownOverlay().note}
                 error={shownOverlay().error}
                 errorTitle={shownOverlay().errorTitle}
                 retryLabel={shownOverlay().retryLabel}
