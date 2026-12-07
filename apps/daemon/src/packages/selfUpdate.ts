@@ -68,12 +68,12 @@ export class SelfUpdater {
         try {
             if (await this.updateSelf()) return;
         } catch (err) {
-            logger.error("[updates] Paperboard Server couldn't update itself; it tries again later:", err); // quiet: logged on a headless server, retried on the next look
+            logger.error(`[updates] Paperboard Server couldn't update itself; it tries again later: ${errorMessage(err)}`); // quiet: logged on a headless server, retried on the next look
         }
         try {
             await this.updatePanels();
         } catch (err) {
-            logger.error("[updates] this computer's panels couldn't be looked at for updates; it tries again later:", err); // quiet: logged on a headless server, retried on the next look
+            logger.error(`[updates] this computer's panels couldn't be looked at for updates; it tries again later: ${errorMessage(err)}`); // quiet: logged on a headless server, retried on the next look
         }
     }
 
