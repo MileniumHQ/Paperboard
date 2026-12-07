@@ -57,8 +57,8 @@ async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
         // what a person needs first, then the network's own words
         const platform = PLATFORM_INFO[entry.stored.platform].name;
         const detail = (entry.session.status().error ?? errorMessage(err)).replace(`${platform} couldn't be reached: `, "");
-        const sentence = `${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}`;
-        entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}. ${sentence}`);
+        const sentence = detail ? ` ${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}` : "";
+        entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}.${sentence}`);
         entry.retry = setTimeout(() => {
             entry.retry = null;
             connectRetrying(entry, failures + 1)
@@ -85,7 +85,7 @@ export async function connect(entry: BotEntry): Promise<void> {
 
 /** Brings the session in line with the bot's switch: logged in when it's on, stopped (and its last error gone) when it's off. */
 async function follow(entry: BotEntry): Promise<void> {
-    if (entry.stored.enabled) await connect(entry);
+    if (entry.stored.enabled) await connectRetrying(entry);
     else {
         cancelRetry(entry);
         await entry.session.stop();
@@ -231,7 +231,7 @@ export async function replaceToken(entry: BotEntry): Promise<void> {
 /** Logs a bot that's on in again, with its saved token. */
 export async function restart(entry: BotEntry): Promise<void> {
     if (!entry.stored.enabled) throw new Error(`${entry.stored.name} is turned off. Turn it on instead.`);
-    await connect(entry);
+    await connectRetrying(entry);
 }
 
 /** Takes the bot, its token and its Blocks project away, and saves that. */
