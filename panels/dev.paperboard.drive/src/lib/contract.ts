@@ -28,6 +28,18 @@ export const outermost = (paths: readonly string[]) => paths.filter((path) => !p
 export const ancestorsOf = (path: string) => path.split("/").flatMap((part, i, parts) => (part === "" ? [] : [parts.slice(0, i + 1).join("/")]));
 export const baseOf = (rel: string) => rel.slice(rel.lastIndexOf("/") + 1);
 
+/** Shortens a long file or folder name for toasts, dialogs and breadcrumbs, keeping its extension readable. */
+export function shortName(name: string, max = 48): string {
+    const chars = Array.from(name);
+    if (chars.length <= max) return name;
+    const dot = name.lastIndexOf(".");
+    const ext = dot > 0 ? Array.from(name.slice(dot)) : [];
+    if (ext.length > 1 && ext.length <= 10 && max - ext.length - 1 >= 8) {
+        return `${chars.slice(0, max - ext.length - 1).join("")}…${ext.join("")}`;
+    }
+    return `${chars.slice(0, max - 1).join("")}…`;
+}
+
 const entry = shape.object({
     name: shape.text(),
     /** "/"-joined from the drive's top; never "" (that is the drive itself) */

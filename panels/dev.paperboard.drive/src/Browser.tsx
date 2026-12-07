@@ -33,7 +33,7 @@ import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
 import { trash, type Drops } from "./drops";
 import { elsewhere, isGoUp, isMac, keyName, mod } from "./keys";
-import { baseOf, parentOf, type DriveEntry } from "./lib/contract";
+import { baseOf, parentOf, shortName, type DriveEntry } from "./lib/contract";
 import type { PlaceView } from "./placeView";
 import FoundView from "./FoundView";
 import { createSearch } from "./search";
@@ -63,6 +63,8 @@ export interface BrowserProps {
     stars: Stars;
     mode: ViewMode;
     onMode: (mode: ViewMode) => void;
+    foundMode: ViewMode;
+    onFoundMode: (mode: ViewMode) => void;
     /** what's kept for the place while it isn't shown */
     view: PlaceView;
     /** goes to a folder of any place, with something in it chosen */
@@ -129,7 +131,7 @@ export default function Browser(props: BrowserProps) {
     createMemo(
         mapArray(
             () => ancestorPaths(folder()),
-            (path) => createPlace({ open: () => true, title: () => baseOf(path), onBack: () => go(parentOf(path), [path]) }),
+            (path) => createPlace({ open: () => true, title: () => shortName(baseOf(path), 36), onBack: () => go(parentOf(path), [path]) }),
         ),
     );
 
@@ -176,11 +178,11 @@ export default function Browser(props: BrowserProps) {
             await view?.reload(parentOf(entry.path));
             setSelection([renamed.path]);
             const on = place();
-            props.undo.add(`renaming “${entry.name}”`, async () => {
+            props.undo.add(`renaming “${shortName(entry.name)}”`, async () => {
                 await drive.calls.rename({ place: on, path: renamed.path, name: entry.name });
             });
         } catch (err) {
-            showError(`Couldn't rename “${entry.name}”`, err);
+            showError(`Couldn't rename “${shortName(entry.name)}”`, err);
         }
     }
 
@@ -213,7 +215,7 @@ export default function Browser(props: BrowserProps) {
             setSelection([]);
             await reloadAround(entries);
         } catch (err) {
-            showError(entries.length === 1 ? `Couldn't delete “${entries[0].name}”` : `Couldn't delete ${entries.length} items`, err);
+            showError(entries.length === 1 ? `Couldn't delete “${shortName(entries[0].name)}”` : `Couldn't delete ${entries.length} items`, err);
             await view?.reload();
         }
     }
@@ -230,14 +232,14 @@ export default function Browser(props: BrowserProps) {
             setSelection([]);
             await reloadAround(entries);
         } catch (err) {
-            showError(entries.length === 1 ? `Couldn't delete “${entries[0].name}”` : `Couldn't delete ${entries.length} items`, err);
+            showError(entries.length === 1 ? `Couldn't delete “${shortName(entries[0].name)}”` : `Couldn't delete ${entries.length} items`, err);
             await view?.reload();
         }
         view?.focus();
     }
     const deleteTitle = () => {
         const entries = deletingShown()?.entries ?? [];
-        return entries.length === 1 ? `Delete “${entries[0].name}” for good?` : `Delete ${entries.length} items for good?`;
+        return entries.length === 1 ? `Delete “${shortName(entries[0].name)}” for good?` : `Delete ${entries.length} items for good?`;
     };
 
     // ---------- dragging ----------
@@ -320,7 +322,7 @@ export default function Browser(props: BrowserProps) {
 
     const pasteLabel = () => {
         const paths = props.clipboard.clip()?.paths ?? [];
-        return paths.length === 1 ? `Paste “${baseOf(paths[0])}”` : `Paste ${paths.length} items`;
+        return paths.length === 1 ? `Paste “${shortName(baseOf(paths[0]), 36)}”` : `Paste ${paths.length} items`;
     };
 
     const crumbs = createMemo(() => ["", ...ancestorPaths(folder())]);
@@ -332,8 +334,8 @@ export default function Browser(props: BrowserProps) {
             <ViewBar
                 crumbs={crumbs().map((path) => ({ path, label: path === "" ? props.place.title : baseOf(path) }))}
                 onGo={(to) => to !== folder() && go(to, [ancestorPaths(folder()).find((path) => parentOf(path) === to) ?? ""].filter(Boolean))}
-                mode={props.mode}
-                onMode={props.onMode}
+                mode={search.active() ? props.foundMode : props.mode}
+                onMode={search.active() ? props.onFoundMode : props.onMode}
                 sort={sort()}
                 onSort={setSort}
                 drops={{ handlers: (to) => crumbDrop.handlers(to, source()), isOver: (to) => crumbDrop.isOver(to, source()), dragging: crumbDrop.dragging }}
@@ -391,7 +393,7 @@ export default function Browser(props: BrowserProps) {
                         Everywhere
                     </PaperButton>
                     <PaperButton size="small" variant={search.everywhere() ? "text" : undefined} aria-pressed={!search.everywhere()} onClick={() => search.setEverywhere(false)}>
-                        {`“${title()}”`}
+                        {`“${shortName(title(), 32)}”`}
                     </PaperButton>
                     <PaperFlex flex />
                     <PaperText preset="caption" color="text-muted" role="status">
@@ -411,7 +413,7 @@ export default function Browser(props: BrowserProps) {
                         found={search.found()}
                         onGone={search.gone}
                         of={search.query().trim()}
-                        mode={props.mode}
+                        mode={props.foundMode}
                         sort={sort()}
                         onSort={setSort}
                         downloads={props.downloads}
@@ -421,7 +423,7 @@ export default function Browser(props: BrowserProps) {
                         onShow={show}
                         empty={
                             <Show when={!search.searching()} fallback={<PaperLoader loaderStatus="indeterminate" label="Searching" />}>
-                                <PaperEmptyState icon="search_off" title="Nothing found" description={`No file or folder is called “${search.query().trim()}”.`} />
+                                <PaperEmptyState icon="search_off" title="Nothing found" description={`No file or folder is called “${shortName(search.query().trim())}”.`} />
                             </Show>
                         }
                     />

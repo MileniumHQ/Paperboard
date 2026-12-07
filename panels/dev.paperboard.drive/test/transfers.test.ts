@@ -277,4 +277,31 @@ describe("copies and moves", () => {
         await bring({ paths: ["Trip"], effect: "move" });
         expect(moved).toEqual(["a:Trip > b:Trip"]);
     });
+
+    test("repeated failures for the same transfer coalesce into one row, and a succeeding retry clears it", async () => {
+        const { a, remote, transfers, over, shown } = await setUpTransfers();
+        a.put("hello.txt", "hi");
+        let fail = true;
+        const flaky: RemoteDrive = {
+            ...remote,
+            part: async (rel) => {
+                if (fail) throw new Error("unreachable");
+                return remote.part(rel);
+            },
+        };
+        for (let i = 0; i < 3; i++) {
+            const done = over();
+            await transfers.bring({ place: "b", folder: "", effect: "copy", paths: ["hello.txt"], from: { remote: flaky } });
+            await done;
+        }
+        expect(shown()).toHaveLength(1);
+        expect(shown()[0]).toMatchObject({ name: "hello.txt", effect: "copy", error: "unreachable" });
+
+        // a retry that succeeds clears the earlier failed row
+        fail = false;
+        const done = over();
+        await transfers.bring({ place: "b", folder: "", effect: "copy", paths: ["hello.txt"], from: { remote: flaky } });
+        await done;
+        expect(shown()).toEqual([]);
+    });
 });

@@ -4,11 +4,12 @@
 import { createMemo, For, Show, type JSX } from "solid-js";
 import { formatByteProgress, PaperButton, PaperFlex, PaperIcon, PaperProgress, PaperText, showError } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
+import { shortName } from "./lib/contract";
 import type { PlacedTransfer } from "./places";
 import type { PlaceView } from "./placeView";
 import styles from "./Browser.module.css";
 
-const items = (transfer: Pick<PlacedTransfer, "name" | "count">) => (transfer.count === 1 ? `“${transfer.name}”` : `${transfer.count} items`);
+const items = (transfer: Pick<PlacedTransfer, "name" | "count">) => (transfer.count === 1 ? `“${shortName(transfer.name)}”` : `${transfer.count} items`);
 
 function Row(props: { icon: string; failed?: boolean; title: string; note?: string; done?: number; total?: number; action: string; onAction?: () => void }): JSX.Element {
     return (
@@ -57,7 +58,7 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             <Show when={uploads().count > 0}>
                 <Row
                     icon="upload"
-                    title={uploads().count === 1 ? `Uploading “${uploads().first}”` : `Uploading ${uploads().count} files`}
+                    title={uploads().count === 1 ? `Uploading “${shortName(uploads().first)}”` : `Uploading ${uploads().count} files`}
                     done={uploads().sent}
                     total={uploads().size}
                     action="Cancel"

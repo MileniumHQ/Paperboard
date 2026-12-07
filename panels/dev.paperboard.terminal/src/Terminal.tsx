@@ -7,7 +7,7 @@ import { copyText, createLatest, pasteText, showError } from "@mileniumhq/paperu
 import { errorMessage } from "@mileniumhq/paperapi";
 import { shellsOn, terminalOn } from "./client";
 import { placeOf } from "./lib/placed";
-import { terminalKeyAction, type TerminalKeyAction } from "./keys";
+import { shortcutLabel, terminalKeyAction, type TerminalKeyAction } from "./keys";
 import { keyBytes, withModifiers, type Modifiers, type NamedKey } from "./lib/softKeys";
 import { outputAfter, scrollbackText, type Scrollback } from "./lib/scrollback";
 import { linkOpens, outputText, pasteRunsAtOnce, safePaste, promptTarget, type ScreenLine } from "./lib/screen";
@@ -66,7 +66,10 @@ export async function pasteClipboard(id: string) {
     handle?.focus();
     const text = await pasteText();
     // null is unavailable, "" is an empty clipboard: neither writes to the shell
-    if (text === null) throw new Error("The clipboard couldn't be read here. Paste with the keyboard instead.");
+    if (text === null) {
+        const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+        throw new Error(`The clipboard couldn't be read here. Paste with ${shortcutLabel("paste", mac)} instead.`);
+    }
     if (!text) return;
     if (!handle) throw new Error("This terminal isn't open.");
     await handle.paste(text);

@@ -42,8 +42,8 @@ export function terminalKeyAction(ev: TerminalKeyEvent): TerminalKeyAction {
     }
 }
 
-/** how a terminal shortcut reads in a menu, on this computer */
-export function shortcutLabel(action: Exclude<TerminalKeyAction, null>, mac: boolean): string {
-    const key = { copy: "C", find: "F", "previous-prompt": "↑", "next-prompt": "↓" }[action];
+/** how a terminal shortcut reads in a menu or hint, on this computer */
+export function shortcutLabel(action: Exclude<TerminalKeyAction, null> | "paste", mac: boolean): string {
+    const key = { copy: "C", paste: "V", find: "F", "previous-prompt": "↑", "next-prompt": "↓" }[action];
     return mac ? `⌘${key}` : `Ctrl+Shift+${key}`;
 }

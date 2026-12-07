@@ -3,7 +3,7 @@
 import { createMemo } from "solid-js";
 import { PaperContextMenuItem, showError } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
-import { baseOf, type Starred } from "./lib/contract";
+import { baseOf, shortName, type Starred } from "./lib/contract";
 import { placeKey, type PlacedPlace, type Places } from "./places";
 import { createReadEverywhere } from "./trash";
 
@@ -49,7 +49,7 @@ export function createStars(places: Places) {
                 try {
                     await driveOn(place.computer).calls.star({ place: place.id, paths, starred });
                 } catch (err) {
-                    const what = paths.length === 1 ? `“${baseOf(paths[0]!)}”` : `${paths.length} items`;
+                    const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]!))}”` : `${paths.length} items`;
                     showError(starred ? `Couldn't star ${what}` : `Couldn't remove the star from ${what}`, err);
                 }
             }

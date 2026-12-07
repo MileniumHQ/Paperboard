@@ -1,8 +1,9 @@
 // Picks folders on any of the computers and links them into Drive.
 // The folders come from the service, so this works from a phone or another
-// computer as well as on this one. It opens in this computer's home folder,
-// with the computers one step up when there are several, and says why a
-// folder can't be linked (it holds Drive's own files) before Link is pressed.
+// computer as well as on this one. It opens in the computer Drive is showing
+// (or this computer's home folder), with the computers one step up when there
+// are several, and says why a folder can't be linked (it holds Drive's own
+// files) before Link is pressed.
 import { batch, createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import {
     PaperButton,
@@ -19,11 +20,13 @@ import {
 import { driveOn } from "./client";
 import { isGoUp } from "./keys";
 import styles from "./LinkFolder.module.css";
-import type { HostFolder, Place } from "./lib/contract";
+import { shortName, type HostFolder, type Place } from "./lib/contract";
 import type { Places } from "./places";
 
 export interface LinkFolderProps {
     open: boolean;
+    /** the computer Drive is currently showing, if any */
+    computer: string | null;
     places: Places;
     onClose: () => void;
     /** the ones that were linked, at least one */
@@ -43,9 +46,13 @@ export default function LinkFolder(props: LinkFolderProps) {
     const refusal = () => picks().find(({ cannotLink }) => cannotLink)?.cannotLink;
     const linkable = () => picks().length > 0 && !refusal();
 
-    // each time it opens it starts on the one Drive can ask, this one first;
-    // when the one open is unpaired, the computers show
-    const start = () => setId(props.places.reachable()[0] ?? props.places.here());
+    // each time it opens it starts on the computer Drive is showing when reachable,
+    // otherwise the first reachable computer; when the one open is unpaired, the computers show
+    const start = () => {
+        const reachable = props.places.reachable();
+        const preferred = props.computer && reachable.includes(props.computer) ? props.computer : null;
+        setId(preferred ?? reachable[0] ?? props.places.here());
+    };
     createEffect(on(() => props.open, (open) => open && start()));
     createEffect(on([() => props.open, computer], ([open, at]) => open && id() !== null && !at && (props.places.several() ? setId(null) : start()), { defer: true }));
     const toComputers = () => {
@@ -67,7 +74,7 @@ export default function LinkFolder(props: LinkFolderProps) {
             try {
                 linked.push(await driveOn(on).calls.link({ folder: folder.path }));
             } catch (err) {
-                showError(`Couldn't link “${folder.name}”`, err);
+                showError(`Couldn't link “${shortName(folder.name)}”`, err);
             }
         }
         setBusy(false);
@@ -87,7 +94,7 @@ export default function LinkFolder(props: LinkFolderProps) {
                         Cancel
                     </PaperButton>
                     <PaperButton variant="primary" disabled={!linkable() || busy()} onClick={() => void link()}>
-                        {!linkable() ? "Link" : picks().length === 1 ? `Link “${picks()[0].name}”` : `Link ${picks().length} folders`}
+                        {!linkable() ? "Link" : picks().length === 1 ? `Link “${shortName(picks()[0].name, 32)}”` : `Link ${picks().length} folders`}
                     </PaperButton>
                 </>
             }

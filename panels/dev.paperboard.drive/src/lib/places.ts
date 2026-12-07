@@ -146,10 +146,22 @@ export class Places {
     async open(): Promise<void> {
         await fs.promises.mkdir(this.options.root, { recursive: true });
         await this.own.open();
+        // clear orphaned upload parts from a previous run before anything new begins
+        await this.own.sweepAbandoned();
         this.linked = await this.load();
         await this.readSpaceOf(OWN_PLACE);
         // the windows see Drive's own folder and the linked ones, as they are, before any disk is looked at
         await this.background("look", this.lookAtFolders());
+        await Promise.all(
+            [...this.present].map(async (id) => {
+                try {
+                    await (await this.drive(id)).sweepAbandoned(64);
+                } catch (err) {
+                    // quiet: startup sweep of a linked folder is best-effort; a missing or busy folder sweeps on a later list
+                    console.error(`[drive] startup sweep of linked folder ${id} failed:`, err);
+                }
+            }),
+        );
         this.publish();
         // a disk plugged in or pulled out is looked at once it's said, after any look under way; heard from before the first, so none is missed
         this.offDisks = this.options.disks.onChanged(() => void this.background("look", this.refresh()));

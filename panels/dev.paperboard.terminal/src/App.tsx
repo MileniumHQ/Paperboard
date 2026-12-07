@@ -478,6 +478,8 @@ export default function App() {
                                 place={tabPlace}
                                 several={several()}
                                 vertical={vertical()}
+                                compact={compact()}
+                                mobile={mobile()}
                                 value={currentSession()}
                                 status={attention.status}
                                 rang={attention.rang}

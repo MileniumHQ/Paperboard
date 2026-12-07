@@ -22,9 +22,9 @@ import {
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import { isMac } from "./keys";
-import { parentOf } from "./lib/contract";
+import { parentOf, shortName } from "./lib/contract";
 import type { Places } from "./places";
-import { placeKey } from "./places";
+import { placeKey, whereOf } from "./places";
 import type { TrashedHere, TrashState } from "./trash";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
@@ -35,7 +35,10 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
     const [sort, setSort] = createSignal<PaperFileViewSort>({ key: "modified", dir: -1 });
     const items = () => props.trash.items();
     const total = createMemo(() => items().reduce((sum, item) => sum + item.size, 0));
-    const where = (item: TrashedHere) => [props.places.find(placeKey(item.computer, item.place))?.title ?? "", ...parentOf(item.path).split("/")].filter(Boolean).join(" › ");
+    const where = (item: TrashedHere) => {
+        const place = props.places.find(placeKey(item.computer, item.place));
+        return place ? whereOf(place, item.path) : parentOf(item.path).split("/").filter(Boolean).join(" › ");
+    };
     const asEntry = (item: TrashedHere): PaperFileViewEntry => ({ name: item.name, path: item.key, kind: item.kind, size: item.size, modified: item.deleted, where: where(item) });
     createEffect(
         on(
@@ -56,7 +59,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
             try {
                 await act(some[0].computer, some[0].place, some.map(({ id }) => id));
             } catch (err) {
-                showError(`Couldn't ${failed} ${some.length === 1 ? `“${some[0].name}”` : `${some.length} items`}`, err);
+                showError(`Couldn't ${failed} ${some.length === 1 ? `“${shortName(some[0].name)}”` : `${some.length} items`}`, err);
             }
         }
         await props.trash.reload();
@@ -67,7 +70,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
         await each(chosen, "put back", async (computer, place, ids) => {
             back += (await driveOn(computer).calls.putBack({ place, ids })).paths.length;
         });
-        if (back > 0) showToast({ title: back === 1 && chosen.length === 1 ? `Put “${chosen[0].name}” back` : `Put ${back} items back`, icon: "undo", variant: "success" });
+        if (back > 0) showToast({ title: back === 1 && chosen.length === 1 ? `Put “${shortName(chosen[0].name)}” back` : `Put ${back} items back`, icon: "undo", variant: "success" });
     }
 
     const [removing, setRemoving] = createSignal<TrashedHere[]>([]);
@@ -112,7 +115,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
                     selection={selection()}
                     onSelectionChange={setSelection}
                     onOpen={(entry) => {
-                        showToast({ title: `“${entry.name}” is in the trash`, message: "Put it back to open it.", icon: "delete", action: { label: "Put Back", onClick: () => void putBack(at([entry.path])) } });
+                        showToast({ title: `“${shortName(entry.name)}” is in the trash`, message: "Put it back to open it.", icon: "delete", action: { label: "Put Back", onClick: () => void putBack(at([entry.path])) } });
                     }}
                     onDelete={(entries) => askRemove(at(entries.map(({ path }) => path)))}
                     onContextMenu={(e, entry) => {
@@ -153,7 +156,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
             <PaperModal
                 open={removing().length > 0}
                 onClose={() => setRemoving([])}
-                title={isAll() ? "Empty the trash?" : removingShown().length === 1 ? `Delete “${removingShown()[0].name}” for good?` : `Delete ${removingShown().length} items for good?`}
+                title={isAll() ? "Empty the trash?" : removingShown().length === 1 ? `Delete “${shortName(removingShown()[0].name)}” for good?` : `Delete ${removingShown().length} items for good?`}
                 size="small"
                 footer={
                     <>

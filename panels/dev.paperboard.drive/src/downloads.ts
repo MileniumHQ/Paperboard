@@ -4,7 +4,7 @@ import { showError, showToast } from "@mileniumhq/paperui";
 import { onComputer } from "@mileniumhq/paperapi";
 import { createBegun } from "./begun";
 import { driveOn } from "./client";
-import { outermost, PANEL_ID } from "./lib/contract";
+import { outermost, PANEL_ID, shortName } from "./lib/contract";
 import type { PlacedPlace } from "./places";
 
 type Wanted = { path: string; name: string; kind: "file" | "folder" };
@@ -18,9 +18,9 @@ export function createDownloads() {
     async function save(computer: string, path: string, name: string, onComputerItself: boolean) {
         try {
             const result = await onComputer(computer).files.exportFile(path, PANEL_ID, { suggestedName: name, onComputer: onComputerItself });
-            if (result.status === "exported") showToast({ title: `Downloaded “${name}”`, icon: "download", variant: "success" });
+            if (result.status === "exported") showToast({ title: `Downloaded “${shortName(name)}”`, icon: "download", variant: "success" });
         } catch (err) {
-            showError(`Couldn't download “${name}”`, err);
+            showError(`Couldn't download “${shortName(name)}”`, err);
         }
     }
 
@@ -36,7 +36,7 @@ export function createDownloads() {
                 const { id } = await driveOn(place.computer).calls.zip({ place: place.id, paths: items.map(({ path }) => path) });
                 packing.begin(id, ({ path, name }) => void save(place.computer, path, name, false));
             } catch (err) {
-                showError(items.length === 1 ? `Couldn't download “${first.name}”` : `Couldn't download ${items.length} items`, err);
+                showError(items.length === 1 ? `Couldn't download “${shortName(first.name)}”` : `Couldn't download ${items.length} items`, err);
             }
         },
         packed: ({ id, path, name }: Packed & { id: string }) => packing.over(id, { path, name }),

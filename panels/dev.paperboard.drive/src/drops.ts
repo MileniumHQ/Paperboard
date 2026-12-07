@@ -11,7 +11,7 @@ import { createBegun } from "./begun";
 import { driveOn } from "./client";
 import { backupRef } from "./lib/backupFiles";
 import type { Clipboard } from "./clipboard";
-import { baseOf, outermost, parentOf, type Version } from "./lib/contract";
+import { baseOf, outermost, parentOf, shortName, type Version } from "./lib/contract";
 import type { PlaceView } from "./placeView";
 import { type PlacedPlace, type Places } from "./places";
 import type { Undo } from "./undo";
@@ -31,7 +31,7 @@ export type Drops = ReturnType<typeof createDrops>;
 /** Puts files of a place in its trash; says why not when the place can't keep them. */
 export async function trash(place: PlacedPlace, paths: readonly string[], undo: Undo): Promise<{ cannot: string | null }> {
     const gone = outermost(paths);
-    const what = gone.length === 1 ? `“${baseOf(gone[0]!)}”` : `${gone.length} items`;
+    const what = gone.length === 1 ? `“${shortName(baseOf(gone[0]!))}”` : `${gone.length} items`;
     const { calls } = driveOn(place.computer);
     const { ids, cannot } = await calls.trash({ place: place.id, paths: [...gone] });
     if (cannot !== null) return { cannot };
@@ -72,7 +72,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
     async function bring(to: PlacedPlace, drop: Entries, exists?: "both" | "replace") {
         const from = places.find(drop.from);
         const paths = outermost(drop.paths);
-        const what = paths.length === 1 ? `“${baseOf(paths[0])}”` : `${paths.length} items`;
+        const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]))}”` : `${paths.length} items`;
         try {
             if (!from) throw new Error("Where it was dragged from isn't in Drive anymore.");
             const { taken, id } = await driveOn(to.computer).calls.bring({
@@ -113,7 +113,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
             const { id } = await driveOn(to.computer).calls.bringBackups({ place: to.id, folder: drop.folder, backups: chosen.map((backup) => backupRef(backup, asked, to.computer)) });
             begin(id, (landed) => void viewOf(to.key).landed(landed));
         } catch (err) {
-            showError(chosen.length === 1 ? `Couldn't copy “${chosen[0].name}”` : `Couldn't copy ${chosen.length} backups`, err);
+            showError(chosen.length === 1 ? `Couldn't copy “${shortName(chosen[0].name)}”` : `Couldn't copy ${chosen.length} backups`, err);
         }
     }
 
@@ -139,7 +139,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         arrived: ({ id, paths, linksLeft }: { id: string; paths: string[]; linksLeft: number }) => begun.over(id, { paths, linksLeft }),
         /** Puts files of an earlier version in a folder: in place of what's there, or beside it. */
         async restore(to: PlacedPlace, folder: string, version: Version, paths: readonly string[], exists: "both" | "replace") {
-            const what = paths.length === 1 ? `“${baseOf(paths[0])}”` : `${paths.length} items`;
+            const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]))}”` : `${paths.length} items`;
             try {
                 const { id } = await driveOn(to.computer).calls.bringVersion({ place: to.id, folder, version, paths: [...paths], exists });
                 begin(id, (landed) => {
