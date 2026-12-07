@@ -5,7 +5,7 @@ export default function PairingDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Pairing</PaperText>
             <PaperText preset="body" as="p">
-                Paired computers can open each other's panels and files. You pair them once, with a code.
+                Paired computers can use each other as you can: their panels, files and programs. You pair them once, with a code.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="pair">Pair two computers</PaperText>

@@ -705,7 +705,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                         <PaperFlex direction="column" gap="half">
                                             <PaperText preset="title">Add {asked().names.length + 1} Computers?</PaperText>
                                             <PaperText preset="text">
-                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can open each other's panels and files.
+                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can use each other as you can.
                                             </PaperText>
                                         </PaperFlex>
                                         <PaperList selectable={false} standalone>
