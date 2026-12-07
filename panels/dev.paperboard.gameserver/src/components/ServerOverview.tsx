@@ -191,7 +191,7 @@ export default function ServerOverview(props: {
                     entries={serverEntries()}
                     onCommand={runCommand}
                     showInput={control() !== "none"}
-                    placeholder={control() === "broadcast" ? "Message" : "Command"}
+                    placeholder={(props.control && "placeholder" in props.control ? props.control.placeholder : undefined) ?? (control() === "broadcast" ? "Message" : "Command")}
                     prompt={control() === "broadcast" ? "campaign" : "chevron_right"}
                     empty={
                         <PaperEmptyState
