@@ -208,6 +208,28 @@ describe("another computer's mirror", () => {
         }
     });
 
+    test("what changed just before the page closed is what the next page shows", async () => {
+        const kept = new MemoryStorage();
+        const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+        Object.defineProperty(globalThis, "localStorage", { value: kept, configurable: true, writable: true });
+        try {
+            const key = `paperboard:last-seen:${LISTS}:far`;
+            const { all, far } = await open(() => ({ items: ["running"], done: false }));
+            await waitFor("its state", () => far()?.status === "connected");
+            await waitFor("it to be kept", () => kept.getItem(key) !== null);
+            await getTransport("far").subscriptionsSettled();
+            // removed: the save waits a moment, and a closed page runs no cleanup
+            push({ items: [] });
+            await waitFor("the push", () => far()?.state?.items.length === 0);
+            globalThis.dispatchEvent(new Event("pagehide"));
+            expect(JSON.parse(kept.getItem(key)!)).toEqual({ items: [], done: false });
+            all.dispose();
+        } finally {
+            if (before) Object.defineProperty(globalThis, "localStorage", before);
+            else delete (globalThis as { localStorage?: unknown }).localStorage;
+        }
+    });
+
     test("a list that couldn't be read while connected is read again", async () => {
         let refuse = true;
         server.answer = (action) => {
