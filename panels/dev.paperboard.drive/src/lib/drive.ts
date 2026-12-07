@@ -43,14 +43,18 @@ interface Upload {
     size: number;
     written: number;
     part: string;
+    /** realpath of the part file, tracked across Drive instances while live */
+    at: string;
     handle: fs.promises.FileHandle;
     idle: ReturnType<typeof setTimeout>;
     /** one piece at a time: a piece that came early waits for the one before */
     busy: Promise<void>;
 }
 
-// the hidden folders being built now, by where they are: two places can show one folder, and neither sweeps the other's
+// the hidden folders and upload parts being built now, by where they are:
+// two places can show one folder, and neither sweeps the other's
 const building = new Set<string>();
+const uploading = new Set<string>();
 
 /** A hidden folder that what's coming into a folder is built in, until each lands under its name. */
 export interface Arrival {
@@ -309,20 +313,65 @@ export class Drive {
 
     /** An upload's part that no upload here owns and nothing has written to for a while was left by a stop: it goes. */
     private async sweepPart(folder: string, name: string): Promise<void> {
+        await this.removePart(folder, name, true);
+    }
+
+    /** Removes an orphaned upload part or arrival folder if nothing live owns it; restores any replaced files set aside inside it. */
+    private async removePart(folder: string, name: string, checkIdle: boolean): Promise<void> {
         const part = path.join(folder, name);
         if ([...this.uploads.values()].some((u) => u.part === part)) return;
-        if (building.has(path.join(await fs.promises.realpath(folder), name))) return;
-        const st = await fs.promises.lstat(part).catch((err: unknown) => {
-            if (isMissing(err)) return null;
+        const realFolder = await fs.promises.realpath(folder).catch((err: unknown) => {
+            if (isMissing(err) || isUnreachable(err)) return null;
             throw err;
         });
-        if (!st || Date.now() - st.mtimeMs <= UPLOAD_IDLE_MS) return;
+        if (!realFolder) return;
+        const realPart = path.join(realFolder, name);
+        if (uploading.has(realPart) || building.has(realPart)) return;
+        const st = await fs.promises.lstat(part).catch((err: unknown) => {
+            if (isMissing(err) || isUnreachable(err)) return null;
+            throw err;
+        });
+        if (!st || (checkIdle && Date.now() - st.mtimeMs <= UPLOAD_IDLE_MS)) return;
         // what a stop left replaced by nothing goes back under its name
         const aside = path.join(part, REPLACED);
         if (st.isDirectory() && fs.existsSync(aside)) {
             for (const n of fs.readdirSync(aside)) for (const was of fs.readdirSync(path.join(aside, n))) fs.renameSync(path.join(aside, n, was), path.join(folder, this.freeName(folder, was)));
         }
         await fs.promises.rm(part, { recursive: true, force: true });
+    }
+
+    /**
+     * Sweeps orphaned `.paperboard-upload-*.part` files and arrival folders
+     * left by an interrupted upload or previous crash, without waiting for
+     * UPLOAD_IDLE_MS. Skips symlinks, trash, and unreadable directories, and
+     * bounds traversal to `maxDirs` directories so large linked drives never stall.
+     */
+    async sweepAbandoned(maxDirs = 10_000): Promise<void> {
+        if (!this.realRoot) return;
+        const queue: string[] = [this.root];
+        let visited = 0;
+        while (queue.length > 0 && visited < maxDirs) {
+            const dir = queue.shift()!;
+            visited++;
+            let entries: fs.Dirent[];
+            try {
+                entries = await fs.promises.readdir(dir, { withFileTypes: true });
+            } catch (err) {
+                if (isMissing(err) || isUnreachable(err)) continue;
+                throw err;
+            }
+            for (const entry of entries) {
+                if (isPart(entry.name)) {
+                    await this.removePart(dir, entry.name, false).catch((err) =>
+                        // quiet: startup sweep is best-effort; a part still locked goes on a later list
+                        console.error(`[drive] an abandoned upload part couldn't be removed:`, err),
+                    );
+                    continue;
+                }
+                if (entry.name === TRASH_NAME || !entry.isDirectory() || entry.isSymbolicLink()) continue;
+                if (visited + queue.length < maxDirs) queue.push(path.join(dir, entry.name));
+            }
+        }
     }
 
     async stat(rel: unknown): Promise<DriveEntry> {
@@ -625,9 +674,18 @@ export class Drive {
         const room = free.bavail * free.bsize;
         if (size > room) throw noRoom(size, room);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
-        const part = path.join(into, `${PART_PREFIX}${id}${PART_SUFFIX}`);
-        const handle = await fs.promises.open(part, "wx");
-        this.uploads.set(id, { folder: folder as string, name: clean, size, written: 0, part, handle, idle: this.idleTimer(id), busy: Promise.resolve() });
+        const namePart = `${PART_PREFIX}${id}${PART_SUFFIX}`;
+        const part = path.join(into, namePart);
+        const at = path.join(await fs.promises.realpath(into), namePart);
+        uploading.add(at);
+        let handle: fs.promises.FileHandle;
+        try {
+            handle = await fs.promises.open(part, "wx");
+        } catch (err) {
+            uploading.delete(at);
+            throw err;
+        }
+        this.uploads.set(id, { folder: folder as string, name: clean, size, written: 0, part, at, handle, idle: this.idleTimer(id), busy: Promise.resolve() });
         return { id };
     }
 
@@ -675,6 +733,8 @@ export class Drive {
         } catch (err) {
             await fs.promises.rm(upload.part, { force: true });
             throw err;
+        } finally {
+            uploading.delete(upload.at);
         }
     }
 
@@ -708,9 +768,13 @@ export class Drive {
         if (!upload) return;
         this.uploads.delete(id);
         clearTimeout(upload.idle);
-        // a write still going finishes into the part, which goes next
-        await upload.busy;
-        await upload.handle.close();
-        await fs.promises.rm(upload.part, { force: true });
+        try {
+            // a write still going finishes into the part, which goes next
+            await upload.busy;
+            await upload.handle.close();
+            await fs.promises.rm(upload.part, { force: true });
+        } finally {
+            uploading.delete(upload.at);
+        }
     }
 }

@@ -396,6 +396,14 @@ const calls: CallHandlers<typeof driveContract> = {
     },
 };
 
+// the daemon stops this service with SIGTERM: stop active transfers and drop in-flight upload parts cleanly
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+        transfers?.close();
+        void (places?.close() ?? Promise.resolve()).finally(() => process.exit(0));
+    });
+}
+
 export default definePanelService({
     contract: driveContract,
     calls,
