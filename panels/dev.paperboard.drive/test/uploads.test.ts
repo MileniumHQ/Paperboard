@@ -218,24 +218,27 @@ describe("uploads", () => {
         fs.writeFileSync(keepUserFile, "ok");
         fs.writeFileSync(saved, JSON.stringify({ folders: [{ id: "folder-1", path: linkedDir }] }));
 
+        const problems: string[] = [];
         const places = new Places({
             root,
             saved,
             disks: noDisks,
             onChange: () => {},
             onUnplugged: () => {},
-            onProblem: () => {},
+            onProblem: (key: string, _title: string, err: unknown) => void (err !== null && problems.push(key)),
         });
         try {
             await places.open();
+            // the sweep runs behind the first look; closing waits for it
+            await places.close();
             expect(fs.existsSync(rootPart)).toBe(false);
             expect(fs.existsSync(subPart)).toBe(false);
             expect(fs.existsSync(linkedPart)).toBe(false);
             // user files and lookalikes stay untouched
             expect(fs.existsSync(keepLookalike)).toBe(true);
             expect(fs.existsSync(keepUserFile)).toBe(true);
+            expect(problems).toEqual([]);
         } finally {
-            await places.close();
             fs.rmSync(base, { recursive: true, force: true });
         }
     });
