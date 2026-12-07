@@ -10,7 +10,7 @@ export const PANEL_NAME = "Blocks";
 /** Passed explicitly to every API call: ambient scope resolves to the last panel imported. */
 export const PANEL_ID = "dev.paperboard.blocks";
 
-/** The most log lines kept; older ones drop off. */
+/** The most log lines kept for each project; its older ones drop off. */
 export const MAX_LOG = 200;
 
 /**
@@ -50,8 +50,6 @@ const projectSummary = shape.object({
     /** epoch ms of the last saved edit */
     editedAt: shape.number(),
     preview: shape.nullable(canvasPreview),
-    /** a new project with no blocks yet: kept once it has one, gone if left empty */
-    draft: shape.boolean(),
     /** why its canvas couldn't be read; its flows don't run until it can be */
     loadError: shape.nullable(shape.text()),
     /** the flows it holds: its stacks that start from an event or from Run */
@@ -59,7 +57,7 @@ const projectSummary = shape.object({
 });
 export type ProjectSummary = Infer<typeof projectSummary>;
 /** What the project index keeps of a project. */
-export type ProjectMeta = Omit<ProjectSummary, "draft" | "loadError" | "flowCount">;
+export type ProjectMeta = Omit<ProjectSummary, "loadError" | "flowCount">;
 
 /** One line in the run log. */
 const logEntry = shape.object({
@@ -120,8 +118,7 @@ export const blocksContract = defineContract(PANEL_ID, {
             output: projectSummary,
         },
         duplicateProject: { input: inProject, output: projectSummary },
-        /** `onlyDraft`: a project kept by now stays, as leaving an empty new one asks */
-        deleteProject: { input: shape.object({ project: shape.text(), onlyDraft: shape.optional(shape.boolean()) }), output: shape.object({ deleted: shape.boolean() }) },
+        deleteProject: { input: inProject, output: shape.nothing() },
         /** reads the projects again after they couldn't be read; rejects with why when they still can't */
         readProjects: { output: shape.nothing() },
     },

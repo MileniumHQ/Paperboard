@@ -4,7 +4,7 @@
 // one in memory that a test fires events on, and its own Projects blocks
 // register in PaperAPI's in-memory registry.
 import { describe, expect, test } from "bun:test";
-import { PANEL_ID } from "../src/panel";
+import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
 
@@ -44,9 +44,25 @@ describe("the service's runtime", () => {
         const id = await s.make("Doomed", flows(onRun({ type: WAIT })));
         await s.call.runFlows({ project: id });
         await until("the run to start", () => s.state().running[id] === 1);
-        expect(await s.call.deleteProject({ project: id })).toEqual({ deleted: true });
+        await s.call.deleteProject({ project: id });
         await until("the run to end", () => !s.state().running[id]);
         expect(s.said(id)).toEqual(["info: The run was stopped"]);
+    });
+
+    test("each project keeps its own last log lines, and a deleted one's go with it", async () => {
+        const s = setup();
+        await s.ready;
+        const quiet = await s.make("Quiet", flows(onRun(say("daily"))));
+        await s.call.runFlows({ project: quiet });
+        await until("the quiet flow to log", () => s.said(quiet).length === 1);
+        const chatty = await s.make("Chatty", flows(onRun({ type: "controls_repeat_ext", inputs: { TIMES: { shadow: { type: "math_number", fields: { NUM: MAX_LOG + 50 } } }, DO: { block: say("spin") } } })));
+        await s.call.runFlows({ project: chatty });
+        await until("the chatty flow to log past the cap", () => s.state().log.filter((l) => l.project === chatty).length === MAX_LOG && !s.state().running[chatty]);
+        expect(s.said(quiet)).toEqual(["info: daily"]);
+        expect(s.said(chatty)).toHaveLength(MAX_LOG);
+        await s.call.deleteProject({ project: chatty });
+        expect(s.said(chatty)).toEqual([]);
+        expect(s.said(quiet)).toEqual(["info: daily"]);
     });
 
     test('a failed flow fires "When a Flow Fails", but one that flow starts does not fire it again', async () => {
@@ -159,11 +175,10 @@ describe("backups", () => {
 
 // the panel's own blocks, as another project's flow runs them
 describe("the Projects blocks", () => {
-    test("list the kept projects but not a draft", async () => {
+    test("list the projects", async () => {
         const s = setup();
         await s.ready;
         const kept = await s.make("Server tools", flows(onRun(say("hi"))));
-        await s.call.createProject({});
         expect(await s.registry.read("projects")).toEqual([kept]);
         expect(await s.registry.property("project", "name", kept)).toBe("Server tools");
         expect(await s.registry.property("project", "flows", kept)).toBe(1);

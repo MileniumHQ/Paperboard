@@ -65,36 +65,18 @@ describe("the project list", () => {
 });
 
 describe("a new project", () => {
-    test("is a draft, written only once it has a block", async () => {
+    test("is written at once, empty or not", async () => {
         const mem = memory();
         const store = new ProjectStore(mem.storage);
         await store.open();
         const made = await store.create();
-        expect(made.draft).toBe(true);
-        expect(index(mem.files).projects).toEqual([]);
-        expect(mem.files.has(projectFlowsPath(made.id))).toBe(false);
-
-        await store.save(made.id, flows(), null);
-        expect(mem.files.has(projectFlowsPath(made.id))).toBe(false);
-
-        const kept = await store.save(made.id, flows(BUILTIN.onRun), null);
-        expect(kept.draft).toBe(false);
-        expect(mem.files.get(projectFlowsPath(made.id))).toEqual(flows(BUILTIN.onRun));
+        expect(mem.files.get(projectFlowsPath(made.id))).toEqual({ workspace: {}, schemas: {} });
         expect(index(mem.files).projects.map((p) => p.id)).toEqual([made.id]);
-    });
 
-    test("left empty is discarded; one kept by now is not", async () => {
-        const mem = memory();
-        const store = new ProjectStore(mem.storage);
-        await store.open();
-        const empty = await store.create();
-        expect(await store.remove(empty.id, true)).toBe(true);
-        expect(store.list()).toEqual([]);
-
-        const kept = await store.create();
-        await store.save(kept.id, flows(BUILTIN.onRun), null);
-        expect(await store.remove(kept.id, true)).toBe(false);
-        expect(store.list().map((p) => p.id)).toEqual([kept.id]);
+        // a restart still has it
+        const again = new ProjectStore(mem.storage);
+        await again.open();
+        expect(again.list().map((p) => p.name)).toEqual(["Untitled project"]);
     });
 });
 
@@ -140,7 +122,7 @@ describe("changing a project", () => {
         listWrites = true;
 
         // deleted, though its file stays: it says so, and the project is gone
-        await expect(store.remove(made.id)).rejects.toThrow(`"Mine" was deleted, but its file ${projectFlowsPath(made.id)} wasn't emptied: the folder is read-only`);
+        await expect(store.remove(made.id)).rejects.toThrow(`"Mine" was deleted, but its file ${projectFlowsPath(made.id)} wasn't removed: the folder is read-only`);
         expect(store.has(made.id)).toBe(false);
         expect(index(mem.files).projects).toEqual([]);
     });
@@ -153,7 +135,6 @@ describe("changing a project", () => {
         await store.save(made.id, flows(BUILTIN.onRun, "text"), null);
         const copy = await store.duplicate(made.id);
         expect(copy.name).toBe("Copy of Mine");
-        expect(copy.draft).toBe(false);
         expect(mem.files.get(projectFlowsPath(copy.id))).toEqual(flows(BUILTIN.onRun, "text"));
     });
 
@@ -170,7 +151,7 @@ describe("changing a project", () => {
         expect(store.flows(copy.id)).toEqual(flows(BUILTIN.onRun, "text"));
     });
 
-    test("switched off, its flows don't run; deleted, its file is emptied", async () => {
+    test("switched off, its flows don't run; deleted, its file goes", async () => {
         const mem = memory();
         const store = new ProjectStore(mem.storage);
         await store.open();

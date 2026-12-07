@@ -25,5 +25,4 @@ export default definePanelService({
     afterBackup: () => runtime.backup.resume(),
     beforeRestore: (_ctx, { target }) => runtime.backup.beforeRestore(target),
     afterRestore: (_ctx, ended) => (ended.ok ? runtime.backup.restored() : runtime.backup.resume()),
-    onPagesChanged: (_ctx, open) => runtime.pagesChanged(open),
 });

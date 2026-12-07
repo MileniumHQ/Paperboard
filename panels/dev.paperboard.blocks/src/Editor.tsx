@@ -313,31 +313,23 @@ export default function Editor(props: {
         const saved = await flows.flush();
         if (!saved.ok) throw new Error(`Your latest changes are not saved${missing}: ${saved.message}`);
     };
-    // a new project left without a block is not kept: it is saved by now, so
-    // the service sees whether it has one
-    const leaveDraft = async () => {
-        if (props.project().draft) await props.projects.discardDraft(props.project());
-    };
     // New project asks what to start with; this one's edits are saved first, so a save that fails leaves nothing made
     const [creating, setCreating] = createSignal(false);
     const runsOn = createRunsOn(props.projects, () => computer);
     const newProject = async (on: string, start: { name?: string; flows?: SavedFlows }) => {
         await saveFirst();
         const made = await props.projects.create(on, start.name, start.flows);
-        await leaveDraft();
         props.onOpen(made);
     };
     const copyProject = () =>
         change("Project not copied", async () => {
             await saveFirst(", so the copy would miss them");
             const copy = await props.projects.duplicate(props.project());
-            await leaveDraft();
             props.onOpen(copy);
         });
     const goHome = () =>
         change("Project not closed", async () => {
             await saveFirst();
-            await leaveDraft();
             props.onHome();
         });
     // the switch flips on its own, never waiting on another change; it moves once the service says so
@@ -410,11 +402,20 @@ export default function Editor(props: {
                         </PaperButton>
                     </Show>
                     <PaperFlex direction="column" align="flex-start" gap="onefourth">
-                        <ProjectNameField
-                            name={props.project().name}
-                            onRename={(name) => props.projects.rename(props.project(), name)}
-                            onFailed={(err) => showError("Couldn't rename the project", err)}
-                        />
+                        <PaperFlex direction="row" align="center" gap="half">
+                            <ProjectNameField
+                                name={props.project().name}
+                                onRename={(name) => props.projects.rename(props.project(), name)}
+                                onFailed={(err) => showError("Couldn't rename the project", err)}
+                            />
+                            {/* where it runs, as its card says: with one computer there's nowhere else */}
+                            <Show when={props.projects.several()}>
+                                <PaperFlex direction="row" align="center" gap="onefourth" title={`Runs on ${props.project().computerName}`}>
+                                    <PaperIcon>{props.project().computerIcon}</PaperIcon>
+                                    <PaperText preset="section">{props.project().computerName}</PaperText>
+                                </PaperFlex>
+                            </Show>
+                        </PaperFlex>
                         <PaperMenuBar aria-label={props.project().name}>
                             <PaperMenuBarMenu label="Project" size="tiny">
                                 <PaperContextMenuItem icon="add" disabled={working()} onClick={() => setCreating(true)}>

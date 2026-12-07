@@ -159,7 +159,7 @@ describe("templates", () => {
         const s = setup({ clock: time.clock, commands: { "restart-server": () => undefined } });
         await s.ready;
         const project = await s.call.createProject({ name: "Restart a server every night", flows });
-        expect(project).toMatchObject({ flowCount: 1, draft: false });
+        expect(project).toMatchObject({ flowCount: 1 });
         await time.to(new Date("2026-06-10T04:01:00"));
         expect(s.ran).toEqual([{ panelId: PANEL, command: "restart-server", inputs: { server: "s-survival" } }]);
     });

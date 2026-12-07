@@ -110,11 +110,6 @@ export function readProjectIndex(saved: unknown): ProjectMeta[] | null {
 /** The stacks on a canvas, switched off or not: blocks the saved workspace holds at its top level. */
 const stacks = (flows: SavedFlows) => flows.workspace.blocks?.blocks ?? [];
 
-/** True when a canvas holds anything worth keeping. */
-export function hasBlocks(flows: SavedFlows): boolean {
-    return stacks(flows).length > 0;
-}
-
 /** The flows a project holds, the switched-off ones too: they are still on its canvas. */
 export function flowCount(flows: SavedFlows): number {
     return stacks(flows).filter((b) => isHat(b.type)).length;
@@ -123,7 +118,6 @@ export function flowCount(flows: SavedFlows): number {
 interface Project {
     meta: ProjectMeta;
     flows: SavedFlows;
-    draft: boolean;
     loadError: string | null;
 }
 
@@ -143,7 +137,7 @@ export class ProjectStore {
             await this.storage.set({ version: PROJECTS_VERSION, projects: metas }, PROJECTS_FILE);
         }
         for (const meta of metas) {
-            const project: Project = { meta, flows: EMPTY, draft: false, loadError: null };
+            const project: Project = { meta, flows: EMPTY, loadError: null };
             try {
                 const saved = await this.storage.get(projectFlowsPath(meta.id));
                 project.flows = saved === undefined || saved === null ? EMPTY : readFlows(saved);
@@ -205,7 +199,7 @@ export class ProjectStore {
         return this.summary(this.require(id));
     }
 
-    /** A new project; with no blocks it is a draft, written once it has one. */
+    /** A new project, written at once: one asked for is kept, empty or not. */
     create(name?: unknown, initial: SavedFlows = EMPTY, preview: CanvasPreview | null = null): Promise<ProjectSummary> {
         return this.serial(() => this.make(name, initial, preview));
     }
@@ -215,49 +209,41 @@ export class ProjectStore {
         return this.serial(() => {
             const source = this.require(id);
             if (source.loadError) throw new Error(`"${source.meta.name}" couldn't be read, so it can't be copied: ${source.loadError}`);
-            return this.make(nextProjectName(this.keptNames(), `Copy of ${source.meta.name}`), structuredClone(source.flows), source.meta.preview);
+            return this.make(nextProjectName(this.names(), `Copy of ${source.meta.name}`), structuredClone(source.flows), source.meta.preview);
         });
     }
 
     /** create's work, run in its turn of `serial`. */
     private async make(name: unknown, initial: SavedFlows, preview: CanvasPreview | null): Promise<ProjectSummary> {
         this.requireOpen();
-        if (this.kept().length >= MAX_PROJECTS) throw new Error(`Blocks holds at most ${MAX_PROJECTS} projects`);
-        const clean = name === undefined || name === "" ? nextProjectName(this.keptNames()) : cleanProjectName(name);
+        if (this.projects.size >= MAX_PROJECTS) throw new Error(`Blocks holds at most ${MAX_PROJECTS} projects`);
+        const clean = name === undefined || name === "" ? nextProjectName(this.names()) : cleanProjectName(name);
         const now = Date.now();
         const meta: ProjectMeta = { id: createProjectId(), name: clean, enabled: true, createdAt: now, editedAt: now, preview };
-        const project: Project = { meta, flows: initial, draft: !hasBlocks(initial), loadError: null };
-        if (!project.draft) await this.storage.set(initial, projectFlowsPath(meta.id));
+        const project: Project = { meta, flows: initial, loadError: null };
+        await this.storage.set(initial, projectFlowsPath(meta.id));
         this.projects.set(meta.id, project);
-        if (!project.draft) {
-            try {
-                await this.writeIndex();
-            } catch (err) {
-                this.projects.delete(meta.id);
-                // what is said is why the project wasn't made, and the cleanup's failure after it
-                await this.storage.set(null, projectFlowsPath(meta.id)).catch((why: unknown) => {
-                    throw new Error(`${errorMessage(err)} Its file ${projectFlowsPath(meta.id)} wasn't removed either: ${errorMessage(why)}`);
-                });
-                throw err;
-            }
+        try {
+            await this.writeIndex();
+        } catch (err) {
+            this.projects.delete(meta.id);
+            // what is said is why the project wasn't made, and the cleanup's failure after it
+            await this.storage.set(null, projectFlowsPath(meta.id)).catch((why: unknown) => {
+                throw new Error(`${errorMessage(err)} Its file ${projectFlowsPath(meta.id)} wasn't removed either: ${errorMessage(why)}`);
+            });
+            throw err;
         }
         return this.summary(project);
     }
 
-    /** A project's canvas as the page saved it. A draft is written from its first block on. */
+    /** A project's canvas as the page saved it. */
     save(id: unknown, flows: SavedFlows, preview: CanvasPreview | null): Promise<ProjectSummary> {
         return this.serial(async () => {
             const project = this.require(id);
-            if (project.draft && !hasBlocks(flows)) {
-                project.flows = flows;
-                project.meta.preview = preview;
-                return this.summary(project);
-            }
             await this.storage.set(flows, projectFlowsPath(project.meta.id));
-            const before = { meta: { ...project.meta }, flows: project.flows, draft: project.draft, loadError: project.loadError };
+            const before = { meta: { ...project.meta }, flows: project.flows, loadError: project.loadError };
             project.flows = flows;
             project.loadError = null;
-            project.draft = false;
             project.meta.editedAt = Date.now();
             project.meta.preview = preview;
             try {
@@ -281,8 +267,7 @@ export class ProjectStore {
             if (name !== undefined) project.meta.name = name;
             if (typeof enabled === "boolean") project.meta.enabled = enabled;
             try {
-                // a draft's name and switch are written with it, once it has a block
-                if (!project.draft) await this.writeIndex();
+                await this.writeIndex();
             } catch (err) {
                 project.meta = before;
                 throw err;
@@ -291,41 +276,26 @@ export class ProjectStore {
         });
     }
 
-    /** `onlyDraft`: a project kept by now stays, as leaving an empty new one asks. */
-    remove(id: unknown, onlyDraft = false): Promise<boolean> {
+    remove(id: unknown): Promise<void> {
         return this.serial(async () => {
             const project = this.require(id);
-            if (onlyDraft && !project.draft) return false;
             this.projects.delete(project.meta.id);
-            // a draft was never written: there is nothing to take back
-            if (!project.draft) {
-                try {
-                    await this.writeIndex();
-                } catch (err) {
-                    this.projects.set(project.meta.id, project);
-                    throw err;
-                }
-                // the canvas file is emptied, not kept: a deleted project is gone. The
-                // project is deleted by now, so a file that stays says only that
-                await this.storage.set(null, projectFlowsPath(project.meta.id)).catch((why: unknown) => {
-                    throw new Error(`"${project.meta.name}" was deleted, but its file ${projectFlowsPath(project.meta.id)} wasn't emptied: ${errorMessage(why)}`);
-                });
+            try {
+                await this.writeIndex();
+            } catch (err) {
+                this.projects.set(project.meta.id, project);
+                throw err;
             }
-            return true;
-        });
-    }
-
-    /** Lets go of every draft: none is written, so nothing is taken back. How many went. */
-    dropDrafts(): Promise<number> {
-        return this.serial(async () => {
-            const drafts = [...this.projects.values()].filter((p) => p.draft);
-            for (const draft of drafts) this.projects.delete(draft.meta.id);
-            return drafts.length;
+            // the canvas file goes: a deleted project is gone. The project is
+            // deleted by now, so a file that stays says only that
+            await this.storage.set(null, projectFlowsPath(project.meta.id)).catch((why: unknown) => {
+                throw new Error(`"${project.meta.name}" was deleted, but its file ${projectFlowsPath(project.meta.id)} wasn't removed: ${errorMessage(why)}`);
+            });
         });
     }
 
     private summary(p: Project): ProjectSummary {
-        return { ...p.meta, draft: p.draft, loadError: p.loadError, flowCount: p.loadError ? 0 : flowCount(p.flows) };
+        return { ...p.meta, loadError: p.loadError, flowCount: p.loadError ? 0 : flowCount(p.flows) };
     }
 
     private require(id: unknown): Project {
@@ -339,22 +309,12 @@ export class ProjectStore {
         if (!this.opened) throw new Error("The projects haven't been read yet");
     }
 
-    /**
-     * The projects kept: a draft is only its editor's until it has a block. A
-     * draft whose window closed lives on here unseen while another window is
-     * open (until none is: dropDrafts), so it takes no name and no place, and
-     * nothing is written of it.
-     */
-    private kept(): Project[] {
-        return [...this.projects.values()].filter((p) => !p.draft);
-    }
-
-    private keptNames(): string[] {
-        return this.kept().map((p) => p.meta.name);
+    private names(): string[] {
+        return [...this.projects.values()].map((p) => p.meta.name);
     }
 
     private writeIndex(): Promise<void> {
-        return this.storage.set({ version: PROJECTS_VERSION, projects: this.kept().map((p) => p.meta) }, PROJECTS_FILE);
+        return this.storage.set({ version: PROJECTS_VERSION, projects: [...this.projects.values()].map((p) => p.meta) }, PROJECTS_FILE);
     }
 
     /** Changes run one at a time, each written before the next. */

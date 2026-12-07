@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { BUILTIN } from "../src/lib/names";
 import { cleanTime, nextRun, scheduleOf } from "../src/lib/schedule";
 import { CATCH_UP_DELAY_MS, MAX_SLEEP_MS, SCHEDULES_FILE } from "../src/lib/scheduler";
-import { WAIT, flows, say, setup, type Draft } from "./helpers/runtime";
+import { WAIT, flows, onRun, say, setup, until, type Draft } from "./helpers/runtime";
 import { testClock } from "./helpers/clock";
 
 const MINUTE = 60_000;
@@ -259,6 +259,23 @@ describe("the service's schedules", () => {
         await after.time.advance(2 * HOUR);
         expect(runs(after, id)).toBe(0);
         expect(nextOf(after, id).map(at)).toEqual(["2026-06-13 04:00 EDT"]);
+    });
+});
+
+describe("Run on a project of schedules", () => {
+    test("runs its schedules' flows once, and a When Run is clicked flow alone when it has one", async () => {
+        const s = await serviceAt("2026-06-10T09:00:00");
+        const scheduled = await s.make("Watch", flows(every(10, "minutes", say("ran"))));
+        expect(await s.call.runFlows({ project: scheduled })).toBe(1);
+        await until("the schedule's flow to run", () => runs(s, scheduled) === 1);
+        // the schedule keeps its own time
+        await s.time.advance(9 * MINUTE);
+        expect(runs(s, scheduled)).toBe(1);
+
+        const both = await s.make("Both", flows(every(10, "minutes", say("scheduled")), onRun(say("clicked"))));
+        expect(await s.call.runFlows({ project: both })).toBe(1);
+        await until("the Run flow to run", () => runs(s, both, "clicked") === 1);
+        expect(runs(s, both, "scheduled")).toBe(0);
     });
 });
 

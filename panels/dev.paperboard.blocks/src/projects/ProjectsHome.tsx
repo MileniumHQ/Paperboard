@@ -88,7 +88,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
             <PaperPage width="wide">
                 <PaperPageHeader icon="extension" title="Projects">
                     {/* an empty page offers this in its empty state instead */}
-                    <Show when={props.projects.kept().length > 0}>{newProject()}</Show>
+                    <Show when={props.projects.list().length > 0}>{newProject()}</Show>
                 </PaperPageHeader>
                 <Index each={props.projects.computers()}>
                     {(computer) => (
@@ -100,7 +100,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                 <PaperComputerNotes {...unlisted()} />
                 <Show when={props.projects.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading projects" />}>
                     <Show
-                        when={props.projects.kept().length > 0}
+                        when={props.projects.list().length > 0}
                         fallback={
                             // unreadable is not empty
                             <Show when={!computerNotes(unlisted()).some((note) => note.failed)}>
@@ -111,7 +111,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                         }
                     >
                         <PaperMediaCardGroup minCardWidth="card-min">
-                            <For each={props.projects.kept()}>
+                            <For each={props.projects.list()}>
                                 {(project) => (
                                     <PaperMediaCard
                                         effect={false}

@@ -71,11 +71,10 @@ export function createProjects() {
         several: createMemo(() => computers().length > 1),
         /** every computer's projects are read, or it's known why not; or some projects are known */
         loaded: createMemo(() => {
-            if (state.projects.some((p) => !p.draft)) return true;
+            if (state.projects.length) return true;
             return listed() && computers().every((c) => c.error !== undefined || c.state?.loaded || (c.status !== "connected" && c.status !== "connecting"));
         }),
-        /** the projects Home shows: a draft is only seen in its editor */
-        kept: () => state.projects.filter((p) => !p.draft),
+        list: () => state.projects,
         find: (key: string): PlacedProject | undefined => state.projects.find((p) => p.key === key),
         /** `flows`: what it starts with, as a template gives it */
         create: async (on: string, name?: string, flows?: SavedFlows) => at(on, await blocksOn(on).calls.createProject({ name, flows })),
@@ -86,8 +85,6 @@ export function createProjects() {
         remove: ({ id, computer }: ProjectRef) => blocksOn(computer).calls.deleteProject({ project: id }),
         /** asks a service to read its projects again, after they couldn't be read */
         readAgain: (computer: string) => blocksOn(computer).calls.readProjects(),
-        /** a new project left without a block is not kept; the service checks it still is a draft */
-        discardDraft: ({ id, computer }: ProjectRef) => blocksOn(computer).calls.deleteProject({ project: id, onlyDraft: true }),
     };
 }
 

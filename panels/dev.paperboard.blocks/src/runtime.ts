@@ -8,6 +8,7 @@ import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from
 import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
 import { RUN_STOPPED } from "./lib/failure";
+import { isScheduleHat } from "./lib/schedule";
 import { ProjectStore, readPreview, type ProjectStorage } from "./lib/projects";
 import { DataStore } from "./lib/data";
 import { Scheduler, systemClock, type Clock } from "./lib/scheduler";
@@ -52,7 +53,14 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         // a failure is said as a sentence in the console and on its block, whoever worded it
         const message = level === "error" && !/[.!?…]$/.test(text) ? `${text}.` : text;
         const entry: LogEntry = { id: nextLogId++, at: Date.now(), level, message, project, ...(blockId ? { blockId } : {}) };
-        setState((prev) => ({ log: [...prev.log, entry].slice(-MAX_LOG) }));
+        // each project keeps its own last lines, so a busy one never pushes a quiet one's out
+        setState((prev) => {
+            let mine = 0;
+            for (const line of prev.log) if (line.project === project) mine++;
+            if (mine < MAX_LOG) return { log: [...prev.log, entry] };
+            const oldest = prev.log.findIndex((line) => line.project === project);
+            return { log: [...prev.log.slice(0, oldest), ...prev.log.slice(oldest + 1), entry] };
+        });
     }
 
     function publishRunning(): void {
@@ -61,8 +69,8 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         setState({ running });
     }
 
-    /** The projects a flow can name: a draft isn't kept until it has a block. */
-    const keptProjects = () => store.list().filter((p) => !p.draft).map((p) => p.id);
+    /** The projects a flow can name. */
+    const projectIds = () => store.list().map((p) => p.id);
 
     const runningCount = (project: string) => [...runs.values()].filter((owner) => owner === project).length;
 
@@ -73,7 +81,7 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     /** The project list changed: every window hears it, the registry is told, and the listening follows. */
     function publishProjects(): void {
         setState({ projects: store.list() });
-        announcer.projects(keptProjects()).then(
+        announcer.projects(projectIds()).then(
             (current) => {
                 if (!current || !announceFailed) return;
                 announceFailed = false;
@@ -245,10 +253,12 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         return count;
     }
 
-    /** Starts a project's "When Run is clicked" flows; how many started. */
+    /** Starts a project's "When Run is clicked" flows, or with none, its schedules' flows once; how many started. */
     function runProject(project: unknown): number {
         const flows = store.flows(project);
-        const hats = enabledStacks(flows).filter((b) => b.type === BUILTIN.onRun);
+        const stacks = enabledStacks(flows);
+        const onRun = stacks.filter((b) => b.type === BUILTIN.onRun);
+        const hats = onRun.length ? onRun : stacks.filter((b) => isScheduleHat(b.type));
         if (!hats.length) throw new Error('Add a "When Run is clicked" block for Run to start');
         for (const hat of hats) void start(String(project), flows, hat, null);
         return hats.length;
@@ -290,21 +300,20 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         createProject: call(({ name, flows }) => changing(store.create(name, flows))),
         updateProject: call(({ project, name, enabled }) => changing(store.update(project, { name, enabled }))),
         duplicateProject: call(({ project }) => changing(store.duplicate(project))),
-        deleteProject: call(async ({ project, onlyDraft }) => {
-            let deleted: boolean;
+        deleteProject: call(async ({ project }) => {
             try {
-                deleted = await changing(store.remove(project, onlyDraft === true));
+                await changing(store.remove(project));
             } finally {
-                // a deleted project's flows stop with it, also when its file couldn't be emptied after
-                if (!store.has(project)) stop(project);
+                // a deleted project's flows stop with it, also when its file couldn't be removed after
+                if (!store.has(project)) {
+                    stop(project);
+                    setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
+                }
             }
             // its Data goes with it; the project is deleted by now, so Data that stays says only that
-            if (deleted) {
-                await data.remove(project).catch((why: unknown) => {
-                    throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
-                });
-            }
-            return { deleted };
+            await data.remove(project).catch((why: unknown) => {
+                throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
+            });
         }),
         readProjects: async () => {
             if ((await read) === null) return;
@@ -345,14 +354,14 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         try {
             await announcer.register(
                 blocksPanelBlocks({
-                    projects: keptProjects,
+                    projects: projectIds,
                     project: (id) => store.summaryOf(id),
                     runningCount,
                     setEnabled: async (id, enabled) => void (await changing(store.update(id, { enabled }))),
                     run: runProject,
                     stop: (id) => stop(store.summaryOf(id).id),
                 }),
-                keptProjects(),
+                projectIds(),
             );
         } catch (err) {
             // the projects still run; only flows that drive them are missing their blocks
@@ -361,12 +370,6 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         }
         const flows = store.running().reduce((n, p) => n + enabledStacks(p.flows).filter((b) => isHat(b.type)).length, 0);
         console.log(`[${PANEL_ID}] ${store.list().length} project(s), ${flows} flow(s) switched on.`);
-    }
-
-    /** With no page open, no editor shows a draft any more: they go, as leaving one does. */
-    async function pagesChanged(open: number): Promise<void> {
-        if (open > 0 || (await read) !== null) return;
-        if ((await store.dropDrafts()) > 0) publishProjects();
     }
 
     // Backups: everything Blocks keeps is in the panel's files (the project index, one file per
@@ -417,5 +420,5 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         await Promise.all([store.pause(), data.pause(), scheduler.pause()]);
     }
 
-    return { calls, init, pagesChanged, backup };
+    return { calls, init, backup };
 }

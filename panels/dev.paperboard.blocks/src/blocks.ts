@@ -6,7 +6,7 @@ import type { ProjectSummary } from "./panel";
 
 /** What the blocks do, as the service does it. */
 export interface BlocksPanelHost {
-    /** the kept projects' ids, the most recently edited first (drafts aren't kept yet) */
+    /** the projects' ids, the most recently edited first */
     projects(): string[];
     /** throws for a project that doesn't exist */
     project(id: string): ProjectSummary;
@@ -79,7 +79,7 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
                 name: "Run Project",
                 category: CATEGORY,
                 icon: "play_arrow",
-                description: 'Starts its "When Run is clicked" flows, as its Run button does, and gives how many started',
+                description: 'Starts its "When Run is clicked" flows (or with none, its schedules\' flows once), as its Run button does, and gives how many started',
                 text: "run {project}",
                 inputs: { project: { type: "project", name: "Project" } },
                 output: "number",
