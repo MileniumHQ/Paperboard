@@ -42,10 +42,22 @@ function readPending(execPath: string): PendingCraneUpdate | null {
     return state;
 }
 
+// One confirmation at a time: the daemon confirms as it starts and again
+// as a host asks system:info, and a second one run alongside would find the
+// parked folder half removed. One after another, the later finds it gone.
+let confirming: Promise<unknown> = Promise.resolve();
+
 // Called while the new daemon answers an authenticated host's
 // system:info. The old daemon's version cannot acknowledge a newer release.
 // A matching version AND installed bytes are required before parking ends.
-export async function confirmCraneUpdate(execPath: string, runningVersion: string): Promise<boolean> {
+export function confirmCraneUpdate(execPath: string, runningVersion: string): Promise<boolean> {
+    const run = confirming.then(() => confirmOnce(execPath, runningVersion));
+    // quiet: each caller hears its own failure; the next still runs
+    confirming = run.catch(() => undefined);
+    return run;
+}
+
+async function confirmOnce(execPath: string, runningVersion: string): Promise<boolean> {
     const pending = readPending(execPath);
     if (!pending || pending.version !== runningVersion) return false;
     if (await hashFile(execPath, "sha256") !== pending.binarySha256) throw new Error("Daemon update executable changed before confirmation");
