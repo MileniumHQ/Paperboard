@@ -19,10 +19,20 @@ export function startCommunicator(ipcMain: IpcMain) {
         }
     });
 
+    // the computers Add Computer offers: found nearby and not already
+    // Paperboard's, pushed when that changes (one found, or one paired)
+    let offered = "";
+    const offer = (services: DiscoveredComputer[]) => {
+        const addable = connectionPool.addable(services);
+        const key = JSON.stringify(addable);
+        if (key === offered) return;
+        offered = key;
+        pushToShells("discovery-changed", addable);
+    };
     // a paired computer seen at a new address is followed there
     const onDiscovery = (services: DiscoveredComputer[]) => {
         void connectionPool.followDiscovered(services);
-        pushToShells("discovery-changed", services);
+        offer(services);
     };
     // a failure to browse is kept and said by discovery-list
     discovery.start();
@@ -35,6 +45,7 @@ export function startCommunicator(ipcMain: IpcMain) {
         pushToShells("computers-changed", {
             computers: connectionPool.listComputers(),
         });
+        offer(discovery.list());
     };
     connectionPool.on("change", onPoolChange);
     const onUnreachable = () => discovery.rediscover();

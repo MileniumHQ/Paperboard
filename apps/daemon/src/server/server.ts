@@ -264,7 +264,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
             return tlsIdentity && address && typeof address === "object" ? { port: address.port, cert: tlsIdentity.cert } : null;
         },
         refusal: config.noAuth ? "This daemon runs with --no-auth, so other computers can't be paired with it" : null,
-        advertise: config.options.advertise !== false,
+        advertise: config.options.advertise !== false ? config.icon : null,
         onChange: networkChanged,
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
@@ -552,7 +552,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             // announce over mDNS, with who this daemon is: a loopback-only
             // daemon has no TLS identity and nothing to announce
             if (options.advertise !== false && tlsIdentity) {
-                lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert) }));
+                lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert), icon: config.icon }));
             }
 
             backupServiceFor(engine).locations.start();

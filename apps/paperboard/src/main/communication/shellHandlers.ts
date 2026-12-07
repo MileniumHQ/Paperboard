@@ -117,7 +117,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
         "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
 
-        "discovery-list": () => discovery.look(),
+        "discovery-list": () => connectionPool.addable(discovery.look()),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
         "computer-setup-start": ({ host }) => computerSetups.start(host),
         "computer-setup-sign-in": ({ jobId, username, password }) => computerSetups.signIn(jobId, username, password),

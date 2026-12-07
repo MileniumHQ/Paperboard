@@ -313,6 +313,21 @@ export class ConnectionPool extends EventEmitter {
         this.emit("change");
     }
 
+    /** Of the computers found nearby, the ones not already Paperboard's: no paired computer, nor this one. */
+    public addable(found: DiscoveredComputer[]): DiscoveredComputer[] {
+        const own = readTlsCert(getLocalDir());
+        const known = new Set<string>(own ? [certFingerprint(own)] : []);
+        for (const comp of this.computers.values()) {
+            if (!comp.cert) continue;
+            try {
+                known.add(certFingerprint(comp.cert));
+            } catch {
+                continue; // quiet: a certificate that doesn't parse fails that computer's own connection, which says so
+            }
+        }
+        return found.filter((computer) => !computer.fingerprint || !known.has(computer.fingerprint));
+    }
+
     /**
      * Nearby computers changed: a paired one seen under its certificate's
      * fingerprint at a new address, name or port is followed there.

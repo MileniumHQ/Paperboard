@@ -9,6 +9,7 @@ import { getPaperboardDir } from "../core/paths";
 import pkg from "../../package.json";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { mdnsHostName } from "../server/hostname";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 
 export const PAPERCRANE_MDNS_TYPE = "papercrane";
 // the daemon's package.json version, which sync-versions keeps equal to the app's
@@ -21,6 +22,8 @@ export interface AdvertiseOptions {
     /** the SHA-256 fingerprint of this daemon's TLS certificate: who it is,
      *  whatever its address, so a paired computer is found again by it */
     fingerprint: string;
+    /** what kind of computer it is, so it's drawn as itself before it's paired */
+    icon: ComputerIcon;
 }
 
 export interface AdvertisementHandle {
@@ -156,6 +159,7 @@ export function advertisePaperCrane(
                     name: os.hostname(),
                     ver: PAPERCRANE_VERSION,
                     os: process.platform,
+                    icon: options.icon,
                     fp: options.fingerprint,
                 },
             });

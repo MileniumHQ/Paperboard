@@ -404,7 +404,7 @@ describe("a paired computer found again", () => {
 			const record = () => pool.listComputers().find((c) => c.id === id)!;
 			await waitFor("the paired computer to connect", () => record().status.connected);
 			const fingerprint = new crypto.X509Certificate(far.cert).fingerprint256;
-			const sighting = (host: string, port: number) => [{ id: "seen", name: "far", host, port, fingerprint }];
+			const sighting = (host: string, port: number) => [{ id: "seen", name: "far", host, port, icon: "computer" as const, fingerprint }];
 
 			await pool.followDiscovered(sighting("127.0.0.4", far.port));
 			expect({ host: record().host, port: record().port }).toEqual({ host: "127.0.0.2", port: far.port });

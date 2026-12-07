@@ -134,6 +134,8 @@ export interface DiscoveredComputer {
     port: number;
     version?: string;
     os?: string;
+    /** what kind of computer it is */
+    icon: ComputerIcon;
     /** its TLS certificate's SHA-256 fingerprint: who it is, whatever its address */
     fingerprint?: string;
 }

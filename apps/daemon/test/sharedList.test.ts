@@ -379,7 +379,7 @@ describe("pairing two lists", () => {
 // Inventory: Security — the port is open exactly while it's used, in whatever order it was asked to open and close.
 test("a close asked for while the port opens doesn't close it under what uses it", async () => {
 	const dir = tempDir();
-	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: null, onChange: () => undefined });
 	let used = false;
 	const opening = port.open().then(() => { used = true; });
 	await Promise.all([opening, port.close(() => used)]);
@@ -395,7 +395,7 @@ test("a close asked for while the port opens doesn't close it under what uses it
 test("a kept port that isn't one is set aside, and the network port opens", async () => {
 	const dir = tempDir();
 	fs.writeFileSync(path.join(dir, "network.json"), "null");
-	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: false, onChange: () => undefined });
+	const port = new NetworkPort({ dir, preferredPort: 0, serve: () => undefined, own: () => null, refusal: null, advertise: null, onChange: () => undefined });
 	await port.open();
 	expect(port.current()).not.toBeNull();
 	expect(port.isKept()).toBe(true);

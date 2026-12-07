@@ -471,7 +471,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(s) => (
                                     <PaperSelectorItem
                                         value={suggestionKey(s)}
-                                        icon="desktop_windows"
+                                        icon={s.icon}
                                         description={`${s.host}:${s.port}`}
                                     >
                                         {s.name.replace(/\.local$/i, "")}
