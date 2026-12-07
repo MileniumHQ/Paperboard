@@ -1,6 +1,7 @@
 // Blockly's right-click menus as PaperUI's compact context menu: each item
 // with its symbol before its text, as PaperContextMenuItem draws one. Blockly's "Help"
-// opens Blockly's website, which a panel doesn't, so it's gone.
+// opens Blockly's website, which a panel doesn't, so it's gone. Delete counts
+// the blocks a person sees, not the values Blockly keeps in their holes.
 import * as Blockly from "blockly";
 
 /** the class of an item's symbol, styled in Editor.module.css */
@@ -39,6 +40,15 @@ function withIcon(id: string, text: string | HTMLElement): HTMLElement {
     return row;
 }
 
+/** The blocks a stack's delete takes, without the next ones (they stay) or the values held in shadows (Blockly counts them). */
+function deleteText(scope: Blockly.ContextMenuRegistry.Scope): string {
+    const block = scope.block;
+    if (!block) return Blockly.Msg.DELETE_BLOCK!;
+    const count = (from: Blockly.Block | null) => from?.getDescendants(false).filter((b) => !b.isShadow()).length ?? 0;
+    const n = count(block) - count(block.getNextBlock());
+    return n === 1 ? Blockly.Msg.DELETE_BLOCK! : Blockly.Msg.DELETE_X_BLOCKS!.replace("%1", String(n));
+}
+
 let done = false;
 
 /** Gives Blockly's menu items their symbols. Once per page: the registry is Blockly's, shared by every workspace. */
@@ -50,7 +60,7 @@ export function paperContextMenus(): void {
     for (const id of Object.keys(ICONS)) {
         const item = registry.getItem(id);
         if (!item || !("displayText" in item) || item.displayText === undefined) continue;
-        const original = item.displayText;
+        const original = id === "blockDelete" ? deleteText : item.displayText;
         registry.unregister(id);
         registry.register({
             ...item,

@@ -111,11 +111,14 @@ export function createLibraryModel(options: {
         const id = shownPanel();
         return id ? kept(previous, projectsOf(id).map((p) => pictured({ id: p.id, name: p.name }, projectIcon(p)))) : [];
     }, []);
-    const shownProject = createMemo(() => {
-        const id = shownPanel();
-        if (!id) return null;
+    /** The project a panel's blocks are for: the one picked in its menu, or its first. */
+    const projectFor = (id: string) => {
         const offered = projectsOf(id);
         return offered.find((p) => p.id === chosenProjects()[id])?.id ?? offered[0]?.id ?? null;
+    };
+    const shownProject = createMemo(() => {
+        const id = shownPanel();
+        return id ? projectFor(id) : null;
     });
 
     /** A panel's blocks under their categories: its own, then the chosen project's, then every property. */
@@ -156,7 +159,8 @@ export function createLibraryModel(options: {
         if (words) {
             const all: Group[] = [
                 ...BUILTIN_SECTIONS.filter((s) => !s.custom).map((s) => ({ label: s.name, icon: { symbol: s.icon }, blocks: s.contents })),
-                ...registry().sections.map((s) => {
+                // of a panel's projects, only the one picked in its section (or its first): ten bots aren't ten copies of every block
+                ...registry().sections.filter((s) => !s.project || s.project === projectFor(s.panelId)).map((s) => {
                     const project = s.project ? projectOf(s.panelId, s.project) : undefined;
                     return {
                         // a project's blocks show the project, as its panel shows it
