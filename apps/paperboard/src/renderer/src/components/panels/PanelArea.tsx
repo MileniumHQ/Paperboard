@@ -2,7 +2,8 @@ import { createMemo, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { PanelPlaces } from "@mileniumhq/paperapi";
 import { PaperFlex, PaperPresence, PaperSlidePage } from "@mileniumhq/paperui";
-import type { ComputerInfo } from "../../lib/shell";
+import { isBrowserShell, type ComputerInfo } from "../../lib/shell";
+import { backInShell, followBrowserBack } from "../../lib/browserBack";
 import type { useComputers } from "../../hooks/useComputers";
 import type { usePanelRestarts } from "../../hooks/usePanelRestarts";
 import type { usePanels } from "../../hooks/usePanels";
@@ -65,6 +66,17 @@ export default function PanelArea(props: {
         if (back) back();
         else props.navigation.home();
     };
+    // in a browser tab, its Back: a dialog first, then the panel's places, then the launcher
+    if (isBrowserShell()) {
+        onCleanup(
+            followBrowserBack(() => {
+                if (backInShell()) return true;
+                if (!props.navigation.open()) return false;
+                pageBack();
+                return true;
+            }),
+        );
+    }
 
     // what is opening, by panel key: the wide layout's bar waits for it
     const [opening, setOpening] = createStore<Record<string, boolean>>({});
