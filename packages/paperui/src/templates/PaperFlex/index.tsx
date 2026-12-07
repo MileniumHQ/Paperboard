@@ -23,6 +23,11 @@ export type PaperFlexGap = PaperFlexSpacing;
 export type PaperFlexPadding = PaperFlexSpacing;
 export type PaperFlexBackground = PaperBackgroundSurface | (string & {});
 
+// Centered content taller than its box (a wizard step in a short window)
+// starts at the top, where it can be scrolled to, instead of spilling past
+// both ends; "safe" where the browser has it
+const CENTER = typeof CSS !== "undefined" && CSS.supports("justify-content", "safe center") ? "safe center" : "center";
+
 export interface PaperFlexProps
     extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onResize">,
         PaperLayoutProps {
@@ -174,9 +179,9 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
             // inline display would otherwise win over the browser's own rule
             display: props.hidden ? "none" : "flex",
             "flex-direction": local.direction || "column",
-            "align-items": local.align ?? (local.center ? "center" : undefined),
+            "align-items": local.align ?? (local.center ? CENTER : undefined),
             "justify-content":
-                local.justify ?? (local.center ? "center" : undefined),
+                local.justify ?? (local.center ? CENTER : undefined),
             "flex-wrap":
                 typeof local.wrap === "boolean"
                     ? local.wrap
