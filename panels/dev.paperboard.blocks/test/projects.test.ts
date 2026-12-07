@@ -95,7 +95,7 @@ describe("changing a project", () => {
 
     test("a change that fails says exactly what happened, and what wasn't done stays undone", async () => {
         const mem = memory();
-        // a project file can be written, but not emptied, while the list can't be written
+        // a project file can be written, but not removed, while the list can't be written
         let listWrites = true;
         const store = new ProjectStore({
             get: mem.storage.get,
