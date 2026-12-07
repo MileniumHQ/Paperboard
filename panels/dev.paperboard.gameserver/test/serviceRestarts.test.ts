@@ -208,7 +208,11 @@ describe("servers through restarts", () => {
         off();
 
         const before = readTree(serverDir("s-b"));
+        // pressed twice, or again from a window that still showed it: removed once, and neither press fails
+        expect(await Promise.all([serverCalls("s-b").removeServer(), serverCalls("s-b").removeServer()])).toEqual([{ removed: "s-b" }, { removed: "s-b" }]);
         expect(await serverCalls("s-b").removeServer()).toEqual({ removed: "s-b" });
+        // a server that never was is still refused
+        await expect(serverCalls("s-never").removeServer()).rejects.toThrow("Choose a server that has not been removed");
         expect(readTree(serverDir("s-b"))).toEqual(before);
         const saved = JSON.parse(fs.readFileSync(configFile, "utf8"));
         expect(saved.servers.map((s: { id: string }) => s.id)).toEqual(["s-a"]);
