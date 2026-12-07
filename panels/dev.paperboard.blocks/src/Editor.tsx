@@ -476,7 +476,7 @@ export default function Editor(props: {
                                 </PaperButton>
                             </PaperEffect>
                             <PaperEffect variant="success">
-                                <PaperButton variant="success" icon disabled={!ready()} onClick={run} title="Run the flows that start when Run is clicked" aria-label="Run">
+                                <PaperButton variant="success" icon disabled={!ready()} onClick={run} title="Run the flows that start when Run is clicked, or with none, the schedules once" aria-label="Run">
                                     <PaperIcon>play_arrow</PaperIcon>
                                 </PaperButton>
                             </PaperEffect>
