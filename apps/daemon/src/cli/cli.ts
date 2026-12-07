@@ -269,7 +269,10 @@ ${ENVIRONMENT_HELP}`);
         .summary("show what this computer is, as Paperboard names it")
         .description("Print the identity this daemon reports to Paperboard: the OS, what is built on it, the machine it runs in, the motherboard, and an agent operating it.")
         .option("--json", "print the identity as JSON")
+        // read by nothing here, taken like every other command's so one line can pass it to any
+        .addOption(dataDirOption())
         .action((opts: Record<string, unknown>) => {
+            applyDataDir(opts, env);
             run({ kind: "identify", json: opts.json === true });
         });
 

@@ -38,6 +38,12 @@ describe("the daemon command line works headless", () => {
 		await crane.stop();
 	});
 
+	test("identify takes --data-dir like every other command", async () => {
+		const identified = await runCrane(["identify", "--json", "--data-dir", dataDir()], childEnv(dataDir()));
+		expect(identified.code).toBe(0);
+		expect(typeof JSON.parse(identified.output).icon).toBe("string");
+	});
+
 	// a pidfile a crash left behind names a PID the system may have handed
 	// to another program since: a busy port never ends that program
 	test("a busy port is not reclaimed from a recorded PID that now runs another program", async () => {
