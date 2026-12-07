@@ -195,7 +195,9 @@ export class Providers {
                 command: program,
                 args: ["serve", "--hostname", "127.0.0.1", "--port", String(port)],
                 cwd: this.deps.cwd,
-                env: { ...this.deps.env(), OPENCODE_SERVER_PASSWORD: password },
+                // both names OpenCode reads, OPENCODE_PASSWORD winning: one a person set for
+                // their own OpenCode would otherwise lock this server's own requests out
+                env: { ...this.deps.env(), OPENCODE_SERVER_PASSWORD: password, OPENCODE_PASSWORD: password },
                 stdin: false,
             });
             const end = Date.now() + READY_MS;

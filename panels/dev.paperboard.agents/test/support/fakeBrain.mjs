@@ -408,7 +408,8 @@ async function opencode() {
         // its provider server: basic auth with the password it was started with
         const host = argv[argv.indexOf("--hostname") + 1];
         const port = Number(argv[argv.indexOf("--port") + 1]);
-        const expected = `Basic ${Buffer.from(`opencode:${process.env.OPENCODE_SERVER_PASSWORD}`).toString("base64")}`;
+        // as OpenCode 2.4 reads it: OPENCODE_PASSWORD wins over OPENCODE_SERVER_PASSWORD
+        const expected = `Basic ${Buffer.from(`opencode:${process.env.OPENCODE_PASSWORD ?? process.env.OPENCODE_SERVER_PASSWORD}`).toString("base64")}`;
         // what it was told, read again on every request so a test can change it as it goes:
         //   plan.integrations    the providers it knows (else the captured list)
         //   plan.catalogMs       how long its catalog takes to load (default 300). As OpenCode 2's, it starts loading
