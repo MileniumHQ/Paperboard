@@ -75,3 +75,21 @@ test("a server of another computer isn't said to be gone before the paired compu
         dispose();
     });
 });
+
+// a window opened while another computer hasn't answered shows its servers as last seen there:
+// a server removed since (a ghost) or stopped since can't be acted on until that computer says what is so
+test("a server shown as last seen can't be acted on until its computer answers", () => {
+    createRoot((dispose) => {
+        first = [computer("a", "Desk", []), { ...computer("b", "Attic", ["Removed since"]), status: "connecting", stale: true }];
+        const servers = createServers();
+        expect(servers.all().map((server) => [server.name, server.unconfirmed])).toEqual([["Removed since", true]]);
+        tell([computer("a", "Desk", []), { ...computer("b", "Attic", ["Removed since"]), status: "off", stale: true }]);
+        expect(servers.all().map((server) => [server.away, server.unconfirmed])).toEqual([[true, true]]);
+        // it answered: the server is gone, or as it is now and can be acted on
+        tell([computer("a", "Desk", []), computer("b", "Attic", [])]);
+        expect(servers.all()).toEqual([]);
+        tell([computer("a", "Desk", []), computer("b", "Attic", ["Here"])]);
+        expect(servers.all().map((server) => [server.away, server.unconfirmed])).toEqual([[false, false]]);
+        dispose();
+    });
+});
