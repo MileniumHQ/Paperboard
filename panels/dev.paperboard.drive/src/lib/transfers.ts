@@ -333,6 +333,7 @@ export class Transfers {
         void run(running).finally(() => clearTimeout(shows)).then(
             (landed) => {
                 this.running.delete(id);
+                this.dropFailedMatching(running.shown);
                 this.tell();
                 if (effect === "zip") return this.options.onPacked(id, landed[0]!);
                 this.options.changed(place, [folder]);
@@ -342,6 +343,8 @@ export class Transfers {
                 // quiet: the list says why, until it's dismissed
                 if (running.stop.signal.aborted) this.running.delete(id);
                 else {
+                    // replace an earlier failure for the same transfer instead of stacking duplicates
+                    this.dropFailedMatching(running.shown, id);
                     running.shown.error = errorMessage(err);
                     running.shows = true;
                 }
@@ -350,6 +353,22 @@ export class Transfers {
             },
         );
         return id;
+    }
+
+    /** Removes any earlier failed row for the same transfer, so retries update in place instead of stacking. */
+    private dropFailedMatching(target: DriveTransfer, keepId?: string): void {
+        for (const [otherId, other] of this.running) {
+            if (otherId === keepId || other.shown.error === undefined) continue;
+            if (
+                other.shown.place === target.place &&
+                other.shown.folder === target.folder &&
+                other.shown.effect === target.effect &&
+                other.shown.name === target.name &&
+                other.shown.count === target.count
+            ) {
+                this.running.delete(otherId);
+            }
+        }
     }
 
     private progress(running: Running, done: number, total: number): void {

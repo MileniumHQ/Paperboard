@@ -19,7 +19,7 @@ import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
 import { trash } from "./drops";
 import { elsewhere, isMac, keyName } from "./keys";
-import { parentOf, type DriveEntry } from "./lib/contract";
+import { parentOf, shortName, type DriveEntry } from "./lib/contract";
 import { createFiles } from "./lib/files";
 import { whereOf, type PlacedPlace } from "./places";
 import { createPreview } from "./preview";
@@ -110,7 +110,7 @@ export default function FoundView(props: FoundViewProps) {
                 if (cannot !== null) throw new Error(`${cannot} Delete it in its folder instead.`);
                 props.onGone?.(some);
             } catch (err) {
-                showError(some.length === 1 ? `Couldn't delete “${some[0].entry.name}”` : `Couldn't delete ${some.length} items`, err);
+                showError(some.length === 1 ? `Couldn't delete “${shortName(some[0].entry.name)}”` : `Couldn't delete ${some.length} items`, err);
             }
         }
     }

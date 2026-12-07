@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shortName } from "../src/lib/contract";
 import { nameProblem, pathParts } from "../src/lib/drive";
 import { openDrive } from "./helpers/drive";
 
@@ -89,5 +90,15 @@ describe("paths", () => {
         await expect(drive.rename("", "x")).rejects.toThrow("whole drive");
         await expect(drive.delete([""])).rejects.toThrow("whole drive");
         await expect(drive.move([""], "")).rejects.toThrow("whole drive");
+    });
+
+    test("shortName truncates very long names cleanly and preserves extensions and emoji", () => {
+        expect(shortName("short.txt")).toBe("short.txt");
+        const longFolder = "A".repeat(254);
+        expect(shortName(longFolder)).toBe(`${"A".repeat(47)}…`);
+        const longFile = `${"B".repeat(200)}.txt`;
+        expect(shortName(longFile)).toBe(`${"B".repeat(43)}….txt`);
+        const emojis = "🎉".repeat(60);
+        expect(Array.from(shortName(emojis, 10))).toHaveLength(10);
     });
 });

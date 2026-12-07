@@ -5,7 +5,7 @@
 import { createSignal } from "solid-js";
 import { showError, showToast, type PaperFileViewFiles, type PaperFileViewRef, type PaperFileViewSort } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
-import { parentOf } from "./lib/contract";
+import { parentOf, shortName } from "./lib/contract";
 import { createFiles } from "./lib/files";
 import { createUploads } from "./lib/uploads";
 import { placeOf } from "./places";
@@ -21,7 +21,7 @@ export function createPlaceView(key: string) {
 
     const uploads = createUploads(files, {
         landed: (entry) => void shown?.reload(parentOf(entry.path)),
-        failed: (name, err) => showError(`Couldn't upload “${name}”`, err),
+        failed: (name, err) => showError(`Couldn't upload “${shortName(name)}”`, err),
         finished: (landed) => {
             if (landed > 0) showToast({ title: landed === 1 ? "Uploaded 1 file" : `Uploaded ${landed} files`, icon: "cloud_done", variant: "success" });
         },
@@ -35,7 +35,7 @@ export function createPlaceView(key: string) {
             uploads.add(picked.map(({ file, path }) => ({ file, folder: path.includes("/") ? folderOf.get(parentOf(path))! : into })));
             if (made.length > 0) void shown?.reload(into);
         } catch (err) {
-            showError(`Couldn't upload ${picked.length === 1 ? `“${picked[0]!.file.name}”` : "the folder"}`, err);
+            showError(`Couldn't upload ${picked.length === 1 ? `“${shortName(picked[0]!.file.name)}”` : "the folder"}`, err);
         }
     }
 
