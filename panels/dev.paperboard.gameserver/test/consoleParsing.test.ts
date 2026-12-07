@@ -40,5 +40,7 @@ describe("a server's console", () => {
         handleProcessData(server, "World saved\nShutting down");
         handleProcessExit(server, 0);
         expect(server.state.serverEntries.map((e) => e.content)).toEqual(["Saving world", "[Server] Stopping to restore a backup...", "World saved", "Shutting down", "[Server] Process stopped."]);
+        // a stop that was asked for, or a clean exit, isn't said as a warning
+        expect(server.state.serverEntries.at(-1)?.type).toBe("info");
     });
 });
