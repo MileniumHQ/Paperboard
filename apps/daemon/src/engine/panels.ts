@@ -15,7 +15,6 @@ import { RpcError } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
 import { requireReleaseOrder } from "../packages/releasePolicy";
 import { needsNewerPaperboard } from "../panels/panelNeeds";
-import { isRecord } from "../core/storage";
 import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { fetchRegistryRecord } from "../packages/registryRecord";
 import { releaseMessage, requireReleaseSignature, semverGt } from "@mileniumhq/release";
