@@ -84,7 +84,11 @@ export class WorkloadRegistry {
     private recovery: Promise<void> = Promise.resolve();
     private readonly lifecycleListeners = new Set<(change: MonitorLifecycle) => void>();
 
-    constructor(private localDir: string, private runtime: WorkloadRuntime) {
+    constructor(
+        private localDir: string,
+        private runtime: WorkloadRuntime,
+        private exitWithParentPid?: number,
+    ) {
         // a damaged ledger is set aside like every state file: its workloads
         // are then the host's alone, never a panel's by a guess
         const owners = readStateFileSync<Record<string, string | null>>(path.join(this.localDir, "process-owners.json"), {}, "workload ownership ledger");
@@ -217,6 +221,11 @@ export class WorkloadRegistry {
 
     public clientOwner(id: string): string | null {
         return this.clientOwners.get(id) ?? null;
+    }
+
+    /** Number of live supervised workloads currently tracked. */
+    public runningCount(): number {
+        return this.clients.size;
     }
 
     /** Each live workload's supervisor process and the panel that created it (null: the host). */
@@ -355,6 +364,7 @@ export class WorkloadRegistry {
                 },
                 attach: (client) => this.wireStreams(id, client),
             },
+            this.exitWithParentPid,
         );
         if (!exited) {
             this.setClientOwner(id, owner);
@@ -474,6 +484,7 @@ export class WorkloadRegistry {
                     },
                     attach: (client) => this.wireStreams(id, client),
                 },
+                this.exitWithParentPid,
             );
         if (!exited) {
             this.setClientOwner(id, owner);

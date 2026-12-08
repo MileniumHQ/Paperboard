@@ -296,7 +296,7 @@ export class PaperCraneConnection extends EventEmitter {
 
     private async startEmbeddedDaemon(): Promise<WebSocket> {
         try {
-            this.embeddedServer?.stop();
+            await this.embeddedServer?.stop();
             this.embeddedServer = null;
             const freshToken = "pc_" + crypto.randomBytes(24).toString("hex");
             this.embeddedServer = await startPaperCraneServer({
@@ -305,13 +305,14 @@ export class PaperCraneConnection extends EventEmitter {
                 headless: true,
                 staticToken: freshToken,
                 remotesFile: path.join(getLocalDir(), "paired_computers.json"),
+                stopWorkloadsOnExit: true,
             });
             if (!this.embeddedServer.port) throw new Error("it started without a port");
             this.port = this.embeddedServer.port;
             this.token = freshToken;
             return await verifiedLocalSocket({ port: this.port, token: freshToken });
         } catch (err) {
-            this.embeddedServer?.stop();
+            await this.embeddedServer?.stop().catch(() => undefined); // quiet: surfacing the start failure below
             this.embeddedServer = null;
             throw new Error(`Paperboard Server couldn't start on this computer: ${errorMessage(err)}`, { cause: err });
         }
@@ -638,9 +639,10 @@ export class PaperCraneConnection extends EventEmitter {
     }
 
     // separate from disconnect so reconnects never kill long-running children
-    public stopEmbeddedServer(): void {
-        this.embeddedServer?.stop();
+    public async stopEmbeddedServer(): Promise<void> {
+        const server = this.embeddedServer;
         this.embeddedServer = null;
+        await server?.stop();
     }
 
     // panels own their streams through PaperAPI's transport; this client

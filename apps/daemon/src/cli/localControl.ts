@@ -6,11 +6,13 @@
 // nothing.
 import * as crypto from "crypto";
 import * as fs from "fs";
+import * as path from "path";
 import { WebSocket } from "ws";
 import { DAEMON_CHALLENGE_HEADER, DAEMON_PROOF_TYPE, craneHandshakePath, verifyDaemonProof } from "../security/handshake";
 import { PROTOCOL_VERSION } from "../core/protocol";
 import type { RpcAction, RpcParams, RpcResult } from "@mileniumhq/paperapi/protocol";
-import { getLocalDir, getPaperboardDir } from "../core/paths";
+import { getLocalDir, getPaperboardDir, getSocketsDir } from "../core/paths";
+import { SupervisedProcessClient, supervisorEndpointName } from "../workloads/supervisor";
 import { readTlsCert } from "../security/tlsIdentity";
 import { certFingerprint } from "../security/pinnedTls";
 import { formatListenAddress } from "./tui";
@@ -306,4 +308,95 @@ export async function runPair(json = false): Promise<number> {
         }
         daemon.close();
     }
+}
+
+function waitSupervisorExit(client: SupervisedProcessClient, ms: number): Promise<boolean> {
+    if (!client.isConnected()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const onExit = () => {
+            clearTimeout(timer);
+            resolve(true);
+        };
+        const timer = setTimeout(() => {
+            client.off("exit", onExit);
+            resolve(false);
+        }, ms);
+        client.on("exit", onExit);
+    });
+}
+
+async function stopDetachedSupervisors(graceMs = 3000): Promise<number> {
+    const socketsDir = getSocketsDir();
+    if (!fs.existsSync(socketsDir)) return 0;
+    const files = await fs.promises.readdir(socketsDir);
+    const live: SupervisedProcessClient[] = [];
+    for (const file of files) {
+        if (!file.endsWith(".json")) continue;
+        const stem = file.slice(0, -".json".length);
+        let id: unknown;
+        try {
+            id = JSON.parse(await fs.promises.readFile(path.join(socketsDir, file), "utf8"))?.id;
+        } catch {
+            continue; // quiet: unreadable metadata is skipped during closeall sweep
+        }
+        if (typeof id !== "string" || !id || stem !== supervisorEndpointName(id)) continue;
+        const client = new SupervisedProcessClient(id);
+        if (await client.connect()) live.push(client);
+        else client.destroy();
+    }
+    if (live.length === 0) return 0;
+    for (const client of live) client.kill("SIGTERM");
+    await Promise.all(live.map(async (client) => {
+        const exited = await waitSupervisorExit(client, graceMs);
+        if (!exited && client.isConnected()) {
+            client.kill("SIGKILL");
+            await waitSupervisorExit(client, 3000);
+        }
+        client.destroy();
+    }));
+    return live.length;
+}
+
+export interface CloseAllResult {
+    daemonRunning: boolean;
+    services: number;
+    workloads: number;
+}
+
+/**
+ * Cleanly stops every running panel service and supervised workload for this
+ * data directory, whether the daemon is running or stopped.
+ */
+export async function runCloseAll(json = false): Promise<number> {
+    let result: CloseAllResult;
+    let daemon: LocalDaemon | null = null;
+    try {
+        daemon = await connectLocalDaemon();
+    } catch (err) {
+        if (!(err instanceof DaemonNotRunning)) throw err;
+    }
+    if (daemon) {
+        try {
+            const stopped = await daemon.call("system:close-all");
+            result = { daemonRunning: true, services: stopped.services, workloads: stopped.workloads };
+        } finally {
+            daemon.close();
+        }
+    } else {
+        const workloads = await stopDetachedSupervisors();
+        result = { daemonRunning: false, services: 0, workloads };
+    }
+    if (json) {
+        console.log(JSON.stringify(result, null, 2));
+        return EXIT.OK;
+    }
+    if (result.services === 0 && result.workloads === 0) {
+        console.log("No panel services or supervised workloads are running.");
+        return EXIT.OK;
+    }
+    const parts: string[] = [];
+    if (result.services > 0) parts.push(result.services === 1 ? "1 panel service" : `${result.services} panel services`);
+    if (result.workloads > 0) parts.push(result.workloads === 1 ? "1 supervised workload" : `${result.workloads} supervised workloads`);
+    console.log(`Stopped ${parts.join(" and ")}.`);
+    return EXIT.OK;
 }

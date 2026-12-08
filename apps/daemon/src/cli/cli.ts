@@ -54,6 +54,7 @@ export type CliCommand =
     | { kind: "status"; json: boolean }
     | { kind: "identify"; json: boolean }
     | { kind: "pair"; json: boolean }
+    | { kind: "closeall"; json: boolean }
     | { kind: "install-service"; target: ServiceTarget; serve: { port?: number; host?: string; dataDir?: string }; runAs?: string }
     | { kind: "uninstall-service"; target: ServiceTarget };
 
@@ -276,6 +277,17 @@ ${ENVIRONMENT_HELP}`);
             run({ kind: "identify", json: opts.json === true });
         });
 
+    program
+        .command("closeall")
+        .summary("stop all running panel services and supervised workloads")
+        .description("Cleanly stop every panel service and supervised workload (game servers, terminals, bots) for the data directory, whether or not the daemon is currently running.")
+        .addOption(dataDirOption())
+        .option("--json", "print what was stopped as JSON")
+        .action((opts: Record<string, unknown>) => {
+            applyDataDir(opts, env);
+            run({ kind: "closeall", json: opts.json === true });
+        });
+
     const install = addServiceTargetOptions(addListenOptions(
         program
             .command("install-service")
@@ -323,6 +335,7 @@ Examples:
   papercrane install-service              run it in the background for your user
   papercrane pair                         pair Paperboard on another computer
   papercrane status                       check that it is running
+  papercrane closeall                     stop all panel services and workloads
 ${ENVIRONMENT_HELP}
 ${EXIT_HELP}
 

@@ -25,6 +25,21 @@ const relayFlag = "--console-relay"
 
 const taskkillTimeout = 5 * time.Second
 
+// Watches the parent process that started this supervisor (used when embedded
+// in the Paperboard desktop app, so workloads never outlive a killed or
+// crashed app). Waiting on a SYNCHRONIZE handle wakes immediately on exit and
+// is immune to PID reuse once opened.
+func watchParent(pid int, onGone func()) {
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		onGone()
+		return
+	}
+	defer windows.CloseHandle(handle)
+	_, _ = windows.WaitForSingleObject(handle, windows.INFINITE)
+	onGone()
+}
+
 // Windows hands a child only the handles it is given by name, so there is
 // nothing inherited to seal.
 func sealInheritedFiles() {}

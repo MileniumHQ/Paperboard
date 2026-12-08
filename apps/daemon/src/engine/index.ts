@@ -63,6 +63,7 @@ export class PaperCraneEngine {
         services?: PanelServicesManager,
         registryUrl?: string,
         releaseKey = daemonReleaseKey(),
+        options?: { exitWithParentPid?: number },
     ) {
         this.services = services ?? (baseDir ? new PanelServicesManager(baseDir) : panelServices);
         this.appDataDir = baseDir || getPaperboardDir();
@@ -98,7 +99,7 @@ export class PaperCraneEngine {
         // asked at each use, so a registry changed in Settings counts from the next install
         this.registry = registryUrl === undefined ? { get url() { return resolveRegistryUrl({ localDir }); }, key: releaseKey } : { url: registryUrl, key: releaseKey };
         this.packages = new PackageManager(this.packagesDir, this.panelsDir, operations, this.registry);
-        this.workloads = new WorkloadRegistry(this.localDir, this.packages);
+        this.workloads = new WorkloadRegistry(this.localDir, this.packages, options?.exitWithParentPid);
         this.packages.useWorkloads(this.workloads);
         this.panels = new PanelInstaller(
             { panelsDir: this.panelsDir, filesDir: this.filesDir, configsDir: this.configsDir },
@@ -589,6 +590,9 @@ export class PaperCraneEngine {
 
     /** Panel service children that have not exited. */
     public runningServiceCount(): number { return this.services.runningCount(); }
+    public runningWorkloadCount(): number { return this.workloads.runningCount(); }
+    public adopted(): Promise<void> { return this.workloads.adopted(); }
+    public stopAllServices(graceMs = 3000): Promise<void> { return this.services.stopAllServices(graceMs); }
     /** Each running panel service's process, by panel. */
     public serviceRoots(): Array<{ panelId: string; pid: number }> { return this.services.processRoots(); }
     /** the backup hooks the panel's running service has; see PanelServicesManager.backupHooks */

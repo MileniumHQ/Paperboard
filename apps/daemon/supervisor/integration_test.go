@@ -78,6 +78,29 @@ func runHelper(mode string) {
 	case mode == "where":
 		cwd, _ := os.Getwd()
 		fmt.Printf("cwd=%s pwd=%s marker=%s supervising=%s\n", cwd, os.Getenv("PWD"), os.Getenv("MARKER"), os.Getenv(superviseEnv))
+	case mode == "spawn-parent":
+		// spawns a supervisor tied to this helper's PID, then waits until killed
+		dataDir := os.Getenv("PAPERBOARD_TEST_DATADIR")
+		id := os.Getenv("PAPERBOARD_TEST_ID")
+		cfg, _ := json.Marshal(map[string]any{
+			"command": os.Args[0],
+			"env":     map[string]string{helperEnv: "sleep"},
+		})
+		cmd := exec.Command(os.Args[0], "--data-dir", dataDir, "--supervise", id, "--exit-with-parent", strconv.Itoa(os.Getpid()))
+		var env []string
+		for _, entry := range os.Environ() {
+			if !strings.HasPrefix(entry, helperEnv+"=") {
+				env = append(env, entry)
+			}
+		}
+		cmd.Env = append(env, superviseEnv+"=1")
+		cmd.Stdin = strings.NewReader(string(cfg))
+		if err := cmd.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("sup:%d\n", cmd.Process.Pid)
+		time.Sleep(10 * time.Minute)
 	}
 }
 
@@ -484,4 +507,77 @@ func TestATerminalThatIgnoresTheHangupStopsOnSIGKILL(t *testing.T) {
 		t.Fatalf("exit code = %d, not 137 (SIGKILL)", code)
 	}
 	s.supervisorExit()
+}
+
+// a supervisor started with --exit-with-parent stops its workload and exits
+// when its parent process dies (Paperboard desktop exit/crash)
+func TestExitWithParentStopsSupervisorAndWorkload(t *testing.T) {
+	dataDir := t.TempDir()
+	if runtime.GOOS != "windows" {
+		short, err := os.MkdirTemp("/tmp", "pbs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(short) })
+		dataDir = short
+	}
+	id := "parent-tied"
+	parent := exec.Command(os.Args[0])
+	parent.Env = append(os.Environ(),
+		helperEnv+"=spawn-parent",
+		"PAPERBOARD_TEST_DATADIR="+dataDir,
+		"PAPERBOARD_TEST_ID="+id,
+	)
+	stdout, err := parent.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = parent.Process.Kill(); _ = parent.Wait() })
+
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "sup:") {
+		t.Fatalf("expected sup:<pid>, got %q (err=%v)", line, err)
+	}
+	supPid, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "sup:")))
+	if err != nil || supPid <= 0 {
+		t.Fatalf("invalid supervisor pid in %q: %v", line, err)
+	}
+
+	at, err := resolveEndpoint(dataDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conn net.Conn
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		conn, err = dialEndpoint(at.address)
+		if err == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if conn == nil {
+		t.Fatalf("supervisor never listened on %s: %v", at.address, err)
+	}
+	defer conn.Close()
+
+	// kill the parent abruptly (simulating crash / SIGKILL / Task Manager)
+	if err := parent.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = parent.Wait()
+
+	// supervisor must tear down, exit, and remove its metadata promptly
+	goneDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(goneDeadline) {
+		_, statErr := os.Stat(at.metadataFile)
+		if os.IsNotExist(statErr) && !processAlive(supPid) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("supervisor (pid %d, alive=%v) or metadata %s still present after parent exited", supPid, processAlive(supPid), at.metadataFile)
 }

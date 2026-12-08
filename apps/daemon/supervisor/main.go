@@ -15,6 +15,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 func main() {
@@ -38,7 +39,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "[supervisor] started without --data-dir <dir>")
 		os.Exit(1)
 	}
-	if err := runSupervisor(dataDir, id); err != nil {
+	parentPid := 0
+	if rawParent := flagValue(args, "--exit-with-parent"); rawParent != "" {
+		parsed, err := strconv.Atoi(rawParent)
+		if err != nil || parsed <= 0 {
+			fmt.Fprintf(os.Stderr, "[supervisor] invalid --exit-with-parent pid: %q\n", rawParent)
+			os.Exit(1)
+		}
+		parentPid = parsed
+	}
+	if err := runSupervisor(dataDir, id, parentPid); err != nil {
 		fmt.Fprintf(os.Stderr, "[supervisor] %s failed: %v\n", id, err)
 		os.Exit(1)
 	}

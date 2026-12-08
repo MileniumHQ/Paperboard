@@ -101,6 +101,19 @@ export const systemRpc = rpcModule({
                 .map((c) => ({ name: c.clientName, pairedAt: c.pairedAt })),
         };
     },
+    "system:close-all": async (_, ctx, action) => {
+        if (!ctx.auth.noAuth && !ctx.isOwnHost()) {
+            throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);
+        }
+        await ctx.engine.adopted();
+        const services = ctx.engine.runningServiceCount();
+        const workloads = ctx.engine.runningWorkloadCount();
+        await Promise.all([
+            ctx.engine.stopAllServices(3000),
+            ctx.engine.disposeClients(3000),
+        ]);
+        return { services, workloads };
+    },
     "system:update": async ({ downloadUrl, sha256, version, signature }, ctx) => {
         // replacing the daemon binary is host equipment, never panel
         // equipment: a scoped pcp_ token carries one panel claim and no

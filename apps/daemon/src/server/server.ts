@@ -64,6 +64,9 @@ export interface ServerOptions {
     advertise?: boolean;
     // stop, as on SIGTERM, once the process that started the daemon is gone
     exitWithParent?: boolean;
+    // embedded desktop mode: supervisors exit if this process dies, and
+    // SIGTERM/SIGINT are owned by the embedding app instead of leaving workloads alive
+    stopWorkloadsOnExit?: boolean;
 }
 
 export interface ServerInstance {
@@ -78,7 +81,7 @@ export interface ServerInstance {
     host: string;
     /** other computers can reach this daemon */
     isOpenToNetwork: () => boolean;
-    stop: () => void;
+    stop: () => Promise<void>;
 }
 
 // what every listen attempt of one start shares
@@ -313,7 +316,6 @@ function daemonLifecycle(parts: DaemonParts) {
     const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
-    let stopped = false;
 
     const onExit = () => {
         try {
@@ -340,13 +342,12 @@ function daemonLifecycle(parts: DaemonParts) {
         process.exit(code);
     };
     const onSignal = () => leave(EXIT.OK);
-    const stop = () => {
-        if (stopped) return;
-        stopped = true;
+    let stopping: Promise<void> | null = null;
+    const stop = (): Promise<void> => {
+        if (stopping) return stopping;
         let handshakeFailure: unknown;
         try { removeHandshake(); }
         catch (err) { handshakeFailure = err; }
-        process.off("exit", onExit);
         process.off("SIGTERM", onSignal);
         process.off("SIGINT", onSignal);
         // every step runs whatever the one before did; each failure is named
@@ -356,40 +357,62 @@ function daemonLifecycle(parts: DaemonParts) {
         };
         step("saving the paired tokens", () => auth.flushTokenStore());
         step("closing the token store", () => auth.dispose());
-        // synchronous: an embedded daemon restarted right after
-        // never overlaps the services of this one
-        step("stopping panel services", () => panelServices.stopAll());
         step("stopping the mDNS advertisement", () => {
             advertisement?.stop();
             advertisement = null;
         });
-        void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
         step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
-        step("closing the servers", () => {
-            // ws 8 leaves connected sockets open on close(); a
-            // stopped daemon must not keep serving them
-            for (const client of wss.clients) client.close(1001, "Paperboard Server stopped");
-            wss.close();
-            localServer?.close();
-            server.close(() => {
-                if (!config.noAuth && !config.headless) {
-                    process.exit(0);
-                }
+        const closeServers = new Promise<void>((resolve) => {
+            let settled = false;
+            const done = () => {
+                if (settled) return;
+                settled = true;
+                resolve();
+            };
+            step("closing the servers", () => {
+                // ws 8 leaves connected sockets open on close(); a
+                // stopped daemon must not keep serving them
+                for (const client of wss.clients) client.close(1001, "Paperboard Server stopped");
+                wss.close();
+                localServer?.close();
+                server.close(done);
             });
+            // never hang forever if a keep-alive socket lingers
+            const timer = setTimeout(done, 1000);
+            timer.unref?.();
         });
-        if (handshakeFailure) throw handshakeFailure;
+        stopping = (async () => {
+            await Promise.allSettled([
+                panelServices.stopAllServices(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending panel services failed:", err)),
+                engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err)),
+                closeServers,
+            ]);
+            // last-resort sync sweep for anything that survived the grace period
+            step("sweeping remaining panel services", () => panelServices.stopAll());
+            step("sweeping remaining workloads", () => engine.killAllClients());
+            process.off("exit", onExit);
+            if (!config.noAuth && !config.headless) {
+                process.exit(0);
+            }
+            if (handshakeFailure) throw handshakeFailure;
+        })();
+        return stopping;
     };
 
     return {
         stop,
-        // from here on the process's own end follows the policy above
+        // from here on the process's own end follows the policy above.
+        // An embedded daemon (stopWorkloadsOnExit) lets the host app own
+        // SIGTERM/SIGINT so it never detaches workloads and calls process.exit.
         arm() {
             process.once("exit", onExit);
-            process.once("SIGTERM", onSignal);
-            process.once("SIGINT", onSignal);
+            if (!config.options.stopWorkloadsOnExit) {
+                process.once("SIGTERM", onSignal);
+                process.once("SIGINT", onSignal);
+            }
         },
         advertise(handle: AdvertisementHandle | null) {
             advertisement = handle;
@@ -441,7 +464,13 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
     const { options, host, noAuth, headless, staticToken, tlsIdentity } = config;
     return new Promise((resolve, reject) => {
         const panelServices = new PanelServicesManager(getPaperboardDir());
-        const engine = new PaperCraneEngine(undefined, panelServices);
+        const engine = new PaperCraneEngine(
+            undefined,
+            panelServices,
+            undefined,
+            undefined,
+            options.stopWorkloadsOnExit ? { exitWithParentPid: process.pid } : undefined,
+        );
         const auth = new PaperCraneAuth(noAuth, undefined, undefined);
         if (staticToken && !noAuth) auth.injectToken(staticToken, "host");
         // the address other computers use, for `papercrane status` and `pair`
