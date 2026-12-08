@@ -35,7 +35,7 @@ export function recordUpdateRun(file: string, failures: number, now = Date.now()
     const state = read(file);
     const streak = (state.consecutiveFailures ?? 0) + 1;
     const next: UpdateRunState = {
-        backoffSince: streak >= FAILURE_RUNS ? now : state.backoffSince,
+        backoffSince: streak >= FAILURE_RUNS ? now : undefined,
         consecutiveFailures: streak,
     };
     writeFileAtomicSync(file, JSON.stringify(next));
