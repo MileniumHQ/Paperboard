@@ -20,6 +20,8 @@ describe("a plugin's Java", () => {
         expect(await readJarClassVersion(jar({ "a/Main.class": 21, "a/Util.class": 17 }))).toBe(65);
         expect(await readJarClassVersion(jar({ "a/Main.class": 17, "META-INF/versions/25/a/Main.class": 25 }))).toBe(61);
         expect(await readJarClassVersion(jar({}))).toBeNull();
+        // a Java 8 library's module-info.class is built for Java 9, and Java 8 never reads it
+        expect(await readJarClassVersion(jar({ "module-info.class": 9, "a/Main.class": 8, "shaded/gson/module-info.class": 9 }))).toBe(52);
     });
 
     test("one built for a newer Java than the server runs is refused, naming both", async () => {

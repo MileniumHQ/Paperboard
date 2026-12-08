@@ -475,13 +475,17 @@ export async function installPluginVersion(
         try {
             if (!safe || !safe.toLowerCase().endsWith(".jar")) throw new Error(`Can't save Modrinth's file name "${entry.file.filename}" as a plugin`);
             const targetPath = `${dir}/${validatePluginFilename(safe)}`;
-            await deps.download({ url: entry.file.url, targetPath, sha1: entry.file.sha1, sha512: entry.file.sha512 });
-            const jar = nodePath.join(await deps.root(), targetPath);
+            // checked under a name the server doesn't load, so a refused update
+            // of the same file name leaves the one installed in place
+            const checking = `${targetPath}.part`;
+            await deps.download({ url: entry.file.url, targetPath: checking, sha1: entry.file.sha1, sha512: entry.file.sha512 });
+            const root = await deps.root();
+            const part = nodePath.join(root, checking);
             try {
-                await assertServerJavaRuns(jar, target.mcVersion, `${entry.title} v${entry.versionNumber}`);
+                await assertServerJavaRuns(part, target.mcVersion, `${entry.title} v${entry.versionNumber}`);
+                await nodeFs.rename(part, nodePath.join(root, targetPath));
             } catch (err) {
-                // never left where the server would try it at every start
-                await nodeFs.rm(jar, { force: true });
+                await nodeFs.rm(part, { force: true });
                 throw err;
             }
             records[safe] = entry.record;

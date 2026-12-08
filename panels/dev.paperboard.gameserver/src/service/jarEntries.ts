@@ -126,14 +126,15 @@ const CLASSES_READ = 16;
  * The newest Java class-file version among the jar's classes (52 is Java 8,
  * 65 Java 21: the Java version plus 44), or null for a jar with none. Classes
  * a multi-release jar keeps for newer Javas alone (META-INF/versions/) are
- * left out: an older Java never loads them.
+ * left out: an older Java never loads them. So is module-info.class, which
+ * Java 8 libraries carry built for Java 9 and Java 8 ignores.
  */
 export async function readJarClassVersion(jarPath: string): Promise<number | null> {
     const what = "The jar";
     const handle = await nodeFs.open(jarPath, "r");
     try {
         const classes = (await zipDirectory(handle, what))
-            .filter(({ name }) => name.endsWith(".class") && !name.startsWith("META-INF/"))
+            .filter(({ name }) => name.endsWith(".class") && !name.startsWith("META-INF/") && !/(^|\/)module-info\.class$/.test(name))
             .slice(0, CLASSES_READ);
         let newest: number | null = null;
         for (const { name, method, compressed, uncompressed, localOffset } of classes) {
