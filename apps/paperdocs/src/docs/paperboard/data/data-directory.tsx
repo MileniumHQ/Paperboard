@@ -78,6 +78,7 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>logs/</PaperCode></td><td>Log files. <PaperCode>paperboard.log</PaperCode> is the main one.</td></tr>
                     <tr><td><PaperCode>sockets/</PaperCode></td><td>Connections to running programs, such as open terminals. Only your account can open it.</td></tr>
                     <tr><td><PaperCode>local/</PaperCode></td><td>This computer's private files, listed below. Only your account can open it.</td></tr>
+                    <tr><td><PaperCode>papercrane.pid</PaperCode></td><td>Which program is the running daemon, so a new start finds it.</td></tr>
                 </tbody>
             </PaperTable>
 
@@ -109,6 +110,9 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>panel-permissions.json</PaperCode></td><td>Your microphone, camera and screen answers for each panel.</td></tr>
                     <tr><td><PaperCode>last_update.json</PaperCode></td><td>When the last update check ran.</td></tr>
                     <tr><td><PaperCode>electron/</PaperCode></td><td>The desktop app's browser profile: caches, cookies and downloaded app updates.</td></tr>
+                    <tr><td><PaperCode>browser-sessions.json</PaperCode></td><td>The browsers signed in to Paperboard. See <PaperLink href="/docs/paperboard/browser/">Use Paperboard in a browser</PaperLink>.</td></tr>
+                    <tr><td><PaperCode>shell-integration/</PaperCode></td><td>Scripts that let terminals follow the commands their shell runs.</td></tr>
+                    <tr><td><PaperCode>bin/</PaperCode></td><td>The program that keeps panels' programs, such as game servers, running.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
