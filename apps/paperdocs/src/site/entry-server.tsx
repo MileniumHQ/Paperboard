@@ -27,7 +27,7 @@ export interface RenderedPage {
 const LANDING: RenderedPage = {
     title: "Paperboard | Self-hosted apps and automation",
     description:
-        "Paperboard is a capable app for managing game servers, creating Discord, Slack, and Telegram bots, and more across computers. For Windows, macOS, and Linux.",
+        "Run game servers, build Discord, Slack and Telegram bots, and manage your files across all your computers, from one app. For Windows, macOS, and Linux.",
     html: "",
 };
 
