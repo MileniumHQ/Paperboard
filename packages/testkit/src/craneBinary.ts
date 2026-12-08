@@ -30,7 +30,10 @@ export function buildCrane(outDir: string): string {
     const { cmd: [bun, ...args], cwd: daemonDir } = craneCompileCommand(binary);
     const tree = fs.mkdtempSync(path.join(os.tmpdir(), "pb-crane-src-"));
     const copy = path.join(tree, "apps", "daemon");
-    // the packages it imports stay where they are, reached the way the checkout reaches them
+    // the packages it imports stay where they are, reached the way the checkout reaches them.
+    // Directory symlinks, not junctions: Bun links workspace packages with relative
+    // symlinks, and Windows resolves one inside a junction from the junction's
+    // path, where the packages aren't.
     const links = [
         [path.join(daemonDir, "node_modules"), path.join(copy, "node_modules")],
         [path.join(daemonDir, "..", "..", "node_modules"), path.join(tree, "node_modules")],
@@ -38,7 +41,7 @@ export function buildCrane(outDir: string): string {
     try {
         fs.mkdirSync(copy, { recursive: true });
         for (const entry of ["src", "package.json", "tsconfig.json"]) fs.cpSync(path.join(daemonDir, entry), path.join(copy, entry), { recursive: true });
-        for (const [target, link] of links) fs.symlinkSync(target, link, "junction");
+        for (const [target, link] of links) fs.symlinkSync(target, link, "dir");
         const build = spawnSync(bun!, args, { cwd: copy, encoding: "utf8" });
         if (build.status !== 0 || !fs.existsSync(binary)) {
             throw new Error(`Building the crane daemon failed (exit ${build.status}):\n${build.stdout}\n${build.stderr}`);

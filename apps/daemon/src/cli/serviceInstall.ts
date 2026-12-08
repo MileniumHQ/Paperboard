@@ -367,7 +367,8 @@ function windowsAccount(runAs: string | undefined): string {
     if (runAs && /[\\@]/.test(runAs)) return runAs;
     // whoami names this account as Windows maps it: USERDOMAIN over SSH is
     // the workgroup's name on a computer in no domain, which maps to no one
-    const who = tryRun(["whoami"]);
+    // Windows' own whoami: Git's, often earlier on PATH, prints the bare user name
+    const who = tryRun([path.join(process.env.SystemRoot || "C:\\Windows", "System32", "whoami.exe")]);
     const self = who.stdout.trim();
     if (who.status !== 0 || !/^[^\\]+\\[^\\]+$/.test(self)) throw new Error(`Windows didn't say which account this is (whoami: ${(who.stderr || self).trim() || `exit ${who.status}`})`);
     // another account is looked up where this one comes from: this computer, or its domain
