@@ -62,8 +62,8 @@ export class PanelInstaller {
     private configsDir: string;
     private readonly dataDeletedListeners = new Set<(panelId: string) => void | Promise<void>>();
     private readonly changedListeners = new Set<() => void>();
-    /** installedPanels() until the panels here change */
-    private installed: { id: string; version: string }[] | null = null;
+    /** installedPanels(), and the panels folder's modified time it was read at */
+    private installed: { folder: number | null; panels: { id: string; version: string }[] } | null = null;
 
     constructor(
         dirs: PanelDirs,
@@ -427,13 +427,17 @@ export class PanelInstaller {
     }
 
     /**
-     * The panels installed here from the registry, and their versions. Read
-     * once and kept until the panels here change (`changed`): the keeper asks
-     * on every shared-list and service event, and a scan reads every manifest.
+     * The panels installed here from the registry, and their versions. The
+     * keeper asks on every shared-list and service event, and a scan reads
+     * every manifest, so the scan is kept until an install or removal here
+     * (`changed`) or until the panels folder itself changes (a folder put
+     * there or taken away by hand).
      */
     public installedPanels(): readonly { id: string; version: string }[] {
-        this.installed ??= this.readInstalledPanels();
-        return this.installed;
+        const folder = fs.statSync(this.panelsDir, { throwIfNoEntry: false })?.mtimeMs ?? null;
+        if (this.installed?.folder !== folder) this.installed = null;
+        this.installed ??= { folder, panels: this.readInstalledPanels() };
+        return this.installed.panels;
     }
 
     private readInstalledPanels(): { id: string; version: string }[] {

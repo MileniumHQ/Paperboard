@@ -349,7 +349,7 @@ describe("pairing two lists", () => {
 		});
 
 		// Inventory: Core contract — what is installed is read once, not on every event the keeper hears, and again once it changes.
-		test("the installed panels are read once until the panels here change", () => {
+		test("the installed panels are read once until the panels here or their folder change", () => {
 			const dir = dataDir();
 			const install = (id: string, version: string) => {
 				fs.mkdirSync(path.join(dir, "panels", id), { recursive: true });
@@ -357,11 +357,20 @@ describe("pairing two lists", () => {
 			};
 			install("test.notes", "1.0.0");
 			const real = new PaperCraneEngine(dir);
-			expect(real.installedPanels()).toEqual([{ id: "test.notes", version: "1.0.0" }]);
-			install("test.clock", "2.0.0");
-			expect(real.installedPanels()).toEqual([{ id: "test.notes", version: "1.0.0" }]);
+			const first = real.installedPanels();
+			expect(first).toEqual([{ id: "test.notes", version: "1.0.0" }]);
+			expect(real.installedPanels()).toBe(first);
+			// a release installed in place, which only the engine sees
+			fs.writeFileSync(path.join(dir, "panels", "test.notes", "manifest.json"), JSON.stringify({ id: "test.notes", name: "test.notes", version: "1.1.0" }));
+			expect(real.installedPanels()).toBe(first);
 			real.panelsChanged();
-			expect([...real.installedPanels()].sort((x, y) => x.id.localeCompare(y.id))).toEqual([{ id: "test.clock", version: "2.0.0" }, { id: "test.notes", version: "1.0.0" }]);
+			expect(real.installedPanels()).toEqual([{ id: "test.notes", version: "1.1.0" }]);
+			// a panel folder put there by hand
+			install("test.clock", "2.0.0");
+			const folder = path.join(dir, "panels");
+			const later = new Date(fs.statSync(folder).mtimeMs + 5_000);
+			fs.utimesSync(folder, later, later);
+			expect([...real.installedPanels()].sort((x, y) => x.id.localeCompare(y.id))).toEqual([{ id: "test.clock", version: "2.0.0" }, { id: "test.notes", version: "1.1.0" }]);
 		});
 
 		// Inventory: Updates — a computer paired with a newer release than the others run raises them to it.
