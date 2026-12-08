@@ -111,6 +111,9 @@ export default function InstallDoc() {
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="windows">Windows</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard needs Windows 10 or 11 on an x64 computer.
+            </PaperText>
             <PaperTextList ordered>
                 <li>Open <PaperCode>paperboard-windows-x64-setup.exe</PaperCode>.</li>
                 <li>If Windows says it protected your PC, select <b>More info</b> and check that this is the file you downloaded.</li>
@@ -175,7 +178,7 @@ export default function InstallDoc() {
                 On openSUSE, use <PaperCode>sudo zypper install ./paperboard-linux-x64.rpm</PaperCode>.
             </PaperText>
             <PaperText preset="body" as="p">
-                Both packages add Paperboard to your applications menu and start it with the <PaperCode>paperboard</PaperCode> command.
+                Then open <b>Paperboard</b> from your applications menu, or run <PaperCode>paperboard</PaperCode> in a terminal. Both packages add them.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="first-start">The first start</PaperText>
