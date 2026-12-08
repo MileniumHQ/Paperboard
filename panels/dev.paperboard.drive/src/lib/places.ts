@@ -473,7 +473,18 @@ export class Places {
     /** Drive's own folder, then each linked folder there now, cleared of a stopped upload's parts. */
     private async sweepLeftovers(): Promise<void> {
         await this.own.sweepAbandoned();
-        for (const id of [...this.present]) await (await this.drive(id)).sweepAbandoned(64);
+        // one folder that fails doesn't keep the others from being swept; one unlinked
+        // or unplugged meanwhile has nothing left to sweep
+        let failed: unknown = null;
+        for (const id of [...this.present]) {
+            if (!this.present.has(id)) continue;
+            try {
+                await (await this.drive(id)).sweepAbandoned(64);
+            } catch (err) {
+                if (this.present.has(id)) failed ??= err;
+            }
+        }
+        if (failed !== null) throw failed;
     }
 
     /** Work no one waits on: a failure is a problem the panel shows, until the same work next succeeds. */
