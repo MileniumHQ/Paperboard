@@ -8,7 +8,7 @@ import * as path from "path";
 import * as crypto from "crypto";
 import { logger } from "../core/logger";
 import { ShellMarks } from "./shellIntegration";
-import { unrefTimer } from "../core/storage";
+import { isRecord, unrefTimer } from "../core/storage";
 
 import type { InputEncoding } from "./supervisorTypes";
 
@@ -184,7 +184,7 @@ export class SupervisedProcessClient {
 
     // one listener that throws (persisting an exit, say) is reported and
     // does not keep the others, or the rest of the frame, from running
-    private emit(event: string, ...args: any[]) {
+    private emit(event: string, ...args: unknown[]) {
         for (const cb of [...(this.listeners.get(event) ?? [])]) {
             try {
                 cb(...args);
@@ -271,11 +271,12 @@ export class SupervisedProcessClient {
         });
     }
 
-    private handleMessage(msg: any) {
+    private handleMessage(msg: unknown) {
+        if (!isRecord(msg)) return;
         switch (msg.type) {
             case "status":
-                this.pid = msg.pid;
-                this.childPid = msg.childPid;
+                if (typeof msg.pid === "number") this.pid = msg.pid;
+                if (typeof msg.childPid === "number") this.childPid = msg.childPid;
                 this.isPty = Boolean(msg.isPty);
                 this.status = { error: typeof msg.error === "string" ? msg.error : undefined };
                 if (typeof msg.inputError === "string") this.inputError = msg.inputError;
@@ -358,7 +359,7 @@ export class SupervisedProcessClient {
         this.send({ type: "kill", signal });
     }
 
-    private send(obj: Record<string, any>) {
+    private send(obj: Record<string, unknown>) {
         const payload = JSON.stringify(obj) + "\n";
         if (this.isConnectedState && this.socket && !this.socket.destroyed) {
             this.socket.write(payload);

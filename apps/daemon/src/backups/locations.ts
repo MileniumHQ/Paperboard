@@ -71,8 +71,8 @@ type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; ic
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
 export const notFound = (message: string) => new RpcError(ErrorCode.NOT_FOUND, message);
 
-function field(input: any, name: string, max: number, optional = false): string {
-    const value = input?.[name];
+function field(input: unknown, name: string, max: number, optional = false): string {
+    const value = isRecord(input) ? input[name] : undefined;
     if (value === undefined && optional) return "";
     if (typeof value !== "string" || (!optional && !value.trim()) || value.length > max) {
         throw invalidParams(`${name} must be a string of at most ${max} characters`);

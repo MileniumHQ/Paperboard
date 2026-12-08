@@ -323,7 +323,7 @@ export class BlocksRegistry {
                         caller: { panelId: callerPanelId },
                     }),
                 );
-            } catch (err: any) {
+            } catch (err) {
                 clearTimeout(timer);
                 this.pendingCalls.delete(callId);
                 reject(err);

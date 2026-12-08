@@ -1,8 +1,9 @@
 import { WebSocketServer, WebSocket } from "ws";
+import type { IncomingMessage } from "http";
 import { PaperCraneEngine } from "../engine/index";
 import { PaperCraneAuth } from "../security/auth";
 import { logger } from "../core/logger";
-import { unrefTimer } from "../core/storage";
+import { isRecord, unrefTimer } from "../core/storage";
 import { blocksRegistry } from "./actions";
 import type { RpcContext } from "../rpc/context";
 import { rpcDispatcher } from "../rpc/dispatch";
@@ -28,6 +29,7 @@ import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
 import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
 import { invalidParams, rpcErrorCode } from "../rpc/errors";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { TrafficMonitor } from "./monitor";
 import { secretsMatch } from "../security/secretCompare";
 import { MONITOR_PROTOCOL, MONITOR_SUBSCRIBE, MONITOR_UNSUBSCRIBE } from "@mileniumhq/paperapi/monitorProtocol";
@@ -45,8 +47,8 @@ import { socketTunnels, type TunnelOptions } from "./wsTunnels";
 export { MAX_WS_PAYLOAD };
 
 // the fingerprint of the certificate the socket was served with, "" on a plain one
-function servedCertificate(req: any): string {
-    if (!req?.socket?.encrypted) return "";
+function servedCertificate(req: IncomingMessage): string {
+    if (!(req.socket as { encrypted?: boolean }).encrypted) return "";
     const cert = readTlsCert(getLocalDir());
     if (!cert) throw new Error("This computer's certificate is missing");
     return certFingerprint(cert);
@@ -177,7 +179,7 @@ export function setupWebSocketServer(
         monitor.clear();
     });
 
-    wss.on("connection", (ws: WebSocket, req: any) => {
+    wss.on("connection", (ws, req) => {
         // Parser errors happen before a message event; contain them here.
         ws.on("error", (err) => {
             logger.warn("[ws] connection refused/closed after socket error:", err.message);
@@ -246,7 +248,7 @@ export function setupWebSocketServer(
             tunnels.closeAll();
         });
 
-        ws.on("message", async (raw: any) => {
+        ws.on("message", async (raw) => {
             if (ws.readyState !== WebSocket.OPEN) return;
             if (identity.authenticated && identity.token && !auth.verifyToken(identity.token)) {
                 ws.close(4401, "Credential revoked");
@@ -265,23 +267,25 @@ export function setupWebSocketServer(
             // while nobody watches, so an unwatched daemon builds nothing
             let tapAnswer: ((error?: string, code?: string) => void) | null = null;
             try {
-                const maybe = JSON.parse(raw.toString("utf8"));
+                const maybe: unknown = JSON.parse(raw.toString("utf8"));
 
                 // replies from background services — only from authenticated
                 // sockets, so an unauthenticated LAN peer cannot inject
                 // results into another socket's pending calls
-                if (maybe && typeof maybe === "object" && maybe.type === "action_reply") {
+                if (isRecord(maybe) && maybe.type === "action_reply") {
                     if (!identity.authenticated) {
                         logger.debug("[ws] dropping pre-auth action_reply frame");
                         return;
                     }
-                    blocksRegistry.handleReply(maybe.callId, maybe.result, maybe.error, ws);
+                    if (typeof maybe.callId === "string") {
+                        blocksRegistry.handleReply(maybe.callId, maybe.result, maybe.error != null ? String(maybe.error) : undefined, ws);
+                    }
                     return;
                 }
 
                 if (tunnels.handleFrame(maybe)) return;
 
-                if (!maybe || typeof maybe !== "object") throw invalidParams("a frame is an object");
+                if (!isRecord(maybe)) throw invalidParams("a frame is an object");
                 failedId = maybe.id ?? null;
                 const { id, action, params } = maybe;
                 failedAction = typeof action === "string" ? action : null;
@@ -294,13 +298,13 @@ export function setupWebSocketServer(
                     };
                 }
 
-                const send = (rid: unknown, result: any, error?: string, code?: string) => {
+                const send = (rid: unknown, result: unknown, error?: string, code?: string) => {
                     if (rid === id) tapAnswer?.(error, code);
                     if (ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({ type: "response", id: rid, result, error, ...(code ? { code } : {}) }));
                     }
                 };
-                const reply = (result: any, error?: string, code?: string) => send(id, result, error, code);
+                const reply = (result: unknown, error?: string, code?: string) => send(id, result, error, code);
 
                 const rpcCtx: RpcContext = {
                     wss,
@@ -322,10 +326,11 @@ export function setupWebSocketServer(
 
                 // protocol version: warn-once per socket for frameless
                 // clients, refuse hard mismatches with a typed error
-                if (params?.v !== undefined && params.v !== PROTOCOL_VERSION) {
+                const frameParams = isRecord(params) ? params : {};
+                if (frameParams.v !== undefined && frameParams.v !== PROTOCOL_VERSION) {
                     reply(
                         null,
-                        `Protocol version mismatch: daemon speaks ${PROTOCOL_VERSION}, client offered ${params.v}`,
+                        `Protocol version mismatch: daemon speaks ${PROTOCOL_VERSION}, client offered ${String(frameParams.v)}`,
                         ErrorCode.BAD_PROTOCOL,
                     );
                     return;
@@ -346,7 +351,7 @@ export function setupWebSocketServer(
                         reply(null, `${MONITOR_SUBSCRIBE} needs this computer's own host credential (local/crane.json)`, ErrorCode.FORBIDDEN);
                         return;
                     }
-                    const panelId = params?.panelId === undefined ? null : readValue(panelIdShape(), params.panelId, "panelId");
+                    const panelId = frameParams.panelId === undefined ? null : readValue(panelIdShape(), frameParams.panelId, "panelId");
                     reply({ success: true, protocol: MONITOR_PROTOCOL });
                     monitor.subscribe(ws, panelId);
                     return;
@@ -359,12 +364,12 @@ export function setupWebSocketServer(
 
                 if (await dispatch(action, id, params, rpcCtx)) return;
                 reply(null, `Unknown action: ${action}`, ErrorCode.NOT_FOUND);
-            } catch (err: any) {
+            } catch (err) {
                 // always answer with a sanitized message, never a stack.
                 // malformed calls (PaperAPI's protocol/rpc.ts shapes) get a typed
                 // INVALID_PARAMS; everything else is INTERNAL.
                 try {
-                    const error = `Request failed: ${err?.message || "internal error"}`;
+                    const error = `Request failed: ${errorMessage(err) || "internal error"}`;
                     const code = rpcErrorCode(err);
                     tapAnswer?.(error, code);
                     if (ws.readyState === WebSocket.OPEN) {
@@ -382,10 +387,11 @@ export function setupWebSocketServer(
                     logger.debug("[Paperboard Server:RPC] error reply failed:", replyErr);
                 }
                 const failed = `[Paperboard Server:RPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`;
+                const reason = logText(errorMessage(err) || String(err));
                 // a socket that hasn't signed in may be anyone who reaches the
                 // port: its junk is answered, never written to this computer's log
-                if (identity.authenticated) logger.error(failed, logText(String(err?.message || err)));
-                else logger.debug(failed, logText(String(err?.message || err)));
+                if (identity.authenticated) logger.error(failed, reason);
+                else logger.debug(failed, reason);
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {
                 inFlight--;

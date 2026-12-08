@@ -3,7 +3,7 @@
 // installed release until the workloads running from it have stopped
 import path from "path";
 import fs from "fs";
-import { sanitizeId, writeJsonAtomicSync } from "../core/storage";
+import { isRecord, sanitizeId, writeJsonAtomicSync } from "../core/storage";
 import { ProgressCallback, streamToFileWithProgress } from "../packages/download";
 import { logger } from "../core/logger";
 import { applyPackageRecipe, extractPackageArchive, findBinDir, packageArchiveSuffix, parsePackageLayout, RECIPE_SUFFIX } from "./archives";
@@ -15,6 +15,7 @@ import { releaseMessage, requireReleaseSignature } from "@mileniumhq/release";
 import { recoverParked, swapParked } from "../packages/parkedSwap";
 import type { WorkloadRegistry, WorkloadRuntime, WorkloadUse } from "./workloads";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import type { InstalledPackageRecord } from "@mileniumhq/paperapi";
 
 // a verified runtime release kept beside the installed one until the
 // workloads running from the installed one have stopped
@@ -330,7 +331,7 @@ export class PackageManager implements WorkloadRuntime {
         return true;
     }
 
-    public getPackageIndex(): Record<string, any> {
+    public getPackageIndex(): Record<string, InstalledPackageRecord> {
         const indexFile = path.join(this.packagesDir, "index.json");
         if (fs.existsSync(indexFile)) {
             try {
@@ -528,8 +529,8 @@ export class PackageManager implements WorkloadRuntime {
                 throw new Error(`Package ${packageName} extracted but no usable binary directory was found. Removed partial install.`);
             }
             return await this.placeRelease({ name: packageName, version: release.version, sha256: release.sha256 }, pkgDir, targetDir, log, onProgress);
-        } catch (err: any) {
-            log(`FAILED: ${err?.message || err}`);
+        } catch (err) {
+            log(`FAILED: ${errorMessage(err)}`);
             // every success path moves pkgDir away, so a copy still here is a leftover
             if (fs.existsSync(pkgDir)) {
                 await fs.promises.rm(pkgDir, { recursive: true, force: true }).then(
@@ -563,16 +564,18 @@ export class PackageManager implements WorkloadRuntime {
         const metaUrl = `${this.registry.url}/package/${encodeURIComponent(packageName)}.json`;
         logger.info(`[package:${packageName}] resolving ${metaUrl}`);
         onProgress?.({ stage: "checking", percent: 0, message: `Resolving package ${packageName}...` });
-        let meta: any;
+        let meta: unknown;
         try {
             meta = await fetchRegistryRecord(metaUrl);
         } catch (err) {
             throw new Error(`Install refused for package "${packageName}": registry record unavailable (${errorMessage(err)})`);
         }
+        if (!isRecord(meta)) throw new Error(`Install refused for package "${packageName}": the registry record is not an object`);
         // only the platforms map is a release record: the signature covers
         // (name, version, platform, sha256) of exactly that entry
-        const download = meta?.platforms?.[platformKey];
-        if (!download?.url) throw new Error(`No download available for ${packageName} on ${platformKey}`);
+        const platforms = meta.platforms;
+        const download = isRecord(platforms) ? platforms[platformKey] : undefined;
+        if (!isRecord(download) || typeof download.url !== "string" || !download.url) throw new Error(`No download available for ${packageName} on ${platformKey}`);
         if (typeof meta.version !== "string" || !meta.version) {
             throw new Error(`Install refused for package "${packageName}": registry did not provide a version`);
         }
@@ -581,6 +584,9 @@ export class PackageManager implements WorkloadRuntime {
         // (or a record without one) means one of the two sources is lying
         if (typeof download.sha256 !== "string" || download.sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
             throw new Error(`Install refused for package "${packageName}": checksum mismatch between update plan and registry metadata`);
+        }
+        if (download.sha1 !== undefined && typeof download.sha1 !== "string") {
+            throw new Error(`Install refused for package "${packageName}": registry provided a malformed sha1`);
         }
         // a recipe is part of what is signed: parse it before verifying
         const recipe = download.recipe === undefined ? null : parsePackageRecipe(download.recipe);
@@ -593,12 +599,16 @@ export class PackageManager implements WorkloadRuntime {
             `package "${packageName}"`,
             this.registry.key,
         );
+        const installed = this.getPackageIndex()[packageName];
+        const installedFloor = installed && typeof installed.version === "string"
+            ? { version: installed.version, sha256: typeof installed.sha256 === "string" ? installed.sha256 : undefined }
+            : null;
         requireReleaseOrder(
             { version: meta.version, sha256: expectedSha256 },
-            [this.getPackageIndex()[packageName], this.stagedPackages.get(packageName)],
+            [installedFloor, this.stagedPackages.get(packageName)],
             options,
         );
-        return { version: meta.version, sha256: expectedSha256, recipe, download };
+        return { version: meta.version, sha256: expectedSha256, recipe, download: { url: download.url, sha1: download.sha1, layout: download.layout } };
     }
 
     // the verified archive, with a log line every 10%

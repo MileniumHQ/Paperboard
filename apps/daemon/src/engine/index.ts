@@ -21,8 +21,8 @@ import { WorkloadRegistry, type ProcessStreams, type TerminalStreams } from "./w
 import { PackageManager, sanitizeIdOrThrow, type PackageInstallOutcome, type PackageUpdateWait, type ReleaseSource } from "./packages";
 import { PanelInstaller, type ExpectedPanelRelease, type UninstallResult } from "./panels";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
-import { errorCode } from "@mileniumhq/paperapi/errors";
-import type { ListedFileEntry } from "@mileniumhq/paperapi";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import type { InstalledPackageRecord, ListedFileEntry } from "@mileniumhq/paperapi";
 import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
@@ -374,15 +374,15 @@ export class PaperCraneEngine {
             await moveFileSafe(tempPath, this.resolveSecureTargetPath(targetPath, appId));
             onProgress?.({ stage: "completed", percent: 100 });
             return finalDest;
-        } catch (err: any) {
+        } catch (err) {
             if (fs.existsSync(tempPath))
                 await fs.promises.unlink(tempPath).catch((err) => logger.warn(`[engine] ${tempPath} was left on disk:`, err));
-            onProgress?.({ stage: "error", percent: 0, message: err.message });
+            onProgress?.({ stage: "error", percent: 0, message: errorMessage(err) });
             throw err;
         }
     }
 
-    public async getConfig(id: string, configPath?: string): Promise<any> {
+    public async getConfig(id: string, configPath?: string): Promise<unknown> {
         // service-owned boundary: traversal ids throw before touching disk
         sanitizeIdOrThrow(id, "config");
         const file = this.configFileFor(id, configPath);
@@ -395,7 +395,7 @@ export class PaperCraneEngine {
         }
     }
 
-    public async setConfig(id: string, data: any, configPath?: string): Promise<boolean> {
+    public async setConfig(id: string, data: unknown, configPath?: string): Promise<boolean> {
         // service-owned boundary: traversal ids throw before touching disk
         sanitizeIdOrThrow(id, "config");
         // null is no document: the file goes, and a read answers null as for one never saved
@@ -491,7 +491,7 @@ export class PaperCraneEngine {
     // ─── runtime packages (enginePackages.ts) ───────────────────────────
 
     public isPackageInstalled(packageName: string, version?: string): boolean { return this.packages.isPackageInstalled(packageName, version); }
-    public getPackageIndex(): Record<string, any> { return this.packages.getPackageIndex(); }
+    public getPackageIndex(): Record<string, InstalledPackageRecord> { return this.packages.getPackageIndex(); }
     public getPackagePath(packageName: string): string { return this.packages.getPackagePath(packageName); }
     public recordPackageUse(packageName: string, panelId: string): void { this.packages.recordPackageUse(packageName, panelId); }
     public pendingPackageUpdates(): PackageUpdateWait[] { return this.packages.pendingPackageUpdates(); }

@@ -4,6 +4,7 @@ import * as cp from "child_process";
 import * as crypto from "crypto";
 import { logger } from "../core/logger";
 import { getPaperboardDir } from "../core/paths";
+import { isRecord } from "../core/storage";
 import { validatePanelManifest } from "./panelManifest";
 import { needsNewerPaperboard } from "./panelNeeds";
 import { DisabledPanels } from "./disabledPanels";
@@ -233,8 +234,9 @@ export class PanelServicesManager {
             child.kill("SIGKILL");
         }, 20_000);
         entry.readyTimer.unref?.();
-        child.on("message", (message: any) => {
-            if (typeof message?.type === "string" && message.type.startsWith("paperboard:") && message.type.endsWith("-done")) {
+        child.on("message", (message) => {
+            if (!isRecord(message)) return;
+            if (typeof message.type === "string" && message.type.startsWith("paperboard:") && message.type.endsWith("-done")) {
                 const pending = entry.asking;
                 if (pending && message.requestId === pending.requestId) {
                     pending.settle(message.error ? new Error(String(message.error).slice(0, 500)) : null, message.result);

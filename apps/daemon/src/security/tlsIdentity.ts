@@ -8,6 +8,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { writeFileAtomicSync } from "../core/storage";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 
 export interface TlsIdentity {
     key: string;
@@ -88,8 +89,8 @@ export function readTlsCert(dir: string): string | null {
     const file = path.join(dir, IDENTITY_FILE);
     try {
         return parseIdentity(fs.readFileSync(file, "utf8"), file).cert;
-    } catch (err: any) {
-        if (err?.code === "ENOENT") return null;
+    } catch (err) {
+        if (errorCode(err) === "ENOENT") return null;
         throw err;
     }
 }
@@ -99,15 +100,15 @@ export function loadOrCreateTlsIdentity(dir: string): TlsIdentity {
     let raw: string | null = null;
     try {
         raw = fs.readFileSync(file, "utf8");
-    } catch (err: any) {
-        if (err?.code !== "ENOENT") throw err;
+    } catch (err) {
+        if (errorCode(err) !== "ENOENT") throw err;
     }
     if (raw !== null) {
         try {
             return parseIdentity(raw, file);
-        } catch (err: any) {
+        } catch (err) {
             throw new Error(
-                `${err?.message ?? err}. Paired computers trust this identity; move ${file} aside only if you intend to pair every computer again.`,
+                `${errorMessage(err)}. Paired computers trust this identity; move ${file} aside only if you intend to pair every computer again.`,
             );
         }
     }
@@ -119,8 +120,8 @@ export function loadOrCreateTlsIdentity(dir: string): TlsIdentity {
     try {
         fs.linkSync(staged, file);
         return identity;
-    } catch (err: any) {
-        if (err?.code !== "EEXIST") throw err;
+    } catch (err) {
+        if (errorCode(err) !== "EEXIST") throw err;
         return parseIdentity(fs.readFileSync(file, "utf8"), file);
     } finally {
         fs.unlinkSync(staged);

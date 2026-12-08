@@ -67,35 +67,44 @@ function str(v: unknown, max: number): v is string {
 
 /** a location as a file or another computer has it; null when it isn't one */
 export function parseLocation(value: unknown): StoredLocation | null {
-    const raw = value as any;
-    if (!raw || typeof raw !== "object" || !isAddedLocationId(raw.id)) return null;
+    if (!isRecord(value) || !isAddedLocationId(value.id)) return null;
     // TODO(remove after v0.6): one added before v0.5 has no rev
-    const { label, rev = "" } = raw;
+    const { label, rev = "" } = value;
     if (!str(label, LOCATION_LABEL_MAX) || !str(rev, 64)) return null;
-    const added = { id: raw.id as string, label, rev };
-    if (raw.kind === "device") {
-        const d = raw.device;
-        if (!d || !str(d.computer, 64) || !d.computer || !isDriveId(d.driveId)) return null;
+    const added = { id: value.id, label, rev };
+    if (value.kind === "device") {
+        const d = value.device;
+        if (!isRecord(d) || !str(d.computer, 64) || !d.computer || !isDriveId(d.driveId)) return null;
         return { ...added, kind: "device", device: { computer: d.computer, driveId: d.driveId } };
     }
-    if (raw.kind === "s3") {
-        const s = raw.s3;
-        if (!s || ![s.endpoint, s.region, s.bucket, s.prefix, s.accessKeyId].every((v) => str(v, 512)) || typeof s.pathStyle !== "boolean") return null;
+    if (value.kind === "s3") {
+        const s = value.s3;
+        if (
+            !isRecord(s) ||
+            !str(s.endpoint, 512) ||
+            !str(s.region, 512) ||
+            !str(s.bucket, 512) ||
+            !str(s.prefix, 512) ||
+            !str(s.accessKeyId, 512) ||
+            typeof s.pathStyle !== "boolean"
+        ) {
+            return null;
+        }
         return { ...added, kind: "s3", s3: { endpoint: s.endpoint, region: s.region, bucket: s.bucket, prefix: s.prefix, accessKeyId: s.accessKeyId, pathStyle: s.pathStyle } };
     }
-    if (raw.kind === "gdrive") {
-        const d = raw.drive;
-        if (!d || !str(d.clientId, 512) || !str(d.folderId, 256) || !d.folderId) return null;
+    if (value.kind === "gdrive") {
+        const d = value.drive;
+        if (!isRecord(d) || !str(d.clientId, 512) || !str(d.folderId, 256) || !d.folderId) return null;
         return { ...added, kind: "gdrive", drive: { clientId: d.clientId, folderId: d.folderId } };
     }
-    if (raw.kind === "onedrive") {
-        const o = raw.oneDrive;
-        if (!o || !str(o.clientId, 512) || !str(o.driveId, 256) || !o.driveId) return null;
+    if (value.kind === "onedrive") {
+        const o = value.oneDrive;
+        if (!isRecord(o) || !str(o.clientId, 512) || !str(o.driveId, 256) || !o.driveId) return null;
         return { ...added, kind: "onedrive", oneDrive: { clientId: o.clientId, driveId: o.driveId } };
     }
-    if (raw.kind === "dropbox") {
-        const d = raw.dropbox;
-        if (!d || !str(d.clientId, 512) || !str(d.accountId, 256) || !d.accountId) return null;
+    if (value.kind === "dropbox") {
+        const d = value.dropbox;
+        if (!isRecord(d) || !str(d.clientId, 512) || !str(d.accountId, 256) || !d.accountId) return null;
         return { ...added, kind: "dropbox", dropbox: { clientId: d.clientId, accountId: d.accountId } };
     }
     return null;
@@ -114,23 +123,25 @@ export class BackupConfigUnreadableError extends RpcError {
     }
 }
 
-function parseBackupConfig(raw: any): BackupConfig {
+function parseBackupConfig(raw: unknown): BackupConfig {
     if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.destinations) || !isRecord(raw.panels)) {
         throw new Error("it is not a backup locations file this Paperboard understands");
     }
     const config = empty();
     for (const entry of raw.destinations) {
         // the computer's own folder, which is there anyway
-        if (entry?.id === LOCAL_LOCATION_ID) continue;
+        if (isRecord(entry) && entry.id === LOCAL_LOCATION_ID) continue;
         const parsed = parseLocation(entry);
-        if (!parsed) throw new Error(`it has a malformed backup location: ${JSON.stringify(entry?.id ?? null)}`);
+        if (!parsed) throw new Error(`it has a malformed backup location: ${JSON.stringify(isRecord(entry) ? (entry.id ?? null) : null)}`);
         config.added.push(parsed);
     }
     const choices = (from: Record<string, unknown>, isName: (name: string) => boolean): Record<string, string> => {
+        const out: Record<string, string> = {};
         for (const [name, locationId] of Object.entries(from)) {
             if (!isName(name) || !isLocationId(locationId)) throw new Error(`it has a malformed entry: ${JSON.stringify(name)}`);
+            out[name] = locationId;
         }
-        return { ...(from as Record<string, string>) };
+        return out;
     };
     config.panels = choices(raw.panels, isPanelId);
     for (const [panelId, targets] of Object.entries(isRecord(raw.targets) ? raw.targets : {})) {

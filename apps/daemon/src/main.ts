@@ -13,15 +13,18 @@ import * as fs from "fs";
 import * as path from "path";
 import { setSupervisorBinary } from "./workloads/supervisorBinary";
 import { getPaperboardDir } from "./core/paths";
-import { errorCode } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { isRecord } from "./core/storage";
 
 // clean one-line startup failures instead of raw stacks
-function fatalCliError(err: any): never {
-    const msg = err?.message || String(err);
-    if (err?.code === "EADDRINUSE" && typeof err?.port === "number") {
+function fatalCliError(err: unknown): never {
+    const msg = errorMessage(err);
+    const code = errorCode(err);
+    const port = isRecord(err) ? err.port : undefined;
+    if (code === "EADDRINUSE" && typeof port === "number") {
         // the daemon's own message names the port and the way out
         console.error(`[Paperboard Server] ${msg}`);
-    } else if (err?.code === "EADDRINUSE") {
+    } else if (code === "EADDRINUSE") {
         console.error(`[Paperboard Server] Port is already in use. Another Paperboard Server may be running, or pass --port <n>.`);
     } else if (/EACCES|EPERM|permission/i.test(msg)) {
         console.error(`[Paperboard Server] Cannot start: ${msg}`);
@@ -108,6 +111,6 @@ async function main(): Promise<void> {
 }
 
 const isMainEntry = (import.meta as unknown as { main?: boolean }).main;
-if (isMainEntry === true && !(process as any).versions?.electron) {
+if (isMainEntry === true && !(process as { versions?: { electron?: string } }).versions?.electron) {
     main().catch(fatalCliError);
 }

@@ -115,10 +115,10 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
         pending.clear();
     };
     ws.on("message", (data) => {
-        let message: any;
+        let message: { type?: unknown; id?: unknown; error?: unknown; result?: unknown } | null = null;
         try { message = JSON.parse(String(data)); }
         catch (err) { failAll(new Error(`The daemon sent a message that is not JSON: ${errorMessage(err)}`)); return; }
-        if (message?.type !== "response") return;
+        if (!message || message.type !== "response" || typeof message.id !== "number") return;
         const waiter = pending.get(message.id);
         if (!waiter) return;
         pending.delete(message.id);
