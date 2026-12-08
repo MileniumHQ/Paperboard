@@ -47,10 +47,11 @@ export default function PaperboardOverviewDoc() {
 
             <PaperText preset="subheader" as="h2" id="the-window">The Paperboard window</PaperText>
             <PaperText preset="body" as="p">
-                Paperboard opens on your panels. Select one to open it, and the arrow in its bar to go back. Besides them there are:
+                Paperboard opens on the launcher: an icon for each of your panels. Select one to open it, and the arrow in its bar to go back. Besides them there are:
             </PaperText>
             <PaperTextList>
                 <li>The <b>+</b> after your panels, which opens the Panel Library.</li>
+                <li><b>Home</b>, below the panels, with the widgets you put there. Scroll down, or select the row that shows at the bottom, to bring it up.</li>
                 <li><b>Settings</b>, bottom right, for the app and your computers.</li>
             </PaperTextList>
 
@@ -74,9 +75,10 @@ export default function PaperboardOverviewDoc() {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>Game Server</td><td>Runs and manages dedicated Minecraft and Terraria servers, with backups.</td></tr>
+                    <tr><td>Game Server</td><td>Runs and manages dedicated servers for Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim and Factorio, with backups.</td></tr>
                     <tr><td>Terminal</td><td>A shell on the computer, with tabs.</td></tr>
-                    <tr><td>Bot Creator</td><td>Creates and runs Discord, Telegram and Slack bots.</td></tr>
+                    <tr><td>Drive</td><td>The files on all of your computers in one place. See <PaperLink href="/docs/paperboard/drive/">Your files with Drive</PaperLink>.</td></tr>
+                    <tr><td>Bot Creator</td><td>Creates and runs Discord, Telegram and Slack bots. See <PaperLink href="/docs/paperboard/bot-creator/">Make a bot with Bot Creator</PaperLink>.</td></tr>
                     <tr><td>Blocks</td><td>Builds automations from blocks your panels offer. See <PaperLink href="/docs/paperboard/blocks/">Automate with Blocks</PaperLink>.</td></tr>
                     <tr><td>Agent</td><td>An agent you text, with a web browser of its own. It thinks with ChatGPT, Gemini, Claude or OpenCode.</td></tr>
                 </tbody>
