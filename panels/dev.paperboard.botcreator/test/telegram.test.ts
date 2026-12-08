@@ -52,6 +52,20 @@ describe("a saved Telegram bot", () => {
         expect(up.bots[0]!.lastError).toBeNull();
     });
 
+    test("switched on twice while Telegram can't be reached waits on one retry, not two", async () => {
+        const fake = telegram.addBot({ username: "twice_bot" });
+        await savedBots([{ stored: storedBot("t-twice", String(fake.id), { platform: "telegram", name: "twice_bot" }), token: fake.token }]);
+        await startService({ telegramApi: "http://127.0.0.1:9/", trust: [telegram.api] });
+        await stateWhere<BotsServiceState>(PANEL_ID, (s) => Boolean(s.bots[0]?.lastError?.includes("tries again")), "the bot to say it tries again");
+        // two windows switch it on at once: only the later login may wait to try again
+        await Promise.allSettled([call.connectBot({ bot: "t-twice" }), call.connectBot({ bot: "t-twice" })]);
+        await setEndpoint("telegram", telegram.api);
+        await stateWhere<BotsServiceState>(PANEL_ID, (s) => s.bots[0]?.connected === true, "the bot to come online");
+        // quiet: nothing to wait for; longer than a second retry would wait
+        await new Promise((resolve) => setTimeout(resolve, FIRST_RETRY_MS + 1_000));
+        expect(telegram.calls.filter((c) => c.method === "getMe" && c.bot === fake.id)).toHaveLength(1);
+    });
+
     test("whose token Telegram refuses is not logged in again", async () => {
         await savedBots([{ stored: storedBot("t-refused", "123456789", { platform: "telegram", name: "refused_bot" }), token: `123456789:${"x".repeat(35)}` }]);
         const service = await startService({ telegramApi: telegram.api });
