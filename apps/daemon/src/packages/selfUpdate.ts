@@ -79,7 +79,7 @@ export class SelfUpdater {
 
     // true once it stops to start the new release
     private async updateSelf(): Promise<boolean> {
-        // a running executable can't be replaced on Windows: its app updates it
+        // a running executable can't be replaced on Windows: setting the computer up again over SSH updates it
         if (process.platform === "win32") return false;
         // the release this runs started: the one it replaced is let go, so the next can come
         await confirmCraneUpdate(this.options.execPath, PAPERCRANE_VERSION);
