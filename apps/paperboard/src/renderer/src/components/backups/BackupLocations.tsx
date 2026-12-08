@@ -1,5 +1,5 @@
 import { type Component, createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
-import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead } from "@mileniumhq/paperui";
+import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperSectionHeader, PaperText, createAction, createLatest, createRead, showToast } from "@mileniumhq/paperui";
 import { backupLocationsApi, type BackupLocation } from "@mileniumhq/paperapi";
 import { isBrowserShell, shellIpc, type ComputerInfo } from "../../lib/shell";
 import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/cloudLocations";
@@ -71,6 +71,11 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
     // a reconnect that was canceled drops its answer
     const reconnects = createLatest();
     const reconnect = async (location: BackupLocation, kind: CloudKind) => {
+        // its sign-in opens a window only the app can
+        if (isBrowserShell()) {
+            showToast({ variant: "warning", title: `Reconnect ${location.label} from the Paperboard app`, message: `${CLOUD_NAMES[kind]}'s sign-in can't open in browser mode.` });
+            return;
+        }
         const current = reconnects();
         setReconnecting(location.id);
         await reconnection.run(`${location.label} couldn't be reconnected`, async () => {
@@ -164,7 +169,7 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                                                             <PaperButton
                                                                 size="tiny"
                                                                 variant="text"
-                                                                disabled={reconnecting() !== null || isBrowserShell()}
+                                                                disabled={reconnecting() !== null}
                                                                 onClick={() => void reconnect(location, kind())}
                                                             >
                                                                 {reconnecting() === location.id ? `Waiting for ${CLOUD_NAMES[kind()]}...` : "Reconnect"}
