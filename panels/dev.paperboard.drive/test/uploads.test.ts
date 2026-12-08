@@ -196,7 +196,7 @@ describe("uploads", () => {
         await expect(new Drive(gone).open()).rejects.toThrow("isn't a folder");
     });
 
-    test("parts left behind by an interrupted upload are swept on restart without waiting for idle timeout", async () => {
+    test("parts left behind in Drive's own folder are swept on restart at once, and a linked folder's once idle", async () => {
         const base = fs.mkdtempSync(path.join(process.env.PAPERBOARD_DIR!, "drive-restart-"));
         const root = path.join(base, "files");
         const saved = path.join(base, "places.json");
@@ -205,15 +205,21 @@ describe("uploads", () => {
         fs.mkdirSync(linkedDir, { recursive: true });
         const noDisks = { list: async () => [], eject: async () => {}, onChanged: () => () => {} };
 
-        // Simulate a service that crashed mid-upload: fresh .part files in root, a subfolder, and a linked folder
+        // Simulate a service that crashed mid-upload: fresh .part files in root and a subfolder, an
+        // idle one in a linked folder, and a fresh one there that another computer sharing the
+        // folder (a NAS) may still be writing
         const rootPart = path.join(root, `${PART_PREFIX}${"a1".repeat(12)}.part`);
         const subPart = path.join(root, "Photos", `${PART_PREFIX}${"b2".repeat(12)}.part`);
         const linkedPart = path.join(linkedDir, `${PART_PREFIX}${"c3".repeat(12)}.part`);
+        const othersPart = path.join(linkedDir, `${PART_PREFIX}${"d4".repeat(12)}.part`);
         const keepLookalike = path.join(root, `${PART_PREFIX}notes.part`);
         const keepUserFile = path.join(root, "Photos", "keep.txt");
         fs.writeFileSync(rootPart, Buffer.alloc(1024));
         fs.writeFileSync(subPart, Buffer.alloc(2048));
         fs.writeFileSync(linkedPart, Buffer.alloc(512));
+        const idle = (Date.now() - UPLOAD_IDLE_MS - 1000) / 1000;
+        fs.utimesSync(linkedPart, idle, idle);
+        fs.writeFileSync(othersPart, Buffer.alloc(512));
         fs.writeFileSync(keepLookalike, "mine");
         fs.writeFileSync(keepUserFile, "ok");
         fs.writeFileSync(saved, JSON.stringify({ folders: [{ id: "folder-1", path: linkedDir }] }));
@@ -234,6 +240,7 @@ describe("uploads", () => {
             expect(fs.existsSync(rootPart)).toBe(false);
             expect(fs.existsSync(subPart)).toBe(false);
             expect(fs.existsSync(linkedPart)).toBe(false);
+            expect(fs.existsSync(othersPart)).toBe(true);
             // user files and lookalikes stay untouched
             expect(fs.existsSync(keepLookalike)).toBe(true);
             expect(fs.existsSync(keepUserFile)).toBe(true);
