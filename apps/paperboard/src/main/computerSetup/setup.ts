@@ -303,7 +303,9 @@ export class ComputerSetupJob {
     private async stopOlder(remote: Remote, binary: string): Promise<void> {
         if (remote.os === "windows") {
             // TODO(remove after v0.6): Beta 4's own "papercrane install-service" printed this task
-            const task = await remote.run(`$t = 'Paperboard server daemon'; schtasks /Query /TN $t 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { schtasks /Delete /TN $t /F | Out-Null }; $global:LASTEXITCODE = 0`);
+            // the cmdlets, not schtasks: in Windows PowerShell 5.1 a native
+            // program's stderr under 'Stop' throws, and most computers have no such task
+            const task = await remote.run(`Get-ScheduledTask -TaskPath '\\' -TaskName 'Paperboard server daemon' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false; $global:LASTEXITCODE = 0`);
             if (task.code !== 0) throw new SetupStopped(`Couldn't remove the older Paperboard Server's sign-in task on ${this.host}: ${said(task)}`);
         }
         const pid = await this.runningPid(remote, binary);
@@ -314,9 +316,9 @@ export class ComputerSetupJob {
             if (stopped.code !== 0) throw new SetupStopped(`The older Paperboard Server on ${this.host} (process ${pid}) didn't stop. Restart ${this.host}, then set it up again.`);
         }
         if (remote.os === "windows") {
-            // the file it ran from, set aside by the update, runs nothing now
-            const cleared = await remote.run(`Remove-Item -Force "${remote.installPath}.*.old"`);
-            if (cleared.code !== 0) throw new SetupStopped(`Couldn't remove the older Paperboard Server's file on ${this.host}: ${said(cleared)}`);
+            // the file it ran from, set aside by the update, runs nothing now.
+            // quiet: one still held (an antivirus scan) goes with the next setup's sweep
+            await remote.run(`Remove-Item -Force "${remote.installPath}.*.old" -ErrorAction SilentlyContinue; $global:LASTEXITCODE = 0`);
         }
     }
 
