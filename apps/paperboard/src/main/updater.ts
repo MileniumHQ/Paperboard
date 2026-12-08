@@ -1,8 +1,8 @@
 // The updater: looks for updates of Paperboard, its panels, runtime packages
-// and paired computers' Paperboard Server, now (unless one ran recently) and
-// every few hours, and runs what it found in the update queue. Paperboard's
-// own update is appUpdater.ts; running one update is updateTasks.ts; what
-// holds updates back is updateHolds.ts.
+// and paired computers' Paperboard Server, at launch (unless looking keeps
+// failing, updateBackoff.ts) and every few hours, and runs what it found in
+// the update queue. Paperboard's own update is appUpdater.ts; running one
+// update is updateTasks.ts; what holds updates back is updateHolds.ts.
 import * as path from "path";
 import { is } from "@electron-toolkit/utils";
 import { getAppUpdateState } from "./appUpdateSession";
@@ -10,7 +10,7 @@ import { appUpdater } from "./appUpdater";
 import connectionPool from "./communication/papercrane/ConnectionPool";
 import { resolveRegistryUrl, withTimeout } from "daemon/core/util";
 import { planUpdateTasks, withInstalledRecords, type ComputerUpdateState } from "./updatePlan";
-import { readStateFileSync, writeFileAtomicSync } from "daemon/core/storage";
+import { inUpdateBackoff, recordUpdateRun } from "./updateBackoff";
 import { getLocalDir } from "daemon/core/paths";
 import { logger } from "daemon/core/logger";
 import { fetchRegistryJson } from "@mileniumhq/paperapi/config";
@@ -30,69 +30,24 @@ const registryUrl = () =>
         env: process.env,
         argv: process.argv,
     });
-const UPDATE_COOLDOWN_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
-const FAILURE_COOLDOWN_RUNS = 2;
-const TIMESTAMP_FILE = path.join(getLocalDir(), "last_update.json");
+const RUN_FILE = path.join(getLocalDir(), "last_update.json");
 
 // how often a running Paperboard looks for updates again
 const RECHECK_MS = 6 * 60 * 60_000;
 
-interface UpdateState {
-    lastUpdate?: number;
-    consecutiveFailures?: number;
-}
-
 export function shouldSkipUpdate(argv: string[]): boolean {
     if (argv.includes("--skip-update")) return true;
     if (argv.includes("--update")) return false;
-    let state: UpdateState;
     try {
-        state = readUpdateState();
+        return inUpdateBackoff(RUN_FILE);
     } catch (err) {
-        // an unreadable state file is not "no cooldown": don't run the
+        // an unreadable state file is not "no backoff": don't run the
         // updater on bookkeeping we cannot trust, and say so on the updates button
         logger.warn("[Updater] update state unreadable; skipping this run:", err);
         updateQueue.setChecking(false, `Paperboard didn't look for updates: ${errorMessage(err)}`);
         return true;
     }
-    const { lastUpdate } = state;
-    return Boolean(
-        lastUpdate && Date.now() - lastUpdate < UPDATE_COOLDOWN_MS,
-    );
-}
-
-function readUpdateState(): UpdateState {
-    // the app's own state: corrupt bytes are quarantined beside the file (not
-    // silently ignored) and an unreadable file throws, so cooldown and
-    // consecutive-failure bookkeeping cannot vanish without a trace
-    return readStateFileSync<UpdateState>(TIMESTAMP_FILE, {}, "last_update.json");
-}
-
-function writeUpdateState(state: UpdateState) {
-    // a failed write must surface: silently losing the cooldown/failure
-    // bookkeeping would make shouldSkipUpdate lie
-    writeFileAtomicSync(TIMESTAMP_FILE, JSON.stringify(state));
-}
-
-// clean run resets failure streak and arms cooldown
-function saveCleanRun() {
-    writeUpdateState({ lastUpdate: Date.now(), consecutiveFailures: 0 });
-}
-
-// arm cooldown only after repeated failing runs
-function recordRunOutcome(failures: number) {
-    const state = readUpdateState();
-    if (failures === 0) {
-        saveCleanRun();
-        return;
-    }
-    const streak = (state.consecutiveFailures ?? 0) + 1;
-    const armed = streak >= FAILURE_COOLDOWN_RUNS;
-    writeUpdateState({
-        lastUpdate: armed ? Date.now() : state.lastUpdate,
-        consecutiveFailures: streak,
-    });
 }
 
 async function fetchIndex(
@@ -141,9 +96,9 @@ async function runOrchestrator(): Promise<UpdateCheckOutcome> {
             outcome = { ...outcome, failed: outcome.failed + 1, problem: outcome.problem ?? `Paperboard itself didn't update: ${state.error ?? "the update failed"}` };
         }
         if (state.status === "downloading" || state.status === "ready") outcome = { ...outcome, updated: outcome.updated + 1 };
-        recordRunOutcome(outcome.failed);
+        recordUpdateRun(RUN_FILE, outcome.failed);
     } catch (err) {
-        // the cooldown bookkeeping wasn't saved: the update list says so
+        // the failure streak wasn't saved: the update list says so
         logger.error("[Updater] could not record the update check:", err);
         const earlier = updateQueue.snapshot().checkError;
         const said = `Paperboard could not record this update check: ${errorMessage(err)}`;
@@ -159,8 +114,8 @@ async function runOrchestrator(): Promise<UpdateCheckOutcome> {
 let recheckTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
- * Starts the background updater: a look for updates now (unless one ran
- * recently), and again every few hours while Paperboard runs.
+ * Starts the background updater: a look for updates now (unless recent looks
+ * failed), and again every few hours while Paperboard runs.
  */
 export function startBackgroundUpdates(argv: string[]): void {
     if (recheckTimer) return;
@@ -179,7 +134,7 @@ export function stopBackgroundUpdates(): void {
     stopHoldRefresh();
 }
 
-/** Looks for updates now, whatever the cooldown says (Settings, Update everything now), and says what that came to. */
+/** Looks for updates now, whatever the backoff says (Settings, Update everything now), and says what that came to. */
 export function checkForUpdatesNow(): Promise<UpdateCheckOutcome> {
     return runUpdateOrchestrator();
 }
