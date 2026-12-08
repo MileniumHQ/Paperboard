@@ -123,7 +123,7 @@ It is running (PID 48211) on https://192.168.1.50:45464.
 {`papercrane install-service --port 45465 --name papercrane-test --data-dir ~/pb-test`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                Every other command for that daemon takes the same <PaperCode>--name</PaperCode> or <PaperCode>--data-dir</PaperCode>: <PaperCode>papercrane pair --data-dir ~/pb-test</PaperCode>, <PaperCode>papercrane uninstall-service --name papercrane-test</PaperCode>.
+                <PaperCode>pair</PaperCode> and <PaperCode>status</PaperCode> find that daemon by its <PaperCode>--data-dir</PaperCode>, and <PaperCode>uninstall-service</PaperCode> by its <PaperCode>--name</PaperCode>: <PaperCode>papercrane pair --data-dir ~/pb-test</PaperCode>, <PaperCode>papercrane uninstall-service --name papercrane-test</PaperCode>.
                 All options are listed in the <PaperLink href="/docs/paperboard/daemon-cli/">Server daemon reference</PaperLink>.
             </PaperText>
 
