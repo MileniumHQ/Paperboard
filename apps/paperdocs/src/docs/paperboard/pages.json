@@ -20,9 +20,17 @@
                     "name": "Automate with Blocks",
                     "index": 3
                 },
+                "drive": {
+                    "name": "Your files with Drive",
+                    "index": 4
+                },
+                "bot-creator": {
+                    "name": "Make a bot with Bot Creator",
+                    "index": 5
+                },
                 "browser": {
                     "name": "Use Paperboard in a browser",
-                    "index": 4
+                    "index": 6
                 }
             }
         },
