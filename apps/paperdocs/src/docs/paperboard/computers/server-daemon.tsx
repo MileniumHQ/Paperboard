@@ -166,7 +166,7 @@ sudo firewall-cmd --reload`}
             </PaperText>
             <PaperText preset="body" as="p">
                 The package runs server daemon 0.5.0 or newer. If the newest published daemon is older, it stops with an error that names both versions, and downloads nothing.
-                A service installed through npx keeps running the version it was installed with. After a new release, run <PaperCode>npx @mileniumhq/paperboard install-service</PaperCode> again to move the service to it.
+                A service installed through npx updates itself like any other; see <PaperLink href="/docs/paperboard/run-as-service/#updates">Updates</PaperLink>. On Windows, run <PaperCode>npx @mileniumhq/paperboard install-service</PaperCode> again after a new release to move the service to it.
             </PaperText>
 
             <PaperText preset="body" as="p">

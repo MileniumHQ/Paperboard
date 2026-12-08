@@ -159,6 +159,7 @@ papercrane --host 127.0.0.1             # only accept this computer`}
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>--json</PaperCode></td><td>off</td><td>Prints the identity as JSON: <PaperCode>icon</PaperCode>, <PaperCode>os</PaperCode> and <PaperCode>arch</PaperCode>, with <PaperCode>osVersion</PaperCode>, <PaperCode>distroId</PaperCode>, <PaperCode>distroName</PaperCode>, <PaperCode>flavor</PaperCode>, <PaperCode>machine</PaperCode>, <PaperCode>board</PaperCode> and <PaperCode>operator</PaperCode> where it found them.</td></tr>
+                    <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>~/.paperboard</PaperCode>, or <PaperCode>PAPERBOARD_DIR</PaperCode></td><td>Reads the computer as the daemon for this data directory does.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperCode block language="text">
