@@ -5,9 +5,7 @@ import { releaseMessage } from "@mileniumhq/release";
 import {
     createWranglerStorage,
     MAX_ARCHIVE_BYTES,
-    publishPanel,
     publishPanels,
-    unlistPanel,
     unlistPanels,
     type PanelStorage,
     type PanelUpload,
@@ -28,6 +26,10 @@ beforeEach(() => {
     // a live registry always has its index, even when it lists nothing
     registry.kv.setJson("panels:index", {});
 });
+
+// one panel at a time, as most of these tests publish
+const publishPanel = async (one: PanelUpload, to: { storage: PanelStorage; origin: string }) => (await publishPanels([one], to))[0]!;
+const unlistPanel = async (id: string, from: { storage: PanelStorage }) => (await unlistPanels([id], from))[0]!;
 
 function request(path: string, init: RequestInit = {}): Promise<Response> {
     return worker.fetch(new Request(`${ORIGIN}${path}`, init), registry.env, {} as ExecutionContext);

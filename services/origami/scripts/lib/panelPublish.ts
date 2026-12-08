@@ -439,12 +439,6 @@ export async function publishPanels(
     return records;
 }
 
-/** Publishes one panel; see `publishPanels`. */
-export async function publishPanel(upload: PanelUpload, ctx: PublishContext): Promise<PanelRecord> {
-    const [record] = await publishPanels([upload], ctx);
-    return record!;
-}
-
 /**
  * Take panels off the store. Their records are marked and kept, their archives stay, and only the index loses them,
  * in one write at the end. Refuses the whole batch, writing nothing, when an id has no record or isn't on the store.
@@ -477,10 +471,4 @@ export async function unlistPanels(ids: string[], ctx: { storage: PanelStorage }
     }
     await storage.putJson(PANELS_INDEX_KEY, index);
     return unlisted;
-}
-
-/** Take one panel off the store; see `unlistPanels`. */
-export async function unlistPanel(id: string, ctx: { storage: PanelStorage }): Promise<PanelRecord> {
-    const [record] = await unlistPanels([id], ctx);
-    return record!;
 }

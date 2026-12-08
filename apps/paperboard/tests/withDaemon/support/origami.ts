@@ -1,11 +1,11 @@
 // The real Origami registry worker on a loopback Bun.serve, over an
 // in-memory KV namespace and R2 bucket. Panels reach it the way they reach
 // production: packed with paperapi's packPanel, signed offline (here with
-// the fixture key) and written by the operator publisher (publishPanel).
+// the fixture key) and written by the operator publisher (publishPanels).
 import * as fs from "node:fs";
 import * as path from "node:path";
 import worker from "origami";
-import { type PanelStorage, publishPanel } from "origami/panelPublish";
+import { type PanelStorage, publishPanels } from "origami/panelPublish";
 import { packPanel } from "@mileniumhq/paperapi/pack";
 import { bundleService } from "testkit/panels";
 import { signPanel } from "testkit/release";
@@ -148,7 +148,7 @@ export async function release(origami: Origami, project: PanelProject, publishAs
 	const packed = packPanel({ targetDir: await panelProject(project), outputDir: tempDir("panel-out-"), autoBuild: false, log: (line) => void line });
 	const id = publishAs?.id ?? packed.id;
 	const version = publishAs?.version ?? packed.version;
-	const record = await publishPanel(
+	const [record] = await publishPanels([
 		{
 			id,
 			name: packed.name,
@@ -157,7 +157,6 @@ export async function release(origami: Origami, project: PanelProject, publishAs
 			manifest: { ...packed.manifest, id },
 			archive: new Uint8Array(fs.readFileSync(packed.archivePath)),
 		},
-		{ storage: origami.storage, origin: origami.url },
-	);
-	return { packed, record };
+	], { storage: origami.storage, origin: origami.url });
+	return { packed, record: record! };
 }
