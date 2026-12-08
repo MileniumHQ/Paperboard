@@ -328,10 +328,10 @@ describe("pairing two lists", () => {
 			keep(a.peers, here);
 			keep(b.peers, there);
 
-			// as panel:install with allowDowngrade does it
+			// as panel:install with allowDowngrade does it: the install says the panels changed, then the line hears of it
 			here.installed["test.notes"] = "1.0.0";
-			a.peers.addPanel("test.notes", "1.0.0", true);
 			here.panelsChanged();
+			a.peers.addPanel("test.notes", "1.0.0");
 			await sync(b, a);
 			there.panelsChanged();
 			await sync(a, b);

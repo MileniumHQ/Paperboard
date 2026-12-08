@@ -39,7 +39,7 @@ export class PanelKeeper {
     /** how often in a row each failed */
     private readonly failed = new Map<string, number>();
     private offPanels: (() => void) | null = null;
-    /** each panel's version here when its line was last looked at: only a version that changed here raises the line */
+    /** each panel's version here when its line was last looked at: only a version that changed here moves the line */
     private readonly seen = new Map<string, string>();
 
     constructor(private readonly options: PanelKeeperOptions) {}
@@ -83,9 +83,9 @@ export class PanelKeeper {
 
     // one at a time: a small computer isn't given every panel at once
     private readonly match = () => {
-        // read once: every panel is asked about
+        this.follow(this.options.peers.panels());
+        // read once, after what changed here is on the list: every panel is asked about
         const panels = this.options.peers.panels();
-        this.raise(panels);
         for (const [panelId, { timer }] of this.waiting) {
             if (this.due(panelId, panels)) continue;
             clearTimeout(timer);
@@ -102,16 +102,20 @@ export class PanelKeeper {
         this.working = { panelId: next, done };
     };
 
-    // a panel that changed here to a version newer than the others run, or one whose line names no
-    // version: they update to it. One that didn't change here leaves the line alone, so a computer
-    // that installed an older release on purpose isn't updated back by the others.
-    private raise(panels: Map<string, { version: string | null } | null>): void {
+    // The line follows what changed here. A panel here newer than the others run, or one whose line
+    // names no version: they update to it. One installed older on purpose here (a daemon never
+    // downgrades on its own): the line goes down to it, so it isn't updated back, and the others
+    // keep what they have. One that didn't change here leaves the line alone, so the others don't
+    // raise a downgrade back either.
+    private follow(panels: Map<string, { version: string | null } | null>): void {
         for (const { id, version } of this.options.engine.installedPanels()) {
             const runs = panels.get(id);
             if (!runs) continue;
-            if (runs.version !== null && this.seen.get(id) === version) continue;
+            const before = this.seen.get(id);
+            if (runs.version !== null && before === version) continue;
             this.seen.set(id, version);
             if (runs.version === null || semverGt(version, runs.version)) this.options.peers.raisePanel(id, version);
+            else if (before !== undefined && semverGt(before, version)) this.options.peers.lowerPanel(id, version);
         }
     }
 

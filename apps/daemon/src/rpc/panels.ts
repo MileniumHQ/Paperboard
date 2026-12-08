@@ -37,7 +37,7 @@ export const panelsRpc = rpcModule({
         }
         await ctx.keeper?.settled(panelId);
         const panel = await ctx.engine.installPanel(panelId, expected, progress);
-        ctx.peers?.addPanel(panelId, panel.version, expected.allowDowngrade);
+        ctx.peers?.addPanel(panelId, panel.version);
         return { panel };
     },
     // Stop and update: stops what the updates wait for, then installs

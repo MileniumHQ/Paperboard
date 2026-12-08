@@ -469,19 +469,11 @@ export class Peers extends EventEmitter {
         return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), line.gone ? null : { version: panelVersionIn(line) }]));
     }
 
-    /**
-     * A panel was added here, at this version: every computer gets it. One on its own brings its panels when it is
-     * paired. One installed older on purpose (`downgraded`) sets what the others run to it, so this computer's
-     * keeper doesn't update it back; the others keep what they have, since a daemon never downgrades on its own.
-     */
-    addPanel(panelId: string, version: string | undefined, downgraded = false): void {
+    /** A panel was added here, at this version: every computer gets it. One on its own brings its panels when it is paired. */
+    addPanel(panelId: string, version: string | undefined): void {
         if (!version) return;
         const line = this.list.get(panelKey(panelId));
-        if (line && !line.gone) {
-            if (!downgraded) return this.raisePanel(panelId, version);
-            if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
-            return;
-        }
+        if (line && !line.gone) return this.raisePanel(panelId, version);
         // one the list knows as removed would go from here again, alone or not
         if (!line && this.others().length === 0) return;
         this.list.start(panelKey(panelId), { version } satisfies PanelLineValue, this.ownPrint());
@@ -494,6 +486,13 @@ export class Peers extends EventEmitter {
         if (!version || !line || line.gone) return;
         const runs = panelVersionIn(line);
         if (runs !== null && !semverGt(version, runs)) return;
+        if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
+    }
+
+    /** A panel here went down to this version on purpose: what every computer runs is that now, and none updates it back. */
+    lowerPanel(panelId: string, version: string): void {
+        const line = this.list.get(panelKey(panelId));
+        if (!line || line.gone) return;
         if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
     }
 
