@@ -33,6 +33,9 @@ export const FIRST_RETRY_MS = 5_000;
 /** the longest wait between those logins */
 export const MAX_RETRY_MS = 10 * 60_000;
 
+/** each bot's latest login started by connectRetrying */
+const attempts = new WeakMap<BotEntry, number>();
+
 /** Lets go of a login waiting to try again: another start, a stop or a delete takes over. */
 function cancelRetry(entry: BotEntry): void {
     if (entry.retry) clearTimeout(entry.retry);
@@ -48,17 +51,22 @@ const inTime = (ms: number) => (ms < 60_000 ? `in ${Math.round(ms / 1000)} secon
  * turned off, deleted or started another way. The bot's error says it will.
  */
 async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
+    // a login another start replaced fails late: it must not mark the newer one or retry it
+    const attempt = (attempts.get(entry) ?? 0) + 1;
+    attempts.set(entry, attempt);
+    const current = () => attempts.get(entry) === attempt;
     entry.session.retrying = failures > 0;
     try {
         await connect(entry);
     } catch (err) {
-        if (!couldntReach(err) || entry.deleting || !entry.stored.enabled || bots.get(entry.stored.id) !== entry) throw err;
+        if (!current() || !couldntReach(err) || entry.deleting || !entry.stored.enabled || bots.get(entry.stored.id) !== entry) throw err;
         const wait = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures);
         // what a person needs first, then the network's own words
         const platform = PLATFORM_INFO[entry.stored.platform].name;
         const detail = (entry.session.status().error ?? errorMessage(err)).replace(`${platform} couldn't be reached: `, "");
         const sentence = detail ? ` ${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}` : "";
         entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}.${sentence}`);
+        cancelRetry(entry);
         entry.retry = setTimeout(() => {
             entry.retry = null;
             connectRetrying(entry, failures + 1)
@@ -70,7 +78,7 @@ async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
         entry.retry.unref?.();
         throw err;
     } finally {
-        entry.session.retrying = false;
+        if (current()) entry.session.retrying = false;
     }
 }
 
