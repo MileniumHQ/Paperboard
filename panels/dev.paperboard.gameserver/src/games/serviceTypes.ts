@@ -54,6 +54,8 @@ export interface GameService {
     backupExclude?: readonly string[];
     /** File names left out of its backups wherever they are, such as a lock the running server holds. */
     backupSkip?: readonly string[];
+    /** The folder in the server's where the game writes its logs, which the Logs tab lists; "logs" when unset. */
+    logFolder?: string;
     loadOptions(): Promise<void>;
     /** Readies a start. The run's ports are claimed: `ctx.runPort` gives each, which a taken one may have moved. */
     prepareLaunch(): Promise<PreparedLaunch>;

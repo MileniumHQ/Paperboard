@@ -355,9 +355,13 @@ function renameServer(id: unknown, name: unknown): Promise<void> {
         publish();
     });
 }
-/** Stops the server and removes its entry; its directory and backups are kept. */
-function removeServer(id: unknown): Promise<void> {
+// the servers this service removed: removing one again (a second press, or a
+// window that still showed it) finds what was asked done, and is no error
+const removedServers = new Set<string>();
+/** Stops the server and removes its entry, giving its id; its directory and backups are kept. */
+function removeServer(id: unknown): Promise<string> {
     return serial(async () => {
+        if (typeof id === "string" && removedServers.has(id) && !entries.has(id)) return id;
         const server = requireServer(id);
         if (server.activeOperations || server.backupHold)
             throw new Error(
@@ -385,10 +389,12 @@ function removeServer(id: unknown): Promise<void> {
             await server.history!.stop();
             await nodeFs.rm(await historyFile(server.id), { force: true });
             entries.delete(server.id);
+            removedServers.add(server.id);
             rootContext.keyed.server.delete(server.id);
             // what went wrong with it goes with it (report keys them by its id)
             problemsApi.clear(PANEL_ID, { prefix: `${server.id}:` });
             publish();
+            return server.id;
         } catch (err) {
             server.removing = false;
             throw err;
@@ -468,7 +474,7 @@ const serversHost: ServersBlocksHost = {
     },
     createFromBackup: (backedUpServer, name) => newFromNewest(backupsHost, backedUpServer, name),
     rename: renameServer,
-    remove: removeServer,
+    remove: async (id) => { await removeServer(id); },
     operate: (id, work) => {
         const server = requireInitialized(requireServer(id));
         return serverOperation(server, () => work(server));
@@ -500,11 +506,7 @@ const serversCalls: Pick<Handlers, ServersCallName> = {
     addServer: async ({ name, game }) => ({ id: await addServer(name, game) }),
     addServerFromBackup: async (from) => (await newFromBackup(backupsHost, from), true),
     renameServer: async ({ name }, _ctx, { server }) => (await renameServer(server, name), true),
-    removeServer: async (_input, _ctx, { server }) => {
-        const id = requireServer(server).id;
-        await removeServer(id);
-        return { removed: id };
-    },
+    removeServer: async (_input, _ctx, { server }) => ({ removed: await removeServer(server) }),
     readServerConfig: (_input, _ctx, { server }) => requireServer(server).settings,
     retryInitialize: async (_input, _ctx, { server }) => (await retryInitialize(server), true),
     backUp: ({ label }, _ctx, { server }) => onBackups(server, (s) => backUp(s, label)),

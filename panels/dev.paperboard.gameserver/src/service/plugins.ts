@@ -3,7 +3,9 @@ import { errorMessage } from "@mileniumhq/paperapi";
 import * as nodePath from "node:path";
 import { minecraftSoftware } from "../games/minecraft/index";
 import { MOD_DESCRIPTORS, PLUGIN_DESCRIPTORS, modVersionFrom, pluginDescription } from "./addonConfig";
-import { readJarEntries } from "./jarEntries";
+import * as nodeFs from "node:fs/promises";
+import { readJarClassVersion, readJarEntries } from "./jarEntries";
+import { javaPackageFor } from "../lib/versionProfile";
 
 import { sanitizeFileName, tryListDirectory, listDirectory } from "./filesystem";
 import {
@@ -170,6 +172,30 @@ export interface PluginInstallDeps {
     /** the install records; a list that can't be read throws, so it is never written over */
     readRecords(): Promise<Record<string, InstalledRecord>>;
     writeRecords(records: Record<string, InstalledRecord>): Promise<void>;
+    /** the server's folder, where `download` puts what it fetches */
+    root(): Promise<string>;
+}
+
+/** The Java version a server of this Minecraft version runs on: Paperboard picks it by the version. */
+function serverJava(mcVersion: string): number | null {
+    const javaPackage = javaPackageFor(mcVersion);
+    if (javaPackage === null) return null;
+    const version = /^java-(\d+)$/.exec(javaPackage)?.[1];
+    if (!version) throw new Error(`Not a Java package: ${javaPackage}`);
+    return Number(version);
+}
+
+/**
+ * Throws, saying which Java it needs, when the jar was built for a newer
+ * Java than the server runs: the server would skip it at every start, and
+ * say so only in its log. Modrinth lists what Minecraft a build is for, not
+ * what Java it needs; its classes say.
+ */
+export async function assertServerJavaRuns(jarPath: string, mcVersion: string, what: string): Promise<void> {
+    const runs = serverJava(mcVersion);
+    const built = await readJarClassVersion(jarPath);
+    if (runs === null || built === null || built - 44 <= runs) return;
+    throw new Error(`${what} needs Java ${built - 44}, and this server runs Java ${runs} (Minecraft ${mcVersion}). Choose an older version of it.`);
 }
 
 /** What is installed on: the server's software and Minecraft version. */
@@ -448,7 +474,16 @@ export async function installPluginVersion(
         const safe = sanitizeFileName(entry.file.filename);
         try {
             if (!safe || !safe.toLowerCase().endsWith(".jar")) throw new Error(`Can't save Modrinth's file name "${entry.file.filename}" as a plugin`);
-            await deps.download({ url: entry.file.url, targetPath: `${dir}/${validatePluginFilename(safe)}`, sha1: entry.file.sha1, sha512: entry.file.sha512 });
+            const targetPath = `${dir}/${validatePluginFilename(safe)}`;
+            await deps.download({ url: entry.file.url, targetPath, sha1: entry.file.sha1, sha512: entry.file.sha512 });
+            const jar = nodePath.join(await deps.root(), targetPath);
+            try {
+                await assertServerJavaRuns(jar, target.mcVersion, `${entry.title} v${entry.versionNumber}`);
+            } catch (err) {
+                // never left where the server would try it at every start
+                await nodeFs.rm(jar, { force: true });
+                throw err;
+            }
             records[safe] = entry.record;
             await deps.writeRecords(records);
         } catch (err) {
@@ -491,4 +526,5 @@ export const livePluginInstallDeps = (ctx: Server): PluginInstallDeps => ({
         ctx.files.download({ url, targetPath, ...(sha1 ? { sha1 } : {}), ...(sha512 ? { checksum: { algorithm: "sha512", value: sha512 } } : {}), appId: PANEL_ID }).then(() => undefined),
     readRecords: () => getInstallRecords(ctx),
     writeRecords: (records) => writeInstallRecords(ctx, records),
+    root: () => ctx.root(),
 });

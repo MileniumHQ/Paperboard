@@ -76,6 +76,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     interface Watched {
         entry: PanelComputer<T>;
         load(): Promise<void>;
+        /** keeps what was last seen now, when it waits to be kept */
+        flush(): void;
         stop(): void;
     }
     const watched = new Map<string, Watched>();
@@ -106,6 +108,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         const self: Watched = {
             entry: { ...computer, status: "connecting", stale: usable, ...(usable ? { state: last as unknown as T } : {}) },
             load: async () => {},
+            flush: () => {},
             stop: () => {},
         };
         const change = (next: Partial<PanelComputer<T>>) => {
@@ -174,13 +177,16 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         });
         // it may be disabled or removed there, which its service can't say
         const offPanels = transport.subscribeEvent(PANELS_EVENT, () => void self.load().catch(() => undefined)); // quiet: the entry says why
+        self.flush = () => {
+            if (!saving) return;
+            clearTimeout(saving);
+            saving = undefined;
+            keep(contract.panelId, id, self.entry.state);
+        };
         self.stop = () => {
             stopped = true;
             clearTimeout(retry);
-            if (saving) {
-                clearTimeout(saving);
-                keep(contract.panelId, id, self.entry.state);
-            }
+            self.flush();
             off();
             offPanels();
             transport.offStatus(onStatus);
@@ -250,6 +256,12 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     };
     const offChanged = computersApi.onChanged(() => void refresh());
     const first = refresh();
+    // a page closed or reloaded runs no cleanup: what changed in its last second is kept as it goes,
+    // or the next page shows the list from before (a server removed, back as it was)
+    const flushAll = () => {
+        for (const w of watched.values()) w.flush();
+    };
+    globalThis.addEventListener?.("pagehide", flushAll);
 
     return {
         computers: () => shown,
@@ -266,6 +278,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         on: onComputer,
         dispose: () => {
             disposed = true;
+            globalThis.removeEventListener?.("pagehide", flushAll);
             clearTimeout(again);
             listeners.clear();
             offChanged();

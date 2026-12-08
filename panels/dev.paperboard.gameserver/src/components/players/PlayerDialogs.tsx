@@ -111,7 +111,7 @@ export function WhitelistDialog(props: {
                     <PaperText size={2} color="text-subtle">
                         {edition() === "bedrock"
                             ? "Works once they have joined any Geyser server."
-                            : "They don't need to have joined before."}
+                            : "Their Minecraft account's name. They don't need to have joined before."}
                     </PaperText>
                 </PaperFlex>
             </PaperFlex>

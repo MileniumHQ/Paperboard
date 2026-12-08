@@ -345,8 +345,12 @@ export default function App() {
         const computer = selectedComputer();
         return computerAway(computer, PANEL_NAME);
     }, null, { equals: sameData });
-    // in place of a server's page that isn't there (yet)
-    const noPage = () => <Show when={unseen()} fallback={loading()}>{(why) => <PaperComputerAwayPage why={why()} leave={leave()} />}</Show>;
+    // in place of a server's page that isn't there (yet); the phone's closed page, with no server, holds nothing
+    const noPage = () => (
+        <Show when={selected() !== null}>
+            <Show when={unseen()} fallback={loading()}>{(why) => <PaperComputerAwayPage why={why()} leave={leave()} />}</Show>
+        </Show>
+    );
 
     const loading = () => (
         // centred, and only after a moment: most servers load at once

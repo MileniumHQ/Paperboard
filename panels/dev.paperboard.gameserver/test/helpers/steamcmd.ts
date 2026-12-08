@@ -26,6 +26,12 @@ export function fakeSteamcmd(plan: FakeSteamcmdPlan): { runs: () => string[][] }
     const dir = steamcmdDir();
     const bootstrap = path.join(dir, process.platform === "win32" ? "steamcmd.exe" : "steamcmd.sh");
     if (!fs.existsSync(bootstrap)) placeStandIn("fakeSteamcmd", bootstrap);
+    // the 32-bit program steamcmd.sh starts on Linux, which the panel checks can run: the stand-in is one that can
+    const program = path.join(dir, "linux32", "steamcmd");
+    if (process.platform === "linux" && !fs.existsSync(program)) {
+        fs.mkdirSync(path.dirname(program), { recursive: true });
+        fs.symlinkSync(bootstrap, program);
+    }
     fs.writeFileSync(path.join(dir, "fake-steamcmd.json"), JSON.stringify(plan));
     for (const marker of fs.readdirSync(dir).filter((f) => f.startsWith("."))) fs.rmSync(path.join(dir, marker));
     fs.rmSync(path.join(dir, "runs.log"), { force: true });

@@ -59,6 +59,8 @@ export default function ServersHome(props: {
     );
     // it is only a hint: what couldn't be read is said where a backup is chosen
     const restorable = (server: PlacedServer) => server.away && (reached.value() ?? []).includes(server.key);
+    // shown as last seen: nothing is asked of it until its computer says it is so
+    const held = (server: PlacedServer) => server.away || server.unconfirmed;
     // the one From a Backup opens on
     const [restoring, setRestoring] = createSignal<string | null>(null);
     const fromBackup = (server: string | null) => {
@@ -78,6 +80,9 @@ export default function ServersHome(props: {
     });
     // a computer that hasn't answered yet may have some
     const asking = () => props.servers.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
+    // there are none: every computer that may have some said so. One whose list couldn't be read or
+    // that can't be reached (its note says which) may have some, so this isn't said over it
+    const empty = () => list().length === 0 && !asking() && connected().length > 0 && computerNotes(unlisted()).length === 0;
     const ask = (kind: "add" | "rename" | "remove") => {
         menu.close();
         setName(kind === "rename" ? target()!.name : "");
@@ -143,15 +148,14 @@ export default function ServersHome(props: {
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
                 <PaperPageHeader icon="dns" title="Servers">
-                    {/* an empty page offers this in its empty state instead */}
-                    <Show when={list().length > 0}>{newServer()}</Show>
+                    {/* an empty page offers this in its empty state instead, once it is known to be empty */}
+                    <Show when={list().length > 0 || (!asking() && !empty())}>{newServer()}</Show>
                 </PaperPageHeader>
                 <PaperComputerNotes {...unlisted()} />
                 <Show
                     when={list().length}
                     fallback={
-                        // a list that couldn't be read, or that nothing answered for, is not an empty one
-                        <Show when={!asking() && connected().length > 0 && !computerNotes(unlisted()).some((note) => note.failed)}>
+                        <Show when={empty()}>
                             <PaperEmptyState
                                 icon="dns"
                                 title="No servers yet"
@@ -181,11 +185,11 @@ export default function ServersHome(props: {
                                         (!server.configured ? "Finish setup" : undefined)
                                     }
                                     // as it was last seen: nothing can be asked of it until its computer is back
-                                    disabled={server.away && !restorable(server)}
-                                    interactive={!server.away}
+                                    disabled={held(server) && !restorable(server)}
+                                    interactive={!held(server)}
                                     title={server.name}
                                     badge={
-                                        <Show when={!server.away} fallback={<PaperBadge>Unreachable</PaperBadge>}>
+                                        <Show when={!held(server)} fallback={<PaperBadge>{server.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
                                             <PaperBadge
                                                 variant={
                                                     server.state.initFailure ?? server.state.recoveryBlock
@@ -201,14 +205,14 @@ export default function ServersHome(props: {
                                             </PaperBadge>
                                         </Show>
                                     }
-                                    onClick={() => { if (!server.away) props.onOpen(refOf(server)); }}
+                                    onClick={() => { if (!held(server)) props.onOpen(refOf(server)); }}
                                     footerLeft={restorable(server) ? (
                                         <PaperButton size="small" onClick={() => fromBackup(server.key)}>
                                             <PaperIcon>settings_backup_restore</PaperIcon>
                                             Restore
                                         </PaperButton>
                                     ) : (
-                                        <Show when={!server.away && server.configured && server.state.serverPort}>
+                                        <Show when={!held(server) && server.configured && server.state.serverPort}>
                                             {(port) => (
                                                 <PaperText size={2} color="text-subtle">
                                                     Port {port()}
@@ -225,7 +229,7 @@ export default function ServersHome(props: {
                                             variant="text"
                                             title="More"
                                             aria-label={`More for ${server.name}`}
-                                            disabled={server.away}
+                                            disabled={held(server)}
                                             onClick={(e) => {
                                                 setTarget(server);
                                                 menu.openBelow(e, { align: "right" });
@@ -246,14 +250,14 @@ export default function ServersHome(props: {
                 placement={menu.placement()}
                 onClose={menu.close}
             >
-                <PaperContextMenuItem icon="open_in_new" disabled={target()?.away} onClick={() => props.onOpen(refOf(target()!))}>
+                <PaperContextMenuItem icon="open_in_new" disabled={!target() || held(target()!)} onClick={() => props.onOpen(refOf(target()!))}>
                     Open
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="edit" disabled={target()?.away} onClick={() => ask("rename")}>
+                <PaperContextMenuItem icon="edit" disabled={!target() || held(target()!)} onClick={() => ask("rename")}>
                     Rename
                 </PaperContextMenuItem>
                 <PaperSeparator role="separator" />
-                <PaperContextMenuItem icon="delete" danger disabled={target()?.away} onClick={() => ask("remove")}>
+                <PaperContextMenuItem icon="delete" danger disabled={!target() || held(target()!)} onClick={() => ask("remove")}>
                     Remove
                 </PaperContextMenuItem>
             </PaperContextMenu>

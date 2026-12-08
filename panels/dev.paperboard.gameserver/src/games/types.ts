@@ -12,7 +12,12 @@ export interface GameOptions {
  * console; the line is a message to everyone on the server. "none": the
  * console only shows output.
  */
-export type Control = { kind: "none" } | { kind: "stdin" } | { kind: "rcon" } | { kind: "broadcast" };
+/**
+ * What the Overview's console line does. `placeholder` says what it takes,
+ * where that isn't a plain command: a game whose console takes a command only
+ * after a slash, and sends anything else as chat, says so there.
+ */
+export type Control = { kind: "none" } | { kind: "stdin" | "rcon"; placeholder?: string } | { kind: "broadcast" };
 export interface PackageRequirement {
     id: string;
     purpose: string;

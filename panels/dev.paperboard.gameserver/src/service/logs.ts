@@ -25,18 +25,22 @@ export interface LogFileContent {
     truncated: boolean;
 }
 
+/** where the server's game writes its logs */
+const logFolder = (ctx: Server) => ctx.game.logFolder ?? "logs";
+
 export async function listLogFiles(
     ctx: Server,
 ): Promise<LogFileInfo[]> {
+    const folder = logFolder(ctx);
     // the folder is made by the server's first start
-    if (!(await ctx.files.exists("logs", PANEL_ID))) return [];
-    const entries = await listDirectory(ctx, "logs");
+    if (!(await ctx.files.exists(folder, PANEL_ID))) return [];
+    const entries = await listDirectory(ctx, folder);
     const files: LogFileInfo[] = [];
     for (const entry of entries) {
         if (!isLogFileName(entry)) continue;
         let stat: fs.Stats;
         try {
-            stat = fs.statSync(await ctx.files.getPath(`logs/${entry}`, PANEL_ID));
+            stat = fs.statSync(await ctx.files.getPath(`${folder}/${entry}`, PANEL_ID));
         } catch (err) {
             // rotated away since the listing
             if (errorCode(err) === "ENOENT") continue;
@@ -70,7 +74,7 @@ export async function readLogFile(
     if (!isLogFileName(name)) {
         throw new Error(`Refusing to read unsafe log file name: ${JSON.stringify(name)}`);
     }
-    const relative = `logs/${name}`;
+    const relative = `${logFolder(ctx)}/${name}`;
     if (!(await ctx.files.exists(relative, PANEL_ID))) {
         throw new Error(`Log file not found: ${name}`);
     }

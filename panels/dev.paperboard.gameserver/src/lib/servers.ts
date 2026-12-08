@@ -20,6 +20,8 @@ export interface PlacedServer extends ServerSummary {
     computerIcon: ComputerIcon;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
+    /** what is shown of it was last seen, and its computer hasn't said it is so (yet): nothing can be asked of it */
+    unconfirmed: boolean;
     /** its computer and its id: a computer restored from another's files has servers of the same ids */
     key: string;
 }
@@ -62,6 +64,7 @@ export function createServers(): Servers {
                 computerName: computer.name,
                 computerIcon: computer.icon,
                 away: computerAway(computer, PANEL_NAME) !== null,
+                unconfirmed: computer.stale,
                 key: JSON.stringify([computer.id, server.id]),
             })),
         );

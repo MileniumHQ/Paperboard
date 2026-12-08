@@ -368,7 +368,8 @@ export function handleProcessExit(ctx: Server, exitCode?: number): void {
     } else {
         const exit = classifyExit(ctx, exitCode);
         const released = releaseServer(ctx, moves);
-        ctx.console.say("warn", "[Server] Process stopped.", { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
+        // one asked to stop, or that quit by itself and cleanly, is no warning; a crash is
+        ctx.console.say(exit.kind === "crashed" ? "warn" : "info", "[Server] Process stopped.", { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
         ctx.trigger(TRIGGER_IDS.serverStopped, true);
         if (exit.kind === "crashed") {
             ctx.trigger(TRIGGER_IDS.serverCrashed, exitCode ?? null);
