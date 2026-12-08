@@ -5,6 +5,7 @@ import fs from "fs";
 import path from "path";
 import { requirePanelId } from "../panelIdentity";
 import { validateWidgetDeclarations, WIDGET_ENTRY } from "../widgetManifest";
+import { minPaperboardProblem } from "../minPaperboard";
 import { DaemonError, HostConnection } from "./daemon";
 import { STATE_VALUE } from "../serviceCalls";
 import { panelsDir, paperboardDir } from "./paths";
@@ -88,6 +89,8 @@ function checkManifest(dir: string, checks: Check[]): Record<string, any> | null
     } catch (err) {
         problems.push(`"widgets": ${(err as Error).message}`);
     }
+    const floor = minPaperboardProblem(manifest.minPaperboard);
+    if (floor) problems.push(floor);
     if (problems.length > 0) {
         for (const problem of problems) checks.push({ name: "Manifest", status: "fail", detail: problem });
         return null;

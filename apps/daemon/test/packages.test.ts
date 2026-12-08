@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import * as path from "node:path";
 import { PaperCraneEngine } from "../src/engine/index";
 import { streamToFileWithProgress } from "../src/packages/download";
+import { confirmCraneUpdate } from "../src/packages/craneUpdate";
 import { parsePackageRecipe, recipeDigest } from "@mileniumhq/release";
 import { fetchRegistryRecord, RECORD_MAX_BYTES } from "../src/packages/registryRecord";
 import { tar, tarGz, zip, type TarMember } from "testkit/archive";
@@ -368,4 +369,17 @@ test("interrupted saves in local/ and sync/ are cleared at startup, and nothing 
 		expect(left).toContain("b.json.ba9876543210.tmp");
 		expect(left).not.toContain("a.json.0123456789ab.tmp");
 	}
+});
+
+// Inventory: updates — a daemon that starts after its own update confirms it once, however many ask at once.
+test("an update confirmed by two callers at once lets go of the old daemon once, and neither fails", async () => {
+	const dir = tempDir();
+	const exe = path.join(dir, "papercrane");
+	fs.writeFileSync(exe, "the new daemon");
+	fs.mkdirSync(`${exe}.update`);
+	fs.writeFileSync(path.join(`${exe}.update`, "previous"), "the old daemon");
+	fs.writeFileSync(path.join(`${exe}.update`, "state.json"), JSON.stringify({ version: "9.9.9", binarySha256: sha256(Buffer.from("the new daemon")) }));
+	const answers = await Promise.all([confirmCraneUpdate(exe, "9.9.9"), confirmCraneUpdate(exe, "9.9.9"), confirmCraneUpdate(exe, "9.9.9")]);
+	expect(answers.sort()).toEqual([false, false, true]);
+	expect(fs.existsSync(`${exe}.update`)).toBe(false);
 });

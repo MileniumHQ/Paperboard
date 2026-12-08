@@ -10,6 +10,7 @@ import { resolveRegistryUrl } from "../core/util";
 import { logger } from "../core/logger";
 import { fetchRegistryRecord } from "./registryRecord";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { isRecord } from "../core/storage";
 
 
 const SHA256_RE = /^[a-f0-9]{64}$/i;
@@ -78,8 +79,9 @@ export async function resolvePackageSha256(
             `Install refused for package "${clean}": registry metadata unreadable (${errorMessage(err)})`,
         );
     }
-    const entry = (body as any)?.platforms?.[key];
-    const sha256 = entry?.sha256;
+    const platforms = isRecord(body) ? body.platforms : undefined;
+    const entry = isRecord(platforms) ? platforms[key] : undefined;
+    const sha256 = isRecord(entry) ? entry.sha256 : undefined;
     if (!validSha256(sha256)) {
         logger.warn(`[package-checksum] registry metadata for "${clean}" has no sha256 for ${key}`);
         throw new Error(

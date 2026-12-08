@@ -271,7 +271,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
             () => null,
             (err: Error) => err,
         );
-        expect(refused?.message).toBe("Remote tunnel failed: refused by test");
+        expect(refused?.message).toBe("The other computer couldn't be reached: refused by test");
         expect(plainRequests()).toEqual([]);
 
         server.refuseTunnels = false;
@@ -292,7 +292,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         );
         await server.next("file:read", isAction("file:read"));
         server.closeTunnel();
-        expect((await call)?.message).toBe("The other computer was disconnected");
+        expect((await call)?.message).toBe("The other computer stopped answering. What was asked may still happen once it's back");
     });
 
     test("a tunnel that closes and can't reopen is reported, then reopens and replays attaches on its own", async () => {
@@ -313,7 +313,7 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         const consoleWarn = console.warn;
         console.warn = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
         try {
-            const refused = heard("naming the refusal", (s) => !s.connected && s.error === "Remote tunnel failed: refused by test");
+            const refused = heard("naming the refusal", (s) => !s.connected && s.error === "The other computer couldn't be reached: refused by test");
             server.refuseTunnels = true;
             server.closeTunnel();
             await refused;
@@ -578,7 +578,7 @@ describe("long operations are not cut off by the default deadline", () => {
             expect(read.settled).toBe(false);
             jest.advanceTimersByTime(10 * 60_000);
             await flushMicrotasks();
-            expect(read.error?.message).toBe("PaperCrane 'file:read' timed out");
+            expect(read.error?.message).toBe("Paperboard Server didn't answer in time. What was asked may still happen");
             expect(uninstall.settled).toBe(false);
             expect(restore.settled).toBe(false);
             jest.useRealTimers();
@@ -609,7 +609,7 @@ describe("long operations are not cut off by the default deadline", () => {
             expect(unboundedFrame.msg.params.request).toEqual({ inputs: { extra: 1 } });
             jest.advanceTimersByTime(1_001);
             await flushMicrotasks();
-            expect(bounded.error?.message).toBe("PaperCrane 'blocks:call' timed out");
+            expect(bounded.error?.message).toBe("Paperboard Server didn't answer in time. What was asked may still happen");
             jest.advanceTimersByTime(60 * 60_000);
             await flushMicrotasks();
             expect(unbounded.settled).toBe(false);

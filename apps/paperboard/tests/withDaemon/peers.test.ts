@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as https from "node:https";
 import * as path from "node:path";
 import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
-import { pinnedTlsOptions } from "daemon/security/pinnedTls";
+import { certFingerprint, pinnedTlsOptions } from "daemon/security/pinnedTls";
 import { readTlsCert } from "daemon/security/tlsIdentity";
 import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir, restoreEnv } from "testkit/fs";
@@ -95,6 +95,15 @@ describe("pairing both ways", () => {
 		await host.ok("peer:code-hide");
 		expect((await host.ok("peer:list")).open).toBe(true);
 		await host.close();
+	});
+
+	test("Add Computer doesn't offer a computer that is already paired, nor this one", async () => {
+		const { mine, theirs, far, pool } = await pair();
+		const found = (id: string, dir: string, port: number) => ({ id, name: id, host: "127.0.0.1", port, icon: "computer" as const, fingerprint: certFingerprint(readTlsCert(path.join(dir, "local"))!) });
+		const stranger = { id: "stranger", name: "Stranger", host: "192.168.1.9", port: 45464, icon: "computer" as const, fingerprint: "AA:BB" };
+		const older = { id: "older", name: "Older", host: "192.168.1.10", port: 45464, icon: "computer" as const };
+		// this computer's own certificate is made once it opens to the network, which pairing did
+		expect(pool.addable([found("paired", theirs, far.port), found("self", mine, 0), stranger, older]).map((c) => c.id)).toEqual(["stranger", "older"]);
 	});
 
 	// Inventory: data loss — a computer paired before Unity keeps working one way, and pairing it again keeps its entry.

@@ -254,6 +254,8 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         primaryProcessId: PROC, processIds: [PROC],
         backupExclude: ["install"],
         backupSkip: [RUN_SETTINGS],
+        // factorio-current.log, and factorio-previous.log from the run before
+        logFolder: DATA,
         updateStatus: releaseStatus,
         installUpdate: install,
         initialState: () => ({ ...initialServerState(), serverSoftware: GAME, serverPort: String(FACTORIO_DEFAULT_PORT), serverMotd: "" }),

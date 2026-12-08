@@ -5,7 +5,7 @@ import { SettingsLoadError, type AppSettingsPage } from "./appSettingsPage";
 import HostSettings from "./HostSettings";
 
 const QUIT_NOTE = "Closes Paperboard and its panels.";
-const SIGN_OUT_NOTE = "Signs this browser out. Open Paperboard in the browser from Paperboard to come back.";
+const SIGN_OUT_NOTE = "Its other tabs sign out too. To come back, choose Open in Browser from Paperboard's icon in the taskbar or menu bar.";
 
 const quitApp = () => shellIpc().send("quit-app");
 const signOut = () =>
@@ -48,7 +48,7 @@ export default function GeneralSettings(props: { page: AppSettingsPage }) {
                         </PaperSettingItem>
                     </Show>
                     <Show when={signsOut(props.page)}>
-                        <PaperSettingItem title="Sign out" description={SIGN_OUT_NOTE}>
+                        <PaperSettingItem title="Sign out of this browser" description={SIGN_OUT_NOTE}>
                             <PaperButton onClick={signOut}>
                                 <PaperIcon>logout</PaperIcon>
                                 Sign Out

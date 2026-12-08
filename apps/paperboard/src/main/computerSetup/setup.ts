@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as crypto from "node:crypto";
-import { daemonReleaseKey, releaseMessage, verifyRelease } from "@mileniumhq/release";
+import { daemonReleaseKey, releaseMessage, semverGt, verifyRelease } from "@mileniumhq/release";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { extractArchive } from "daemon/engine/archives";
 import { streamToFileWithProgress } from "daemon/packages/download";
@@ -24,6 +24,8 @@ export interface CraneIndexEntry {
 }
 
 export interface ComputerSetupDeps {
+    /** this Paperboard's version: a server older than it is updated before it pairs */
+    version: string;
     openSsh(options: Pick<OpenSshOptions, "host" | "username" | "password">): Promise<SshSession>;
     /** the account SSH signs in as when none is given (~/.ssh/config's User, else this computer's) */
     defaultUsername(host: string): string;
@@ -89,8 +91,10 @@ const ps = (s: string) => `'${s.replace(/'/g, "''")}'`;
 // A script for Windows PowerShell, as base64 UTF-16 so no quoting has to
 // survive the trip. A failing cmdlet stops it, and it exits with the last
 // program's code: -Command alone exits 0 or 1, whatever papercrane said.
+// Over SSH PowerShell writes its errors and progress as CLIXML, so an error
+// is written out as its plain message instead, and progress isn't shown.
 const encodedPowerShell = (script: string) => {
-    const wrapped = `$ErrorActionPreference = 'Stop'\n${script}\nexit $LASTEXITCODE`;
+    const wrapped = `$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\ntry {\n${script}\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\nexit $LASTEXITCODE`;
     return `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(wrapped, "utf16le").toString("base64")}`;
 };
 // What a command said, for a message: its last line (why it stopped) on
@@ -183,27 +187,46 @@ export class ComputerSetupJob {
 
         this.begin("check");
         const remote = await this.detect(session);
-        let binary = await this.findCrane(remote);
-        const running = binary ? await this.isRunning(remote, binary) : false;
-        if (!binary && (await this.deps.probe(session.host, DEFAULT_PORT))) {
+        const found = await this.findCrane(remote);
+        let binary = found;
+        // an older server (an earlier beta's) is updated: it may not pair with this Paperboard at all
+        const fileOlder = found ? await this.olderVersion(remote, found) : null;
+        const daemon = found && fileOlder === null ? await this.runningDaemon(remote, found) : null;
+        // a setup stopped halfway leaves this release's file and the older server still running from the one set aside
+        const older = fileOlder ?? (daemon?.version && semverGt(this.deps.version, daemon.version) ? daemon.version : null);
+        const running = daemon !== null;
+        if (!found && (await this.deps.probe(session.host, DEFAULT_PORT))) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
             throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
         }
-        this.done("check", binary ? (running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running") : "Paperboard Server isn't installed yet");
+        this.done("check", !binary ? "Paperboard Server isn't installed yet"
+            : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
+            : running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running");
 
-        if (!binary || !running) {
+        // what install-service found blocking it in Windows Firewall: the reason pairing can't reach it
+        let blocked: string | null = null;
+        if (!binary || older !== null || !running) {
             this.begin("install");
-            const installed = !binary;
-            if (!binary) binary = await this.installCrane(remote);
-            await this.startService(remote, binary, session.username);
-            this.done("install", installed ? STEP_LABELS.install.done : "Started Paperboard Server");
+            const installed = !binary || older !== null;
+            // the update goes where Paperboard installs it; its service then runs that one
+            if (!binary || older !== null) binary = await this.installCrane(remote, session);
+            // the older server still runs from the file the update set aside: its service is this one now
+            if (older !== null) await this.stopOlder(remote, binary);
+            blocked = await this.startService(remote, binary, session.username);
+            this.done("install", older !== null ? "Updated Paperboard Server" : installed ? STEP_LABELS.install.done : "Started Paperboard Server");
         } else {
             this.skip("install", "Already installed");
         }
 
         this.begin("pair");
-        const id = await this.pairOver(remote, binary, session);
+        let id: string;
+        try {
+            id = await this.pairOver(remote, binary, session);
+        } catch (err) {
+            if (blocked === null) throw err;
+            throw new SetupStopped(`${blocked}\nThen set ${this.host} up again.`, { cause: err });
+        }
         this.done("pair", STEP_LABELS.pair.done);
         return id;
     }
@@ -272,16 +295,76 @@ export class ComputerSetupJob {
         return remote.os === "windows" ? `& ${ps(binary)} ${args}` : `${sh(binary)} ${args}`;
     }
 
-    private async isRunning(remote: Remote, binary: string): Promise<boolean> {
+    // the version of a server older than this Paperboard ("" when it can't
+    // say, which only an old one doesn't); null when it's this one or newer
+    private async olderVersion(remote: Remote, binary: string): Promise<string | null> {
+        const answer = await remote.run(this.crane(remote, binary, "--version"));
+        const version = answer.code === 0 ? /\d+\.\d+\.\d+/.exec(answer.stdout)?.[0] : undefined;
+        if (!version) return "";
+        return semverGt(this.deps.version, version) ? version : null;
+    }
+
+    // Stops the older server an update replaced (asked through the new one,
+    // which reads its data folder), leaving what it runs running. On Windows
+    // the logon task Beta 4 told people to make goes too: it would start a
+    // second server at every sign-in.
+    private async stopOlder(remote: Remote, binary: string): Promise<void> {
+        if (remote.os === "windows") {
+            // TODO(remove after v0.6): Beta 4's own "papercrane install-service" printed this task
+            // the cmdlets, not schtasks: in Windows PowerShell 5.1 a native
+            // program's stderr under 'Stop' throws, and most computers have no such task
+            const task = await remote.run(`Get-ScheduledTask -TaskPath '\\' -TaskName 'Paperboard server daemon' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false; $global:LASTEXITCODE = 0`);
+            if (task.code !== 0) throw new SetupStopped(`Couldn't remove the older Paperboard Server's sign-in task on ${this.host}: ${said(task)}`);
+        }
+        const pid = await this.runningPid(remote, binary);
+        if (pid !== null) {
+            const stopped = remote.os === "windows"
+                ? await remote.run(`Stop-Process -Id ${pid} -Force -ErrorAction SilentlyContinue; for ($i = 0; $i -lt 40 -and (Get-Process -Id ${pid} -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }; if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { exit 1 }; $global:LASTEXITCODE = 0`)
+                : await remote.run(`kill ${pid} 2>/dev/null; i=0; while kill -0 ${pid} 2>/dev/null; do i=$((i+1)); [ $i -ge 40 ] && exit 1; sleep 0.5; done`);
+            if (stopped.code !== 0) throw new SetupStopped(`The older Paperboard Server on ${this.host} (process ${pid}) didn't stop. Restart ${this.host}, then set it up again.`);
+        }
+        if (remote.os === "windows") {
+            // the file it ran from, set aside by the update, runs nothing now.
+            // quiet: one still held (an antivirus scan) goes with the next setup's sweep
+            await remote.run(`Remove-Item -Force "${remote.installPath}.*.old" -ErrorAction SilentlyContinue; $global:LASTEXITCODE = 0`);
+        }
+    }
+
+    // the process of the server running for this computer's data; null when none runs
+    private async runningPid(remote: Remote, binary: string): Promise<number | null> {
         const status = await remote.run(this.crane(remote, binary, "status --json"));
         // 3: no daemon runs for its data
-        if (status.code === 3) return false;
+        if (status.code === 3) return null;
         if (status.code !== 0) throw new SetupStopped(`papercrane status failed on ${this.host}: ${said(status)}`);
-        return (JSON.parse(status.stdout) as { running: boolean }).running;
+        const { running, pid } = JSON.parse(status.stdout) as { running: boolean; pid?: number };
+        if (!running) return null;
+        if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) throw new SetupStopped(`The older Paperboard Server on ${this.host} is running, but it didn't say which process it is. Restart ${this.host}, then set it up again.`);
+        return pid;
+    }
+
+    // the server running for this computer's data, and its version; null when none runs
+    private async runningDaemon(remote: Remote, binary: string): Promise<{ version: string } | null> {
+        const status = await remote.run(this.crane(remote, binary, "status --json"));
+        // 3: no daemon runs for its data
+        if (status.code === 3) return null;
+        if (status.code !== 0) throw new SetupStopped(`papercrane status failed on ${this.host}: ${said(status)}`);
+        const answer = JSON.parse(status.stdout) as { running: boolean; version?: string };
+        return answer.running ? { version: answer.version ?? "" } : null;
+    }
+
+    // Windows PowerShell stops reading a large stdin over SSH (at ~132 KB),
+    // so the server goes over SFTP, into the folder PowerShell resolves
+    private async copyToWindows(remote: Remote, session: SshSession, part: string, bytes: Buffer): Promise<SshExecResult> {
+        const folder = await remote.run(`$f = "${part}"; (New-Item -ItemType Directory -Force (Split-Path $f)).FullName; Split-Path -Leaf $f`);
+        if (folder.code !== 0) return folder;
+        const [dir, name] = folder.stdout.trim().split(/\r?\n/).map((line) => line.trim());
+        if (!dir || !name) return { code: 1, stdout: "", stderr: `Windows didn't say where ${part} goes` };
+        await session.upload(bytes, `/${dir.replace(/\\/g, "/")}/${name}`);
+        return remote.run(`(Get-FileHash -Algorithm SHA256 "${part}").Hash.ToLower()`);
     }
 
     // the signed release for that computer, checked here before a byte goes there
-    private async installCrane(remote: Remote): Promise<string> {
+    private async installCrane(remote: Remote, session: SshSession): Promise<string> {
         const target = `${remote.os}-${remote.arch}`;
         const index = await this.deps.craneIndex();
         const entry = index.entries[target];
@@ -301,14 +384,20 @@ export class ComputerSetupJob {
             const bytes = fs.readFileSync(path.join(contents, name));
             const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
             this.progress("install", 85, `Copying Paperboard Server to ${this.host}`);
-            const part = `${remote.installPath}.part`;
+            // named for this copy: one an earlier setup left half done may
+            // still be held open by the copy that never finished
+            const attempt = crypto.randomBytes(4).toString("hex");
+            const part = `${remote.installPath}.${attempt}.part`;
             const copied = remote.os === "windows"
-                ? await remote.run(`$f = "${part}"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; $o = [IO.File]::Create($f); [Console]::OpenStandardInput().CopyTo($o); $o.Close(); (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()`, bytes)
+                ? await this.copyToWindows(remote, session, part, bytes)
                 : await remote.run(`f="${part}"; mkdir -p "$(dirname "$f")" && cat > "$f" && chmod 755 "$f" && { sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; } | cut -d' ' -f1`, bytes);
             if (copied.code !== 0) throw new SetupStopped(`Couldn't copy Paperboard Server to ${this.host}: ${said(copied)}`);
             if (copied.stdout.trim() !== sha256) throw new SetupStopped(`Paperboard Server arrived on ${this.host} changed (its checksum differs), so it wasn't installed.`);
             const placed = remote.os === "windows"
-                ? await remote.run(`Move-Item -Force "${part}" "${remote.installPath}"; "${remote.installPath}"`)
+                // a running server's file can't be replaced, only renamed: it
+                // runs on from the new name until its service starts this one,
+                // and what earlier setups set aside goes once nothing runs it
+                ? await remote.run(`$f = "${remote.installPath}"; Get-ChildItem "$f.*.old", "$f.*.part" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne "${part}" } | Remove-Item -Force -ErrorAction SilentlyContinue; if (Test-Path $f) { Move-Item -Force $f "$f.${attempt}.old" }; Move-Item -Force "${part}" $f; $f`)
                 : await remote.run(`mv "${part}" "${remote.installPath}" && echo "${remote.installPath}"`);
             if (placed.code !== 0) throw new SetupStopped(`Couldn't put Paperboard Server in place on ${this.host}: ${said(placed)}`);
             return placed.stdout.trim();
@@ -318,7 +407,8 @@ export class ComputerSetupJob {
     }
 
     // a service that starts with the computer; install-service also starts an installed one again
-    private async startService(remote: Remote, binary: string, username: string): Promise<void> {
+    // what it says blocks it in Windows Firewall, if anything
+    private async startService(remote: Remote, binary: string, username: string): Promise<string | null> {
         this.progress("install", 90, "Setting it up to start with the computer");
         const sudo = (command: string) => `sudo -S -p '' ${command}`;
         let result: SshExecResult;
@@ -345,6 +435,9 @@ export class ComputerSetupJob {
         }
         if (result.code !== 0) throw new SetupStopped(`Paperboard Server didn't start on ${this.host}: ${said(result)}`);
         if (remote.os === "linux" && !root) await this.keepRunningAfterSignOut(remote, sudo);
+        const output = `${result.stderr}\n${result.stdout}`;
+        const at = output.indexOf("Windows Firewall is blocking");
+        return at === -1 ? null : output.slice(at).trim();
     }
 
     // a user service stops when the account's last session ends, unless lingering is on

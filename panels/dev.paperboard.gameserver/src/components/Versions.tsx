@@ -72,11 +72,9 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
     );
     createEffect(on(saved.error, (err) => { if (err !== null) showError("Couldn't read the installed version", err); }));
 
-    const canSwitch = () =>
-        !switching() &&
-        !online() &&
-        Boolean(selectedVersion()) &&
-        (software() !== installedSoftware() || selectedVersion() !== installedVersion());
+    // the version picked is the one installed: there is nothing to switch to
+    const isInstalled = () => installedVersion() !== "" && software() === installedSoftware() && selectedVersion() === installedVersion();
+    const canSwitch = () => !switching() && !online() && Boolean(selectedVersion()) && !isInstalled();
 
     const switchVersion = async () => {
         if (online()) {
@@ -191,10 +189,12 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                             variant="success"
                             disabled={!canSwitch()}
                             onClick={() => setConfirmSwitchOpen(true)}>
-                            <PaperIcon>swap_vert</PaperIcon>
+                            <PaperIcon>{isInstalled() && !switching() ? "check" : "swap_vert"}</PaperIcon>
                             {switching()
                                 ? "Switching…"
-                                : `Switch to ${SOFTWARE_NAMES[software()]} ${selectedVersion() || ""}`}
+                                : isInstalled()
+                                  ? "Installed"
+                                  : `Switch to ${SOFTWARE_NAMES[software()]} ${selectedVersion() || ""}`}
                         </PaperButton>
                     </PaperFlex>
 

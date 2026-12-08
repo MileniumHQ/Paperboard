@@ -38,6 +38,7 @@
         "./frameLook": "./src/frameLook.ts",
         "./internal": "./src/internal.ts",
         "./internal/paint": "./src/paintReady.ts",
+        "./minPaperboard": "./src/minPaperboard.ts",
         "./monitorProtocol": "./src/monitorProtocol.ts",
         "./pack": "./src/pack.ts",
         "./panelIdentity": "./src/panelIdentity.ts",

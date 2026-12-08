@@ -21,6 +21,7 @@ import { spawnSync } from "child_process";
 import { EXIT, type ServiceTarget } from "./cli";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { locatedDataDir, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
+import { isCompiledCrane } from "../packages/selfUpdate";
 
 export interface InstallRequest {
     target: ServiceTarget;
@@ -58,9 +59,7 @@ const READY_TIMEOUT_MS = 20_000;
 // runtime is bare bun, which cannot re-invoke itself to run a panel's
 // service, so only a compiled papercrane can be a service.
 function daemonExecutable(): string {
-    const main = (globalThis as { Bun?: { main?: string } }).Bun?.main ?? "";
-    const compiled = main.startsWith("/$bunfs/") || /^[A-Za-z]:[\\/]~BUN[\\/]/.test(main);
-    if (!compiled) {
+    if (!isCompiledCrane()) {
         throw new Error("install-service needs the compiled papercrane binary (this is a source checkout). Build it in apps/daemon with `bun build --compile ./src/main.ts \`bun ../../scripts/build/supervisor.ts --path\` --outfile papercrane` and run that.");
     }
     return process.execPath;
@@ -365,8 +364,14 @@ function windowsTaskState(task: string): WindowsTaskState {
 /** an account as Task Scheduler names it: DOMAIN\user */
 function windowsAccount(runAs: string | undefined): string {
     // DOMAIN\user and user@domain are whole already
-    if (runAs) return /[\\@]/.test(runAs) ? runAs : `${process.env.USERDOMAIN || os.hostname()}\\${runAs}`;
-    return `${process.env.USERDOMAIN || os.hostname()}\\${os.userInfo().username}`;
+    if (runAs && /[\\@]/.test(runAs)) return runAs;
+    // whoami names this account as Windows maps it: USERDOMAIN over SSH is
+    // the workgroup's name on a computer in no domain, which maps to no one
+    const who = tryRun(["whoami"]);
+    const self = who.stdout.trim();
+    if (who.status !== 0 || !/^[^\\]+\\[^\\]+$/.test(self)) throw new Error(`Windows didn't say which account this is (whoami: ${(who.stderr || self).trim() || `exit ${who.status}`})`);
+    // another account is looked up where this one comes from: this computer, or its domain
+    return runAs ? `${self.split("\\")[0]}\\${runAs}` : self;
 }
 
 /** one argument as the program's command line carries it (CommandLineToArgvW's rules) */
@@ -535,7 +540,46 @@ async function waitForExit(pid: number): Promise<void> {
     }
 }
 
-function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => string[]): Plan & { task: string; firewallRule: string | null } {
+/**
+ * The inbound rules blocking a program: Windows makes them when its
+ * first-run firewall prompt is dismissed, and a block outweighs any allow.
+ * They're the person's to remove, never ours: only read here.
+ */
+function windowsFirewallBlocks(program: string): { blocks: { name: string; displayName: string }[] } | { failed: string } {
+    const query = [
+        `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq '${program.replace(/'/g, "''")}' }`,
+        "Get-NetFirewallRule",
+        "Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' }",
+        "ForEach-Object { $_.Name + \"`t\" + $_.DisplayName }",
+    ].join(" | ");
+    let result: ReturnType<typeof tryRun>;
+    try {
+        result = tryRun(["powershell", "-NoProfile", "-NonInteractive", "-Command", query]);
+    } catch (err) {
+        // quiet: the service is installed; the caller prints why it wasn't checked
+        return { failed: errorMessage(err) };
+    }
+    if (result.status !== 0) return { failed: `${result.stderr}${result.stdout}`.trim() || `exit ${result.status}` };
+    const blocks = result.stdout.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
+        const [name, displayName] = line.split("\t");
+        return { name: name!.trim(), displayName: (displayName ?? name!).trim() };
+    });
+    return { blocks };
+}
+
+function windowsFirewallWarning(program: string): string | null {
+    const found = windowsFirewallBlocks(program);
+    if ("failed" in found) return `Windows Firewall couldn't be checked for rules blocking ${program}: ${found.failed}`;
+    if (!found.blocks.length) return null;
+    return [
+        `Windows Firewall is blocking ${program}, so other computers can't reach it until that rule is removed:`,
+        ...found.blocks.map((rule) => `    ${rule.displayName}`),
+        "Allow it in Windows Security > Firewall & network protection > Allow an app through firewall, or from a terminal opened with Run as administrator:",
+        ...found.blocks.map((rule) => `    Remove-NetFirewallRule -Name '${rule.name.replace(/'/g, "''")}'`),
+    ].join("\n");
+}
+
+function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => string[]): Plan & { task: string; firewallRule: string | null; program: string } {
     const { target } = request;
     const account = windowsAccount(target.scope === "system" ? request.runAs : undefined);
     const otherAccount = target.scope === "system" && request.runAs !== undefined && account.toLowerCase() !== windowsAccount(undefined).toLowerCase();
@@ -573,6 +617,7 @@ function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => s
         unit: task,
         task,
         firewallRule,
+        program: command!,
         file: windowsTaskFile(target.scope, target.name),
         encoding: "utf16le",
         contents: taskSchedulerXml({ scope: target.scope, account, ...action, dataDir }),
@@ -683,6 +728,9 @@ export async function installService(request: InstallRequest): Promise<number> {
             printWindowsSteps(windowsStopSteps(win.task, win.firewallRule, false));
         }
         for (const command of plan.commands) console.log(`    ${command.join(" ")}`);
+        if (process.platform === "win32" && (plan as ReturnType<typeof windowsPlan>).firewallRule) {
+            console.log("Then it would look for Windows Firewall rules blocking it, and name them.");
+        }
         return EXIT.OK;
     }
 
@@ -742,6 +790,11 @@ export async function installService(request: InstallRequest): Promise<number> {
     printList("Pair", [`papercrane pair${dataFlag}`]);
     printList("Remove", [`papercrane uninstall-service${flags ? ` ${flags}` : ""}`]);
     if (plan.notes.length) console.log(`\n${plan.notes.join("\n")}`);
+    if (process.platform === "win32") {
+        const win = plan as ReturnType<typeof windowsPlan>;
+        const warning = win.firewallRule ? windowsFirewallWarning(win.program) : null;
+        if (warning) console.warn(`\n${warning}`);
+    }
     return EXIT.OK;
 }
 

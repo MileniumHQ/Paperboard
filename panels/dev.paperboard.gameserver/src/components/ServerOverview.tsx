@@ -94,7 +94,9 @@ export default function ServerOverview(props: {
     const stop = () => (playing() > 0 ? setAskStop(true) : stopServer());
     // the question of stopping it says nothing once that state is gone
     createEffect(on(serverStatus, () => setAskStop(false), { defer: true }));
-    const badge = () => getStatusBadge(serverStatus());
+    // its computer can't be asked: how it was last seen isn't said to be how it is, and nothing counts on
+    const away = () => summary().away;
+    const badge = (): ReturnType<typeof getStatusBadge> => (away() ? { label: "Unreachable", variant: "monochrome" } : getStatusBadge(serverStatus()));
     const address = () => `${localIp()}:${joinPort({ serverPort: serverPort(), portMoves: portMoves() })}`;
 
     return (
@@ -149,7 +151,7 @@ export default function ServerOverview(props: {
                     </PaperFlex>
                 </PaperFlex>
 
-                <Show when={serverStatus() === "online" && props.stats}>
+                <Show when={!away() && serverStatus() === "online" && props.stats}>
                     {(stats) => (
                         // two pairs: side by side when all four fit, else one over the other, never three and one
                         <PaperGrid fit min="card-min">
@@ -189,7 +191,7 @@ export default function ServerOverview(props: {
                     entries={serverEntries()}
                     onCommand={runCommand}
                     showInput={control() !== "none"}
-                    placeholder={control() === "broadcast" ? "Message" : "Command"}
+                    placeholder={(props.control && "placeholder" in props.control ? props.control.placeholder : undefined) ?? (control() === "broadcast" ? "Message" : "Command")}
                     prompt={control() === "broadcast" ? "campaign" : "chevron_right"}
                     empty={
                         <PaperEmptyState

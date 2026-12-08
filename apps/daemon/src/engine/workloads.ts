@@ -19,7 +19,8 @@ import { defaultTerminalShell, requireOfferedShell, shellLaunch, type ShellComma
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import type { MonitorLifecycle } from "@mileniumhq/paperapi/monitorProtocol";
 
-type StreamListeners = Record<string, ((...args: any[]) => void) | undefined>;
+type StreamListener = (...args: never[]) => void;
+type StreamListeners = Record<string, StreamListener | undefined>;
 /**
  * what a process tells its subscriber; there is no combined stream, which
  * would be stdout and stderr again
@@ -42,7 +43,7 @@ export interface TerminalStreams {
 }
 /** what a supervisor's metadata file says about the workload it runs */
 type SupervisorMeta = { config: { command?: unknown; noStdin?: unknown; important?: unknown }; startedAt?: unknown };
-type StreamClient = { on: (event: string, fn: any) => unknown; off: (event: string, fn: any) => unknown };
+type StreamClient = { on: (event: string, fn: StreamListener) => unknown; off: (event: string, fn: StreamListener) => unknown };
 
 /** a live workload, as the runtime packages see it */
 export interface WorkloadUse {

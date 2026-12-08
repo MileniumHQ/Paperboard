@@ -82,6 +82,14 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     // whether SSH answers there too: then the computer is set up over SSH
     const ssh = createRead(({ host }) => computerSetupApi.sshCheck(host), { source: checking });
     const sshAvailable = () => !ssh.loading() && ssh.error() === null && ssh.value()?.ssh === true;
+    // the address being checked, said while it is: Next waits for it
+    const Checking: Component = () => (
+        <Show when={deciding()}>
+            <PaperLoaderGroup aria-live="polite">
+                <PaperLoader loaderStatus="indeterminate" label={`Checking ${checking()?.host ?? host().trim()}...`} />
+            </PaperLoaderGroup>
+        </Show>
+    );
     // a check that can't run (an ssh config it can't read) says why where the
     // address is, for as long as it holds, or SSH setup would just not be offered
     const SshProblem: Component = () => (
@@ -89,11 +97,17 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             {(err) => <PaperError title="Couldn't check for SSH" error={err()} />}
         </Show>
     );
-    // a computer picked from the nearby list counts as reachable while it is checked
-    const [picked, setPicked] = createSignal(false);
     const answered = () => !probe.loading() && (probe.value() !== undefined || probe.error() !== null);
-    const isReachable = () => (answered() ? !probe.error() && Boolean(probe.value()?.reachable) : picked() && probe.loading());
+    const isReachable = () => answered() && !probe.error() && Boolean(probe.value()?.reachable);
     const probeUnreachable = () => answered() && !isReachable();
+    // a server that answers is paired by its code; an older one can't be,
+    // and is set up over SSH, which updates it
+    const pairsByCode = () => isReachable() && !probe.value()?.older;
+    // where the computer goes from here is known: by its code, or over SSH once that's checked
+    const decided = () => answered() && (pairsByCode() || !ssh.loading());
+    // what's typed is being checked, from the pause in typing until it's known
+    const [typing, setTyping] = createSignal(false);
+    const deciding = () => typing() || (checking() !== null && !decided());
     // the probe's typed error carries the real reason (refused / timeout /
     // unknown host); losing it turned every failure into "check the address"
     const probeDetail = () => probe.error() ?? probe.value()?.error ?? "";
@@ -101,6 +115,13 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     const unreachableWords = () =>
         `Can't reach ${host().trim()}${probeInvalid() ? "" : `:${port().trim() || DAEMON_PORT}`}${probeDetail() ? `. ${probeDetail()}` : ""}`;
     const probeInvalid = () => !probe.error() && probe.value()?.invalidAddress === true;
+    // why the computer can't be added from here, under its address
+    const addressProblem = () => {
+        if (!decided() || sshAvailable()) return undefined;
+        const older = isReachable() ? probe.value()?.older : undefined;
+        if (older) return `${host().trim()} runs an older Paperboard Server (${older}). Update it there with npx @mileniumhq/paperboard install-service, then try again`;
+        return probeUnreachable() ? unreachableWords() : undefined;
+    };
     // a computer that answers names itself, unless a name was typed
     createEffect(on(probe.value, (res) => {
         if (!res?.reachable) return;
@@ -117,6 +138,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     /** forgets the last check, and checks `target` (trimmed) when there is one */
     const probeTarget = (target: { host: string; port: string } | null) => {
         clearTimeout(probeTimeout);
+        setTyping(false);
         setChecking(null);
         probe.set(undefined);
         ssh.set(undefined);
@@ -125,9 +147,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     };
     // an address being typed is checked once the typing pauses
     const probeTyped = (targetHost: string, targetPort: string) => {
-        setPicked(false);
         probeTarget(null);
-        if (targetHost.trim().length >= 3) probeTimeout = setTimeout(() => probeTarget({ host: targetHost, port: targetPort }), 400);
+        if (targetHost.trim().length < 3) return;
+        setTyping(true);
+        probeTimeout = setTimeout(() => probeTarget({ host: targetHost, port: targetPort }), 400);
     };
 
     // an address typed with its port ("192.168.1.50:45464", "[::1]:45464"),
@@ -326,7 +349,6 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
 
     const handleMethodChange = (val: string) => {
         setMethod(val);
-        setPicked(false);
         probeTarget(null);
         if (val === "custom") {
             setHost("");
@@ -340,7 +362,6 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             setPort(String(s.port));
             const cleanName = s.name.replace(/\.local$/i, "").trim();
             setName(cleanName || s.host);
-            setPicked(true);
             probeTarget({ host: s.host, port: String(s.port) });
         }
     };
@@ -354,8 +375,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         }
     }));
 
-    // the step after choosing the computer (and its address): SSH sets it up, else its code pairs it
-    const afterAddress = () => (sshAvailable() ? SETUP : CODE);
+    // the step after choosing the computer (and its address): a server that
+    // answers is paired by its code, SSH sets up one that doesn't (or is
+    // older), and one that can't be either says why under its address
+    const afterAddress = () => (pairsByCode() ? CODE : sshAvailable() ? SETUP : DETAILS);
     // moves the wizard from outside it; set once it is up
     let goTo: ((step: number) => void) | undefined;
 
@@ -378,16 +401,16 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             previousStep = step;
             // a move go() made itself: already routed
             if (step === prev) return;
-            const forward = step > prev;
             if (prev === SETUP) stopSetup();
-            if (forward) {
-                if (prev === CHOOSE && step === DETAILS && method() !== "custom") go(afterAddress());
-                else if (prev === DETAILS && step === SETUP) go(afterAddress());
-                return;
-            }
-            if (step === DETAILS && method() !== "custom") go(CHOOSE);
-            else if (prev === CODE && step === SETUP) go(beforeConnecting());
-            else if (prev === SETUP) go(beforeConnecting());
+            let to = step;
+            if (step > prev) {
+                if ((prev === CHOOSE && step === DETAILS && method() !== "custom") || (prev === DETAILS && step === SETUP)) to = afterAddress();
+            } else if (step === DETAILS && method() !== "custom") to = CHOOSE;
+            // back from the code passes the setup, which isn't run on the way
+            else if (step === SETUP) to = beforeConnecting();
+            if (to !== step) go(to);
+            // a setup starts where the wizard lands on it, never on the way past it
+            if (to === SETUP) startSetup();
         }));
         // it would add others too: leaving the wizard stops the setup, which adds nothing
         createEffect(on(() => setup()?.alsoAdds, (names) => {
@@ -436,7 +459,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         >
             <WizardStepRouter />
 
-            <PaperWizardStep index={CHOOSE} canProceed={method() !== ""}>
+            <PaperWizardStep index={CHOOSE} canProceed={method() === "custom" || (method() !== "" && decided())}>
                 <PaperFlex center fullWidth fullHeight padding="full">
                     <PaperFlex
                         direction="column"
@@ -471,7 +494,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(s) => (
                                     <PaperSelectorItem
                                         value={suggestionKey(s)}
-                                        icon="desktop_windows"
+                                        icon={s.icon}
                                         description={`${s.host}:${s.port}`}
                                     >
                                         {s.name.replace(/\.local$/i, "")}
@@ -492,11 +515,12 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 Looking for computers on your network. They show up here as they're found.
                             </PaperText>
                         </Show>
+                        <Checking />
                     </PaperFlex>
                 </PaperFlex>
             </PaperWizardStep>
 
-            <PaperWizardStep index={DETAILS} canProceed={isReachable() || sshAvailable()}>
+            <PaperWizardStep index={DETAILS} canProceed={pairsByCode() || sshAvailable()}>
                 <PaperFlex center fullWidth fullHeight padding="full">
                     <PaperFlex
                         direction="column"
@@ -509,9 +533,9 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 Computer Details
                             </PaperText>
                             <PaperText preset="text">
-                                Enter the address of a computer you can sign
-                                in to over SSH, or one running the Paperboard
-                                server daemon.
+                                Enter the address of a computer running
+                                Paperboard Server, or one you can sign in to
+                                over SSH to set it up.
                             </PaperText>
                         </PaperFlex>
 
@@ -521,7 +545,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 label="Computer address"
                                 icon="language"
                                 value={host()}
-                                error={probeUnreachable() && !sshAvailable() && !ssh.loading() ? unreachableWords() : undefined}
+                                error={addressProblem()}
                                 onInput={(e) =>
                                     handleIpInput(e.currentTarget.value)
                                 }
@@ -529,7 +553,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
 
                             <PaperInput
                                 fullWidth
-                                label="Server port"
+                                label="Paperboard Server port"
                                 icon="numbers"
                                 value={port()}
                                 onInput={(e) =>
@@ -538,6 +562,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                             />
 
                         </PaperFlex>
+                        <Checking />
                         <SshProblem />
                     </PaperFlex>
                 </PaperFlex>
@@ -546,7 +571,6 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             <PaperWizardStep
                 index={SETUP}
                 canProceed={Boolean(setup()?.signIn) && username().trim() !== "" && password() !== "" && !signingIn()}
-                onStepActive={startSetup}
                 // Next is Sign In here; the setup moves on by itself once it is done
                 onNext={() => {
                     void signIn().catch((err) => showError("Couldn't sign in over SSH", err));
@@ -645,11 +669,11 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                             <Show when={codeHint()}>
                                 <PaperText preset="hint">{codeHint()}</PaperText>
                             </Show>
-                            <Show when={!codeHint() && sshAvailable() && probeUnreachable()}>
+                            <Show when={!codeHint() && probeUnreachable()}>
                                 <PaperText preset="hint">
-                                    Paperboard Server isn't running there yet. On that computer, run
-                                    npx @mileniumhq/paperboard install-service, then
-                                    npx @mileniumhq/paperboard pair for the code.
+                                    Paperboard Server didn't answer at {host().trim()}:{port().trim() || DAEMON_PORT}.
+                                    On that computer, run npx @mileniumhq/paperboard pair for the code,
+                                    and npx @mileniumhq/paperboard install-service first if it isn't set up there.
                                 </PaperText>
                             </Show>
                         </PaperFlex>
@@ -705,7 +729,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                         <PaperFlex direction="column" gap="half">
                                             <PaperText preset="title">Add {asked().names.length + 1} Computers?</PaperText>
                                             <PaperText preset="text">
-                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can open each other's panels and files.
+                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can use each other as you can.
                                             </PaperText>
                                         </PaperFlex>
                                         <PaperList selectable={false} standalone>
@@ -714,7 +738,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                             </For>
                                         </PaperList>
                                         <PaperFlex>
-                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Don't add any</PaperButton>
+                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Cancel</PaperButton>
                                         </PaperFlex>
                                     </>
                                 )}

@@ -122,6 +122,9 @@ export function RenameProjectModal(props: {
     );
 }
 
+/** What a project's delete takes with it besides its name: its flows, when it has any. */
+const flowsText = (count: number) => (count === 0 ? "" : count === 1 ? " and its flow" : ` and its ${count} flows`);
+
 export function DeleteProjectModal(props: {
     project: PlacedProject | null;
     onDelete: (project: PlacedProject) => Promise<unknown>;
@@ -156,7 +159,7 @@ export function DeleteProjectModal(props: {
         >
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="text">
-                    "{props.project?.name}" and its {props.project?.flowCount === 1 ? "flow" : `${props.project?.flowCount ?? 0} flows`} will be deleted.
+                    "{props.project?.name}"{flowsText(props.project?.flowCount ?? 0)} will be deleted.
                     This can't be undone; a backup made before now still has it.
                 </PaperText>
             </PaperFlex>

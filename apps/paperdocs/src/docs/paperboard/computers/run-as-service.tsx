@@ -86,7 +86,7 @@ It is running (PID 48211) on https://192.168.1.50:45464.
                 A macOS or Windows user service runs while you are signed in.
             </PaperText>
             <PaperText preset="body" as="p">
-                On Windows, a system service runs as your account (or <PaperCode>--run-as</PaperCode>&apos;s) without storing its password, and <PaperCode>install-service</PaperCode> lets it through Windows Firewall.
+                On Windows, a system service runs as your account (or <PaperCode>--run-as</PaperCode>&apos;s) without storing its password, and <PaperCode>install-service</PaperCode> lets it through Windows Firewall. If a firewall rule still blocks it (one Windows made when its prompt was dismissed), it names the rule and how to remove it.
                 A user service has no firewall rule: Windows asks the first time the daemon listens on your network.
             </PaperText>
             <PaperText preset="body" as="p">
@@ -123,7 +123,7 @@ It is running (PID 48211) on https://192.168.1.50:45464.
 {`papercrane install-service --port 45465 --name papercrane-test --data-dir ~/pb-test`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                Every other command for that daemon takes the same <PaperCode>--name</PaperCode> or <PaperCode>--data-dir</PaperCode>: <PaperCode>papercrane pair --data-dir ~/pb-test</PaperCode>, <PaperCode>papercrane uninstall-service --name papercrane-test</PaperCode>.
+                <PaperCode>pair</PaperCode> and <PaperCode>status</PaperCode> find that daemon by its <PaperCode>--data-dir</PaperCode>, and <PaperCode>uninstall-service</PaperCode> by its <PaperCode>--name</PaperCode>: <PaperCode>papercrane pair --data-dir ~/pb-test</PaperCode>, <PaperCode>papercrane uninstall-service --name papercrane-test</PaperCode>.
                 All options are listed in the <PaperLink href="/docs/paperboard/daemon-cli/">Server daemon reference</PaperLink>.
             </PaperText>
 
@@ -193,10 +193,11 @@ schtasks /Run /TN \\Paperboard\\papercrane`}
 
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
             <PaperText preset="body" as="p">
-                When Paperboard checks for updates, it sends a newer server daemon to each connected Linux and macOS computer.
-                The daemon checks the release signature and checksum, puts the new program in place of the old one, and restarts into it.
+                The server daemon updates itself and its panels when it starts and every 6 hours, whether or not Paperboard is open anywhere.
+                It checks the release signature and checksum, puts the new program in place of the old one, and restarts into it, then updates its panels.
+                Paperboard does the same when it checks for updates on your computer.
                 Game servers keep running through the restart.
-                A daemon that doesn't run as a service keeps the old version until you restart it, and the updates list says so.
+                A daemon that doesn't run as a service keeps the old version until you restart it.
             </PaperText>
             <PaperText preset="body" as="p">
                 A daemon on Windows does not update itself. Stop the service, replace the files with the ones from the new zip, then start it.

@@ -16,19 +16,19 @@ export default function ConnectDoc() {
                 You pair each computer once. After that it stays in your list, and the two reconnect on their own.
             </PaperText>
             <PaperText preset="body" as="p">
-                If you can sign in to the computer over SSH, Paperboard does all of it for you, and installs the daemon there first if it isn&apos;t yet. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
+                If Paperboard Server isn&apos;t running there yet, or runs an older version, and you can sign in to the computer over SSH, Paperboard does all of it for you: it installs or updates the daemon and pairs it. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="over-ssh">Set it up over SSH</PaperText>
             <PaperText preset="body" as="p">
                 In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
-                When SSH answers there, <b>Setting Up</b> shows each step as it goes:
+                When no up-to-date Paperboard Server answers at that address and SSH does, <b>Setting Up</b> shows each step as it goes:
             </PaperText>
             <PaperTextList ordered>
                 <li><b>Connecting.</b> Paperboard checks the computer&apos;s SSH host key against the known_hosts files <PaperCode>ssh</PaperCode> reads (<PaperCode>~/.ssh/known_hosts</PaperCode>, the system&apos;s, and any your <PaperCode>~/.ssh/config</PaperCode> names). The first time, it adds the key to <PaperCode>~/.ssh/known_hosts</PaperCode>. If the key ever changes, setup stops and sends nothing.</li>
                 <li><b>Signing in.</b> Paperboard tries your SSH agent and keys, as the user and keys in <PaperCode>~/.ssh/config</PaperCode>. If they don&apos;t work, it asks for a username and password. The password is used for this setup only and never saved.</li>
                 <li><b>Looking for Paperboard Server.</b> If the Paperboard app is open on that computer, setup stops and asks for that computer&apos;s pairing code instead.</li>
-                <li><b>Installing Paperboard Server.</b> Only if it isn&apos;t there. Paperboard downloads the signed release for that computer, checks its signature, copies it to <PaperCode>~/.local/bin/papercrane</PaperCode> (on Windows, <PaperCode>%LOCALAPPDATA%\Paperboard\bin</PaperCode>), and sets it up as a service. See below for what each system needs.</li>
+                <li><b>Installing Paperboard Server.</b> Only if it isn&apos;t there, or is older than your Paperboard. Paperboard downloads the signed release for that computer, checks its signature, copies it to <PaperCode>~/.local/bin/papercrane</PaperCode> (on Windows, <PaperCode>%LOCALAPPDATA%\Paperboard\bin</PaperCode>), and sets it up as a service. See below for what each system needs.</li>
                 <li><b>Pairing.</b> Paperboard opens pairing there and pairs with the certificate the server names over SSH, so no other computer can answer in its place.</li>
             </PaperTextList>
             <PaperTextList>
@@ -36,6 +36,9 @@ export default function ConnectDoc() {
                 <li>On macOS, with a password, the service starts at boot. Signed in with a key, it runs while you are signed in to that Mac.</li>
                 <li>On Windows, the account has to be an administrator, because the service starts at boot. For other accounts, setup asks for the pairing code instead.</li>
             </PaperTextList>
+            <PaperText preset="body" as="p">
+                A computer an earlier Paperboard paired shows <b>Needs to be set up again</b> in <b>Settings</b>, under <b>Computers</b>. Add it again over SSH: setup updates its server, and its panels and files stay.
+            </PaperText>
             <PaperText preset="body" as="p">
                 To skip SSH, select <b>Connect with pairing code</b> on the <b>Setting Up</b> step, then follow the steps below. It&apos;s there while setup runs, while it asks for a password, and after it stops.
             </PaperText>
@@ -73,7 +76,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
             <PaperTextList ordered>
                 <li>In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>.</li>
                 <li>On <b>Connect a Computer</b>, the computers Paperboard finds on your network are listed by name, with the address they were found at, such as <PaperCode>192.168.1.50:45464</PaperCode>. Once paired, Paperboard switches to the computer&apos;s <PaperCode>.local</PaperCode> name if it answers there. Select yours and then <b>Next</b>.</li>
-                <li>If it is not listed, select <b>Custom IP</b>. On <b>Computer Details</b>, type its address in <b>Computer address</b>, and its port in <b>Server port</b> if it is not <PaperCode>45464</PaperCode>. The address and port as <PaperCode>papercrane pair</PaperCode> prints them, such as <PaperCode>192.168.1.50:45464</PaperCode>, also go in <b>Computer address</b> whole. <b>Next</b> turns on once Paperboard reaches the computer.</li>
+                <li>If it is not listed, select <b>Custom IP</b>. On <b>Computer Details</b>, type its address in <b>Computer address</b>, and its port in <b>Paperboard Server port</b> if it is not <PaperCode>45464</PaperCode>. The address and port as <PaperCode>papercrane pair</PaperCode> prints them, such as <PaperCode>192.168.1.50:45464</PaperCode>, also go in <b>Computer address</b> whole. <b>Next</b> turns on once Paperboard reaches the computer. If its server is older than this Paperboard, it&apos;s set up over SSH instead, which updates it.</li>
                 <li>On <b>Pairing Verification</b>, type the code into <b>Pairing code</b>, with or without the space.</li>
                 <li>Select <b>Add Computer</b>.</li>
             </PaperTextList>

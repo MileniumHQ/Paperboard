@@ -62,6 +62,8 @@ export interface BotSession {
     readonly commandUses: CommandUseCounter;
     /** the bot's saved commands, live: an incoming command is looked up here */
     commands: SlashCommandDefinition[];
+    /** a login tried again after its platform couldn't be reached: its failure was told to the flows already, so it isn't again */
+    retrying: boolean;
 
     status(): ConnectionStatus;
     /** logging in, which a rate limit can stretch to minutes */

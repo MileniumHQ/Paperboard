@@ -67,6 +67,8 @@ export interface SshSession {
      * channel: a command can take its stdin ending as being told to stop.
      */
     stream(command: string, onLine: (line: string) => void): { done: Promise<SshExecResult>; cancel(): void };
+    /** writes `bytes` to `remotePath` over SFTP ("/C:/Users/..." on Windows), replacing what is there */
+    upload(bytes: Buffer, remotePath: string): Promise<void>;
     close(): void;
 }
 
@@ -362,6 +364,24 @@ function createSession(client: Client, host: string, where: string, username: st
                 return result;
             });
             return { done, cancel: running.cancel };
+        },
+        upload(bytes, remotePath) {
+            return new Promise<void>((resolve, reject) => {
+                if (lost) return reject(lost);
+                const settle = (err: Error | undefined) => {
+                    if (!pending.delete(settle)) return;
+                    if (err) reject(err);
+                    else resolve();
+                };
+                pending.add(settle);
+                client.sftp((err, sftp) => {
+                    if (err) return settle(new Error(`Couldn't copy files to ${where}: ${errorMessage(err)}`));
+                    sftp.writeFile(remotePath, bytes, (writeErr) => {
+                        sftp.end();
+                        settle(writeErr ? new Error(`Couldn't copy ${remotePath} to ${where}: ${errorMessage(writeErr)}`) : undefined);
+                    });
+                });
+            });
         },
         close() {
             client.end();

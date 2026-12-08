@@ -4,5 +4,5 @@ Your computer's command line, right in Paperboard.
 - **Find** - Search everything a terminal has printed.
 - **Keeps running** - A tab runs until you close it, so leave a process going as long as you need.
 - **Any computer** - Open tabs on any of your computers, side by side, and pick a session up from another.
-- **Saved commands** - Save the commands you run often, and run them from the tab bar or your Home tab.
+- **Saved commands** - Save the commands you run often, and run them from the tab bar or from Home.
 - **Blocks** - Run a saved command or any shell command from the Blocks panel.

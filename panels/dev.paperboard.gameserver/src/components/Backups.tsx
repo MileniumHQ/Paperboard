@@ -123,11 +123,14 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         return true;
     };
 
-    const changeLocation = () => act("location", "Couldn't change the location", async () => {
+    // a first choice has no earlier backups anywhere else to speak of
+    const changeLocation = () => act("location", status()?.location ? "Couldn't change the location" : "Couldn't choose the location", async () => {
+        const first = !status()?.location;
         const result = await backupApi.chooseLocation(PANEL_ID, ofServer);
-        return result.status === "chosen"
-            ? { title: "Location changed", message: `New backups of this server go to ${result.location.label}. Earlier ones stay where they are.` }
-            : null;
+        if (result.status !== "chosen") return null;
+        return first
+            ? { title: "Location chosen", message: `Backups of this server go to ${result.location.label}.` }
+            : { title: "Location changed", message: `New backups of this server go to ${result.location.label}. Earlier ones stay where they are.` };
     });
 
     // "Backing up" once a backup runs: a first one waits on the location picker before it

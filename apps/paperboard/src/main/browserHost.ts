@@ -165,7 +165,10 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 
 
 export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost> {
-    const eventClients = new Set<http.ServerResponse>();
+    // each tab's events stream, by the session it was opened with: one whose
+    // session ended (signed out in another tab, or expired) is closed, and
+    // the tab finds itself signed out
+    const eventClients = new Map<http.ServerResponse, string | undefined>();
     let port = 0;
     let shellHost = "";
     let origin = "";
@@ -213,7 +216,12 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
 
     const handleSignOut = (req: http.IncomingMessage, res: http.ServerResponse) => {
         assertShellCaller(req);
-        opts.sessions.signOut(sessionToken(req));
+        const token = sessionToken(req);
+        opts.sessions.signOut(token);
+        // this browser's other tabs hear it now, not at their next call
+        for (const [client, of] of eventClients) {
+            if (of === token) endEvents(client);
+        }
         res.writeHead(204, {
             "cache-control": "no-store",
             "set-cookie": `${sessionCookieName(port)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
@@ -360,13 +368,19 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
             Connection: "keep-alive",
         });
         res.write(": connected\n\n");
-        eventClients.add(res);
+        eventClients.set(res, sessionToken(req));
         const drop = () => eventClients.delete(res);
         req.on("close", drop);
         res.on("error", drop);
     };
 
+    const endEvents = (client: http.ServerResponse) => {
+        eventClients.delete(client);
+        client.end();
+    };
+
     const writeEvent = (client: http.ServerResponse, frame: string) => {
+        if (!opts.sessions.isSignedIn(eventClients.get(client))) return endEvents(client);
         if (client.writableLength > MAX_EVENT_BACKLOG_BYTES) {
             eventClients.delete(client);
             client.destroy();
@@ -573,7 +587,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     });
 
     const heartbeat = setInterval(() => {
-        for (const client of eventClients) writeEvent(client, ": ping\n\n");
+        for (const client of [...eventClients.keys()]) writeEvent(client, ": ping\n\n");
     }, EVENT_HEARTBEAT_MS);
     heartbeat.unref?.();
 
@@ -598,13 +612,13 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
                 signInUrl: () => `${origin}${SIGN_IN_PATH}?link=${opts.sessions.issueSignInLink()}`,
                 push(channel, payload) {
                     const frame = `event: ${channel}\ndata: ${JSON.stringify(payload ?? null)}\n\n`;
-                    for (const client of eventClients) writeEvent(client, frame);
+                    for (const client of [...eventClients.keys()]) writeEvent(client, frame);
                 },
                 close() {
                     if (closed) return Promise.resolve();
                     closed = true;
                     clearInterval(heartbeat);
-                    for (const client of eventClients) client.end();
+                    for (const client of eventClients.keys()) client.end();
                     eventClients.clear();
                     return new Promise<void>((done) => {
                         server.close(() => done());

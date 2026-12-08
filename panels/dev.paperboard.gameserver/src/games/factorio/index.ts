@@ -72,7 +72,7 @@ export const factorio: GameDefinition = {
     },
     describe() {
         return {
-            options, optionsWhileRunning: "locked", backupWhileRunning: "offline", control: { kind: "rcon" }, widgets: ["status", "console"],
+            options, optionsWhileRunning: "locked", backupWhileRunning: "offline", control: { kind: "rcon", placeholder: "/command, or a message to everyone" }, widgets: ["status", "console"],
             packages: [],
             calls: [
                 "startServer", "stopServer", "restartServer", "runCommand", "loadConfig", "sayChat", "saveWorld",

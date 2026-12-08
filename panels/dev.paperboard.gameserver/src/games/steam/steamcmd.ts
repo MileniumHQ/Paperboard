@@ -5,6 +5,7 @@ import { packages as packageApi } from "../../service/api";
 import { PANEL_ID } from "../../service/types";
 import { runInstallerProcess, stopLeftoverInstaller, type InstallerRun } from "../../service/installerProcess";
 import { unlessMissing } from "../../service/failures";
+import { assertSteamcmdRuns } from "./runnable";
 
 // SteamCMD, shared by every server of the panel: Workshop items and whole
 // dedicated servers (`installApp`). Origami's `steamcmd` package
@@ -42,12 +43,16 @@ function bootstrapName(platform = process.platform): string {
     throw new Error(`SteamCMD does not run on ${platform}`);
 }
 
-/** Installs the package when missing and copies its bootstrap into the workspace once. */
+/** the 32-bit program steamcmd.sh starts on Linux */
+const LINUX_PROGRAM = path.join("linux32", "steamcmd");
+
+/** Installs the package when missing and copies its bootstrap into the workspace once; on Linux, checks that it can run here. */
 async function prepare(own?: string): Promise<{ command: string; root: string; home: string }> {
     const root = await workspace(own);
     const bin = path.join(root, "steamcmd");
     const command = path.join(bin, bootstrapName());
-    const present = (await unlessMissing(fs.stat(command), null))?.isFile();
+    const present = (await unlessMissing(fs.stat(command), null))?.isFile() &&
+        (process.platform !== "linux" || (await unlessMissing(fs.stat(path.join(bin, LINUX_PROGRAM)), null)) !== null);
     if (!present) {
         if (!(await packageApi.isInstalled(PACKAGE))) await packageApi.download(PACKAGE);
         const source = path.join(await packageApi.getPath(PACKAGE), "bin");
@@ -56,6 +61,7 @@ async function prepare(own?: string): Promise<{ command: string; root: string; h
         await fs.cp(source, bin, { recursive: true });
         if (process.platform !== "win32") await fs.chmod(command, 0o755);
     }
+    if (process.platform === "linux") await assertSteamcmdRuns(bin);
     const home = path.join(root, "home");
     await fs.mkdir(home, { recursive: true });
     return { command, root, home };

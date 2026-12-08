@@ -243,6 +243,37 @@ describe("a signed-in browser", () => {
         expect((await invoke(signed)).status).toBe(401);
     });
 
+    // Inventory: Security — signing out in one tab ends the browser's other tabs too, not at their next call.
+    test("signing out in one tab ends the events of its other tabs, and leaves another browser's open", async () => {
+        const mine = await signIn();
+        const other = await signIn();
+        // an open events stream: what it ended with, once it ends
+        const listen = (signed: Signed) =>
+            new Promise<{ ended: Promise<void> }>((resolve, reject) => {
+                const req = http.get({
+                    host: "127.0.0.1", port: host.port, path: `/_shell/events?${BRIDGE_KEY_PARAM}=${signed.bridgeKey}`,
+                    headers: { host: `localhost:${host.port}`, cookie: signed.cookie, "sec-fetch-site": "same-origin" },
+                }, (res) => {
+                    expect(res.statusCode).toBe(200);
+                    res.resume();
+                    resolve({ ended: new Promise((done) => res.on("end", () => done())) });
+                });
+                req.on("error", reject);
+            });
+        const secondTab = await listen(mine);
+        const otherBrowser = await listen(other);
+        let otherEnded = false;
+        void otherBrowser.ended.then(() => (otherEnded = true));
+
+        const out = await request("POST", "/_shell/sign-out", { origin: host.origin, "content-type": "application/json", cookie: mine.cookie });
+        expect(out.status).toBe(204);
+        await secondTab.ended;
+        // the other browser still hears pushes
+        host.push("computers-changed", { computers: [] });
+        expect((await invoke(other)).status).toBe(200);
+        expect(otherEnded).toBe(false);
+    });
+
     test("stays signed in when Paperboard restarts, and the file keeps no usable token", async () => {
         const { cookie, bridgeKey } = await signIn();
         const token = cookie.split("=")[1]!;

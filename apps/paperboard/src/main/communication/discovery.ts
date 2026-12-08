@@ -6,6 +6,11 @@ import { logger } from "daemon/core/logger";
 import { PAPERCRANE_MDNS_TYPE } from "daemon/system/discovery";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { DiscoveredComputer } from "../../shared/shellContract";
+import { computerIcon } from "@mileniumhq/paperapi/protocol";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
+
+// a server from before it said what kind of computer it is: its system's own
+const OS_ICONS: Record<string, ComputerIcon> = { darwin: "desktop_mac", win32: "desktop_windows", linux: "computer" };
 
 interface DiscoveredEntry extends DiscoveredComputer {
     fqdn: string;
@@ -150,6 +155,7 @@ export class DiscoveryService extends EventEmitter {
                 typeof service?.txt?.os === "string"
                     ? service.txt.os
                     : undefined,
+            icon: typeof service?.txt?.icon === "string" ? computerIcon(service.txt.icon) : (OS_ICONS[service?.txt?.os] ?? computerIcon(undefined)),
             fqdn: typeof service?.fqdn === "string" ? service.fqdn : key,
         };
         this.services.set(key, entry);
@@ -208,10 +214,10 @@ export class DiscoveryService extends EventEmitter {
         return this.list();
     }
 
-    // online machines, sorted by name
+    // online machines, sorted by name, then address
     public list(): DiscoveredComputer[] {
         return Array.from(this.services.values())
-            .map(({ id, name, host, mdnsName, port, version, os, fingerprint }) => ({
+            .map(({ id, name, host, mdnsName, port, version, os, icon, fingerprint }) => ({
                 id,
                 name,
                 host,
@@ -219,9 +225,11 @@ export class DiscoveryService extends EventEmitter {
                 port,
                 version,
                 os,
+                icon,
                 fingerprint,
             }))
-            .sort((a, b) => a.name.localeCompare(b.name));
+            // two of one name keep their places: one coming back doesn't move the others
+            .sort((a, b) => a.name.localeCompare(b.name) || a.host.localeCompare(b.host) || a.port - b.port);
     }
 
     private lastRediscover = 0;

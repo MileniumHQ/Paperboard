@@ -111,6 +111,7 @@ export interface PlacesOptions {
 export const PROBLEMS = {
     look: "Drive can't see which disks are plugged in",
     space: "Drive can't read how much space is left",
+    sweep: "Drive can't clear what an interrupted upload left",
 } as const;
 type Problem = keyof typeof PROBLEMS;
 
@@ -121,6 +122,8 @@ export class Places {
     /** the disks were read once: what a later look finds new was plugged in while Drive ran */
     private disksRead = false;
     private space = new Map<string, Space>();
+    /** the sweep open() starts; closing waits for it, so it never works in a drive being let go */
+    private sweeping: Promise<void> = Promise.resolve();
     /** the linked folders that are there now */
     private present = new Set<string>();
     // a drive is kept from the moment it starts opening, so two calls at once share it
@@ -151,6 +154,9 @@ export class Places {
         // the windows see Drive's own folder and the linked ones, as they are, before any disk is looked at
         await this.background("look", this.lookAtFolders());
         this.publish();
+        // what uploads a stop cut short left is cleared while Drive is already in use: an
+        // upload begun meanwhile is its own, and a big Drive never holds back the first look
+        this.sweeping = this.background("sweep", this.sweepLeftovers());
         // a disk plugged in or pulled out is looked at once it's said, after any look under way; heard from before the first, so none is missed
         this.offDisks = this.options.disks.onChanged(() => void this.background("look", this.refresh()));
         // the first look fails the way every later one can: as a problem, with Drive's own folder still open
@@ -169,6 +175,7 @@ export class Places {
         this.offDisks = null;
         for (const t of this.timers) clearInterval(t);
         this.timers = [];
+        await this.sweeping;
         await Promise.all([this.own.close(), ...[...this.opened.keys()].map((id) => this.forget(id))]);
     }
 
@@ -461,6 +468,23 @@ export class Places {
         this.publish();
         await Promise.all(arrived.map((id) => this.readSpaceOf(id)));
         this.publish();
+    }
+
+    /** Drive's own folder, then each linked folder there now, cleared of a stopped upload's parts. */
+    private async sweepLeftovers(): Promise<void> {
+        await this.own.sweepAbandoned();
+        // one folder that fails doesn't keep the others from being swept; one unlinked
+        // or unplugged meanwhile has nothing left to sweep
+        let failed: unknown = null;
+        for (const id of [...this.present]) {
+            if (!this.present.has(id)) continue;
+            try {
+                await (await this.drive(id)).sweepAbandoned(64);
+            } catch (err) {
+                if (this.present.has(id)) failed ??= err;
+            }
+        }
+        if (failed !== null) throw failed;
     }
 
     /** Work no one waits on: a failure is a problem the panel shows, until the same work next succeeds. */

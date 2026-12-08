@@ -58,8 +58,9 @@ export function storedBot(id: string, appId: string, extra: Partial<StoredBot> =
  * and the loopback platforms it names, each set as the panel's endpoint:
  * `discordApi`, `telegramApi` (the Bot API root) and `slackApi` (the Web API
  * base, ending in /api). A platform it doesn't name is the real one.
+ * `trust`: other loopback platforms an endpoint set later may name.
  */
-export async function startService(options: { discordApi?: string; telegramApi?: string; slackApi?: string; entry?: string }): Promise<ServiceProcess> {
+export async function startService(options: { discordApi?: string; telegramApi?: string; slackApi?: string; entry?: string; trust?: string[] }): Promise<ServiceProcess> {
     const daemon = await testDaemon();
     if (!registered) {
         registered = true;
@@ -75,7 +76,7 @@ export async function startService(options: { discordApi?: string; telegramApi?:
         PAPERCRANE_PANEL_TOKEN: await daemon.panelToken(PANEL_ID),
         PAPERCRANE_PORT: String(daemon.port),
         // the loopback platforms' files and pictures are fetched as public ones would be
-        [TEST_TRUSTED_ORIGINS_ENV]: [options.discordApi, options.telegramApi, options.slackApi].flatMap((api) => (api ? [new URL(api).origin] : [])).join(","),
+        [TEST_TRUSTED_ORIGINS_ENV]: [options.discordApi, options.telegramApi, options.slackApi, ...(options.trust ?? [])].flatMap((api) => (api ? [new URL(api).origin] : [])).join(","),
     };
     delete env.PAPERCRANE_TOKEN;
     const child: ChildProcess = spawn(process.execPath, [options.entry ?? SERVICE_ENTRY], { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });

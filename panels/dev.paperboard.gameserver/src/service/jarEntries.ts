@@ -118,3 +118,40 @@ export async function readJarEntries(jarPath: string, names: readonly string[]):
         await handle.close();
     }
 }
+
+/** how many classes are read to tell what Java a jar was built for */
+const CLASSES_READ = 16;
+
+/**
+ * The newest Java class-file version among the jar's classes (52 is Java 8,
+ * 65 Java 21: the Java version plus 44), or null for a jar with none. Classes
+ * a multi-release jar keeps for newer Javas alone (META-INF/versions/) are
+ * left out: an older Java never loads them. So is module-info.class, which
+ * Java 8 libraries carry built for Java 9 and Java 8 ignores.
+ */
+export async function readJarClassVersion(jarPath: string): Promise<number | null> {
+    const what = "The jar";
+    const handle = await nodeFs.open(jarPath, "r");
+    try {
+        const classes = (await zipDirectory(handle, what))
+            .filter(({ name }) => name.endsWith(".class") && !name.startsWith("META-INF/") && !/(^|\/)module-info\.class$/.test(name))
+            .slice(0, CLASSES_READ);
+        let newest: number | null = null;
+        for (const { name, method, compressed, uncompressed, localOffset } of classes) {
+            if (compressed > MAX_JAR_ENTRY_BYTES || uncompressed > MAX_JAR_ENTRY_BYTES) continue;
+            const local = await readAt(handle, localOffset, 30, what);
+            if (local.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error("The jar's zip entries are damaged.");
+            const data = await readAt(handle, localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28), compressed, what);
+            let bytes: Buffer;
+            if (method === 0) bytes = data;
+            else if (method === 8) bytes = inflateRawSync(data, { maxOutputLength: MAX_JAR_ENTRY_BYTES });
+            else throw new Error(`${name} inside the jar uses a compression Paperboard does not read.`);
+            if (bytes.length < 8 || bytes.readUInt32BE(0) !== 0xcafebabe) throw new Error(`${name} inside the jar is not a Java class.`);
+            const major = bytes.readUInt16BE(6);
+            newest = newest === null ? major : Math.max(newest, major);
+        }
+        return newest;
+    } finally {
+        await handle.close();
+    }
+}

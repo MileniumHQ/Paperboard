@@ -1,11 +1,13 @@
 import type { Component } from "solid-js";
 import { createAction, PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
-import { needsPairing } from "./ComputerState";
+import { needsPairing, shortAddress } from "./ComputerState";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
 
 export interface ForgetComputerModalProps {
     /** the computer being forgotten; undefined closes the dialog */
     computer?: ComputerInfo;
+    /** another computer has its name: it's told apart by its address */
+    sharesName?: boolean;
     onClose: () => void;
     /** forgets it; a rejection keeps the dialog open, a toast saying why */
     onForget: (computerId: string) => Promise<void>;
@@ -16,6 +18,12 @@ export interface ForgetComputerModalProps {
 const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
     const action = createAction();
     const forgetting = action.busy;
+
+    const named = () => {
+        const computer = props.computer;
+        if (!computer) return "this computer";
+        return props.sharesName ? `${computer.name} (${shortAddress(computer)})` : computer.name;
+    };
 
     const close = () => {
         if (!forgetting()) props.onClose();
@@ -39,7 +47,7 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
         <PaperModal
             open={Boolean(props.computer)}
             onClose={close}
-            title={`Remove ${props.computer?.name ?? "this computer"}?`}
+            title={`Remove ${named()}?`}
             size="small"
             footer={
                 <>
@@ -53,7 +61,7 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
             }
         >
             <PaperText preset="text">
-                Are you sure you want to remove <strong>{props.computer?.name ?? "this computer"}</strong>? {props.computer && needsPairing(props.computer) ? "It can't be used from here anymore." : "It and all of your other computers stop reaching each other."} Its panels keep their data.
+                Are you sure you want to remove <strong>{named()}</strong>? {props.computer && needsPairing(props.computer) ? "It can't be used from here anymore." : "It and all of your other computers stop reaching each other."} Its panels keep their data.
             </PaperText>
         </PaperModal>
     );

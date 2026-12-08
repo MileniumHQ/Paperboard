@@ -339,6 +339,17 @@ describe("Factorio", () => {
         await stop(unsaved);
     });
 
+    test("the Logs tab lists the logs Factorio writes beside its saves, and reads them", async () => {
+        const server = await factorioServer();
+        // never started: nothing to list yet
+        expect(await call(server, "listLogFiles")).toEqual([]);
+        fs.mkdirSync(data(server), { recursive: true });
+        fs.writeFileSync(data(server, "factorio-current.log"), "   0.001 Factorio 2.0 (build 1, linux64, headless)\n");
+        fs.writeFileSync(data(server, "factorio-previous.log"), "   0.001 the run before\n");
+        expect(((await call(server, "listLogFiles")) as { name: string }[]).map((file) => file.name).sort()).toEqual(["factorio-current.log", "factorio-previous.log"]);
+        expect(((await call(server, "readLogFile", { name: "factorio-current.log" })) as { content: string }).content).toContain("headless");
+    });
+
     test("what the server says is read as it says it, and what it is given is only what it takes", () => {
         expect(parseOnline("Online players (2):\n  Alice (online)\n  bob.the-builder (online)\n")).toEqual(["Alice", "bob.the-builder"]);
         expect(parseOnline("Online players (0):\n")).toEqual([]);

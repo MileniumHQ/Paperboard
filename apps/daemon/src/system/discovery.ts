@@ -9,6 +9,7 @@ import { getPaperboardDir } from "../core/paths";
 import pkg from "../../package.json";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { mdnsHostName } from "../server/hostname";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 
 export const PAPERCRANE_MDNS_TYPE = "papercrane";
 // the daemon's package.json version, which sync-versions keeps equal to the app's
@@ -21,6 +22,8 @@ export interface AdvertiseOptions {
     /** the SHA-256 fingerprint of this daemon's TLS certificate: who it is,
      *  whatever its address, so a paired computer is found again by it */
     fingerprint: string;
+    /** what kind of computer it is, so it's drawn as itself before it's paired */
+    icon: ComputerIcon;
 }
 
 export interface AdvertisementHandle {
@@ -56,6 +59,18 @@ export function paperCraneMachineId(): string {
     return id;
 }
 
+/**
+ * The name to announce: the computer's name and a piece of this server's id,
+ * so two servers on one computer (the app's and a service, both starting at
+ * boot) never race for one name, and it's the same every start. People see
+ * the computer's name from the announcement's own record, not this. A name
+ * still taken gets the attempt too.
+ */
+export function mdnsServiceName(base: string, id: string, refused: ReadonlySet<string>, attempt: number): string {
+    const own = `${base} (${id.replace(/[^0-9a-z]/gi, "").slice(0, 8)})`;
+    return refused.has(own) ? `${own.slice(0, -1)}-${attempt})` : own;
+}
+
 export function advertisePaperCrane(
     options: AdvertiseOptions,
 ): AdvertisementHandle | null {
@@ -66,52 +81,69 @@ export function advertisePaperCrane(
         return null;
     }
 
-    // colliding hostnames rename with a suffix, dedupe by TXT id
-    const MAX_ATTEMPTS = 5;
-    const RETRY_MS = 2000;
-    // probe conflicts are silent, so watchdog a missing 'up'
+    // the library's probe says nothing to us when the name is taken, so a
+    // missing 'up' is the clash
     const UP_TIMEOUT_MS = 4000;
+    // it never gives up: a server nobody can find is the failure
+    const RETRY_FIRST_MS = 2000;
+    const RETRY_MAX_MS = 5 * 60_000;
     const baseName = options.name || os.hostname();
+    const id = paperCraneMachineId();
 
     let attempt = 0;
+    // bumped by every retry, so an attempt given up on stays given up on
+    let generation = 0;
     let stopped = false;
-    let current: { stop: () => void } | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let upTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearRetry = () => {
-        if (retryTimer) {
-            clearTimeout(retryTimer);
-            retryTimer = null;
-        }
-        if (upTimer) {
-            clearTimeout(upTimer);
-            upTimer = null;
-        }
+    let current: (() => void) | null = null;
+    // names announced that never came up
+    const refused = new Set<string>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (ms: number, run: () => void) => {
+        const timer = setTimeout(() => {
+            timers.delete(timer);
+            run();
+        }, ms);
+        timers.add(timer);
+    };
+    const stopCurrent = () => {
+        try {
+            current?.();
+        } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop cleanly:", err) }
+        current = null;
     };
 
     const handle: AdvertisementHandle = {
         stop: () => {
             stopped = true;
-            clearRetry();
-            try {
-                current?.stop();
-            } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop cleanly:", err) }
-            current = null;
+            for (const timer of timers) clearTimeout(timer);
+            timers.clear();
+            stopCurrent();
         },
     };
 
-    const publishAttempt = () => {
+    const retry = (why: string) => {
+        generation += 1;
+        stopCurrent();
+        if (stopped) return;
+        const wait = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (attempt - 1));
+        logger.warn(`[Paperboard Server] ${why}; this computer isn't found by others until it is announced, trying again in ${Math.round(wait / 1000)} s (adding it by its address still works)`);
+        later(wait, start);
+    };
+
+    const start = () => {
         if (stopped) return;
         attempt += 1;
-        const name = attempt === 1 ? baseName : `${baseName} (${attempt})`;
         let bonjour: Bonjour;
         try {
             bonjour = new Bonjour();
         } catch (err) {
-            logger.warn("[Paperboard Server] failed to start mDNS advertisement:", err);
-            return;
+            return retry(`mDNS couldn't start (${errorMessage(err)})`);
         }
+        current = () => bonjour.destroy();
+        announce(bonjour, mdnsServiceName(baseName, id, refused, attempt));
+    };
+
+    const announce = (bonjour: Bonjour, name: string) => {
         // publish throws synchronously on invalid config
         let service;
         try {
@@ -126,73 +158,49 @@ export function advertisePaperCrane(
                 port: options.port,
                 txt: {
                     ...(mdnsName ? { mdns: mdnsName } : {}),
-                    id: paperCraneMachineId(),
+                    id,
                     name: os.hostname(),
                     ver: PAPERCRANE_VERSION,
                     os: process.platform,
+                    icon: options.icon,
                     fp: options.fingerprint,
                 },
             });
         } catch (err) {
-            logger.warn("[Paperboard Server] failed to start mDNS advertisement:", err);
-            try {
-                bonjour.destroy();
-            } catch (err) { logger.warn("[Paperboard Server] the failed mDNS responder did not close:", err) }
-            return;
+            return retry(`mDNS couldn't announce "${name}" (${errorMessage(err)})`);
         }
-
-        const stopService = () => {
+        current = () => {
             try {
                 service.stop();
-            } catch (err) {
-                logger.debug("[Paperboard Server] mDNS unpublish failed:", err);
-            }
-            try {
+            } finally {
                 bonjour.destroy();
-            } catch (err) {
-                logger.debug("[Paperboard Server] mDNS shutdown failed:", err);
             }
         };
-        current = { stop: stopService };
 
+        // a retry starts a new attempt; this one's timeout and late errors
+        // must not tear that one down
+        const mine = generation;
+        const superseded = () => stopped || generation !== mine;
         let isUp = false;
         service.on("up", () => {
             isUp = true;
-            clearRetry();
             logger.info(
                 `[Paperboard Server] advertising via mDNS as "${name}" (_${PAPERCRANE_MDNS_TYPE}._tcp, port ${options.port})`,
             );
         });
-        // no 'up' in time means name clash, try the next suffix
-        upTimer = setTimeout(() => {
-            upTimer = null;
-            if (stopped || isUp) return;
-            if (attempt < MAX_ATTEMPTS) {
-                logger.warn(
-                    `[Paperboard Server] mDNS name "${name}" produced no announcement. Retrying as "${baseName} (${attempt + 1})"`,
-                );
-                stopService();
-                retryTimer = setTimeout(publishAttempt, RETRY_MS);
-            } else {
-                logger.warn(
-                    `[Paperboard Server] mDNS advertisement failed for "${name}" after ${MAX_ATTEMPTS} attempts. Continuing undiscovered (manual IP:port still works)`,
-                );
-            }
-        }, UP_TIMEOUT_MS);
+        later(UP_TIMEOUT_MS, () => {
+            if (superseded() || isUp) return;
+            refused.add(name);
+            retry(`the mDNS name "${name}" is taken on this network`);
+        });
         service.on("error", (err: unknown) => {
-            const msg = errorMessage(err);
-            if (!isUp && /already in use/i.test(msg) && attempt < MAX_ATTEMPTS && !stopped) {
-                logger.warn(
-                    `[Paperboard Server] mDNS name "${name}" is taken. Retrying as "${baseName} (${attempt + 1})"`,
-                );
-                stopService();
-                retryTimer = setTimeout(publishAttempt, RETRY_MS);
-                return;
-            }
-            logger.warn("[Paperboard Server] mDNS advertisement error:", err);
+            if (superseded()) return;
+            if (isUp) return logger.warn("[Paperboard Server] mDNS advertisement error:", err);
+            refused.add(name);
+            retry(`mDNS couldn't announce "${name}" (${errorMessage(err)})`);
         });
     };
 
-    publishAttempt();
+    start();
     return handle;
 }

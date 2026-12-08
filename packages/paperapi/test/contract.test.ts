@@ -71,7 +71,7 @@ describe("a panel's contract", () => {
     });
 
     test("the page waits for a call as long as its contract says", async () => {
-        await expect(service.calls.held()).rejects.toThrow("timed out");
+        await expect(service.calls.held()).rejects.toThrow("didn't answer in time");
         await service.calls.release();
     });
 

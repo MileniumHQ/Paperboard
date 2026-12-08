@@ -115,6 +115,14 @@ export async function planUpdateTasks(
             const reg = registryPanels[panel.id];
             if (!reg?.version || !panel.version) continue;
             if (!semverGt(reg.version, panel.version)) continue;
+            // it comes once Paperboard there has updated (that computer's
+            // server is updated in this same run, and its panels then follow)
+            const floor = reg.manifest?.minPaperboard;
+            const runs = comp.sysInfo.version || comp.sysInfo.craneVersion;
+            if (typeof floor === "string" && (!runs || semverGt(floor, runs))) {
+                logger.info(`[Updater] ${panel.id} ${reg.version} waits for Paperboard ${floor} on ${comp.name}`);
+                continue;
+            }
             // trust boundary: same rule as packages and crane — no checksum
             // fact, no task. Checksum-less entries are refused here at plan
             // time, never as a confusing "Done (1 failed)" at execution.

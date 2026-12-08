@@ -91,7 +91,7 @@ export function ScreenMenu(props: {
             <PaperContextMenuItem icon="content_copy" keybind={keybind("copy")} onClick={() => props.onCopy()}>
                 Copy
             </PaperContextMenuItem>
-            <PaperContextMenuItem icon="content_paste" disabled={!props.connected} onClick={() => props.onPaste()}>
+            <PaperContextMenuItem icon="content_paste" keybind={keybind("paste")} disabled={!props.connected} onClick={() => props.onPaste()}>
                 Paste
             </PaperContextMenuItem>
             <PaperContextMenuItem icon="output" onClick={() => props.onCopyLastOutput()}>

@@ -7,6 +7,7 @@ import type { PairingProof, PaperCraneAuth } from "../security/auth";
 import { getDetailedOsInfo } from "../system/osInfo";
 import { mdnsHostName } from "./hostname";
 import { ErrorCode } from "../core/protocol";
+import { isRecord } from "../core/storage";
 import { readParams } from "@mileniumhq/paperapi/protocol";
 import { requireHost } from "../security/principal";
 import type { Peers } from "../peers/peers";
@@ -20,7 +21,7 @@ export interface AuthContext {
     remoteAddress: unknown;
     /** the fingerprint of the certificate this socket was served with, "" on a plain one */
     certificate: () => string;
-    reply: (result: any, error?: string, code?: string) => void;
+    reply: (result: unknown, error?: string, code?: string) => void;
     revokeSockets: (sockets?: Set<WebSocket>) => void;
     peers?: Peers;
 }
@@ -48,8 +49,9 @@ async function computerFacts() {
 const proofs = new WeakMap<WebSocket, PairingProof>();
 
 /** Answers the auth actions and refuses calls the socket may not make; true when the request was answered. */
-export async function handleAuth(action: unknown, params: any, ctx: AuthContext): Promise<boolean> {
+export async function handleAuth(action: unknown, params: unknown, ctx: AuthContext): Promise<boolean> {
     const { auth, identity, reply } = ctx;
+    const given = isRecord(params) ? params : {};
 
     // auth handshake
     if (action === "auth:pair" || action === "auth:pair-begin") {
@@ -58,7 +60,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
             return true;
         }
         if (action === "auth:pair-begin") {
-            const begun = await auth.beginPairing(params?.request, ctx.certificate(), String(ctx.remoteAddress ?? "unknown"));
+            const begun = await auth.beginPairing(given.request, ctx.certificate(), String(ctx.remoteAddress ?? "unknown"));
             if ("error" in begun) reply(null, begun.error);
             else {
                 proofs.set(ctx.ws, begun);
@@ -69,11 +71,11 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
         const proof = proofs.get(ctx.ws);
         if (!proof) {
             // TODO(remove after v0.6): an app from before the code stayed secret sends the code itself
-            reply(null, params?.code === undefined ? "Pairing begins with auth:pair-begin" : "That computer's Paperboard is newer. Update Paperboard on yours, then pair again.");
+            reply(null, given.code === undefined ? "Pairing begins with auth:pair-begin" : "That computer's Paperboard is newer. Update Paperboard on yours, then pair again.");
             return true;
         }
         proofs.delete(ctx.ws);
-        const result = auth.pair(proof, params?.finish, typeof params?.clientName === "string" ? params.clientName : undefined);
+        const result = auth.pair(proof, given.finish, typeof given.clientName === "string" ? given.clientName : undefined);
         if ("error" in result) reply(null, result.error);
         else {
             identity.grant(result.token, null);
@@ -83,7 +85,8 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
     }
 
     if (action === "auth:verify") {
-        const entry = auth.resolveToken(params?.token);
+        const token = typeof given.token === "string" ? given.token : null;
+        const entry = token ? auth.resolveToken(token) : null;
         const valid = auth.noAuth || entry !== null;
         if (valid) {
             if (
@@ -93,7 +96,7 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
                 reply(null, "A scoped connection cannot broaden or change its identity", ErrorCode.FORBIDDEN);
                 return true;
             }
-            identity.grant(params?.token ?? null, entry?.panelId ?? null, entry?.relayTo ?? null);
+            identity.grant(token, entry?.panelId ?? null, entry?.relayTo ?? null);
             // what the computer is goes to the host's own connection (the
             // shell keeps a paired computer's identity current with it); a
             // panel or relay credential is answered without reading it
@@ -106,15 +109,16 @@ export async function handleAuth(action: unknown, params: any, ctx: AuthContext)
     }
 
     if (!identity.authenticated) {
-        const entry = params?.token ? auth.resolveToken(params.token) : null;
-        if (!params?.token || (entry === null && !auth.noAuth)) {
+        const token = typeof given.token === "string" ? given.token : null;
+        const entry = token ? auth.resolveToken(token) : null;
+        if (!token || (entry === null && !auth.noAuth)) {
             // a computer that was removed hears that it was, and nothing else
-            const removed = action === "peer:sync" ? ctx.peers?.removedLine(params?.token) : null;
+            const removed = action === "peer:sync" ? ctx.peers?.removedLine(given.token) : null;
             if (removed) reply({ lines: [removed] });
             else reply(null, "Unauthorized. Authentication required.", ErrorCode.AUTH_REQUIRED);
             return true;
         }
-        identity.grant(params.token, entry?.panelId ?? null, entry?.relayTo ?? null);
+        identity.grant(token, entry?.panelId ?? null, entry?.relayTo ?? null);
     }
 
     // relay sockets exist only to carry tunnels (handled before RPC); no

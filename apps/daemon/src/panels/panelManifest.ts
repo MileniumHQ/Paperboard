@@ -4,6 +4,7 @@ import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { validateWidgetDeclarations } from "@mileniumhq/paperapi/widgetManifest";
 import { validateEndpointDeclarations } from "@mileniumhq/paperapi/endpointManifest";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { minPaperboardProblem } from "@mileniumhq/paperapi/minPaperboard";
 
 export interface PanelManifestLike {
     id: string;
@@ -13,6 +14,7 @@ export interface PanelManifestLike {
     publisher?: string;
     icon?: string;
     base?: string;
+    minPaperboard?: string;
     [key: string]: unknown;
 }
 
@@ -72,6 +74,11 @@ export function validatePanelManifest(
         }
         manifest.service = service;
     }
+
+    // the oldest Paperboard it runs on (panelNeeds.ts)
+    const floor = minPaperboardProblem(record.minPaperboard);
+    if (floor) throw new Error(`Invalid manifest for ${id}: ${floor}`);
+    if (typeof record.minPaperboard === "string") manifest.minPaperboard = record.minPaperboard;
 
     if (typeof record.autostart === "boolean") {
         manifest.autostart = record.autostart;

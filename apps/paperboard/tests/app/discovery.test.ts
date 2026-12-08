@@ -48,3 +48,27 @@ test("a computer is reached at the address its answer came from, not at a bridge
     expect(host()).toBe("192.168.1.20");
     discovery.stop();
 });
+
+test("a computer is drawn as what it says it is, an older one as its system, and one of a name keeps its place", () => {
+    const { browser, mdns } = network();
+    const discovery = new DiscoveryService(() => mdns);
+    discovery.start();
+    browser.emit("up", { ...workshop, txt: { id: "a", name: "Studio", icon: "laptop_mac", os: "darwin" }, addresses: ["192.168.1.30"] });
+    browser.emit("up", { ...workshop, txt: { id: "b", name: "Studio", os: "linux" }, addresses: ["192.168.1.21"] });
+    browser.emit("up", { ...workshop, txt: { id: "c", name: "Attic", os: "plan9" }, addresses: ["192.168.1.40"] });
+    const shown = () => discovery.list().map((c) => [c.name, c.host, c.icon]);
+    expect(shown()).toEqual([
+        ["Attic", "192.168.1.40", "indeterminate_question_box"],
+        ["Studio", "192.168.1.21", "computer"],
+        ["Studio", "192.168.1.30", "laptop_mac"],
+    ]);
+    // the second Studio comes back: the order holds
+    browser.emit("down", { ...workshop, txt: { id: "b", name: "Studio", os: "linux" }, addresses: ["192.168.1.21"] });
+    browser.emit("up", { ...workshop, txt: { id: "b", name: "Studio", os: "linux" }, addresses: ["192.168.1.21"] });
+    expect(shown()).toEqual([
+        ["Attic", "192.168.1.40", "indeterminate_question_box"],
+        ["Studio", "192.168.1.21", "computer"],
+        ["Studio", "192.168.1.30", "laptop_mac"],
+    ]);
+    discovery.stop();
+});

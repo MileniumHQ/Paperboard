@@ -1,7 +1,7 @@
 // The tabs, along the top or down the side, and the buttons after them: new
 // tab, its shells, split, saved commands, layout. A split's second shell is
 // listed under its tab, to pick or close.
-import { createEffect, createMemo, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { PaperButton, PaperFlex, PaperIcon, PaperList, PaperListItem, type LoaderStatus } from "@mileniumhq/paperui";
 import type { MenuState } from "./Menus";
 import { sessionTitle, shortTitle, shownFolder, tabTitle } from "./lib/tabs";
@@ -29,6 +29,8 @@ export function TabBar(props: {
     /** several computers: a tab says which one it is on */
     several: boolean;
     vertical: boolean;
+    compact: boolean;
+    mobile: boolean;
     /** the session picked: the focused shell of the tab in front */
     value: string;
     status: (tabId: string) => LoaderStatus | undefined;
@@ -44,19 +46,60 @@ export function TabBar(props: {
     const hint = (tab: PlacedTab, session: TerminalSession, ...before: string[]) =>
         [...before, props.several ? props.place(tab.computer).name : "", folderOf(tab, session)].filter(Boolean).join("\n");
     let list: HTMLElement | undefined;
+    const [fadeLeft, setFadeLeft] = createSignal(false);
+    const [fadeRight, setFadeRight] = createSignal(false);
     const picked = createMemo(() => (props.tabs.some((tab) => tab.id === props.value || tab.split?.session.id === props.value) ? props.value : ""));
-    // a tab shown without a click (a window opens on it, "+" made it) may be past the edge
+    const syncFade = () => {
+        if (!list || props.vertical) {
+            setFadeLeft(false);
+            setFadeRight(false);
+            return;
+        }
+        setFadeLeft(list.scrollLeft > 1);
+        setFadeRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+    };
+    const revealActive = () => {
+        const value = picked();
+        if (value) list?.querySelector(`[data-value="${CSS.escape(value)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        syncFade();
+    };
+    // a tab shown without a click (a window opens on it, "+" made it, or the strip narrowed) may be past the edge
     createEffect(
-        on([picked, () => props.vertical], ([value]) => {
-            queueMicrotask(() => list?.querySelector(`[data-value="${CSS.escape(value)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+        on([picked, () => props.vertical, () => props.compact, () => props.tabs.length], () => {
+            queueMicrotask(revealActive);
         }),
     );
+    onMount(() => {
+        if (!list) return;
+        const el = list;
+        const onScroll = () => syncFade();
+        const onWheel = (e: WheelEvent) => {
+            if (props.vertical || el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            e.preventDefault();
+            el.scrollLeft += e.deltaY;
+            syncFade();
+        };
+        const observer = new ResizeObserver(revealActive);
+        observer.observe(el);
+        el.addEventListener("scroll", onScroll, { passive: true });
+        el.addEventListener("wheel", onWheel, { passive: false });
+        onCleanup(() => {
+            observer.disconnect();
+            el.removeEventListener("scroll", onScroll);
+            el.removeEventListener("wheel", onWheel);
+        });
+    });
     return (
         <PaperList
             ref={(el: HTMLElement) => (list = el)}
-            reorderable
+            reorderable={!props.mobile}
             class={props.vertical ? undefined : styles.tabs}
-            compact={props.vertical}
+            classList={{
+                [styles.fadeLeft]: !props.vertical && fadeLeft() && !fadeRight(),
+                [styles.fadeRight]: !props.vertical && fadeRight() && !fadeLeft(),
+                [styles.fadeBoth]: !props.vertical && fadeLeft() && fadeRight(),
+            }}
+            compact={props.vertical || props.compact}
             direction={props.vertical ? "vertical" : "horizontal"}
             name="terminal-tabs"
             value={props.value}

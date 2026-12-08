@@ -18,6 +18,8 @@ export interface Origami {
 	// every path the worker served, in order
 	hits: string[];
 	storage: PanelStorage;
+	/** paperdl's objects by key ("crane/index.json") */
+	downloads: Map<string, string>;
 	record(id: string): any;
 	setRecord(id: string, record: unknown): void;
 	close(): Promise<void>;
@@ -55,7 +57,15 @@ export function startOrigami(): Origami {
 			};
 		},
 	};
-	const env = { PACKAGES: KV, PANELS_BUCKET: R2 } as never;
+	// paperdl's indexes (the crane releases), read as text
+	const downloads = new Map<string, string>();
+	const PAPERDL = {
+		async get(key: string) {
+			const text = downloads.get(key);
+			return text === undefined ? null : { text: async () => text };
+		},
+	};
+	const env = { PACKAGES: KV, PANELS_BUCKET: R2, PAPERDL_BUCKET: PAPERDL } as never;
 	// the worker schedules no background work on these routes
 	const ctx = {
 		waitUntil(promise: Promise<unknown>) {
@@ -91,6 +101,7 @@ export function startOrigami(): Origami {
 		objects,
 		hits,
 		storage,
+		downloads,
 		record: (id) => JSON.parse(kv.get(`panel:${id}`) ?? "null"),
 		setRecord: (id, record) => kv.set(`panel:${id}`, JSON.stringify(record)),
 		close: async () => {

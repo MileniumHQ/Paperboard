@@ -114,7 +114,7 @@ export default function SettingsModal(props: {
                                     />
                                 }
                             >
-                                {(id) => <ComputerSettings computer={computer()} compact={props.compact} shown={props.open} onForget={() => props.onRemoveComputer(id)} onChangeName={() => props.onRenameComputer(id)} />}
+                                {(id) => <ComputerSettings computer={computer()} compact={props.compact} shown={props.open} onForget={() => props.onRemoveComputer(id)} onChangeName={() => props.onRenameComputer(id)} onSetUpAgain={props.onAddComputer} />}
                             </Show>
                         </Match>
                         <Match when={section().id === "backups"}>

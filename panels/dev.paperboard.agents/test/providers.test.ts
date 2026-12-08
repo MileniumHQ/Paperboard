@@ -39,6 +39,7 @@ describe("OpenCode's provider server", () => {
         expect(start!.stdin).toBe(false);
         const password = start!.env!.OPENCODE_SERVER_PASSWORD!;
         expect(password).toMatch(/^[0-9a-f]{48}$/);
+        expect(start!.env!.OPENCODE_PASSWORD).toBe(password);
         expect(start!.args.join(" ")).not.toContain(password);
         const listening = fakeLog(root).find((e) => e.event === "listening");
         expect(listening.host).toBe("127.0.0.1");
@@ -59,6 +60,25 @@ describe("OpenCode's provider server", () => {
 
         // the key went in the request body only: never in how the server was started
         expect(JSON.stringify(host.started)).not.toContain("sk-ant-secret");
+    }, SLOW);
+
+    // Inventory: core contracts — a password a person set for their own OpenCode doesn't lock the panel out of its provider server.
+    test("starts and lists the providers when OPENCODE_PASSWORD is already set", async () => {
+        const root = tempDir("providers");
+        const host = new TestHost(fakeEnv(root));
+        const providers = new Providers({
+            host: { ...host, packages: packageHost({}) } as never,
+            program: () => brainProgram(root, "opencode"),
+            env: () => ({ OPENCODE_PASSWORD: "the person's own" }),
+            cwd: root,
+            onChange: async () => undefined,
+        });
+        cleanups.push(async () => {
+            await providers.stop();
+            await host.close();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+        expect((await providers.list()).map((p) => p.id)).toContain("anthropic");
     }, SLOW);
 
     function rig() {

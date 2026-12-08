@@ -14,6 +14,7 @@ import { advertisePaperCrane, type AdvertisementHandle } from "../system/discove
 import { certFingerprint } from "../security/pinnedTls";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import type { ComputerIcon } from "@mileniumhq/paperapi";
 
 export const NETWORK_HOST = "0.0.0.0";
 
@@ -33,7 +34,8 @@ export interface NetworkPortOptions {
     own: () => NetworkAddress | null;
     /** why this daemon never opens to the network, when it doesn't */
     refusal: string | null;
-    advertise: boolean;
+    /** what kind of computer it is, which it's announced on the network as; null: it isn't announced */
+    advertise: ComputerIcon | null;
     /** the address other computers use changed; null: none */
     onChange: (address: NetworkAddress | null) => void;
 }
@@ -81,7 +83,7 @@ export class NetworkPort {
             this.listener = listener;
             this.address = { port, cert: identity.cert };
             if (this.options.advertise) {
-                this.advertisement = advertisePaperCrane({ port, host: NETWORK_HOST, fingerprint: certFingerprint(identity.cert) });
+                this.advertisement = advertisePaperCrane({ port, host: NETWORK_HOST, fingerprint: certFingerprint(identity.cert), icon: this.options.advertise });
             }
             logger.info(`[Paperboard Server] other computers can reach this one on port ${port}`);
             this.options.onChange(this.address);

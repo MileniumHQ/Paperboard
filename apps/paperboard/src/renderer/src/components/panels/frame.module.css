@@ -65,7 +65,10 @@
     position: absolute;
     top: calc(100% + var(--paper-uigap-double));
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap);
+    text-align: center;
     width: min(var(--paper-size-panel-small), calc(100vw - var(--paper-uigap-quadruple)));
 }
 

@@ -7,6 +7,7 @@ import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import { followPanelProblems } from "../../lib/panelProblems";
 import PanelTile from "../computer/PanelTile";
+import { EARLIER_PAPERBOARD, needsPairing } from "../computer/ComputerState";
 import HomeView from "../home/HomeView";
 import { createHomeGesture } from "./homeGesture";
 import { createLauncherRows, type LauncherRow } from "./launcherPanels";
@@ -252,14 +253,19 @@ const Launcher: Component<LauncherProps> = (props) => {
                             </Show>
                             <For each={failed()}>
                                 {(computer) => (
-                                    <PaperError
-                                        title={`Couldn't list the panels on ${computer.name}`}
-                                        error={props.panelsLoadError[computer.id]}
-                                        action={{ label: "Try again", onClick: () => props.onRefreshPanels(computer.id) }}
-                                    />
+                                    <Show
+                                        when={!needsPairing(computer)}
+                                        fallback={<PaperError title={`${computer.name} needs to be set up again`} error={EARLIER_PAPERBOARD} />}
+                                    >
+                                        <PaperError
+                                            title={`Couldn't list the panels on ${computer.name}`}
+                                            error={props.panelsLoadError[computer.id]}
+                                            action={{ label: "Try again", onClick: () => props.onRefreshPanels(computer.id) }}
+                                        />
+                                    </Show>
                                 )}
                             </For>
-                            <Show when={missing()}>{(why) => <PaperError title="Couldn't add some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
+                            <Show when={missing()}>{(why) => <PaperError title="Couldn't add or update some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
                             <Show when={refused()}>{(why) => <PaperError title="Couldn't load some panels" error={why()} />}</Show>
                         </PaperFlex>
                     </div>

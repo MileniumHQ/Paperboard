@@ -21,10 +21,11 @@ import { WorkloadRegistry, type ProcessStreams, type TerminalStreams } from "./w
 import { PackageManager, sanitizeIdOrThrow, type PackageInstallOutcome, type PackageUpdateWait, type ReleaseSource } from "./packages";
 import { PanelInstaller, type ExpectedPanelRelease, type UninstallResult } from "./panels";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
-import { errorCode } from "@mileniumhq/paperapi/errors";
-import type { ListedFileEntry } from "@mileniumhq/paperapi";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import type { InstalledPackageRecord, ListedFileEntry } from "@mileniumhq/paperapi";
 import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
+import { ErrorCode } from "../core/protocol";
 import { isUploadPart } from "../server/atomicUpload";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
@@ -373,15 +374,15 @@ export class PaperCraneEngine {
             await moveFileSafe(tempPath, this.resolveSecureTargetPath(targetPath, appId));
             onProgress?.({ stage: "completed", percent: 100 });
             return finalDest;
-        } catch (err: any) {
+        } catch (err) {
             if (fs.existsSync(tempPath))
                 await fs.promises.unlink(tempPath).catch((err) => logger.warn(`[engine] ${tempPath} was left on disk:`, err));
-            onProgress?.({ stage: "error", percent: 0, message: err.message });
+            onProgress?.({ stage: "error", percent: 0, message: errorMessage(err) });
             throw err;
         }
     }
 
-    public async getConfig(id: string, configPath?: string): Promise<any> {
+    public async getConfig(id: string, configPath?: string): Promise<unknown> {
         // service-owned boundary: traversal ids throw before touching disk
         sanitizeIdOrThrow(id, "config");
         const file = this.configFileFor(id, configPath);
@@ -394,9 +395,14 @@ export class PaperCraneEngine {
         }
     }
 
-    public async setConfig(id: string, data: any, configPath?: string): Promise<boolean> {
+    public async setConfig(id: string, data: unknown, configPath?: string): Promise<boolean> {
         // service-owned boundary: traversal ids throw before touching disk
         sanitizeIdOrThrow(id, "config");
+        // null is no document: the file goes, and a read answers null as for one never saved
+        if (data === null) {
+            await fs.promises.rm(this.configFileFor(id, configPath), { force: true });
+            return true;
+        }
         // bounded payload: config is small structured state, never a blob
         // store — 1 MiB serialized refuses before the atomic write
         const serialized = JSON.stringify(data, null, 2);
@@ -485,7 +491,7 @@ export class PaperCraneEngine {
     // ─── runtime packages (enginePackages.ts) ───────────────────────────
 
     public isPackageInstalled(packageName: string, version?: string): boolean { return this.packages.isPackageInstalled(packageName, version); }
-    public getPackageIndex(): Record<string, any> { return this.packages.getPackageIndex(); }
+    public getPackageIndex(): Record<string, InstalledPackageRecord> { return this.packages.getPackageIndex(); }
     public getPackagePath(packageName: string): string { return this.packages.getPackagePath(packageName); }
     public recordPackageUse(packageName: string, panelId: string): void { this.packages.recordPackageUse(packageName, panelId); }
     public pendingPackageUpdates(): PackageUpdateWait[] { return this.packages.pendingPackageUpdates(); }
@@ -528,15 +534,40 @@ export class PaperCraneEngine {
         return setEndpointOverride(owner, declared, id, url === null ? null : endpointUrl(url), this.localDir);
     }
 
+    /** the registry this daemon installs from, and the key its releases are signed with */
+    public releaseSource(): ReleaseSource { return this.registry; }
     public listPanels(): Promise<{ panels: PanelManifest[]; invalid: Array<{ id: string; error: string }> }> { return this.panels.listPanels(); }
     public installPanel(panelId: string, expected: ExpectedPanelRelease = {}, onProgress?: ProgressCallback): Promise<PanelManifest> {
         return this.panels.installPanel(panelId, expected, onProgress);
     }
     public updateInUse(...args: Parameters<PanelInstaller["updateInUse"]>): ReturnType<PanelInstaller["updateInUse"]> { return this.panels.updateInUse(...args); }
+    /**
+     * An update nobody stood by for (the updater, or this computer catching
+     * up with the others): a panel running something people rely on
+     * (important or long running) is held, and the answer names those
+     * processes; anything else it runs stops for the install and is started
+     * again by the panel. Never brings back a panel removed meanwhile.
+     */
+    public async updatePanel(panelId: string, expected: ExpectedPanelRelease, onProgress?: ProgressCallback): Promise<{ panel: PanelManifest } | { held: { processes: string[] } }> {
+        // another computer's app already updated it
+        const current = (await this.listPanels()).panels.find((panel) => panel.id === panelId);
+        if (current && expected.version !== undefined && current.version === expected.version) return { panel: current };
+        const processes = this.panelWorkloads(panelId);
+        const holding = processes.filter((processId) => this.holdsUpdates(processId));
+        if (holding.length > 0) return { held: { processes: holding } };
+        if (processes.length > 0) {
+            const { installed, failures } = await this.updateInUse({ panels: [{ id: panelId, expected }] }, (_target, payload) => onProgress?.(payload));
+            const failure = failures[`panel:${panelId}`];
+            if (failure) throw new Error(failure);
+            return { panel: installed[0]! };
+        }
+        if (this.panelPlace(panelId) === null) throw new Refusal(`${panelId} was removed from this computer`, ErrorCode.NOT_FOUND);
+        return { panel: await this.installPanel(panelId, expected, onProgress) };
+    }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }
     public uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> { return this.panels.uninstallPanel(panelId, options); }
     public panelPlace(panelId: string): "installed" | "linked" | null { return this.panels.panelPlace(panelId); }
-    public installedPanels(): string[] { return this.panels.installedPanels(); }
+    public installedPanels(): { id: string; version: string }[] { return this.panels.installedPanels(); }
     public isPanelDisabled(panelId: string): boolean { return this.panels.isPanelDisabled(panelId); }
     public setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> { return this.panels.setPanelEnabled(panelId, enabled, stop); }
     public panelsChanged(): void { this.panels.changed(); }

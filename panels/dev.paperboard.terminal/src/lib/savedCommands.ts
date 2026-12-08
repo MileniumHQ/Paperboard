@@ -127,7 +127,10 @@ function validateSavedCommand(label: unknown, command: unknown): { label: string
     if (/[\0]/.test(command)) throw new Error("A saved command cannot contain a NUL character");
     const cleanCommand = command.trim();
     const rawLabel = typeof label === "string" ? label.trim() : "";
-    const cleanLabel = rawLabel || cleanCommand.split("\n")[0];
+    if (/[\0]/.test(rawLabel)) throw new Error("A name cannot contain a NUL character");
+    if (/[\x00-\x1f\x7f]/.test(rawLabel)) throw new Error("A name cannot contain control characters");
+    const fallbackLabel = cleanCommand.split("\n")[0].replace(/[\x00-\x1f\x7f]+/g, " ").trim() || "Command";
+    const cleanLabel = rawLabel || fallbackLabel;
     if (cleanLabel.length > MAX_LABEL_LENGTH && rawLabel) {
         throw new Error(`A name can be at most ${MAX_LABEL_LENGTH} characters`);
     }

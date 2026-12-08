@@ -12,6 +12,7 @@ import { PaperCraneEngine } from "daemon/engine/index";
 import { ShownCode } from "daemon/security/pairingCode";
 import { certFingerprint, pinnedTlsOptions } from "daemon/security/pinnedTls";
 import { createTlsIdentity } from "daemon/security/tlsIdentity";
+import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 import { setupWebSocketServer } from "daemon/server/ws";
 import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
 import { PaperCraneClient } from "../../src/main/communication/papercrane/PaperCraneClient";
@@ -404,7 +405,7 @@ describe("a paired computer found again", () => {
 			const record = () => pool.listComputers().find((c) => c.id === id)!;
 			await waitFor("the paired computer to connect", () => record().status.connected);
 			const fingerprint = new crypto.X509Certificate(far.cert).fingerprint256;
-			const sighting = (host: string, port: number) => [{ id: "seen", name: "far", host, port, fingerprint }];
+			const sighting = (host: string, port: number) => [{ id: "seen", name: "far", host, port, icon: "computer" as const, fingerprint }];
 
 			await pool.followDiscovered(sighting("127.0.0.4", far.port));
 			expect({ host: record().host, port: record().port }).toEqual({ host: "127.0.0.2", port: far.port });
@@ -482,6 +483,32 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 const bothWays = (frame: any, reply: (frame: unknown) => void) => {
 	if (frame.action === "peer:call-back") reply({ type: "response", id: frame.id, result: { reachable: true } });
 };
+
+// Inventory: updates — a server older than this Paperboard is told apart before it's paired: Add Computer sets it up over SSH, which updates it, instead of pairing by code.
+test("a server answering with an older version is told apart from a current one", async () => {
+	const identity = createTlsIdentity();
+	const serving = async (body: string) => {
+		const server = https.createServer({ key: identity.key, cert: identity.cert }, (_req, res) => {
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(body);
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		return server;
+	};
+	const servers = [
+		await serving(JSON.stringify({ status: "ok", service: "papercrane", version: "0.4.0" })),
+		await serving(JSON.stringify({ status: "ok", service: "papercrane", version: PAPERCRANE_VERSION })),
+		await serving("ok"),
+	];
+	const pool = new ConnectionPool();
+	try {
+		const answers = await Promise.all(servers.map((server) => pool.probe("127.0.0.1", (server.address() as net.AddressInfo).port)));
+		expect(answers).toEqual([{ reachable: true, older: "0.4.0" }, { reachable: true, older: undefined }, { reachable: true, older: undefined }]);
+	} finally {
+		pool.dispose();
+		await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+	}
+});
 
 async function scriptedRemote(
 	script: (frame: any, reply: (frame: unknown) => void) => void,

@@ -31,7 +31,8 @@ import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
 import { isLocationLine, locationIn, locationKey } from "./locationLine";
-import { isPanelLine, panelIn, panelKey, panelMakesSense } from "./panelLine";
+import { isPanelLine, panelIn, panelKey, panelMakesSense, panelVersionIn, type PanelLineValue } from "./panelLine";
+import { semverGt } from "@mileniumhq/release";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
@@ -79,8 +80,8 @@ export interface PeersOptions {
     network: NetworkPort;
     /** what panels share */
     panels: PanelSync;
-    /** the panels installed here, which pairing makes every computer's */
-    installed: () => string[];
+    /** the panels installed here and their versions, which pairing makes every computer's */
+    installed: () => { id: string; version: string }[];
     /** what kind of computer this is, for its icon */
     icon: ComputerIcon;
     /** how often every computer is asked what it knows (tests shorten it) */
@@ -460,18 +461,27 @@ export class Peers extends EventEmitter {
 
     // ── the panels Paperboard has ──
 
-    /** Every panel the list knows: true while Paperboard has it, false once it was removed. */
-    panels(): Map<string, boolean> {
-        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), !line.gone]));
+    /** Every panel the list knows: the version every computer runs while Paperboard has it, null once it was removed. */
+    panels(): Map<string, string | null> {
+        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), line.gone ? null : panelVersionIn(line)]));
     }
 
-    /** A panel was added here: every computer gets it. One on its own brings its panels when it is paired. */
-    addPanel(panelId: string): void {
+    /** A panel was added here, at this version: every computer gets it. One on its own brings its panels when it is paired. */
+    addPanel(panelId: string, version: string | undefined): void {
+        if (!version) return;
         const line = this.list.get(panelKey(panelId));
+        if (line && !line.gone) return this.raisePanel(panelId, version);
         // one the list knows as removed would go from here again, alone or not
-        if (line ? !line.gone : this.others().length === 0) return;
-        this.list.start(panelKey(panelId), true, this.ownPrint());
+        if (!line && this.others().length === 0) return;
+        this.list.start(panelKey(panelId), { version } satisfies PanelLineValue, this.ownPrint());
         this.settle();
+    }
+
+    /** A panel here runs this version: when it's newer than what the others run, every computer updates to it. */
+    raisePanel(panelId: string, version: string | undefined): void {
+        const line = this.list.get(panelKey(panelId));
+        if (!version || !line || line.gone || !semverGt(version, panelVersionIn(line))) return;
+        if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
     }
 
     /** A panel was removed here: it goes from every computer. */
@@ -481,8 +491,8 @@ export class Peers extends EventEmitter {
 
     // Computers that pair have each other's panels. Whether that is news here.
     private bringPanels(): boolean {
-        const news = this.options.installed().filter((panelId) => !this.isPresent(panelKey(panelId)));
-        for (const panelId of news) this.list.start(panelKey(panelId), true, this.ownPrint());
+        const news = this.options.installed().filter(({ id }) => !this.isPresent(panelKey(id)));
+        for (const { id, version } of news) this.list.start(panelKey(id), { version } satisfies PanelLineValue, this.ownPrint());
         return news.length > 0;
     }
 

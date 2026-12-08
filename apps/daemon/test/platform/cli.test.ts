@@ -38,6 +38,12 @@ describe("the daemon command line works headless", () => {
 		await crane.stop();
 	});
 
+	test("identify takes --data-dir like every other command", async () => {
+		const identified = await runCrane(["identify", "--json", "--data-dir", dataDir()], childEnv(dataDir()));
+		expect(identified.code).toBe(0);
+		expect(typeof JSON.parse(identified.output).icon).toBe("string");
+	});
+
 	// a pidfile a crash left behind names a PID the system may have handed
 	// to another program since: a busy port never ends that program
 	test("a busy port is not reclaimed from a recorded PID that now runs another program", async () => {
@@ -195,6 +201,9 @@ describe("the daemon command line works headless", () => {
 			// the system task runs the daemon itself, so ending the task ends the daemon
 			expect(run.output).toMatch(/papercrane[^<\\]*\.exe<\/Command>/i);
 			expect(run.output).toContain("netsh advfirewall firewall add rule");
+			// a block on the program is named for the person to remove, never removed
+			expect(run.output).toContain("Then it would look for Windows Firewall rules blocking it");
+			expect(run.output).not.toContain("Remove-NetFirewallRule");
 		});
 
 		// a user task signs in with the user, sits in their own folder, and leaves the firewall alone

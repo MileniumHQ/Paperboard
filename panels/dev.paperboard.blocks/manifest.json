@@ -2,6 +2,7 @@
     "name": "Blocks",
     "id": "dev.paperboard.blocks",
     "version": "0.5.0",
+    "minPaperboard": "0.5.0",
     "description": "Automate every panel by snapping blocks together",
     "publisher": "Paperboard",
     "base": "./dist/index.html",

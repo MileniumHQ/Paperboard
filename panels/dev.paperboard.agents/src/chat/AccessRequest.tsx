@@ -40,7 +40,8 @@ export default function AccessRequest(props: { agent: Agent; entry: AccessEntry;
                     </PaperFlex>
                 </PaperFlex>
 
-                <PaperCollapsible title={`${countText(e().items)} on ${props.agent.yours()}`}>
+                {/* what it would reach is in view before it's answered; once answered, it folds away */}
+                <PaperCollapsible title={`${countText(e().items)} on ${props.agent.yours()}`} defaultOpen={e().status === "waiting"}>
                     <PaperFlex gap="half">
                         <For each={e().items}>
                             {(item) => {

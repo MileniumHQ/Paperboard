@@ -7,6 +7,7 @@ import path from "node:path";
 import { CHUNK_BYTES } from "../src/lib/contract";
 import { formatBytes } from "@mileniumhq/paperui/headless";
 import { Drive, numberedName, PART_PREFIX, sizeText, UPLOAD_IDLE_MS } from "../src/lib/drive";
+import { Places } from "../src/lib/places";
 import { openDrive } from "./helpers/drive";
 
 async function send(drive: Drive, folder: string, name: string, data: Buffer) {
@@ -193,5 +194,52 @@ describe("uploads", () => {
         expect(fs.existsSync(gone)).toBe(false);
         fs.writeFileSync(gone, "a file");
         await expect(new Drive(gone).open()).rejects.toThrow("isn't a folder");
+    });
+
+    test("parts left behind by an interrupted upload are swept on restart without waiting for idle timeout", async () => {
+        const base = fs.mkdtempSync(path.join(process.env.PAPERBOARD_DIR!, "drive-restart-"));
+        const root = path.join(base, "files");
+        const saved = path.join(base, "places.json");
+        const linkedDir = path.join(base, "linked");
+        fs.mkdirSync(path.join(root, "Photos"), { recursive: true });
+        fs.mkdirSync(linkedDir, { recursive: true });
+        const noDisks = { list: async () => [], eject: async () => {}, onChanged: () => () => {} };
+
+        // Simulate a service that crashed mid-upload: fresh .part files in root, a subfolder, and a linked folder
+        const rootPart = path.join(root, `${PART_PREFIX}${"a1".repeat(12)}.part`);
+        const subPart = path.join(root, "Photos", `${PART_PREFIX}${"b2".repeat(12)}.part`);
+        const linkedPart = path.join(linkedDir, `${PART_PREFIX}${"c3".repeat(12)}.part`);
+        const keepLookalike = path.join(root, `${PART_PREFIX}notes.part`);
+        const keepUserFile = path.join(root, "Photos", "keep.txt");
+        fs.writeFileSync(rootPart, Buffer.alloc(1024));
+        fs.writeFileSync(subPart, Buffer.alloc(2048));
+        fs.writeFileSync(linkedPart, Buffer.alloc(512));
+        fs.writeFileSync(keepLookalike, "mine");
+        fs.writeFileSync(keepUserFile, "ok");
+        fs.writeFileSync(saved, JSON.stringify({ folders: [{ id: "folder-1", path: linkedDir }] }));
+
+        const problems: string[] = [];
+        const places = new Places({
+            root,
+            saved,
+            disks: noDisks,
+            onChange: () => {},
+            onUnplugged: () => {},
+            onProblem: (key: string, _title: string, err: unknown) => void (err !== null && problems.push(key)),
+        });
+        try {
+            await places.open();
+            // the sweep runs behind the first look; closing waits for it
+            await places.close();
+            expect(fs.existsSync(rootPart)).toBe(false);
+            expect(fs.existsSync(subPart)).toBe(false);
+            expect(fs.existsSync(linkedPart)).toBe(false);
+            // user files and lookalikes stay untouched
+            expect(fs.existsSync(keepLookalike)).toBe(true);
+            expect(fs.existsSync(keepUserFile)).toBe(true);
+            expect(problems).toEqual([]);
+        } finally {
+            fs.rmSync(base, { recursive: true, force: true });
+        }
     });
 });

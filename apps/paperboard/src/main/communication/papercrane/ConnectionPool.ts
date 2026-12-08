@@ -19,7 +19,9 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
 import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
-import type { ComputerInfo, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
+import type { ComputerInfo, ComputerProbeResult, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
+import { semverGt } from "@mileniumhq/release";
+import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 
 export interface StoredComputer {
     id: string;
@@ -313,6 +315,21 @@ export class ConnectionPool extends EventEmitter {
         this.emit("change");
     }
 
+    /** Of the computers found nearby, the ones not already Paperboard's: no paired computer, nor this one. */
+    public addable(found: DiscoveredComputer[]): DiscoveredComputer[] {
+        const own = readTlsCert(getLocalDir());
+        const known = new Set<string>(own ? [certFingerprint(own)] : []);
+        for (const comp of this.computers.values()) {
+            if (!comp.cert) continue;
+            try {
+                known.add(certFingerprint(comp.cert));
+            } catch {
+                continue; // quiet: a certificate that doesn't parse fails that computer's own connection, which says so
+            }
+        }
+        return found.filter((computer) => !computer.fingerprint || !known.has(computer.fingerprint));
+    }
+
     /**
      * Nearby computers changed: a paired one seen under its certificate's
      * fingerprint at a new address, name or port is followed there.
@@ -444,7 +461,7 @@ export class ConnectionPool extends EventEmitter {
     public async probe(
         host: string,
         port: number | string = DEFAULT_PORT,
-    ): Promise<{ reachable: boolean; hostname?: string; error?: string; invalidAddress?: boolean }> {
+    ): Promise<ComputerProbeResult> {
         const checked = checkProbeTarget(host, port);
         if ("error" in checked) return checked;
         try {
@@ -453,8 +470,15 @@ export class ConnectionPool extends EventEmitter {
             const res = await pinnedRequest(`https://${bracketHost(host)}:${checked.port}/health`, null, { timeoutMs: 2000 });
             if (res.ok) {
                 // /health carries liveness + version only; hostname arrives
-                // over the authenticated pair/verify handshake instead
-                return { reachable: true };
+                // over the authenticated pair/verify handshake instead. One
+                // older than this Paperboard can't pair by code: it's updated first
+                let version: unknown;
+                try {
+                    version = JSON.parse(res.body.toString("utf8"))?.version;
+                } catch {
+                    version = undefined; // quiet: a server that doesn't say its version is taken as current, and pairing says otherwise
+                }
+                return { reachable: true, older: typeof version === "string" && semverGt(PAPERCRANE_VERSION, version) ? version : undefined };
             }
             // the daemon always answers /health with 200, so any other
             // status came from a different server on that port

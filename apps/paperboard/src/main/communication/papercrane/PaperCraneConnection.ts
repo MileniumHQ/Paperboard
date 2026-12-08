@@ -23,7 +23,7 @@ import {
     type PinnedResponse,
 } from "daemon/security/pinnedTls";
 import type { TLSSocket } from "tls";
-import { pinnableWebSocket } from "daemon/security/pinnableWebSocket";
+import { PinnableWebSocket } from "daemon/security/pinnableWebSocket";
 import { dialPinned, type PinnedDial } from "daemon/security/pinnedDial";
 import { bracketHost } from "./probeTarget";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
@@ -36,8 +36,7 @@ export type ProgressPayload = ProgressEvent;
 // from a separate HTTP probe would leave a port-replacement race before WS.
 async function verifiedLocalSocket(creds: CraneHandshakeFile): Promise<WebSocket> {
     const challenge = crypto.randomBytes(32).toString("hex");
-    const Socket = pinnableWebSocket();
-    const ws = new Socket(`ws://127.0.0.1:${creds.port}`, {
+    const ws = new PinnableWebSocket(`ws://127.0.0.1:${creds.port}`, {
         headers: { [DAEMON_CHALLENGE_HEADER]: challenge },
         handshakeTimeout: 1500,
         maxPayload: 16 * 1024 * 1024,
@@ -391,7 +390,7 @@ export class PaperCraneConnection extends EventEmitter {
                 if (this.cancelDials === dial.cancel) this.cancelDials = null;
             }
         } else {
-            ws = new (pinnableWebSocket())(`wss://${bracketHost(host)}:${this.port}`, { rejectUnauthorized: false });
+            ws = new PinnableWebSocket(`wss://${bracketHost(host)}:${this.port}`, { rejectUnauthorized: false });
         }
         return new Promise((resolve, reject) => {
             this.ws = ws;

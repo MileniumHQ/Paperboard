@@ -6,6 +6,7 @@ import * as tar from "tar";
 import { requirePanelId } from "./panelIdentity";
 import { WIDGET_ENTRY, validateWidgetDeclarations } from "./widgetManifest";
 import { validateEndpointDeclarations } from "./endpointManifest";
+import { minPaperboardProblem } from "./minPaperboard";
 
 export interface PackOptions {
     targetDir?: string;
@@ -48,6 +49,10 @@ export function packPanel(options: PackOptions = {}): PackResult {
             `Panel manifest must specify a 'version' (refusing to pack ${manifest.name}); a versionless archive cannot be released`,
         );
     }
+
+    // the daemon refuses a manifest whose floor isn't a plain version
+    const floorProblem = minPaperboardProblem(manifest.minPaperboard);
+    if (floorProblem) throw new Error(`Panel manifest: ${floorProblem}`);
 
     // the registry refuses any other value, so the packer does first
     if (manifest.unlisted !== undefined && typeof manifest.unlisted !== "boolean") {

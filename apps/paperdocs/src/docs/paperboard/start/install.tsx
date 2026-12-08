@@ -111,6 +111,9 @@ export default function InstallDoc() {
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="windows">Windows</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard needs Windows 10 or 11 on an x64 computer.
+            </PaperText>
             <PaperTextList ordered>
                 <li>Open <PaperCode>paperboard-windows-x64-setup.exe</PaperCode>.</li>
                 <li>If Windows says it protected your PC, select <b>More info</b> and check that this is the file you downloaded.</li>
@@ -175,7 +178,7 @@ export default function InstallDoc() {
                 On openSUSE, use <PaperCode>sudo zypper install ./paperboard-linux-x64.rpm</PaperCode>.
             </PaperText>
             <PaperText preset="body" as="p">
-                Both packages add Paperboard to your applications menu and start it with the <PaperCode>paperboard</PaperCode> command.
+                Then open <b>Paperboard</b> from your applications menu, or run <PaperCode>paperboard</PaperCode> in a terminal. Both packages add them.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="first-start">The first start</PaperText>
@@ -209,8 +212,9 @@ export default function InstallDoc() {
 
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
             <PaperText preset="body" as="p">
-                Each time Paperboard opens, it checks for a new version of the app, of every installed panel, and of the server daemon on your connected computers.
+                Each time Paperboard opens, and every 6 hours while it runs, it checks for a new version of the app, of every installed panel, and of the server daemon on your connected computers.
                 It skips the check when the last one finished less than 30 minutes ago.
+                A server daemon also updates itself and its panels without the app. See <PaperLink href="/docs/paperboard/run-as-service/#updates">Updates</PaperLink>.
             </PaperText>
             <PaperTextList>
                 <li>A new app version downloads in the background. When it is ready, <b>Restart to update</b> appears at the top of the window.</li>

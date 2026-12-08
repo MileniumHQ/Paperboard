@@ -38,7 +38,7 @@ export default function TroubleshootingDoc() {
             <PaperText preset="body" as="p">
                 Another program, or another server daemon, already listens on that port.
                 Run <PaperCode>papercrane status</PaperCode> to see whether a daemon is running for this data directory. If one is, use it instead of starting another.
-                Otherwise start this one on another port with <PaperCode>--port 45465</PaperCode>, and use that port in <b>Server port</b> when you add the computer.
+                Otherwise start this one on another port with <PaperCode>--port 45465</PaperCode>, and use that port in <b>Paperboard Server port</b> when you add the computer.
             </PaperText>
 
             <PaperText preset="title" as="h3" id="cannot-start">Cannot start, with Check the data directory is writable</PaperText>
@@ -102,7 +102,7 @@ export default function TroubleshootingDoc() {
             </PaperText>
             <PaperTextList>
                 <li><PaperCode>Connection refused.</PaperCode> The computer answered, but no daemon listens on that port. Start the daemon, or check the port.</li>
-                <li><PaperCode>Timed out with no response.</PaperCode> The computer is off, on another network, or a firewall blocks the port. Allow TCP port 45464 in the computer's firewall. On Windows, allow the daemon when Windows Firewall asks.</li>
+                <li><PaperCode>Timed out with no response.</PaperCode> The computer is off, on another network, or a firewall blocks the port. Allow TCP port 45464 in the computer's firewall, as shown in <PaperLink href="/docs/paperboard/server-daemon/#network">What the network needs</PaperLink>. On Windows, allow the daemon when Windows Firewall asks.</li>
                 <li><PaperCode>Host not found.</PaperCode> The name does not resolve. Type the computer's IP address instead.</li>
                 <li><PaperCode>Network unreachable.</PaperCode> This computer has no route to that address. Check that both are on the same network, or connected through your VPN.</li>
                 <li><PaperCode>Something other than the Paperboard server daemon answered on that port.</PaperCode> Another program uses that port on the computer. Check the port number, or move the other program to a different port.</li>
@@ -245,8 +245,7 @@ export default function TroubleshootingDoc() {
                 </li>
                 <li>
                     Nothing comes back through the app. To follow up, open an issue on{" "}
-                    <PaperLink href="https://github.com/MileniumHQ/Paperboard/issues">GitHub</PaperLink> or ask in the{" "}
-                    <PaperLink href="https://discord.gg/DdnpP3pPfT">Discord</PaperLink>.
+                    <PaperLink href="https://github.com/MileniumHQ/Paperboard/issues">GitHub</PaperLink>.
                 </li>
             </PaperTextList>
         </PaperFlex>

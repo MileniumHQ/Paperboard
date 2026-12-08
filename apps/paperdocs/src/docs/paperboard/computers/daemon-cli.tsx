@@ -39,6 +39,8 @@ export default function DaemonCliDoc() {
                     <tr><td><PaperCode>install-service</PaperCode></td><td>Installs, turns on and starts the daemon as a systemd (Linux) or launchd (macOS) service, or a Task Scheduler task (Windows).</td></tr>
                     <tr><td><PaperCode>uninstall-service</PaperCode></td><td>Stops the service and removes it, and on Windows its task and firewall rule. The data directory is kept.</td></tr>
                     <tr><td><PaperCode>help [command]</PaperCode></td><td>Prints help for the program or for one command.</td></tr>
+                    <tr><td><PaperCode>-v</PaperCode>, <PaperCode>--version</PaperCode></td><td>Prints the version.</td></tr>
+                    <tr><td><PaperCode>-h</PaperCode>, <PaperCode>--help</PaperCode></td><td>Prints help, like <PaperCode>help</PaperCode>. After a command, prints that command's options.</td></tr>
                 </tbody>
             </PaperTable>
 
@@ -61,7 +63,7 @@ export default function DaemonCliDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                The daemon's screen takes three keys: <PaperCode>p</PaperCode> shows a pairing code, <PaperCode>r</PaperCode> removes a paired computer, and <PaperCode>s</PaperCode> stops the daemon. While a code is shown, <PaperCode>c</PaperCode> cancels pairing.
+                The daemon's screen takes these keys: <PaperCode>p</PaperCode> shows a pairing code, <PaperCode>r</PaperCode> removes a paired computer, and <PaperCode>s</PaperCode> or <PaperCode>q</PaperCode> stops the daemon. While a code is shown, <PaperCode>c</PaperCode> cancels pairing.
             </PaperText>
             <PaperCode block language="sh">
 {`papercrane                              # start with the interactive screen
@@ -156,7 +158,8 @@ papercrane --host 127.0.0.1             # only accept this computer`}
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td><PaperCode>--json</PaperCode></td><td>off</td><td>Prints the identity as JSON, with the same fields <PaperCode>system.getInfo</PaperCode> answers.</td></tr>
+                    <tr><td><PaperCode>--json</PaperCode></td><td>off</td><td>Prints the identity as JSON: <PaperCode>icon</PaperCode>, <PaperCode>os</PaperCode> and <PaperCode>arch</PaperCode>, with <PaperCode>osVersion</PaperCode>, <PaperCode>distroId</PaperCode>, <PaperCode>distroName</PaperCode>, <PaperCode>flavor</PaperCode>, <PaperCode>machine</PaperCode>, <PaperCode>board</PaperCode> and <PaperCode>operator</PaperCode> where it found them.</td></tr>
+                    <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>~/.paperboard</PaperCode>, or <PaperCode>PAPERBOARD_DIR</PaperCode></td><td>Taken like every other command; what <PaperCode>identify</PaperCode> reads is the same for any data directory.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperCode block language="text">

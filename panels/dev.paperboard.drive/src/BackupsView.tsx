@@ -31,7 +31,7 @@ import {
 import type { BackedUpPanel, Backups } from "./backups";
 import { driveOn } from "./client";
 import { backupRef, locationAsSeen, type KeptBackup } from "./lib/backupFiles";
-import { PANEL_ID } from "./lib/contract";
+import { PANEL_ID, shortName } from "./lib/contract";
 import type { Places } from "./places";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
@@ -90,13 +90,13 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const asked = props.backups.asked();
         if (!asked) return;
         const { calls } = driveOn(asked);
-        const getting = showToast({ title: `Getting “${backup.name}” ready`, icon: "hourglass_top" });
+        const getting = showToast({ title: `Getting “${shortName(backup.name)}” ready`, icon: "hourglass_top" });
         try {
             const packed = await calls.packBackup({ backup: backupRef(backup, asked, asked) }).finally(() => dismissToast(getting));
             const result = await onComputer(asked).files.exportFile(packed.path, PANEL_ID, { suggestedName: backup.name });
-            if (result.status === "exported") showToast({ title: `Saved “${backup.name}”`, icon: "download", variant: "success" });
+            if (result.status === "exported") showToast({ title: `Saved “${shortName(backup.name)}”`, icon: "download", variant: "success" });
         } catch (err) {
-            showError(`Couldn't save a copy of “${backup.name}”`, err);
+            showError(`Couldn't save a copy of “${shortName(backup.name)}”`, err);
         }
     }
 
@@ -112,13 +112,13 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const { target, id, computer } = backup.record;
         try {
             if (!asked || !on || !props.places.on().includes(on)) throw new Error(`${computer?.name ?? "The computer it was made on"} can't be reached. Its files are restored there, or you can save a copy.`);
-            const going = showToast({ title: `Restoring “${backup.name}”`, icon: "settings_backup_restore" });
+            const going = showToast({ title: `Restoring “${shortName(backup.name)}”`, icon: "settings_backup_restore" });
             await onComputer(on)
                 .backups.restore(props.panel.panelId, id, { ...(target === null ? {} : { target }), from: { ...(target === null ? {} : { target }), locationId: locationAsSeen(backup.location, asked, on) } })
                 .finally(() => dismissToast(going));
-            showToast({ title: `Restored “${backup.name}”`, icon: "settings_backup_restore", variant: "success" });
+            showToast({ title: `Restored “${shortName(backup.name)}”`, icon: "settings_backup_restore", variant: "success" });
         } catch (err) {
-            showError(`Couldn't restore “${backup.name}”`, err);
+            showError(`Couldn't restore “${shortName(backup.name)}”`, err);
         }
     }
 
@@ -134,7 +134,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             try {
                 await onComputer(asked).backups.delete(record.panelId, record.id, { ...(record.target === null ? {} : { target: record.target }), locationId: location.id });
             } catch (err) {
-                showError(`Couldn't remove “${name}”`, err);
+                showError(`Couldn't remove “${shortName(name)}”`, err);
             }
         }
         setSelection([]);

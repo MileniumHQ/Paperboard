@@ -6,6 +6,7 @@ import { MAX_BOTS, PANEL_ID, isBotId, tokenName, type BotSummary, type DeleteBot
 import { adding, bots, logFailure, publish, requireReadable, summary, type BotEntry } from "./registry";
 import { changing, readToken, saveBots, takeNewToken } from "./persistence";
 import { botsChanged, createEntry, firePanelEvent, noteIdentity, noteOnline, registerBlocks } from "./blocksBridge";
+import { couldntReach } from "./reach";
 
 /**
  * The bot's saved token. Why there is none (none is saved, or the vault
@@ -27,8 +28,63 @@ async function savedToken(entry: BotEntry): Promise<string> {
     return token ?? refuse("No token is saved for this bot. Replace its token in Configuration.");
 }
 
+/** the first wait before a bot whose platform couldn't be reached logs in again; each one after is twice as long */
+export const FIRST_RETRY_MS = 5_000;
+/** the longest wait between those logins */
+export const MAX_RETRY_MS = 10 * 60_000;
+
+/** each bot's latest login started by connectRetrying */
+const attempts = new WeakMap<BotEntry, number>();
+
+/** Lets go of a login waiting to try again: another start, a stop or a delete takes over. */
+function cancelRetry(entry: BotEntry): void {
+    if (entry.retry) clearTimeout(entry.retry);
+    entry.retry = null;
+}
+
+/** "in 5 seconds", "in 2 minutes": how long until the bot tries again. */
+const inTime = (ms: number) => (ms < 60_000 ? `in ${Math.round(ms / 1000)} seconds` : `in ${Math.round(ms / 60_000)} minute${ms < 90_000 ? "" : "s"}`);
+
+/**
+ * Logs a saved bot in; when its platform couldn't be reached (the network, not
+ * a refusal) it tries again, waiting longer each time, until it connects or is
+ * turned off, deleted or started another way. The bot's error says it will.
+ */
+async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
+    // a login another start replaced fails late: it must not mark the newer one or retry it
+    const attempt = (attempts.get(entry) ?? 0) + 1;
+    attempts.set(entry, attempt);
+    const current = () => attempts.get(entry) === attempt;
+    entry.session.retrying = failures > 0;
+    try {
+        await connect(entry);
+    } catch (err) {
+        if (!current() || !couldntReach(err) || entry.deleting || !entry.stored.enabled || bots.get(entry.stored.id) !== entry) throw err;
+        const wait = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures);
+        // what a person needs first, then the network's own words
+        const platform = PLATFORM_INFO[entry.stored.platform].name;
+        const detail = (entry.session.status().error ?? errorMessage(err)).replace(`${platform} couldn't be reached: `, "");
+        const sentence = detail ? ` ${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}` : "";
+        entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}.${sentence}`);
+        cancelRetry(entry);
+        entry.retry = setTimeout(() => {
+            entry.retry = null;
+            connectRetrying(entry, failures + 1)
+                // quiet: the reason is the bot's error, on its card and in its Overview
+                .catch((why: unknown) => console.error(`[BotCreator] ${entry.stored.name} didn't connect:`, errorMessage(why)))
+                .finally(publish);
+        }, wait);
+        // a bot waiting to try again doesn't keep a stopping service alive
+        entry.retry.unref?.();
+        throw err;
+    } finally {
+        if (current()) entry.session.retrying = false;
+    }
+}
+
 /** Connects a saved bot with its vault token; the reason it can't is the bot's error. */
 export async function connect(entry: BotEntry): Promise<void> {
+    cancelRetry(entry);
     const token = await savedToken(entry);
     // deleted while its token was read: a login now would be one nothing stops
     if (entry.deleting) throw new Error(`${entry.stored.name} was deleted.`);
@@ -37,8 +93,11 @@ export async function connect(entry: BotEntry): Promise<void> {
 
 /** Brings the session in line with the bot's switch: logged in when it's on, stopped (and its last error gone) when it's off. */
 async function follow(entry: BotEntry): Promise<void> {
-    if (entry.stored.enabled) await connect(entry);
-    else await entry.session.stop();
+    if (entry.stored.enabled) await connectRetrying(entry);
+    else {
+        cancelRetry(entry);
+        await entry.session.stop();
+    }
 }
 
 export async function setEnabled(entry: BotEntry, enabled: boolean): Promise<void> {
@@ -72,7 +131,7 @@ export async function registerEntry(entry: BotEntry): Promise<void> {
 /** Logs a saved bot in, which can stall on a rate limit, so it runs after the service is ready. */
 export async function connectEntry(entry: BotEntry): Promise<void> {
     try {
-        if (entry.stored.enabled) await connect(entry);
+        if (entry.stored.enabled) await connectRetrying(entry);
         else await savedToken(entry);
     } catch (err) {
         // quiet: the reason is the bot's error, on its card and in its Overview
@@ -180,7 +239,7 @@ export async function replaceToken(entry: BotEntry): Promise<void> {
 /** Logs a bot that's on in again, with its saved token. */
 export async function restart(entry: BotEntry): Promise<void> {
     if (!entry.stored.enabled) throw new Error(`${entry.stored.name} is turned off. Turn it on instead.`);
-    await connect(entry);
+    await connectRetrying(entry);
 }
 
 /** Takes the bot, its token and its Blocks project away, and saves that. */
@@ -189,6 +248,7 @@ async function removeBot(entry: BotEntry): Promise<void> {
     // deleted from another window meanwhile
     if (bots.get(id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
     entry.deleting = true;
+    cancelRetry(entry);
     // each step lands before the next, so a retry picks up where a
     // failed one stopped
     let step = "stop the bot";

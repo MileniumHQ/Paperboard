@@ -5,7 +5,7 @@ export default function PairingDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Pairing</PaperText>
             <PaperText preset="body" as="p">
-                Paired computers can open each other's panels and files. You pair them once, with a code.
+                Paired computers can use each other as you can: their panels, files and programs. You pair them once, with a code.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="pair">Pair two computers</PaperText>
@@ -29,7 +29,8 @@ export default function PairingDoc() {
 
             <PaperText preset="subheader" as="h2" id="network">Your network</PaperText>
             <PaperText preset="body" as="p">
-                The app listens on your network only while it has a computer added or a code showing, and asks before it does. Your firewall may ask too.
+                The app listens on your network only while it has a computer added or a code showing, and asks before it does.
+                Windows Firewall asks too. On Linux, firewalld and ufw block it without asking: open TCP port <PaperCode>45464</PaperCode> as shown in <PaperLink href="/docs/paperboard/server-daemon/#network">What the network needs</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="code">The code</PaperText>

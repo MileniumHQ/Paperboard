@@ -79,7 +79,7 @@ isLocationAway(err: unknown): boolean;`}
 interface BackupLocation {
     id: string;
     /** "local" is the computer's own folder, "computer" another paired one's, "device" a storage device of one of them */
-    kind: "local" | "computer" | "device" | "s3" | "gdrive" | "dropbox";
+    kind: "local" | "computer" | "device" | "s3" | "gdrive" | "onedrive" | "dropbox";
     /** a computer's is its name */
     label: string;
     /** what kind of computer it is, for one that is a computer */

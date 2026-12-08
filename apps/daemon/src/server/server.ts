@@ -41,6 +41,8 @@ import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { readDaemonStatus } from "../cli/localControl";
 import { killStalePaperCrane, removePidFile, writePidFile } from "../core/pidFile";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
+import { restartsOnFailure } from "../system/serviceManager";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -136,11 +138,12 @@ export async function startPaperCraneServer(
     await refuseRunningDaemon();
 
     // a rejection nobody handled must never kill the daemon wordlessly
-    const g = globalThis as any;
+    const g = globalThis as typeof globalThis & { __papercraneRejectionGuard?: boolean };
     if (!g.__papercraneRejectionGuard) {
         g.__papercraneRejectionGuard = true;
-        process.on("unhandledRejection", (reason: any) => {
-            logger.error("[Paperboard Server] unhandled rejection (daemon stays up):", reason?.stack || reason?.message || reason);
+        process.on("unhandledRejection", (reason) => {
+            const detail = reason instanceof Error ? reason.stack || reason.message || reason : reason;
+            logger.error("[Paperboard Server] unhandled rejection (daemon stays up):", detail);
         });
     }
     const noAuth = options.noAuth ?? false;
@@ -161,8 +164,8 @@ export async function startPaperCraneServer(
     for (;;) {
         try {
             return await listenOnce(config, port);
-        } catch (err: any) {
-            const inUse = err?.code === "EADDRINUSE" || /already in use|in use/i.test(err?.message || "");
+        } catch (err) {
+            const inUse = errorCode(err) === "EADDRINUSE" || /already in use|in use/i.test(errorMessage(err));
             if (!inUse) throw err;
             if (await killStalePaperCrane(port)) continue;
             // Port is held by a foreign, non-PaperCrane application.
@@ -262,7 +265,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
             return tlsIdentity && address && typeof address === "object" ? { port: address.port, cert: tlsIdentity.cert } : null;
         },
         refusal: config.noAuth ? "This daemon runs with --no-auth, so other computers can't be paired with it" : null,
-        advertise: config.options.advertise !== false,
+        advertise: config.options.advertise !== false ? config.icon : null,
         onChange: networkChanged,
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
@@ -289,6 +292,8 @@ interface DaemonParts {
     wss: WebSocketServer;
     peers: Peers;
     keeper: PanelKeeper;
+    /** the compiled papercrane's own updates; null in the desktop app, which updates itself */
+    selfUpdater: SelfUpdater | null;
     removeHandshake: () => void;
 }
 
@@ -305,7 +310,7 @@ interface DaemonParts {
 //   services and workloads are killed, unless a signal already chose to
 //   leave the workloads running.
 function daemonLifecycle(parts: DaemonParts) {
-    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, removeHandshake } = parts;
+    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
     let stopped = false;
@@ -328,6 +333,7 @@ function daemonLifecycle(parts: DaemonParts) {
             advertisement?.stop();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
         keeper.stop();
+        selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
         removePidFile();
@@ -359,6 +365,7 @@ function daemonLifecycle(parts: DaemonParts) {
         });
         void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
+        step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
         step("closing the servers", () => {
@@ -449,8 +456,15 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
+        // once a release of itself is in place it stops, when a service manager starts it again
+        const restartForUpdate = async () => {
+            if (!(await restartsOnFailure())) return false;
+            lifecycle.exitForUpdate();
+            return true;
+        };
+        const selfUpdater = isCompiledCrane() ? new SelfUpdater({ engine, execPath: process.execPath, restart: restartForUpdate }) : null;
         const lifecycle = daemonLifecycle({
-            config, engine, auth, panelServices, server, localServer, wss, peers, keeper,
+            config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater,
             removeHandshake: () => removeCraneHandshake(handshakeFile, startId),
         });
 
@@ -473,9 +487,9 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         // sync and async bind errors go through one handler; once the port
         // is ours a socket error never tears the server down
         let settled = false;
-        const onListenError = (err: any) => {
+        const onListenError = (err: unknown) => {
             if (settled) {
-                logger.debug("[Paperboard Server] server socket error after listen:", err?.message ?? err);
+                logger.debug("[Paperboard Server] server socket error after listen:", err instanceof Error ? err.message : err);
                 return;
             }
             settled = true;
@@ -539,12 +553,13 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             // announce over mDNS, with who this daemon is: a loopback-only
             // daemon has no TLS identity and nothing to announce
             if (options.advertise !== false && tlsIdentity) {
-                lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert) }));
+                lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert), icon: config.icon }));
             }
 
             backupServiceFor(engine).locations.start();
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
             keeper.start();
+            selfUpdater?.start();
 
             if (!headless) {
                 writePidFile();

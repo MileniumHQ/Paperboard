@@ -28,6 +28,7 @@ export function createComputerDialogs(options: ComputerDialogsOptions) {
             <RenameComputerModal computer={computerById(renameComputerId())} onClose={() => setRenameComputerId(null)} />
             <ForgetComputerModal
                 computer={computerById(forgetComputerId())}
+                sharesName={options.computers().some((c) => c.id !== forgetComputerId() && c.name === computerById(forgetComputerId())?.name)}
                 onClose={() => setForgetComputerId(null)}
                 onForget={options.forgetComputer}
             />

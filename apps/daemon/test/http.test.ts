@@ -375,3 +375,35 @@ describe("panel assets and /panel-files", () => {
 		expect((await request(port, { path: "/panel-files/test.assets/%2e%2e/test.other/theirs.txt", headers: auth })).status).toBe(403);
 	});
 });
+
+// Anyone who reaches the port can send junk before signing in: it's answered
+// and the socket closed, but this computer's log is the person's, not theirs.
+describe("junk from a socket that hasn't signed in", () => {
+	afterEach(stopDaemon);
+	test("is answered without an error line in the log", async () => {
+		const daemon = await startDaemon();
+		const { logger } = await import("../src/core/logger");
+		const errors: string[] = [];
+		const original = logger.error.bind(logger);
+		logger.error = (msg: string, ...args: unknown[]) => {
+			errors.push([msg, ...args].map(String).join(" "));
+			original(msg, ...args);
+		};
+		try {
+			for (let i = 0; i < 3; i++) {
+				const socket = new WebSocket(daemon.url);
+				const answer = new Promise<string>((resolve, reject) => {
+					socket.onmessage = (event) => resolve(String(event.data));
+					socket.onerror = () => reject(new Error("the socket failed before it answered"));
+				});
+				await new Promise<void>((resolve) => (socket.onopen = () => resolve()));
+				socket.send("not json at all");
+				expect(JSON.parse(await answer).error).toContain("Request failed");
+				socket.close();
+			}
+			expect(errors.filter((line) => line.includes("Paperboard Server:RPC"))).toEqual([]);
+		} finally {
+			logger.error = original;
+		}
+	});
+});

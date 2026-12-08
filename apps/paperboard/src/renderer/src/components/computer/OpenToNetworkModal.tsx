@@ -16,7 +16,7 @@ const OpenToNetworkModal: Component<{ open: boolean; onClose: () => void; onAllo
         }
     >
         <PaperText preset="text">
-            Your computers will be able to open each other's panels and files.
+            Paperboard will listen on your network for your computers. Each one you add can use this one as you can: its panels, files and programs.
         </PaperText>
     </PaperModal>
 );

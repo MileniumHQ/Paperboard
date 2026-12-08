@@ -192,3 +192,38 @@ describe("server binaries ship working", () => {
         expect(sections(bytes)).toEqual(before);
     });
 });
+
+// rpm runs the old package's after-remove after the new one's after-install,
+// with "1" on an upgrade: one that removes the command then leaves the
+// upgraded app without it.
+describe("an rpm upgrade keeps the paperboard command", () => {
+    const config = () =>
+        Bun.YAML.parse(readFileSync(join(APP, "electron-builder.yml"), "utf8")) as {
+            productName: string;
+            rpm: { afterRemove: string; fpm: string[] };
+        };
+    // runs `script` with `arg`, with an update-alternatives that only writes down how it was called
+    const run = (script: string, arg?: string): string[] => {
+        const bin = join(work, "bin");
+        const log = join(work, "calls");
+        mkdirSync(bin, { recursive: true });
+        writeFileSync(join(bin, "update-alternatives"), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
+        const ran = Bun.spawnSync(["bash", join(APP, script), ...(arg ? [arg] : [])], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+        expect(ran.exitCode).toBe(0);
+        return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+    };
+
+    test("the after-remove removes the command only when the app is removed", () => {
+        const { rpm } = config();
+        expect(run(rpm.afterRemove, "1")).toEqual([]);
+        expect(run(rpm.afterRemove, "0")).toEqual(["--remove ${executable} /opt/${sanitizedProductName}/${executable}"]);
+    });
+
+    test("the posttrans puts back the command an older after-remove deleted", () => {
+        const { productName, rpm } = config();
+        const posttrans = rpm.fpm[rpm.fpm.indexOf("--rpm-posttrans") + 1]!;
+        // electron-builder names the Linux executable after the package
+        const exe = (JSON.parse(readFileSync(join(APP, "package.json"), "utf8")) as { name: string }).name;
+        expect(run(posttrans)).toEqual([`--install /usr/bin/${exe} ${exe} /opt/${productName}/${exe} 100`]);
+    });
+});
