@@ -567,7 +567,7 @@ export class PaperCraneEngine {
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }
     public uninstallPanel(panelId: string, options?: { deleteData?: boolean }): Promise<UninstallResult> { return this.panels.uninstallPanel(panelId, options); }
     public panelPlace(panelId: string): "installed" | "linked" | null { return this.panels.panelPlace(panelId); }
-    public installedPanels(): { id: string; version: string }[] { return this.panels.installedPanels(); }
+    public installedPanels(): readonly { id: string; version: string }[] { return this.panels.installedPanels(); }
     public isPanelDisabled(panelId: string): boolean { return this.panels.isPanelDisabled(panelId); }
     public setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> { return this.panels.setPanelEnabled(panelId, enabled, stop); }
     public panelsChanged(): void { this.panels.changed(); }

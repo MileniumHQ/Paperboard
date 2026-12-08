@@ -62,6 +62,8 @@ export class PanelInstaller {
     private configsDir: string;
     private readonly dataDeletedListeners = new Set<(panelId: string) => void | Promise<void>>();
     private readonly changedListeners = new Set<() => void>();
+    /** installedPanels() until the panels here change */
+    private installed: { id: string; version: string }[] | null = null;
 
     constructor(
         dirs: PanelDirs,
@@ -424,8 +426,17 @@ export class PanelInstaller {
         return stat.isSymbolicLink() ? "linked" : "installed";
     }
 
-    /** The panels installed here from the registry, and their versions. */
-    public installedPanels(): { id: string; version: string }[] {
+    /**
+     * The panels installed here from the registry, and their versions. Read
+     * once and kept until the panels here change (`changed`): the keeper asks
+     * on every shared-list and service event, and a scan reads every manifest.
+     */
+    public installedPanels(): readonly { id: string; version: string }[] {
+        this.installed ??= this.readInstalledPanels();
+        return this.installed;
+    }
+
+    private readInstalledPanels(): { id: string; version: string }[] {
         if (!fs.existsSync(this.panelsDir)) return [];
         return fs.readdirSync(this.panelsDir).flatMap((id) => {
             if (!isPanelId(id) || this.panelPlace(id) !== "installed") return [];
@@ -478,6 +489,7 @@ export class PanelInstaller {
     }
 
     public changed(): void {
+        this.installed = null;
         for (const listener of [...this.changedListeners]) listener();
     }
 

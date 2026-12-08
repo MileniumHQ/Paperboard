@@ -9,11 +9,14 @@ import { selectNetworkIp } from "../src/core/util";
 import { NetworkPort } from "../src/peers/networkPort";
 import { Peers } from "../src/peers/peers";
 import { PanelSync } from "../src/peers/panelSync";
+import { PanelKeeper } from "../src/peers/panelKeeper";
+import { PaperCraneEngine } from "../src/engine/index";
 import { SharedList } from "../src/peers/sharedList";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
-import { tempDir } from "testkit/fs";
+import { dataDir, tempDir } from "testkit/fs";
+import { waitFor } from "testkit/wait";
 
 const list = () => new SharedList(path.join(tempDir(), "shared.json"), () => true);
 const line = (over: Partial<SharedLine>): SharedLine => ({ key: "note/a", value: 1, by: "x", count: 1, life: 1, ...over });
@@ -249,7 +252,7 @@ describe("pairing two lists", () => {
 		a.peers.removePanel("test.notes");
 		expect(a.peers.panels().get("test.notes")).toBeNull();
 		a.peers.addPanel("test.notes", "1.0.0");
-		expect(a.peers.panels().get("test.notes")).toBe("1.0.0");
+		expect(a.peers.panels().get("test.notes")).toEqual({ version: "1.0.0" });
 	});
 
 	test("a panel's line that makes no sense isn't taken in by pairing", async () => {
@@ -258,9 +261,88 @@ describe("pairing two lists", () => {
 		await b.peers.invite();
 		b.peers.addPanel("test.notes", "1.0.0");
 		const panel = (key: string, value: unknown): SharedLine => ({ key, value, by: "x", count: 1, life: 1 });
-		b.peers.join(cert, [...lines, panel("panel/../x", { version: "1.0.0" }), panel("panel/test.odd", true), panel("panel/test.unversioned", {})], "127.0.0.1");
+		b.peers.join(cert, [...lines, panel("panel/../x", { version: "1.0.0" }), panel("panel/test.odd", "yes"), panel("panel/test.unversioned", {})], "127.0.0.1");
 		expect([...b.peers.panels().keys()].filter((id) => id !== "test.notes")).toEqual([]);
 		expect(() => b.peers.join(a.cert, [], "127.0.0.1")).toThrow("didn't say who it is");
+	});
+
+	// Inventory: Updates — a v0.4 computer's panel lines, which name no version, stand, and a computer that has the panel raises them.
+	test("a v0.4 computer's panel line stands without a version until one that has the panel names it", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		const { lines, cert } = await a.peers.invite();
+		await b.peers.invite();
+		const v04 = (key: string, gone?: true): SharedLine => ({ key, value: true, by: "x", count: 1, life: 1, ...(gone ? { gone } : {}) });
+		b.peers.join(cert, [...lines, v04("panel/test.old"), v04("panel/test.removed", true)], "127.0.0.1");
+		expect(b.peers.panels().get("test.old")).toEqual({ version: null });
+		// what a v0.4 computer removed stays removed
+		expect(b.peers.panels().get("test.removed")).toBeNull();
+		b.peers.raisePanel("test.old", "1.0.0");
+		expect(b.peers.panels().get("test.old")).toEqual({ version: "1.0.0" });
+		// and its list, read back after the update to v0.5, keeps them
+		b.peers.stop();
+		expect(new SharedList(path.join(b.dir, "shared.json"), () => true).get("panel/test.removed")).toMatchObject({ gone: true });
+	});
+
+	describe("the panel keeper", () => {
+		/** the engine as the keeper sees it: what is installed here, and what it was asked to do */
+		function engine(installed: Record<string, string>) {
+			const changed = new Set<() => void>();
+			const fake = {
+				installed,
+				asked: [] as string[],
+				installedPanels: () => Object.entries(fake.installed).map(([id, version]) => ({ id, version })),
+				panelPlace: (id: string) => (id in fake.installed ? "installed" : null),
+				installedPanelVersion: (id: string) => fake.installed[id] ?? null,
+				onPanelsChanged: (listener: () => void) => (changed.add(listener), () => changed.delete(listener)),
+				panelsChanged: () => { for (const listener of changed) listener(); },
+				installPanel: async (id: string) => void fake.asked.push(`install ${id}`),
+				// the update lands: the next look finds nothing due
+				updatePanel: async (id: string, expected: { atLeast?: string }) => {
+					fake.asked.push(`update ${id}`);
+					fake.installed[id] = expected.atLeast!;
+					return { panel: {} };
+				},
+				uninstallPanel: async (id: string) => void fake.asked.push(`remove ${id}`),
+			};
+			return fake;
+		}
+		const keepers: PanelKeeper[] = [];
+		afterEach(() => {
+			for (const keeper of keepers.splice(0)) keeper.stop();
+		});
+		function keep(peers: Peers, fake: ReturnType<typeof engine>): PanelKeeper {
+			const keeper = new PanelKeeper({ peers, engine: fake as unknown as PaperCraneEngine, onRemoved: () => undefined });
+			keepers.push(keeper);
+			keeper.start();
+			return keeper;
+		}
+
+		// Inventory: Core contract — what is installed is read once, not on every event the keeper hears, and again once it changes.
+		test("the installed panels are read once until the panels here change", () => {
+			const dir = dataDir();
+			const install = (id: string, version: string) => {
+				fs.mkdirSync(path.join(dir, "panels", id), { recursive: true });
+				fs.writeFileSync(path.join(dir, "panels", id, "manifest.json"), JSON.stringify({ id, name: id, version }));
+			};
+			install("test.notes", "1.0.0");
+			const real = new PaperCraneEngine(dir);
+			expect(real.installedPanels()).toEqual([{ id: "test.notes", version: "1.0.0" }]);
+			install("test.clock", "2.0.0");
+			expect(real.installedPanels()).toEqual([{ id: "test.notes", version: "1.0.0" }]);
+			real.panelsChanged();
+			expect([...real.installedPanels()].sort((x, y) => x.id.localeCompare(y.id))).toEqual([{ id: "test.clock", version: "2.0.0" }, { id: "test.notes", version: "1.0.0" }]);
+		});
+
+		// Inventory: Updates — a computer paired with a newer release than the others run raises them to it.
+		test("a computer paired with a newer release raises the others to it", async () => {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.addPanel("test.notes", "1.0.0");
+			const there = engine({ "test.notes": "1.1.0" });
+			keep(b.peers, there);
+			await sync(b, a);
+			expect(b.peers.panels().get("test.notes")).toEqual({ version: "1.1.0" });
+		});
 	});
 
 	// Inventory: Security — a code that was entered leaves nothing behind when nobody joins.

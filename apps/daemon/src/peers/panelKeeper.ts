@@ -94,11 +94,11 @@ export class PanelKeeper {
         this.working = { panelId: next, done };
     };
 
-    // a panel here newer than the others run: they update to it
-    private raise(panels: Map<string, string | null>): void {
+    // a panel here newer than the others run, or one whose line names no version: they update to it
+    private raise(panels: Map<string, { version: string | null } | null>): void {
         for (const { id, version } of this.options.engine.installedPanels()) {
             const runs = panels.get(id);
-            if (runs && semverGt(version, runs)) this.options.peers.raisePanel(id, version);
+            if (runs && (runs.version === null || semverGt(version, runs.version))) this.options.peers.raisePanel(id, version);
         }
     }
 
@@ -108,6 +108,7 @@ export class PanelKeeper {
         if (runs === null) return place === "installed" ? "remove" : null;
         if (runs === undefined || place === "linked") return null;
         if (place === null) return "install";
+        if (runs.version === null) return null;
         let here: string | null;
         try {
             here = this.options.engine.installedPanelVersion(panelId);
@@ -116,12 +117,12 @@ export class PanelKeeper {
             logger.warn(`[peers] ${panelId}'s installed version can't be read:`, errorMessage(err));
             return null;
         }
-        return here && semverGt(runs, here) ? "update" : null;
+        return here && semverGt(runs.version, here) ? "update" : null;
     }
 
     private async work(panelId: string): Promise<void> {
         const due = this.due(panelId);
-        const runs = this.options.peers.panels().get(panelId) ?? undefined;
+        const runs = this.options.peers.panels().get(panelId)?.version ?? undefined;
         const times = this.failed.get(panelId) ?? 0;
         try {
             if (due === "install") await this.options.engine.installPanel(panelId, { atLeast: runs });
