@@ -39,11 +39,19 @@ export class PanelKeeper {
     /** how often in a row each failed */
     private readonly failed = new Map<string, number>();
     private offPanels: (() => void) | null = null;
+    /** each panel's version here when its line was last looked at: only a version that changed here raises the line */
+    private readonly seen = new Map<string, string>();
 
     constructor(private readonly options: PanelKeeperOptions) {}
 
     start(): void {
         this.running = true;
+        // what runs here at start was already weighed against the line: a line lowered on purpose
+        // while this computer was off isn't raised back
+        const panels = this.options.peers.panels();
+        for (const { id, version } of this.options.engine.installedPanels()) {
+            if (panels.get(id)?.version) this.seen.set(id, version);
+        }
         this.options.peers.on("change", this.match);
         // a panel installed or updated here may be newer than the others run
         this.offPanels = this.options.engine.onPanelsChanged(this.match);
@@ -94,11 +102,16 @@ export class PanelKeeper {
         this.working = { panelId: next, done };
     };
 
-    // a panel here newer than the others run, or one whose line names no version: they update to it
+    // a panel that changed here to a version newer than the others run, or one whose line names no
+    // version: they update to it. One that didn't change here leaves the line alone, so a computer
+    // that installed an older release on purpose isn't updated back by the others.
     private raise(panels: Map<string, { version: string | null } | null>): void {
         for (const { id, version } of this.options.engine.installedPanels()) {
             const runs = panels.get(id);
-            if (runs && (runs.version === null || semverGt(version, runs.version))) this.options.peers.raisePanel(id, version);
+            if (!runs) continue;
+            if (runs.version !== null && this.seen.get(id) === version) continue;
+            this.seen.set(id, version);
+            if (runs.version === null || semverGt(version, runs.version)) this.options.peers.raisePanel(id, version);
         }
     }
 

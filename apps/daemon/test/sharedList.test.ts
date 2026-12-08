@@ -317,6 +317,37 @@ describe("pairing two lists", () => {
 			return keeper;
 		}
 
+		// Inventory: Updates — a panel installed older on purpose isn't updated back, here or by the others.
+		test("a release installed older on purpose isn't updated back by this computer or raised back by another", async () => {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.addPanel("test.notes", "1.1.0");
+			await sync(b, a);
+			const here = engine({ "test.notes": "1.1.0" });
+			const there = engine({ "test.notes": "1.1.0" });
+			keep(a.peers, here);
+			keep(b.peers, there);
+
+			// as panel:install with allowDowngrade does it
+			here.installed["test.notes"] = "1.0.0";
+			a.peers.addPanel("test.notes", "1.0.0", true);
+			here.panelsChanged();
+			await sync(b, a);
+			there.panelsChanged();
+			await sync(a, b);
+			expect(a.peers.panels().get("test.notes")).toEqual({ version: "1.0.0" });
+			expect(b.peers.panels().get("test.notes")).toEqual({ version: "1.0.0" });
+			expect(here.asked).toEqual([]);
+			expect(there.asked).toEqual([]);
+
+			// a release newer than either, installed there, reaches here as before
+			there.installed["test.notes"] = "1.2.0";
+			there.panelsChanged();
+			await sync(a, b);
+			await waitFor("this computer to update to 1.2.0", () => here.installed["test.notes"] === "1.2.0");
+			expect(here.asked).toEqual(["update test.notes"]);
+		});
+
 		// Inventory: Core contract — what is installed is read once, not on every event the keeper hears, and again once it changes.
 		test("the installed panels are read once until the panels here change", () => {
 			const dir = dataDir();
