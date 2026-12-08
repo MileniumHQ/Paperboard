@@ -86,7 +86,7 @@ It is running (PID 48211) on https://192.168.1.50:45464.
                 A macOS or Windows user service runs while you are signed in.
             </PaperText>
             <PaperText preset="body" as="p">
-                On Windows, a system service runs as your account (or <PaperCode>--run-as</PaperCode>&apos;s) without storing its password, and <PaperCode>install-service</PaperCode> lets it through Windows Firewall.
+                On Windows, a system service runs as your account (or <PaperCode>--run-as</PaperCode>&apos;s) without storing its password, and <PaperCode>install-service</PaperCode> lets it through Windows Firewall. If a firewall rule still blocks it (one Windows made when its prompt was dismissed), it names the rule and how to remove it.
                 A user service has no firewall rule: Windows asks the first time the daemon listens on your network.
             </PaperText>
             <PaperText preset="body" as="p">

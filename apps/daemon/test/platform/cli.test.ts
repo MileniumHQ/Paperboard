@@ -201,6 +201,9 @@ describe("the daemon command line works headless", () => {
 			// the system task runs the daemon itself, so ending the task ends the daemon
 			expect(run.output).toMatch(/papercrane[^<\\]*\.exe<\/Command>/i);
 			expect(run.output).toContain("netsh advfirewall firewall add rule");
+			// a block on the program is named for the person to remove, never removed
+			expect(run.output).toContain("Then it would look for Windows Firewall rules blocking it");
+			expect(run.output).not.toContain("Remove-NetFirewallRule");
 		});
 
 		// a user task signs in with the user, sits in their own folder, and leaves the firewall alone
