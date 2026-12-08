@@ -91,6 +91,8 @@ export function advertisePaperCrane(
     const id = paperCraneMachineId();
 
     let attempt = 0;
+    // bumped by every retry, so an attempt given up on stays given up on
+    let generation = 0;
     let stopped = false;
     let current: (() => void) | null = null;
     // names announced that never came up
@@ -120,6 +122,7 @@ export function advertisePaperCrane(
     };
 
     const retry = (why: string) => {
+        generation += 1;
         stopCurrent();
         if (stopped) return;
         const wait = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (attempt - 1));
@@ -174,6 +177,10 @@ export function advertisePaperCrane(
             }
         };
 
+        // a retry starts a new attempt; this one's timeout and late errors
+        // must not tear that one down
+        const mine = generation;
+        const superseded = () => stopped || generation !== mine;
         let isUp = false;
         service.on("up", () => {
             isUp = true;
@@ -182,12 +189,13 @@ export function advertisePaperCrane(
             );
         });
         later(UP_TIMEOUT_MS, () => {
-            if (stopped || isUp) return;
+            if (superseded() || isUp) return;
             refused.add(name);
             retry(`the mDNS name "${name}" is taken on this network`);
         });
         service.on("error", (err: unknown) => {
-            if (isUp || stopped) return logger.warn("[Paperboard Server] mDNS advertisement error:", err);
+            if (superseded()) return;
+            if (isUp) return logger.warn("[Paperboard Server] mDNS advertisement error:", err);
             refused.add(name);
             retry(`mDNS couldn't announce "${name}" (${errorMessage(err)})`);
         });
