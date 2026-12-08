@@ -738,7 +738,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                             </For>
                                         </PaperList>
                                         <PaperFlex>
-                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Don't add any</PaperButton>
+                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Cancel</PaperButton>
                                         </PaperFlex>
                                     </>
                                 )}
