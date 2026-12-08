@@ -245,8 +245,7 @@ export default function TroubleshootingDoc() {
                 </li>
                 <li>
                     Nothing comes back through the app. To follow up, open an issue on{" "}
-                    <PaperLink href="https://github.com/MileniumHQ/Paperboard/issues">GitHub</PaperLink> or ask in the{" "}
-                    <PaperLink href="https://discord.gg/DdnpP3pPfT">Discord</PaperLink>.
+                    <PaperLink href="https://github.com/MileniumHQ/Paperboard/issues">GitHub</PaperLink>.
                 </li>
             </PaperTextList>
         </PaperFlex>
