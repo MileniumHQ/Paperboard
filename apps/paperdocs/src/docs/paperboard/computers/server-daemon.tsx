@@ -138,6 +138,19 @@ Paired Computers (0):
                 <li>Paperboard connects to the daemon on TCP port <PaperCode>45464</PaperCode>. A firewall on the computer must let that port in. Choose another port with <PaperCode>--port</PaperCode>.</li>
                 <li>Paperboard finds daemons on the same local network by multicast DNS. Where that does not reach, such as across networks or through a VPN, connect by address instead.</li>
             </PaperTextList>
+            <PaperText preset="body" as="p">
+                Windows Firewall asks the first time the daemon listens on your network. On Linux, firewalld and ufw block the port without asking, so open it yourself. With firewalld, as on Fedora:
+            </PaperText>
+            <PaperCode block language="sh">
+{`sudo firewall-cmd --permanent --add-port=45464/tcp
+sudo firewall-cmd --reload`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                With ufw, as on Ubuntu:
+            </PaperText>
+            <PaperCode block language="sh">
+{`sudo ufw allow 45464/tcp`}
+            </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="npx">Run it with npx</PaperText>
             <PaperText preset="body" as="p">

@@ -29,7 +29,8 @@ export default function PairingDoc() {
 
             <PaperText preset="subheader" as="h2" id="network">Your network</PaperText>
             <PaperText preset="body" as="p">
-                The app listens on your network only while it has a computer added or a code showing, and asks before it does. Your firewall may ask too.
+                The app listens on your network only while it has a computer added or a code showing, and asks before it does.
+                Windows Firewall asks too. On Linux, firewalld and ufw block it without asking: open TCP port <PaperCode>45464</PaperCode> as shown in <PaperLink href="/docs/paperboard/server-daemon/#network">What the network needs</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="code">The code</PaperText>

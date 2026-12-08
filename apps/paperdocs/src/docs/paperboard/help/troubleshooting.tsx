@@ -102,7 +102,7 @@ export default function TroubleshootingDoc() {
             </PaperText>
             <PaperTextList>
                 <li><PaperCode>Connection refused.</PaperCode> The computer answered, but no daemon listens on that port. Start the daemon, or check the port.</li>
-                <li><PaperCode>Timed out with no response.</PaperCode> The computer is off, on another network, or a firewall blocks the port. Allow TCP port 45464 in the computer's firewall. On Windows, allow the daemon when Windows Firewall asks.</li>
+                <li><PaperCode>Timed out with no response.</PaperCode> The computer is off, on another network, or a firewall blocks the port. Allow TCP port 45464 in the computer's firewall, as shown in <PaperLink href="/docs/paperboard/server-daemon/#network">What the network needs</PaperLink>. On Windows, allow the daemon when Windows Firewall asks.</li>
                 <li><PaperCode>Host not found.</PaperCode> The name does not resolve. Type the computer's IP address instead.</li>
                 <li><PaperCode>Network unreachable.</PaperCode> This computer has no route to that address. Check that both are on the same network, or connected through your VPN.</li>
                 <li><PaperCode>Something other than the Paperboard server daemon answered on that port.</PaperCode> Another program uses that port on the computer. Check the port number, or move the other program to a different port.</li>
