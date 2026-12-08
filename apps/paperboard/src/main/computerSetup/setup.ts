@@ -214,6 +214,8 @@ export class ComputerSetupJob {
             // the older server still runs from the file the update set aside: its service is this one now
             if (older !== null) await this.stopOlder(remote, binary);
             blocked = await this.startService(remote, binary, session.username);
+            // the older file found first on its PATH would still be the papercrane that runs, and be found older again
+            if (found && older !== null) await this.retireOlder(remote, found, binary);
             this.done("install", older !== null ? "Updated Paperboard Server" : installed ? STEP_LABELS.install.done : "Started Paperboard Server");
         } else {
             this.skip("install", "Already installed");
@@ -328,6 +330,23 @@ export class ComputerSetupJob {
             // quiet: one still held (an antivirus scan) goes with the next setup's sweep
             await remote.run(`Remove-Item -Force "${remote.installPath}.*.old" -ErrorAction SilentlyContinue; $global:LASTEXITCODE = 0`);
         }
+    }
+
+    // Points the older papercrane found first on the PATH (an earlier beta's, in
+    // /usr/local/bin say) at the one just installed, or on Windows removes it, so
+    // the papercrane that runs there is this release. One that can't be changed is said.
+    private async retireOlder(remote: Remote, found: string, binary: string): Promise<void> {
+        if (remote.os === "windows") {
+            const removed = await remote.run(`$old = ${ps(found)}; if ((Test-Path $old) -and (Resolve-Path $old).Path -ne (Resolve-Path ${ps(binary)}).Path) { Remove-Item -Force $old }; $global:LASTEXITCODE = 0`);
+            if (removed.code === 0) return;
+            this.notice = [this.notice, `An older papercrane is still at ${found} on ${this.host}. Delete it there, so the one Paperboard updates runs.`].filter(Boolean).join(" ");
+            return;
+        }
+        const link = `[ ${sh(found)} -ef ${sh(binary)} ] || ln -sf ${sh(binary)} ${sh(found)}`;
+        let linked = await remote.run(link);
+        if (linked.code !== 0 && this.password !== undefined) linked = await remote.run(`sudo -S -p '' sh -c ${sh(link)}`, `${this.password}\n`);
+        if (linked.code === 0) return;
+        this.notice = [this.notice, `An older papercrane is still at ${found} on ${this.host}. Delete it there (sudo rm ${found}), so the one Paperboard updates runs.`].filter(Boolean).join(" ");
     }
 
     // the process of the server running for this computer's data; null when none runs
