@@ -404,6 +404,17 @@ describe("publisher-supplied content cannot gain library authority", () => {
         expect(await icon()).toBe(404);
     });
 
+    test("each release's icon URL names its version, so a cached icon never outlives its release", async () => {
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const first = await publishPanel(upload("dev.example.clock", "1.0.0", { icon: { name: "icon.png", bytes: png } }), ctx);
+        const next = await publishPanel(upload("dev.example.clock", "1.1.0", { icon: { name: "icon.svg", bytes: new TextEncoder().encode("<svg/>") } }), ctx);
+        expect(first.iconUrl).toBe(`${ORIGIN}/panel/dev.example.clock/icon?v=1.0.0`);
+        expect(next.iconUrl).toBe(`${ORIGIN}/panel/dev.example.clock/icon?v=1.1.0`);
+        const url = new URL(next.iconUrl!);
+        const res = await request(`${url.pathname}${url.search}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    });
 
     test("record URLs come only from the configured origin", async () => {
         const record = await publishPanel(

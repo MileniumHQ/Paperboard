@@ -278,7 +278,9 @@ async function uploadIcon(upload: PanelUpload, ctx: PublishContext): Promise<Pic
     const key = iconKey(upload.id, upload.version, ext);
     // content type derived from the extension, never the uploader's
     await ctx.storage.putObject(key, upload.icon.bytes, ICON_CONTENT_TYPES[ext]!, "public, max-age=31536000, immutable");
-    return { iconKey: key, iconUrl: `${ctx.origin}/panel/${upload.id}/icon` };
+    // the version in the URL: the icon route is cached for a day, and a new
+    // release's icon must not wait that out
+    return { iconKey: key, iconUrl: `${ctx.origin}/panel/${upload.id}/icon?v=${encodeURIComponent(upload.version)}` };
 }
 
 // Media keys are per version: a republish never overwrites bytes an older
