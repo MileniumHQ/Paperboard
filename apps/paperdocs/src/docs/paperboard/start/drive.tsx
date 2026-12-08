@@ -53,7 +53,7 @@ export default function DriveDoc() {
                 Cut, copy and paste work too, from one computer to another.
             </PaperText>
             <PaperText preset="body" as="p">
-                When something with the same name is already there, Drive asks.
+                When something with the same name is already there, Drive asks.{" "}
                 <b>Keep Both</b> adds a number after the new one's name, and <b>Replace</b> replaces the one that's there.
             </PaperText>
 
@@ -79,7 +79,7 @@ export default function DriveDoc() {
 
             <PaperText preset="subheader" as="h2" id="back-up-a-folder">Back up a folder</PaperText>
             <PaperText preset="body" as="p">
-                Right-click a folder and select <b>Back Up…</b> to back it up on a schedule, to another computer or the cloud.
+                Right-click a folder and select <b>Back Up…</b> to back it up on a schedule, to another computer or the cloud.{" "}
                 <b>Earlier Versions…</b> then shows the folder as it was, so you can bring back what you need.
                 The places backups can go are in <PaperLink href="/docs/paperboard/backups/#locations">Backups</PaperLink>.
             </PaperText>
