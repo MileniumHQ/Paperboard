@@ -204,6 +204,8 @@ export class ComputerSetupJob {
             : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
             : running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running");
 
+        // what install-service found blocking it in Windows Firewall: the reason pairing can't reach it
+        let blocked: string | null = null;
         if (!binary || older !== null || !running) {
             this.begin("install");
             const installed = !binary || older !== null;
@@ -211,14 +213,20 @@ export class ComputerSetupJob {
             if (!binary || older !== null) binary = await this.installCrane(remote, session);
             // the older server still runs from the file the update set aside: its service is this one now
             if (older !== null) await this.stopOlder(remote, binary);
-            await this.startService(remote, binary, session.username);
+            blocked = await this.startService(remote, binary, session.username);
             this.done("install", older !== null ? "Updated Paperboard Server" : installed ? STEP_LABELS.install.done : "Started Paperboard Server");
         } else {
             this.skip("install", "Already installed");
         }
 
         this.begin("pair");
-        const id = await this.pairOver(remote, binary, session);
+        let id: string;
+        try {
+            id = await this.pairOver(remote, binary, session);
+        } catch (err) {
+            if (blocked === null) throw err;
+            throw new SetupStopped(`${blocked}\nThen set ${this.host} up again.`, { cause: err });
+        }
         this.done("pair", STEP_LABELS.pair.done);
         return id;
     }
@@ -399,7 +407,8 @@ export class ComputerSetupJob {
     }
 
     // a service that starts with the computer; install-service also starts an installed one again
-    private async startService(remote: Remote, binary: string, username: string): Promise<void> {
+    // what it says blocks it in Windows Firewall, if anything
+    private async startService(remote: Remote, binary: string, username: string): Promise<string | null> {
         this.progress("install", 90, "Setting it up to start with the computer");
         const sudo = (command: string) => `sudo -S -p '' ${command}`;
         let result: SshExecResult;
@@ -426,6 +435,9 @@ export class ComputerSetupJob {
         }
         if (result.code !== 0) throw new SetupStopped(`Paperboard Server didn't start on ${this.host}: ${said(result)}`);
         if (remote.os === "linux" && !root) await this.keepRunningAfterSignOut(remote, sudo);
+        const output = `${result.stderr}\n${result.stdout}`;
+        const at = output.indexOf("Windows Firewall is blocking");
+        return at === -1 ? null : output.slice(at).trim();
     }
 
     // a user service stops when the account's last session ends, unless lingering is on
