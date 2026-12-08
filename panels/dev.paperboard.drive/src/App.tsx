@@ -158,8 +158,11 @@ export default function App() {
             },
         ),
     );
-    // cancel in-flight uploads if the browser tab or window closes mid-upload
-    const onPageHide = () => {
+    // cancel in-flight uploads when the page is closed mid-upload; a page
+    // kept to come back to (the back/forward cache, a phone switching apps)
+    // keeps them
+    const onPageHide = (event: PageTransitionEvent) => {
+        if (event.persisted) return;
         for (const view of views.values()) view.uploads.cancel();
     };
     window.addEventListener("pagehide", onPageHide);
