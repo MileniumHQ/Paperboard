@@ -113,7 +113,7 @@ export class BlocksRegistry {
             set.add(key);
         }
 
-        logger.info(`[Blocks] Registered ${entries.length} ${entries.length === 1 ? "block" : "blocks"} for panel "${panelId}"`);
+        logger.debug(`[Blocks] Registered ${entries.length} ${entries.length === 1 ? "block" : "blocks"} for panel "${panelId}"`);
         return { ok: true };
     }
 
