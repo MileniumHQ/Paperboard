@@ -1,5 +1,5 @@
 ---
-title: Do more with your computer(s). - Beta 5
+title: Do more with your computer(s) - Beta 5
 date: 2026-12-08
 author: pxlkt
 image: /pictures/blog/beta-5/cover.jpg
