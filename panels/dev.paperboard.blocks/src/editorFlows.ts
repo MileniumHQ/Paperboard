@@ -233,8 +233,6 @@ export function createEditorFlows(options: {
         const flows = snapshot();
         const seen = edits;
         const text = JSON.stringify(flows.workspace);
-        // an empty canvas is saved only as an edit: never as one Blockly hasn't told of, or as the page goes
-        if (!unsaved() && !flows.workspace.blocks?.blocks.length) return saving;
         if (text !== stored) {
             stored = text;
             const preview = canvasPreview(workspace);
