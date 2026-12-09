@@ -232,7 +232,7 @@ describe("Factorio", () => {
         const run = (id: string, inputs: unknown = {}) => blocks.commands!.find((c) => c.id === id)!.run(inputs as never, undefined as never);
         const read = (id: string) => blocks.values!.find((v) => v.id === id)!.read(undefined as never, undefined as never);
         expect(await read("worlds")).toEqual([]);
-        await expect(read("active-world")).rejects.toThrow("This server has no world yet");
+        expect(await read("active-world")).toBeNull();
         await run("create-world", { world: "First" });
         await run("create-world", { world: "Second" });
         expect(await read("worlds")).toEqual([{ name: "First", active: false, generated: true }, { name: "Second", active: true, generated: true }]);
@@ -244,7 +244,7 @@ describe("Factorio", () => {
 
         // the release it has is the newest Paperboard installs
         expect(await read("update")).toEqual({ installed: newestRelease.version, latest: newestRelease.version, available: false });
-        await expect(read("evolution")).rejects.toThrow("The server is not online");
+        expect(await read("evolution")).toBeNull();
         await online(server);
         expect(await read("evolution")).toBe(0.1234);
         // a running server is neither updated nor given another world

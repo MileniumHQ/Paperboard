@@ -23,7 +23,7 @@ import {
 import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
-import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
+import { announceChanges, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
 import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
@@ -179,6 +179,10 @@ function createServer(stored: StoredServer): Server {
             // a start or a stop changes files of the server's own
             if (before.serverStatus !== server.state.serverStatus) rootContext.changed({ server: server.id });
             announceChanges(server.blocks, before, server.state, server.name);
+            // what it can do may have changed with its software or settings
+            if (before.serverSoftware !== server.state.serverSoftware || before.serverVersion !== server.state.serverVersion || before.gameSettings !== server.state.gameSettings) {
+                server.offeredBlocks?.refresh().catch((err) => report(server, "The Blocks Library can't offer what this server can do now", err));
+            }
             publish(server);
             history.changed(server.state);
         },
@@ -210,8 +214,9 @@ async function initialize(server: Server): Promise<Server> {
     try {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
-        const blocks = server.blocks;
-        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), settingsBlocks(server), await game.blocks?.())));
+        const set = mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), settingsBlocks(server), await game.blocks?.());
+        server.offeredBlocks = offerBlocks(server, server.blocks, set, () => rootContext.changed({ server: server.id }));
+        await server.offeredBlocks.refresh();
         let wasRunning = false;
         let onlineSince: number | null = null;
         let portMoves: GameServerState["portMoves"] = [];

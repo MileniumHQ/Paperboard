@@ -289,13 +289,10 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                         name: "Evolution",
                         category: "Worlds",
                         icon: "bug_report",
-                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says",
+                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says; none while it's offline",
                         type: "number",
-                        read: async () => {
-                            const { evolution } = await runGameCall(ctx, "factorioStatus", undefined);
-                            if (evolution === null) throw new Error("The server is not online, so it can't say its evolution");
-                            return evolution;
-                        },
+                        optional: true,
+                        read: async () => (await runGameCall(ctx, "factorioStatus", undefined)).evolution,
                     },
                 ],
             }, worldBlocks({

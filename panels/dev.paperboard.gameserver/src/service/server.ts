@@ -80,6 +80,8 @@ export class Server {
     backupHold: "backup" | "restore" | null = null;
     /** the server's Blocks project, once its setup has made it */
     blocks?: BlocksProjectHandle;
+    /** offers the project's blocks again, the ones its software and settings allow now */
+    offeredBlocks?: { refresh(): Promise<void> };
     /** its own picture, when its game has one and it is set */
     icon: string | null = null;
     /** calls and block runs under way: removal waits for them */

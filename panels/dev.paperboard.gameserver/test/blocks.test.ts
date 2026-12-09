@@ -87,7 +87,7 @@ describe("each server is a Blocks project with its game's blocks", () => {
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
         expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "install-datapack", "install-modpack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-modpack", "remove-resource-pack", "reset-world", "set-game-rule", "set-resource-pack", "set-resource-pack-address", "switch-world", "uninstall-plugins", "unwhitelist-player", "whitelist-player"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "reset-world", "set-game-rule", "set-resource-pack", "set-resource-pack-address", "switch-world", "uninstall-plugins", "unwhitelist-player", "whitelist-player"],
             values: [...SHARED.values, "active-world", "banned-players", "datapacks", "game-rule", "modpack", "operators", "player-by-uuid", "player-statistics", "plugins", "resource-pack", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
@@ -122,13 +122,13 @@ describe("each server is a Blocks project with its game's blocks", () => {
         await expect(run("switch-world", { world: "Elsewhere" })).rejects.toThrow('This server has no world named "Elsewhere"');
         await expect(run("restart-server")).rejects.toThrow("The server is not online, so it can't restart");
         expect(await read("active-world")).toBe("Second");
-        // add-ons: the active world's datapacks, and no modpack on Paper
+        // add-ons: the active world's datapacks, and no modpack on Paper, whose blocks it doesn't offer
         expect(await read("datapacks")).toEqual([]);
         await expect(run("remove-datapack", { datapack: "missing.zip" })).rejects.toThrow("The active world has no datapack named missing.zip");
-        await expect(run("install-modpack", { modpack: "fabulously-optimized" })).rejects.toThrow('does not support "installModpack"');
-        await expect(read("modpack")).rejects.toThrow("This server has no modpack");
+        await expect(run("install-modpack", { modpack: "fabulously-optimized" })).rejects.toThrow("is not registered or unavailable");
+        expect(await read("modpack")).toBeNull();
         expect(await run("remove-resource-pack")).toBeNull();
-        await expect(read("resource-pack")).rejects.toThrow("This server offers no resource pack");
+        expect(await read("resource-pack")).toBeNull();
     });
 
     test("Terraria's world blocks name the world its next start makes, and its message of the day is set as the Overview sets it", async () => {
@@ -376,10 +376,11 @@ describe("the panel's own blocks run its servers, and each server's settings and
     });
 
     test("Set Routine Backups schedules a server's backups as the Backups tab does, and Stop Routine Backups turns them off", async () => {
-        expect(await read("routine-backups", undefined, "s-t")).toEqual({ on: false });
+        // none while it doesn't back itself up
+        expect(await read("routine-backups", undefined, "s-t")).toBeNull();
         const before = Date.now();
         const set = await run<Record<string, unknown>>("set-routine-backups", { hours: 24, keep: 3 }, "s-t");
-        expect(set).toMatchObject({ on: true, "every-hours": 24, keep: 3 });
+        expect(set).toMatchObject({ "every-hours": 24, keep: 3 });
         expect(set.next as number).toBeGreaterThanOrEqual(before + 24 * 3_600_000 - 1_000);
         expect(await read("routine-backups", undefined, "s-t")).toEqual(set);
         expect(await serverCalls("s-t").readBackupSchedule()).toMatchObject({ everyHours: 24, keep: 3, nextRunAt: new Date(set.next as number).toISOString() });
@@ -387,7 +388,7 @@ describe("the panel's own blocks run its servers, and each server's settings and
         await expect(run("set-routine-backups", { hours: 5, keep: 3 }, "s-t")).rejects.toThrow('"Hours" must be one of');
         await expect(run("set-routine-backups", { hours: 24, keep: 0 }, "s-t")).rejects.toThrow();
         expect(await run("stop-routine-backups", undefined, "s-t")).toBeNull();
-        expect(await read("routine-backups", undefined, "s-t")).toEqual({ on: false });
+        expect(await read("routine-backups", undefined, "s-t")).toBeNull();
         expect(await serverCalls("s-t").readBackupSchedule()).toBeNull();
     });
 });

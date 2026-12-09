@@ -87,10 +87,9 @@ const ROUTINE_BACKUPS_TYPE: BlockTypeDefinition = {
     description: "The backups a server makes on its own, every so many hours",
     base: "object",
     fields: {
-        on: { type: "boolean", name: "On" },
-        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run; none while they're off", optional: true },
-        keep: { type: "number", name: "Keep", description: "How many of them are kept; none while they're off", optional: true },
-        next: { type: "timestamp", name: "Next", description: "When the next one is due; none while they're off", optional: true },
+        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run" },
+        keep: { type: "number", name: "Keep", description: "How many of them are kept" },
+        next: { type: "timestamp", name: "Next", description: "When the next one is due" },
     },
 };
 
@@ -446,10 +445,9 @@ export interface RoutineSchedule {
     set(server: Server, given: Partial<BackupScheduleChoice> | null): Promise<BackupSchedule | null>;
 }
 
-/** The routine backups as their value reads: off, or how often, how many and when the next is. */
-function routineValue(schedule: BackupSchedule | null) {
-    if (!schedule) return { on: false };
-    return { on: true, "every-hours": schedule.everyHours, keep: schedule.keep, next: Date.parse(schedule.nextRunAt) };
+/** The routine backups as their value reads: how often, how many and when the next is. */
+function routineValue(schedule: BackupSchedule) {
+    return { "every-hours": schedule.everyHours, keep: schedule.keep, next: Date.parse(schedule.nextRunAt) };
 }
 
 /** The server's routine backups, as its Backups tab schedules them. */
@@ -461,9 +459,10 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
                 name: "Routine Backups",
                 category: "Backups",
                 icon: "event_repeat",
-                description: "Whether the server backs itself up every so many hours, how many of those it keeps, and when the next is due",
+                description: "How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't",
                 type: "routine-backups",
-                read: () => routineValue(ctx.stored.backupSchedule ?? null),
+                optional: true,
+                read: () => (ctx.stored.backupSchedule ? routineValue(ctx.stored.backupSchedule) : null),
             },
         ],
         commands: [
@@ -479,7 +478,11 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
                     keep: { type: "number", name: "Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
                 },
                 output: "routine-backups",
-                run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => routineValue(await routine.set(ctx, { everyHours: hours, keep })),
+                run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => {
+                    const schedule = await routine.set(ctx, { everyHours: hours, keep });
+                    if (!schedule) throw new Error("The routine backups were turned off while they were set");
+                    return routineValue(schedule);
+                },
             },
             {
                 id: "stop-routine-backups",
@@ -548,13 +551,10 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 name: "Active World",
                 category: "Worlds",
                 icon: "public",
-                description: "The name of the world the server starts with",
+                description: "The name of the world the server starts with; none before it has one",
                 type: "text",
-                read: async () => {
-                    const active = (await worlds()).find((w) => w.active);
-                    if (!active) throw new Error("This server has no world yet; Create World makes one");
-                    return active.name;
-                },
+                optional: true,
+                read: async () => (await worlds()).find((w) => w.active)?.name ?? null,
             },
         ],
         commands: [
@@ -706,20 +706,62 @@ export function mergeBlocks(...sets: (BlockSet | undefined)[]): BlockSet {
     };
 }
 
+// the call each block of needsCall shares its work with, so a set offers only the blocks the server can run now
+const NEEDED = new WeakMap<object, CallName>();
+
 /**
  * A block that only works where the game offers the call it shares its
- * work with, such as plugins on a server software that has them.
+ * work with, such as plugins on a server software that has them. It's
+ * offered only there (availableBlocks), and refused if it runs anywhere else.
  */
 export function needsCall<T extends BlockCommandDefinition | BlockValueDefinition>(ctx: Server, call: CallName, def: T): T {
     const check = () => {
         assertGameCall(ctx.definition, { settings: ctx.state.gameSettings, software: ctx.state.serverSoftware, version: ctx.state.serverVersion }, call);
     };
+    let wrapped: T;
     if ("run" in def) {
         const run = def.run;
-        return { ...def, run: (inputs: unknown, block: unknown) => (check(), run(inputs, block as never)) };
+        wrapped = { ...def, run: (inputs: unknown, block: unknown) => (check(), run(inputs, block as never)) };
+    } else {
+        const read = def.read;
+        wrapped = { ...def, read: (inputs: unknown, block: unknown) => (check(), read(inputs, block as never)) };
     }
-    const read = def.read;
-    return { ...def, read: (inputs: unknown, block: unknown) => (check(), read(inputs, block as never)) };
+    NEEDED.set(wrapped, call);
+    return wrapped;
+}
+
+/** The set's blocks the server can run with its software, version and settings now: one whose call it lacks is left out. */
+export function availableBlocks(ctx: Server, set: BlockSet): BlockSet {
+    const calls = ctx.definition.describe({ settings: ctx.state.gameSettings, software: ctx.state.serverSoftware, version: ctx.state.serverVersion }).calls;
+    const can = (def: object) => {
+        const call = NEEDED.get(def);
+        return call === undefined || calls.includes(call);
+    };
+    return { ...set, commands: set.commands?.filter(can), values: set.values?.filter(can) };
+}
+
+/**
+ * Offers a server's blocks to Blocks: the ones it can run now, bound to it.
+ * `refresh` offers them again when its software or settings may have
+ * changed, replacing what it offered when that's different; one refresh
+ * runs at a time, so the last one stands.
+ */
+export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: BlockSet, ran: () => void): { refresh(): Promise<void> } {
+    let offered: string | null = null;
+    let queue: Promise<void> = Promise.resolve();
+    const refresh = () => {
+        const next = queue.then(async () => {
+            const now = availableBlocks(server, set);
+            const key = JSON.stringify([now.commands?.map((c) => c.id), now.values?.map((v) => v.id)]);
+            if (key === offered) return;
+            await handle.replace(bindBlocks(server, ran, now));
+            offered = key;
+        });
+        // quiet: a refresh that failed is said by its caller; the next one tries again
+        queue = next.catch(() => {});
+        return next;
+    };
+    return { refresh };
 }
 
 const live = (server: Server) => {

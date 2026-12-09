@@ -380,12 +380,12 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 name: "Modpack",
                 category: "Modpack",
                 icon: "package_2",
-                description: "The modpack the server runs; a server without one fails",
+                description: "The modpack the server runs; none when it runs none",
                 type: "modpack",
+                optional: true,
                 read: async () => {
                     const { modpack } = await runGameCall(ctx, "readModpack", undefined);
-                    if (!modpack) throw new Error("This server has no modpack");
-                    return { title: modpack.title, version: modpack.versionNumber, minecraft: modpack.mcVersion };
+                    return modpack ? { title: modpack.title, version: modpack.versionNumber, minecraft: modpack.mcVersion } : null;
                 },
             }),
             needsCall(ctx, "readResourcePack", {
@@ -393,13 +393,10 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 name: "Resource Pack",
                 category: "Resource Pack",
                 icon: "palette",
-                description: "The address of the resource pack players are offered when they join; a server that offers none fails",
+                description: "The address of the resource pack players are offered when they join; none when it offers none",
                 type: "url",
-                read: async () => {
-                    const { url } = await runGameCall(ctx, "readResourcePack", undefined);
-                    if (!url) throw new Error("This server offers no resource pack");
-                    return url;
-                },
+                optional: true,
+                read: async () => (await runGameCall(ctx, "readResourcePack", undefined)).url || null,
             }),
             roster("whitelisted-players", "Whitelisted Players", "verified_user", "whitelisted"),
             roster("operators", "Operators", "shield", "op"),
