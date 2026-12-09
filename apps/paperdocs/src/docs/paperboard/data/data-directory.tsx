@@ -41,7 +41,7 @@ export default function DataDirectoryDoc() {
 
             <PaperText preset="subheader" as="h2" id="use-another-folder">Use another folder</PaperText>
             <PaperText preset="body" as="p">
-                In the desktop app, open Settings, then Endpoints, and choose Change beside Paperboard folder. Pick a folder, then Restart:
+                In the desktop app, open Settings, then General, and choose Change beside Paperboard folder. Pick a folder, then Restart:
             </PaperText>
             <PaperTextList>
                 <li>With <strong>Migrate current directory?</strong> on, your data moves into the folder, which must be empty. If the move fails, your data stays where it was.</li>

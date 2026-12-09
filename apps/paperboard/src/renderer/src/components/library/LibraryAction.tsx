@@ -11,6 +11,8 @@ const LibraryAction: Component<{
     onOpen: () => void;
 }> = (props) => {
     const installed = () => props.panel.installedOn !== undefined;
+    // the lift's shadow is the button's own color
+    const variant = () => (installed() ? "brand" : "primary");
     // the pressed button goes for the progress, and comes back after it: focus stays in this place
     let place: HTMLDivElement | undefined;
     createEffect(on(() => props.install !== undefined, (adding) => {
@@ -22,11 +24,11 @@ const LibraryAction: Component<{
             <Show
                 when={props.install}
                 fallback={
-                    <PaperEffect>
+                    <PaperEffect variant={variant()}>
                         <PaperButton
                             size="large"
                             class={styles.actionButton}
-                            variant={installed() ? "brand" : "primary"}
+                            variant={variant()}
                             onClick={() => (installed() ? props.onOpen() : props.onInstall())}
                         >
                             <PaperIcon aria-hidden="true">{installed() ? "open_in_new" : "add"}</PaperIcon>
