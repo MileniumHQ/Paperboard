@@ -94,6 +94,8 @@ export async function web(method: "GET" | "POST", url: string, body: unknown, an
             answered = true;
             if (!response.ok) await response.body?.cancel();
             else if (answer === "FILE") {
+                // from the answer on, the time runs from the last bytes that came
+                stillComing();
                 const given = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
                 const bytes = (response.body ?? new Blob().stream()).pipeThrough(
                     new TransformStream<Uint8Array, Uint8Array>({
