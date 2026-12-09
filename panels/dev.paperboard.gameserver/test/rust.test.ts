@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { secretsApi, type BackupRecord } from "@mileniumhq/paperapi";
+import { secretsApi, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { pickCall } from "./helpers/serverCall";
+import { gameBlocks } from "./helpers/blocks";
 import { gameServer, type GameServer } from "./helpers/game";
 import { freePort } from "./helpers/palworld";
 import { allowLoopbackSocket, installRust } from "./helpers/rust";
@@ -121,11 +122,23 @@ describe("Rust", () => {
         const identity = path.join(server.dir, "server", "paperboard");
         expect(fs.existsSync(path.join(identity, "proceduralmap.1000.12345.png"))).toBe(true);
         expect(await call(server, "rustMapPicture")).toBe(drawn);
+
+        // Blocks read the map, the picture and the Overview's figures, and draw it as the Map tab does
+        const blocks = await gameBlocks(server.server);
+        expect([await blocks.read("map-size"), await blocks.read("map-seed")]).toEqual([1000, 12345]);
+        const picture = await blocks.read<BlockFile>("map-picture");
+        expect(picture).toMatchObject({ name: "map.png", type: "image/png" });
+        expect(`data:image/png;base64,${picture.data}`).toBe(drawn);
+        expect((await blocks.run<BlockFile>("draw-map")).data).toBe(picture.data);
+        expect([await blocks.read("server-fps"), await blocks.read("entities")]).toEqual([256, 1849]);
         await stop(server);
+        await expect(blocks.run("draw-map")).rejects.toThrow("Start Rust to draw its map");
+        await expect(blocks.read("server-fps")).rejects.toThrow("Rust is not online, so it has no figures to read");
 
         // the picture alone is a map to trash, and the wipe says it moved one
         expect(await call(server, "rustWipe", { blueprints: false })).toMatchObject({ trashed: true });
         expect(await call(server, "rustMapPicture")).toBeNull();
+        expect(await blocks.read("map-picture")).toBeNull();
         const trash = fs.readdirSync(server.dir).filter((name) => name.startsWith(".trash-"));
         expect(fs.readdirSync(path.join(server.dir, trash[0]!, "server", "paperboard"))).toContain("proceduralmap.1000.12345.png");
     });

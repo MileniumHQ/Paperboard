@@ -182,6 +182,10 @@ export function palworldService(ctx: Server): GameService {
             const known = async () => [...players.online(), ...await roster().seen()];
             const nameOf = (p: { name: string }) => p.name;
             const idOf = (p: { userId: string }) => p.userId;
+            const metrics = () => {
+                if (ctx.state.serverStatus !== "online") throw new Error("Palworld is not online, so it has no figures to read");
+                return runGameCall(ctx, "palworldMetrics", undefined);
+            };
             return mergeBlocks({ events: playerEvents() }, rosterBlocks({
                 kick: (name) => runGameCall(ctx, "palworldKick", { userId: onlyIdNamed(name, players.online(), nameOf, idOf, "online") }),
                 ban: async (name) => runGameCall(ctx, "palworldBan", { userId: onlyIdNamed(name, await known(), nameOf, idOf, "on this server") }),
@@ -197,7 +201,21 @@ export function palworldService(ctx: Server): GameService {
                     const seen = new Map((await roster().seen()).map((p) => [p.userId, p.name]));
                     return (await roster().bans()).map((id) => seen.get(id) ?? id);
                 },
-            }));
+            }), {
+                // the running server's figures, as the Overview shows them
+                values: [
+                    {
+                        id: "server-fps", name: "Server FPS", category: "Server", icon: "speed", type: "number",
+                        description: "The frames a second the running server simulates, on average, as the Overview shows them",
+                        read: async () => (await metrics()).serverfpsaverage,
+                    },
+                    {
+                        id: "in-game-days", name: "In-Game Days", category: "Worlds", icon: "wb_sunny", type: "number",
+                        description: "How many days have passed in the running server's world",
+                        read: async () => (await metrics()).days,
+                    },
+                ],
+            });
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },

@@ -263,7 +263,15 @@ export function rustService(ctx: Server): GameService {
         installUpdate: install,
         initialState: () => ({ ...initialServerState(), serverSoftware: "rust", serverPort: String(DEFAULT_PORT), serverMotd: "" }),
         blocks: async () => {
-            const { mergeBlocks, onlyIdNamed, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
+            const { mergeBlocks, onlyIdNamed, pictureFile, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
+            const map = () => runGameCall(ctx, "rustMap", undefined);
+            const metric = (id: string, name: string, icon: string, description: string, read: (metrics: RustInfo) => number) => ({
+                id, name, category: "Server", icon, description, type: "number",
+                read: async () => {
+                    if (ctx.state.serverStatus !== "online") throw new Error("Rust is not online, so it has no figures to read");
+                    return read(await runGameCall(ctx, "rustMetrics", undefined));
+                },
+            });
             // Rust kicks and bans by Steam id: a block's player name is looked up
             // among the players online, then the ones the server has seen
             const known = async () => [...players.online(), ...await roster().seen()];
@@ -280,7 +288,38 @@ export function rustService(ctx: Server): GameService {
                 },
                 banned: async () => (await bans()).map((ban) => ban.name || ban.steamId),
             }), {
+                values: [
+                    metric("server-fps", "Server FPS", "speed", "The frames a second the running server simulates, as the Overview shows them", (m) => m.Framerate),
+                    metric("entities", "Entities", "deployed_code", "How many entities the running server's world holds, as the Overview counts them", (m) => m.EntityCount),
+                    {
+                        id: "map-size", name: "Map Size", category: "Worlds", icon: "straighten", type: "number",
+                        description: "The size of the map the server plays, in metres; the Map size option sets it",
+                        read: async () => (await map()).size,
+                    },
+                    {
+                        id: "map-seed", name: "Map Seed", category: "Worlds", icon: "tag", type: "number",
+                        description: "The number the server makes its map from; the Map seed option sets it",
+                        read: async () => (await map()).seed,
+                    },
+                    {
+                        id: "map-picture", name: "Map Picture", category: "Worlds", icon: "image", type: "image", optional: true,
+                        description: "The map from above, as the Map tab shows it; none until the server has drawn it",
+                        read: async () => {
+                            const picture = await runGameCall(ctx, "rustMapPicture", undefined);
+                            return picture === null ? null : pictureFile("map", picture);
+                        },
+                    },
+                ],
                 commands: [{
+                    id: "draw-map",
+                    name: "Draw the Map",
+                    category: "Worlds",
+                    icon: "image",
+                    description: "Has the running server draw its map from above, as the Map tab does, and gives the picture",
+                    output: "image",
+                    outputName: "Map Picture",
+                    run: async () => pictureFile("map", await runGameCall(ctx, "rustMapDraw", undefined)),
+                }, {
                     id: "wipe-map",
                     name: "Wipe the Map",
                     category: "Worlds",
