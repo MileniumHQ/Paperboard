@@ -16,7 +16,7 @@ export default function PaperPageHeaderDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperPageHeader</PaperText>
             <PaperText preset="body" as="p">
-                PaperPageHeader is the bar at the top of a page or tab: an icon chip, a title, a subtitle, and the page's actions on the right.
+                PaperPageHeader is the bar at the top of a page or tab: an icon, a title, a subtitle, and the page's actions on the right.
                 Use it once per page body, above its content.
                 For a heading inside a group of rows, use <PaperLink href="/docs/paperui/papersectionheader/">PaperSectionHeader</PaperLink>.
             </PaperText>
@@ -79,8 +79,8 @@ export function Example() {
                     <tr>
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
-                        <td>No default (no chip)</td>
-                        <td>The leading chip. A string is a Material icon name, drawn in a tinted square. An element is placed in the square unchanged.</td>
+                        <td>No default (no icon)</td>
+                        <td>The leading icon, in the primary color. A string is a Material icon name. An element is placed before the title unchanged.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>
