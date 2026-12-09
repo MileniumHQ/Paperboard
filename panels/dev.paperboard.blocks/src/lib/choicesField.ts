@@ -124,6 +124,9 @@ interface FieldConfig {
     other?: { kind: "text" | "number"; name: string };
 }
 
+/** A dropdown with nothing to pick: empty text, which runs as a missing input. */
+const NOTHING = choiceValue("");
+
 /** The menu item that asks for a value the choices don't offer: not JSON, so never a choice of its own. */
 const OTHER = "\u0000other";
 
@@ -135,7 +138,10 @@ class ChoicesField extends Blockly.FieldDropdown {
     static override fromJson(options: Blockly.FieldDropdownFromJsonConfig & FieldConfig): ChoicesField {
         const { panelId, entry, input, typeRef, empty, other } = options;
         if (!typeRef && (!panelId || !entry || !input)) throw new Error(`${CHOICES_FIELD} needs panelId, entry and input, or a typeRef`);
-        return new ChoicesField(typeRef ? { typeRef, ...(empty ? { empty } : {}) } : { panelId, entry, input, ...(options.options ? { options: options.options } : {}), ...(other ? { other } : {}) });
+        return new ChoicesField({
+            ...(typeRef ? { typeRef } : { panelId, entry, input, ...(options.options ? { options: options.options } : {}), ...(other ? { other } : {}) }),
+            ...(empty ? { empty } : {}),
+        });
     }
 
     constructor(config: FieldConfig) {
@@ -144,7 +150,7 @@ class ChoicesField extends Blockly.FieldDropdown {
         });
         this.config = config;
         // super() asked before the field knew its input: ask again, and start on the first choice as a dropdown does
-        this.setValue(this.getOptions(false)[0]![1]);
+        this.setValue(this.getOptions(false).find((o) => o[1] !== OTHER)![1]);
     }
 
     /** Where the choices come from now: a type's are listed in the project of the block holding this one. */
@@ -167,11 +173,13 @@ class ChoicesField extends Blockly.FieldDropdown {
         // leaving an optional input out is a choice of its own, first
         const options: Blockly.MenuOption[] = this.config?.empty ? [[this.config.empty, NO_CHOICE], ...offered] : [...offered];
         for (const value of [this.incoming, this.getValue()]) {
-            if (value && !options.some((o) => o[1] === value)) options.push([labelOf(value), value]);
+            if (value && value !== NOTHING && value !== OTHER && !options.some((o) => o[1] === value)) options.push([labelOf(value), value]);
         }
+        // with nothing to pick, or nothing picked yet, "none": an empty choice runs as a missing input, which the panel names.
+        // An optional input's own "none" already is that.
+        if (!this.config?.empty && (options.length === 0 || [this.incoming, this.getValue()].includes(NOTHING))) options.unshift(["none", NOTHING]);
         if (this.config?.other) options.push(["other…", OTHER]);
-        // Blockly needs one option; an empty choice runs as a missing input, which the panel names
-        return options.length ? options : [["none", choiceValue("")]];
+        return options;
     }
 
     protected override onItemSelected_(menu: Blockly.Menu, menuItem: Blockly.MenuItem): void {
@@ -193,7 +201,10 @@ class ChoicesField extends Blockly.FieldDropdown {
     }
 
     protected override doClassValidation_(value?: string): string | null {
-        if (typeof value !== "string") return null;
+        // "other…" asks for a value; it is never one
+        if (typeof value !== "string" || value === OTHER) return null;
+        // an optional input's nothing is leaving it out
+        if (value === NOTHING && this.config?.empty) value = NO_CHOICE;
         this.incoming = value;
         this.getOptions(false);
         this.incoming = undefined;

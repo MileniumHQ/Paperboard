@@ -142,13 +142,15 @@ function inputChoiceBlocks(inputs: Inputs, bases: TypeBases, owner: { panelId: s
             const checks = checksFor(input.type, bases);
             // choices that are only suggestions end in "other…", which asks for any value
             const other = input.anyValue ? { other: { kind: checks?.includes("Number") ? "number" : "text", name: input.name } } : {};
-            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other };
+            // an optional input's worked-out choices start with leaving it out
+            const empty = input.optional ? { empty: "none" } : {};
+            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other, ...empty };
             else {
                 // the default first, so a new block starts on it
                 const choices = [...input.choices!].sort((a, b) => Number(b.value === input.default) - Number(a.value === input.default));
                 const options = choices.map((c) => [c.label, choiceValue(c.value)]);
                 field = input.anyValue
-                    ? { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, options, ...other }
+                    ? { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, options, ...other, ...empty }
                     : { type: "field_dropdown", name: "VALUE", options };
             }
             return {

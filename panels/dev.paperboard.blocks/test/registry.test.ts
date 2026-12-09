@@ -141,6 +141,7 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
     const SOFTWARE = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "software" });
     const VERSION = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "version" });
     const MAP = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "map" });
+    const BUILD = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "build" });
     const entries = [{
         panelId: GAME,
         entry: "command.install",
@@ -148,11 +149,12 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
             kind: "command",
             id: "install",
             name: "Install",
-            text: "Install {software} {version} on {map}",
+            text: "Install {software} {version} on {map} build {build}",
             inputs: {
                 software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
                 version: { type: "text", name: "Version", dynamicChoices: true },
                 map: { type: "text", name: "Map", anyValue: true, choices: [{ label: "Dust", value: "de_dust2" }] },
+                build: { type: "text", name: "Build", optional: true, dynamicChoices: true },
             },
         },
     }] as BlockInfo[];
@@ -178,9 +180,17 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
             await refreshChoices(source);
             expect(asked).toEqual([source]);
             const version = install.getInput("version")!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
-            expect(version.getOptions(false)[0]).toEqual(["1.21.4", '"1.21.4"']);
+            // nothing picked yet reads "none", before what the software has
+            expect(version.getOptions(false)).toEqual([["none", '""'], ["1.21.4", '"1.21.4"']]);
             const map = install.getInput("map")!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
             expect(map.getOptions(false).map(([label]) => label)).toEqual(["Dust", "other…"]);
+            // a new dropdown with nothing to offer yet starts on "none", never on "other…"
+            const fresh = Blockly.serialization.blocks.append({ type: VERSION }, ws).getField("VALUE") as Blockly.FieldDropdown;
+            expect(fresh.getValue()).toBe('""');
+            // an optional dropdown's one "none" is leaving it out, even when it was saved as nothing picked
+            const build = Blockly.serialization.blocks.append({ type: BUILD, fields: { VALUE: '""' } }, ws).getField("VALUE") as Blockly.FieldDropdown;
+            expect(build.getValue()).toBe("null");
+            expect(build.getOptions(false)).toEqual([["none", "null"]]);
         } finally {
             ws.dispose();
         }
