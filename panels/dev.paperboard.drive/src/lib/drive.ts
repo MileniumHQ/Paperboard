@@ -136,9 +136,11 @@ export function sizeText(bytes: number): string {
     return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[0]}`;
 }
 
-/** A disk that has no room for what is coming. */
-export function noRoom(needed: number, free: number): Error {
-    return new Error(`There isn't room: it needs ${sizeText(needed)}, and the disk has ${sizeText(free)} free.`);
+/** Refuses what wouldn't fit on the disk `dir` is on, before any of it is written. */
+export async function needRoom(dir: string, bytes: number): Promise<void> {
+    const space = await fs.promises.statfs(dir);
+    const room = space.bavail * space.bsize;
+    if (bytes > room) throw new Error(`There isn't room: it needs ${sizeText(bytes)}, and the disk has ${sizeText(room)} free.`);
 }
 
 /** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */
@@ -777,6 +779,7 @@ export class Drive {
      */
     async writeStream(rel: unknown, open: () => Promise<ReadableStream<Uint8Array>>, size: number): Promise<DriveEntry> {
         const { parent, full } = await this.writable(rel);
+        await needRoom(parent, size);
         const name = `${PART_PREFIX}${randomBytes(PART_ID_BYTES).toString("hex")}${PART_SUFFIX}`;
         const part = path.join(parent, name);
         const at = path.join(await fs.promises.realpath(parent), name);
@@ -802,9 +805,7 @@ export class Drive {
         if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw new Error("That's not a file's size.");
         if (this.uploads.size >= UPLOADS_AT_ONCE) throw new Error("That's a lot of files at once: wait for these to finish.");
         const into = await this.folder(folder);
-        const free = await fs.promises.statfs(into);
-        const room = free.bavail * free.bsize;
-        if (size > room) throw noRoom(size, room);
+        await needRoom(into, size);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
         const namePart = `${PART_PREFIX}${id}${PART_SUFFIX}`;
         const part = path.join(into, namePart);
