@@ -19,7 +19,7 @@ export default function BlocksDoc() {
             <PaperText preset="subheader" as="h2" id="before-you-start">Before you start</PaperText>
             <PaperText preset="body" as="p">
                 Add Blocks from the Panel Library, and the panels the flows use.
-                Every one of your computers gets them. A flow runs on its project's computer, and uses the panels there.
+                Every one of your computers gets them. A flow runs on its project's computer, and uses the panels there, and the steps and values of your other computers' panels.
                 See <PaperLink href="/docs/paperboard/panels/">Add and manage panels</PaperLink>.
             </PaperText>
 
@@ -64,6 +64,11 @@ export default function BlocksDoc() {
                 The first sections are Blocks' own: <b>Flow</b> (waits, conditions, loops and <b>Try</b>), <b>Logic</b>, <b>Math</b>, <b>Text</b>, <b>Lists</b>, <b>Data</b>, <b>Time</b> (with the schedules), <b>Web</b>, <b>Variables</b> and <b>Functions</b>.
                 Under them, each installed panel has a section with its icon. Its blocks show the same icon and share a colour.
                 A panel with projects of its own, such as Game Server's servers, has a menu at the top of its section to pick which one the blocks use. Each project shows the picture its panel shows, such as a server's icon. A search finds the blocks of the project picked there.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                With several computers, the menu at the top of the Library picks whose panels it shows: the project's computer at first, or another one.
+                Another computer's section has its panels' steps and values, such as making a backup of a server there. Its events, and <b>When … changes</b>, aren't in it: a flow starts on its own computer's.
+                Its blocks show that computer's icon after the panel's, and say its name when you point at them. They run on that computer, and fail with a warning when it can't be reached or doesn't have the panel.
             </PaperText>
             <PaperText preset="body" as="p">
                 For tidy output, <b>Text</b> has <b>pad</b> (7 becomes 007) and <b>with … decimals</b> (1234.5 becomes 1,234.50), and <b>Flow</b> has <b>For each … at …</b>, which gives each item and its position.

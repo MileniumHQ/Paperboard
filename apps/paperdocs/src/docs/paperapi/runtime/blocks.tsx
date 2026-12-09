@@ -343,7 +343,7 @@ blocksApi.onChange(panelId, value, callback: () => void, project?): () => void;
 blocksApi.onRegistryChange(callback): () => void;
 
 interface BlockCallOptions {
-    /** the computer the panel is asked on; the page's own when left out */
+    /** the computer the panel is asked on, from a page or a service; its own when left out */
     computer?: string;
 }
 
@@ -364,6 +364,7 @@ interface BlockInfo {
             <PaperTextList>
                 <li>Internal blocks and templates are left out of <PaperCode>list</PaperCode>. A listed schema is the definition without its code, with every custom type named by its panel: <PaperCode>dev.paperboard.gameserver:player</PaperCode>. A field the panel looks up is marked <PaperCode>resolved: true</PaperCode>.</li>
                 <li>A call has no time limit. It settles when the panel answers, or fails when the panel's service stops or goes away.</li>
+                <li><PaperCode>computer</PaperCode> runs the block on another paired computer, from a page or a service alike: the call goes through this computer's Paperboard Server, as the caller's panel, and its progress comes back the same way. It fails when that computer can't be reached, when it doesn't have the panel, or when the link to it drops while the block runs. A service naming its own computer runs the block here.</li>
                 <li><PaperCode>onProgress</PaperCode> hears a block's <PaperCode>ctx.progress</PaperCode>, at most ten times a second. Only the call that asked hears it.</li>
                 <li>A change says only that the value changed. Read it again for the new one.</li>
                 <li>An input whose choices are a function, and a type with choices, are listed with <PaperCode>dynamicChoices: true</PaperCode> and no choices.</li>
