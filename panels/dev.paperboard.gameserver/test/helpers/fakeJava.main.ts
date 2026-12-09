@@ -149,9 +149,7 @@ function server(): void {
             fs.writeFileSync(file("eula.txt"), `#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\n#${new Date().toString()}\neula=false\n`);
         }
         log("You need to agree to the EULA in order to run the server. Go to eula.txt for more info.");
-        // the real one exits now; this one waits for the test to leave the file `eulaHold` names
-        if (plan.eulaHold) setInterval(() => { if (fs.existsSync(file(plan.eulaHold))) process.exit(0); }, 20);
-        else process.exit(0);
+        process.exit(0);
         return;
     }
     log("Starting minecraft server version 1.21.1");

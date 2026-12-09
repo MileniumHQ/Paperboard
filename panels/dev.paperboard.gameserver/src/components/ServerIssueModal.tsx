@@ -1,4 +1,3 @@
-import { PANEL_ID } from "../service/types";
 import { type Component, createEffect, createMemo, createRoot, createSignal, For, on, Show } from "solid-js";
 import {
     PaperModal,
@@ -27,7 +26,7 @@ function whenOffline(serverStatus: () => ServerStatus): Promise<boolean> {
 }
 
 const ServerIssueModal: Component = () => {
-    const { activeIssue, calls, files, serverPort, serverStatus, startServer } = useServer();
+    const { activeIssue, calls, serverPort, serverStatus, startServer } = useServer();
     const [repairing, setRepairing] = createSignal(false);
     // the last issue stays on the modal while it closes, so it animates out instead of vanishing
     const shownIssue = createMemo<ServerIssue | null>((prev) => activeIssue() ?? prev, null);
@@ -43,9 +42,6 @@ const ServerIssueModal: Component = () => {
                 case "killPortAndRetry":
                     // ends what holds the port; rejects with why it could not
                     await calls.killConflictingProcess({ port: serverPort() });
-                    break;
-                case "acceptEula":
-                    await files.write("eula.txt", "eula=true\n", PANEL_ID);
                     break;
             }
             await calls.clearActiveIssue();
