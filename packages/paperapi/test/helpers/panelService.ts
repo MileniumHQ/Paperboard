@@ -1,7 +1,8 @@
 // A panel service for the daemon tests, run as its own process with the boot
 // environment the daemon gives services. PANEL_SCENARIO picks what it
 // registers; it prints READY once every registration is acknowledged.
-import { blocksApi } from "../../src/blocks";
+import { createHash } from "node:crypto";
+import { blockFile, blockFileBytes, blockFileStream, blocksApi, releaseBlockFiles, type BlockFile } from "../../src/blocks";
 import { defineContract } from "../../src/contract";
 import { definePanelService } from "../../src/service";
 import { callBlockId } from "../../src/serviceCalls";
@@ -249,6 +250,37 @@ async function notes(): Promise<void> {
     await service.ready;
 }
 
+// Files: a file it makes, one it flips, one it measures as it reads it, one it
+// tries to read by a handle it was only told of as text (as another panel's
+// ref would be guessed), and one it lets go of
+async function files(): Promise<void> {
+    const digest = async (file: BlockFile) => {
+        const hash = createHash("sha256");
+        let size = 0;
+        for await (const chunk of await blockFileStream(file)) {
+            size += chunk.length;
+            hash.update(chunk);
+        }
+        return `${size}:${hash.digest("hex")}`;
+    };
+    await blocksApi.panel().register({
+        values: [{ id: "made", name: "Made", type: "file", read: () => blockFile("made.txt", "text/plain", new TextEncoder().encode(`made by ${panelId}`)) }],
+        commands: [
+            {
+                id: "flip",
+                name: "Flip",
+                inputs: { picture: { type: "image", name: "Picture" } },
+                output: "image",
+                outputName: "Flipped",
+                run: async ({ picture }: { picture: BlockFile }) => blockFile(picture.name, picture.type, (await blockFileBytes(picture, 1024)).reverse()),
+            },
+            { id: "measure", name: "Measure", inputs: { file: { type: "file", name: "File" } }, output: "text", outputName: "Size", run: ({ file }: { file: BlockFile }) => digest(file) },
+            { id: "peek", name: "Peek", inputs: { handle: { type: "text", name: "Handle" } }, output: "text", outputName: "Size", run: ({ handle }: { handle: string }) => digest(JSON.parse(handle)) },
+            { id: "drop", name: "Drop", inputs: { file: { type: "file", name: "File" } }, run: ({ file }: { file: BlockFile }) => releaseBlockFiles([file]) },
+        ],
+    });
+}
+
 // a service whose start fails: it never reports ready
 async function brokenInit(): Promise<void> {
     definePanelService({
@@ -260,7 +292,7 @@ async function brokenInit(): Promise<void> {
     await new Promise(() => {});
 }
 
-const scenarios: Record<string, () => Promise<void>> = { blocks, caller, service, notes, brokenInit };
+const scenarios: Record<string, () => Promise<void>> = { blocks, caller, service, notes, brokenInit, files };
 const scenario = scenarios[process.env.PANEL_SCENARIO ?? ""];
 if (!scenario) throw new Error(`unknown PANEL_SCENARIO ${process.env.PANEL_SCENARIO}`);
 await scenario();

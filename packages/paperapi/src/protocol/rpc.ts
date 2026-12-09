@@ -479,6 +479,12 @@ export const RPC = {
     // the caller stopped waiting for a call it made on this connection: the daemon drops it and tells its block
     "blocks:cancel": { params: object({ callId: text(128) }) },
     "blocks:emit": { params: object({ panelId: panelId(), entry: entry(), payload: shape.optional(shape.json()) }) },
+    // a block's files its caller is done with: each computer's daemon deletes those it keeps now, instead of when they
+    // expire. One computer asks another for a panel there, `as`, which only a host credential names
+    "blocks:file-release": { params: object({ files: list(object({ ref: text(32), computer: text(128) })), as: opt(panelId()) }) },
+    // another computer's daemon takes a file a block gave here to the block it's handed to there, for the panel that
+    // was given it: the answer says what it is, and the file comes over HTTP (blockFiles.ts in the daemon)
+    "blocks:file-lend": { params: object({ ref: text(32), panelId: shape.nullable(panelId()) }), host: true },
 } as const satisfies Record<string, RpcDefinition>;
 
 type Ack = { success?: boolean };
@@ -633,6 +639,8 @@ export interface RpcResults {
     "blocks:call": { result: unknown };
     "blocks:cancel": { cancelled: boolean };
     "blocks:emit": Ack;
+    "blocks:file-release": { released: number };
+    "blocks:file-lend": { name: string; type: string; size: number };
 }
 
 export type RpcAction = keyof typeof RPC;

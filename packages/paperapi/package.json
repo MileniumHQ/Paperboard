@@ -30,6 +30,7 @@
             "require": "./dist/fs.cjs"
         },
         "./backups": "./src/backups.ts",
+        "./blocksSchema": "./src/blocksSchema.ts",
         "./channels": "./src/channels.ts",
         "./config": "./src/config.ts",
         "./dataDir": "./src/dataDir.ts",
