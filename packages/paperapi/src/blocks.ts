@@ -4,6 +4,9 @@
 // events, and makes new projects from templates.
 import { getTransport, getPanelId } from "./ipc";
 import type { EventPayload } from "./protocol";
+import { checkedProgress } from "./transport/actionCalls";
+import { callEntry } from "./blockCalls";
+import type { ActionCall } from "./transport/registry";
 import {
     blockEntry,
     blockSchema,
@@ -17,6 +20,7 @@ import {
     type BlockChoice,
     type BlockCommandDefinition,
     type BlockContext,
+    type BlockRunContext,
     type BlockDefinitionBaseInputs,
     type BlockInputSchema,
     type BlockEventDefinition,
@@ -107,11 +111,21 @@ export interface BlockTemplateInfo {
     template: BlockTemplateDefinition;
 }
 
+/**
+ * Where a block is asked. A call has no deadline: it is answered when the
+ * panel's service answers, or refused when that service goes away.
+ */
 export interface BlockCallOptions {
-    /** milliseconds; defaults to 30_000, at most 60_000, null waits it out */
-    timeoutMs?: number | null;
     /** the computer the panel is asked on; the page's own when left out */
     computer?: string;
+}
+
+/** How a command is run or a value read. */
+export interface BlockRunOptions extends BlockCallOptions {
+    /** the project the block belongs to */
+    project?: string;
+    /** hears how far the block has come, from 0 to 1, each time its panel says (BlockRunContext.progress) */
+    onProgress?: (done: number) => void;
 }
 
 /** What the handlers need of the registry the blocks live in: the daemon, or memory in a test. */
@@ -124,7 +138,7 @@ interface Backend {
 
 interface BackendBlock {
     entry: string;
-    handler: (request: any) => Promise<unknown>;
+    handler: (request: any, call: ActionCall) => Promise<unknown>;
     schema: BlockSchema | BlockTemplateSchema;
 }
 
@@ -244,6 +258,7 @@ async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | und
 
 function handleFor(panelId: string, project: string | undefined, registered: Registered, backend: Backend): BlocksHandle {
     const ctx: BlockContext = project ? { panelId, project } : { panelId };
+    const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done) });
     const lookup = lookupFor(panelId, registered);
     const own = (kind: BlockKind, id: string) => `${panelId}:${blockEntry(kind, id, project)}`;
 
@@ -291,10 +306,10 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
         for (const command of set.commands ?? []) {
             const schema = schemaOf("command", command);
             const inputs = (schema as { inputs?: Record<string, BlockInputSchema> }).inputs;
-            blocks.push({ entry: blockEntry("command", command.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }) => {
+            blocks.push({ entry: blockEntry("command", command.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }, call) => {
                 if (request?.choices !== undefined) return choicesOf(command.inputs, request.choices, ctx, command.name);
                 const given = await checkedInputs(request?.inputs, command.inputs, inputs, lookup, ctx, command.name);
-                const result = await command.run(given, ctx);
+                const result = await command.run(given, running(call));
                 if (command.output === undefined) return null;
                 check(valueProblem(qualifyTypeRef(command.output, panelId), result, lookup), `${command.name} returned`);
                 return result;
@@ -304,10 +319,10 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             const schema = schemaOf("value", value);
             const inputs = (schema as { inputs?: Record<string, BlockInputSchema> }).inputs;
             registered.values.set(own("value", value.id), value);
-            blocks.push({ entry: blockEntry("value", value.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }) => {
+            blocks.push({ entry: blockEntry("value", value.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }, call) => {
                 if (request?.choices !== undefined) return choicesOf(value.inputs, request.choices, ctx, value.name);
                 const given = await checkedInputs(request?.inputs, value.inputs, inputs, lookup, ctx, value.name);
-                const result = await value.read(given, ctx);
+                const result = await value.read(given, running(call));
                 check(valueProblem(qualifyTypeRef(value.type, panelId), result, lookup), value.name);
                 return result;
             } });
@@ -383,13 +398,6 @@ function projectHandle(
     };
 }
 
-async function callEntry<T>(panelId: string, entry: string, request: unknown, options?: BlockCallOptions): Promise<T> {
-    const transport = getTransport(options?.computer);
-    await transport.ensureConnected();
-    const timeoutMs = options?.timeoutMs === undefined ? 30_000 : options.timeoutMs;
-    const res = await transport.call("blocks:call", { panelId, entry, request, timeoutMs }, timeoutMs);
-    return res.result as T;
-}
 
 function subscribe<E extends string>(source: E, callback: (payload: EventPayload<E>) => void, computer?: string): () => void {
     const transport = getTransport(computer);
@@ -461,19 +469,19 @@ export const blocksApi = {
         return projectHandle(pid, project, processRegistered, daemon, define, () => getTransport().removeBlocksProject(pid, project.id));
     },
 
-    /** Runs a command; its inputs and result are checked by the panel that owns it. */
-    run: <T = unknown>(panelId: string, command: string, inputs?: Record<string, unknown>, options?: BlockCallOptions & { project?: string }): Promise<T> =>
+    /** Runs a command, for as long as it takes; its inputs and result are checked by the panel that owns it. */
+    run: <T = unknown>(panelId: string, command: string, inputs?: Record<string, unknown>, options?: BlockRunOptions): Promise<T> =>
         callEntry<T>(panelId, blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options),
 
-    /** Reads a value's current state. */
-    read: <T = unknown>(panelId: string, value: string, inputs?: Record<string, unknown>, options?: BlockCallOptions & { project?: string }): Promise<T> =>
+    /** Reads a value's current state, for as long as that takes. */
+    read: <T = unknown>(panelId: string, value: string, inputs?: Record<string, unknown>, options?: BlockRunOptions): Promise<T> =>
         callEntry<T>(panelId, blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options),
 
     /**
      * Reads one field of a value of a type, as the type's panel answers it.
      * A per-project field needs the project it's read in.
      */
-    property: async <T = unknown>(typeRef: string, field: string, value: unknown, options?: BlockCallOptions & { project?: string }): Promise<T> => {
+    property: async <T = unknown>(typeRef: string, field: string, value: unknown, options?: BlockCallOptions & Pick<BlockRunOptions, "project">): Promise<T> => {
         const { panelId, entry } = splitTypeRef(typeRef, "property");
         return callEntry<T>(panelId, entry, { field, value, ...(options?.project ? { project: options.project } : {}) }, options);
     },
@@ -515,8 +523,8 @@ export interface MemoryBlocks {
     list(): BlockInfo[];
     /** the templates registered, as blocksApi.templates() lists them */
     templates(): BlockTemplateInfo[];
-    run<T = unknown>(command: string, inputs?: Record<string, unknown>, options?: { project?: string }): Promise<T>;
-    read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: { project?: string }): Promise<T>;
+    run<T = unknown>(command: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress">): Promise<T>;
+    read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress">): Promise<T>;
     /** `type` is the type's id in this panel */
     property<T = unknown>(type: string, field: string, value: unknown, options?: { project?: string }): Promise<T>;
     choices(entry: string, input: string): Promise<BlockChoice[]>;
@@ -532,7 +540,7 @@ export interface MemoryBlocks {
  */
 export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners = {}): MemoryBlocks {
     const registered = newRegistered();
-    const entries = new Map<string, { handler: (request: any) => Promise<unknown>; schema: BlockSchema | BlockTemplateSchema }>();
+    const entries = new Map<string, { handler: BackendBlock["handler"]; schema: BlockSchema | BlockTemplateSchema }>();
     const backend: Backend = {
         register: async (_panel, blocks) => {
             for (const { entry, handler, schema } of blocks) entries.set(entry, { handler, schema: overTheWire(schema) });
@@ -548,10 +556,20 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
             else listeners.changed?.(id.join("."), project);
         },
     };
-    const call = async <T>(entry: string, request: unknown): Promise<T> => {
+    // every progress a block says is heard at once, so a test sees each one in order
+    const call = async <T>(entry: string, request: unknown, onProgress?: (done: number) => void): Promise<T> => {
         const found = entries.get(entry);
         if (!found) throw new Error(`"${entry}" is not registered or unavailable`);
-        return overTheWire((await found.handler(overTheWire(request))) as T);
+        let settled = false;
+        const progress = (done: number) => {
+            checkedProgress(done);
+            if (!settled) onProgress?.(done);
+        };
+        try {
+            return overTheWire((await found.handler(overTheWire(request), { progress })) as T);
+        } finally {
+            settled = true;
+        }
     };
     return {
         panel: handleFor(panelId, undefined, registered, backend),
@@ -565,8 +583,8 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
                 return [{ panelId, entry, ...(slash === -1 ? {} : { project: entry.slice(0, slash) }), schema }];
             }),
         templates: () => [...entries.values()].flatMap(({ schema }) => (schema.kind === "template" ? [{ panelId, template: templateOf(schema) }] : [])),
-        run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }),
-        read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }),
+        run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options?.onProgress),
+        read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options?.onProgress),
         property: (type, field, value, options) => call(blockEntry("type", type), { field, value, ...(options?.project ? { project: options.project } : {}) }),
         choices: (entry, input) => call(entry, { choices: input }),
         typeChoices: (type, options) => call(blockEntry("type", type), { choices: true, ...(options?.project ? { project: options.project } : {}) }),

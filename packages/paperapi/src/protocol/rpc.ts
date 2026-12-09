@@ -36,8 +36,6 @@ const COMPUTER_LOCATION_ID_RE = /^c-[0-9a-f]{16}$/;
 // legitimate panel state file; larger blobs ride file:download, which
 // streams with its own cap instead of living twice in one JSON frame
 const FILE_WRITE_MAX = 16 * 1024 * 1024;
-// a call to a registry entry waits at most this long; null waits it out
-export const CALL_TIMEOUT_MAX_MS = 60_000;
 // per-socket broadcast interest is bounded
 const MAX_EVENT_SUBS = 512;
 
@@ -204,21 +202,6 @@ const entry = (): Shape<string> => {
             bounded.check(value, at, false) ??
             (ENTRY_PATTERN.test(String(value)) ? null : `Parameter "${at}" must name a block entry ("kind.id" or "project/kind.id"), got "${value}"`),
     };
-};
-
-// A numeric timeout longer than the cap is refused, not clamped silently.
-// An explicit null opts the call out of the deadline entirely — long work
-// (installing a runtime) reports progress and completion through panel state
-// rather than holding a caller's socket open, but callers that must wait may
-// do so. The outstanding-call cap, not the timer, is the budget then.
-const callTimeout = (): Shape<number | null> => {
-    const n = numeric();
-    const reading: Shape<number | null> & { read: (value: unknown) => number | null } = {
-        check: (value, at) =>
-            value === null ? null : n.check(value, at, false) ?? (Number(value) > CALL_TIMEOUT_MAX_MS ? `Parameter "${at}" exceeds ${CALL_TIMEOUT_MAX_MS} ms cap` : null),
-        read: (value) => (value === null ? null : Number(value)),
-    };
-    return reading;
 };
 
 // a definition as the registry lists it; the Blocks panel reads it, the daemon only keeps it
@@ -487,8 +470,10 @@ export const RPC = {
     "blocks:projects": { params: object({ panelId: panelFilter }) },
     "blocks:list": { params: object({ panelId: panelFilter }) },
     "blocks:templates": { params: object({ panelId: panelFilter }) },
+    // a block has no deadline: it is answered when its service answers, or refused when that service goes.
+    // With a progressId, how far it is comes to the caller as "blocks:progress" events
     "blocks:call": {
-        params: object({ panelId: panelId(), entry: entry(), request: shape.optional(shape.json()), timeoutMs: shape.optional(callTimeout()) }),
+        params: object({ panelId: panelId(), entry: entry(), request: shape.optional(shape.json()), progressId: opt(text(128)) }),
     },
     "blocks:emit": { params: object({ panelId: panelId(), entry: entry(), payload: shape.optional(shape.json()) }) },
 } as const satisfies Record<string, RpcDefinition>;

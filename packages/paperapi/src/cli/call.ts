@@ -7,7 +7,6 @@ import { callBlockId } from "../serviceCalls";
 import { HostConnection, DaemonError } from "./daemon";
 import { CliError, EXIT_OK, usageError, type Output } from "./output";
 
-const MAX_TIMEOUT_MS = 60_000;
 
 /** A panel named on the command line: a panel folder, or a panel id. */
 export function resolvePanel(arg: string | undefined, cwd = process.cwd()): string {
@@ -28,13 +27,11 @@ export function resolvePanel(arg: string | undefined, cwd = process.cwd()): stri
     throw usageError(`"${arg}" is neither a panel folder nor a panel id`);
 }
 
+/** How long `call` waits: a whole number of milliseconds, or (left out, or "none") as long as the block runs. */
 export function parseTimeout(value: string | undefined): number | null {
-    if (value === undefined) return 30_000;
-    if (value === "none") return null;
+    if (value === undefined || value === "none") return null;
     const ms = Number(value);
-    if (!Number.isInteger(ms) || ms <= 0 || ms > MAX_TIMEOUT_MS) {
-        throw usageError(`--timeout must be a whole number of milliseconds from 1 to ${MAX_TIMEOUT_MS}, or "none"`);
-    }
+    if (!Number.isInteger(ms) || ms <= 0) throw usageError(`--timeout must be a whole number of milliseconds over 0, or "none"`);
     return ms;
 }
 
@@ -123,8 +120,8 @@ export async function runCall(panelArg: string, name: string | undefined, inputT
         const started = performance.now();
         let answer: { result: unknown };
         try {
-            // the daemon's own deadline answers first; this one only guards a silent socket
-            answer = await connection.call("blocks:call", { panelId: panel, entry, request, timeoutMs }, timeoutMs === null ? null : timeoutMs + 5_000);
+            // a block has no deadline of its own: this is how long the command waits for it
+            answer = await connection.call("blocks:call", { panelId: panel, entry, request }, timeoutMs);
         } catch (err) {
             if (!(err instanceof DaemonError)) throw err;
             const missing = /not registered or unavailable/.test(err.message);

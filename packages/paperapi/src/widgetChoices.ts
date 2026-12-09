@@ -17,7 +17,7 @@ export async function getWidgetChoices(
     await transport.ensureConnected();
     const res = await transport.call(
         "blocks:call",
-        { panelId, entry: `command.${WIDGET_CHOICES_COMMAND}`, request: { inputs: { widget: widgetId, option: optionId } }, timeoutMs: WIDGET_CHOICES_TIMEOUT_MS },
+        { panelId, entry: `command.${WIDGET_CHOICES_COMMAND}`, request: { inputs: { widget: widgetId, option: optionId } } },
         WIDGET_CHOICES_TIMEOUT_MS,
     );
     return parseWidgetChoices(res?.result);

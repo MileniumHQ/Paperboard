@@ -298,7 +298,7 @@ describe("a panel's service runs its own backups", () => {
 			await host.ok("file:write", { appId: "test.blocksave", targetPath: "data.txt", content: "saved" });
 			await host.ok("backup:panel-location-set", { panelId: "test.blocksave", locationId: "local" });
 			const block = (entry: string, inputs: Record<string, unknown> = {}) =>
-				host.ok("blocks:call", { panelId: "test.blocksave", entry, request: { inputs }, timeoutMs: 60_000 }, 70_000);
+				host.ok("blocks:call", { panelId: "test.blocksave", entry, request: { inputs } }, 70_000);
 
 			await block("command.save");
 			const [made] = (await host.ok("backup:list", { panelId: "test.blocksave" })).backups;

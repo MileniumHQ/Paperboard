@@ -149,7 +149,7 @@ program
 program
     .command("call <panel-id> [name] [input]")
     .description("Run a panel's block (command.x, value.x, project/command.x) or one of its service's calls, and print the result as JSON; with no name, list its blocks")
-    .option("-t, --timeout <ms>", "how long to wait, up to 60000, or \"none\" (default 30000)")
+    .option("-t, --timeout <ms>", "the most milliseconds to wait (default: as long as it runs)")
     .action(command((panelId: string, name: string | undefined, input: string | undefined, opts: { timeout?: string }) =>
         runCall(panelId, name, input, opts, output)));
 

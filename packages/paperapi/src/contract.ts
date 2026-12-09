@@ -4,22 +4,29 @@
 // casts); the service registers handlers for it, and every input is checked
 // against its shape before a handler runs, every answer before it leaves.
 import { blocksApi } from "./blocks";
-import { describeValue } from "./blocksSchema";
+import { callEntry } from "./blockCalls";
+import { blockEntry, describeValue } from "./blocksSchema";
 import { STATE_EVENT, STATE_KEY_VALUE, callBlockId, eventBlockId } from "./serviceCalls";
 import { createPanelBridge } from "./bridge";
 import { debugErr } from "./debug";
 import { getTransport } from "./ipc";
-import { CALL_TIMEOUT_MAX_MS } from "./protocol/rpc";
 import { shape, type Fields, type Infer, type ObjectOf, type ObjectShape, type Shape } from "./shape";
 
 // ─── Contracts ──────────────────────────────────────────────────────────────
+
+/** How long a page waits for a call that names no wait of its own. */
+const DEFAULT_CALL_WAIT_MS = 30_000;
 
 /** One call: what the page gives, what the service answers. */
 export interface CallDefinition {
     /** an object of fields, left out for a call that takes nothing */
     input?: ObjectShape<any>;
     output: Shape<any>;
-    /** milliseconds the page waits for the answer, at most 60_000; defaults to 30_000, null waits it out */
+    /**
+     * Milliseconds the page waits for the answer before it says the service
+     * didn't answer in time (the service still finishes what it started);
+     * defaults to 30_000, null waits it out.
+     */
     timeoutMs?: number | null;
     /**
      * A call the contract's scope is not about (making a new server, when
@@ -132,9 +139,8 @@ export function defineContract<const D extends ContractDefinition>(panelId: stri
     const scoped = Object.keys(scope).length > 0;
     for (const [name, def] of Object.entries(calls)) {
         if (def.unscoped && !scoped) throw new Error(`The call "${name}" of ${panelId} is unscoped, but its contract has no scope`);
-        // the daemon refuses a longer wait on every call, so the contract can't declare one
-        if (typeof def.timeoutMs === "number" && def.timeoutMs > CALL_TIMEOUT_MAX_MS) {
-            throw new Error(`The call "${name}" of ${panelId} waits ${def.timeoutMs} ms, over the ${CALL_TIMEOUT_MAX_MS} ms a call can wait; use null for work that runs longer`);
+        if (def.timeoutMs !== undefined && def.timeoutMs !== null && !(Number.isInteger(def.timeoutMs) && def.timeoutMs > 0)) {
+            throw new Error(`The call "${name}" of ${panelId} waits ${def.timeoutMs} ms; a wait is a whole number of milliseconds over 0, or null to wait it out`);
         }
         for (const key of Object.keys(def.input?.fields ?? {})) {
             if (!def.unscoped && Object.hasOwn(scope, key)) throw new Error(`The call "${name}" of ${panelId} names "${key}", which its scope already gives`);
@@ -292,7 +298,7 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
     const hasScope = Object.keys(contract.scope).length > 0;
     for (const [name, def] of Object.entries(contract.calls as Record<string, CallDefinition>)) {
         const id = callBlockId(name);
-        const options = { computer, ...(def.timeoutMs === undefined ? {} : { timeoutMs: def.timeoutMs }) };
+        const options = { computer, waitMs: def.timeoutMs === undefined ? DEFAULT_CALL_WAIT_MS : def.timeoutMs };
         const takesInput = wireInput(contract as AnyContract, name) !== null;
         const withScope = hasScope && !def.unscoped;
         if (withScope && scope === undefined) {
@@ -302,7 +308,7 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
         }
         calls[name] = async (input?: Record<string, unknown>) => {
             const given = withScope ? { ...input, ...scope } : input;
-            const answer = await blocksApi.run(contract.panelId, id, takesInput ? { input: given } : {}, options);
+            const answer = await callEntry(contract.panelId, blockEntry("command", id), { inputs: takesInput ? { input: given } : {} }, options);
             // a call that gives nothing back answers null on the wire
             return answer === null && def.output.check(undefined, "", false) === null ? undefined : answer;
         };

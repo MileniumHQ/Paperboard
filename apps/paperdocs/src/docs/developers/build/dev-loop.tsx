@@ -97,7 +97,7 @@ $ bunx paperapi call dev.example.weather command.follow-city '{"city":"Oslo"}'
                 <li>The result prints as JSON on standard output, so you can pipe it.</li>
                 <li>A thrown error prints its message and the command exits 1. That message is exactly what the panel page, a flow, or an agent would see.</li>
                 <li>The command calls as Paperboard itself, so it reaches internal blocks too. <PaperCode>bunx paperapi call &lt;panel-id&gt; value.panel-state</PaperCode> prints the service's whole state.</li>
-                <li>A call waits 30 seconds. Pass <PaperCode>--timeout none</PaperCode> for a block that runs longer.</li>
+                <li>A call waits for as long as the block runs. Pass <PaperCode>--timeout &lt;ms&gt;</PaperCode> to stop waiting sooner.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="monitor">See what happens: monitor</PaperText>
@@ -106,11 +106,11 @@ $ bunx paperapi call dev.example.weather command.follow-city '{"city":"Oslo"}'
                 It prints a line for every PaperAPI call the panel makes or receives, every event it sends, and every start, stop and crash of its service:
             </PaperText>
             <PaperCode block language="text">
-{`05:54:57.678  host                      blocks:call                          0.2 ms  ✗ INTERNAL Weather already follows Oslo  panelId=dev.example.weather entry=‹19 chars› request={inputs} timeoutMs=30000
+{`05:54:57.678  host                      blocks:call                          0.2 ms  ✗ INTERNAL Weather already follows Oslo  panelId=dev.example.weather entry=‹19 chars› request={inputs}
 05:54:57.736  dev.example.weather       config:set                           0.3 ms  ok  id=dev.example.weather data={cities,units}
 05:54:57.736  dev.example.weather       blocks:emit                          0.0 ms  ok  panelId=dev.example.weather entry=‹25 chars› payload={state}
 05:54:57.736  dev.example.weather       secrets:get                          0.0 ms  ok  name=openweather-key
-05:54:57.735  host                      blocks:call                         11.5 ms  ok  panelId=dev.example.weather entry=‹22 chars› request={inputs} timeoutMs=30000
+05:54:57.735  host                      blocks:call                         11.5 ms  ok  panelId=dev.example.weather entry=‹22 chars› request={inputs}
 05:55:13.000  dev.example.weather       service stopped                   code null
 05:55:13.000  dev.example.weather       service starting                  pid 2547010
 05:55:13.061  dev.example.weather       service ready                     pid 2547010`}

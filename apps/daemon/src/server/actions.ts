@@ -36,8 +36,8 @@ export interface PendingActionCall {
     action: string;
     resolve: (result: unknown) => void;
     reject: (error: Error) => void;
-    // undefined when the caller opted out of a deadline (timeoutMs null)
-    timer: ReturnType<typeof setTimeout> | undefined;
+    // hears how far the block has come, for a caller that asked; a call has no deadline
+    onProgress: ((done: number) => void) | undefined;
     callerWs: WebSocket;
     // the socket the block is registered on: the only socket whose
     // action_reply may settle this call
@@ -244,7 +244,6 @@ export class BlocksRegistry {
 
         for (const [callId, pending] of this.pendingCalls.entries()) {
             if (pending.callerWs === ws) {
-                clearTimeout(pending.timer);
                 this.pendingCalls.delete(callId);
                 pending.reject(
                     new Error(`Block call "${pending.panelId}:${pending.action}" aborted: caller socket closed`),
@@ -253,7 +252,6 @@ export class BlocksRegistry {
                 const key = this.actionKey(pending.panelId, pending.action);
                 const reg = this.actions.get(key);
                 if (!reg || reg.ws === ws) {
-                    clearTimeout(pending.timer);
                     this.pendingCalls.delete(callId);
                     pending.reject(
                         new Error(`Block service for "${pending.panelId}:${pending.action}" disconnected`),
@@ -270,13 +268,17 @@ export class BlocksRegistry {
         return [...this.actions.values()].some((action) => action.panelId === panelId);
     }
 
+    /**
+     * Calls a block. It has no deadline: it settles when its service answers,
+     * or when its service's socket or the caller's closes.
+     */
     public async call(
         panelId: string,
         action: string,
         args: unknown[] = [],
         callerWs: WebSocket,
-        timeoutMs: number | null = 30_000,
         callerPanelId: string | null = null,
+        onProgress?: (done: number) => void,
     ): Promise<unknown> {
         const key = this.actionKey(panelId, action);
         const registered = this.actions.get(key);
@@ -291,22 +293,13 @@ export class BlocksRegistry {
         const callId = `call_${randomUUID()}`;
 
         return new Promise((resolve, reject) => {
-            const timer =
-                timeoutMs === null
-                    ? undefined
-                    : setTimeout(() => {
-                          this.pendingCalls.delete(callId);
-                          reject(new Error(`Block call "${panelId}:${action}" timed out after ${timeoutMs}ms`));
-                      }, timeoutMs);
-            timer?.unref?.();
-
             this.pendingCalls.set(callId, {
                 callId,
                 panelId,
                 action,
                 resolve,
                 reject,
-                timer,
+                onProgress,
                 callerWs,
                 targetWs: registered.ws,
             });
@@ -321,10 +314,10 @@ export class BlocksRegistry {
                         action,
                         args,
                         caller: { panelId: callerPanelId },
+                        ...(onProgress ? { progress: true } : {}),
                     }),
                 );
             } catch (err) {
-                clearTimeout(timer);
                 this.pendingCalls.delete(callId);
                 reject(err);
             }
@@ -348,9 +341,19 @@ export class BlocksRegistry {
         return true;
     }
 
+    /** How far a call has come, from the socket it was sent to: passed to its caller, if it asked. */
+    public handleProgress(callId: string, progress: unknown, fromWs: WebSocket): void {
+        const pending = this.pendingCalls.get(callId);
+        if (!pending || pending.targetWs !== fromWs || !pending.onProgress) return;
+        if (typeof progress !== "number" || !(progress >= 0 && progress <= 1)) {
+            logger.warn(`[Blocks] dropped a progress of "${pending.panelId}:${pending.action}" that isn't a number from 0 to 1`);
+            return;
+        }
+        pending.onProgress(progress);
+    }
+
     private settle(pending: PendingActionCall, { result, error }: { result?: unknown; error?: string }): void {
         this.pendingCalls.delete(pending.callId);
-        clearTimeout(pending.timer);
         if (error) {
             pending.reject(new Error(error));
         } else {

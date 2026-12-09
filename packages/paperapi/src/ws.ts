@@ -30,6 +30,7 @@ const FRAME = shape.either(
         panelId: shape.optional(shape.text()),
         action: shape.text(),
         args: shape.optional(shape.json()),
+        progress: shape.optional(shape.boolean()),
     }),
     // a request's id, or the tunnel's whose opening failed; null when the
     // daemon couldn't read the request it answers

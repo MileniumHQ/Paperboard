@@ -85,12 +85,14 @@ export const blocksRpc = rpcModule({
             .filter((e) => isTemplate(e.action))
             .map(({ panelId, schema: { kind: _kind, ...template } }) => ({ panelId, template })),
     }),
-    "blocks:call": ({ panelId, entry, request, timeoutMs }, ctx) =>
+    "blocks:call": ({ panelId, entry, request, progressId }, ctx) =>
         answeredAs(() => {
             // a panel this computer doesn't have is said apart from a service that isn't up (yet)
             if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on this computer`, ErrorCode.NOT_FOUND);
             if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on this computer`, ErrorCode.DISABLED);
-            return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, timeoutMs === undefined ? 30_000 : timeoutMs, ctx.callerPanelId());
+            // how far it has come goes to this caller alone
+            const onProgress = progressId === undefined ? undefined : (progress: number) => ctx.sendEvent("blocks:progress", { progressId, progress });
+            return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress);
         }),
     // an event firing, or a value saying it changed: delivered to whoever
     // subscribed to "blocks:<panel>:<entry>"

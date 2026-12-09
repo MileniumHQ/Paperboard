@@ -590,32 +590,42 @@ describe("long operations are not cut off by the default deadline", () => {
         }
     });
 
-    test("blocksApi.run honours timeoutMs: a number bounds the call, null waits", async () => {
+    test("blocksApi.run has no deadline, and hears its own progress, not another call's", async () => {
         await initPaperApi({ port: server.port, token: server.token });
         const held = deferred();
-        server.answer = (action, params) => (action === "blocks:call" && params.timeoutMs === null ? held.promise : new Promise(() => {}));
+        server.answer = (action) => (action === "blocks:call" ? held.promise : {});
         jest.useFakeTimers();
         try {
-            const bounded = track(blocksApi.run("dev.a", "slow", {}, { timeoutMs: 1_000 }));
-            const unboundedCall = blocksApi.run("dev.a", "install", { extra: 1 }, { timeoutMs: null });
-            const unbounded = track(unboundedCall);
-            const calls = async () => {
-                await server.next("the bounded call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.slow");
-                return server.next("the unbounded call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.install");
-            };
-            const unboundedFrame = await calls();
-            expect(server.frames.find((f) => f.msg?.params?.entry === "command.slow")?.msg.params.timeoutMs).toBe(1_000);
-            expect(unboundedFrame.msg.params.timeoutMs).toBeNull();
-            expect(unboundedFrame.msg.params.request).toEqual({ inputs: { extra: 1 } });
-            jest.advanceTimersByTime(1_001);
-            await flushMicrotasks();
-            expect(bounded.error?.message).toBe("Paperboard Server didn't answer in time. What was asked may still happen");
+            const heard: number[] = [];
+            const twoHeard = deferred();
+            const call = blocksApi.run("dev.a", "install", { extra: 1 }, {
+                onProgress: (done) => {
+                    heard.push(done);
+                    if (heard.length === 2) twoHeard.resolve(undefined);
+                },
+            });
+            const tracked = track(call);
+            const frame = await server.next("the call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.install");
+            expect(frame.msg.params.request).toEqual({ inputs: { extra: 1 } });
+            expect(frame.msg.params).not.toHaveProperty("timeoutMs");
+            const { progressId } = frame.msg.params;
+            expect(typeof progressId).toBe("string");
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId, progress: 0.25 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId: "someone-else", progress: 0.9 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId, progress: 0.5 } });
+            await twoHeard.promise;
+            expect(heard).toEqual([0.25, 0.5]);
             jest.advanceTimersByTime(60 * 60_000);
             await flushMicrotasks();
-            expect(unbounded.settled).toBe(false);
+            expect(tracked.settled).toBe(false);
             jest.useRealTimers();
             held.resolve({ result: "installed" });
-            expect(await unboundedCall).toBe("installed");
+            expect(await call).toBe("installed");
+            // a call that doesn't listen asks for no progress
+            const quiet = blocksApi.read("dev.a", "status");
+            const quietFrame = await server.next("the quiet call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "value.status");
+            expect(quietFrame.msg.params).not.toHaveProperty("progressId");
+            await quiet;
         } finally {
             jest.useRealTimers();
         }

@@ -38,12 +38,9 @@ const MAX_PANEL_NAMES = 20;
 const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_RESULT_CHARS = 16_000;
 const LIST_TTL_MS = 10_000;
-const DEFAULT_CALL_MS = 30_000;
-const MAX_CALL_MS = 60_000; // the daemon refuses a longer deadline
-
+/** Where a block is asked; it is answered when its panel answers. */
 interface CallOptions {
     project?: string;
-    timeoutMs: number;
 }
 
 /** What the toolset needs of the Blocks registry: blocksApi, or one in memory in a test. */
@@ -64,7 +61,6 @@ export interface BlocksToolsetDeps {
 }
 
 const projectArg = { type: "string", description: "A project id list_blocks showed, for a block in that project." };
-const timeoutArg = { type: "integer", minimum: 1, maximum: MAX_CALL_MS / 1000 };
 
 const BLOCK_TOOLS: ToolSpec[] = [
     {
@@ -96,7 +92,6 @@ const BLOCK_TOOLS: ToolSpec[] = [
                 block: { type: "string", description: '"command.<id>" or "value.<id>", as listed.' },
                 project: projectArg,
                 inputs: { type: "object", description: "Values by input key, as list_blocks showed them." },
-                timeout_seconds: timeoutArg,
             },
             required: ["panel", "block"],
         },
@@ -111,7 +106,6 @@ const BLOCK_TOOLS: ToolSpec[] = [
                 field: { type: "string", description: "A field key the type lists." },
                 value: { description: "The value whose field to read, as a block gave it." },
                 project: { type: "string", description: "The project to read it in: needed for a field marked perProject." },
-                timeout_seconds: timeoutArg,
             },
             required: ["type", "field", "value"],
         },
@@ -129,7 +123,6 @@ const BLOCK_TOOLS: ToolSpec[] = [
                 input: { type: "string", description: "An input key the block lists." },
                 type: { type: "string", description: "A type, in place of panel, block and input." },
                 project: projectArg,
-                timeout_seconds: timeoutArg,
             },
         },
     },
@@ -249,7 +242,7 @@ export function blocksToolset(deps: BlocksToolsetDeps): Toolset {
         const inputs = (args.inputs ?? {}) as Record<string, unknown>;
         if (JSON.stringify(inputs).length > MAX_INPUT_BYTES) return fault(`inputs are limited to ${MAX_INPUT_BYTES / 1024} KB.`);
         const id = blockOf(target).slice(kind.length + 1);
-        const o = options(args, target.project);
+        const o = options(target.project);
         const result = kind === "command" ? await deps.registry.run(target.panelId, id, inputs, o) : await deps.registry.read(target.panelId, id, inputs, o);
         return answer(result, kind === "command" ? "Done (the block gives nothing back)." : "It reads as nothing.");
     }
@@ -265,7 +258,7 @@ export function blocksToolset(deps: BlocksToolsetDeps): Toolset {
         const project = text(args.project);
         if (def.perProject && !project) return fault(`${typeRef}'s ${key} is read in one of ${type.panelId}'s projects: name it.`);
         if (JSON.stringify(args.value ?? null).length > MAX_INPUT_BYTES) return fault(`the value is limited to ${MAX_INPUT_BYTES / 1024} KB.`);
-        return answer(await deps.registry.property(typeRef, key, args.value ?? null, options(args, project || undefined)), "It reads as nothing.");
+        return answer(await deps.registry.property(typeRef, key, args.value ?? null, options(project || undefined)), "It reads as nothing.");
     }
 
     async function choices(args: Record<string, unknown>): Promise<ToolResult> {
@@ -279,7 +272,7 @@ export function blocksToolset(deps: BlocksToolsetDeps): Toolset {
         const def = schema.inputs?.[input];
         if (!def) return fault(`${target.panelId}:${blockOf(target)} has no input "${input}". Its inputs: ${Object.keys(schema.inputs ?? {}).join(", ") || "none"}.`);
         if (def.choices) return choiceList(def.choices);
-        if (def.dynamicChoices) return choiceList(await deps.registry.choices(target.panelId, target.entry, input, options(args, target.project)));
+        if (def.dynamicChoices) return choiceList(await deps.registry.choices(target.panelId, target.entry, input, options(target.project)));
         const custom = customType(def.type);
         // a type's values are listed in a project of the type's own panel: another panel's type has none of this one's projects
         if (custom) return typeValues(custom, args, custom.startsWith(`${target.panelId}:`) ? target.project : undefined);
@@ -290,7 +283,7 @@ export function blocksToolset(deps: BlocksToolsetDeps): Toolset {
         const type = (await listed(true)).find((b) => b.schema.kind === "type" && typeRefOf(b) === typeRef);
         if (!type || type.schema.kind !== "type") return fault(`"${typeRef}" isn't a type you can use. list_blocks names a panel's types.`);
         if (!type.schema.dynamicChoices) return fault(`${typeRef} doesn't list its values: a block that gives one is how to get one.`);
-        return choiceList(await deps.registry.typeChoices(typeRef, options(args, project)));
+        return choiceList(await deps.registry.typeChoices(typeRef, options(project)));
     }
 }
 
@@ -306,10 +299,8 @@ function customType(ref: string): string | null {
     return t.kind === "custom" && t.panelId ? `${t.panelId}:${t.id}` : null;
 }
 
-function options(args: Record<string, unknown>, project: string | undefined): CallOptions {
-    const seconds = Number(args.timeout_seconds);
-    const timeoutMs = Number.isFinite(seconds) && seconds >= 1 ? Math.min(seconds * 1000, MAX_CALL_MS) : DEFAULT_CALL_MS;
-    return { timeoutMs, ...(project ? { project } : {}) };
+function options(project: string | undefined): CallOptions {
+    return project ? { project } : {};
 }
 
 function choiceList(list: BlockChoice[]): ToolResult {

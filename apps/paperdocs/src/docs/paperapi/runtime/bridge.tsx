@@ -226,7 +226,7 @@ interface CallDefinition {
     /** an object of fields; left out for a call that takes nothing */
     input?: ObjectShape;
     output: Shape;
-    /** milliseconds the page waits for the answer, at most 60_000; defaults to 30_000, null waits it out */
+    /** milliseconds the page waits for the answer; defaults to 30_000, null waits it out */
     timeoutMs?: number | null;
     /** a call the scope is not about: made without it, its handler given none */
     unscoped?: true;
@@ -272,7 +272,7 @@ interface CallDefinition {
                         <td><PaperCode>calls.x.timeoutMs</PaperCode></td>
                         <td><PaperCode>number | null</PaperCode></td>
                         <td><PaperCode>30_000</PaperCode></td>
-                        <td>How long the page waits for the answer, at most a minute: a contract with a longer wait throws as it is defined. <PaperCode>null</PaperCode> waits as long as the call takes, for work such as an install.</td>
+                        <td>How long the page waits for the answer before it fails with <PaperCode>didn't answer in time</PaperCode>; the service still finishes the call. <PaperCode>null</PaperCode> waits as long as the call takes, for work such as an install.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>calls.x.unscoped</PaperCode></td>
@@ -614,8 +614,8 @@ interface ServiceClient {
                         <td>The service is not running, or has not registered its calls yet.</td>
                     </tr>
                     <tr>
-                        <td><PaperCode>Block call "&lt;id&gt;:command.call-&lt;name&gt;" timed out after 30000ms</PaperCode></td>
-                        <td>The call ran longer than its <PaperCode>timeoutMs</PaperCode>.</td>
+                        <td><PaperCode>Paperboard Server didn't answer in time. What was asked may still happen</PaperCode></td>
+                        <td>The call ran longer than its <PaperCode>timeoutMs</PaperCode>. The page stopped waiting; the service may still finish it.</td>
                     </tr>
                     <tr>
                         <td>The handler's own message</td>
