@@ -16,7 +16,7 @@
 // panel's blocks (the agent has its own tools for itself) and every block of
 // the panels in WITHHELD_PANELS, both from the list and again at run time.
 
-import { errorMessage, parseTypeRef, type BlockChoice, type BlockInfo, type BlockInputSchema, type BlockProjectInfo, type BlockSchema, type ParsedType } from "@mileniumhq/paperapi";
+import { errorMessage, isBlockFile, parseTypeRef, type BlockChoice, type BlockInfo, type BlockInputSchema, type BlockProjectInfo, type BlockSchema, type ParsedType } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "../contract";
 import type { ToolResult } from "./computerMcp";
 import type { ToolSpec } from "./computerTools";
@@ -328,8 +328,12 @@ function choiceList(list: BlockChoice[]): ToolResult {
     });
 }
 
+/** A file a block gave, as an agent reads it: its bytes would only fill the answer with cut-off base64. */
+const fileSummary = (_key: string, value: unknown) =>
+    isBlockFile(value) ? { file: value.name, type: value.type, bytes: (value.data.length / 4) * 3 - (value.data.match(/=*$/)?.[0].length ?? 0) } : value;
+
 function answer(result: unknown, nothing: string): ToolResult {
-    const out = result === undefined || result === null ? nothing : typeof result === "string" ? result : JSON.stringify(result, null, 1);
+    const out = result === undefined || result === null ? nothing : typeof result === "string" ? result : JSON.stringify(result, fileSummary, 1);
     return { text: out.length > MAX_RESULT_CHARS ? out.slice(0, MAX_RESULT_CHARS) + `\n… ${out.length - MAX_RESULT_CHARS} characters cut …` : out };
 }
 
