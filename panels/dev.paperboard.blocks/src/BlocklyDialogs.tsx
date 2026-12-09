@@ -1,5 +1,5 @@
 // Blockly's own questions (a new variable's name, renaming one, deleting one
-// still in use) as PaperUI modals. Blockly asks with the browser's prompt,
+// still in use) and a dropdown's "other…" as PaperUI modals. Blockly asks with the browser's prompt,
 // alert and confirm, which a panel's frame isn't allowed to open: without
 // this, "Create variable..." would do nothing.
 import { createSignal } from "solid-js";
@@ -59,7 +59,9 @@ export function BlocklyDialogs() {
                 {shown()?.kind === "prompt" ? (
                     <PaperInput
                         fullWidth
-                        placeholder="Name"
+                        // Blockly's own questions ("New variable name:") ask for a name; a dropdown's
+                        // "other…" asks by the input's name ("Version"), which is what it takes
+                        placeholder={/:\s*$/.test(shown()!.message) ? "Name" : shown()!.message}
                         value={value()}
                         onInput={(e) => setValue(e.currentTarget.value)}
                         onKeyDown={(e) => {
