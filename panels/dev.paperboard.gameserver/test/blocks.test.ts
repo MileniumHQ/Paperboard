@@ -88,14 +88,14 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect((await blocksApi.projects(PANEL_ID)).map((p) => [p.id, p.name]).sort()).toEqual([["s-a", "Survival"], ["s-t", "Island"]]);
         const all = await blocksApi.list(PANEL_ID);
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
-        expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
+        expect(of("type.")).toEqual(["automation", "backup", "datapack", "eula", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "crossplay", "crossplay-setting", "datapacks", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
+            commands: [...SHARED.commands, "accept-eula", "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "crossplay", "crossplay-setting", "datapacks", "eula", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "import-world", "install-terraria", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "import-world", "install-software", "install-terraria", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
             values: [...SHARED.values, "active-world", "banned-players", "world-file", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
@@ -278,6 +278,33 @@ describe("each server is a Blocks project with its game's blocks", () => {
         await expect(starting).rejects.toThrow();
         await state.waitFor("s-a", (s) => s.serverStatus === "online", "s-a online");
         await run("stop-server");
+    });
+
+    test("a Minecraft server starts once its EULA is accepted, and a start before then names the block that accepts it", async () => {
+        const eulaFile = path.join(serverDir, "eula.txt");
+        const kept = fs.readFileSync(eulaFile, "utf8");
+        fs.rmSync(eulaFile);
+        expect(await read("eula")).toEqual({ name: "Minecraft End User License Agreement", holder: "Mojang", address: "https://aka.ms/MinecraftEULA", accepted: false });
+        await expect(run("start-server")).rejects.toThrow(`Survival can't start until the Minecraft End User License Agreement is accepted: run its "Accept the EULA" block first`);
+        await expect(blocksApi.run(PANEL_ID, "start-server", { server: "s-a" })).rejects.toThrow(`run its "Accept the EULA" block first`);
+        // a start from the panel, or its automation, says where the panel accepts it
+        await expect(serverCalls("s-a").startServer()).rejects.toThrow("press Start on its Overview to read and accept it");
+        expect(await read("server-status")).toBe("offline");
+        expect(await serverCalls("s-a").readEula()).toEqual({ name: "Minecraft End User License Agreement", holder: "Mojang", url: "https://aka.ms/MinecraftEULA", accepted: false });
+
+        expect(await run("accept-eula")).toBeNull();
+        expect(fs.readFileSync(eulaFile, "utf8")).toBe("#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n");
+        expect(await read("eula")).toMatchObject({ accepted: true });
+        // the file the server wrote keeps its comments; only its answer changes
+        fs.writeFileSync(eulaFile, "#Mojang's note\n#Mon Dec 08 2026\neula=FALSE\n");
+        expect(await serverCalls("s-a").readEula()).toMatchObject({ accepted: false });
+        expect(await serverCalls("s-a").acceptEula()).toBe(true);
+        expect(fs.readFileSync(eulaFile, "utf8")).toBe("#Mojang's note\n#Mon Dec 08 2026\neula=true\n");
+        fs.writeFileSync(eulaFile, kept);
+
+        // a game that asks for none has no agreement, and no blocks for one
+        expect(await serverCalls("s-t").readEula()).toBeNull();
+        await expect(serverCalls("s-t").acceptEula()).rejects.toThrow("A Terraria server has no agreement to accept");
     });
 
     test("the values read the players online, and a kick announces the change before a fresh read shows it", async () => {

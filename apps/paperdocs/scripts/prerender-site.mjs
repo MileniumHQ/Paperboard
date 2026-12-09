@@ -169,6 +169,22 @@ await cp(join(ssr, "assets"), join(dist, "assets"), {
 });
 await cp(join(ssr, "site.css"), join(dist, "site.css"), { force: true });
 
+// The brand page's downloads are the repo's own branding files, served from
+// /brand/ under the names the page links.
+const branding = join(root, "..", "..", "branding");
+const BRAND_FILES = {
+    "paperboard-light.svg": "logo/paperboard-light.svg",
+    "paperboard-light.png": "logo/png/paperboard-light.png",
+    "paperboard-dark.svg": "logo/paperboard-dark.svg",
+    "paperboard-dark.png": "logo/png/paperboard-dark.png",
+    "paperboard-icon.svg": "icons/paperboard.svg",
+    "paperboard-icon.png": "icons/png/paperboard.png",
+};
+await mkdir(join(dist, "brand"), { recursive: true });
+for (const [name, source] of Object.entries(BRAND_FILES)) {
+    await cp(join(branding, source), join(dist, "brand", name));
+}
+
 // Every marketing heading, label, and button is set in PaperUI's Nunito, so
 // the marketing documents preload that one face instead of discovering it
 // only after both stylesheets have been parsed.

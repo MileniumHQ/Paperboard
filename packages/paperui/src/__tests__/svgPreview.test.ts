@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { readPicture } from "../templates/PaperPreview/viewers/picture";
+import { readPicture } from "../components/PaperPreview/viewers/picture";
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -4,9 +4,9 @@
 // and look, shared by everything that asks for it, and made a few at a time
 // so a folder of hundreds never stalls the page.
 
-import { loadWaveform } from "../../components/PaperAudio/waveform";
-import { renderModelThumbnail } from "../../components/PaperModel";
-import { renderPdfThumbnail } from "../../components/PaperPdf";
+import { loadWaveform } from "../PaperAudio/waveform";
+import { renderModelThumbnail } from "../PaperModel";
+import { renderPdfThumbnail } from "../PaperPdf";
 import { getVar } from "../../utils/theme";
 import { previewKind, previewModelFormat, type PaperPreviewKind } from "./kinds";
 import { loadPreviewFont } from "./viewers/FontView";

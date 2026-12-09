@@ -11,8 +11,19 @@ export const LEARN_LINKS = LEARN_PANELS.map(panel => ({
     label: panel.name, href: `/${panel.slug}`, image: panel.icon, description: panel.summary,
 }));
 export const SITE_LINKS = nav.site;
-/** the footer's Site column: the top bar's links plus the legal pages */
-export const FOOTER_SITE_LINKS = [...nav.site, ...nav.legal];
+/**
+ * the footer's Site column: the top bar's links, plus the footer-only pages,
+ * each placed after the link it names or at the end
+ */
+export const FOOTER_SITE_LINKS = nav.footer.reduce<Array<{ label: string; href: string }>>(
+    (links, { after, ...link }) => {
+        const at = after ? links.findIndex((entry) => entry.href === after) : -1;
+        if (after && at < 0) throw new Error(`nav.json: footer link ${link.href} follows ${after}, which the top bar doesn't have`);
+        links.splice(at < 0 ? links.length : at + 1, 0, link);
+        return links;
+    },
+    [...nav.site],
+);
 export const DOWNLOAD = nav.download;
 
 export const DOCS_LINKS = Object.entries(metaSections).map(([key, meta]) => ({

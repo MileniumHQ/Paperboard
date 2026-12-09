@@ -2,7 +2,7 @@ import styles from "./index.module.css";
 import { createContext, onCleanup, useContext, Show, splitProps, type JSX, type ParentProps } from "solid-js";
 import { PaperPage, type PaperPageWidth } from "../PaperPage";
 import { usePaperPanel } from "../../contexts/panel";
-import { PaperSlidePage } from "../../components/PaperSlidePage";
+import { PaperSlidePage } from "../PaperSlidePage";
 import { createPlace } from "../../utils/places";
 import { cx } from "../../utils/cx";
 

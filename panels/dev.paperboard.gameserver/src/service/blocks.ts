@@ -6,12 +6,13 @@ import type { BlockCommandDefinition, BlockEventDefinition, BlockInputDefinition
 import { backupApi, backupProgressFraction, blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
-import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
+import { assertSetUp, restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
 import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
 import type { GameOption } from "../games/types";
+import { assertEulaAccepted, EULA_TYPE } from "./eula";
 import { backUp, restoreBackup } from "./backups";
 import { BLOCKS_BACKUP_LABEL, MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 import { randomUUID } from "node:crypto";
@@ -127,7 +128,7 @@ const WORLD_TYPE: BlockTypeDefinition = {
 
 /** The types every game's blocks use, reading who's online on each server. A game adds its own through blockTypes(). */
 export function sharedTypes(onlinePlayers: (server: string) => readonly string[], servers: () => readonly string[]): BlockTypeDefinition[] {
-    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE];
+    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE, EULA_TYPE];
 }
 
 /** The server's automation as its value reads. */
@@ -153,9 +154,13 @@ const DAILY_RESTART_CHOICES = [
  * Starts a server, as Start the Server does: done once it is online. A start
  * that ends offline first (a crash, a missing file) fails, since a flow after
  * it would act on a server that isn't there. A stopped run stops waiting; the
- * server keeps starting.
+ * server keeps starting. One whose agreement isn't accepted names the block
+ * that accepts it.
  */
 export async function startFromBlocks(ctx: Server, signal?: AbortSignal): Promise<void> {
+    // what's missing first: an agreement accepted on a server with no game wouldn't start it
+    assertSetUp(ctx);
+    await assertEulaAccepted(ctx, "blocks");
     await startServerInstance(ctx);
     await new Promise<void>((resolve, reject) => {
         const end = (settle: () => void) => {

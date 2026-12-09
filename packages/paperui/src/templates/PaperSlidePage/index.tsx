@@ -1,9 +1,9 @@
 import { type JSX, Show, children, createEffect, createSignal, on, onCleanup, useContext } from "solid-js";
 import { PaperPlaceScope, PlacePagesContext } from "../../contexts/place";
 import { PaperSlidePageTitleContext, useSlidePageTitle } from "../../contexts/slidePage";
-import { PaperButton } from "../PaperButton";
-import { PaperIcon } from "../PaperIcon";
-import { PaperPageBar } from "../PaperPageBar";
+import { PaperButton } from "../../components/PaperButton";
+import { PaperIcon } from "../../components/PaperIcon";
+import { PaperPageBar } from "../../components/PaperPageBar";
 import { createSwipeBack } from "../../utils/swipeBack";
 import { createNavigationBack } from "../../utils/navigationBack";
 import { backInside, createPlace } from "../../utils/places";

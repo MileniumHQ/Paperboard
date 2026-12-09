@@ -1,11 +1,11 @@
 import styles from "./PaperPreviewModal.module.css";
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
 import { PictureFitContext, type PictureFit } from "./fit";
-import { ModalLayer } from "../../components/PaperModal/layer";
-import { PaperButton } from "../../components/PaperButton";
-import { PaperIcon } from "../../components/PaperIcon";
-import { PaperTable } from "../../components/PaperTable";
-import { prefersNativeVideo } from "../../components/PaperVideo";
+import { ModalLayer } from "../PaperModal/layer";
+import { PaperButton } from "../PaperButton";
+import { PaperIcon } from "../PaperIcon";
+import { PaperTable } from "../PaperTable";
+import { prefersNativeVideo } from "../PaperVideo";
 import { cx } from "../../utils/cx";
 import { previewKind } from "./kinds";
 import { PaperPreview, type PaperPreviewFile } from "./PaperPreview";

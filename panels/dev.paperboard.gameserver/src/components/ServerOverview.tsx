@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Index, on, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Index, on, Show, type JSX } from "solid-js";
 import {
     PaperFlex,
     PaperText,
@@ -14,6 +14,7 @@ import {
     PaperQuote,
     PaperStatTile,
     PaperModal,
+    PaperLink,
     createAction,
     showError,
 } from "@mileniumhq/paperui";
@@ -24,6 +25,8 @@ import { errorMessage } from "../lib/failure";
 import type { Control } from "../games/types";
 import type { OverviewStats } from "./overviewStats";
 import { joinPort, portMoveText, portSpan } from "../core/portNames";
+import { gameFor } from "../games";
+import type { ServerCalls } from "../lib/api";
 
 /** What a game's Overview says under the address, beside the button that edits it. */
 export function EditableDetail(props: { edit: string; onEdit(): void; children: JSX.Element }) {
@@ -88,12 +91,34 @@ export default function ServerOverview(props: {
         sent.catch((err) => showError(broadcast ? "Couldn't send the message" : "Couldn't run the command", errorMessage(err)));
     };
 
+    // a game whose maker requires an agreement starts once it's accepted: the
+    // first Start asks for it, and accepting it starts the server
+    const [eula, setEula] = createSignal<NonNullable<Awaited<ReturnType<ServerCalls["readEula"]>>> | null>(null);
+    // the last one asked stays on the modal while it closes, so it animates out instead of emptying
+    const shownEula = createMemo<ReturnType<typeof eula>>((prev) => eula() ?? prev, null);
+    const checking = createAction({ message: errorMessage });
+    const accepting = createAction({ message: errorMessage });
+    const start = () => {
+        if (!gameFor(summary().game).eula) return startServer();
+        void checking.run("Couldn't start the server", async () => {
+            const view = await calls.readEula();
+            if (view && !view.accepted) setEula(view);
+            else startServer();
+        });
+    };
+    const acceptAndStart = () =>
+        void accepting.run("Couldn't accept the agreement", async () => {
+            await calls.acceptEula();
+            setEula(null);
+            startServer();
+        });
+
     // stopping disconnects whoever is playing, so with anyone on it asks first
     const [askStop, setAskStop] = createSignal(false);
     const playing = () => onlinePlayers().length;
     const stop = () => (playing() > 0 ? setAskStop(true) : stopServer());
-    // the question of stopping it says nothing once that state is gone
-    createEffect(on(serverStatus, () => setAskStop(false), { defer: true }));
+    // the question of stopping it, or of the agreement to start it, says nothing once that state is gone
+    createEffect(on(serverStatus, () => { setAskStop(false); setEula(null); }, { defer: true }));
     // its computer can't be asked: how it was last seen isn't said to be how it is, and nothing counts on
     const away = () => summary().away;
     const badge = (): ReturnType<typeof getStatusBadge> => (away() ? { label: "Unreachable", variant: "monochrome" } : getStatusBadge(serverStatus()));
@@ -120,7 +145,7 @@ export default function ServerOverview(props: {
                     <PaperFlex gap="half" direction="row" align="center" wrap>
                         <Show when={serverStatus() === "offline"}>
                             <PaperEffect>
-                                <PaperButton disabled={away()} onClick={startServer}>
+                                <PaperButton disabled={away()} busy={checking.busy()} onClick={start}>
                                     <PaperIcon>power</PaperIcon>
                                     Start
                                 </PaperButton>
@@ -218,6 +243,30 @@ export default function ServerOverview(props: {
                 <PaperText preset="body">
                     {playing() === 1 ? "1 player is" : `${playing()} players are`} online. Stopping the server disconnects them.
                 </PaperText>
+            </PaperModal>
+
+            <PaperModal
+                open={eula() !== null}
+                title={shownEula()?.name}
+                size="small"
+                onClose={() => setEula(null)}
+                footer={
+                    <>
+                        <PaperButton variant="text" onClick={() => setEula(null)}>Cancel</PaperButton>
+                        <PaperButton busy={accepting.busy()} onClick={acceptAndStart}>Accept & Start</PaperButton>
+                    </>
+                }
+            >
+                <Show when={shownEula()}>
+                    {(shown) => (
+                        <PaperFlex direction="column" gap="half">
+                            <PaperText preset="body">
+                                {shown().holder} requires accepting its agreement before the server can run.
+                            </PaperText>
+                            <PaperLink href={shown().url} target="_blank">Read the agreement</PaperLink>
+                        </PaperFlex>
+                    )}
+                </Show>
             </PaperModal>
 
             <ServerIssueModal />

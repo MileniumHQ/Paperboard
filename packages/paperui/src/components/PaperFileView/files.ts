@@ -4,7 +4,7 @@
 // so a file's symbol here and in its preview never disagree.
 
 import { formatBytes } from "../../utils/bytes";
-import { previewExtension, previewIcon, previewKind, previewKindLabel, type PaperPreviewKind } from "../../templates/PaperPreview/kinds";
+import { previewExtension, previewIcon, previewKind, previewKindLabel, type PaperPreviewKind } from "../PaperPreview/kinds";
 import type { PaperFileViewEntry, PaperFileViewFiles, PaperFileViewSort } from "./types";
 
 export interface PaperFileViewKind {

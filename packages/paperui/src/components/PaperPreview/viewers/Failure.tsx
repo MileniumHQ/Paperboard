@@ -1,5 +1,5 @@
 import styles from "./viewers.module.css";
-import { PaperEmptyState } from "../../../components/PaperEmptyState";
+import { PaperEmptyState } from "../../PaperEmptyState";
 
 /**
  * Why a file isn't shown, on a sheet of its own: a preview may sit on a
