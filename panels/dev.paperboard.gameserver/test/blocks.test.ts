@@ -3,7 +3,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { backupLocationsApi, blocksApi, getTransport, type BackupRecord } from "@mileniumhq/paperapi";
+import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
+import { strToU8, zipSync } from "fflate";
+import { PNG } from "pngjs";
 import { panelCalls, serverCalls } from "./helpers/serverCall";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { installFakeJava } from "./helpers/fakeJava";
@@ -87,8 +89,8 @@ describe("each server is a Blocks project with its game's blocks", () => {
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
         expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "reset-world", "set-game-rule", "set-resource-pack", "set-resource-pack-address", "switch-world", "uninstall-plugins", "unwhitelist-player", "whitelist-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "datapacks", "game-rule", "modpack", "operators", "player-by-uuid", "player-statistics", "plugins", "resource-pack", "statistics-of", "whitelisted-players", "worlds"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "crossplay-setting", "datapacks", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
@@ -129,6 +131,60 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect(await read("modpack")).toBeNull();
         expect(await run("remove-resource-pack")).toBeNull();
         expect(await read("resource-pack")).toBeNull();
+    });
+
+    test("a version dropdown follows the project or software picked beside it, and is empty until one is", async () => {
+        expect(await blocksApi.choices(PANEL_ID, "s-a/command.install-plugin", "version")).toEqual([]);
+        expect(await blocksApi.choices(PANEL_ID, "s-a/command.install-software", "version")).toEqual([]);
+        const schema = (await blocksApi.list(PANEL_ID)).find((b) => b.entry === "s-a/command.install-software")!.schema as any;
+        expect(schema.inputs.version).toMatchObject({ dynamicChoices: true, anyValue: true });
+    });
+
+    test("a loader setting is picked from the software's, its value from what that setting offers, and set as the Loader tab sets it", async () => {
+        fs.cpSync(path.join(import.meta.dir, "fixtures", "loader", "paper-26.3"), serverDir, { recursive: true });
+        const settings = await blocksApi.choices(PANEL_ID, "s-a/command.set-loader-setting", "setting");
+        expect(settings).toContainEqual({ label: "Redstone implementation (paper-world-defaults.yml)", value: "paper.redstone" });
+        expect(await blocksApi.choices(PANEL_ID, "s-a/command.set-loader-setting", "value", { inputs: { setting: "paper.redstone" } })).toEqual([
+            { label: "Vanilla", value: "VANILLA" },
+            { label: "Eigencraft", value: "EIGENCRAFT" },
+            { label: "Alternate Current", value: "ALTERNATE_CURRENT" },
+        ]);
+        expect(await read("loader-setting", { setting: "paper.redstone" })).toBe("VANILLA");
+        await run("set-loader-setting", { setting: "paper.redstone", value: "EIGENCRAFT" });
+        expect(await read("loader-setting", { setting: "paper.redstone" })).toBe("EIGENCRAFT");
+        // the tab's own check refuses what it would refuse
+        await expect(run("set-loader-setting", { setting: "paper.redstone", value: "EIGENCRAFT; rm" })).rejects.toThrow();
+        await expect(run("set-loader-setting", { setting: "paper.nope", value: "1" })).rejects.toThrow('"Setting" must be one of');
+    });
+
+    test("the icon, world and add-on blocks take and give files as the tabs do", async () => {
+        // any PNG becomes the 64 by 64 icon the game shows; nothing else is taken
+        expect(await read("server-icon")).toBeNull();
+        const big = new PNG({ width: 128, height: 96 });
+        big.data.fill(200);
+        await run("set-server-icon", { icon: blockFile("logo.png", "image/png", PNG.sync.write(big)) });
+        const icon = await read<BlockFile>("server-icon");
+        expect(icon).toMatchObject({ name: "server-icon.png", type: "image/png" });
+        const shown = PNG.sync.read(Buffer.from(blockFileBytes(icon)));
+        expect([shown.width, shown.height, shown.data[0]]).toEqual([64, 64, 200]);
+        await expect(run("set-server-icon", { icon: blockFile("logo.webp", "image/webp", new Uint8Array([1])) })).rejects.toThrow("A server icon is made from a PNG, and logo.webp is image/webp");
+        await run("remove-server-icon");
+        expect(await read("server-icon")).toBeNull();
+
+        // a world goes out as a zip and comes back in under another name
+        writeTree(serverDir, { "Exported/level.dat": "level" });
+        const zip = await run<BlockFile>("export-world", { world: "Exported" });
+        expect(zip).toMatchObject({ name: "Exported.zip", type: "application/zip" });
+        await run("import-world", { file: zip, world: "Imported" });
+        expect(fs.readFileSync(path.join(serverDir, "Imported", "level.dat"), "utf8")).toBe("level");
+        expect(fs.readdirSync(path.join(serverDir, ".paperboard-transfer"))).toEqual([]);
+
+        // an uploaded plugin is checked and moved into place, as the Plugins tab's Upload is
+        const jar = zipSync({ "plugin.yml": strToU8("name: Hello\nmain: x.Main\n") });
+        await run("upload-plugin", { file: blockFile("Hello.jar", "application/java-archive", jar) });
+        expect(fs.existsSync(path.join(serverDir, "plugins", "Hello.jar"))).toBe(true);
+        await expect(run("upload-plugin", { file: blockFile("notes.jar", "application/java-archive", strToU8("not a zip")) })).rejects.toThrow("notes.jar is not a zip file");
+        await run("delete-plugin", { file: "Hello.jar" });
     });
 
     test("Terraria's world blocks name the world its next start makes, and its message of the day is set as the Overview sets it", async () => {

@@ -499,26 +499,43 @@ export async function installPluginVersion(
     return installed;
 }
 
-/**
- * Installs a Modrinth plugin or mod's newest build for the server's software
- * and Minecraft version, with its dependencies, as the Plugins tab does.
- * Only an exact build installs: the tab asks before an install for another
- * version, and nothing here can.
- */
-export async function installLatestPlugin(
+/** A Modrinth plugin or mod project, and its builds for the server's software and Minecraft version, newest first. */
+export async function pluginBuilds(
     project: unknown,
     target: PluginTarget,
-    deps: PluginInstallDeps,
-): Promise<{ file: string; name: string; version: string }> {
+    deps: Pick<PluginInstallDeps, "fetchJson">,
+): Promise<{ meta: ReturnType<typeof parseModrinthProject>; builds: ModrinthVersion[] }> {
     const id = assertModrinthId(project, "Plugin");
     const loader = loaderOf(target);
     if (!target.mcVersion) throw new Error("Choose a server version before installing plugins.");
+    const mcVersion = target.mcVersion;
     const meta = parseModrinthProject(await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(id)}`));
-    const build = (await modrinthVersions(deps.fetchJson, meta.projectId, { loaders: [loader], gameVersions: [target.mcVersion] }))
+    const builds = (await modrinthVersions(deps.fetchJson, meta.projectId, { loaders: [loader], gameVersions: [mcVersion] }))
         .map(parseModrinthVersion)
-        .find((v): v is ModrinthVersion => v !== null && v.gameVersions.includes(target.mcVersion) && v.loaders.includes(loader));
-    if (!build) throw new Error(`${meta.title} has no build for Minecraft ${target.mcVersion} on ${SOFTWARE[target.software].name}`);
-    if (build.projectId !== meta.projectId) throw new Error("Modrinth answered with a different project's version");
+        .filter((v): v is ModrinthVersion => v !== null && v.gameVersions.includes(mcVersion) && v.loaders.includes(loader));
+    if (builds.some((build) => build.projectId !== meta.projectId)) throw new Error("Modrinth answered with a different project's version");
+    return { meta, builds };
+}
+
+/**
+ * Installs a build of a Modrinth plugin or mod for the server's software and
+ * Minecraft version, with its dependencies, as the Plugins tab does: the one
+ * numbered `version`, or the newest. Only an exact build installs: the tab
+ * asks before an install for another version, and nothing here can.
+ */
+export async function installPluginBuild(
+    project: unknown,
+    version: string | undefined,
+    target: PluginTarget,
+    deps: PluginInstallDeps,
+): Promise<{ file: string; name: string; version: string }> {
+    const { meta, builds } = await pluginBuilds(project, target, deps);
+    const build = version === undefined ? builds[0] : builds.find((b) => b.versionNumber === version);
+    if (!build) {
+        throw new Error(version === undefined
+            ? `${meta.title} has no build for Minecraft ${target.mcVersion} on ${SOFTWARE[target.software].name}`
+            : `${meta.title} has no build ${version} for Minecraft ${target.mcVersion} on ${SOFTWARE[target.software].name}`);
+    }
     const [main] = await installPluginVersion({ projectId: meta.projectId, slug: meta.slug, title: meta.title, iconUrl: meta.iconUrl, versionId: build.id }, target, deps);
     return { file: main!.filename, name: meta.title, version: main!.versionNumber };
 }

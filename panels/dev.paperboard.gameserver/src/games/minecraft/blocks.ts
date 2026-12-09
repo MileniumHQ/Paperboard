@@ -6,12 +6,12 @@ import { needsCall, playerEvents, runGameCall } from "../../service/blocks";
 import { listListed } from "../../service/playerLists";
 import { listPlayerStats } from "../../service/playerStats";
 import { listWorlds, resolveLevelName } from "../../service/worlds";
-import { installLatestPlugin, listInstalledPlugins, livePluginInstallDeps, pluginTarget, uninstallAllPlugins } from "../../service/plugins";
+import { installPluginBuild, listInstalledPlugins, livePluginInstallDeps, pluginBuilds, pluginTarget, uninstallAllPlugins } from "../../service/plugins";
 import { deletePlayerData } from "../../service/players";
 import { setGamerule } from "../../service/gamerules";
 import type { PlayerStatSummary } from "../../core/playerStats";
 import { gamerulesFor } from "../../core/gamerules";
-import { SOFTWARE_IDS } from "../../software/catalog";
+import { isServerSoftware, SOFTWARE_IDS } from "../../software/catalog";
 import { SOFTWARE_NAMES } from "../../lib/software";
 import {
     activateWorld,
@@ -24,6 +24,10 @@ import {
     removeWorld,
 } from "./calls";
 import { resetWorldFiles } from "../../service/diagnostics";
+import type { BlockChoice, BlockInputDefinition } from "@mileniumhq/paperapi";
+import { fileBlocks } from "./fileBlocks";
+import { loaderBlocks } from "./loaderBlocks";
+import { mergeBlocks } from "../../service/blocks";
 
 
 /** Minecraft's types, beside the shared ones (its worlds are the shared World); the panel registers them. */
@@ -92,6 +96,31 @@ const statisticsValue = (stats: PlayerStatSummary) => ({
 });
 
 const player = { type: "player", name: "Player" } as const;
+
+/** Each version once, by its number: the newest first, as Modrinth lists them. */
+const versionChoices = (versions: readonly { versionNumber: string }[]): BlockChoice[] =>
+    [...new Set(versions.map((v) => v.versionNumber))].map((number) => ({ label: number, value: number }));
+
+/**
+ * A Modrinth project's version, picked from the ones it has for this server
+ * once the project is named beside it; the newest when left out.
+ */
+function versionInput(project: string, list: (project: string) => Promise<readonly { versionNumber: string }[]>): BlockInputDefinition {
+    return {
+        type: "text",
+        name: "Version",
+        optional: true,
+        description: "A version Modrinth lists for it on this server; the newest when left out",
+        choices: async (_ctx, inputs) => (typeof inputs[project] === "string" ? versionChoices(await list(inputs[project] as string)) : []),
+    };
+}
+
+/** The version numbered `number` of those listed, or the newest without one; throws naming what has none. */
+function pickVersion<T extends { versionNumber: string }>(versions: readonly T[], number: string | undefined, what: string): T {
+    const picked = number === undefined ? versions[0] : versions.find((v) => v.versionNumber === number);
+    if (!picked) throw new Error(number === undefined ? `${what} has no version for this server` : `${what} has no version ${number} for this server`);
+    return picked;
+}
 
 /** Commands that do one thing to one player. */
 function playerCommands(ctx: Server): BlockCommandDefinition[] {
@@ -163,6 +192,10 @@ function gameruleBlocks(ctx: Server): { command: BlockCommandDefinition; value: 
 }
 
 export function minecraftBlocks(ctx: Server): BlockSet {
+    return mergeBlocks(coreBlocks(ctx), fileBlocks(ctx), loaderBlocks(ctx));
+}
+
+function coreBlocks(ctx: Server): BlockSet {
     const world = { type: "text", name: "World" } as const;
     const roster = (id: string, name: string, icon: string, flag: "whitelisted" | "op" | "banned"): BlockValueDefinition => ({
         id, name, category: "Players", icon, type: "list<player>",
@@ -227,7 +260,18 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 text: "Install {software} {version}",
                 inputs: {
                     software: { type: "text", name: "Software", choices: SOFTWARE_IDS.map((value) => ({ label: SOFTWARE_NAMES[value], value })) },
-                    version: { type: "text", name: "Version", maxLength: 64 },
+                    version: {
+                        type: "text",
+                        name: "Version",
+                        maxLength: 64,
+                        // the releases of the software picked beside it; a snapshot is typed in
+                        anyValue: true,
+                        choices: async (_ctx, { software }) => {
+                            if (!isServerSoftware(software)) return [];
+                            const versions = await runGameCall(ctx, "listSoftwareVersions", { software });
+                            return versions.filter((v) => v.installable && v.type === "release").map((v) => ({ label: v.id, value: v.id }));
+                        },
+                    },
                 },
                 run: async ({ software, version }: { software: string; version: string }) => {
                     await installVersion(ctx, software, version);
@@ -238,12 +282,15 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 name: "Install Plugin",
                 category: "Plugins",
                 icon: "download",
-                description: "Installs a Modrinth plugin or mod's newest build for this server's software and Minecraft version; it loads when the server next starts",
-                text: "Install plugin {plugin}",
-                inputs: { plugin: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as essentialsx" } },
+                description: "Installs a build of a Modrinth plugin or mod for this server's software and Minecraft version, the newest unless one is picked; it loads when the server next starts",
+                text: "Install plugin {plugin} version {version}",
+                inputs: {
+                    plugin: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as essentialsx" },
+                    version: versionInput("plugin", async (plugin) => (await pluginBuilds(plugin, pluginTarget(ctx.state), livePluginInstallDeps(ctx))).builds),
+                },
                 output: "plugin",
-                run: async ({ plugin }: { plugin: string }) => {
-                    return installLatestPlugin(plugin, pluginTarget(ctx.state), livePluginInstallDeps(ctx));
+                run: async ({ plugin, version }: { plugin: string; version?: string }) => {
+                    return installPluginBuild(plugin, version, pluginTarget(ctx.state), livePluginInstallDeps(ctx));
                 },
             }),
             needsCall(ctx, "deletePlugin", {
@@ -271,12 +318,16 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 name: "Install Datapack",
                 category: "Datapacks",
                 icon: "download",
-                description: "Installs a Modrinth datapack's build for this server's Minecraft version into the active world",
-                text: "Install datapack {datapack}",
-                inputs: { datapack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as terralith" } },
+                description: "Installs a build of a Modrinth datapack for this server's Minecraft version into the active world, the newest unless one is picked",
+                text: "Install datapack {datapack} version {version}",
+                inputs: {
+                    datapack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as terralith" },
+                    version: versionInput("datapack", (datapack) => runGameCall(ctx, "listDatapackVersions", { projectId: datapack })),
+                },
                 output: "datapack",
-                run: async ({ datapack }: { datapack: string }) => {
-                    const installed = await runGameCall(ctx, "installDatapack", { projectId: datapack });
+                run: async ({ datapack, version }: { datapack: string; version?: string }) => {
+                    const versionId = version === undefined ? undefined : pickVersion(await runGameCall(ctx, "listDatapackVersions", { projectId: datapack }), version, datapack).id;
+                    const installed = await runGameCall(ctx, "installDatapack", { projectId: datapack, ...(versionId ? { versionId } : {}) });
                     const listing = await runGameCall(ctx, "listDatapacks", undefined);
                     const pack = listing.packs.find((p) => p.name === installed.name);
                     if (!pack) throw new Error(`${installed.name} was installed, but the active world doesn't list it`);
@@ -307,12 +358,10 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 text: "Install modpack {modpack} version {version}",
                 inputs: {
                     modpack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" },
-                    version: { type: "text", name: "Version", optional: true, description: "A version number Modrinth lists for it" },
+                    version: versionInput("modpack", (modpack) => runGameCall(ctx, "listModpackVersions", { projectId: modpack })),
                 },
                 run: async ({ modpack, version }: { modpack: string; version?: string }) => {
-                    const versions = await runGameCall(ctx, "listModpackVersions", { projectId: modpack });
-                    const chosen = version ? versions.find((v) => v.versionNumber === version || v.id === version) : versions[0];
-                    if (!chosen) throw new Error(version ? `${modpack} has no version ${version} for this server's software` : `${modpack} has no version for this server's software`);
+                    const chosen = pickVersion(await runGameCall(ctx, "listModpackVersions", { projectId: modpack }), version, modpack);
                     await runGameCall(ctx, "installModpack", { projectId: modpack, versionId: chosen.id });
                 },
             }),
@@ -331,11 +380,15 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                 name: "Set Resource Pack",
                 category: "Resource Pack",
                 icon: "palette",
-                description: "Offers players a Modrinth resource pack's build for this server's Minecraft version when they join, in place of the one it offered",
-                text: "Set the resource pack to {pack}",
-                inputs: { pack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" } },
-                run: async ({ pack }: { pack: string }) => {
-                    await runGameCall(ctx, "selectResourcePack", { projectId: pack });
+                description: "Offers players a build of a Modrinth resource pack for this server's Minecraft version when they join, the newest unless one is picked, in place of the one it offered",
+                text: "Set the resource pack to {pack} version {version}",
+                inputs: {
+                    pack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" },
+                    version: versionInput("pack", (pack) => runGameCall(ctx, "listResourcePackVersions", { projectId: pack })),
+                },
+                run: async ({ pack, version }: { pack: string; version?: string }) => {
+                    const versionId = version === undefined ? undefined : pickVersion(await runGameCall(ctx, "listResourcePackVersions", { projectId: pack }), version, pack).id;
+                    await runGameCall(ctx, "selectResourcePack", { projectId: pack, ...(versionId ? { versionId } : {}) });
                 },
             }),
             needsCall(ctx, "selectResourcePack", {

@@ -502,6 +502,8 @@ const BLOCK_CATEGORIES = [
     { name: "Datapacks", icon: "deployed_code" },
     { name: "Modpack", icon: "package_2" },
     { name: "Resource Pack", icon: "palette" },
+    { name: "Loader", icon: "settings_applications" },
+    { name: "Crossplay", icon: "devices" },
     { name: "Backups", icon: "backup" },
     { name: "Automation", icon: "autorenew" },
     { name: "Logs", icon: "receipt_long" },
