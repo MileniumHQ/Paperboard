@@ -27,8 +27,8 @@
 .icon {
     display: inline-flex;
     flex-shrink: 0;
-    /* no tile behind it, so it is drawn larger to hold the same weight */
-    font-size: var(--paper-control-size-medium);
+    /* no tile behind it, so it is drawn at the largest icon size */
+    font-size: var(--paper-icon-size-huge);
     color: var(--paper-primary-ink);
 }
 
