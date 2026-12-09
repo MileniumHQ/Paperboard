@@ -94,8 +94,8 @@ describe("each server is a Blocks project with its game's blocks", () => {
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "worlds"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "import-world", "install-terraria", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "world-file", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
 

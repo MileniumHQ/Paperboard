@@ -21,8 +21,8 @@ import { recoverRelease } from "../releaseSwap";
 import { consoleInput } from "./windows";
 import { XNA_4 } from "../windowsRuntime";
 import { provideWindowsRuntime } from "../windowsRuntimeInstall";
-import { discardUpload, importUpload, inspectUpload, listWorlds, trashWorld } from "./worldStore";
-import { WORLD_GENERATION } from "./index";
+import { discardUpload, importUpload, inspectUpload, listWorlds, trashWorld, UPLOAD_DIR } from "./worldStore";
+import { options, WORLD_GENERATION } from "./index";
 import { parseConsoleLine, playerName, PlayerStore, stripPrompt, type ConsoleEvent } from "./roster";
 import { TRIGGER_IDS } from "../../service/contract";
 
@@ -203,12 +203,21 @@ export function terrariaService(ctx: Server): GameService {
                 ban: (name) => runGameCall(ctx, "terrariaBan", { name }),
                 unban: (name) => runGameCall(ctx, "terrariaUnban", { name }),
                 banned: async () => (await store().bans()).map((ban) => ban.name),
-            }), worldBlocks({
+            }), worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "terrariaWorlds", undefined),
                 play: (name) => runGameCall(ctx, "terrariaWorld", { name, create: false }),
-                create: (name) => runGameCall(ctx, "terrariaWorld", { name, create: true }),
+                generation: options.filter((o) => o.scope === "world"),
+                createText: "Create world {world}, size {autocreate}, {difficulty}, seed {seed}",
+                create: (name, generation) => runGameCall(ctx, "terrariaWorld", { name, create: true, generation }),
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
-            }, "it generates on the next start"), {
+                file: async (name) => path.join(await ctx.root(), "worlds", `${worldName(name)}.wld`),
+                upload: {
+                    dir: UPLOAD_DIR,
+                    extension: ".wld",
+                    inspect: (file) => runGameCall(ctx, "terrariaWorldInspect", { file }),
+                    add: (file, name) => runGameCall(ctx, "terrariaWorldImport", { file, name }),
+                },
+            }, "it generates on the next start"), (await import("./blocks")).terrariaBlocks(ctx), {
                 commands: [{
                     id: "set-message-of-the-day",
                     name: "Set Message of the Day",

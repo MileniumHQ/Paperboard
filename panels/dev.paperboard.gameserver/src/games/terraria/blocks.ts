@@ -1,0 +1,109 @@
+// Terraria's blocks for its software and its mods, beside the player and
+// world ones its service gives. Each runs the call its tab runs.
+import type { BlockFile, BlockSet } from "@mileniumhq/paperapi";
+import type { Server } from "../../service/server";
+import { needsCall, runGameCall, stageBlockFile } from "../../service/blocks";
+import { SOFTWARE, softwareName } from "./catalog";
+
+const applies = "a running server takes it at its next start";
+
+export function terrariaBlocks(ctx: Server): BlockSet {
+    const mod = {
+        type: "text",
+        name: "Mod",
+        description: "Its file in Mods",
+        choices: async () => (await runGameCall(ctx, "terrariaMods", undefined)).mods.map((m) => ({ label: m.record?.title ?? m.info?.displayName ?? m.file, value: m.file })),
+    };
+    return {
+        values: [
+            needsCall(ctx, "terrariaMods", {
+                id: "mods",
+                name: "Mods",
+                category: "Plugins",
+                icon: "extension",
+                description: "The files of the mods the server has, as Mods lists them",
+                type: "list<text>",
+                read: async () => (await runGameCall(ctx, "terrariaMods", undefined)).mods.map((m) => m.file),
+            }),
+        ],
+        commands: [
+            {
+                id: "install-terraria",
+                name: "Install Terraria",
+                category: "Server",
+                icon: "deployed_code",
+                description: "Installs a release of Terraria or tModLoader, as setup does; a server keeps the software and release it was set up with",
+                text: "Install {software} {version}",
+                inputs: {
+                    software: { type: "text", name: "Software", choices: SOFTWARE.map((value) => ({ label: softwareName(value), value })) },
+                    version: {
+                        type: "text",
+                        name: "Version",
+                        choices: async (_block, { software }) => {
+                            if (software !== "vanilla" && software !== "tmodloader") throw new Error("Choose the software first");
+                            const { releases, tmodloaderReleases } = await runGameCall(ctx, "terrariaVersions", undefined);
+                            return (software === "tmodloader" ? tmodloaderReleases : releases).map(({ version }) => ({ label: version, value: version }));
+                        },
+                    },
+                },
+                run: async ({ software, version }: { software: "vanilla" | "tmodloader"; version: string }) => {
+                    await runGameCall(ctx, "terrariaInstall", { software, version });
+                },
+            },
+            needsCall(ctx, "terrariaModInstall", {
+                id: "install-mod",
+                name: "Install Mod",
+                category: "Plugins",
+                icon: "download",
+                description: `Installs a Steam Workshop mod and the mods it needs, as Mods does; ${applies}`,
+                text: "Install mod {mod}",
+                inputs: {
+                    mod: {
+                        type: "text",
+                        name: "Workshop Item",
+                        description: "Its Steam Workshop id",
+                        anyValue: true,
+                        choices: async () => (await runGameCall(ctx, "terrariaModSearch", { query: "", sort: "subscriptions" })).items.map((item) => ({ label: item.title, value: item.id })),
+                    },
+                },
+                run: async ({ mod }: { mod: string }) => {
+                    await runGameCall(ctx, "terrariaModInstall", { id: mod, dependencies: [] });
+                },
+            }),
+            needsCall(ctx, "terrariaModUpdates", {
+                id: "update-mods",
+                name: "Update Mods",
+                category: "Plugins",
+                icon: "sync",
+                description: `Downloads the newest upload of every Steam Workshop mod, as Mods does; ${applies}`,
+                output: "list<text>",
+                outputName: "Updated Mods",
+                run: async () => (await runGameCall(ctx, "terrariaModUpdates", undefined)).result.updated,
+            }),
+            needsCall(ctx, "terrariaModRemove", {
+                id: "remove-mod",
+                name: "Remove Mod",
+                category: "Plugins",
+                icon: "delete",
+                description: `Uninstalls a mod, unless another mod needs it; ${applies}`,
+                text: "Remove mod {mod}",
+                inputs: { mod },
+                run: async ({ mod }: { mod: string }) => {
+                    await runGameCall(ctx, "terrariaModRemove", { file: mod });
+                },
+            }),
+            needsCall(ctx, "terrariaModUpload", {
+                id: "add-mod-file",
+                name: "Add Mod File",
+                category: "Plugins",
+                icon: "upload",
+                description: `Adds a .tmod file, as uploading one in Mods does; ${applies}`,
+                text: "Add mod file {file}",
+                inputs: { file: { type: "file", name: "Mod File" } },
+                output: "list<text>",
+                outputName: "Added Mods",
+                run: async ({ file }: { file: BlockFile }) => (await runGameCall(ctx, "terrariaModUpload", { stage: await stageBlockFile(ctx, file) })).result.added,
+            }),
+        ],
+    };
+}

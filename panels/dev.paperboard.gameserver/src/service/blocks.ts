@@ -2,8 +2,8 @@
 // a Blocks project of its own; what every game shares is here, and a game
 // adds its own through its service's blocks().
 import type { Server } from "./server";
-import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, blockFile, blockFileBytes, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import type { BlockCommandDefinition, BlockEventDefinition, BlockInputDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -11,6 +11,7 @@ import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
+import type { GameOption } from "../games/types";
 import { backUp, restoreBackup } from "./backups";
 import { MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 import { randomUUID } from "node:crypto";
@@ -538,15 +539,50 @@ export interface WorldShelf {
     list(): Promise<{ name: string; active: boolean; generated: boolean }[]>;
     /** makes a world the one the server starts with */
     play(name: string): Promise<unknown>;
-    /** makes a new world the one the server starts with, from the settings New World last used */
-    create(name: string): Promise<unknown>;
+    /** the settings New World asks for (the game's options of the "world" scope), which Create World takes as inputs */
+    generation: readonly GameOption[];
+    /** what Create World says: {world}, and each setting by its input key (its option id in kebab case) */
+    createText: string;
+    /** makes a new world the one the server starts with, with New World's settings by option id */
+    create(name: string, generation: Record<string, unknown>): Promise<unknown>;
     remove(name: string): Promise<unknown>;
+    /** the file a world is kept in, which the Worlds tab downloads */
+    file(name: string): Promise<string>;
+    /** how the Worlds tab adds a world from a file: where the file lands first, the call that names it, and the one that adds it */
+    upload: {
+        /** relative to the server folder */
+        dir: string;
+        extension: string;
+        inspect(file: string): Promise<{ suggestedName: string }>;
+        add(file: string, name: string): Promise<unknown>;
+    };
 }
 
-/** The world blocks Minecraft has, for a game that keeps its worlds the same way. */
-export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
+/** An option New World asks for, as a Create World input: its choices, limits and default. */
+function generationInput(option: GameOption): BlockInputDefinition {
+    const base = { name: option.label, ...(option.description ? { description: option.description } : {}) };
+    switch (option.kind) {
+        case "select":
+            return { ...base, type: "text", choices: option.choices.map(({ label, value }) => ({ label, value })), ...(option.default === undefined ? {} : { default: option.default }) };
+        case "text":
+            return { ...base, type: "text", ...(option.default ? { default: option.default } : { optional: true }), ...(option.maxLength === undefined ? {} : { maxLength: option.maxLength }) };
+        case "boolean":
+            return { ...base, type: "boolean", ...(option.default === undefined ? {} : { default: option.default }) };
+        case "number":
+        case "slider":
+            return { ...base, type: "number", min: option.min, max: option.max, ...(option.default === undefined ? {} : { default: option.default }) };
+        case "secret":
+            throw new Error(`${option.label} is a secret, which New World doesn't ask for`);
+    }
+}
+
+const inputKey = (id: string) => id.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+/** The world blocks Minecraft has, for a game that keeps its worlds the same way, and a world's file in and out. */
+export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): BlockSet {
     const world = { type: "text", name: "World" } as const;
     const worlds = async () => (await shelf.list()).map(({ name, active, generated }) => ({ name, active, generated }));
+    const generation = shelf.generation.map((option) => ({ option, key: inputKey(option.id) }));
     return {
         values: [
             { id: "worlds", name: "Worlds", category: "Worlds", icon: "public", type: "list<world>", read: worlds },
@@ -559,6 +595,26 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 type: "text",
                 optional: true,
                 read: async () => (await worlds()).find((w) => w.active)?.name ?? null,
+            },
+            {
+                id: "world-file",
+                name: "World File",
+                category: "Worlds",
+                icon: "download",
+                description: "A world's file, as Worlds downloads it",
+                text: "File of world {world}",
+                inputs: { world },
+                type: "file",
+                read: async ({ world }: { world: string }) => {
+                    const found = (await worlds()).find((w) => w.name === world);
+                    if (!found) throw new Error(`This server has no world named "${world}"`);
+                    if (!found.generated) throw new Error(`World "${world}" is made on the server's next start, so it has no file yet`);
+                    const file = await shelf.file(world);
+                    const { size } = await nodeFs.stat(file);
+                    if (size > MAX_BLOCK_FILE_BYTES) throw new Error(`World "${world}" is ${Math.ceil(size / (1024 * 1024))} MB, more than the ${MAX_BLOCK_FILE_BYTES / (1024 * 1024)} MB a block can hand on; download it from Worlds`);
+                    const name = nodePath.basename(file);
+                    return blockFile(name, mediaTypeOf(name), await nodeFs.readFile(file));
+                },
             },
         ],
         commands: [
@@ -580,11 +636,14 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 name: "Create World",
                 category: "Worlds",
                 icon: "add_location_alt",
-                description: `Makes a new world the one the server starts with, with the settings New World last used; ${created}. The server must be stopped`,
-                text: "Create world {world}",
-                inputs: { world },
-                run: async ({ world }: { world: string }) => {
-                    await shelf.create(world);
+                description: `Makes a new world the one the server starts with, with the settings New World asks for; ${created}. The server must be stopped`,
+                text: shelf.createText,
+                inputs: { world, ...Object.fromEntries(generation.map(({ option, key }) => [key, generationInput(option)])) },
+                run: async ({ world, ...given }: { world: string } & Record<string, unknown>) => {
+                    const settings: Record<string, unknown> = {};
+                    // one left out is its option's default; a text one's is empty (a seed left out: a random one)
+                    for (const { option, key } of generation) settings[option.id] = given[key] ?? ("default" in option && option.default !== undefined ? option.default : "");
+                    await shelf.create(world, settings);
                 },
             },
             {
@@ -597,6 +656,28 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 inputs: { world },
                 run: async ({ world }: { world: string }) => {
                     await shelf.remove(world);
+                },
+            },
+            {
+                id: "import-world",
+                name: "Import World",
+                category: "Worlds",
+                icon: "upload",
+                description: "Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself",
+                text: "Import world {file} as {world}",
+                inputs: { file: { type: "file", name: "World File" }, world: { ...world, optional: true } },
+                run: async ({ file, world }: { file: BlockFile; world?: string }) => {
+                    const upload = `upload-${randomUUID()}${shelf.upload.extension}`;
+                    const dir = nodePath.join(await ctx.root(), shelf.upload.dir);
+                    try {
+                        await nodeFs.mkdir(dir, { recursive: true });
+                        await nodeFs.writeFile(nodePath.join(dir, upload), blockFileBytes(file));
+                    } catch (err) {
+                        await nodeFs.rm(nodePath.join(dir, upload), { force: true });
+                        throw err;
+                    }
+                    // each call removes the upload once it has read it, as it does the page's
+                    await shelf.upload.add(upload, world ?? (await shelf.upload.inspect(upload)).suggestedName);
                 },
             },
         ],

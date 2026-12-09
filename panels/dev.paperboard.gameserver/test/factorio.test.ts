@@ -5,13 +5,14 @@ import * as dgram from "node:dgram";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { strToU8, zipSync } from "fflate";
-import { secretsApi } from "@mileniumhq/paperapi";
+import { blockFile, blockFileBytes, secretsApi, type BlockFile } from "@mileniumhq/paperapi";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { pickCall } from "./helpers/serverCall";
 import { gameServer, type GameServer } from "./helpers/game";
 import { installFactorio, playersOnline, serverSays } from "./helpers/factorio";
 import { freePort } from "./helpers/palworld";
 import { tempDir } from "./helpers/tmp";
+import { gameBlocks } from "./helpers/blocks";
 import { PANEL_ID } from "../src/servers";
 import { TRIGGER_IDS } from "../src/service/contract";
 import { bindBlocks, mergeBlocks, updateBlocks } from "../src/service/blocks";
@@ -241,6 +242,28 @@ describe("Factorio", () => {
         await expect(run("switch-world", { world: "Nowhere" })).rejects.toThrow('This server has no world named "Nowhere"');
         await run("delete-world", { world: "Second" });
         expect((await read("worlds") as { name: string }[]).map((w) => w.name)).toEqual(["First"]);
+
+        // Create World takes New World's settings, not the ones it last used; one left out is the game's default
+        const blocked = await gameBlocks(server.server);
+        expect((await blocked.choices("command.create-world", "preset")).map((c) => c.value)).toContain("death-world");
+        await blocked.run("create-world", { world: "Deadly", preset: "death-world", seed: "77", "space-age": false });
+        expect(json(data(server, "fake-made-Deadly.json"))).toMatchObject({ preset: "death-world", seed: "77", mods: ["base"] });
+        await blocked.run("create-world", { world: "Usual" });
+        expect(json(data(server, "fake-made-Usual.json"))).toMatchObject({ preset: "default", seed: null, mods: ["base", "elevated-rails", "quality", "recycler", "space-age"] });
+        await expect(blocked.run("create-world", { world: "Odd", preset: "nope" })).rejects.toThrow('"Map preset" must be one of');
+
+        // a world goes out as its save and comes back in under the name it's given, or its own
+        const file = await blocked.read<BlockFile>("world-file", { world: "Deadly" });
+        expect(file.name).toBe("Deadly.zip");
+        expect(Buffer.from(blockFileBytes(file))).toEqual(fs.readFileSync(data(server, "saves", "Deadly.zip")));
+        await blocked.run("import-world", { file, world: "Copy" });
+        expect(fs.readFileSync(data(server, "saves", "Copy.zip"))).toEqual(fs.readFileSync(data(server, "saves", "Deadly.zip")));
+        const own = blockFile("base.zip", "application/zip", zipSync({ "My Base/level.dat0": strToU8("map") }));
+        await blocked.run("import-world", { file: own });
+        expect(fs.existsSync(data(server, "saves", "My Base.zip"))).toBe(true);
+        await expect(blocked.run("import-world", { file: blockFile("notes.zip", "application/zip", zipSync({ "readme.txt": strToU8("no") })) })).rejects.toThrow("isn't a Factorio save");
+        expect(fs.readdirSync(path.join(server.dir, ".factorio-upload"))).toEqual([]);
+        await expect(blocked.read("world-file", { world: "Nowhere" })).rejects.toThrow('This server has no world named "Nowhere"');
 
         // the release it has is the newest Paperboard installs
         expect(await read("update")).toEqual({ installed: newestRelease.version, latest: newestRelease.version, available: false });
