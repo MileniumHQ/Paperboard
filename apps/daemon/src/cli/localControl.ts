@@ -1,4 +1,4 @@
-// `papercrane status` and `papercrane pair`: talk to the daemon running on
+// `papercrane status`, `pair` and `closeall`: talk to the daemon running on
 // this computer for the current data directory, the way the desktop app's
 // local client does. crane.json names the loopback port and the host token;
 // the daemon proves it holds that token on the very socket before the token
@@ -6,13 +6,12 @@
 // nothing.
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 import { WebSocket } from "ws";
 import { DAEMON_CHALLENGE_HEADER, DAEMON_PROOF_TYPE, craneHandshakePath, verifyDaemonProof } from "../security/handshake";
 import { PROTOCOL_VERSION } from "../core/protocol";
 import type { RpcAction, RpcParams, RpcResult } from "@mileniumhq/paperapi/protocol";
-import { getLocalDir, getPaperboardDir, getSocketsDir } from "../core/paths";
-import { SupervisedProcessClient, supervisorEndpointName } from "../workloads/supervisor";
+import { getLocalDir, getPaperboardDir } from "../core/paths";
+import { WORKLOAD_STOP_GRACE_MS, WorkloadRegistry } from "../engine/workloads";
 import { readTlsCert } from "../security/tlsIdentity";
 import { certFingerprint } from "../security/pinnedTls";
 import { formatListenAddress } from "./tui";
@@ -62,7 +61,7 @@ function readHandshake(): Handshake {
 export interface LocalDaemon {
     handshake: Handshake;
     /** Asks the daemon; the answer is checked against the action's shape (PaperAPI's protocol/rpc.ts). */
-    call<A extends RpcAction>(action: A, params?: RpcParams<A>): Promise<RpcResult<A>>;
+    call<A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs?: number): Promise<RpcResult<A>>;
     close(): void;
 }
 
@@ -131,13 +130,13 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
     ws.on("close", () => failAll(new Error("The daemon closed the connection.")));
     ws.on("error", (err) => failAll(err));
 
-    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
+    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs = RPC_TIMEOUT_MS): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
         if (ws.readyState !== WebSocket.OPEN) { reject(new Error("The connection to the daemon is closed.")); return; }
         const id = nextId++;
         const timer = setTimeout(() => {
             pending.delete(id);
-            reject(new Error(`The daemon did not answer ${action} within ${RPC_TIMEOUT_MS / 1000} seconds.`));
-        }, RPC_TIMEOUT_MS);
+            reject(new Error(`The daemon did not answer ${action} within ${timeoutMs / 1000} seconds.`));
+        }, timeoutMs);
         pending.set(id, {
             resolve: (value) => resolve(value as RpcResult<A>),
             reject,
@@ -310,51 +309,17 @@ export async function runPair(json = false): Promise<number> {
     }
 }
 
-function waitSupervisorExit(client: SupervisedProcessClient, ms: number): Promise<boolean> {
-    if (!client.isConnected()) return Promise.resolve(true);
-    return new Promise((resolve) => {
-        const onExit = () => {
-            clearTimeout(timer);
-            resolve(true);
-        };
-        const timer = setTimeout(() => {
-            client.off("exit", onExit);
-            resolve(false);
-        }, ms);
-        client.on("exit", onExit);
+// the supervisors a stopped daemon left running, adopted the way the next
+// daemon would and stopped with the workloads' grace; how many it stopped
+async function stopLeftWorkloads(): Promise<number> {
+    const registry = new WorkloadRegistry(getLocalDir(), {
+        beforeStart: () => Promise.reject(new Error("papercrane closeall starts no workloads")),
+        // nothing starts, so no runtime is held or freed
+        requireNotReplacing: () => undefined,
+        ended: () => undefined,
     });
-}
-
-async function stopDetachedSupervisors(graceMs = 3000): Promise<number> {
-    const socketsDir = getSocketsDir();
-    if (!fs.existsSync(socketsDir)) return 0;
-    const files = await fs.promises.readdir(socketsDir);
-    const live: SupervisedProcessClient[] = [];
-    for (const file of files) {
-        if (!file.endsWith(".json")) continue;
-        const stem = file.slice(0, -".json".length);
-        let id: unknown;
-        try {
-            id = JSON.parse(await fs.promises.readFile(path.join(socketsDir, file), "utf8"))?.id;
-        } catch {
-            continue; // quiet: unreadable metadata is skipped during closeall sweep
-        }
-        if (typeof id !== "string" || !id || stem !== supervisorEndpointName(id)) continue;
-        const client = new SupervisedProcessClient(id);
-        if (await client.connect()) live.push(client);
-        else client.destroy();
-    }
-    if (live.length === 0) return 0;
-    for (const client of live) client.kill("SIGTERM");
-    await Promise.all(live.map(async (client) => {
-        const exited = await waitSupervisorExit(client, graceMs);
-        if (!exited && client.isConnected()) {
-            client.kill("SIGKILL");
-            await waitSupervisorExit(client, 3000);
-        }
-        client.destroy();
-    }));
-    return live.length;
+    await registry.recoverRunningSupervisors();
+    return registry.disposeClients(WORKLOAD_STOP_GRACE_MS);
 }
 
 export interface CloseAllResult {
@@ -377,13 +342,14 @@ export async function runCloseAll(json = false): Promise<number> {
     }
     if (daemon) {
         try {
-            const stopped = await daemon.call("system:close-all");
+            // the workloads' grace, the services' and room to answer
+            const stopped = await daemon.call("system:close-all", undefined, WORKLOAD_STOP_GRACE_MS + 15_000);
             result = { daemonRunning: true, services: stopped.services, workloads: stopped.workloads };
         } finally {
             daemon.close();
         }
     } else {
-        const workloads = await stopDetachedSupervisors();
+        const workloads = await stopLeftWorkloads();
         result = { daemonRunning: false, services: 0, workloads };
     }
     if (json) {

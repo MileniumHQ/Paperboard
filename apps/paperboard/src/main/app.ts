@@ -413,35 +413,43 @@ app.on("before-quit", (event) => {
     }
     log.info("[Main] quitting; cleaning up local processes and connections");
     quitCleanup = (async () => {
+        // every window is gone already: whatever fails here, the app quits
         try {
-            await Promise.race([
-                connectionPool.dispose(),
-                new Promise<void>((resolve) => setTimeout(resolve, 6000)),
-            ]);
-        } catch (err: any) {
-            log.warn("[Paperboard] cleanup warning:", err?.message);
-        }
-        closeBrowserHost();
-        stopTrayPoll?.();
-        stopTrayPoll = null;
-        destroyDesktopTray();
-        // the mDNS browser cannot outlive the app either
-        try {
-            stopCommunicator?.();
-        } catch (err: any) {
-            log.warn("[Paperboard] communicator teardown warning:", err?.message);
-        }
-        // best-effort remote teardown; server expiry is backstop
-        try {
-            const m = await import("./remoteFolder");
-            await Promise.race([
-                m.closeAllRemoteFolders(),
-                new Promise<void>((resolve) => setTimeout(resolve, 2000)),
-            ]);
+            // a workload still saving when this runs out is left to its
+            // supervisor, which stops it with its grace once the app is gone
+            try {
+                await Promise.race([
+                    connectionPool.dispose(),
+                    new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+                ]);
+            } catch (err: any) {
+                log.warn("[Paperboard] cleanup warning:", err?.message);
+            }
+            closeBrowserHost();
+            stopTrayPoll?.();
+            stopTrayPoll = null;
+            destroyDesktopTray();
+            // the mDNS browser cannot outlive the app either
+            try {
+                stopCommunicator?.();
+            } catch (err: any) {
+                log.warn("[Paperboard] communicator teardown warning:", err?.message);
+            }
+            // best-effort remote teardown; server expiry is backstop
+            try {
+                const m = await import("./remoteFolder");
+                await Promise.race([
+                    m.closeAllRemoteFolders(),
+                    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+                ]);
+            } catch (err) {
+                log.warn("[Paperboard] remote folder close failed:", err);
+            }
         } catch (err) {
-            log.warn("[Paperboard] remote folder close failed:", err);
+            log.error("[Paperboard] quit cleanup failed:", err);
+        } finally {
+            quitCleanedUp = true;
+            app.quit();
         }
-        quitCleanedUp = true;
-        app.quit();
     })();
 });

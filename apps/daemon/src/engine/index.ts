@@ -474,7 +474,7 @@ export class PaperCraneEngine {
     /** Each live workload's supervisor process and the panel that created it (null: the host). */
     public workloadRoots(): Array<{ owner: string | null; pid: number }> { return this.workloads.workloadRoots(); }
     public recoverRunningSupervisors(): Promise<void> { return this.workloads.recoverRunningSupervisors(); }
-    public disposeClients(graceMs = 5000): Promise<void> { return this.workloads.disposeClients(graceMs); }
+    public disposeClients(graceMs?: number): Promise<number> { return this.workloads.disposeClients(graceMs); }
     public releaseAllClients(): void { this.workloads.releaseAllClients(); }
     public killAllClients(): void { this.workloads.killAllClients(); }
 
@@ -590,9 +590,8 @@ export class PaperCraneEngine {
 
     /** Panel service children that have not exited. */
     public runningServiceCount(): number { return this.services.runningCount(); }
-    public runningWorkloadCount(): number { return this.workloads.runningCount(); }
     public adopted(): Promise<void> { return this.workloads.adopted(); }
-    public stopAllServices(graceMs = 3000): Promise<void> { return this.services.stopAllServices(graceMs); }
+    public stopAllServices(graceMs?: number): Promise<{ stopped: number; failed: string[] }> { return this.services.stopAllServices(graceMs); }
     /** Each running panel service's process, by panel. */
     public serviceRoots(): Array<{ panelId: string; pid: number }> { return this.services.processRoots(); }
     /** the backup hooks the panel's running service has; see PanelServicesManager.backupHooks */

@@ -23,6 +23,11 @@ const startFailureLinger = 10 * time.Second
 // process ends anyway
 const exitFlushMax = time.Second
 
+// how long a workload has to finish after the teardown's SIGTERM before it is
+// killed: a game server saves its world on SIGTERM, which a big world takes
+// well past a few seconds to do
+const teardownGrace = 30 * time.Second
+
 // A running workload, whichever way it was started.
 type workload interface {
 	pid() int
@@ -552,7 +557,7 @@ func (s *supervisor) stopWorkload() {
 	if runtime.GOOS != "windows" {
 		select {
 		case <-s.stopped:
-		case <-time.After(2 * time.Second):
+		case <-time.After(teardownGrace):
 			if err := work.kill("SIGKILL"); err != nil {
 				s.at.logf("WARN", "[supervisor:%s] could not force-stop its workload on teardown: %v", s.id, err)
 			}

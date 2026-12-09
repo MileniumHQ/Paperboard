@@ -9,6 +9,7 @@ import * as crypto from "crypto";
 import type { Duplex } from "stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PaperCraneEngine } from "../engine/index";
+import { WORKLOAD_STOP_GRACE_MS } from "../engine/workloads";
 import { PaperCraneAuth } from "../security/auth";
 import { handleHttpRequest } from "./http";
 import { createHostAuthorityCheck } from "./hostAuthority";
@@ -302,8 +303,10 @@ interface DaemonParts {
 }
 
 // How a running daemon ends. Three ways, each with its own workload policy:
-// - stop() (the TUI, an embedding app): ends the workloads, stops panel
-//   services at once and closes the servers; an interactive daemon then exits.
+// - stop() (the TUI, an embedding app): stops the panel services and the
+//   workloads, each with its SIGTERM grace (a workload's is long enough for a
+//   game server to save its world), and closes the servers; an interactive
+//   daemon then exits.
 // - SIGTERM/SIGINT: ends the daemon, never the workloads it supervises: a
 //   service manager's stop or restart (an OS update, a crane update) must
 //   not take a game server down. The next daemon adopts them. Panel
@@ -312,7 +315,9 @@ interface DaemonParts {
 //   service manager to start the new binary.
 // - any other process exit: children must never outlive the daemon, so
 //   services and workloads are killed, unless a signal already chose to
-//   leave the workloads running.
+//   leave the workloads running. An embedded daemon's workloads are let go
+//   instead: their supervisors are tied to the app's process
+//   (--exit-with-parent) and stop them, with the same grace, once it is gone.
 function daemonLifecycle(parts: DaemonParts) {
     const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
@@ -324,7 +329,7 @@ function daemonLifecycle(parts: DaemonParts) {
             auth.flushTokenStore();
         } finally {
             panelServices.stopAll();
-            if (leavingWorkloads) engine.releaseAllClients();
+            if (leavingWorkloads || config.options.stopWorkloadsOnExit) engine.releaseAllClients();
             else engine.killAllClients();
         }
     };
@@ -388,7 +393,7 @@ function daemonLifecycle(parts: DaemonParts) {
         stopping = (async () => {
             await Promise.allSettled([
                 panelServices.stopAllServices(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending panel services failed:", err)),
-                engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err)),
+                engine.disposeClients(WORKLOAD_STOP_GRACE_MS).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err)),
                 closeServers,
             ]);
             // last-resort sync sweep for anything that survived the grace period
@@ -406,8 +411,8 @@ function daemonLifecycle(parts: DaemonParts) {
     return {
         stop,
         // from here on the process's own end follows the policy above.
-        // An embedded daemon (stopWorkloadsOnExit) lets the host app own
-        // SIGTERM/SIGINT so it never detaches workloads and calls process.exit.
+        // An embedded daemon (stopWorkloadsOnExit) leaves SIGTERM/SIGINT to
+        // the app, which quits through stop().
         arm() {
             process.once("exit", onExit);
             if (!config.options.stopWorkloadsOnExit) {
@@ -617,7 +622,8 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 tui.start();
             }
 
-            // Warn on Windows when user-run papercrane is blocked or not yet allowed by Windows Firewall
+            // a user-run papercrane that Windows Firewall blocks on this network
+            // says so; with no rule yet, Windows asks on its own as it listens
             if (process.platform === "win32" && tlsIdentity !== null && !process.versions.electron) {
                 void windowsFirewallWarning(process.execPath).then((warning) => {
                     if (!warning) return;

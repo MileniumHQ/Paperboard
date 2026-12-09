@@ -64,6 +64,13 @@ export interface WorkloadRuntime {
     ended(): void;
 }
 
+/**
+ * How long a workload has to end after its SIGTERM before it is killed. A
+ * game server saves its world on SIGTERM, which a big world takes well past a
+ * few seconds to do; the supervisor gives the same grace (supervisor.go).
+ */
+export const WORKLOAD_STOP_GRACE_MS = 30_000;
+
 // a workload running this long is something people rely on: it holds an
 // update of what it runs from, like one started as important
 const LONG_RUNNING_MS = 10 * 60_000;
@@ -221,11 +228,6 @@ export class WorkloadRegistry {
 
     public clientOwner(id: string): string | null {
         return this.clientOwners.get(id) ?? null;
-    }
-
-    /** Number of live supervised workloads currently tracked. */
-    public runningCount(): number {
-        return this.clients.size;
     }
 
     /** Each live workload's supervisor process and the panel that created it (null: the host). */
@@ -590,17 +592,18 @@ export class WorkloadRegistry {
         }
     }
 
-    // shutdown all clients: SIGTERM, then SIGKILL after grace
-    public async disposeClients(graceMs = 5000): Promise<void> {
+    // shutdown all clients: SIGTERM, then SIGKILL after grace; how many it stopped
+    public async disposeClients(graceMs = WORKLOAD_STOP_GRACE_MS): Promise<number> {
         await Promise.all(this.starting.values());
         const entries = [...this.clients.entries()];
-        if (entries.length === 0) return;
+        if (entries.length === 0) return 0;
 
         // kill and destroy only queue or write to a socket; neither throws
         for (const [, client] of entries) client.kill("SIGTERM");
 
         await Promise.all(entries.map(([, client]) => exitWithin(client, graceMs)));
         this.killAllClients();
+        return entries.length;
     }
 
     // lets go of every supervised workload without stopping it: the sockets
