@@ -311,6 +311,7 @@ interface BlockRunContext extends BlockContext {
                     <tr><td><PaperCode>optional</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>The block runs without it. Without this, an empty input is refused: <PaperCode>"Player" is required</PaperCode>.</td></tr>
                     <tr><td><PaperCode>choices</PaperCode></td><td><PaperCode>{"BlockChoice[] | (ctx, inputs) => BlockChoice[]"}</PaperCode></td><td>A dropdown of these, in the input's socket: a variable or any block can take its place. A function is asked each time the dropdown opens and each time the block runs, so it follows what the panel has now, such as the game rules of the installed version. A choice that's gone stays in a saved flow, and running it says so.</td></tr>
                     <tr><td><PaperCode>anyValue</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>With <PaperCode>choices</PaperCode>: they're suggestions, and the input takes any value of its type too, such as a map that isn't installed yet. The dropdown ends in <b>other…</b>, which asks for one.</td></tr>
+                    <tr><td><PaperCode>follows</PaperCode></td><td><PaperCode>string[]</PaperCode></td><td>With a choices function: the block's other inputs it lists by, such as the software a version is of. Changing one in the editor moves a picked value the new choices don't hold.</td></tr>
                     <tr><td><PaperCode>default</PaperCode></td><td><PaperCode>string | number | boolean</PaperCode></td><td>What a new block holds, and what a call that leaves the input out gets. It's checked against the input when registered.</td></tr>
                     <tr><td><PaperCode>min</PaperCode>, <PaperCode>max</PaperCode>, <PaperCode>integer</PaperCode></td><td><PaperCode>number</PaperCode>, <PaperCode>boolean</PaperCode></td><td>Limits on a number, timestamp or duration.</td></tr>
                     <tr><td><PaperCode>maxLength</PaperCode></td><td><PaperCode>number</PaperCode></td><td>Most characters in text.</td></tr>
@@ -320,7 +321,7 @@ interface BlockRunContext extends BlockContext {
             <PaperText preset="body" as="p">
                 A choices function gets the block's other inputs as its second argument, so one dropdown can follow another: the versions of the software picked beside it.
                 While the dropdown is open in the editor, they're the inputs set to a value on the canvas, and any that hold a block or nothing are left out. When the block runs, they're all of its inputs.
-                Changing one of them on the canvas moves the dropdown to the first choice the new inputs offer, when they don't offer the one it holds; with nothing offered, it holds nothing, unless its choices are suggestions.
+                Name the ones it lists by in <PaperCode>follows</PaperCode>: changing one of them on the canvas moves the dropdown to the first choice the new inputs offer, when they don't offer the one it holds; with nothing offered, it holds nothing, unless its choices are suggestions. Any other edit leaves its value as it is.
                 List what fits what's known, and don't refuse a missing input: list everything, or nothing until it's set.
             </PaperText>
             <PaperCode block language="tsx">
@@ -330,6 +331,7 @@ interface BlockRunContext extends BlockContext {
         type: "text",
         name: "Version",
         choices: async (ctx, { software }) => (software ? await versionsOf(String(software)) : []).map((v) => ({ label: v, value: v })),
+        follows: ["software"],
     },
 }`}
             </PaperCode>

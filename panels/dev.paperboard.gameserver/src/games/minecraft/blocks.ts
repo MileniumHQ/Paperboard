@@ -112,6 +112,7 @@ function versionInput(project: string, list: (project: string) => Promise<readon
         optional: true,
         description: "A version Modrinth lists for it on this server; the newest when left out",
         choices: async (_ctx, inputs) => (typeof inputs[project] === "string" ? versionChoices(await list(inputs[project] as string)) : []),
+        follows: [project],
     };
 }
 
@@ -271,6 +272,7 @@ function coreBlocks(ctx: Server): BlockSet {
                             const versions = await runGameCall(ctx, "listSoftwareVersions", { software });
                             return versions.filter((v) => v.installable && v.type === "release").map((v) => ({ label: v.id, value: v.id }));
                         },
+                        follows: ["software"],
                     },
                 },
                 run: async ({ software, version }: { software: string; version: string }) => {

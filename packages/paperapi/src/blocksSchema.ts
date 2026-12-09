@@ -214,6 +214,12 @@ export interface BlockInputDefinition {
      * not only one of them (a map that's installed, or any other by name).
      */
     anyValue?: boolean;
+    /**
+     * The block's other inputs a choices function lists by (a version follows
+     * the software picked beside it). Changing one in the editor moves a
+     * picked value the new choices don't hold; any other edit leaves it.
+     */
+    follows?: string[];
     /** what the input holds until someone changes it, and what it is when left out */
     default?: string | number | boolean;
     /** limits a number (min, max, integer) or text (maxLength) */
@@ -494,6 +500,13 @@ function assertInputs(def: BlockDefinitionBase, label: string, known: (t: Parsed
         }
         if (input.anyValue !== undefined && typeof input.anyValue !== "boolean") throw new Error(`${what} anyValue must be true or false`);
         if (input.anyValue && input.choices === undefined) throw new Error(`${what} takes any value, which only means something beside choices`);
+        if (input.follows !== undefined) {
+            if (typeof input.choices !== "function") throw new Error(`${what} follows other inputs, which only means something beside a choices function`);
+            if (!Array.isArray(input.follows) || input.follows.length === 0) throw new Error(`${what} follows must name at least one other input`);
+            for (const other of input.follows) {
+                if (other === key || !keys.includes(other)) throw new Error(`${what} follows "${String(other)}", which isn't another of its block's inputs`);
+            }
+        }
         if (input.default !== undefined) {
             if (!["string", "number", "boolean"].includes(typeof input.default)) throw new Error(`${what} default must be text, a number or true/false`);
             const { choices, ...rest } = input;

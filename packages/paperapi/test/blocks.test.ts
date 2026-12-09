@@ -344,6 +344,7 @@ describe("a dropdown can follow the block's other inputs, or only suggest", () =
                 name: "Version",
                 // the versions of the software picked beside it; none until one is
                 choices: (_ctx: unknown, inputs: Record<string, unknown>) => (versions[String(inputs.software)] ?? []).map((v) => ({ label: v, value: v })),
+                follows: ["software"],
             },
         },
         output: "text",
@@ -361,6 +362,14 @@ describe("a dropdown can follow the block's other inputs, or only suggest", () =
         expect(await memory.run("install", { software: "paper", version: "1.21.3" })).toBe("paper 1.21.3");
         await expect(memory.run("install", { software: "fabric", version: "1.21.3" })).rejects.toThrow('Install: "Version" must be one of 1.21.4');
         await expect(memory.choices("command.install", "version", "paper" as never)).rejects.toThrow("must be an object of values by input");
+    });
+
+    test("an input follows only other inputs of its block, beside a choices function", () => {
+        const withVersion = (version: Record<string, unknown>) => ({ commands: [{ ...install, inputs: { ...install.inputs, version: { ...install.inputs.version, ...version } } }] });
+        expect(() => validateBlockDefinitions(withVersion({ follows: ["sofware"] }), "dev.test.follow")).toThrow('follows "sofware", which isn\'t another of its block\'s inputs');
+        expect(() => validateBlockDefinitions(withVersion({ follows: ["version"] }), "dev.test.follow")).toThrow("isn't another of its block's inputs");
+        expect(() => validateBlockDefinitions(withVersion({ follows: [] }), "dev.test.follow")).toThrow("must name at least one other input");
+        expect(() => validateBlockDefinitions(withVersion({ choices: [{ label: "1", value: "1" }] }), "dev.test.follow")).toThrow("only means something beside a choices function");
     });
 
     test("an input that takes any value offers its choices and takes others too, of its type", async () => {

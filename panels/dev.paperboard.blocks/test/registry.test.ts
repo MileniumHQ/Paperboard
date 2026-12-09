@@ -152,7 +152,7 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
             text: "Install {software} {version} on {map} build {build}",
             inputs: {
                 software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
-                version: { type: "text", name: "Version", dynamicChoices: true },
+                version: { type: "text", name: "Version", dynamicChoices: true, follows: ["software"] },
                 map: { type: "text", name: "Map", anyValue: true, choices: [{ label: "Dust", value: "de_dust2" }] },
                 build: { type: "text", name: "Build", optional: true, dynamicChoices: true },
             },
@@ -219,11 +219,15 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
         try {
             const install = Blockly.serialization.blocks.append({
                 type: INSTALL,
-                inputs: { software: pick(SOFTWARE, '"paper"'), version: pick(VERSION, '"1.20.1"'), build: pick(BUILD, "null") },
+                inputs: { software: pick(SOFTWARE, '"paper"'), version: pick(VERSION, '"1.20.1"'), map: pick(MAP, '"de_dust2"'), build: pick(BUILD, "null") },
             }, ws);
             const field = (key: string) => install.getInput(key)!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
             await settled();
             // a version no longer offered stays as it was saved: running says it's gone
+            expect(field("version").getValue()).toBe('"1.20.1"');
+            // and stays through an edit to an input it doesn't follow
+            field("map").setValue('"de_inferno"');
+            await settled();
             expect(field("version").getValue()).toBe('"1.20.1"');
 
             field("software").setValue('"fabric"');

@@ -144,7 +144,9 @@ function inputChoiceBlocks(inputs: Inputs, bases: TypeBases, owner: { panelId: s
             const other = input.anyValue ? { other: { kind: checks?.includes("Number") ? "number" : "text", name: input.name } } : {};
             // an optional input's worked-out choices start with leaving it out
             const empty = input.optional ? { empty: "none" } : {};
-            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other, ...empty };
+            // a choice moves only when what it follows changes
+            const follows = input.follows ? { follows: input.follows } : {};
+            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other, ...empty, ...follows };
             else {
                 // the default first, so a new block starts on it
                 const choices = [...input.choices!].sort((a, b) => Number(b.value === input.default) - Number(a.value === input.default));
