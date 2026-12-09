@@ -5,7 +5,7 @@ import type { Server } from "../../service/server";
 import { SOURCE_CALLS as ids } from "./index";
 
 export async function modBlocks(server: Server): Promise<BlockSet> {
-    const { needsCall, runGameCall, stageBlockFile } = await import("../../service/blocks");
+    const { needsCall, runGameCall, withStagedFile } = await import("../../service/blocks");
     const view = () => runGameCall(server, ids.sourcemod, undefined);
     const plugin = { type: "text", name: "Plugin", choices: async () => (await view()).plugins.map((p) => ({ label: p.title, value: p.file })) };
     const live = "a running server with SourceMod loaded takes it at once";
@@ -77,7 +77,7 @@ export async function modBlocks(server: Server): Promise<BlockSet> {
                 inputs: { file: { type: "file", name: "Plugin File" } },
                 output: "list<text>",
                 outputName: "Added Plugins",
-                run: async ({ file }: { file: BlockFile }) => (await runGameCall(server, ids.pluginUpload, { stage: await stageBlockFile(server, file) })).added,
+                run: async ({ file }: { file: BlockFile }) => (await withStagedFile(server, file, (stage) => runGameCall(server, ids.pluginUpload, { stage }))).added,
             }),
         ],
     };

@@ -2,7 +2,7 @@
 // world ones its service gives. Each runs the call its tab runs.
 import type { BlockFile, BlockSet } from "@mileniumhq/paperapi";
 import type { Server } from "../../service/server";
-import { needsCall, runGameCall, stageBlockFile } from "../../service/blocks";
+import { needsCall, runGameCall, withStagedFile } from "../../service/blocks";
 import { SOFTWARE, softwareName } from "./catalog";
 
 const applies = "a running server takes it at its next start";
@@ -40,7 +40,8 @@ export function terrariaBlocks(ctx: Server): BlockSet {
                         type: "text",
                         name: "Version",
                         choices: async (_block, { software }) => {
-                            if (software !== "vanilla" && software !== "tmodloader") throw new Error("Choose the software first");
+                            // nothing to list until the software is picked
+                            if (software !== "vanilla" && software !== "tmodloader") return [];
                             const { releases, tmodloaderReleases } = await runGameCall(ctx, "terrariaVersions", undefined);
                             return (software === "tmodloader" ? tmodloaderReleases : releases).map(({ version }) => ({ label: version, value: version }));
                         },
@@ -102,7 +103,7 @@ export function terrariaBlocks(ctx: Server): BlockSet {
                 inputs: { file: { type: "file", name: "Mod File" } },
                 output: "list<text>",
                 outputName: "Added Mods",
-                run: async ({ file }: { file: BlockFile }) => (await runGameCall(ctx, "terrariaModUpload", { stage: await stageBlockFile(ctx, file) })).result.added,
+                run: async ({ file }: { file: BlockFile }) => (await withStagedFile(ctx, file, (stage) => runGameCall(ctx, "terrariaModUpload", { stage }))).result.added,
             }),
         ],
     };

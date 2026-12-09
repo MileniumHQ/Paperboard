@@ -6,7 +6,7 @@ import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import type { Server } from "../../service/server";
 import { blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
-import { needsCall, pictureFile, runGameCall, stageBlockFile } from "../../service/blocks";
+import { needsCall, pictureFile, runGameCall, withStagedFile } from "../../service/blocks";
 import { iconFromPng } from "../../service/serverIcon";
 import { listWorlds } from "../../service/worlds";
 import { DIMENSION_LABELS, MAP_DIMENSIONS, REGION_BLOCKS, type MapDimension } from "../../core/map";
@@ -21,8 +21,8 @@ const worldInput = (ctx: Server) => ({
     choices: async () => (await listWorlds(ctx)).map((w) => ({ label: w.name, value: w.name })),
 }) as const;
 
-/** An add-on file uploaded as the tab's Upload does, through its staging folder. */
-function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", description: string) {
+/** An add-on file uploaded as the tab's Upload does, through its staging folder; `as` is the one name a call that takes one file reads. */
+function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", description: string, as?: string) {
     return needsCall(ctx, call, {
         id,
         name,
@@ -32,7 +32,9 @@ function uploadBlock(ctx: Server, id: string, name: string, category: string, ca
         text: `${name} {file}`,
         inputs: { file: { type: "file", name: "File" } },
         run: async ({ file }: { file: BlockFile }) => {
-            await runGameCall(ctx, call, { stage: await stageBlockFile(ctx, file) });
+            const extension = as ? nodePath.extname(as) : "";
+            if (extension && nodePath.extname(file.name).toLowerCase() !== extension) throw new Error(`${name} takes a ${extension} file, and ${file.name} isn't one`);
+            await withStagedFile(ctx, file, (stage) => runGameCall(ctx, call, { stage }), as);
         },
     });
 }
@@ -149,15 +151,21 @@ export function fileBlocks(ctx: Server): BlockSet {
                 run: async ({ file, world }: { file: BlockFile; world: string }) => {
                     const name = `blocks-${randomUUID()}.zip`;
                     const dir = nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR);
-                    await nodeFs.mkdir(dir, { recursive: true });
-                    await nodeFs.writeFile(nodePath.join(dir, name), blockFileBytes(file));
-                    // the import removes the zip once it's done, whether it took or not
-                    await runGameCall(ctx, "importWorld", { file: name, levelName: world });
+                    try {
+                        await nodeFs.mkdir(dir, { recursive: true });
+                        await nodeFs.writeFile(nodePath.join(dir, name), blockFileBytes(file));
+                        // the import removes the zip once it has read it, whether it took or not
+                        await runGameCall(ctx, "importWorld", { file: name, levelName: world });
+                    } catch (err) {
+                        // one refused before it read the zip (another transfer running) leaves it
+                        await nodeFs.rm(nodePath.join(dir, name), { force: true });
+                        throw err;
+                    }
                 },
             }),
             uploadBlock(ctx, "upload-plugin", "Upload Plugin", "Plugins", "uploadPlugins", "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts"),
             uploadBlock(ctx, "upload-datapack", "Upload Datapack", "Datapacks", "uploadDatapacks", "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does"),
-            uploadBlock(ctx, "upload-modpack", "Upload Modpack", "Modpack", "uploadModpack", "Installs a modpack from its .mrpack or server pack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped"),
+            uploadBlock(ctx, "upload-modpack", "Upload Modpack", "Modpack", "uploadModpack", "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped", "pack.mrpack"),
         ],
     };
 }

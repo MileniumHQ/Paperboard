@@ -80,7 +80,8 @@ describe("Terraria's blocks", () => {
         const versions = async (software?: string) => (await choices("command.install-terraria", "version", software ? { software } : {})).map((c) => c.value);
         expect(await versions("vanilla")).toEqual([release.version]);
         expect(await versions("tmodloader")).toEqual(tmodloaderReleases.map((r) => r.version));
-        await expect(versions()).rejects.toThrow("Choose the software first");
+        // nothing to list until the software is picked, as every dropdown that follows another
+        expect(await versions()).toEqual([]);
         // the version is one of the software's own
         await expect(run("install-terraria", { software: "vanilla", version: tmodloaderReleases[0].version })).rejects.toThrow('"Version" must be one of');
         await expect(run("install-terraria", { software: "tmodloader", version: tmodloaderReleases[0].version })).rejects.toThrow("This server runs Vanilla. Create a new server for tModLoader.");

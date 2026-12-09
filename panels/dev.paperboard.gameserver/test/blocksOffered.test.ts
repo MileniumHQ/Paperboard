@@ -1,7 +1,10 @@
 // A server offers Blocks only the blocks its software can run: a Paper
 // server has no modpack blocks, and they come once it runs Fabric.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { memoryBlocks } from "@mileniumhq/paperapi";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { strToU8 } from "fflate";
+import { blockFile, memoryBlocks } from "@mileniumhq/paperapi";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { minecraftServer } from "./helpers/minecraft";
 import { PANEL_ID } from "../src/servers";
@@ -41,6 +44,11 @@ describe("a server's blocks follow what its software can do", () => {
         await offered.refresh();
         expect(listed()).toEqual([`${server.id}/command.install-modpack`, `${server.id}/command.remove-modpack`, `${server.id}/command.upload-modpack`, `${server.id}/value.modpack`]);
         expect(await memory.read("modpack", {}, { project: server.id })).toBeNull();
+        // an uploaded pack reaches the install under any name, is checked there, and leaves nothing staged
+        const upload = (name: string) => memory.run("upload-modpack", { file: blockFile(name, "application/octet-stream", strToU8("not a zip")) }, { project: server.id });
+        await expect(upload("My Pack.mrpack")).rejects.toThrow("The uploaded modpack is not a zip file");
+        await expect(upload("server.zip")).rejects.toThrow("Upload Modpack takes a .mrpack file, and server.zip isn't one");
+        expect(fs.readdirSync(path.join(await server.root(), ".paperboard-transfer"))).toEqual([]);
 
         server.setState({ serverSoftware: "paper" });
         await offered.refresh();

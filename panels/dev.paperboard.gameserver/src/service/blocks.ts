@@ -791,15 +791,21 @@ export function blockFileName(file: BlockFile): string {
 
 /**
  * Puts a file a block was given where the page's uploads go, under its own
- * name, and gives the stage an upload call (uploadPlugins, sourcePluginUpload)
- * takes. The call checks the file and removes the stage, as it does a page's.
+ * name or `as`, and runs the upload call (uploadPlugins, sourcePluginUpload)
+ * with that stage. The call checks the file and removes the stage, as it does
+ * a page's; one refused before it reads the stage leaves it, so it goes here.
  */
-export async function stageBlockFile(ctx: Server, file: BlockFile): Promise<string> {
+export async function withStagedFile<T>(ctx: Server, file: BlockFile, upload: (stage: string) => Promise<T>, as?: string): Promise<T> {
     const stage = randomUUID();
     const dir = nodePath.join(await ctx.root(), addonStageDir(stage));
-    await nodeFs.mkdir(dir, { recursive: true });
-    await nodeFs.writeFile(nodePath.join(dir, blockFileName(file)), blockFileBytes(file));
-    return stage;
+    try {
+        await nodeFs.mkdir(dir, { recursive: true });
+        await nodeFs.writeFile(nodePath.join(dir, as ?? blockFileName(file)), blockFileBytes(file));
+        return await upload(stage);
+    } catch (err) {
+        await nodeFs.rm(dir, { recursive: true, force: true });
+        throw err;
+    }
 }
 
 /** A picture the panel keeps as a data: address (a map, a player's head) as an image a block gives, named `name` and its type's extension. */

@@ -168,6 +168,11 @@ describe("each server is a Blocks project with its game's blocks", () => {
         const shown = PNG.sync.read(Buffer.from(blockFileBytes(icon)));
         expect([shown.width, shown.height, shown.data[0]]).toEqual([64, 64, 200]);
         await expect(run("set-server-icon", { icon: blockFile("logo.webp", "image/webp", new Uint8Array([1])) })).rejects.toThrow("A server icon is made from a PNG, and logo.webp is image/webp");
+        // a small file that says it's a huge picture is refused before it's decoded
+        const huge = Buffer.from(PNG.sync.write(new PNG({ width: 1, height: 1 })));
+        huge.writeUInt32BE(30000, 16);
+        huge.writeUInt32BE(30000, 20);
+        await expect(run("set-server-icon", { icon: blockFile("huge.png", "image/png", huge) })).rejects.toThrow("The icon is 30000×30000");
         await run("remove-server-icon");
         expect(await read("server-icon")).toBeNull();
 
