@@ -7,7 +7,8 @@ import { minecraftServer, type McServer } from "./helpers/minecraft";
 import { PANEL_ID } from "../src/servers";
 import { portApi } from "../src/service/api";
 import { sendServerCommand, startServerInstance, stopServerInstance } from "../src/service/lifecycle";
-import { readGameOptions } from "../src/games/minecraft/gameOptions";
+import { readGameOptions, writeGameOptions } from "../src/games/minecraft/gameOptions";
+import { checkJoinPort } from "../src/service/settingsBlocks";
 import { JAVA_PORT_NAME } from "../src/core/portNames";
 
 let daemon: TestDaemon;
@@ -86,6 +87,27 @@ describe("ports", () => {
         expect(mc.server.state.portMoves).toEqual([]);
         await stop();
         await mc.server.lifecycle.released;
+        expect(property(mc, "server-port")).toBe(String(held.port));
+    });
+
+    test("Options › Port refuses a number that's taken, by another program or by Paperboard itself, and saves a free one", async () => {
+        const mc = minecraftServer({ software: "paper", files: { "server.properties": "server-port=25565\n" } });
+        const save = async (port: number) => {
+            const patch = { "server-port": port };
+            await checkJoinPort(mc.server, patch);
+            await writeGameOptions(mc.server, patch);
+        };
+        const held = await holdPort();
+        try {
+            await expect(save(held.port)).rejects.toThrow(`can't use port ${held.port}: another program on this computer is using it.`);
+        } finally {
+            await held.release();
+        }
+        await expect(save(daemon.port)).rejects.toThrow(`can't use port ${daemon.port}: Paperboard uses it.`);
+        expect(property(mc, "server-port")).toBe("25565");
+        // the port it has is no change, and a free one is saved
+        await save(25565);
+        await save(held.port);
         expect(property(mc, "server-port")).toBe(String(held.port));
     });
 });

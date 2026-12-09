@@ -8,7 +8,7 @@ const options: readonly SourceOption[] = [
     { id: "hostname", label: "Server name", kind: "text", maxLength: 64, default: "Garry's Mod Server", restartRequired: false, cvar: "hostname" },
     { id: "password", label: "Join password", kind: "secret", restartRequired: false },
     { id: "maxplayers", label: "Maximum players", kind: "number", min: 2, max: 128, default: 16, restartRequired: true },
-    { id: "port", label: "Port", description: "The UDP port players join on. RCON listens on the same TCP port.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on. RCON listens on the same TCP port.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true, joinPort: true },
     { id: "internet", label: "Internet server", description: "Off keeps the server to players on its own network.", kind: "boolean", default: true, restartRequired: true },
     { id: "map", label: "Map", kind: "text", maxLength: 64, default: "gm_construct", restartRequired: true, scope: "overview" },
     { id: "gamemode", label: "Game mode", description: "The folder name of a game mode, such as sandbox or terrortown. One from the Workshop collection works once the server has downloaded it.", kind: "text", maxLength: 64, default: "sandbox", restartRequired: true },

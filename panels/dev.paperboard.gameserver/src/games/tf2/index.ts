@@ -8,7 +8,7 @@ const options: readonly SourceOption[] = [
     { id: "hostname", label: "Server name", kind: "text", maxLength: 64, default: "Team Fortress 2 Server", restartRequired: false, cvar: "hostname" },
     { id: "password", label: "Join password", kind: "secret", restartRequired: false },
     { id: "maxplayers", label: "Maximum players", kind: "number", min: 2, max: 32, default: 24, restartRequired: true },
-    { id: "port", label: "Port", description: "The UDP port players join on. RCON listens on the same TCP port.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on. RCON listens on the same TCP port.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true, joinPort: true },
     { id: "internet", label: "Internet server", description: "Off keeps the server to players on its own network.", kind: "boolean", default: true, restartRequired: true },
     { id: "map", label: "Map", kind: "text", maxLength: 64, default: "ctf_2fort", restartRequired: true, scope: "overview" },
     { id: "mp_timelimit", label: "Time limit", description: "Minutes on a map before the next one. 0 plays until the win limit.", kind: "number", min: 0, max: 600, default: 0, restartRequired: false, section: gameplay, cvar: "mp_timelimit" },

@@ -26,7 +26,7 @@ const options: readonly SourceOption[] = [
     { id: "hostname", label: "Server name", kind: "text", maxLength: 64, default: "Counter-Strike 2 Server", restartRequired: false, cvar: "hostname" },
     { id: "password", label: "Join password", kind: "secret", restartRequired: false },
     { id: "maxplayers", label: "Maximum players", kind: "number", min: 2, max: 64, default: 10, restartRequired: true },
-    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true, joinPort: true },
     { id: "internet", label: "Internet server", description: "Off keeps the server to players on its own network.", kind: "boolean", default: true, restartRequired: true },
     { id: "map", label: "Map", kind: "text", maxLength: 64, default: "de_dust2", restartRequired: true, scope: "overview" },
     { id: "gamemode", label: "Game mode", kind: "select", default: "competitive", restartRequired: true, choices: Object.entries(MODES).map(([value, { label }]) => ({ value, label })) },

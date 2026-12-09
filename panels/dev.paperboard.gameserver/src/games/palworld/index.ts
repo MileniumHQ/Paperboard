@@ -21,7 +21,7 @@ export const options: readonly PalworldOption[] = [
     { id: "ServerDescription", label: "Description", kind: "text", maxLength: 256, default: "", restartRequired: true, scope: "overview", ...ini("ServerDescription", "string") },
     { id: "password", label: "Join password", kind: "secret", restartRequired: true },
     { id: "ServerPlayerMaxNum", label: "Maximum players", kind: "number", min: 1, max: 32, default: 32, restartRequired: true, ...ini("ServerPlayerMaxNum", "int") },
-    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 8211, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 8211, restartRequired: true, joinPort: true },
     { id: "community", label: "Community server", description: "Lists the server in Palworld's community server browser. Players on the server's own network may not reach it from the list.", kind: "boolean", default: false, restartRequired: true },
     {
         id: "DeathPenalty", label: "Death penalty", description: "What a player drops when they die.", kind: "select", default: "Item", restartRequired: true, ...ini("DeathPenalty", "enum"),

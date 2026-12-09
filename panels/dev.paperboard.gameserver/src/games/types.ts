@@ -60,7 +60,8 @@ export interface OptionSection {
 export type GameOption = OptionBase & (
     | { kind: "text"; maxLength?: number; default?: string }
     /** `step` below 1 allows decimals in that step, as a 0.1 multiplier; whole numbers otherwise. */
-    | { kind: "number"; min: number; max: number; step?: number; default?: number }
+    /** `joinPort`: the port players join on, the game's first; a number that's taken is refused before it's saved */
+    | { kind: "number"; min: number; max: number; step?: number; default?: number; joinPort?: true }
     /** A number picked on a range, shown with its unit ("10 chunks"); whole numbers unless `step` says otherwise; marks are the ticks under it. */
     | { kind: "slider"; min: number; max: number; step?: number; unit: string; marks?: readonly number[]; default?: number }
     | { kind: "boolean"; default?: boolean }
