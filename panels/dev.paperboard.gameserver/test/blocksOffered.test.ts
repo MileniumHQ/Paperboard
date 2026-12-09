@@ -39,7 +39,7 @@ describe("a server's blocks follow what its software can do", () => {
 
         server.setState({ serverSoftware: "fabric" });
         await offered.refresh();
-        expect(listed()).toEqual([`${server.id}/command.install-modpack`, `${server.id}/command.remove-modpack`, `${server.id}/value.modpack`]);
+        expect(listed()).toEqual([`${server.id}/command.install-modpack`, `${server.id}/command.remove-modpack`, `${server.id}/command.upload-modpack`, `${server.id}/value.modpack`]);
         expect(await memory.read("modpack", {}, { project: server.id })).toBeNull();
 
         server.setState({ serverSoftware: "paper" });
