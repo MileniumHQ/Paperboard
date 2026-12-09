@@ -158,22 +158,6 @@ async function runOrchestrator(): Promise<UpdateCheckOutcome> {
 
 let recheckTimer: ReturnType<typeof setInterval> | null = null;
 
-// A paired computer that connects on another Paperboard Server version is
-// brought level now, not at the next look hours away: its panels wait for
-// it. Once for each version it is found on, after any run already going,
-// which may have looked at the computers before it connected.
-const levelled = new Set<string>();
-function onVersionMismatch(id: string, remote: string | undefined): void {
-    const key = `${id}@${remote ?? ""}`;
-    if (levelled.has(key)) return;
-    levelled.add(key);
-    const before = running ?? Promise.resolve();
-    void before
-        .catch(() => undefined) // quiet: that run says its own failure
-        .then(() => runUpdateOrchestrator())
-        .catch((err) => logger.error("[Updater] Orchestrator error:", err));
-}
-
 /**
  * Starts the background updater: a look for updates now (unless one ran
  * recently), and again every few hours while Paperboard runs.
@@ -181,7 +165,6 @@ function onVersionMismatch(id: string, remote: string | undefined): void {
 export function startBackgroundUpdates(argv: string[]): void {
     if (recheckTimer) return;
     resumeHoldRefresh();
-    if (!argv.includes("--skip-update")) connectionPool.on("version-mismatch", onVersionMismatch);
     if (!shouldSkipUpdate(argv)) void runUpdateOrchestrator().catch((err) => logger.error("[Updater] Orchestrator error:", err));
     else void refreshHolds();
     recheckTimer = setInterval(() => {
@@ -193,7 +176,6 @@ export function startBackgroundUpdates(argv: string[]): void {
 export function stopBackgroundUpdates(): void {
     if (recheckTimer) clearInterval(recheckTimer);
     recheckTimer = null;
-    connectionPool.off("version-mismatch", onVersionMismatch);
     stopHoldRefresh();
 }
 

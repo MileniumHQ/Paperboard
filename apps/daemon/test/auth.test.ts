@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { PaperCraneAuth, MAX_PAIRING_FAILURES } from "../src/security/auth";
 import { proveCode } from "../src/security/pairingCode";
 import { mdnsHostName } from "../src/server/hostname";
-import { PAPERCRANE_VERSION } from "../src/system/discovery";
 import { dataDir } from "testkit/fs";
 import { request, startDaemon, stopDaemon } from "testkit/inproc";
 import { installPanelFiles, serviceSource } from "testkit/panels";
@@ -134,12 +133,11 @@ describe("tokens persist and revocation is exact", () => {
 
 // Signing in tells the host what the computer is, and tells no panel.
 describe("verify answers the computer's identity to the host only", () => {
-	test("a host credential's verify carries the identity, the server's version and the .local name; a panel's and a refused one's carry none", async () => {
+	test("a host credential's verify carries the identity and the .local name; a panel's and a refused one's carry none", async () => {
 		const daemon = await startDaemon();
 		const host = await Rpc.open(daemon.url);
 		const facts = await host.ok("auth:verify", { token: daemon.token });
-		// a paired app compares the version with its own, to bring the two level
-		expect(facts).toMatchObject({ success: true, version: PAPERCRANE_VERSION, os: expect.any(String), hostname: expect.any(String), arch: process.arch });
+		expect(facts).toMatchObject({ success: true, os: expect.any(String), hostname: expect.any(String), arch: process.arch });
 		expect(facts.mdnsName).toBe(mdnsHostName() ?? undefined);
 		const panelToken = (await host.ok("auth:panel-token", { panelId: "test.identity" })).token as string;
 

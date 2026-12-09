@@ -496,7 +496,7 @@ type Success = { success: boolean };
 export interface RpcResults {
     "auth:pair-begin": { response: string; waitSeconds: number };
     "auth:pair": { success: boolean; token: string } & RpcSystemFacts;
-    "auth:verify": { success: boolean; version?: string; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
+    "auth:verify": { success: boolean; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
     "auth:scope": Ack;
     /** computerId: what every paired computer knows this one by */
     "auth:panel-token": { token: string; computerId?: string };

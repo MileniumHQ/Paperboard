@@ -15,7 +15,6 @@ import { remoteHosts } from "daemon/system/remotes";
 import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
-import type { TargetStatus } from "./PaperCraneConnection";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
@@ -379,12 +378,10 @@ export class ConnectionPool extends EventEmitter {
         let client = this.clients.get(id);
         if (!client) {
             client = new PaperCraneClient();
-            client.on("status", (status: TargetStatus) => {
+            client.on("status", (status: { connected: boolean }) => {
                 this.emit("change");
                 // a paired computer that dropped may have moved: look for it again
                 if (id !== "local" && !status.connected) this.emit("unreachable", id);
-                // one on another version: the updates bring it level
-                if (status.versionMismatch) this.emit("version-mismatch", id, status.versionMismatch.remote);
             });
             if (id !== "local") client.on("facts", (facts: OsFacts & { mdnsName?: string }) => this.refreshFacts(id, facts));
             this.clients.set(id, client);

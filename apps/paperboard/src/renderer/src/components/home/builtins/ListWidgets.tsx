@@ -81,16 +81,13 @@ export const Computers: Component<BuiltinWidgetProps> = (props) => {
     const rows = createMemo((): PaperWidgetRow[] =>
         props.computers.map((computer) => {
             const up = online(computer.id);
-            // online, but on another version until the updates bring it level
-            const updating = up && Boolean(computer.status?.versionMismatch);
             const open = props.onOpenComputer;
-            const state = updating ? "Updating" : up ? "Online" : "Offline";
             return {
                 id: computer.id,
                 label: computer.name,
-                detail: state,
-                tone: updating ? "warning" : up ? "success" : "none",
-                ariaLabel: `${computer.name}, ${state.toLowerCase()}. Open`,
+                detail: up ? "Online" : "Offline",
+                tone: up ? "success" : "none",
+                ariaLabel: `${computer.name}, ${up ? "online" : "offline"}. Open`,
                 onClick: open ? () => open(computer.id) : undefined,
             };
         }),

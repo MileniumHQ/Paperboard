@@ -1,6 +1,6 @@
-/* Covers the computer's area while it can't be reached or is updating: a
- * blurred scrim over whatever was open, turned opaque when blur is off so
- * the message stays legible without it. */
+/* Covers the computer's area while it can't be reached: a blurred scrim
+ * over whatever was open, turned opaque when blur is off so the
+ * message stays legible without it. */
 .overlay {
     position: absolute;
     top: 0;
@@ -41,12 +41,6 @@
     font-size: var(--paper-text-size-13);
     color: var(--paper-danger-ink);
     opacity: var(--paper-opacity-soft);
-}
-
-/* a computer that is updating is not in trouble */
-.updatingIcon {
-    font-size: var(--paper-text-size-13);
-    color: var(--paper-text-subtle);
 }
 
 .message {

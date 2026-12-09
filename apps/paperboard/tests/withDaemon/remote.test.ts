@@ -367,7 +367,7 @@ describe("a paired computer found again", () => {
 
 	// answers pairing with the name it says it answers to, and every sign-in
 	const answering = (mdnsName: string) => (frame: any, reply: (frame: unknown) => void) => {
-		const facts = { version: PAPERCRANE_VERSION, hostname: "far", os: "linux", arch: "x64", mdnsName };
+		const facts = { hostname: "far", os: "linux", arch: "x64", mdnsName };
 		if (frame.action === "auth:pair") reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", ...facts } });
 		if (frame.action === "auth:verify") reply({ type: "response", id: frame.id, result: { success: true, ...facts } });
 		bothWays(frame, reply);
@@ -796,46 +796,6 @@ describe("tunnels and scoped credentials", () => {
 		} finally {
 			await local.close();
 			await fake.close();
-		}
-	});
-});
-
-describe("a paired computer on another version", () => {
-	afterEach(stopDaemon);
-
-	test("stays connected for the updates to reach it, and says which side is behind", async () => {
-		const dir = dataDir();
-		const remote = await startDaemon({ dataDir: dir, host: "0.0.0.0" });
-		const identity = identityOf(dir);
-		const ahead = new PaperCraneClient({ expectedVersion: "99.0.0" });
-		const behind = new PaperCraneClient({ expectedVersion: "0.0.1" });
-		try {
-			const older = await ahead.connect("127.0.0.1", remote.port, remote.token, identity.cert);
-			expect(older.connected).toBe(true);
-			expect(older.versionMismatch).toEqual({ remote: PAPERCRANE_VERSION, local: "99.0.0", updating: "server" });
-			// what the update goes through still answers
-			expect((await ahead.getSystemInfo()).version).toBe(PAPERCRANE_VERSION);
-
-			const newer = await behind.connect("127.0.0.1", remote.port, remote.token, identity.cert);
-			expect(newer.versionMismatch).toEqual({ remote: PAPERCRANE_VERSION, local: "0.0.1", updating: "app" });
-		} finally {
-			ahead.disconnect();
-			behind.disconnect();
-		}
-	});
-
-	test("one on the same version connects with nothing to bring level", async () => {
-		const dir = dataDir();
-		const remote = await startDaemon({ dataDir: dir, host: "0.0.0.0" });
-		const identity = identityOf(dir);
-		const client = new PaperCraneClient({ expectedVersion: PAPERCRANE_VERSION });
-		try {
-			const status = await client.connect("127.0.0.1", remote.port, remote.token, identity.cert);
-			expect(status.connected).toBe(true);
-			expect(status.versionMismatch).toBeUndefined();
-			expect(status.error).toBeUndefined();
-		} finally {
-			client.disconnect();
 		}
 	});
 });

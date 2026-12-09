@@ -90,8 +90,7 @@ export default function PanelArea(props: {
     // a lost computer's overlay stays drawn for its own fade once the computer is back
     const lostComputer = () => {
         const comp = computer();
-        // or on another version: its panels wait for the updates to bring it level
-        return comp && !comp.isLocal && (!comp.status?.connected || comp.status.versionMismatch) ? comp : undefined;
+        return comp && !comp.isLocal && !comp.status?.connected ? comp : undefined;
     };
     const shownLostComputer = createMemo<ComputerInfo | undefined>((last) => lostComputer() ?? last);
 

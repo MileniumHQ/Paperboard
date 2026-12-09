@@ -9,8 +9,6 @@ import * as path from "path";
 import * as crypto from "crypto";
 import { startPaperCraneServer, ServerInstance, DEFAULT_PORT } from "daemon";
 import { PROTOCOL_VERSION } from "daemon/core/protocol";
-import { PAPERCRANE_VERSION } from "daemon/system/discovery";
-import { semverGt } from "@mileniumhq/release";
 import type { ProgressEvent, RpcAction, RpcParams, RpcResult } from "@mileniumhq/paperapi/protocol";
 import {
     readCraneHandshake, verifyDaemonProof,
@@ -81,22 +79,12 @@ async function verifiedLocalSocket(creds: CraneHandshakeFile): Promise<WebSocket
     });
 }
 
-export interface VersionMismatch {
-    remote?: string;
-    local: string;
-    updating: "server" | "app";
-}
-
 export interface TargetStatus {
     connected: boolean;
     isRemote: boolean;
     host: string;
     port: number;
     error?: string;
-    /** a paired computer on another Paperboard Server version than this app's, while it is connected:
-     * the updates bring them level, and its panels wait for that. `remote` is left out for a server
-     * too old to say (every one before the version it says it from); `updating` is the side behind */
-    versionMismatch?: VersionMismatch;
 }
 
 const DEFAULT_RPC_TIMEOUT_MS = 30_000;
@@ -113,8 +101,6 @@ export interface PaperCraneClientOptions {
     connectTimeoutMs?: number;
     reconnectBaseMs?: number;
     reconnectMaxMs?: number;
-    /** the Paperboard Server version paired computers should run: this app's own */
-    expectedVersion?: string;
 }
 
 // the daemon answered a call with an error (as opposed to a timeout or a
@@ -163,8 +149,6 @@ export class PaperCraneConnection extends EventEmitter {
     private reconnectAttempts = 0;
     // why the last connection attempt or connection ended, shown while offline
     private lastError?: string;
-    // a paired remote on another Paperboard Server version, while connected
-    private versionMismatch?: VersionMismatch;
     // set when the daemon refused the credential; retrying cannot help
     private credentialRejected = false;
     // a ping is out and no pong came back yet
@@ -173,7 +157,6 @@ export class PaperCraneConnection extends EventEmitter {
     private readonly connectTimeoutMs: number;
     private readonly reconnectBaseMs: number;
     private readonly reconnectMaxMs: number;
-    private readonly expectedVersion: string;
     // progress pushes by download id, while the call they belong to runs
     protected readonly progressListeners = new Map<string, (payload: ProgressPayload) => void>();
 
@@ -183,7 +166,6 @@ export class PaperCraneConnection extends EventEmitter {
         this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
         this.reconnectBaseMs = options.reconnectBaseMs ?? 1_000;
         this.reconnectMaxMs = options.reconnectMaxMs ?? 15_000;
-        this.expectedVersion = options.expectedVersion ?? PAPERCRANE_VERSION;
     }
 
     public getEmbeddedServer(): ServerInstance | null {
@@ -245,7 +227,6 @@ export class PaperCraneConnection extends EventEmitter {
             host: this.host,
             port: this.port,
             ...(!this.isConnected && this.lastError ? { error: this.lastError } : {}),
-            ...(this.isConnected && this.versionMismatch ? { versionMismatch: this.versionMismatch } : {}),
         };
     }
 
@@ -455,12 +436,10 @@ export class PaperCraneConnection extends EventEmitter {
                 // window, which showed an idle remote as "Connection Lost"
                 // seconds after every launch.
                 if (this.token) {
-                    let facts: RpcResult<"auth:verify">;
                     try {
                         // the daemon answers with what the computer is now: an OS
                         // upgrade since pairing shows on the next sign-in
-                        facts = await this.request_("auth:verify", {}, AUTH_TIMEOUT_MS, ws);
-                        this.emit("facts", facts);
+                        this.emit("facts", await this.request_("auth:verify", {}, AUTH_TIMEOUT_MS, ws));
                     } catch (err) {
                         if (!current()) return superseded();
                         const reason = errorMessage(err);
@@ -474,15 +453,6 @@ export class PaperCraneConnection extends EventEmitter {
                         return;
                     }
                     if (!current()) return superseded();
-                    // stays connected all the same: the updates reach it this way
-                    const remote = typeof facts.version === "string" ? facts.version : undefined;
-                    this.versionMismatch = !this.own && remote !== this.expectedVersion
-                        ? {
-                            ...(remote ? { remote } : {}),
-                            local: this.expectedVersion,
-                            updating: remote && semverGt(remote, this.expectedVersion) ? "app" : "server",
-                        }
-                        : undefined;
                 }
                 this.isConnected = true;
                 this.lastError = undefined;
@@ -649,7 +619,6 @@ export class PaperCraneConnection extends EventEmitter {
             this.reconnectTimer = null;
         }
         this.credentialRejected = false;
-        this.versionMismatch = undefined;
         if (this.ws) {
             try {
                 this.ws.close();
