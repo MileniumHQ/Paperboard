@@ -5,8 +5,9 @@ import { releaseMessage } from "@mileniumhq/release";
 import {
     createWranglerStorage,
     MAX_ARCHIVE_BYTES,
-    publishPanel,
-    unlistPanel,
+    publishPanels,
+    unlistPanels,
+    type PanelStorage,
     type PanelUpload,
 } from "../scripts/lib/panelPublish";
 import { createRegistry, wranglerRunner, writes, type Registry, type WranglerCall } from "./helpers/cloudflare";
@@ -25,6 +26,10 @@ beforeEach(() => {
     // a live registry always has its index, even when it lists nothing
     registry.kv.setJson("panels:index", {});
 });
+
+// one panel at a time, as most of these tests publish
+const publishPanel = async (one: PanelUpload, to: { storage: PanelStorage; origin: string }) => (await publishPanels([one], to))[0]!;
+const unlistPanel = async (id: string, from: { storage: PanelStorage }) => (await unlistPanels([id], from))[0]!;
 
 function request(path: string, init: RequestInit = {}): Promise<Response> {
     return worker.fetch(new Request(`${ORIGIN}${path}`, init), registry.env, {} as ExecutionContext);
@@ -285,6 +290,74 @@ describe("a publish is signed, matches its manifest, and never rewrites a live v
     });
 });
 
+// A batch writes the store index once, so KV's eventually consistent reads
+// can't drop a panel published earlier in the same run off the store.
+describe("a publish batch lists every panel it publishes", () => {
+    // KV as the operator sees it right after writing: reads of the index
+    // answer what it held when the run began
+    function staleIndexReads(): PanelStorage {
+        const first = registry.kv.values.get("panels:index");
+        return {
+            ...ctx.storage,
+            getJson: async <T>(key: string) =>
+                key === "panels:index" ? (JSON.parse(first!) as T) : ctx.storage.getJson<T>(key),
+        };
+    }
+    const indexWrites = () => calls.filter((c) => c.args.includes("put") && c.args.includes("panels:index"));
+    async function storeIds(): Promise<string[]> {
+        return Object.keys((await (await request("/panels/index.json")).json()) as object).sort();
+    }
+
+    test("panels published together all stay on the store, with one index write", async () => {
+        const published: string[] = [];
+        const records = await publishPanels(
+            [upload("dev.example.clock", "1.0.0"), upload("dev.example.notes", "1.0.0"), upload("dev.example.timer", "1.0.0")],
+            { storage: staleIndexReads(), origin: ORIGIN },
+            (record) => published.push(record.id),
+        );
+        expect(records.map((r) => r.id)).toEqual(["dev.example.clock", "dev.example.notes", "dev.example.timer"]);
+        expect(published).toEqual(["dev.example.clock", "dev.example.notes", "dev.example.timer"]);
+        expect(await storeIds()).toEqual(["dev.example.clock", "dev.example.notes", "dev.example.timer"]);
+        expect(indexWrites()).toHaveLength(1);
+    });
+
+    test("one refused panel refuses the whole batch before anything is written", async () => {
+        await publishPanel(upload("dev.example.notes", "1.0.0"), ctx);
+        await refused(
+            () => publishPanels([upload("dev.example.clock", "1.0.0"), upload("dev.example.notes", "1.0.0")], ctx),
+            /already published/,
+        );
+        await refused(
+            () => publishPanels([upload("dev.example.clock", "1.0.0"), upload("dev.example.clock", "1.0.1")], ctx),
+            /in the batch twice/,
+        );
+    });
+
+    test("a panel that fails mid-batch leaves the ones before it listed", async () => {
+        const failing: PanelStorage = {
+            ...staleIndexReads(),
+            putObject: async (key, bytes, type, cache) => {
+                if (key.includes("dev.example.notes")) throw new Error("R2 is down");
+                await ctx.storage.putObject(key, bytes, type, cache);
+            },
+        };
+        await expect(
+            publishPanels([upload("dev.example.clock", "1.0.0"), upload("dev.example.notes", "1.0.0")], { storage: failing, origin: ORIGIN }),
+        ).rejects.toThrow("R2 is down");
+        expect(await storeIds()).toEqual(["dev.example.clock"]);
+        expect((await request("/panel/dev.example.notes")).status).toBe(404);
+    });
+
+    test("panels unlisted together all leave the store, with one index write", async () => {
+        await publishPanels([upload("dev.example.clock", "1.0.0"), upload("dev.example.notes", "1.0.0"), upload("dev.example.timer", "1.0.0")], ctx);
+        calls.length = 0;
+        await unlistPanels(["dev.example.clock", "dev.example.notes"], { storage: staleIndexReads() });
+        expect(await storeIds()).toEqual(["dev.example.timer"]);
+        expect(indexWrites()).toHaveLength(1);
+        await refused(() => unlistPanels(["dev.example.timer", "dev.example.clock"], ctx), /isn't on the store/);
+    });
+});
+
 // Publisher-supplied content cannot gain library authority.
 describe("publisher-supplied content cannot gain library authority", () => {
     test("an icon's content type comes from its extension, and an unsupported one is refused", async () => {
@@ -331,6 +404,18 @@ describe("publisher-supplied content cannot gain library authority", () => {
         const record = await publishPanel(upload("dev.example.clock", "1.2.0"), ctx);
         expect(record.iconUrl).toBeUndefined();
         expect(await icon()).toBe(404);
+    });
+
+    test("each release's icon URL names its version, so a cached icon never outlives its release", async () => {
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const first = await publishPanel(upload("dev.example.clock", "1.0.0", { icon: { name: "icon.png", bytes: png } }), ctx);
+        const next = await publishPanel(upload("dev.example.clock", "1.1.0", { icon: { name: "icon.svg", bytes: new TextEncoder().encode("<svg/>") } }), ctx);
+        expect(first.iconUrl).toBe(`${ORIGIN}/panel/dev.example.clock/icon?v=1.0.0`);
+        expect(next.iconUrl).toBe(`${ORIGIN}/panel/dev.example.clock/icon?v=1.1.0`);
+        const url = new URL(next.iconUrl!);
+        const res = await request(`${url.pathname}${url.search}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-type")).toBe("image/svg+xml");
     });
 
     test("record URLs come only from the configured origin", async () => {

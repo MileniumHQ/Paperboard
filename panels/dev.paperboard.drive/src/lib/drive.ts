@@ -342,11 +342,13 @@ export class Drive {
 
     /**
      * Sweeps orphaned `.paperboard-upload-*.part` files and arrival folders
-     * left by an interrupted upload or previous crash, without waiting for
-     * UPLOAD_IDLE_MS. Skips symlinks, trash, and unreadable directories, and
-     * bounds traversal to `maxDirs` directories so large linked drives never stall.
+     * left by an interrupted upload or previous crash. With `checkIdle`, only
+     * parts nothing has written to for UPLOAD_IDLE_MS go: a folder another
+     * computer also links (a NAS) may hold its upload in progress. Skips
+     * symlinks, trash, and unreadable directories, and bounds traversal to
+     * `maxDirs` directories so large linked drives never stall.
      */
-    async sweepAbandoned(maxDirs = 10_000): Promise<void> {
+    async sweepAbandoned({ checkIdle, maxDirs = 10_000 }: { checkIdle: boolean; maxDirs?: number }): Promise<void> {
         if (!this.realRoot) return;
         const queue: string[] = [this.root];
         let visited = 0;
@@ -362,7 +364,7 @@ export class Drive {
             }
             for (const entry of entries) {
                 if (isPart(entry.name)) {
-                    await this.removePart(dir, entry.name, false).catch((err) =>
+                    await this.removePart(dir, entry.name, checkIdle).catch((err) =>
                         // quiet: startup sweep is best-effort; a part still locked goes on a later list
                         console.error(`[drive] an abandoned upload part couldn't be removed:`, err),
                     );

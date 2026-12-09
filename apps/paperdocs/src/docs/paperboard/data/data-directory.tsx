@@ -108,7 +108,7 @@ export default function DataDirectoryDoc() {
                     <tr><td><PaperCode>network.json</PaperCode></td><td>The port other computers reach this one at, while the desktop app has a computer added.</td></tr>
                     <tr><td><PaperCode>app-settings.json</PaperCode></td><td>The desktop app's settings: appearance, animations, blur, run on startup.</td></tr>
                     <tr><td><PaperCode>panel-permissions.json</PaperCode></td><td>Your microphone, camera and screen answers for each panel.</td></tr>
-                    <tr><td><PaperCode>last_update.json</PaperCode></td><td>When the last update check ran.</td></tr>
+                    <tr><td><PaperCode>last_update.json</PaperCode></td><td>Whether recent update checks failed, so Paperboard waits a while before checking again at launch.</td></tr>
                     <tr><td><PaperCode>electron/</PaperCode></td><td>The desktop app's browser profile: caches, cookies and downloaded app updates.</td></tr>
                     <tr><td><PaperCode>browser-sessions.json</PaperCode></td><td>The browsers signed in to Paperboard. See <PaperLink href="/docs/paperboard/browser/">Use Paperboard in a browser</PaperLink>.</td></tr>
                     <tr><td><PaperCode>shell-integration/</PaperCode></td><td>Scripts that let terminals follow the commands their shell runs.</td></tr>

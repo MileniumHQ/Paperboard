@@ -213,7 +213,7 @@ export default function InstallDoc() {
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
             <PaperText preset="body" as="p">
                 Each time Paperboard opens, and every 6 hours while it runs, it checks for a new version of the app, of every installed panel, and of the server daemon on your connected computers.
-                It skips the check when the last one finished less than 30 minutes ago.
+                When the last two checks failed, it waits 30 minutes before checking again on opening.
                 A server daemon also updates itself and its panels without the app. See <PaperLink href="/docs/paperboard/run-as-service/#updates">Updates</PaperLink>.
             </PaperText>
             <PaperTextList>
