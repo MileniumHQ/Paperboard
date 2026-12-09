@@ -81,7 +81,7 @@ export interface PeersOptions {
     /** what panels share */
     panels: PanelSync;
     /** the panels installed here and their versions, which pairing makes every computer's */
-    installed: () => { id: string; version: string }[];
+    installed: () => readonly { id: string; version: string }[];
     /** what kind of computer this is, for its icon */
     icon: ComputerIcon;
     /** how often every computer is asked what it knows (tests shorten it) */
@@ -461,9 +461,12 @@ export class Peers extends EventEmitter {
 
     // ── the panels Paperboard has ──
 
-    /** Every panel the list knows: the version every computer runs while Paperboard has it, null once it was removed. */
-    panels(): Map<string, string | null> {
-        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), line.gone ? null : panelVersionIn(line)]));
+    /**
+     * Every panel the list knows: while Paperboard has it, the version every computer runs (null on a
+     * v0.4 computer's line, which names none); null once it was removed.
+     */
+    panels(): Map<string, { version: string | null } | null> {
+        return new Map(this.list.all().filter(isPanelLine).map((line) => [panelIn(line), line.gone ? null : { version: panelVersionIn(line) }]));
     }
 
     /** A panel was added here, at this version: every computer gets it. One on its own brings its panels when it is paired. */
@@ -477,10 +480,19 @@ export class Peers extends EventEmitter {
         this.settle();
     }
 
-    /** A panel here runs this version: when it's newer than what the others run, every computer updates to it. */
+    /** A panel here runs this version: when it's newer than what the others run, or they name none, every computer updates to it. */
     raisePanel(panelId: string, version: string | undefined): void {
         const line = this.list.get(panelKey(panelId));
-        if (!version || !line || line.gone || !semverGt(version, panelVersionIn(line))) return;
+        if (!version || !line || line.gone) return;
+        const runs = panelVersionIn(line);
+        if (runs !== null && !semverGt(version, runs)) return;
+        if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
+    }
+
+    /** A panel here was installed older on purpose (PanelKeeper.installHere): what every computer runs is that now. */
+    lowerPanel(panelId: string, version: string): void {
+        const line = this.list.get(panelKey(panelId));
+        if (!line || line.gone) return;
         if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
     }
 

@@ -23,6 +23,11 @@ const startFailureLinger = 10 * time.Second
 // process ends anyway
 const exitFlushMax = time.Second
 
+// how long a workload has to finish after the teardown's SIGTERM before it is
+// killed: a game server saves its world on SIGTERM, which a big world takes
+// well past a few seconds to do
+const teardownGrace = 30 * time.Second
+
 // A running workload, whichever way it was started.
 type workload interface {
 	pid() int
@@ -108,7 +113,7 @@ type supervisor struct {
 	stopped chan struct{}
 }
 
-func runSupervisor(dataDir, id string) error {
+func runSupervisor(dataDir, id string, parentPid int) error {
 	sealInheritedFiles()
 	at, err := resolveEndpoint(dataDir, id)
 	if err != nil {
@@ -144,6 +149,13 @@ func runSupervisor(dataDir, id string) error {
 	// The start outcome is set before the endpoint exists, so no client can
 	// read a speculative success while the workload is still starting.
 	s.startWorkload()
+
+	if parentPid > 0 {
+		go watchParent(parentPid, func() {
+			s.at.logf("INFO", "[supervisor:%s] parent process %d exited; stopping workload", id, parentPid)
+			s.cleanupAndExit(0)
+		})
+	}
 
 	// Past this point the workload runs and its metadata is on disk, so
 	// every way out is cleanupAndExit: it stops the workload and removes the
@@ -541,6 +553,15 @@ func (s *supervisor) stopWorkload() {
 	}
 	if err := work.kill("SIGTERM"); err != nil {
 		s.at.logf("WARN", "[supervisor:%s] could not stop its workload on teardown: %v", s.id, err)
+	}
+	if runtime.GOOS != "windows" {
+		select {
+		case <-s.stopped:
+		case <-time.After(teardownGrace):
+			if err := work.kill("SIGKILL"); err != nil {
+				s.at.logf("WARN", "[supervisor:%s] could not force-stop its workload on teardown: %v", s.id, err)
+			}
+		}
 	}
 }
 

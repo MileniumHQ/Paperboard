@@ -508,6 +508,8 @@ function endWithTheDaemon(panelId: string): void {
     endsWithTheDaemon = true;
     process.once("disconnect", () => {
         console.error(`[Service:${panelId}] the daemon that started this service is gone, so it stops`);
+        // if a SIGTERM handler hangs, never outlive the dead daemon
+        setTimeout(() => process.exit(1), 5000).unref?.();
         process.kill(process.pid, "SIGTERM");
     });
 }

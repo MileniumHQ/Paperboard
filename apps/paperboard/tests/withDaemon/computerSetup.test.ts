@@ -295,7 +295,7 @@ esac
 		}
 	});
 
-	// Inventory: Updates — an earlier beta's server found over SSH is updated by the setup, not refused.
+	// Inventory: Updates — an earlier beta's server found over SSH is updated by the setup, not refused, and its file runs the update.
 	test("an older Paperboard Server is updated to this one's release, started again, and then pairs", async () => {
 		const box = computer();
 		const calls = path.join(box.home, "calls");
@@ -343,6 +343,8 @@ esac
 			expect(steps.check).toBe("Found Paperboard Server 0.4.0, an older version");
 			expect(steps.install).toBe("Updated Paperboard Server");
 			expect(fs.readFileSync(path.join(box.home, ".local", "bin", "papercrane")).equals(binary)).toBe(true);
+			// the older one, first on its PATH, now runs this release
+			expect(fs.realpathSync(path.join(box.bin, "papercrane"))).toBe(fs.realpathSync(path.join(box.home, ".local", "bin", "papercrane")));
 			await service;
 			expect(oldStoppedFirst).toBe(true);
 			expect(fs.readFileSync(calls, "utf8")).toBe("updated install-service\n");

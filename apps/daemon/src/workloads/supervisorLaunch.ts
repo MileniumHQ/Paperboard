@@ -18,10 +18,15 @@ export function supervisorLaunch(
     binary: string,
     dataDir: string = getPaperboardDir(),
     env: NodeJS.ProcessEnv = process.env,
+    exitWithParentPid?: number,
 ): SupervisorLaunch {
     // the workload inherits this environment, so the data directory travels
     // as an argument and never as a variable the workload would see
-    return { command: binary, args: ["--data-dir", dataDir, "--supervise", id], env };
+    const args = ["--data-dir", dataDir, "--supervise", id];
+    if (exitWithParentPid && exitWithParentPid > 0) {
+        args.push("--exit-with-parent", String(exitWithParentPid));
+    }
+    return { command: binary, args, env };
 }
 
 // TODO(remove after v0.6): with mountHolderPid and its adoption-sweep caller.

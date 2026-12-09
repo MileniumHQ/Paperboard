@@ -196,18 +196,24 @@ describe("server binaries ship working", () => {
 // rpm runs the old package's after-remove after the new one's after-install,
 // with "1" on an upgrade: one that removes the command then leaves the
 // upgraded app without it.
-describe("an rpm upgrade keeps the paperboard command", () => {
+describe("an rpm upgrade keeps the paperboard command and its AppArmor profile", () => {
     const config = () =>
         Bun.YAML.parse(readFileSync(join(APP, "electron-builder.yml"), "utf8")) as {
             productName: string;
             rpm: { afterRemove: string; fpm: string[] };
         };
-    // runs `script` with `arg`, with an update-alternatives that only writes down how it was called
-    const run = (script: string, arg?: string): string[] => {
+    // runs `script` with `arg`, with an update-alternatives (and, when AppArmor runs, its tools and cp)
+    // that only write down how they were called
+    const run = (script: string, arg?: string, apparmor = false): string[] => {
         const bin = join(work, "bin");
         const log = join(work, "calls");
+        rmSync(bin, { recursive: true, force: true });
+        rmSync(log, { force: true });
         mkdirSync(bin, { recursive: true });
-        writeFileSync(join(bin, "update-alternatives"), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
+        const noted = (name: string) => writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${log}'\n`, { mode: 0o755 });
+        noted("update-alternatives");
+        writeFileSync(join(bin, "apparmor_status"), `#!/bin/sh\nexit ${apparmor ? 0 : 1}\n`, { mode: 0o755 });
+        if (apparmor) for (const name of ["apparmor_parser", "cp"]) noted(name);
         const ran = Bun.spawnSync(["bash", join(APP, script), ...(arg ? [arg] : [])], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
         expect(ran.exitCode).toBe(0);
         return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
@@ -216,7 +222,7 @@ describe("an rpm upgrade keeps the paperboard command", () => {
     test("the after-remove removes the command only when the app is removed", () => {
         const { rpm } = config();
         expect(run(rpm.afterRemove, "1")).toEqual([]);
-        expect(run(rpm.afterRemove, "0")).toEqual(["--remove ${executable} /opt/${sanitizedProductName}/${executable}"]);
+        expect(run(rpm.afterRemove, "0")).toEqual(["update-alternatives --remove ${executable} /opt/${sanitizedProductName}/${executable}"]);
     });
 
     test("the posttrans puts back the command an older after-remove deleted", () => {
@@ -224,6 +230,19 @@ describe("an rpm upgrade keeps the paperboard command", () => {
         const posttrans = rpm.fpm[rpm.fpm.indexOf("--rpm-posttrans") + 1]!;
         // electron-builder names the Linux executable after the package
         const exe = (JSON.parse(readFileSync(join(APP, "package.json"), "utf8")) as { name: string }).name;
-        expect(run(posttrans)).toEqual([`--install /usr/bin/${exe} ${exe} /opt/${productName}/${exe} 100`]);
+        expect(run(posttrans)).toEqual([`update-alternatives --install /usr/bin/${exe} ${exe} /opt/${productName}/${exe} 100`]);
+    });
+
+    test("the posttrans puts back the AppArmor profile an older after-remove deleted, where AppArmor runs", () => {
+        const { productName, rpm } = config();
+        const posttrans = rpm.fpm[rpm.fpm.indexOf("--rpm-posttrans") + 1]!;
+        const exe = (JSON.parse(readFileSync(join(APP, "package.json"), "utf8")) as { name: string }).name;
+        const source = `/opt/${productName}/resources/apparmor-profile`;
+        const target = `/etc/apparmor.d/${exe}`;
+        expect(run(posttrans, undefined, true).slice(1)).toEqual([
+            `apparmor_parser --skip-kernel-load --debug ${source}`,
+            `cp -f ${source} ${target}`,
+            `apparmor_parser --replace --write-cache --skip-read-cache ${target}`,
+        ]);
     });
 });

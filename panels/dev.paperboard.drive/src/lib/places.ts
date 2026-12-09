@@ -484,16 +484,20 @@ export class Places {
         this.publish();
     }
 
-    /** Drive's own folder, then each linked folder there now, cleared of a stopped upload's parts. */
+    /**
+     * Drive's own folder, then each linked folder there now, cleared of a stopped upload's parts.
+     * Only this computer writes to its own folder, so every part there goes at once; a linked
+     * folder may be shared with another computer mid-upload, so only its idle parts go.
+     */
     private async sweepLeftovers(): Promise<void> {
-        await this.own.sweepAbandoned();
+        await this.own.sweepAbandoned({ checkIdle: false });
         // one folder that fails doesn't keep the others from being swept; one unlinked
         // or unplugged meanwhile has nothing left to sweep
         let failed: unknown = null;
         for (const id of [...this.present]) {
             if (!this.present.has(id)) continue;
             try {
-                await (await this.drive(id)).sweepAbandoned(64);
+                await (await this.drive(id)).sweepAbandoned({ checkIdle: true, maxDirs: 64 });
             } catch (err) {
                 if (this.present.has(id)) failed ??= err;
             }

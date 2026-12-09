@@ -33,6 +33,7 @@ papercrane                      # start it with the interactive screen ([p] pair
 papercrane install-service      # run it in the background, starting with the computer
 papercrane pair                 # show a pairing code on the running daemon
 papercrane status               # is it running? (exits 3 when it isn't)
+papercrane closeall             # stop every panel service and workload (game servers keep running otherwise)
 papercrane uninstall-service    # remove the service; your data stays
 ```
 - No binary yet? `npx @mileniumhq/paperboard serve` downloads the signed release for your computer, checks it against the release key, and runs it (see [packages/npx](../../packages/npx/README.md)). Any command above works the same way.

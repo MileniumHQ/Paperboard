@@ -184,6 +184,7 @@ schtasks /Run /TN \\Paperboard\\papercrane`}
                 Stopping or restarting the service stops only the daemon.
                 Game servers and other programs that panels started keep running, and the next daemon takes them over when it starts.
                 The service is set up this way so an update or a crash does not take a game server down.
+                To stop them all, run <PaperLink href="/docs/paperboard/daemon-cli/#closeall"><PaperCode>papercrane closeall</PaperCode></PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">
                 On Linux, a game server the system ends because the computer ran out of memory does not stop the daemon either.

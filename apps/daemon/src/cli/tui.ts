@@ -31,6 +31,7 @@ export class PaperCraneTui {
     private auth: PaperCraneAuth;
     private onStop: () => void;
     private isPromptingRevoke = false;
+    private warning: string | null = null;
 
     constructor(options: TuiOptions) {
         this.host = options.host;
@@ -135,6 +136,15 @@ export class PaperCraneTui {
         this.render();
     }
 
+    public setWarning(warning: string | null) {
+        this.warning = warning;
+        if (process.stdin.isTTY) {
+            this.render();
+        } else if (warning) {
+            console.warn(`\n${warning}\n`);
+        }
+    }
+
     private clear() {
         process.stdout.write("\x1Bc");
     }
@@ -148,6 +158,9 @@ export class PaperCraneTui {
         this.clear();
         console.log(readBanner() ?? "Paperboard Server");
         console.log(`Listening on ${formatListenAddress(this.host, this.port, this.scheme === "https")}\n`);
+        if (this.warning) {
+            console.log(`Warning:\n${this.warning}\n`);
+        }
         console.log(`${PAIRING_TRUST_NOTE}\n`);
 
         if (this.auth.isPairingActive()) {

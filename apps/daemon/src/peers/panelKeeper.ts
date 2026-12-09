@@ -39,11 +39,21 @@ export class PanelKeeper {
     /** how often in a row each failed */
     private readonly failed = new Map<string, number>();
     private offPanels: (() => void) | null = null;
+    /** each panel's version here when its line was last looked at: only a version that changed here raises the line */
+    private readonly seen = new Map<string, string>();
+    /** panels a person is installing here (installHere): the keeper leaves them to that install */
+    private readonly held = new Set<string>();
 
     constructor(private readonly options: PanelKeeperOptions) {}
 
     start(): void {
         this.running = true;
+        // what runs here at start was already weighed against the line: a line lowered on purpose
+        // while this computer was off isn't raised back
+        const panels = this.options.peers.panels();
+        for (const { id, version } of this.options.engine.installedPanels()) {
+            if (panels.get(id)?.version) this.seen.set(id, version);
+        }
         this.options.peers.on("change", this.match);
         // a panel installed or updated here may be newer than the others run
         this.offPanels = this.options.engine.onPanelsChanged(this.match);
@@ -73,11 +83,37 @@ export class PanelKeeper {
         while (this.working?.panelId === panelId) await this.working.done;
     }
 
+    /**
+     * A person installs a panel here (panel:install), the keeper keeping off it until it's on the
+     * list: every computer gets it, or runs this release when it's newer. One
+     * installed older on purpose (`downgraded`) sets what every computer runs to it, so this
+     * computer doesn't update it back; the others keep what they have, since a daemon never
+     * downgrades on its own, and don't raise it back, since nothing changed on them.
+     */
+    async installHere<T extends { version?: string }>(panelId: string, downgraded: boolean, install: () => Promise<T>): Promise<T> {
+        await this.settled(panelId);
+        this.held.add(panelId);
+        try {
+            const panel = await install();
+            // on the line before the keeper looks again: a panel removed elsewhere and added
+            // again here isn't taken for one to remove
+            if (panel.version) {
+                this.seen.set(panelId, panel.version);
+                if (downgraded) this.options.peers.lowerPanel(panelId, panel.version);
+            }
+            this.options.peers.addPanel(panelId, panel.version);
+            return panel;
+        } finally {
+            this.held.delete(panelId);
+            this.match();
+        }
+    }
+
     // one at a time: a small computer isn't given every panel at once
     private readonly match = () => {
-        // read once: every panel is asked about
+        this.raise(this.options.peers.panels());
+        // read once, after what changed here is on the list: every panel is asked about
         const panels = this.options.peers.panels();
-        this.raise(panels);
         for (const [panelId, { timer }] of this.waiting) {
             if (this.due(panelId, panels)) continue;
             clearTimeout(timer);
@@ -87,27 +123,37 @@ export class PanelKeeper {
         if (!this.running || this.working) return;
         const next = [...panels.keys()].find((panelId) => !this.waiting.has(panelId) && this.due(panelId, panels));
         if (!next) return;
-        const done = this.work(next).finally(() => {
+        // marked before it starts: a change it sets off before its first await finds it at work
+        const working = { panelId: next, done: Promise.resolve() };
+        this.working = working;
+        working.done = this.work(next).finally(() => {
             this.working = null;
             this.match();
         });
-        this.working = { panelId: next, done };
     };
 
-    // a panel here newer than the others run: they update to it
-    private raise(panels: Map<string, string | null>): void {
+    // A panel that changed here to a version newer than the others run, or one whose line names no
+    // version: they update to it. One that didn't change here leaves the line alone, so a line lowered
+    // on purpose elsewhere isn't raised back. A version that went down here (an update rolled back)
+    // never lowers it: only installHere knows a downgrade was meant.
+    private raise(panels: Map<string, { version: string | null } | null>): void {
         for (const { id, version } of this.options.engine.installedPanels()) {
             const runs = panels.get(id);
-            if (runs && semverGt(version, runs)) this.options.peers.raisePanel(id, version);
+            if (!runs || this.held.has(id)) continue;
+            if (runs.version !== null && this.seen.get(id) === version) continue;
+            this.seen.set(id, version);
+            if (runs.version === null || semverGt(version, runs.version)) this.options.peers.raisePanel(id, version);
         }
     }
 
     private due(panelId: string, panels = this.options.peers.panels()): Due | null {
+        if (this.held.has(panelId)) return null;
         const runs = panels.get(panelId);
         const place = this.options.engine.panelPlace(panelId);
         if (runs === null) return place === "installed" ? "remove" : null;
         if (runs === undefined || place === "linked") return null;
         if (place === null) return "install";
+        if (runs.version === null) return null;
         let here: string | null;
         try {
             here = this.options.engine.installedPanelVersion(panelId);
@@ -116,12 +162,12 @@ export class PanelKeeper {
             logger.warn(`[peers] ${panelId}'s installed version can't be read:`, errorMessage(err));
             return null;
         }
-        return here && semverGt(runs, here) ? "update" : null;
+        return here && semverGt(runs.version, here) ? "update" : null;
     }
 
     private async work(panelId: string): Promise<void> {
         const due = this.due(panelId);
-        const runs = this.options.peers.panels().get(panelId) ?? undefined;
+        const runs = this.options.peers.panels().get(panelId)?.version ?? undefined;
         const times = this.failed.get(panelId) ?? 0;
         try {
             if (due === "install") await this.options.engine.installPanel(panelId, { atLeast: runs });

@@ -11,11 +11,15 @@
 // record, then the `panels:index` projection. The operator is the sole
 // writer, so the index is maintained by reading and upserting it (the
 // worker's live mutators are gone); a missing/unreadable index refuses the
-// publish rather than writing a partial projection.
+// publish rather than writing a partial projection. A batch reads the index
+// once and writes it once at the end: KV reads are eventually consistent, so
+// reading it again after each panel could miss the panel just written and
+// drop it off the store.
 //
 // Unlisting takes a panel off the store (out of `panels:index`) and leaves
 // its record and archive: installs that have it keep it, and stop getting
 // updates. Publishing it again lists it again.
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import {
     iconKey,
@@ -274,7 +278,9 @@ async function uploadIcon(upload: PanelUpload, ctx: PublishContext): Promise<Pic
     const key = iconKey(upload.id, upload.version, ext);
     // content type derived from the extension, never the uploader's
     await ctx.storage.putObject(key, upload.icon.bytes, ICON_CONTENT_TYPES[ext]!, "public, max-age=31536000, immutable");
-    return { iconKey: key, iconUrl: `${ctx.origin}/panel/${upload.id}/icon` };
+    // the version in the URL: the icon route is cached for a day, and a new
+    // release's icon must not wait that out
+    return { iconKey: key, iconUrl: `${ctx.origin}/panel/${upload.id}/icon?v=${encodeURIComponent(upload.version)}` };
 }
 
 // Media keys are per version: a republish never overwrites bytes an older
@@ -302,42 +308,53 @@ async function uploadStoreMedia(upload: PanelUpload, media: StoreMedia, ctx: Pub
     return { ...media.listing, screenshots };
 }
 
-/**
- * Publishes one panel and returns the stored record. Throws
- * `PanelPublishError` on any validation, version or I/O failure.
- *
- * KV has no transactions, so the guarantee is an order: bytes, then the
- * `panel:<id>` record, then `panels:index`. A failure before the record
- * leaves the registry as it was (bytes may be orphaned in R2, never
- * referenced). A failure writing the index leaves the new record live
- * (`/panel/:id.json` and downloads serve it) while the store still lists the
- * old release; the same version is then refused as already published, so
- * the repair is publishing the next version, which rewrites both.
- */
-export async function publishPanel(
-    upload: PanelUpload,
-    ctx: PublishContext,
-): Promise<PanelRecord> {
+async function readIndex(storage: PanelStorage): Promise<Record<string, PanelRecord>> {
+    const index = await storage.getJson<Record<string, PanelRecord>>(PANELS_INDEX_KEY);
+    if (!index || typeof index !== "object" || Array.isArray(index)) {
+        throw new PanelPublishError("panels:index is missing or unreadable; refusing to write a partial index");
+    }
+    return index;
+}
+
+// Writes the index for the part of a batch done before `failure`; a failed
+// write names both, so neither is lost.
+async function writeIndexAfter(storage: PanelStorage, index: Record<string, PanelRecord>, failure: unknown): Promise<void> {
+    try {
+        await storage.putJson(PANELS_INDEX_KEY, index);
+    } catch (indexErr) {
+        throw new PanelPublishError(
+            `${errorMessage(failure)}; the store index for the panels done before it couldn't be written either: ${errorMessage(indexErr)}`,
+        );
+    }
+}
+
+interface CheckedUpload {
+    upload: PanelUpload;
+    existing: PanelRecord | null;
+    storeMedia: StoreMedia | null;
+}
+
+// Everything that can refuse an upload without writing: a batch with one bad
+// panel writes nothing at all.
+async function checkUpload(upload: PanelUpload, storage: PanelStorage): Promise<CheckedUpload> {
     const defect = assertInput(upload);
     if (defect) throw new PanelPublishError(defect);
-
-    const { storage } = ctx;
-
     // a version names fixed bytes: a live record with this version refuses
     // the publish. The read is strict — an unreadable record refuses rather
     // than being overwritten.
-    const existing = await storage.getJson<PanelRecord>(
-        `${PANEL_KEY_PREFIX}${upload.id}`,
-    );
+    const existing = await storage.getJson<PanelRecord>(`${PANEL_KEY_PREFIX}${upload.id}`);
     if (existing && existing.version === upload.version) {
         throw new PanelPublishError(
             `panel ${upload.id} version ${upload.version} is already published; bump the version to publish again`,
         );
     }
+    return { upload, existing, storeMedia: readStoreUpload(upload) };
+}
 
-    // validate the full listing before writing anything
-    const storeMedia = readStoreUpload(upload);
-
+// Panel bytes and media land first: the record (and index) only ever
+// reference objects that already exist.
+async function writePanel({ upload, existing, storeMedia }: CheckedUpload, ctx: PublishContext): Promise<PanelRecord> {
+    const { storage } = ctx;
     const sha256 = await sha256Hex(upload.archive);
     const sizeBytes = upload.archive.byteLength;
     const archiveKey = `panels/${upload.id}/${upload.id}-${upload.version}.tar.gz`;
@@ -370,41 +387,88 @@ export async function publishPanel(
             ? { unlistedAt: existing?.unlistedAt ?? new Date().toISOString() }
             : {}),
     };
-
-    // Panel bytes and media land first: the record (and index) only ever
-    // reference objects that already exist.
-    const index = await storage.getJson<Record<string, PanelRecord>>(PANELS_INDEX_KEY);
-    if (!index || typeof index !== "object" || Array.isArray(index)) {
-        throw new PanelPublishError(
-            "panels:index is missing or unreadable; refusing to write a partial index",
-        );
-    }
     await storage.putJson(`${PANEL_KEY_PREFIX}${record.id}`, record);
-    if (record.unlistedAt) delete index[record.id];
-    else index[record.id] = record;
-    await storage.putJson(PANELS_INDEX_KEY, index);
-
     return record;
 }
 
 /**
- * Take a panel off the store. Its record is marked and kept, its archive stays, and only the index loses it.
- * Refuses an id the registry has no record of, or one the store doesn't list.
+ * Publishes panels and returns their stored records, in order. Throws
+ * `PanelPublishError` on any validation, version or I/O failure.
+ *
+ * Every upload is checked, and the index read, before anything is written,
+ * so a refused upload refuses the whole batch untouched. KV has no
+ * transactions, so the guarantee after that is an order: each panel's bytes,
+ * then its `panel:<id>` record, then one `panels:index` write for the whole
+ * batch. A panel that fails while writing leaves the panels before it
+ * published and listed, and itself as it was (bytes may be orphaned in R2,
+ * never referenced). A failure writing the index leaves the new records
+ * live (`/panel/:id.json` and downloads serve them) while the store still
+ * lists the old releases; the same versions are then refused as already
+ * published, so the repair is publishing the next versions, which rewrite both.
  */
-export async function unlistPanel(id: string, ctx: { storage: PanelStorage }): Promise<PanelRecord> {
-    if (!isPanelId(id)) throw new PanelPublishError(`invalid panel id: ${JSON.stringify(id)}`);
+export async function publishPanels(
+    uploads: PanelUpload[],
+    ctx: PublishContext,
+    onPublished?: (record: PanelRecord) => void,
+): Promise<PanelRecord[]> {
     const { storage } = ctx;
-    const record = await storage.getJson<PanelRecord>(`${PANEL_KEY_PREFIX}${id}`);
-    if (!record) throw new PanelPublishError(`the registry has no panel ${id}`);
-    const index = await storage.getJson<Record<string, PanelRecord>>(PANELS_INDEX_KEY);
-    if (!index || typeof index !== "object" || Array.isArray(index)) {
-        throw new PanelPublishError("panels:index is missing or unreadable; refusing to write a partial index");
+    const ids = new Set<string>();
+    for (const upload of uploads) {
+        if (ids.has(upload.id)) throw new PanelPublishError(`panel ${upload.id} is in the batch twice`);
+        ids.add(upload.id);
     }
-    if (!(id in index)) throw new PanelPublishError(`${id} isn't on the store`);
-    // the record first: an index rebuilt from the records leaves it out from here on
-    const unlisted: PanelRecord = { ...record, unlistedAt: new Date().toISOString() };
-    await storage.putJson(`${PANEL_KEY_PREFIX}${id}`, unlisted);
-    delete index[id];
+    const checked: CheckedUpload[] = [];
+    for (const upload of uploads) checked.push(await checkUpload(upload, storage));
+    const index = await readIndex(storage);
+
+    const records: PanelRecord[] = [];
+    try {
+        for (const one of checked) {
+            const record = await writePanel(one, ctx);
+            if (record.unlistedAt) delete index[record.id];
+            else index[record.id] = record;
+            records.push(record);
+            onPublished?.(record);
+        }
+    } catch (err) {
+        // the panels published before a failure still reach the store
+        if (records.length) await writeIndexAfter(storage, index, err);
+        throw err;
+    }
+    await storage.putJson(PANELS_INDEX_KEY, index);
+    return records;
+}
+
+/**
+ * Take panels off the store. Their records are marked and kept, their archives stay, and only the index loses them,
+ * in one write at the end. Refuses the whole batch, writing nothing, when an id has no record or isn't on the store.
+ */
+export async function unlistPanels(ids: string[], ctx: { storage: PanelStorage }): Promise<PanelRecord[]> {
+    const { storage } = ctx;
+    const records: PanelRecord[] = [];
+    for (const id of new Set(ids)) {
+        if (!isPanelId(id)) throw new PanelPublishError(`invalid panel id: ${JSON.stringify(id)}`);
+        const record = await storage.getJson<PanelRecord>(`${PANEL_KEY_PREFIX}${id}`);
+        if (!record) throw new PanelPublishError(`the registry has no panel ${id}`);
+        records.push(record);
+    }
+    const index = await readIndex(storage);
+    for (const { id } of records) {
+        if (!(id in index)) throw new PanelPublishError(`${id} isn't on the store`);
+    }
+    const unlisted: PanelRecord[] = [];
+    try {
+        for (const record of records) {
+            // the record first: an index rebuilt from the records leaves it out from here on
+            const marked: PanelRecord = { ...record, unlistedAt: new Date().toISOString() };
+            await storage.putJson(`${PANEL_KEY_PREFIX}${record.id}`, marked);
+            delete index[record.id];
+            unlisted.push(marked);
+        }
+    } catch (err) {
+        if (unlisted.length) await writeIndexAfter(storage, index, err);
+        throw err;
+    }
     await storage.putJson(PANELS_INDEX_KEY, index);
     return unlisted;
 }

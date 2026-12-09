@@ -67,6 +67,7 @@ export async function spawnSupervisedClient(
     supervisorConfig: SupervisorSpawnRequest,
     clientsMap: Map<string, SupervisedProcessClient>,
     preListeners?: PreListeners,
+    exitWithParentPid?: number,
 ): Promise<SupervisedProcessClient> {
     const existing = clientsMap.get(id);
     if (existing && existing.isConnected()) throw new Error(`Process ${id} is already running`);
@@ -85,7 +86,7 @@ export async function spawnSupervisedClient(
         if (live) throw new Error(`Process ${id} is already running; attach to it instead of starting it again`);
     }
 
-    const launch = supervisorLaunch(id, await supervisorBinary());
+    const launch = supervisorLaunch(id, await supervisorBinary(), undefined, undefined, exitWithParentPid);
 
     let supervisorProc: ChildProcess;
     let startupStderr: StartupStderr | undefined;

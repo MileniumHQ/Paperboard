@@ -21,7 +21,7 @@ import { releaseMessage, requireReleaseSignature, semverGt } from "@mileniumhq/r
 import { recoverParked, swapParked } from "../packages/parkedSwap";
 import type { WorkloadRegistry } from "./workloads";
 import { sanitizeIdOrThrow, type PackageManager, type ReleaseSource } from "./packages";
-import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 
 // what a caller expects to install (the release it showed the user or
 // planned an update to); the daemon's own registry lookup must agree
@@ -56,12 +56,35 @@ export interface PanelDirs {
     configsDir: string;
 }
 
+// Formats a clean reason when a panel folder or dev-link symlink cannot be
+// stat'd (e.g. a Windows symlink/junction pointing to an unplugged drive).
+export function describeUnavailablePanelPath(
+    target: string | null,
+    driveExists: (root: string) => boolean = fs.existsSync,
+): string {
+    if (target) {
+        const driveMatch = /^(?:\\\\\?\\)?([A-Za-z]):[\\/]/.exec(target);
+        if (driveMatch) {
+            const letter = driveMatch[1]!.toUpperCase();
+            const display = target.replace(/^\\\\\?\\/, "");
+            if (!driveExists(`${letter}:\\`)) {
+                return `Its folder (${display}) is on drive ${letter}:, which isn't connected right now.`;
+            }
+            return `Its linked folder (${display}) couldn't be found.`;
+        }
+        return `Its linked folder (${target}) couldn't be found.`;
+    }
+    return "Its folder couldn't be found.";
+}
+
 export class PanelInstaller {
     private panelsDir: string;
     private filesDir: string;
     private configsDir: string;
     private readonly dataDeletedListeners = new Set<(panelId: string) => void | Promise<void>>();
     private readonly changedListeners = new Set<() => void>();
+    /** installedPanels(), and the panels folder's modified time it was read at */
+    private installed: { folder: number | null; panels: { id: string; version: string }[] } | null = null;
 
     constructor(
         dirs: PanelDirs,
@@ -133,12 +156,32 @@ export class PanelInstaller {
             if (entry.startsWith(".")) continue;
             const panelPath = path.join(this.panelsDir, entry);
             try {
+                const linkStat = fs.lstatSync(panelPath, { throwIfNoEntry: false });
+                if (!linkStat) continue;
+                let stat: fs.Stats;
+                try {
+                    stat = fs.statSync(panelPath);
+                } catch (statErr) {
+                    const code = errorCode(statErr);
+                    if (code === "ENOENT" || code === "ENOTDIR" || code === "EIO") {
+                        let target: string | null = null;
+                        if (linkStat.isSymbolicLink()) {
+                            try {
+                                target = fs.readlinkSync(panelPath);
+                            } catch {
+                                // quiet: unreadable symlink target still gets a clean missing-folder message
+                            }
+                        }
+                        throw new Error(describeUnavailablePanelPath(target));
+                    }
+                    throw statErr;
+                }
                 // a stray file beside the panel folders is not a panel
-                if (!fs.statSync(panelPath).isDirectory()) continue;
+                if (!stat.isDirectory()) continue;
                 const manifestPath = this.findManifestFile(panelPath);
                 if (!manifestPath) throw new Error("it has no manifest.json");
                 const validated = validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), entry);
-                const isDevLink = fs.lstatSync(panelPath).isSymbolicLink();
+                const isDevLink = linkStat.isSymbolicLink();
                 const serviceError = this.services.failure(entry);
                 panels.push({
                     ...validated,
@@ -424,8 +467,21 @@ export class PanelInstaller {
         return stat.isSymbolicLink() ? "linked" : "installed";
     }
 
-    /** The panels installed here from the registry, and their versions. */
-    public installedPanels(): { id: string; version: string }[] {
+    /**
+     * The panels installed here from the registry, and their versions. The
+     * keeper asks on every shared-list and service event, and a scan reads
+     * every manifest, so the scan is kept until an install or removal here
+     * (`changed`) or until the panels folder itself changes (a folder put
+     * there or taken away by hand).
+     */
+    public installedPanels(): readonly { id: string; version: string }[] {
+        const folder = fs.statSync(this.panelsDir, { throwIfNoEntry: false })?.mtimeMs ?? null;
+        if (this.installed?.folder !== folder) this.installed = null;
+        this.installed ??= { folder, panels: this.readInstalledPanels() };
+        return this.installed.panels;
+    }
+
+    private readInstalledPanels(): { id: string; version: string }[] {
         if (!fs.existsSync(this.panelsDir)) return [];
         return fs.readdirSync(this.panelsDir).flatMap((id) => {
             if (!isPanelId(id) || this.panelPlace(id) !== "installed") return [];
@@ -478,6 +534,7 @@ export class PanelInstaller {
     }
 
     public changed(): void {
+        this.installed = null;
         for (const listener of [...this.changedListeners]) listener();
     }
 

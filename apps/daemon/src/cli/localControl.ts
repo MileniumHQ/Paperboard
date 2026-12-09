@@ -1,4 +1,4 @@
-// `papercrane status` and `papercrane pair`: talk to the daemon running on
+// `papercrane status`, `pair` and `closeall`: talk to the daemon running on
 // this computer for the current data directory, the way the desktop app's
 // local client does. crane.json names the loopback port and the host token;
 // the daemon proves it holds that token on the very socket before the token
@@ -11,6 +11,7 @@ import { DAEMON_CHALLENGE_HEADER, DAEMON_PROOF_TYPE, craneHandshakePath, verifyD
 import { PROTOCOL_VERSION } from "../core/protocol";
 import type { RpcAction, RpcParams, RpcResult } from "@mileniumhq/paperapi/protocol";
 import { getLocalDir, getPaperboardDir } from "../core/paths";
+import { WORKLOAD_STOP_GRACE_MS, WorkloadRegistry } from "../engine/workloads";
 import { readTlsCert } from "../security/tlsIdentity";
 import { certFingerprint } from "../security/pinnedTls";
 import { formatListenAddress } from "./tui";
@@ -60,7 +61,7 @@ function readHandshake(): Handshake {
 export interface LocalDaemon {
     handshake: Handshake;
     /** Asks the daemon; the answer is checked against the action's shape (PaperAPI's protocol/rpc.ts). */
-    call<A extends RpcAction>(action: A, params?: RpcParams<A>): Promise<RpcResult<A>>;
+    call<A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs?: number): Promise<RpcResult<A>>;
     close(): void;
 }
 
@@ -129,13 +130,13 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
     ws.on("close", () => failAll(new Error("The daemon closed the connection.")));
     ws.on("error", (err) => failAll(err));
 
-    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
+    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs = RPC_TIMEOUT_MS): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
         if (ws.readyState !== WebSocket.OPEN) { reject(new Error("The connection to the daemon is closed.")); return; }
         const id = nextId++;
         const timer = setTimeout(() => {
             pending.delete(id);
-            reject(new Error(`The daemon did not answer ${action} within ${RPC_TIMEOUT_MS / 1000} seconds.`));
-        }, RPC_TIMEOUT_MS);
+            reject(new Error(`The daemon did not answer ${action} within ${timeoutMs / 1000} seconds.`));
+        }, timeoutMs);
         pending.set(id, {
             resolve: (value) => resolve(value as RpcResult<A>),
             reject,
@@ -306,4 +307,62 @@ export async function runPair(json = false): Promise<number> {
         }
         daemon.close();
     }
+}
+
+// the supervisors a stopped daemon left running, adopted the way the next
+// daemon would and stopped with the workloads' grace; how many it stopped
+async function stopLeftWorkloads(): Promise<number> {
+    const registry = new WorkloadRegistry(getLocalDir(), {
+        beforeStart: () => Promise.reject(new Error("papercrane closeall starts no workloads")),
+        // nothing starts, so no runtime is held or freed
+        requireNotReplacing: () => undefined,
+        ended: () => undefined,
+    });
+    await registry.recoverRunningSupervisors();
+    return registry.disposeClients(WORKLOAD_STOP_GRACE_MS);
+}
+
+export interface CloseAllResult {
+    daemonRunning: boolean;
+    services: number;
+    workloads: number;
+}
+
+/**
+ * Cleanly stops every running panel service and supervised workload for this
+ * data directory, whether the daemon is running or stopped.
+ */
+export async function runCloseAll(json = false): Promise<number> {
+    let result: CloseAllResult;
+    let daemon: LocalDaemon | null = null;
+    try {
+        daemon = await connectLocalDaemon();
+    } catch (err) {
+        if (!(err instanceof DaemonNotRunning)) throw err;
+    }
+    if (daemon) {
+        try {
+            // the workloads' grace, the services' and room to answer
+            const stopped = await daemon.call("system:close-all", undefined, WORKLOAD_STOP_GRACE_MS + 15_000);
+            result = { daemonRunning: true, services: stopped.services, workloads: stopped.workloads };
+        } finally {
+            daemon.close();
+        }
+    } else {
+        const workloads = await stopLeftWorkloads();
+        result = { daemonRunning: false, services: 0, workloads };
+    }
+    if (json) {
+        console.log(JSON.stringify(result, null, 2));
+        return EXIT.OK;
+    }
+    if (result.services === 0 && result.workloads === 0) {
+        console.log("No panel services or supervised workloads are running.");
+        return EXIT.OK;
+    }
+    const parts: string[] = [];
+    if (result.services > 0) parts.push(result.services === 1 ? "1 panel service" : `${result.services} panel services`);
+    if (result.workloads > 0) parts.push(result.workloads === 1 ? "1 supervised workload" : `${result.workloads} supervised workloads`);
+    console.log(`Stopped ${parts.join(" and ")}.`);
+    return EXIT.OK;
 }

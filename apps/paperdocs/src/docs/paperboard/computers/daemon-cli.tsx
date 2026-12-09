@@ -35,6 +35,7 @@ export default function DaemonCliDoc() {
                     <tr><td><PaperCode>serve</PaperCode></td><td>Starts the daemon. In a terminal it shows its own screen; with <PaperCode>--headless</PaperCode> it prints log lines instead.</td></tr>
                     <tr><td><PaperCode>pair</PaperCode></td><td>Opens pairing on the daemon running for the data directory, prints the code, and waits until a computer pairs.</td></tr>
                     <tr><td><PaperCode>status</PaperCode></td><td>Shows whether a daemon is running for the data directory, with its version, PID, address and paired computers.</td></tr>
+                    <tr><td><PaperCode>closeall</PaperCode></td><td>Stops every panel service and supervised workload (game servers, terminals, bots) for the data directory, whether or not the daemon is running.</td></tr>
                     <tr><td><PaperCode>identify</PaperCode></td><td>Prints what this computer is, as Paperboard names it: its OS, what is built on it, the machine it runs in, its motherboard, and an agent operating it.</td></tr>
                     <tr><td><PaperCode>install-service</PaperCode></td><td>Installs, turns on and starts the daemon as a systemd (Linux) or launchd (macOS) service, or a Task Scheduler task (Windows).</td></tr>
                     <tr><td><PaperCode>uninstall-service</PaperCode></td><td>Stops the service and removes it, and on Windows its task and firewall rule. The data directory is kept.</td></tr>
@@ -143,6 +144,41 @@ papercrane --host 127.0.0.1             # only accept this computer`}
                 When no daemon is running, the JSON is <PaperCode>{`{ "running": false, "dataDir": "/home/ada/.paperboard" }`}</PaperCode> and nothing else.{" "}
                 <PaperCode>auth</PaperCode> is false for a daemon started with <PaperCode>--no-auth</PaperCode>, and then <PaperCode>pairing</PaperCode> is left out.{" "}
                 <PaperCode>pairing.active</PaperCode> is true while a code is waiting to be entered.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="closeall">closeall</PaperText>
+            <PaperTable>
+                <thead>
+                    <tr>
+                        <th>Option</th>
+                        <th>Default</th>
+                        <th>What it does</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>~/.paperboard</PaperCode>, or <PaperCode>PAPERBOARD_DIR</PaperCode></td><td>Whose panel services and workloads to stop.</td></tr>
+                    <tr><td><PaperCode>--json</PaperCode></td><td>off</td><td>Prints what it stopped as JSON.</td></tr>
+                </tbody>
+            </PaperTable>
+            <PaperText preset="body" as="p">
+                Run as a service, the daemon keeps game servers and other workloads running through its restarts, so an update doesn&apos;t take them down. <PaperCode>closeall</PaperCode> stops them all.
+                Each one gets 30 seconds to finish, so a game server can save its world, before it is killed. The daemon keeps running.
+            </PaperText>
+            <PaperCode block language="text">
+{`Stopped 2 panel services and 1 supervised workload.`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                It exits 0 once everything stopped, and 1 when a panel service didn&apos;t stop. With <PaperCode>--json</PaperCode>:
+            </PaperText>
+            <PaperCode block language="json">
+{`{
+  "daemonRunning": true,
+  "services": 2,
+  "workloads": 1
+}`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                <PaperCode>daemonRunning</PaperCode> is false when no daemon was running; panel services only run under a daemon, so <PaperCode>services</PaperCode> is then 0.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="identify">identify</PaperText>

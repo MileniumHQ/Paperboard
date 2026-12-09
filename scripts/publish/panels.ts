@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { basename, join } from "path";
 import * as tar from "tar";
-import { createWranglerStorage, publishPanel, unlistPanel, type PanelUpload } from "../../services/origami/scripts/lib/panelPublish";
+import { createWranglerStorage, publishPanels, unlistPanels, type PanelUpload } from "../../services/origami/scripts/lib/panelPublish";
 import { PANELS_INDEX_KEY, type PanelRecord } from "../../services/origami/src/panels";
 import { ORIGAMI_HOST, storeUploadParts } from "./publishLib";
 import { assertRelativePanelBuild, discoverPanels, PANELS_ROOT, type DiscoveredPanel } from "./publishManifest";
@@ -81,15 +81,13 @@ async function packPanel(info: DiscoveredPanel): Promise<PackedPanel> {
     };
 }
 
-// Writes a packed panel straight to the registry through wrangler (the
-// operator's Cloudflare session). The record URLs are baked from the
-// canonical production origin.
-async function publishPackedPanel(packed: PackedPanel): Promise<void> {
+// What a packed panel uploads to the registry.
+function packedUpload(packed: PackedPanel): PanelUpload {
     const { info, bytes, meta, icon, store } = packed;
     const files = new Map<string, Uint8Array>();
     for (const part of store.files) files.set(part.field, part.bytes);
 
-    const upload: PanelUpload = {
+    return {
         id: info.id,
         name: info.name,
         version: info.version,
@@ -101,10 +99,6 @@ async function publishPackedPanel(packed: PackedPanel): Promise<void> {
         store: { about: store.about, files },
         archive: bytes,
     };
-    await publishPanel(upload, {
-        storage: createWranglerStorage(),
-        origin: `https://${ORIGAMI_HOST}`,
-    });
 }
 
 // ─── Flow: publish panels ───────────────────────────────────────────────────
@@ -153,12 +147,19 @@ export async function flowPublishPanels(): Promise<void> {
         cancelled();
     }
 
+    // written straight to the registry through wrangler (the operator's
+    // Cloudflare session) as one batch, so the store index is written once
+    // and lists every panel; record URLs are baked from the production origin
     const upBar = bar(packed.length);
-    for (const x of packed) {
-        await publishPackedPanel(x);
-        upBar.increment(1, { task: x.info.id });
+    try {
+        await publishPanels(
+            packed.map(packedUpload),
+            { storage: createWranglerStorage(), origin: `https://${ORIGAMI_HOST}` },
+            (record) => upBar.increment(1, { task: record.id }),
+        );
+    } finally {
+        upBar.stop();
     }
-    upBar.stop();
 
     p.log.success("Published:");
     printTable(packed.map((x) => [x.info.id, `${ORIGAMI_URL}/panel/${x.info.id}/download`]));
@@ -187,8 +188,7 @@ export async function flowUnlistPanels(): Promise<void> {
     if (!checkCancel(await p.confirm({ message: `Take ${pickedIds.length} panel(s) off the store? Installs keep them, without updates.`, initialValue: false }))) {
         cancelled();
     }
-    for (const id of pickedIds) {
-        await unlistPanel(id, { storage });
+    for (const { id } of await unlistPanels(pickedIds, { storage })) {
         p.log.success(`${id} is off the store; ${ORIGAMI_URL}/panel/${id} still serves its record.`);
     }
     p.outro("Store updated. Publishing a panel again lists it again.");
