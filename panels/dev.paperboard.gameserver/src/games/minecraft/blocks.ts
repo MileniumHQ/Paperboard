@@ -27,7 +27,6 @@ import { resetWorldFiles } from "../../service/diagnostics";
 import type { BlockChoice, BlockInputDefinition } from "@mileniumhq/paperapi";
 import { fileBlocks } from "./fileBlocks";
 import { loaderBlocks } from "./loaderBlocks";
-import { updatePanelConfig } from "./config";
 import { mergeBlocks } from "../../service/blocks";
 
 
@@ -276,8 +275,6 @@ function coreBlocks(ctx: Server): BlockSet {
                 },
                 run: async ({ software, version }: { software: string; version: string }) => {
                     await installVersion(ctx, software, version);
-                    // the setup wizard's last step: a server made from Blocks can start now
-                    if (ctx.settings.configured !== true) await updatePanelConfig(ctx, { configured: true });
                 },
             },
             needsCall(ctx, "deletePlugin", {
