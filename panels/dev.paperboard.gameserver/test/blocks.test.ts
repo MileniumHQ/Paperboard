@@ -22,7 +22,7 @@ const folder = (id: string) => path.join(dataDir, "files", PANEL_ID, SERVERS, id
 const serverDir = folder("s-a");
 const terraria = releaseFor("1.4.5.8");
 const read = <T>(value: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.read<T>(PANEL_ID, value, inputs, { project });
-const run = <T>(command: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.run<T>(PANEL_ID, command, inputs, { project, timeoutMs: null });
+const run = <T>(command: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.run<T>(PANEL_ID, command, inputs, { project });
 
 /** resolves with what the next firing of `event` in `project` (or the panel's own, without one) carried */
 function nextEvent(event: string, project: string | undefined, timeoutMs = 10_000): Promise<Record<string, unknown>> {
@@ -217,7 +217,7 @@ describe("each server is a Blocks project with its game's blocks", () => {
 });
 
 describe("the panel's own blocks run its servers, and each server's settings and backups", () => {
-    const panelRun = <T>(command: string, inputs?: Record<string, unknown>) => blocksApi.run<T>(PANEL_ID, command, inputs, { timeoutMs: null });
+    const panelRun = <T>(command: string, inputs?: Record<string, unknown>) => blocksApi.run<T>(PANEL_ID, command, inputs);
     const panelRead = <T>(value: string, inputs?: Record<string, unknown>) => blocksApi.read<T>(PANEL_ID, value, inputs);
     const field = <T>(server: string, name: string) => blocksApi.property<T>(`${PANEL_ID}:server`, name, server);
 

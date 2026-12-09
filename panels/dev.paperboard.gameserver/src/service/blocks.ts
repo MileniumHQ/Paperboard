@@ -2,8 +2,8 @@
 // a Blocks project of its own; what every game shares is here, and a game
 // adds its own through its service's blocks().
 import type { Server } from "./server";
-import type { BlockCommandDefinition, BlockEventDefinition, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, type BackupRecord, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, type BackupRecord, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -155,6 +155,20 @@ export async function stopFromBlocks(ctx: Server): Promise<void> {
 export async function restartFromBlocks(ctx: Server): Promise<void> {
     if (ctx.state.serverStatus !== "online") throw new Error("The server is not online, so it can't restart");
     await restartServerInstance(ctx);
+}
+
+/** Backup work for a block, which shows each step of it as the Backups tab does. */
+async function showingBackupProgress<T>(server: Server, run: BlockRunContext, work: () => Promise<T>): Promise<T> {
+    const unwatch = backupApi.onProgress(PANEL_ID, (change) => {
+        if (change.target !== server.id || !change.progress) return;
+        const done = backupProgressFraction(change.progress);
+        if (done !== null) run.progress(done);
+    });
+    try {
+        return await work();
+    } finally {
+        unwatch();
+    }
 }
 
 /** The backup a block was given, as one this server has. */
@@ -314,7 +328,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 text: "Back up the server as {name}",
                 inputs: { name: { type: "text", name: "Name", optional: true, maxLength: 128 } },
                 output: "backup",
-                run: ({ name }: { name?: string }) => backUp(ctx, name),
+                run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name)),
             },
             {
                 id: "restore-backup",
@@ -325,7 +339,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 text: "Restore {backup}",
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 output: "backup",
-                run: ({ backup }: { backup: unknown }) => restoreBackup(ctx, backupId(backup)),
+                run: ({ backup }: { backup: unknown }, run) => showingBackupProgress(ctx, run, () => restoreBackup(ctx, backupId(backup))),
             },
             {
                 id: "delete-backup",
@@ -712,9 +726,36 @@ export async function serverOperation<T>(server: Server, work: () => T | Promise
     }
 }
 
+/** Whether the server is installing software or a modpack. */
+function installing(state: GameServerState): boolean {
+    const running = (stage: string | undefined) => stage !== undefined && stage !== "completed" && stage !== "error";
+    return running(state.installProgress?.stage) || running(state.modpackProgress?.stage);
+}
+
+/**
+ * How far the download of the install or modpack install the server is
+ * running has come, from 0 to 1, or null while none is measured. Only the
+ * download is measured across the whole install: verifying starts again
+ * from 0, and an installer says no percent. Every block that runs one
+ * (installing software, an update, a start that updates first) shows it.
+ */
+export function workProgress(state: GameServerState): number | null {
+    const install = state.installProgress;
+    if (install?.stage === "downloading") return share(install.percent / 100);
+    const pack = state.modpackProgress;
+    if (pack?.stage === "downloading" && pack.total > 0) return share(pack.done / pack.total);
+    return null;
+}
+
+/** A measured share as a progress from 0 to 1, or null when it isn't a number. */
+function share(done: number): number | null {
+    return Number.isFinite(done) ? Math.min(1, Math.max(0, done)) : null;
+}
+
 /**
  * The set as it runs for one server: a command is one of its operations,
  * after which `ran` is told (its pages read again), and a value is refused once it is being removed too.
+ * While a command runs, the install it starts is its progress.
  */
 export function bindBlocks(server: Server, ran: () => void, set: BlockSet): BlockSet {
     // choices worked out on demand are refused once the server is being removed too
@@ -735,9 +776,15 @@ export function bindBlocks(server: Server, ran: () => void, set: BlockSet): Bloc
         commands: set.commands?.map(inputs).map((command) => ({
             ...command,
             run: async (inputs, ctx) => {
+                // an install already going when the command came is someone else's, not this block's
+                const unwatch = installing(server.state) ? () => {} : server.watchState(() => {
+                    const done = workProgress(server.state);
+                    if (done !== null) ctx.progress(done);
+                });
                 try {
                     return await serverOperation(server, () => command.run(inputs, ctx));
                 } finally {
+                    unwatch();
                     ran();
                 }
             },

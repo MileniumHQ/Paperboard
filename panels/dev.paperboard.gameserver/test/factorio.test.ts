@@ -14,7 +14,7 @@ import { freePort } from "./helpers/palworld";
 import { tempDir } from "./helpers/tmp";
 import { PANEL_ID } from "../src/servers";
 import { TRIGGER_IDS } from "../src/service/contract";
-import { mergeBlocks, updateBlocks } from "../src/service/blocks";
+import { bindBlocks, mergeBlocks, updateBlocks } from "../src/service/blocks";
 import { newestRelease } from "../src/games/factorio/catalog";
 import { startServerInstance, stopServerInstance } from "../src/service/lifecycle";
 import { waitUntil } from "../src/games/serviceKit";
@@ -23,6 +23,7 @@ import { parseOnline } from "../src/games/factorio/lists";
 import { parseEvolution } from "../src/games/factorio/service";
 import { modListFor, publicProblem, saveName, seedValue, serverSettings, spaceAgeOn } from "../src/games/factorio/settings";
 import type { FactorioRelease } from "../src/games/factorio/catalog";
+import type { InstallProgress } from "../src/core/state";
 
 let daemon: TestDaemon;
 beforeAll(async () => {
@@ -250,6 +251,32 @@ describe("Factorio", () => {
         await expect(run("update-server")).rejects.toThrow("Stop Factorio");
         await expect(run("create-world", { world: "Third" })).rejects.toThrow("Stop Factorio");
         await stop(server);
+    });
+
+    test("a block fills as far as the install it starts has downloaded, never backwards, and not for an install already going", async () => {
+        const { server } = await factorioServer();
+        const heard: number[] = [];
+        const installs = (steps: InstallProgress[]) => bindBlocks(server, () => {}, {
+            commands: [{ id: "install", name: "Install", text: "Install", run: async () => steps.forEach((installProgress) => server.setState({ installProgress })) }],
+        }).commands![0]!;
+        const ctx = { panelId: PANEL_ID, project: "s", progress: (done: number) => heard.push(done) };
+        await installs([
+            { stage: "preparing", percent: 0 },
+            { stage: "downloading", percent: 40 },
+            { stage: "downloading", percent: Number.NaN },
+            { stage: "downloading", percent: 100 },
+            // verifying starts again from 0, and an installer says no percent
+            { stage: "verifying", percent: 10 },
+            { stage: "installing", percent: 0 },
+            { stage: "completed", percent: 100 },
+        ]).run({}, ctx);
+        expect(heard).toEqual([0.4, 1]);
+
+        heard.length = 0;
+        server.setState({ installProgress: { stage: "downloading", percent: 10 } });
+        await installs([{ stage: "downloading", percent: 50 }]).run({}, ctx);
+        expect(heard).toEqual([]);
+        server.setState({ installProgress: null });
     });
 
     test("players, chat and the lists: RCON while the server keeps them, their files while it is stopped, and Blocks for each", async () => {
