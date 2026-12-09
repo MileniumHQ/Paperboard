@@ -1,6 +1,5 @@
 /**
- * Operator script: downloads each game's poster (portrait cover), banner and
- * icon once and commits them as WebP under public/assets/games/<id>/. The panel never
+ * Operator script: downloads each game's banner and icon once and commits them as WebP under public/assets/games/<id>/. The panel never
  * fetches art at runtime. Needs `ffmpeg` (with libwebp) on PATH and network access.
  *
  *   bun scripts/fetch-game-art.ts            # every game
@@ -36,8 +35,7 @@ const GAMES: Readonly<Record<string, Source>> = {
     factorio: { kind: "steam", app: 427520, clienticon: "bcbf4ca8e6be3f0222e257396c8ba7dbc6caca29" },
 };
 
-/** Posters are shown a few hundred px tall at most, banners across a card. */
-const POSTER = { width: 300, height: 450, quality: 82 };
+/** Banners are shown across a card. */
 const BANNER = { width: 1280, height: 413, quality: 80 };
 /** Icons stand in avatars and card corners; lossless keeps pixel art crisp. */
 const ICON = { size: 128 };
@@ -59,12 +57,11 @@ async function ffmpeg(args: string[]): Promise<void> {
     if (code !== 0) throw new Error(`ffmpeg ${args.join(" ")} exited with ${code}`);
 }
 
-type Urls = { poster: string; banner: string; icon: string };
+type Urls = { banner: string; icon: string };
 
 async function resolveUrls(source: Source): Promise<Urls> {
     if (source.kind === "steam")
         return {
-            poster: `${STEAM}/${source.app}/library_600x900_2x.jpg`,
             banner: `${STEAM}/${source.app}/library_hero.jpg`,
             icon: `${STEAM_ICONS}/${source.app}/${source.clienticon}.ico`,
         };
@@ -78,7 +75,7 @@ async function resolveUrls(source: Source): Promise<Urls> {
         if (!found) throw new Error(`${catalog} lists no ${purpose} image`);
         return `https:${found.Uri}`;
     };
-    return { poster: best("Poster"), banner: best("SuperHeroArt"), icon: best("Logo") };
+    return { banner: best("SuperHeroArt"), icon: best("Logo") };
 }
 
 /** the stream index of an .ico's largest image; a plain image has only stream 0 */
@@ -95,11 +92,8 @@ async function fetchGame(id: string, source: Source, work: string): Promise<Urls
     const urls = await resolveUrls(source);
     const out = join(assets, id);
     await mkdir(out, { recursive: true });
-    const poster = join(work, `${id}-poster`);
     const banner = join(work, `${id}-banner`);
-    await Bun.write(poster, await download(urls.poster));
     await Bun.write(banner, await download(urls.banner));
-    await ffmpeg(["-i", poster, "-vf", crop(POSTER.width, POSTER.height), "-c:v", "libwebp", "-quality", String(POSTER.quality), join(out, "poster.webp")]);
     await ffmpeg(["-i", banner, "-vf", crop(BANNER.width, BANNER.height, source.bannerFocus), "-c:v", "libwebp", "-quality", String(BANNER.quality), join(out, "banner.webp")]);
     const icon = join(work, `${id}-icon`);
     await Bun.write(icon, await download(urls.icon));
@@ -115,7 +109,7 @@ try {
     for (const [id, source] of Object.entries(GAMES)) {
         if (wanted.length && !wanted.includes(id)) continue;
         recorded[id] = { ...recorded[id], ...await fetchGame(id, source, work) };
-        console.log(`${id}: poster, banner and icon written`);
+        console.log(`${id}: banner and icon written`);
     }
     await Bun.write(sourcesFile, `${JSON.stringify(recorded, null, 4)}\n`);
 } finally {
