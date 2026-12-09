@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { block, find, num, saved, steps, text, top, type Json } from "./helpers/workspace";
-import type { BlockInfo } from "@mileniumhq/paperapi";
+import type { BlockFile, BlockInfo } from "@mileniumhq/paperapi";
 import { BUILTIN_BLOCKS, registryDefinitions } from "../src/lib/blockDefs";
 import { readFlows } from "../src/lib/flows";
 import { registerChoicesField } from "../src/lib/choicesField";
@@ -40,6 +40,7 @@ const ENTRIES: BlockInfo[] = [
     { panelId: GAME, entry: "s1/command.pick", project: "s1", schema: { kind: "command", id: "pick", name: "Pick a Player", output: PLAYER } },
     { panelId: GAME, entry: "s1/value.online", project: "s1", schema: { kind: "value", id: "online", name: "Online Players", type: `list<${PLAYER}>`, changes: true } },
     { panelId: GAME, entry: "s1/value.count", project: "s1", schema: { kind: "value", id: "count", name: "Player Count", type: "number" } },
+    { panelId: GAME, entry: "s1/value.icon", project: "s1", schema: { kind: "value", id: "icon", name: "Server Icon", type: "image" } },
 ] as BlockInfo[];
 
 const KICK = registryBlockType({ kind: "command", panelId: GAME, entry: "s1/command.kick" });
@@ -50,6 +51,7 @@ const PICKED = registryBlockType({ kind: "result", panelId: GAME, entry: "s1/com
 const PICKED_NAME = registryBlockType({ kind: "result", panelId: GAME, entry: "s1/command.pick", key: "name", typeRef: PLAYER });
 const ONLINE = registryBlockType({ kind: "value", panelId: GAME, entry: "s1/value.online" });
 const COUNT = registryBlockType({ kind: "value", panelId: GAME, entry: "s1/value.count" });
+const ICON = registryBlockType({ kind: "value", panelId: GAME, entry: "s1/value.icon" });
 const PLAYER_FIELD = propertyBlockType(PLAYER);
 const KICK_HOW = registryBlockType({ kind: "choices", panelId: GAME, entry: "s1/command.kick", key: "how" });
 
@@ -64,6 +66,8 @@ interface Recorded {
     host: Host;
     calls: { panelId: string; entry: string; inputs: Record<string, unknown> }[];
     logs: string[];
+    /** each time the run let go of files, which */
+    released: BlockFile[][];
     stop(): void;
 }
 
@@ -71,9 +75,11 @@ function recorder(answers: { read?: Record<string, unknown>; run?: (entry: strin
     const controller = new AbortController();
     const calls: Recorded["calls"] = [];
     const logs: string[] = [];
+    const released: BlockFile[][] = [];
     return {
         calls,
         logs,
+        released,
         stop: () => controller.abort(),
         host: {
             signal: controller.signal,
@@ -94,11 +100,34 @@ function recorder(answers: { read?: Record<string, unknown>; run?: (entry: strin
             log: (message) => {
                 logs.push(message);
             },
+            release: async (files) => void released.push(files),
             data: memoryData(),
         },
     };
 }
 
+
+describe("a run lets go of the files it was given", () => {
+    const icon: BlockFile = { name: "icon.png", type: "image/png", size: 3, ref: "0123456789abcdef0123456789abcdef", computer: "c-0123456789abcdef" };
+
+    test("once it ends, each file it read, and Data can't keep one, since it lasts only while its flow runs", async () => {
+        const ws = saved([{ type: BUILTIN.onRun, inputs: { DO: steps({ type: BUILTIN.log, inputs: { TEXT: block(ICON) } }) } }]);
+        const r = recorder({ read: { "s1/value.icon": icon } });
+        await runHat(top(ws, BUILTIN.onRun), null, ws, r.host);
+        // a file reads as its name
+        expect(r.logs).toEqual(["icon.png"]);
+        expect(r.released).toEqual([[icon]]);
+
+        const keeping = saved([{ type: BUILTIN.onRun, inputs: { DO: steps({ type: BUILTIN.dataSet, inputs: { KEY: text("icon"), VALUE: block(ICON) } }) } }]);
+        const failed = recorder({ read: { "s1/value.icon": icon } });
+        const run = runHat(top(keeping, BUILTIN.onRun), null, keeping, failed.host);
+        await expect(run).rejects.toThrow("Data can't keep a file");
+        await expect(run).rejects.toBeInstanceOf(BlockError);
+        // a run that failed lets go of them too
+        expect(failed.released).toEqual([[icon]]);
+        expect(await failed.host.data.has("icon")).toBe(false);
+    });
+});
 
 describe("a flow the editor saved runs the way it reads", () => {
     test("a command gets its typed inputs and its dropdown's value, and Log writes what it's given", async () => {

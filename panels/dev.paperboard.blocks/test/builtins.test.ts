@@ -3,8 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { BUILTIN_BLOCKS } from "../src/lib/blockDefs";
-import { asText, runHat, type Host } from "../src/lib/interpreter";
-import { valueProblem } from "@mileniumhq/paperapi";
+import { runHat, type Host } from "../src/lib/interpreter";
 import { WEB_MAX_CHARS, web, webRefusal } from "../src/lib/library";
 import { BUILTIN } from "../src/lib/names";
 import { scheduleOf } from "../src/lib/schedule";
@@ -26,6 +25,7 @@ function host() {
         log: (message) => {
             logs.push(message);
         },
+        release: async () => undefined,
         data: memoryData(),
     };
     return { host: h, logs };
@@ -161,7 +161,6 @@ describe("web blocks", () => {
                 const path = new URL(req.url).pathname;
                 if (path === "/status") return Response.json({ online: 3, name: "Survival" });
                 if (path === "/echo") return Response.json({ got: await req.json() });
-                if (path === "/icons/server%20icon.png") return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png; charset=binary" } });
                 // an answer that never ends, a megabyte at a time
                 if (path === "/endless") return new Response(new ReadableStream({ pull: (c) => c.enqueue(new Uint8Array(1_000_000).fill(97)) }));
                 return new Response("nope", { status: 404, statusText: "Not Found" });
@@ -182,14 +181,6 @@ describe("web blocks", () => {
 
     test("an answer longer than the most a block takes fails, and is read no further", async () => {
         await expect(web("GET", `${base}/endless`, null, "TEXT", new AbortController().signal)).rejects.toThrow(`${base}/endless answered with more than ${WEB_MAX_CHARS} characters`);
-        await expect(web("GET", `${base}/endless`, null, "FILE", new AbortController().signal)).rejects.toThrow(`${base}/endless answered with more than a block can hand on (10 MB)`);
-    });
-
-    test("get reads a file, named by its address and typed by its answer, which a file input takes", async () => {
-        const file = await web("GET", `${base}/icons/server%20icon.png`, null, "FILE", new AbortController().signal);
-        expect(file).toEqual({ name: "server icon.png", type: "image/png", data: "iVBORw==" });
-        expect(valueProblem("image", file, () => undefined)).toBeNull();
-        expect(asText(file)).toBe("server icon.png");
     });
 
     test("plain http reaches only this computer, and only web addresses are fetched", () => {

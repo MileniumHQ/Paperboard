@@ -73,6 +73,7 @@ function host(calls: unknown[][], logs: string[]): Host {
             return field === "online" ? true : String(value);
         },
         log: (message) => void logs.push(message),
+        release: async () => undefined,
         data: memoryData(),
     };
 }
