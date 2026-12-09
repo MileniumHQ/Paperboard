@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import type { BlockInfo } from "@mileniumhq/paperapi";
 import { BUILTIN_BLOCKS, choicesSources, PROPERTIES_CATEGORY, registryDefinitions } from "../src/lib/blockDefs";
-import { refreshChoices, registerChoicesField } from "../src/lib/choicesField";
+import { followInputs, refreshChoices, registerChoicesField } from "../src/lib/choicesField";
 import { runHat, type Host } from "../src/lib/interpreter";
 import { BUILTIN, propertyBlockType, registryBlockType } from "../src/lib/names";
 import { block, saved, steps, top } from "./helpers/workspace";
@@ -58,7 +58,7 @@ let worlds = [{ label: "Overworld", value: "world" }];
 const defs = registryDefinitions(ENTRIES, PROJECTS);
 
 beforeAll(() => {
-    registerChoicesField({ fetch: async () => worlds, report: (message) => { throw new Error(message); } });
+    registerChoicesField({ fetch: async () => worlds, report: (message) => { throw new Error(message); }, prompt: () => { throw new Error("nothing asks here"); } });
     // the built-ins may already be defined by another test file
     Blockly.common.defineBlocksWithJsonArray([...BUILTIN_BLOCKS.filter((b) => !Blockly.Blocks[b.type as string]), ...defs.blocks]);
 });
@@ -168,6 +168,7 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
                 return software === "paper" ? [{ label: "1.21.4", value: "1.21.4" }] : [];
             },
             report: (message) => { throw new Error(message); },
+            prompt: () => { throw new Error("nothing asks here"); },
         });
         Blockly.common.defineBlocksWithJsonArray(registryDefinitions(entries).blocks);
         const ws = new Blockly.Workspace();
@@ -191,6 +192,57 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
             const build = Blockly.serialization.blocks.append({ type: BUILD, fields: { VALUE: '""' } }, ws).getField("VALUE") as Blockly.FieldDropdown;
             expect(build.getValue()).toBe("null");
             expect(build.getOptions(false)).toEqual([["none", "null"]]);
+        } finally {
+            ws.dispose();
+        }
+    });
+
+    test("changing what a dropdown follows moves it to a choice the new inputs offer; loading never does", async () => {
+        const VERSIONS: Record<string, string[]> = { paper: ["1.21.4"], fabric: ["0.16.9", "0.16.8"] };
+        registerChoicesField({
+            fetch: async (source) => {
+                const software = "inputs" in source ? source.inputs?.software : undefined;
+                return (VERSIONS[String(software)] ?? []).map((v) => ({ label: v, value: v }));
+            },
+            report: (message) => { throw new Error(message); },
+            prompt: () => { throw new Error("nothing asks here"); },
+        });
+        Blockly.common.defineBlocksWithJsonArray(registryDefinitions(entries).blocks);
+        const ws = new Blockly.Workspace();
+        const following: Promise<void>[] = [];
+        ws.addChangeListener((event: Blockly.Events.Abstract) => following.push(followInputs(event)));
+        // Blockly fires a change's events once the change is done
+        const settled = async () => {
+            await new Promise((done) => setTimeout(done, 0)); // quiet: one tick, when Blockly fires what it queued
+            await Promise.all(following.splice(0));
+        };
+        try {
+            const install = Blockly.serialization.blocks.append({
+                type: INSTALL,
+                inputs: { software: pick(SOFTWARE, '"paper"'), version: pick(VERSION, '"1.20.1"'), build: pick(BUILD, "null") },
+            }, ws);
+            const field = (key: string) => install.getInput(key)!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
+            await settled();
+            // a version no longer offered stays as it was saved: running says it's gone
+            expect(field("version").getValue()).toBe('"1.20.1"');
+
+            field("software").setValue('"fabric"');
+            await settled();
+            expect(field("version").getValue()).toBe('"0.16.9"');
+            // an optional input left out stays out
+            expect(field("build").getValue()).toBe("null");
+
+            // a version the new software also offers stays
+            VERSIONS.paper = ["0.16.9"];
+            field("software").setValue('"paper"');
+            await settled();
+            expect(field("version").getValue()).toBe('"0.16.9"');
+
+            // software with nothing to offer leaves nothing picked, which running names
+            VERSIONS.fabric = [];
+            field("software").setValue('"fabric"');
+            await settled();
+            expect(field("version").getValue()).toBe('""');
         } finally {
             ws.dispose();
         }

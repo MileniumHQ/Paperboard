@@ -55,7 +55,7 @@ const KICK_HOW = registryBlockType({ kind: "choices", panelId: GAME, entry: "s1/
 
 beforeAll(() => {
     // the dropdowns' choices aren't asked for here: a saved choice stands as it was saved
-    registerChoicesField({ fetch: async () => [], report: (message) => { throw new Error(message); } });
+    registerChoicesField({ fetch: async () => [], report: (message) => { throw new Error(message); }, prompt: () => { throw new Error("nothing asks here"); } });
     Blockly.common.defineBlocksWithJsonArray([...BUILTIN_BLOCKS, ...registryDefinitions(ENTRIES).blocks]);
 });
 

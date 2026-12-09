@@ -320,6 +320,7 @@ interface BlockRunContext extends BlockContext {
             <PaperText preset="body" as="p">
                 A choices function gets the block's other inputs as its second argument, so one dropdown can follow another: the versions of the software picked beside it.
                 While the dropdown is open in the editor, they're the inputs set to a value on the canvas, and any that hold a block or nothing are left out. When the block runs, they're all of its inputs.
+                Changing one of them on the canvas moves the dropdown to the first choice the new inputs offer, when they don't offer the one it holds; with nothing offered, it holds nothing, unless its choices are suggestions.
                 List what fits what's known, and don't refuse a missing input: list everything, or nothing until it's set.
             </PaperText>
             <PaperCode block language="tsx">

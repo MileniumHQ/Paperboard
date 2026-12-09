@@ -102,7 +102,7 @@ const own = (key: string): SavedFlows => {
 };
 
 beforeAll(() => {
-    registerChoicesField({ fetch: async () => SERVERS.map((s) => ({ label: s.name, value: s.id })), report: (message) => { throw new Error(message); } });
+    registerChoicesField({ fetch: async () => SERVERS.map((s) => ({ label: s.name, value: s.id })), report: (message) => { throw new Error(message); }, prompt: () => { throw new Error("nothing asks here"); } });
 });
 
 describe("templates", () => {
