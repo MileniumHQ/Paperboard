@@ -3,7 +3,7 @@
 // adds its own through its service's blocks().
 import type { Server } from "./server";
 import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, type BackupRecord, type BackupStep, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, blockFileBytes, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -13,6 +13,10 @@ import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
 import { backUp, restoreBackup } from "./backups";
 import { MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
+import { randomUUID } from "node:crypto";
+import * as nodeFs from "node:fs/promises";
+import * as nodePath from "node:path";
+import { addonStageDir } from "../core/addonUpload";
 
 /**
  * A player, by the name the server knows them by. The panel's own type.
@@ -695,6 +699,26 @@ export function onlyIdNamed<T>(name: string, players: readonly T[], nameOf: (p: 
     if (ids.length === 0) throw new Error(`There's no player named ${name} ${where}`);
     if (ids.length > 1) throw new Error(`${ids.length} players are named ${name}; use the Players tab to pick one`);
     return ids[0]!;
+}
+
+/** A file's name as one in a folder of the server: its last part, refused when that names no file. */
+export function blockFileName(file: BlockFile): string {
+    const name = nodePath.basename(file.name.replaceAll("\\", "/"));
+    if (!name || name === "." || name === "..") throw new Error(`"${file.name}" isn't a file name`);
+    return name;
+}
+
+/**
+ * Puts a file a block was given where the page's uploads go, under its own
+ * name, and gives the stage an upload call (uploadPlugins, sourcePluginUpload)
+ * takes. The call checks the file and removes the stage, as it does a page's.
+ */
+export async function stageBlockFile(ctx: Server, file: BlockFile): Promise<string> {
+    const stage = randomUUID();
+    const dir = nodePath.join(await ctx.root(), addonStageDir(stage));
+    await nodeFs.mkdir(dir, { recursive: true });
+    await nodeFs.writeFile(nodePath.join(dir, blockFileName(file)), blockFileBytes(file));
+    return stage;
 }
 
 /** Every set as one: a game's blocks beside the shared ones. */
