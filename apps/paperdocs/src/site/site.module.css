@@ -184,25 +184,17 @@
     color: var(--paper-danger-ink);
 }
 
-/* Brand page: each logo on the background it was made for. The tiles keep
-   their own light and dark whatever the theme, since that's what they show. */
-.brandCard {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    border: var(--paper-border-width) solid var(--paper-border);
-    border-radius: var(--paper-border-radius);
-    overflow: hidden;
-}
-
+/* Brand page banners: each logo on the background it was made for, which
+   stays the same whatever the theme, and a plain fill for each color. */
 .brandLogoTile {
     display: flex;
     align-items: center;
     justify-content: center;
-    aspect-ratio: 16 / 9;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
     padding: var(--paper-uigap-double);
-    background: #ffffff;
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    background: var(--paper-marketing-paper);
 }
 
 .brandLogoTileDark {
@@ -220,17 +212,9 @@
     height: auto;
 }
 
-.brandCardCaption {
-    display: flex;
-    flex-direction: column;
-    gap: var(--paper-uigap-half);
-    padding: var(--paper-uigap);
-}
-
-/* A brand color, filled from its hex in Brand.tsx. */
-.brandColorTile {
-    height: 6rem;
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
+.brandColor {
+    width: 100%;
+    height: 100%;
 }
 
 @media (max-width: 720px) {

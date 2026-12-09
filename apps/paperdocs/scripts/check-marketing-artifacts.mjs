@@ -132,24 +132,13 @@ for (const name of GLYPHS) {
     );
 }
 
-// The brand page's downloads are copies of branding/; they may not drift.
+// The brand page is listed, and every file it offers was copied into the build.
 {
-    const branding = new URL("../../../branding/", import.meta.url);
-    const copies = {
-        "paperboard-light.svg": "logo/paperboard-light.svg",
-        "paperboard-light.png": "logo/png/paperboard-light.png",
-        "paperboard-dark.svg": "logo/paperboard-dark.svg",
-        "paperboard-dark.png": "logo/png/paperboard-dark.png",
-        "paperboard-icon.svg": "icons/paperboard.svg",
-        "paperboard-icon.png": "icons/png/paperboard.png",
-    };
-    for (const [copy, source] of Object.entries(copies)) {
-        assert.ok(
-            (await readFile(new URL(`brand/${copy}`, dist))).equals(await readFile(new URL(source, branding))),
-            `public/brand/${copy} no longer matches branding/${source}: copy it again`,
-        );
-    }
     assert.ok(sitemap.includes("https://paperboard.dev/brand/"), "/brand/ is in the sitemap");
+    const brand = await read("brand/index.html");
+    const offered = [...new Set([...brand.matchAll(/(?:href|src)="(\/brand\/[^"]+\.(?:svg|png))"/g)].map((m) => m[1]))];
+    assert.equal(offered.length, 6, "the brand page offers three logos as SVG and PNG");
+    for (const path of offered) await readFile(new URL(`.${path}`, dist));
 }
 
 for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {

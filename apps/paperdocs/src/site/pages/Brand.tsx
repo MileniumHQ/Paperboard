@@ -2,16 +2,18 @@ import { For } from "solid-js";
 import {
     PaperButton,
     PaperFlex,
-    PaperGrid,
+    PaperMediaCard,
+    PaperMediaCardGroup,
     PaperPageHeader,
     PaperSeparator,
     PaperText,
     PaperTextList,
 } from "@mileniumhq/paperui";
+import { DARK_COLORS, LIGHT_COLORS, type BrandColor } from "../brandColors";
 import styles from "../site.module.css";
 
-// The files under /brand/ are copies of branding/ at the repo root;
-// scripts/check-marketing-artifacts.mjs fails the build when they drift.
+// The files under /brand/ are branding/ at the repo root, which
+// scripts/prerender-site.mjs copies into the build.
 interface LogoFile {
     id: string;
     title: string;
@@ -45,27 +47,6 @@ const LOGOS: LogoFile[] = [
     },
 ];
 
-interface BrandColor {
-    name: string;
-    hex: string;
-    use: string;
-}
-
-// PaperUI's own tokens (packages/paperui/src/styles/colors.css), per theme.
-const LIGHT_COLORS: BrandColor[] = [
-    { name: "Primary blue", hex: "#217BF4", use: "Buttons, links, and selection." },
-    { name: "Primary deep", hex: "#025DC9", use: "Edges under blue controls, and blue text." },
-    { name: "Text", hex: "#0F1319", use: "Body text and the light logo's lettering." },
-    { name: "Background", hex: "#EEF0F3", use: "Behind everything." },
-];
-
-const DARK_COLORS: BrandColor[] = [
-    { name: "Primary blue", hex: "#3E89F7", use: "Buttons, links, and selection." },
-    { name: "Primary deep", hex: "#1B6AD4", use: "Edges under blue controls." },
-    { name: "Text", hex: "#F5F5F5", use: "Body text." },
-    { name: "Background", hex: "#141517", use: "Behind everything." },
-];
-
 const DO = [
     "Use the logo file that matches your background.",
     "Leave space around the logo at least as wide as half the icon.",
@@ -80,24 +61,26 @@ const DONT = [
     "Use the logo or the name in your own product's name or logo, or in a way that suggests we endorse it.",
 ];
 
+const LOGO_BANNER_HEIGHT = "180px";
+const COLOR_BANNER_HEIGHT = "96px";
+
 function ColorGrid(props: { label: string; colors: BrandColor[] }) {
     return (
         <PaperFlex direction="column" gap="half">
             <PaperText preset="title" as="h3">{props.label}</PaperText>
-            <PaperGrid min="10rem" fit>
+            <PaperMediaCardGroup minCardWidth="12rem">
                 <For each={props.colors}>
                     {(color) => (
-                        <figure class={styles.brandCard}>
-                            <div class={styles.brandColorTile} style={{ background: color.hex }} />
-                            <figcaption class={styles.brandCardCaption}>
-                                <PaperText preset="body" as="span">{color.name}</PaperText>
-                                <PaperText family="code" color="text-subtle" as="span">{color.hex}</PaperText>
-                                <PaperText preset="caption" color="text-subtle" as="span">{color.use}</PaperText>
-                            </figcaption>
-                        </figure>
+                        <PaperMediaCard
+                            banner={<div class={styles.brandColor} style={{ background: color.hex }} />}
+                            bannerHeight={COLOR_BANNER_HEIGHT}
+                            title={color.name}
+                            subtitle={<PaperText family="code" color="text-subtle" as="span">{color.hex}</PaperText>}
+                            description={color.use}
+                        />
                     )}
                 </For>
-            </PaperGrid>
+            </PaperMediaCardGroup>
         </PaperFlex>
     );
 }
@@ -117,25 +100,26 @@ export function Brand() {
                         The logo is the icon and the Paperboard wordmark side by side. Use the files below as they
                         are, and pick the one made for your background.
                     </PaperText>
-                    <PaperGrid min="16rem" fit>
+                    <PaperMediaCardGroup minCardWidth="16rem">
                         <For each={LOGOS}>
                             {(logo) => (
-                                <figure class={styles.brandCard}>
-                                    <div
-                                        class={styles.brandLogoTile}
-                                        classList={{ [styles.brandLogoTileDark]: logo.background === "dark" }}
-                                    >
-                                        <img
-                                            src={`/brand/${logo.file}.svg`}
-                                            alt={logo.title}
-                                            class={logo.id === "icon" ? styles.brandIcon : styles.brandWordmark}
-                                        />
-                                    </div>
-                                    <figcaption class={styles.brandCardCaption}>
-                                        <PaperText preset="body" as="span">{logo.title}</PaperText>
-                                        <PaperText preset="caption" color="text-subtle" as="span">
-                                            {logo.description}
-                                        </PaperText>
+                                <PaperMediaCard
+                                    banner={
+                                        <div
+                                            class={styles.brandLogoTile}
+                                            classList={{ [styles.brandLogoTileDark]: logo.background === "dark" }}
+                                        >
+                                            <img
+                                                src={`/brand/${logo.file}.svg`}
+                                                alt={logo.title}
+                                                class={logo.id === "icon" ? styles.brandIcon : styles.brandWordmark}
+                                            />
+                                        </div>
+                                    }
+                                    bannerHeight={LOGO_BANNER_HEIGHT}
+                                    title={logo.title}
+                                    description={logo.description}
+                                    footerLeft={
                                         <PaperFlex direction="row" gap="half" wrap>
                                             <PaperButton size="small" href={`/brand/${logo.file}.svg`} aria-label={`${logo.title}, SVG`}>
                                                 SVG
@@ -144,11 +128,11 @@ export function Brand() {
                                                 PNG
                                             </PaperButton>
                                         </PaperFlex>
-                                    </figcaption>
-                                </figure>
+                                    }
+                                />
                             )}
                         </For>
-                    </PaperGrid>
+                    </PaperMediaCardGroup>
                 </PaperFlex>
                 <PaperSeparator />
                 <PaperFlex direction="column" gap="half">
