@@ -39,8 +39,10 @@ export class PanelKeeper {
     /** how often in a row each failed */
     private readonly failed = new Map<string, number>();
     private offPanels: (() => void) | null = null;
-    /** each panel's version here when its line was last looked at: only a version that changed here moves the line */
+    /** each panel's version here when its line was last looked at: only a version that changed here raises the line */
     private readonly seen = new Map<string, string>();
+    /** panels a person is installing here (installHere): the keeper leaves them to that install */
+    private readonly held = new Set<string>();
 
     constructor(private readonly options: PanelKeeperOptions) {}
 
@@ -81,9 +83,31 @@ export class PanelKeeper {
         while (this.working?.panelId === panelId) await this.working.done;
     }
 
+    /**
+     * A person installs a panel here (panel:install), the keeper keeping off it meanwhile. One
+     * installed older on purpose (`downgraded`) sets what every computer runs to it, so this
+     * computer doesn't update it back; the others keep what they have, since a daemon never
+     * downgrades on its own, and don't raise it back, since nothing changed on them.
+     */
+    async installHere<T extends { version?: string }>(panelId: string, downgraded: boolean, install: () => Promise<T>): Promise<T> {
+        await this.settled(panelId);
+        this.held.add(panelId);
+        try {
+            const panel = await install();
+            if (panel.version) {
+                this.seen.set(panelId, panel.version);
+                if (downgraded) this.options.peers.lowerPanel(panelId, panel.version);
+            }
+            return panel;
+        } finally {
+            this.held.delete(panelId);
+            this.match();
+        }
+    }
+
     // one at a time: a small computer isn't given every panel at once
     private readonly match = () => {
-        this.follow(this.options.peers.panels());
+        this.raise(this.options.peers.panels());
         // read once, after what changed here is on the list: every panel is asked about
         const panels = this.options.peers.panels();
         for (const [panelId, { timer }] of this.waiting) {
@@ -95,31 +119,31 @@ export class PanelKeeper {
         if (!this.running || this.working) return;
         const next = [...panels.keys()].find((panelId) => !this.waiting.has(panelId) && this.due(panelId, panels));
         if (!next) return;
-        const done = this.work(next).finally(() => {
+        // marked before it starts: a change it sets off before its first await finds it at work
+        const working = { panelId: next, done: Promise.resolve() };
+        this.working = working;
+        working.done = this.work(next).finally(() => {
             this.working = null;
             this.match();
         });
-        this.working = { panelId: next, done };
     };
 
-    // The line follows what changed here. A panel here newer than the others run, or one whose line
-    // names no version: they update to it. One installed older on purpose here (a daemon never
-    // downgrades on its own): the line goes down to it, so it isn't updated back, and the others
-    // keep what they have. One that didn't change here leaves the line alone, so the others don't
-    // raise a downgrade back either.
-    private follow(panels: Map<string, { version: string | null } | null>): void {
+    // A panel that changed here to a version newer than the others run, or one whose line names no
+    // version: they update to it. One that didn't change here leaves the line alone, so a line lowered
+    // on purpose elsewhere isn't raised back. A version that went down here (an update rolled back)
+    // never lowers it: only installHere knows a downgrade was meant.
+    private raise(panels: Map<string, { version: string | null } | null>): void {
         for (const { id, version } of this.options.engine.installedPanels()) {
             const runs = panels.get(id);
-            if (!runs) continue;
-            const before = this.seen.get(id);
-            if (runs.version !== null && before === version) continue;
+            if (!runs || this.held.has(id)) continue;
+            if (runs.version !== null && this.seen.get(id) === version) continue;
             this.seen.set(id, version);
             if (runs.version === null || semverGt(version, runs.version)) this.options.peers.raisePanel(id, version);
-            else if (before !== undefined && semverGt(before, version)) this.options.peers.lowerPanel(id, version);
         }
     }
 
     private due(panelId: string, panels = this.options.peers.panels()): Due | null {
+        if (this.held.has(panelId)) return null;
         const runs = panels.get(panelId);
         const place = this.options.engine.panelPlace(panelId);
         if (runs === null) return place === "installed" ? "remove" : null;

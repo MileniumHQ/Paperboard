@@ -325,12 +325,15 @@ describe("pairing two lists", () => {
 			await sync(b, a);
 			const here = engine({ "test.notes": "1.1.0" });
 			const there = engine({ "test.notes": "1.1.0" });
-			keep(a.peers, here);
+			const keeper = keep(a.peers, here);
 			keep(b.peers, there);
 
-			// as panel:install with allowDowngrade does it: the install says the panels changed, then the line hears of it
-			here.installed["test.notes"] = "1.0.0";
-			here.panelsChanged();
+			// as panel:install with allowDowngrade does it: the install says the panels changed as it lands, then the line hears of it
+			await keeper.installHere("test.notes", true, async () => {
+				here.installed["test.notes"] = "1.0.0";
+				here.panelsChanged();
+				return { version: "1.0.0" };
+			});
 			a.peers.addPanel("test.notes", "1.0.0");
 			await sync(b, a);
 			there.panelsChanged();
@@ -346,6 +349,27 @@ describe("pairing two lists", () => {
 			await sync(a, b);
 			await waitFor("this computer to update to 1.2.0", () => here.installed["test.notes"] === "1.2.0");
 			expect(here.asked).toEqual(["update test.notes"]);
+		});
+
+		// Inventory: Updates — an update rolled back keeps what every computer runs, and says why it failed.
+		test("an update whose release is rolled back leaves the line where it was, and its failure shows", async () => {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.addPanel("test.notes", "1.1.0");
+			const here = engine({ "test.notes": "1.0.0" });
+			// the new release lands, its service doesn't start, and the one before is put back
+			here.updatePanel = async (id: string) => {
+				here.asked.push(`update ${id}`);
+				here.installed[id] = "1.1.0";
+				here.panelsChanged();
+				here.installed[id] = "1.0.0";
+				here.panelsChanged();
+				throw new Error("its service didn't start");
+			};
+			const keeper = keep(a.peers, here);
+			await waitFor("the update to fail", () => keeper.failures().length === 1);
+			expect(keeper.failures()).toEqual([{ id: "test.notes", error: "its service didn't start" }]);
+			expect(a.peers.panels().get("test.notes")).toEqual({ version: "1.1.0" });
 		});
 
 		// Inventory: Core contract — what is installed is read once, not on every event the keeper hears, and again once it changes.

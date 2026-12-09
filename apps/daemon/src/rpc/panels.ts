@@ -35,8 +35,8 @@ export const panelsRpc = rpcModule({
             await ctx.keeper?.settled(panelId);
             return ctx.engine.updatePanel(panelId, expected, progress);
         }
-        await ctx.keeper?.settled(panelId);
-        const panel = await ctx.engine.installPanel(panelId, expected, progress);
+        const install = () => ctx.engine.installPanel(panelId, expected, progress);
+        const panel = ctx.keeper ? await ctx.keeper.installHere(panelId, expected.allowDowngrade, install) : await install();
         ctx.peers?.addPanel(panelId, panel.version);
         return { panel };
     },

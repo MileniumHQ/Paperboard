@@ -489,7 +489,7 @@ export class Peers extends EventEmitter {
         if (this.list.set(line.key, { version } satisfies PanelLineValue, this.ownPrint())) this.settle();
     }
 
-    /** A panel here went down to this version on purpose: what every computer runs is that now, and none updates it back. */
+    /** A panel here was installed older on purpose (PanelKeeper.installHere): what every computer runs is that now. */
     lowerPanel(panelId: string, version: string): void {
         const line = this.list.get(panelKey(panelId));
         if (!line || line.gone) return;
