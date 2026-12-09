@@ -406,6 +406,11 @@ app.on("before-quit", (event) => {
     disposeAppUpdater();
     stopBackgroundUpdates();
     quitting = true;
+    // close windows first so the renderer doesn't log disconnect errors while
+    // the embedded daemon stops its services and supervisors
+    for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.destroy();
+    }
     log.info("[Main] quitting; cleaning up local processes and connections");
     quitCleanup = (async () => {
         try {
