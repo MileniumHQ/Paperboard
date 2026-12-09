@@ -302,7 +302,10 @@ describe("pairing two lists", () => {
 					fake.installed[id] = expected.atLeast!;
 					return { panel: {} };
 				},
-				uninstallPanel: async (id: string) => void fake.asked.push(`remove ${id}`),
+				uninstallPanel: async (id: string) => {
+					fake.asked.push(`remove ${id}`);
+					delete fake.installed[id];
+				},
 			};
 			return fake;
 		}
@@ -334,7 +337,6 @@ describe("pairing two lists", () => {
 				here.panelsChanged();
 				return { version: "1.0.0" };
 			});
-			a.peers.addPanel("test.notes", "1.0.0");
 			await sync(b, a);
 			there.panelsChanged();
 			await sync(a, b);
@@ -349,6 +351,23 @@ describe("pairing two lists", () => {
 			await sync(a, b);
 			await waitFor("this computer to update to 1.2.0", () => here.installed["test.notes"] === "1.2.0");
 			expect(here.asked).toEqual(["update test.notes"]);
+		});
+
+		// Inventory: Data loss — a panel removed elsewhere and installed again here stays, with no remove in between.
+		test("a panel removed on another computer and installed again here isn't removed first", async () => {
+			const [a, b] = [computer(1), computer(2)];
+			await pair(a, b);
+			a.peers.addPanel("test.notes", "1.0.0");
+			a.peers.removePanel("test.notes");
+			const here = engine({});
+			const keeper = keep(a.peers, here);
+			await keeper.installHere("test.notes", false, async () => {
+				here.installed["test.notes"] = "1.0.0";
+				here.panelsChanged();
+				return { version: "1.0.0" };
+			});
+			expect(a.peers.panels().get("test.notes")).toEqual({ version: "1.0.0" });
+			expect(here.asked).toEqual([]);
 		});
 
 		// Inventory: Updates — an update rolled back keeps what every computer runs, and says why it failed.

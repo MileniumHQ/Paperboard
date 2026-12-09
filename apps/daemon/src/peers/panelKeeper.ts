@@ -84,7 +84,8 @@ export class PanelKeeper {
     }
 
     /**
-     * A person installs a panel here (panel:install), the keeper keeping off it meanwhile. One
+     * A person installs a panel here (panel:install), the keeper keeping off it until it's on the
+     * list: every computer gets it, or runs this release when it's newer. One
      * installed older on purpose (`downgraded`) sets what every computer runs to it, so this
      * computer doesn't update it back; the others keep what they have, since a daemon never
      * downgrades on its own, and don't raise it back, since nothing changed on them.
@@ -94,10 +95,13 @@ export class PanelKeeper {
         this.held.add(panelId);
         try {
             const panel = await install();
+            // on the line before the keeper looks again: a panel removed elsewhere and added
+            // again here isn't taken for one to remove
             if (panel.version) {
                 this.seen.set(panelId, panel.version);
                 if (downgraded) this.options.peers.lowerPanel(panelId, panel.version);
             }
+            this.options.peers.addPanel(panelId, panel.version);
             return panel;
         } finally {
             this.held.delete(panelId);
