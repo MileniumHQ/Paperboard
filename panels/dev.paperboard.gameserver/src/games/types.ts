@@ -105,11 +105,32 @@ export interface GameArt {
     /** The game's square app icon. */
     icon: string;
 }
+/**
+ * An agreement the game's maker requires before its server runs, kept as the
+ * game keeps it: in a file of the server's folder. The server starts only
+ * once that file says it is agreed to.
+ */
+export interface GameEula {
+    /** its title, as its holder names it */
+    name: string;
+    /** who it is with, as "Mojang" */
+    holder: string;
+    /** where its text is */
+    url: string;
+    /** the file in the server's folder the game reads the agreement from */
+    file: string;
+    /** whether that file's text, null while there is none, says it is agreed to */
+    accepted(text: string | null): boolean;
+    /** the file's text once agreed to, from its text before (null while there is none) */
+    accept(text: string | null): string;
+}
 export interface GameDefinition {
     id: string;
     name: string;
     art: GameArt;
     icon: string;
+    /** the agreement its server needs; none for a game that asks for none */
+    eula?: GameEula;
     hostSupport(host: { os: string; arch: string }, options: GameOptions): { supported: boolean; reason?: string };
     describe(options: GameOptions): GameFeatures;
     softwareLabel(options: GameOptions): string;

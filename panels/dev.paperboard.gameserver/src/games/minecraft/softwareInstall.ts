@@ -217,7 +217,8 @@ async function install(
             staging,
         };
         try {
-            await deps.writeConfig({ ...configPatch, software, version, [INSTALL_RECORD_KEY]: record });
+            // an install sets the server up, as every game's does: one installed from Blocks needs no wizard
+            await deps.writeConfig({ ...configPatch, software, version, configured: true, [INSTALL_RECORD_KEY]: record });
         } catch (err) {
             await activation.rollback();
             activation = null;

@@ -9,6 +9,7 @@ import { oomKillCount } from "./memory";
 import { TRIGGER_IDS } from "./contract";
 import { report, waitUntil } from "../games/serviceKit";
 import { portMoveText } from "../core/portNames";
+import { assertEulaAccepted } from "./eula";
 import { afterCrash, cancelStopRequest, classifyExit, markStarting, markStopRequested, updateBeforeStart } from "./automation";
 
 export function cancelReadiness(ctx: Server): void {
@@ -176,6 +177,7 @@ async function launchServer(ctx: Server, carry: GameServerState["serverEntries"]
         const game = ctx.game;
         const support = ctx.definition.hostSupport({ os: process.platform, arch: process.arch }, { software: ctx.state.serverSoftware, version: ctx.state.serverVersion, settings: ctx.state.gameSettings });
         if (!support.supported) throw new Error(support.reason ?? "Unsupported host");
+        await assertEulaAccepted(ctx);
 
         // the port files are the install's while one runs
         if (ctx.game.isMutating()) {

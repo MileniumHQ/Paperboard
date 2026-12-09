@@ -12,7 +12,7 @@ import {
 } from "../serviceKit";
 import { terraria } from "./index";
 import { configText, validateOptions, worldName } from "./config";
-import { archiveFor, entrypoint, installDirectories, releases, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
+import { archiveFor, entrypoint, installDirectories, releases, SOFTWARE, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
 import { ModStore, SAVE_DIR } from "./modStore";
 import { searchWorkshop, workshopItems, type ModscanSort } from "../steam/modscan";
 import { addonStageDir } from "../../core/addonUpload";
@@ -155,15 +155,19 @@ export function terrariaService(ctx: Server): GameService {
         await fs.mkdir(home, { recursive: true });
         return { HOME: home, XDG_DATA_HOME: home };
     }
+    /** Downloads the .NET runtime a tModLoader release runs on when this computer lacks it; `installing` hears that it does. */
+    async function ensureRuntime(version: string, installing?: () => void): Promise<void> {
+        const runtime = tmodloaderReleaseFor(version).runtime;
+        if (await packageApi.isInstalled(runtime)) return;
+        installing?.();
+        await packageApi.download(runtime);
+    }
     /** tModLoader runs as `dotnet tModLoader.dll` on the Origami .NET package, without its launch scripts: they fetch .NET at launch. */
     async function launchTmodloader(directory: string, installDir: string, version: string) {
         const release = tmodloaderReleaseFor(version);
         await fs.access(path.join(installDir, TMODLOADER_ENTRYPOINT));
-        if (!(await packageApi.isInstalled(release.runtime))) {
-            // restored from another computer's backup, or it was removed
-            ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`);
-            await packageApi.download(release.runtime);
-        }
+        // restored from another computer's backup, or it was removed
+        await ensureRuntime(version, () => ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`));
         const runtime = path.join(await packageApi.getPath(release.runtime), "bin");
         const dotnet = path.join(runtime, process.platform === "win32" ? "dotnet.exe" : "dotnet");
         await fs.access(dotnet, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
@@ -210,6 +214,27 @@ export function terrariaService(ctx: Server): GameService {
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
             }, "it generates on the next start"), {
                 commands: [{
+                    id: "install-software",
+                    name: "Install Server Software",
+                    category: "Server",
+                    icon: "deployed_code",
+                    description: "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
+                    text: "Install {software} {version}",
+                    inputs: {
+                        software: { type: "text", name: "Software", choices: SOFTWARE.map((value) => ({ label: softwareName(value), value })) },
+                        version: {
+                            type: "text",
+                            name: "Version",
+                            choices: [
+                                ...releases.map((r) => ({ label: `Terraria ${r.version}`, value: r.version })),
+                                ...tmodloaderReleases.map((r) => ({ label: `tModLoader ${r.version}`, value: r.version })),
+                            ],
+                        },
+                    },
+                    run: async ({ software, version }: { software: string; version: string }) => {
+                        await runGameCall(ctx, "terrariaInstall", { software: terrariaSoftware(software), version });
+                    },
+                }, {
                     id: "set-message-of-the-day",
                     name: "Set Message of the Day",
                     category: "Chat",
@@ -235,15 +260,14 @@ export function terrariaService(ctx: Server): GameService {
             terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], host: hostFor("vanilla"), hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
             terrariaInstall: (ctx, { software: rawSoftware, version }) => exclusive(ctx, local, "Terraria", async () => {
                 const software = terrariaSoftware(rawSoftware ?? "vanilla");
-                host(software); const release = archiveFor(software, version);
+                // a host or release this computer can't install is refused before anything downloads
+                host(software); archiveFor(software, version);
                 const previous = ctx.settings;
                 // a world made by one can be unreadable to the other; a new server keeps them apart
                 if (previous.configured && softwareOf(previous) !== software) throw new Error(`This server runs ${softwareName(softwareOf(previous))}. Create a new server for ${softwareName(software)}.`);
                 if (previous.version && previous.version !== version) throw new Error("Back up and retain the old server before changing Terraria world formats");
-                if (software === "tmodloader") {
-                    const runtime = tmodloaderReleaseFor(version).runtime;
-                    if (!(await packageApi.isInstalled(runtime))) throw new Error(`Install the ${runtime} runtime before tModLoader ${release.version}`);
-                }
+                // the page has usually fetched it already, to show its download; Blocks hasn't
+                if (software === "tmodloader") await ensureRuntime(version);
                 await install(ctx, software, version);
                 await ctx.updateSettings({ software, version, configured: true });
                 await generate(""); await loadOptions(); return true;

@@ -4,7 +4,7 @@ export interface ServerIssueAction {
     variant?: "danger" | "warning" | "brand" | "primary";
     icon?: string;
     /** the repair, then a start once the failed one has ended */
-    actionKey: "killPortAndRetry" | "acceptEula";
+    actionKey: "killPortAndRetry";
 }
 
 export interface ServerIssue {
@@ -51,23 +51,6 @@ export function detectServerIssue(
                     variant: "danger",
                     icon: "skull",
                     actionKey: "killPortAndRetry",
-                },
-            ],
-        };
-    }
-    if (/You need to agree to the EULA in order to run the server/i.test(cleanLine)) {
-        return {
-            id: "eula-agreement",
-            title: "EULA Agreement Required",
-            description:
-                "Mojang requires accepting the Minecraft EULA before launching the server.",
-            variant: "brand",
-            actions: [
-                {
-                    label: "Accept EULA & Launch",
-                    variant: "brand",
-                    icon: "check",
-                    actionKey: "acceptEula",
                 },
             ],
         };

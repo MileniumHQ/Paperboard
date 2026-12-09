@@ -11,6 +11,7 @@ import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
+import { assertEulaAccepted, EULA_TYPE } from "./eula";
 import { backUp, restoreBackup } from "./backups";
 import { MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 
@@ -123,7 +124,7 @@ const WORLD_TYPE: BlockTypeDefinition = {
 
 /** The types every game's blocks use, reading who's online on each server. A game adds its own through blockTypes(). */
 export function sharedTypes(onlinePlayers: (server: string) => readonly string[], servers: () => readonly string[]): BlockTypeDefinition[] {
-    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE];
+    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE, EULA_TYPE];
 }
 
 /** The server's automation as its value reads. */
@@ -144,6 +145,12 @@ const DAILY_RESTART_CHOICES = [
         return { label: `at ${at}`, value: at };
     }),
 ];
+
+/** Starts a server, as Start the Server does; one whose agreement isn't accepted names the block that accepts it. */
+export async function startFromBlocks(ctx: Server): Promise<void> {
+    await assertEulaAccepted(ctx, "blocks");
+    await startServerInstance(ctx);
+}
 
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
 export async function stopFromBlocks(ctx: Server): Promise<void> {
@@ -285,7 +292,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Server",
                 icon: "power",
                 description: "Launches the server; it is online once it finishes starting",
-                run: () => startServerInstance(ctx),
+                run: () => startFromBlocks(ctx),
             },
             {
                 id: "stop-server",

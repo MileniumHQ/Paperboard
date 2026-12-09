@@ -1,5 +1,4 @@
-import { PANEL_ID } from "../service/types";
-import { createSignal, createEffect, For, Show, onCleanup, on } from "solid-js";
+import { createSignal, createEffect, For, onCleanup, on } from "solid-js";
 import {
     PaperFlex,
     PaperButton,
@@ -9,13 +8,8 @@ import {
     PaperCenteredInterface,
     PaperSelector,
     PaperSelectorItem,
-    PaperModal,
-    PaperLink,
-    PaperQuote,
     createAction,
-    showError,
     useWizard,
-    type LoaderStatus,
 } from "@mileniumhq/paperui";
 import InstallStepView from "./InstallStepView";
 import { createInstallRun } from "../lib/installRun";
@@ -64,110 +58,37 @@ interface InstallStepProps {
 
 function InstallStep(props: InstallStepProps) {
     const wizard = useWizard();
-    const { files } = useServer();
 
     const install = createInstallRun();
-    const [setupPercent, setSetupPercent] = createSignal(0);
-    const [setupStatus, setSetupStatus] = createSignal<LoaderStatus>("waiting");
-    const [showEulaModal, setShowEulaModal] = createSignal(false);
-    const [declineNotice, setDeclineNotice] = createSignal("");
-
     const [error, setError] = createSignal("");
     const [busy, setBusy] = createSignal(false);
     let started = false;
     let disposed = false;
     onCleanup(() => { disposed = true; });
 
-    const reportFailure = (err: unknown) => {
-        if (disposed) return;
-        setError(errorMessage(err));
-        setBusy(false);
-        wizard?.setOptionsShown(true);
-        wizard?.setCanProceed(false);
-    };
-
+    // the service downloads, installs and records the software; the rows
+    // follow its published progress. A game's agreement is asked for when
+    // the server is first started (ServerOverview).
     const startInstallation = async () => {
         if (busy() || disposed) return;
         setBusy(true);
         setError("");
-        setSetupPercent(0);
-        setSetupStatus("waiting");
         wizard?.setOptionsShown(false);
         wizard?.setCanProceed(false);
-
-        let installed = false;
         try {
-            // the service downloads, installs and records the software;
-            // the rows follow its published progress
             await install.run(props.software, props.version);
-            installed = true;
-        } catch (err) {
-            reportFailure(err);
-        }
-        if (!installed || disposed) return;
-
-        try {
-            const eulaContent = await files.read("eula.txt", PANEL_ID);
             if (disposed) return;
-            setBusy(false);
-            if (eulaContent && eulaContent.includes("eula=true")) {
-                setSetupPercent(100);
-                setSetupStatus("success");
-                wizard?.setOptionsShown(true);
-                wizard?.setCanProceed(true);
-                return;
-            }
-
-            setSetupStatus("loading");
-            setSetupPercent(50);
-            setShowEulaModal(true);
-        } catch (err) {
-            setSetupStatus("error");
-            reportFailure(err);
-        }
-    };
-
-    const handleAgreeEula = async () => {
-        if (busy()) return;
-        setBusy(true);
-        try {
-            await files.write(
-                "eula.txt",
-                "#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n",
-                PANEL_ID,
-            );
-            if (disposed) return;
-            setShowEulaModal(false);
-            setSetupPercent(100);
-            setSetupStatus("success");
-            wizard?.setOptionsShown(true);
             wizard?.setCanProceed(true);
         } catch (err) {
-            showError("Couldn't save the EULA agreement", errorMessage(err));
+            if (disposed) return;
+            setError(errorMessage(err));
+            wizard?.setCanProceed(false);
         } finally {
-            setBusy(false);
+            if (!disposed) {
+                setBusy(false);
+                wizard?.setOptionsShown(true);
+            }
         }
-    };
-
-    const handleDeclineEula = async () => {
-        setShowEulaModal(false);
-        // the EULA decision is honored, not punished: nothing is deleted.
-        // (This used to be fileApi.clear(PANEL_ID) — an irreversible wipe
-        // of the whole install folder from a single click, the panel's only
-        // destructive path that skipped the trash-first discipline. The
-        // files do no work until the server starts, and they are exactly
-        // what a later accept-and-start reuses.)
-        setDeclineNotice(
-            "EULA declined. The downloaded files stay in place. The server cannot start until the EULA is accepted; you can accept it any time by running setup again or agreeing when the server prompts.",
-        );
-
-        setSetupPercent(0);
-        setSetupStatus("waiting");
-        started = false;
-
-        wizard?.setOptionsShown(true);
-        wizard?.setCanProceed(true);
-        wizard?.setCurrentStep(0);
     };
 
     // the install starts as its step opens
@@ -177,61 +98,19 @@ function InstallStep(props: InstallStepProps) {
             (step) => {
                 if (step === 2 && !started) {
                     started = true;
-                    startInstallation();
+                    void startInstallation();
                 }
             },
         ),
     );
 
     return (
-        <>
         <InstallStepView
-            rows={[
-                ...install.rows(props.software),
-                {
-                    label: "Setting up the server",
-                    done: "Set up the server",
-                    percent: setupPercent,
-                    status: setupStatus,
-                },
-            ]}
+            rows={install.rows(props.software)}
             error={error()}
             onRetry={() => void startInstallation()}
             actions={<PaperButton onClick={() => { started = false; setError(""); wizard?.setCurrentStep(0); }}>Change software or version</PaperButton>}
-        >
-            <Show when={declineNotice()}>
-                <PaperQuote variant="warning" icon="info" title="Setup cancelled">
-                    {declineNotice()}
-                </PaperQuote>
-            </Show>
-        </InstallStepView>
-            <PaperModal
-                open={showEulaModal()}
-                onClose={() => { if (!busy()) void handleDeclineEula(); }}
-                title="Minecraft End User License Agreement"
-                footer={
-                    <>
-                        <PaperButton disabled={busy()} onClick={handleDeclineEula} variant="text">
-                            Decline
-                        </PaperButton>
-                        <PaperButton disabled={busy()} onClick={handleAgreeEula}>
-                            Agree & Continue
-                        </PaperButton>
-                    </>
-                }
-            >
-                <PaperFlex direction="column" gap="half">
-                    <PaperText preset="body">
-                        To run a Minecraft server, you must review and agree to Mojang's official End User License Agreement (EULA).
-                    </PaperText>
-                    <PaperQuote>
-                        <PaperLink href="https://aka.ms/MinecraftEULA" target="_blank">
-                            https://aka.ms/MinecraftEULA
-                        </PaperLink>
-                    </PaperQuote>
-                </PaperFlex>
-            </PaperModal>
-        </>
+        />
     );
 }
 
