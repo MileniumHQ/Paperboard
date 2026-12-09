@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CHUNK_BYTES } from "../src/lib/contract";
+import { CHUNK_BYTES, OWN_PLACE } from "../src/lib/contract";
 import { formatBytes } from "@mileniumhq/paperui/headless";
 import { Drive, numberedName, PART_PREFIX, sizeText, UPLOAD_IDLE_MS } from "../src/lib/drive";
 import { Places } from "../src/lib/places";
@@ -196,6 +196,56 @@ describe("uploads", () => {
         await expect(new Drive(gone).open()).rejects.toThrow("isn't a folder");
     });
 
+    test("an upload into a folder Paperboard can't write to says so, never the system's code or the part's name", async () => {
+        // root ignores a folder's permissions; Windows has no mode bits
+        if (process.platform === "win32" || process.getuid?.() === 0) return;
+        const { drive, root } = await openDrive();
+        const locked = path.join(root, "Locked");
+        fs.mkdirSync(locked);
+        fs.chmodSync(locked, 0o555);
+        try {
+            const refused = await drive.uploadBegin("Locked", "photo.png", 10).then(() => null, (err: Error) => err.message);
+            expect(refused).toBe("Paperboard isn't allowed to save files in this folder.");
+        } finally {
+            fs.chmodSync(locked, 0o755);
+        }
+    });
+
+    test("with no page left to send the rest, every upload in every place ends at once, and its part goes", async () => {
+        const base = fs.mkdtempSync(path.join(process.env.PAPERBOARD_DIR!, "drive-pages-"));
+        const root = path.join(base, "data", "files");
+        const linkedDir = path.join(base, "linked");
+        fs.mkdirSync(root, { recursive: true });
+        fs.mkdirSync(linkedDir, { recursive: true });
+        const places = new Places({
+            root,
+            paperboardDir: path.join(base, "data"),
+            saved: path.join(base, "places.json"),
+            disks: { list: async () => [], eject: async () => {}, onChanged: () => () => {} },
+            onChange: () => {},
+            onUnplugged: () => {},
+            onProblem: () => {},
+        });
+        const partsIn = (dir: string) => fs.readdirSync(dir).filter((name) => name.startsWith(PART_PREFIX));
+        try {
+            await places.open();
+            const linked = await places.link(linkedDir);
+            const drives = [await places.drive(OWN_PLACE), await places.drive(linked.id)];
+            const ids = await Promise.all(drives.map(async (drive) => {
+                const { id } = await drive.uploadBegin("", "half.bin", CHUNK_BYTES * 2);
+                await drive.uploadPut(id, 0, randomBytes(CHUNK_BYTES));
+                return id;
+            }));
+            expect([partsIn(root), partsIn(linkedDir)].map((parts) => parts.length)).toEqual([1, 1]);
+            await places.endUploads();
+            expect([partsIn(root), partsIn(linkedDir)]).toEqual([[], []]);
+            await expect(drives[0]!.uploadPut(ids[0]!, CHUNK_BYTES, randomBytes(1))).rejects.toThrow("isn't under way");
+        } finally {
+            await places.close();
+            fs.rmSync(base, { recursive: true, force: true });
+        }
+    });
+
     test("parts left behind by an interrupted upload are swept on restart without waiting for idle timeout", async () => {
         const base = fs.mkdtempSync(path.join(process.env.PAPERBOARD_DIR!, "drive-restart-"));
         const root = path.join(base, "files");
@@ -221,6 +271,7 @@ describe("uploads", () => {
         const problems: string[] = [];
         const places = new Places({
             root,
+            paperboardDir: base,
             saved,
             disks: noDisks,
             onChange: () => {},

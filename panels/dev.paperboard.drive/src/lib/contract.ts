@@ -51,6 +51,8 @@ const entry = shape.object({
     modified: shape.number(),
     /** how many items a folder holds */
     count: shape.optional(shape.number()),
+    /** Paperboard's data folder, in a linked folder: shown, and never opened, changed or taken along */
+    paperboardData: shape.optional(shape.boolean()),
 });
 export type DriveEntry = Infer<typeof entry>;
 
@@ -93,6 +95,8 @@ const part = shape.object({
     modified: shape.number(),
     /** where a link leads */
     to: shape.optional(shape.text()),
+    /** Paperboard's data folder, which isn't copied or moved */
+    paperboardData: shape.optional(shape.boolean()),
 });
 export type DrivePart = Infer<typeof part>;
 

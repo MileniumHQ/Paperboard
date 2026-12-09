@@ -95,11 +95,19 @@ interface Planned extends DrivePart {
     at: string;
 }
 
-async function plan(source: Source, paths: readonly string[], signal: AbortSignal): Promise<Planned[]> {
+/**
+ * Paperboard's data folder in them is left behind by a copy, and refuses a
+ * move before anything is copied: the originals couldn't all go after it.
+ */
+async function plan(source: Source, paths: readonly string[], signal: AbortSignal, moving = false): Promise<Planned[]> {
     const found: Planned[] = [];
     const walk = async (folder: string, at: string) => {
         signal.throwIfAborted();
         for (const part of await source.parts(folder)) {
+            if (part.paperboardData) {
+                if (moving) throw new Error(`“${baseOf(folder)}” holds Paperboard's data folder.`);
+                continue;
+            }
             const item = { ...part, from: joinPath(folder, part.name), at: joinPath(at, part.name) };
             found.push(item);
             if (part.kind === "folder") await walk(item.from, item.at);
@@ -395,6 +403,7 @@ export class Transfers {
         try {
             if (effect !== "move" || !("drive" in from)) return await this.copyWhole(running, arrival, into, request, exists, signal);
             const landed = new Map<string, string>();
+            for (const rel of paths) await from.drive.movable(rel);
             for (const rel of paths) {
                 const entry = await renamed(arrival, await from.drive.locate(rel), baseOf(rel), exists(rel), into, real);
                 if (entry === null) continue;
@@ -416,7 +425,7 @@ export class Transfers {
     private async copyWhole(running: Running, arrival: Arrival, into: Drive, request: Bring, exists: (rel: string) => "both" | "replace", signal: AbortSignal): Promise<string[]> {
         const { from, paths, effect, folder } = request;
         const source = "drive" in from ? localSource(from.drive, (folders) => this.options.changed(from.place, folders)) : remoteSource(from.remote);
-        const items = await plan(source, paths, signal);
+        const items = await plan(source, paths, signal, effect === "move");
         const total = items.reduce((sum, item) => sum + item.size, 0);
         await needRoom(into.root, total);
         let done = 0;
@@ -451,7 +460,7 @@ export class Transfers {
             this.options.changed(request.place, [folder]);
             try {
                 if (running.linksLeft > 0) throw new Error(`${running.linksLeft === 1 ? "a link in them" : `${running.linksLeft} links in them`} couldn't be copied`);
-                if (!samePlan(items, await plan(source, paths, new AbortController().signal))) throw new Error("they changed meanwhile");
+                if (!samePlan(items, await plan(source, paths, new AbortController().signal, true))) throw new Error("they changed meanwhile");
                 await source.remove(paths);
                 if ("drive" in from) paths.forEach((rel, i) => this.options.onMoved({ place: from.place, path: rel }, { place: request.place, path: landed[i]! }));
             } catch (err) {

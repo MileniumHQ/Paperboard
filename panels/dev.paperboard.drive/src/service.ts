@@ -10,6 +10,8 @@
 // on when the window that began them closes (transfers.ts).
 import fs from "node:fs";
 import path from "node:path";
+import * as os from "node:os";
+import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
@@ -399,6 +401,10 @@ const calls: CallHandlers<typeof driveContract> = {
 export default definePanelService({
     contract: driveContract,
     calls,
+    // an upload's page that went sends nothing more, and one on another computer can't say so as it goes
+    async onPagesChanged(_ctx, open) {
+        if (open === 0) await places?.endUploads();
+    },
     beforeBackup(_ctx, { target }) {
         if (target === null || !protection) throw new Error("Drive backs up the folders you choose.");
         return protection.contents(target);
@@ -437,6 +443,7 @@ export default definePanelService({
         });
         const opened = new Places({
             root: path.join(data, DRIVE_FOLDER),
+            paperboardDir: paperboardDirIn(os.homedir(), path.join, readFileIfThere(fs)),
             saved: path.join(data, PLACES_FILE),
             disks: createDeviceApi(),
             onChange: (list) => {

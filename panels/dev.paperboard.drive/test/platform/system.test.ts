@@ -51,6 +51,7 @@ describe("Drive on this system", () => {
         const dir = tempDir();
         const places = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks: { list: async () => [], eject: async () => {}, onChanged: () => () => {} },
             onChange: () => {},
