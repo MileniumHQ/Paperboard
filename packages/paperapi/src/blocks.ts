@@ -236,7 +236,7 @@ async function choicesOf(defs: BlockDefinitionBaseInputs | undefined, key: unkno
     if (!input) throw new Error(`${what} has no input "${String(key)}"`);
     if (!input.choices) throw new Error(`${what} input "${input.name}" has no choices`);
     if (inputs !== undefined && (!inputs || typeof inputs !== "object" || Array.isArray(inputs))) throw new Error(`${what}: the inputs a dropdown's choices follow must be an object of values by input`);
-    const others = Object.fromEntries(Object.entries((inputs ?? {}) as Record<string, unknown>).filter(([k, v]) => k !== key && k in defs! && !absent(v)));
+    const others = Object.fromEntries(Object.entries((inputs ?? {}) as Record<string, unknown>).filter(([k, v]) => k !== key && Object.hasOwn(defs!, k) && !absent(v)));
     return checkChoices(typeof input.choices === "function" ? await input.choices(ctx, others) : input.choices, `${what} input "${input.name}"`);
 }
 
