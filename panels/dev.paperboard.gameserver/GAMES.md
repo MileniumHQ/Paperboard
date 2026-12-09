@@ -5,7 +5,7 @@ Minecraft Java, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's M
 ## Module contract
 
 - `src/games/types.ts`: UI-safe `GameDefinition`, `GameOptions`, `GameFeatures`, `GameTab`, `Control` and `PackageRequirement`. `describe({ software, version, settings? })` resolves tabs, call names, widget ids, command control and runtime packages. Minecraft loader/version facts remain Minecraft-specific, not a required schema for future games.
-- `src/games/art.ts` and `GameDefinition.art`: each game declares its poster (2:3) and banner (about 3:1) under `public/assets/games/<id>/`. `scripts/fetch-game-art.ts` downloads them once, with no credentials, and records the source URLs in `scripts/game-art-sources.json`; the panel never fetches art at runtime. The new-server picker (`GamePicker`) shows every registered game from this art; `add-server` takes the picked `game` id and throws for an unknown one.
+- `src/games/art.ts` and `GameDefinition.art`: each game declares its banner (about 3:1) and square icon under `public/assets/games/<id>/`. `scripts/fetch-game-art.ts` downloads them once, with no credentials, and records the source URLs in `scripts/game-art-sources.json`; the panel never fetches art at runtime. The new-server picker (`GamePicker`) shows every registered game from this art, as the card its servers get; `add-server` takes the picked `game` id and throws for an unknown one.
 - `src/games/index.ts`: bundled `games`, and `gameFor(id)`. Unknown ids throw, including when deserializing stored servers. `assertGameAction` enforces resolved capabilities before a service Action executes.
 - `src/games/serviceTypes.ts`: service-only `GameService`, `LaunchCommand`, `PreparedLaunch` and `PortSpec`. Hooks own initial state, options, launch preparation, mutation checks, stop/control, line observation, initialization, icons, disposal and backup consistency. `afterStop` runs once the server's process is gone however it went (stopped, crashed, killed, a launch that failed) and before a restart starts again: a game takes back what `prepareLaunch` set aside for the start, as Palworld does with the passwords it writes into its settings file. It is told the run's moved ports, and also runs for a server that stopped while Paperboard was not running. `src/games/service.ts` resolves these implementations using the current server's explicit id.
 - `src/games/uiTypes.ts` and `ui.tsx`: bundled `GameUI.create` produces a per-view `GameView` for setup and game tab renderers separately from service code. App renders the resolved menu in order; Files, Logs and Backups are shared tabs. Minecraft's existing specialized components remain in `src/components`, owned through `minecraft/ui.tsx`.
@@ -412,6 +412,6 @@ Checked 2026-10-30; launch recipes above are implementation targets, not smoke-t
 
 Game picker artwork is bundled under `public/assets/games/<id>/`. Run
 `bun scripts/fetch-game-art.ts` to refresh it from the recorded sources. The
-script crops posters and banners to their display proportions before scaling;
+script crops banners and icons to their display proportions before scaling;
 source URLs and tagline references are recorded in `scripts/game-art-sources.json`.
 Picker descriptions live alongside the art paths in `src/games/art.ts`.

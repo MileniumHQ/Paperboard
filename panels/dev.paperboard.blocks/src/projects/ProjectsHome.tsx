@@ -74,6 +74,17 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
     const clock = setInterval(() => setNow(Date.now()), 60_000);
     onCleanup(() => clearInterval(clock));
 
+    // a computer that hasn't answered yet may have some
+    const asking = () => props.projects.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
+    // shown as last seen: nothing is asked of it until its computer says it is so
+    const held = (project: PlacedProject) => project.away || project.unconfirmed;
+    // the menu's project, held or gone
+    const menuHeld = () => {
+        const project = menuFor();
+        return !project || held(project);
+    };
+    const emptyShown = () => props.projects.list().length === 0 && !asking() && runsOn.runsOn() !== undefined && computerNotes(unlisted()).length === 0;
+
     const newProject = () => (
         <PaperEffect variant="success">
             <PaperButton variant="success" disabled={working() || runsOn.runsOn() === undefined} onClick={() => setCreating(true)}>
@@ -88,7 +99,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
             <PaperPage width="wide">
                 <PaperPageHeader icon="extension" title="Projects">
                     {/* an empty page offers this in its empty state instead */}
-                    <Show when={props.projects.list().length > 0}>{newProject()}</Show>
+                    <Show when={props.projects.list().length > 0 || (!asking() && !emptyShown())}>{newProject()}</Show>
                 </PaperPageHeader>
                 <Index each={props.projects.computers()}>
                     {(computer) => (
@@ -102,8 +113,8 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                     <Show
                         when={props.projects.list().length > 0}
                         fallback={
-                            // unreadable is not empty
-                            <Show when={!computerNotes(unlisted()).some((note) => note.failed)}>
+                            // unreadable, or an unreachable computer that may have some, is not empty
+                            <Show when={emptyShown()}>
                                 <PaperEmptyState icon="extension" title="No projects yet" description="A project holds flows built from blocks, which run when something happens in any panel, or when you click Run.">
                                     {newProject()}
                                 </PaperEmptyState>
@@ -120,24 +131,25 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                         overline={props.projects.several() ? project.computerName : undefined}
                                         overlineIcon={project.computerIcon}
                                         // as it was last seen: nothing can be asked of it until its computer is back
-                                        disabled={project.away}
+                                        disabled={held(project)}
+                                        interactive={!held(project)}
                                         title={project.name}
                                         subtitle={editedText(project.editedAt, now())}
                                         description={project.loadError ?? undefined}
                                         badge={
-                                            project.away
-                                                ? <PaperBadge>Unreachable</PaperBadge>
-                                                : project.loadError
-                                                ? <PaperBadge variant="danger">Not loaded</PaperBadge>
-                                                : !project.enabled ? <PaperBadge variant="monochrome">Off</PaperBadge> : undefined
+                                            <Show when={!held(project)} fallback={<PaperBadge>{project.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
+                                                {project.loadError
+                                                    ? <PaperBadge variant="danger">Not loaded</PaperBadge>
+                                                    : !project.enabled ? <PaperBadge variant="monochrome">Off</PaperBadge> : undefined}
+                                            </Show>
                                         }
-                                        onClick={() => props.onOpen(project)}
+                                        onClick={() => { if (!held(project)) props.onOpen(project); }}
                                         footerLeft={
                                             <label>
                                                 <PaperFlex direction="row" align="center" gap="half">
                                                     <PaperToggle
                                                         checked={project.enabled}
-                                                        disabled={project.away || Boolean(project.loadError)}
+                                                        disabled={held(project) || Boolean(project.loadError)}
                                                         aria-label={`${project.name}: ${AUTO_START}`}
                                                         title={project.enabled ? "Flows start on their events" : "Flows don't start on their events"}
                                                         onChange={(enabled) => setEnabled(project, enabled)}
@@ -150,6 +162,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                             <PaperButton
                                                 icon
                                                 variant="text"
+                                                disabled={held(project)}
                                                 title="More"
                                                 aria-label={`More for ${project.name}`}
                                                 onClick={(e) => {
@@ -168,13 +181,13 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                 </Show>
             </PaperPage>
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuItem icon="open_in_new" disabled={menuFor()?.away} onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
-                <PaperContextMenuItem icon="edit" disabled={menuFor()?.away} onClick={fromMenu(setRenaming)}>Rename</PaperContextMenuItem>
-                <PaperContextMenuItem icon="file_copy" disabled={working() || menuFor()?.away || Boolean(menuFor()?.loadError)} onClick={fromMenu((p) => void duplicate(p))}>
+                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
+                <PaperContextMenuItem icon="edit" disabled={menuHeld()} onClick={fromMenu(setRenaming)}>Rename</PaperContextMenuItem>
+                <PaperContextMenuItem icon="file_copy" disabled={working() || menuHeld() || Boolean(menuFor()?.loadError)} onClick={fromMenu((p) => void duplicate(p))}>
                     Make a copy
                 </PaperContextMenuItem>
                 <PaperSeparator role="separator" />
-                <PaperContextMenuItem icon="delete" danger disabled={menuFor()?.away} onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
+                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
             </PaperContextMenu>
             <NewProjectModal
                 open={creating()}

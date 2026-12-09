@@ -456,6 +456,9 @@ export const RPC = {
     },
     "ports:prepare": { params: object({ panelId: panelId(), name: shape.optional(typed<unknown>()) }) },
     "ports:release": { params: object({ panelId: panelId(), name: shape.optional(typed<unknown>()) }) },
+    "ports:check": {
+        params: object({ panelId: panelId(), name: typed<unknown>(), label: typed<unknown>(), protocol: typed<unknown>(), port: typed<unknown>(), count: shape.optional(typed<unknown>()) }),
+    },
     "ports:list": { params: object({ panelId: panelId() }) },
     "ports:all": { params: nothing, host: true },
     "ports:policy-set": { params: object({ policy: shape.optional(typed<unknown>()) }), host: true },
@@ -618,6 +621,7 @@ export interface RpcResults {
     "ports:claim": PortClaim;
     "ports:prepare": PortClaim;
     "ports:release": Ack;
+    "ports:check": { problem: string | null };
     "ports:list": { claims: PortClaim[] };
     "ports:all": { claims: PortClaim[]; policy: PortPolicy };
     "ports:policy-set": { policy: PortPolicy };

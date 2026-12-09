@@ -1,6 +1,7 @@
 import { For } from "solid-js";
-import { PaperMediaCard, PaperMediaCardGroup } from "@mileniumhq/paperui";
+import { PaperAvatar, PaperMediaCard, PaperMediaCardGroup } from "@mileniumhq/paperui";
 import type { GameDefinition } from "../games";
+/** Every game as the card its servers get: its banner, with its icon and name. */
 export default function GamePicker(props: { games: readonly GameDefinition[]; onPick(id: string): void }) {
     return (
         <PaperMediaCardGroup minCardWidth="card-min">
@@ -8,8 +9,8 @@ export default function GamePicker(props: { games: readonly GameDefinition[]; on
                 {(game) => (
                     <PaperMediaCard
                         banner={game.art.banner}
-                        poster={game.art.poster}
-                        posterAlt={`${game.name} cover art`}
+                        bannerAlt={`${game.name} art`}
+                        icon={<PaperAvatar size="large" shape="square" src={game.art.icon} alt="" fallbackIcon={game.icon} />}
                         title={game.name}
                         description={game.art.tagline}
                         onClick={() => props.onPick(game.id)}

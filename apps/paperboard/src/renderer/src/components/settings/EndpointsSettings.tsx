@@ -15,7 +15,6 @@ import {
 } from "@mileniumhq/paperui";
 import { createEndpointsApi, endpointUrl, PAPERBOARD_ENDPOINTS_OWNER, type ListedEndpoint, type PanelItem } from "@mileniumhq/paperapi";
 import PanelIcon from "../computer/PanelIcon";
-import DataDirSetting from "./DataDirSetting";
 import paperboardIcon from "../../assets/Paperboard.png";
 import iconStyles from "../computer/panelIcon.module.css";
 
@@ -34,14 +33,12 @@ interface Editing {
 /**
  * Settings' Endpoints page: the online services Paperboard and each panel on
  * `computerId` talk to, and where each one points. Searchable by who uses
- * it, its name and its URL. With `folder`, Paperboard's list ends with the
- * folder its data is in.
+ * it, its name and its URL.
  */
 export default function EndpointsSettings(props: {
     computerId: string;
     panel: (panelId: string) => PanelItem | undefined;
     compact?: boolean;
-    folder?: boolean;
 }) {
     const api = () => createEndpointsApi(props.computerId);
     // keyed by owner and endpoint id, a row stays the same row across reloads
@@ -61,21 +58,13 @@ export default function EndpointsSettings(props: {
             <PanelIcon computerId={props.computerId} panel={props.panel(owner)} />
         );
 
-    // Paperboard's own list ends with its folder, which a search for something else hides
-    const folderShown = () => {
-        const words = query().trim().toLowerCase();
-        return props.folder === true && (!words || "paperboard folder".includes(words));
-    };
-
     // an owner whose name matches shows all of its endpoints; otherwise only the ones that match
     const matching = (owner: Owner): ListedEndpoint[] => {
         const words = query().trim().toLowerCase();
         if (!words || nameOf(owner.id).toLowerCase().includes(words)) return owner.endpoints;
         return owner.endpoints.filter((e) => e.name.toLowerCase().includes(words) || e.url.toLowerCase().includes(words));
     };
-    // Paperboard's group stays for its folder when only that matches
-    const groupShown = (owner: Owner, endpoints: ListedEndpoint[]) => endpoints.length > 0 || (owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown());
-    const anyShown = createMemo(() => (read.value() ?? []).some((owner) => groupShown(owner, matching(owner))));
+    const anyShown = createMemo(() => (read.value() ?? []).some((owner) => matching(owner).length > 0));
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <PaperInput icon="search" placeholder="Search" aria-label="Search endpoints" type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
@@ -99,7 +88,7 @@ export default function EndpointsSettings(props: {
                         {(owner) => {
                             const endpoints = createMemo(() => matching(owner));
                             return (
-                                <Show when={groupShown(owner, endpoints())}>
+                                <Show when={endpoints().length > 0}>
                                     <PaperSectionHeader icon={iconOf(owner.id)} title={nameOf(owner.id)} />
                                     <PaperSettingList autoHeight>
                                         <For each={endpoints()}>
@@ -108,15 +97,12 @@ export default function EndpointsSettings(props: {
                                                     title={endpoint.name}
                                                     description={endpoint.url === endpoint.defaultUrl ? endpoint.url : `${endpoint.url} · Default: ${endpoint.defaultUrl}`}
                                                 >
-                                                    <PaperButton aria-label={`Change ${endpoint.name}`} onClick={() => setEditing({ owner: owner.id, ownerName: nameOf(owner.id), endpoint })}>
+                                                    <PaperButton variant="outline" aria-label={`Change ${endpoint.name}`} onClick={() => setEditing({ owner: owner.id, ownerName: nameOf(owner.id), endpoint })}>
                                                         Change
                                                     </PaperButton>
                                                 </PaperSettingItem>
                                             )}
                                         </For>
-                                        <Show when={owner.id === PAPERBOARD_ENDPOINTS_OWNER && folderShown()}>
-                                            <DataDirSetting />
-                                        </Show>
                                     </PaperSettingList>
                                 </Show>
                             );

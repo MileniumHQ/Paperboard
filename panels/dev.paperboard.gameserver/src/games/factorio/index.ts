@@ -32,7 +32,7 @@ export const options: readonly FactorioOption[] = [
     { id: "name", label: "Server name", description: "Shown in the game's server list.", kind: "text", maxLength: 50, default: "Factorio", restartRequired: true, setting: "name" },
     { id: "description", label: "Description", description: "Shown with the name in the server list.", kind: "text", maxLength: 500, default: "", restartRequired: true, setting: "description" },
     { id: "password", label: "Join password", kind: "secret", restartRequired: true },
-    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1024, max: 65535, default: FACTORIO_DEFAULT_PORT, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1024, max: 65535, default: FACTORIO_DEFAULT_PORT, restartRequired: true, joinPort: true },
     { id: "maxPlayers", label: "Maximum players", description: "0 for no limit. Admins can join a full server.", kind: "number", min: 0, max: 65535, default: 0, restartRequired: true, setting: "max_players" },
     { id: "verifyUsers", label: "Verify players", description: "Only players signed in to a factorio.com account can join, as the game sets it.", kind: "boolean", default: true, restartRequired: true, setting: "require_user_verification" },
     { id: "whitelist", label: "Whitelist", description: "Only players on the whitelist can join. Add them in Players.", kind: "boolean", default: false, restartRequired: true },

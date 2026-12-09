@@ -5,7 +5,32 @@
 import type { Server } from "./server";
 import type { BlockSet } from "@mileniumhq/paperapi";
 import { runGameCall } from "./blocks";
+import { livePortDeps } from "./portDeps";
 import type { GameOption } from "../games/types";
+
+/**
+ * Refuses a change of the port players join on to a number that's taken now:
+ * by Paperboard, another claim or another program. Saved, it would only move
+ * at the next start. The ports it runs on are its own: a number among them,
+ * or an unchanged one, says nothing new (the start checks them again).
+ */
+export async function checkJoinPort(ctx: Server, patch: unknown): Promise<void> {
+    if (typeof patch !== "object" || patch === null) return;
+    const features = ctx.definition.describe({ software: ctx.state.serverSoftware, version: ctx.state.serverVersion, settings: ctx.state.gameSettings });
+    const option = features.options.find((o) => o.kind === "number" && o.joinPort && Object.hasOwn(patch, o.id));
+    if (!option) return;
+    const port: unknown = Reflect.get(patch, option.id);
+    // the game's own check says what the option takes
+    if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    for await (const spec of ctx.game.ports(livePortDeps(ctx))) {
+        const count = spec.count ?? 1;
+        const running = ctx.runPorts.get(spec.name);
+        if (port === spec.preferred || (running !== undefined && port < running + count && running < port + count)) return;
+        const problem = await ctx.ports.check({ name: spec.name, label: spec.label, protocol: spec.protocol, port, ...(count > 1 ? { count } : {}) });
+        if (problem) throw new Error(problem);
+        return;
+    }
+}
 
 /** The options a block can read and set: every one the Options tab edits, its secrets left out. */
 function editableOptions(ctx: Server): GameOption[] {
@@ -108,7 +133,9 @@ export function settingsBlocks(ctx: Server): BlockSet {
                 inputs: { option, value: { type: "any", name: "Value" } },
                 run: async ({ option: id, value }: { option: string; value: unknown }) => {
                     const checked = optionNamed(ctx, id);
-                    await runGameCall(ctx, "writeGameOptions", { patch: { [checked.id]: optionValue(checked, value) } });
+                    const patch = { [checked.id]: optionValue(checked, value) };
+                    await checkJoinPort(ctx, patch);
+                    await runGameCall(ctx, "writeGameOptions", { patch });
                 },
             },
             {

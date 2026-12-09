@@ -35,6 +35,8 @@ export interface ServerPorts {
     claim(request: PortRequest): Promise<PortClaim>;
     prepare(name: string): Promise<PortClaim>;
     release(name: string): Promise<void>;
+    /** why the port couldn't have this number now, as a sentence, or null when it could; nothing is claimed */
+    check(request: Omit<PortRequest, "preferred"> & { port: number }): Promise<string | null>;
     /** the numbers the registry holds for the server's ports, by its own names for them */
     held(): Promise<Map<string, number>>;
 }
@@ -130,6 +132,7 @@ export class Server {
             claim: (request) => portApi.claim(PANEL_ID, { ...request, name: this.portName(request.name), label: serverPortLabel(this.name, request.label) }),
             prepare: (name) => portApi.prepare(PANEL_ID, this.portName(name)),
             release: (name) => portApi.release(PANEL_ID, this.portName(name)),
+            check: (request) => portApi.check(PANEL_ID, { ...request, name: this.portName(request.name), label: serverPortLabel(this.name, request.label) }),
             held: async () => {
                 const claims = await portApi.list(PANEL_ID);
                 const held = new Map<string, number>();

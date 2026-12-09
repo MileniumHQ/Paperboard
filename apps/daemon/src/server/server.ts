@@ -37,6 +37,7 @@ import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
+import { portRegistryFor } from "../rpc/ports";
 import { problemsFor } from "../rpc/problems";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { readDaemonStatus } from "../cli/localControl";
@@ -549,6 +550,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             settled = true;
             lifecycle.arm();
             if (options.exitWithParent) followParent();
+            portRegistryFor(engine).holdOwn([actualPort, localPort]);
 
             // a restore a crash interrupted is rolled back before any panel reads its
             // files; a panel whose files could not be put back says so, and its

@@ -21,7 +21,7 @@ export const options: readonly RustOption[] = [
     { id: "hostname", label: "Server name", kind: "text", maxLength: 64, default: "Rust Server", restartRequired: false, convar: "server.hostname" },
     { id: "description", label: "Description", description: "Shown on the server's page in Rust's server browser.", kind: "text", maxLength: 512, default: "", restartRequired: false, convar: "server.description" },
     { id: "maxplayers", label: "Maximum players", kind: "number", min: 1, max: 500, default: 50, restartRequired: false, convar: "server.maxplayers" },
-    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 28015, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on.", kind: "number", min: 1, max: 65535, default: 28015, restartRequired: true, joinPort: true },
     {
         id: "gamemode", label: "Game mode", kind: "select", default: "vanilla", restartRequired: true, convar: "server.gamemode",
         choices: [{ value: "vanilla", label: "Vanilla" }, { value: "softcore", label: "Softcore" }, { value: "hardcore", label: "Hardcore" }],

@@ -37,7 +37,7 @@ import { cancelAutomation, readAutomation, scheduleDailyRestart, scheduleUpdateC
 import { historyWriter, readHistory } from "./service/history";
 
 import { gameModuleFor } from "./games/service";
-import { settingsBlocks } from "./service/settingsBlocks";
+import { checkJoinPort, settingsBlocks } from "./service/settingsBlocks";
 import { assertGameCall, gameFor, games } from "./games";
 import { loadServerOptions } from "./service/options";
 import { joinPort } from "./core/portNames";
@@ -139,9 +139,11 @@ function requireInitialized(server: Server): Server {
 // what a server's icon call changes in the lists that show it
 const ICON_CALLS: readonly CallName[] = ["setServerIcon", "removeServerIcon"];
 /** One of a server's calls, as the server's game answers it, with the input the contract checked. */
-function game<K extends ServerCallName>(name: K) {
+/** `before` refuses what the game would take but mustn't happen, before the game is asked. */
+function game<K extends ServerCallName>(name: K, before?: (server: Server, input: CallInput<Calls[K]>) => Promise<void>) {
     return (input: CallInput<Calls[K]>, _ctx: unknown, { server: id }: { server?: string }) =>
         onServer(id, name, async (server) => {
+            await before?.(server, input);
             const call = (await server.game.calls())[name];
             if (!call) throw new Error(`${server.definition.name} has no call "${name}"`);
             return call(server, input);
@@ -523,7 +525,7 @@ const serverCalls: Omit<Handlers, ServersCallName> = {
     readAutomation: game("readAutomation"), writeAutomation: game("writeAutomation"), runCommand: game("runCommand"), saveWorld: game("saveWorld"), startServer: game("startServer"),
     stopServer: game("stopServer"), restartServer: game("restartServer"), loadConfig: game("loadConfig"), sayChat: game("sayChat"), listServerFiles: game("listServerFiles"),
     readServerFile: game("readServerFile"), writeServerFile: game("writeServerFile"), listLogFiles: game("listLogFiles"), readLogFile: game("readLogFile"),
-    readGameOptions: game("readGameOptions"), writeGameOptions: game("writeGameOptions"),
+    readGameOptions: game("readGameOptions"), writeGameOptions: game("writeGameOptions", (server, { patch }) => checkJoinPort(server, patch)),
     // Minecraft's
     killConflictingProcess: game("killConflictingProcess"), resetWorldFiles: game("resetWorldFiles"), clearActiveIssue: game("clearActiveIssue"),
     retryRecovery: game("retryRecovery"), writeServerProperties: game("writeServerProperties"), updatePanelConfig: game("updatePanelConfig"), listWorldDirs: game("listWorldDirs"), listWorlds: game("listWorlds"),

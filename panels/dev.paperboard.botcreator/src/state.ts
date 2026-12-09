@@ -29,6 +29,8 @@ export interface PlacedBot extends BotSummary, BotRef {
     computerIcon: ComputerIcon;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
+    /** what is shown of it was last seen, and its computer hasn't said it is so (yet): nothing can be asked of it */
+    unconfirmed: boolean;
 }
 
 export const keyOf = ({ id, computer }: BotRef): string => `${computer}/${id}`;
@@ -53,6 +55,7 @@ export function createBots() {
                 computerName: computer.name,
                 computerIcon: computer.icon,
                 away: computerAway(computer, PANEL_NAME) !== null,
+                unconfirmed: computer.stale,
             })),
         );
         setState("bots", reconcile(next, { key: "key" }));

@@ -46,14 +46,6 @@ const waitFor = async (what: string, check: () => boolean) => {
     }
 };
 
-// a browser's storage: its keys are its own properties
-class MemoryStorage {
-    [key: string]: unknown;
-    getItem(key: string) { return Object.hasOwn(this, key) ? (this[key] as string) : null; }
-    setItem(key: string, value: string) { this[key] = value; }
-    removeItem(key: string) { delete this[key]; }
-}
-
 test("a shared read a change overtook is ready only with the newer one's values", async () => {
     const reads: ((values: unknown) => void)[] = [];
     server.answer = (action) => (action === "shared:list" ? new Promise((resolve) => reads.push(resolve)) : {});
@@ -74,11 +66,28 @@ test("a shared read a change overtook is ready only with the newer one's values"
 });
 
 describe("another computer's mirror", () => {
+    // what the page's own daemon keeps of the other computers, in the panel's last-seen.json
+    let lastSeen: unknown = null;
+    let keptRead: () => unknown = () => lastSeen;
+    let writes = 0;
+    beforeEach(() => {
+        lastSeen = null;
+        keptRead = () => lastSeen;
+        writes = 0;
+    });
     const open = async (read: () => unknown) => {
         let computers = COMPUTERS;
-        server.answer = (action, _params, frame) => {
+        server.answer = (action, params, frame) => {
             if (action === "computers:list") return { computers };
             if (action === "blocks:call") return frame.tunnel ? Promise.resolve(read()).then((result) => ({ result })) : { result: { items: ["own"], done: false } };
+            const config = params as { id?: string; path?: string; data?: unknown };
+            if (action.startsWith("config:") && (config.id !== LISTS || config.path !== "last-seen.json")) throw new Error(`unexpected ${action}`);
+            if (action === "config:get") return Promise.resolve(keptRead()).then((data) => ({ data }));
+            if (action === "config:set") {
+                writes++;
+                lastSeen = config.data ?? null;
+                return { success: true };
+            }
             return {};
         };
         const all = everywhere(lists);
@@ -179,55 +188,78 @@ describe("another computer's mirror", () => {
     });
 
     test("a computer that is removed takes what was last seen of it along, one removed while no page was open too", async () => {
-        const kept = new MemoryStorage();
-        const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-        Object.defineProperty(globalThis, "localStorage", { value: kept, configurable: true, writable: true });
-        try {
-            const key = (id: string, panelId = LISTS) => `paperboard:last-seen:${panelId}:${id}`;
-            const seen = JSON.stringify({ items: ["last seen"], done: false });
-            for (const at of [key("far"), key("gone"), key("gone", "test.other")]) kept.setItem(at, seen);
-            let answer!: (state: unknown) => void;
-            const { all, far, set } = await open(() => new Promise((resolve) => (answer = resolve)));
-            await waitFor("the list", () => far() !== undefined);
-            // shown until it answers, and the one that's no longer paired isn't kept
-            expect(far()).toMatchObject({ state: { items: ["last seen"] }, stale: true });
-            expect(Object.keys(kept).sort()).toEqual([key("far"), key("gone", "test.other")]);
-            await waitFor("the read", () => answer !== undefined);
-            answer({ items: ["far"], done: false });
-            await waitFor("its state", () => far()?.stale === false);
-            // removed with a save still waiting, which must not bring it back
-            set([COMPUTERS[0]!]);
-            server.emit(PEERS_EVENT, {});
-            await waitFor("it to leave", () => far() === undefined);
-            expect(Object.keys(kept)).toEqual([key("gone", "test.other")]);
-            all.dispose();
-            expect(Object.keys(kept)).toEqual([key("gone", "test.other")]);
-        } finally {
-            if (before) Object.defineProperty(globalThis, "localStorage", before);
-            else delete (globalThis as { localStorage?: unknown }).localStorage;
-        }
+        const seen = { items: ["last seen"], done: false };
+        lastSeen = { far: seen, gone: seen };
+        let answer!: (state: unknown) => void;
+        const { all, far, set } = await open(() => new Promise((resolve) => (answer = resolve)));
+        await waitFor("the list", () => far() !== undefined);
+        // shown until it answers, and the one that's no longer paired isn't kept
+        await waitFor("what was last seen", () => far()?.state !== undefined);
+        expect(far()).toMatchObject({ state: { items: ["last seen"] }, stale: true });
+        await waitFor("the one that left to be forgotten", () => JSON.stringify(lastSeen) === JSON.stringify({ far: seen }));
+        await waitFor("the read", () => answer !== undefined);
+        answer({ items: ["far"], done: false });
+        await waitFor("its state", () => far()?.stale === false);
+        // removed with a save still waiting, which must not bring it back
+        set([COMPUTERS[0]!]);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("it to leave", () => far() === undefined);
+        all.dispose();
+        await waitFor("nothing to be kept", () => lastSeen === null);
+        expect(lastSeen).toBeNull();
+    });
+
+    test("what was last seen shows once it is read, under a computer that hasn't answered", async () => {
+        let give!: (data: unknown) => void;
+        keptRead = () => new Promise((resolve) => (give = resolve));
+        const { all, far } = await open(() => new Promise(() => undefined));
+        await waitFor("the list", () => far() !== undefined);
+        expect(far()?.state).toBeUndefined();
+        give({ far: { items: ["from before the restart"], done: false } });
+        await waitFor("what was last seen", () => far()?.state !== undefined);
+        expect(far()).toMatchObject({ status: "connecting", state: { items: ["from before the restart"] }, stale: true });
+        all.dispose();
     });
 
     test("what changed just before the page closed is what the next page shows", async () => {
-        const kept = new MemoryStorage();
-        const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-        Object.defineProperty(globalThis, "localStorage", { value: kept, configurable: true, writable: true });
-        try {
-            const key = `paperboard:last-seen:${LISTS}:far`;
-            const { all, far } = await open(() => ({ items: ["running"], done: false }));
-            await waitFor("its state", () => far()?.status === "connected");
-            await waitFor("it to be kept", () => kept.getItem(key) !== null);
-            await getTransport("far").subscriptionsSettled();
-            // removed: the save waits a moment, and a closed page runs no cleanup
-            push({ items: [] });
-            await waitFor("the push", () => far()?.state?.items.length === 0);
-            globalThis.dispatchEvent(new Event("pagehide"));
-            expect(JSON.parse(kept.getItem(key)!)).toEqual({ items: [], done: false });
-            all.dispose();
-        } finally {
-            if (before) Object.defineProperty(globalThis, "localStorage", before);
-            else delete (globalThis as { localStorage?: unknown }).localStorage;
-        }
+        const { all, far } = await open(() => ({ items: ["running"], done: false }));
+        await waitFor("its state", () => far()?.status === "connected");
+        await waitFor("it to be kept", () => lastSeen !== null);
+        await getTransport("far").subscriptionsSettled();
+        // removed: the save waits a moment, and a closed page runs no cleanup
+        push({ items: [] });
+        await waitFor("the push", () => far()?.state?.items.length === 0);
+        globalThis.dispatchEvent(new Event("pagehide"));
+        await waitFor("the change to be kept", () => JSON.stringify(lastSeen) === JSON.stringify({ far: { items: [], done: false } }));
+        all.dispose();
+    });
+
+    test("what was kept is never written over when it couldn't be read", async () => {
+        keptRead = () => Promise.reject(new Error("the disk is busy"));
+        const { all, far } = await open(() => ({ items: ["running"], done: false }));
+        await waitFor("its state", () => far()?.status === "connected");
+        globalThis.dispatchEvent(new Event("pagehide"));
+        all.dispose();
+        // quiet: a save would have been sent by now
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(writes).toBe(0);
+    });
+
+    test("what is kept fits in a config file: a list too big beside the others is left out", async () => {
+        const two = [...COMPUTERS, { id: "near", name: "Near", icon: "dns", isThis: false }];
+        const { all, set } = await open(() => ({ items: ["small"], done: false }));
+        set(two);
+        server.emit(PEERS_EVENT, {});
+        await waitFor("both to be kept", () => JSON.stringify(lastSeen) === JSON.stringify({ far: { items: ["small"], done: false }, near: { items: ["small"], done: false } }));
+        await getTransport("far").subscriptionsSettled();
+        await getTransport("near").subscriptionsSettled();
+        // both lists grow: one fits in a config file, the two don't, so the one listed first is kept
+        const big = { items: ["x".repeat(500 * 1024)], done: false };
+        push({ items: big.items });
+        await waitFor("the push", () => all.computers().every((c) => c.isThis || c.state?.items[0] === big.items[0]));
+        globalThis.dispatchEvent(new Event("pagehide"));
+        await waitFor("only far to be kept", () => JSON.stringify(lastSeen) === JSON.stringify({ far: big }));
+        all.dispose();
     });
 
     test("a list that couldn't be read while connected is read again", async () => {

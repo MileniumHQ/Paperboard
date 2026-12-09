@@ -37,7 +37,7 @@ export const options: readonly ValheimOption[] = [
     { id: "name", label: "Server name", description: "Shown in Valheim's server list.", kind: "text", maxLength: 64, default: "Valheim", restartRequired: true },
     { id: "world", label: "World", description: "The world the server runs. A name the server has no world of makes a new one at the next start; the others stay in the server folder.", kind: "text", maxLength: 40, default: "Dedicated", restartRequired: true },
     { id: "password", label: "Join password", description: "At least 5 characters, and not part of the world's name. A public server needs one.", kind: "secret", restartRequired: true },
-    { id: "port", label: "Port", description: "The UDP port players join on. The server uses the next port too, so both are kept free.", kind: "number", min: 1024, max: 65534, default: 2456, restartRequired: true },
+    { id: "port", label: "Port", description: "The UDP port players join on. The server uses the next port too, so both are kept free.", kind: "number", min: 1024, max: 65534, default: 2456, restartRequired: true, joinPort: true },
     { id: "public", label: "Public", description: "Lists the server in Valheim's server list. A public server needs a join password.", kind: "boolean", default: false, restartRequired: true },
     { id: "crossplay", label: "Crossplay", description: "Players on Xbox, PC Game Pass and Steam join together through Valheim's relay, with the join code the Overview shows or the server's public address. It can't be joined at a local address.", kind: "boolean", default: false, restartRequired: true },
     {

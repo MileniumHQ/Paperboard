@@ -109,6 +109,16 @@
     opacity: var(--paper-opacity-muted);
 }
 
+.tile.disabled,
+.row.disabled {
+    cursor: default;
+}
+
+.tile.disabled:hover,
+.row.disabled:hover {
+    background: transparent;
+}
+
 .tile.dropHere .tileGlyph,
 .row.dropHere {
     background: var(--paper-selection);
@@ -140,6 +150,16 @@
     font-size: calc(var(--glyph-size) * 0.3);
     color: color-mix(in srgb, var(--paper-primary-deep) 70%, black);
     opacity: 0.55;
+}
+
+.folderSymbol {
+    display: flex;
+}
+
+.folderSymbol svg {
+    /* as big as the badge's symbol font draws */
+    width: calc(var(--glyph-size) * 0.3);
+    height: calc(var(--glyph-size) * 0.3);
 }
 
 .sheet {

@@ -120,24 +120,24 @@ export default function ServerOverview(props: {
                     <PaperFlex gap="half" direction="row" align="center" wrap>
                         <Show when={serverStatus() === "offline"}>
                             <PaperEffect>
-                                <PaperButton onClick={startServer}>
+                                <PaperButton disabled={away()} onClick={startServer}>
                                     <PaperIcon>power</PaperIcon>
                                     Start
                                 </PaperButton>
                             </PaperEffect>
                         </Show>
                         <Show when={serverStatus() !== "offline"}>
-                            <PaperButton variant="danger" onClick={stop} busy={serverStatus() === "stopping"}>
+                            <PaperButton variant="danger" disabled={away()} onClick={stop} busy={serverStatus() === "stopping"}>
                                 <PaperIcon>stop</PaperIcon>
                                 {serverStatus() === "stopping" ? "Stopping" : "Stop"}
                             </PaperButton>
                         </Show>
                         <Show when={serverStatus() === "online"}>
-                            <PaperButton variant="warning" icon title="Restart" onClick={restartServer}>
+                            <PaperButton variant="warning" icon title="Restart" disabled={away()} onClick={restartServer}>
                                 restart_alt
                             </PaperButton>
                             <Show when={props.world !== false}>
-                                <PaperButton icon title="Save" busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void save()}>
+                                <PaperButton icon title="Save" disabled={away()} busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void save()}>
                                     save
                                 </PaperButton>
                             </Show>

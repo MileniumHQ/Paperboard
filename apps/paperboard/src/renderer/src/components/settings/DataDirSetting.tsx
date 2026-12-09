@@ -3,9 +3,9 @@ import { createRead, PaperButton, PaperCheckbox, PaperFlex, PaperInput, PaperMod
 import { shellIpc } from "../../lib/shell";
 
 /**
- * The end of Paperboard's endpoints: the folder its data is in, and Change,
- * which restarts Paperboard in another folder, moving the data there or not.
- * Change shows only where the folder is this app's own to move.
+ * Settings › General's Paperboard folder: the folder its data is in, and
+ * Change, which restarts Paperboard in another folder, moving the data there
+ * or not. Change shows only where the folder is this app's own to move.
  */
 export default function DataDirSetting() {
     const state = createRead(() => shellIpc().invoke("data-dir"));
@@ -14,7 +14,7 @@ export default function DataDirSetting() {
         <>
             <PaperSettingItem title="Paperboard folder" description={state.value()?.dir ?? state.error() ?? ""}>
                 <Show when={state.value()?.movable}>
-                    <PaperButton aria-label="Change the Paperboard folder" onClick={() => setOpen(true)}>
+                    <PaperButton variant="outline" aria-label="Change the Paperboard folder" onClick={() => setOpen(true)}>
                         Change
                     </PaperButton>
                 </Show>
@@ -120,7 +120,7 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
                         e.preventDefault();
                         void restart();
                     }}
-                    action={<PaperButton onClick={() => void choose()}>Choose…</PaperButton>}
+                    action={<PaperButton variant="outline" onClick={() => void choose()}>Choose…</PaperButton>}
                 />
                 <PaperCheckbox label="Migrate current directory?" description="This requires a restart." checked={migrate()} onChange={setMigrate} />
             </PaperFlex>

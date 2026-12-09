@@ -213,9 +213,12 @@ export function PaperFileView(props: PaperFileViewProps) {
         if (!all.length) return;
         const at = all.findIndex((e) => e.path === lead());
         let i = at < 0 ? (delta > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, at + delta));
-        // a preview walks files: it passes over folders on its way
+        // a preview walks files: it passes over folders and disabled entries on its way
         if (filesOnly) {
-            while (all[i] && all[i].kind === "folder") i += Math.sign(delta) || 1;
+            while (all[i] && (all[i].kind === "folder" || all[i].disabled)) i += Math.sign(delta) || 1;
+            if (!all[i]) return;
+        } else {
+            while (all[i] && all[i].disabled) i += Math.sign(delta) || 1;
             if (!all[i]) return;
         }
         const next = all[i];
@@ -229,7 +232,7 @@ export function PaperFileView(props: PaperFileViewProps) {
         const now = Date.now();
         typed = now - typedAt > TYPEAHEAD_MS ? char : typed + char;
         typedAt = now;
-        const hit = order().find((e) => e.name.toLowerCase().startsWith(typed.toLowerCase()));
+        const hit = order().find((e) => !e.disabled && e.name.toLowerCase().startsWith(typed.toLowerCase()));
         if (hit) select([hit.path]);
     }
 
@@ -242,7 +245,7 @@ export function PaperFileView(props: PaperFileViewProps) {
         const leadEntry = leadPath ? byPath().get(leadPath) : undefined;
         const take = () => e.preventDefault();
         const k = e.key;
-        if (mod(e) && k.toLowerCase() === "a") return take(), select(order().map((x) => x.path));
+        if (mod(e) && k.toLowerCase() === "a") return take(), select(order().filter((x) => !x.disabled).map((x) => x.path));
         if (props.onDelete && (k === "Delete" || (isMac() && e.metaKey && k === "Backspace")) && chosenEntries().length) {
             return take(), props.onDelete(chosenEntries());
         }
@@ -298,6 +301,7 @@ export function PaperFileView(props: PaperFileViewProps) {
     onCleanup(cancelSlowClick);
 
     const onItemPointerDown = (e: PointerEvent, entry: PaperFileViewEntry) => {
+        if (entry.disabled) return;
         pressedBy = e.pointerType;
         if (e.button !== 0 || renaming() === entry.path) return;
         dragged = false;
@@ -305,6 +309,7 @@ export function PaperFileView(props: PaperFileViewProps) {
         if (e.pointerType !== "touch" && !mod(e) && !e.shiftKey && !pressedChosen) select([entry.path]);
     };
     const onItemClick = (e: MouseEvent, entry: PaperFileViewEntry) => {
+        if (entry.disabled) return;
         if (renaming() === entry.path) return;
         viewRef.focus({ preventScroll: true });
         // a finger opens what it taps, as a phone's Files does
@@ -352,7 +357,7 @@ export function PaperFileView(props: PaperFileViewProps) {
                 const iy = r.top - box.top + viewRef.scrollTop;
                 if (ix < rect.x + rect.w && ix + r.width > rect.x && iy < rect.y + rect.h && iy + r.height > rect.y) hits.add(el.dataset.path!);
             }
-            const paths = order().map((entry) => entry.path).filter((p) => hits.has(p));
+            const paths = order().filter((entry) => !entry.disabled && hits.has(entry.path)).map((entry) => entry.path);
             if (paths.join("\n") !== props.selection.join("\n")) select(paths, paths.at(-1) ?? null, paths[0] ?? null);
         };
         const up = () => {
@@ -376,7 +381,7 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     const onItemDragStart = (e: DragEvent, entry: PaperFileViewEntry) => {
         cancelSlowClick();
-        if (!canDrag() || !e.dataTransfer) return e.preventDefault();
+        if (entry.disabled || !canDrag() || !e.dataTransfer) return e.preventDefault();
         dragged = true;
         const paths = chosen().has(entry.path) ? [...props.selection] : [entry.path];
         if (!chosen().has(entry.path)) select(paths);
@@ -509,16 +514,23 @@ export function PaperFileView(props: PaperFileViewProps) {
 
     const itemProps = (entry: PaperFileViewEntry) => ({
         "data-path": entry.path,
-        draggable: canDrag() && renaming() !== entry.path,
+        draggable: !entry.disabled && canDrag() && renaming() !== entry.path,
         role: mode() === "icons" ? ("option" as const) : ("row" as const),
         "aria-selected": chosen().has(entry.path),
+        "aria-disabled": entry.disabled ? ("true" as const) : undefined,
         onPointerDown: (e: PointerEvent) => onItemPointerDown(e, entry),
         onClick: (e: MouseEvent) => onItemClick(e, entry),
         onDblClick: () => {
+            if (entry.disabled) return;
             cancelSlowClick();
             if (pressedBy !== "touch") props.onOpen(entry);
         },
         onContextMenu: (e: MouseEvent) => {
+            if (entry.disabled) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
             if (!props.onContextMenu) return;
             e.preventDefault();
             e.stopPropagation();
@@ -528,12 +540,13 @@ export function PaperFileView(props: PaperFileViewProps) {
         },
         onDragStart: (e: DragEvent) => onItemDragStart(e, entry),
         onDragEnd,
-        ...(entry.kind === "folder" ? dropTarget(() => entry.path, entry) : {}),
+        ...(entry.kind === "folder" && !entry.disabled ? dropTarget(() => entry.path, entry) : {}),
     });
     const itemClasses = (entry: PaperFileViewEntry) => ({
         [styles.selected]: chosen().has(entry.path),
         [styles.dropHere]: dropAt() === entry.path,
         [styles.faded]: faded().has(entry.path) || (dragging()?.from === source() && !!dragging()?.paths.includes(entry.path)),
+        [styles.disabled]: Boolean(entry.disabled),
     });
 
     const Fill = () => (
@@ -612,7 +625,7 @@ export function PaperFileView(props: PaperFileViewProps) {
                 {(entry) => (
                     <div class={styles.row} classList={itemClasses(entry)} aria-level={depthOf(entry.path) + 1} {...itemProps(entry)}>
                         <span class={styles.nameCell} style={{ "--file-view-depth": depthOf(entry.path) }}>
-                            <Show when={entry.kind === "folder" && !props.flat} fallback={<span class={styles.disclosureSpace} />}>
+                            <Show when={entry.kind === "folder" && !entry.disabled && !props.flat} fallback={<span class={styles.disclosureSpace} />}>
                                 <button
                                     type="button"
                                     class={styles.disclosure}

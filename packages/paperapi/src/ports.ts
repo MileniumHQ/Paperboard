@@ -54,6 +54,11 @@ export const createPortApi = (scope?: string) => ({
     release: (appId: string, name: string): Promise<void> =>
         RPC_ROUTES["ports-release"].call(scope, { panelId: requirePanelId(appId), name }),
 
+    /** why the port couldn't have this number now, as a sentence, or null when it could:
+     * ask before saving a number someone typed. Nothing is claimed or moved. */
+    check: (appId: string, request: Omit<PortRequest, "preferred"> & { port: number }): Promise<string | null> =>
+        RPC_ROUTES["ports-check"].call(scope, { panelId: requirePanelId(appId), ...request }),
+
     list: (appId: string): Promise<PortClaim[]> =>
         RPC_ROUTES["ports-list"].call(scope, { panelId: requirePanelId(appId) }),
 });

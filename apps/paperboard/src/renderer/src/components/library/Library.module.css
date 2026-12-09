@@ -42,8 +42,9 @@
     border-radius: var(--paper-border-radius);
 }
 
+/* a card's icon fills the media card's plain icon place, as big as it draws one */
 .icon {
-    --paper-layered-icon-size: var(--paper-media-icon-size);
+    --paper-layered-icon-size: var(--paper-control-size-xlarge);
 }
 
 .hero {

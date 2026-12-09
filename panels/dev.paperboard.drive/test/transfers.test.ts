@@ -41,6 +41,36 @@ describe("copies and moves", () => {
         });
     }
 
+    test("Paperboard's data folder is left out of a copy, and a move of what holds it is refused before anything is copied", async () => {
+        const { a, b, bring, over, transfers, shown } = await setUpTransfers();
+        a.put("Old/notes.txt", "notes");
+        a.put("Old/Data/secrets.json", "{}");
+        // a copy of one, from an old home folder, goes like anything else
+        a.put("Old/.paperboard/secrets.json", "{}");
+        // the computer that has it: Paperboard's data is in Old/Data there
+        const there = new Drive(a.root, undefined, path.join(a.root, "Old/Data"));
+        await there.open();
+        onTestFinished(() => there.close());
+        const remote: RemoteDrive = {
+            part: (rel) => there.part(rel),
+            parts: (folder) => there.parts(folder),
+            read: async (rel, offset) => {
+                const piece = await there.read(rel, offset);
+                return { ...piece, data: piece.data.toString("base64") };
+            },
+            delete: (paths) => there.delete(paths),
+        };
+        await bring({ paths: ["Old"], from: { remote } });
+        expect(names(path.join(b.root, "Old"))).toEqual([".paperboard", "notes.txt"]);
+        fs.rmSync(path.join(b.root, "Old"), { recursive: true });
+        const done = over();
+        await transfers.bring({ place: "b", folder: "", effect: "move", paths: ["Old"], from: { remote } });
+        await done;
+        expect(shown().at(-1)?.error).toContain("“Old” holds Paperboard's data folder.");
+        expect(names(b.root).filter((name) => name !== ".paperboard-trash")).toEqual([]);
+        expect(names(path.join(a.root, "Old"))).toEqual([".paperboard", "Data", "notes.txt"]);
+    });
+
     test("a taken name is asked about before anything starts; both are kept, or it is replaced", async () => {
         const { a, b, bring } = await setUpTransfers();
         a.put("Trip/new.txt", "new");

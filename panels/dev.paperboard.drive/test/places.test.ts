@@ -32,7 +32,9 @@ function devices(read: () => Promise<Plugged[]>): DiskSource & { change(): void;
 }
 const none = () => devices(async () => []);
 
-async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-places-")), plugged: Plugged[] = []) {
+/** `data` is Paperboard's data folder in `dir`: Settings may have moved it from "data" */
+async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-places-")), plugged: Plugged[] = [], data = "data") {
+    fs.mkdirSync(path.join(dir, data), { recursive: true });
     const disks = devices(async () => [...plugged]);
     const pushes: Place[][] = [];
     const waiting = new Set<(list: Place[]) => void>();
@@ -50,6 +52,7 @@ async function openPlaces(dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-pla
     const came: { name: string; mount: string }[] = [];
     const places = new Places({
         root: path.join(dir, "data/Drive"),
+        paperboardDir: path.join(dir, data),
         saved: path.join(dir, "data/places.json"),
         disks,
         onChange: (list) => {
@@ -96,6 +99,7 @@ describe("places", () => {
 
         const again = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks: none(),
             onChange: () => {},
@@ -129,7 +133,55 @@ describe("places", () => {
         await expect(places.link(path.join(dir, "home/song.mp3"))).rejects.toThrow("isn't a folder");
         await expect(places.link(path.join(dir, "home/Nope"))).rejects.toThrow("isn't there");
         await expect(places.link(path.join(dir, "data/Drive"))).rejects.toThrow("Drive's own files");
-        await expect(places.link(dir)).rejects.toThrow("Drive's own files");
+    });
+
+    test("a folder that holds Paperboard's data links, and shows the data folder without letting anything into it or taking it along", async () => {
+        const { dir, places, folder } = await openPlaces();
+        // Paperboard's data folder is dir/data here; a .paperboard beside it is a copy (an old home folder's), and a folder like any other
+        for (const data of [".paperboard", "data"]) fs.writeFileSync(path.join(folder(data), "secrets.json"), "{}");
+        fs.writeFileSync(path.join(folder("home/Old/.paperboard"), "secrets.json"), "{}");
+        await expect(places.link(folder("data/inside"))).rejects.toThrow("is in Paperboard's data folder");
+        const linked = await places.drive((await places.link(dir)).id);
+
+        expect((await linked.list("")).filter((entry) => entry.paperboardData).map((entry) => entry.name)).toEqual(["data"]);
+        for (const refused of [
+            () => linked.list("data"),
+            () => linked.readText("data/secrets.json"),
+            () => linked.rename("data", "mine"),
+            () => linked.toTrash(["data"]),
+            () => linked.delete(["data"]),
+            () => linked.move(["data"], "home"),
+            () => linked.createFolder("data", "new"),
+            () => linked.uploadBegin("data", "a.txt", 1),
+        ]) {
+            await expect((async () => refused())()).rejects.toThrow("Paperboard's data folder");
+        }
+        expect((await linked.parts("")).filter((part) => part.paperboardData).map((part) => part.name)).toEqual(["data"]);
+        expect(fs.readdirSync(path.join(dir, "data"))).toContain("secrets.json");
+        // a copy opens, and goes like anything else
+        expect(await linked.readText(".paperboard/secrets.json")).toBe("{}");
+        await linked.toTrash(["home/Old"]);
+        await linked.delete([".paperboard"]);
+        expect(fs.existsSync(path.join(dir, ".paperboard"))).toBe(false);
+    });
+
+    test("what holds Paperboard's data folder where Settings moved it can't be renamed, moved or deleted, inside or out of its place", async () => {
+        const { dir, places, folder } = await openPlaces(undefined, [], "home/Documents/Paperboard");
+        fs.writeFileSync(path.join(folder("home/Documents/Paperboard"), "secrets.json"), "{}");
+        folder("home/Other");
+        const home = await places.link(folder("home"));
+        const linked = await places.drive(home.id);
+        for (const refused of [
+            () => linked.rename("Documents", "Docs"),
+            () => linked.move(["Documents"], "Other"),
+            () => linked.movable("Documents"),
+            () => linked.toTrash(["Documents"]),
+            () => linked.delete(["Documents"]),
+        ]) {
+            await expect(refused()).rejects.toThrow("“Documents” holds Paperboard's data folder.");
+        }
+        await linked.movable("Other");
+        expect(fs.readdirSync(path.join(dir, "home/Documents/Paperboard"))).toEqual(["secrets.json"]);
     });
 
     test("picking a folder says why one can't be linked before Link is pressed", async () => {
@@ -145,7 +197,7 @@ describe("places", () => {
             ["Music", "“Music” is already linked."],
             ["Videos", undefined],
         ]);
-        expect((await places.browse(dir)).cannotLink).toBe(`“${path.basename(dir)}” holds Drive's own files. Pick a folder inside it.`);
+        expect((await places.browse(dir)).cannotLink).toBeUndefined();
         expect((await places.browse(path.join(dir, "data/Drive"))).cannotLink).toContain("is in Drive's own files");
         const usb = folder("media/USB");
         plugged.push({ mount: usb, name: "USB" });
@@ -167,6 +219,7 @@ describe("places", () => {
         await places.close();
         const again = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks: none(),
             onChange: () => {},
@@ -185,6 +238,7 @@ describe("places", () => {
         const pushes: Place[][] = [];
         const again = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks: devices(async () => {
                 throw new Error("mountinfo is gone");
@@ -306,6 +360,7 @@ describe("places", () => {
         const came: string[] = [];
         const places = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks,
             onChange: () => {},
@@ -371,6 +426,7 @@ describe("places", () => {
         const pushes: string[][] = [];
         const places = new Places({
             root: path.join(dir, "data/Drive"),
+            paperboardDir: path.join(dir, "data"),
             saved: path.join(dir, "data/places.json"),
             disks: devices(async () => {
                 if (broken) throw new Error("mountinfo is gone");

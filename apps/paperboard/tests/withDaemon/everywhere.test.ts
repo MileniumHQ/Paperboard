@@ -43,17 +43,11 @@ describe("a panel on every paired computer", () => {
 	const pools: ConnectionPool[] = [];
 	const cranes: CraneProcess[] = [];
 	const ends: Array<() => void> = [];
-	const kept = new Map<string, string>();
 	beforeAll(() => {
 		appDir = process.env.PAPERBOARD_DIR;
-		// what a browser keeps for the page
-		Object.assign(globalThis, {
-			localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
-		});
 	});
 	afterAll(() => {
 		restoreEnv("PAPERBOARD_DIR", appDir);
-		Reflect.deleteProperty(globalThis, "localStorage");
 	});
 	afterEach(async () => {
 		for (const end of ends.splice(0).reverse()) end();
@@ -146,14 +140,16 @@ describe("a panel on every paired computer", () => {
 		expect(note(other)).toBe("theirs");
 		expect(note(own)).toBe("mine");
 
-		await waitFor("it to be kept", () => [...kept.values()].some((text) => text.includes("asked")));
+		// kept by the page's own computer, not the page: a restarted app or a new browser has it too
+		const lastSeen = path.join(own, "files", LISTS, "last-seen.json");
+		await waitFor("it to be kept", () => fs.existsSync(lastSeen) && fs.readFileSync(lastSeen, "utf8").includes("asked"));
 		const port = there.port;
 		await there.stop();
 		await waitFor("it to be off", () => row(all, idOf(other))?.status === "off");
 		expect(row(all, idOf(other))).toMatchObject({ state: { items: ["other", "asked"] }, stale: true });
 		await expect(all.on(idOf(other)).service(lists).calls.add({ item: "lost" })).rejects.toThrow();
 
-		// a page opened while it's off shows what was last seen of it
+		// a page opened while it's off, by an app that kept nothing itself, shows what was last seen of it
 		const later = open();
 		await waitFor("what was last seen", () => row(later, idOf(other))?.state?.items.length === 2);
 		expect(row(later, idOf(other))?.stale).toBe(true);

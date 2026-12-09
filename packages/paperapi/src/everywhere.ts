@@ -3,6 +3,7 @@
 // them; each service alone changes its own. A computer loads, fails and
 // comes back by itself, and the page never waits for another's.
 import { computersApi, onComputer, type Computer, type ComputerApis } from "./computers";
+import { config } from "./config";
 import { PANELS_EVENT } from "./channels";
 import { clientOn, type PanelContract, type StateOf } from "./contract";
 import { debugErr } from "./debug";
@@ -42,30 +43,14 @@ export interface Everywhere<C extends PanelContract<any>> {
 
 const RETRY_MS = 5_000;
 const SAVE_AFTER_MS = 1_000;
-// what is kept of a computer that's off: a list, never a whole panel's data
-const KEPT_MAX = 256 * 1024;
-
-const keptAt = (panelId: string, id: string) => `paperboard:last-seen:${panelId}:${id}`;
-
-function readKept(panelId: string, id: string): unknown {
-    try {
-        const kept = localStorage.getItem(keptAt(panelId, id));
-        return kept === null ? undefined : JSON.parse(kept);
-    } catch (err) {
-        debugErr("what was last seen of a computer", err); // quiet: nothing is shown of a computer that's off, and the page works without
-        return undefined;
-    }
-}
-
-function keep(panelId: string, id: string, state: unknown): void {
-    try {
-        const text = state === undefined ? "" : JSON.stringify(state);
-        if (text && text.length <= KEPT_MAX) localStorage.setItem(keptAt(panelId, id), text);
-        else localStorage.removeItem(keptAt(panelId, id));
-    } catch (err) {
-        debugErr("keeping what was last seen of a computer", err); // quiet: nothing is shown of it while it's off, and the page works without
-    }
-}
+// what is kept of the computers that are off, as the daemon writes it (2-space JSON): their lists, never a
+// whole panel's data, well under the 1 MiB a config file may hold
+const KEPT_MAX = 768 * 1024;
+const isRecord = (data: unknown): data is Record<string, unknown> => data !== null && typeof data === "object" && !Array.isArray(data);
+const keptSize = (kept: Record<string, unknown>) => new TextEncoder().encode(JSON.stringify(kept, null, 2)).length;
+// what was last seen of the other computers, kept by this computer's daemon in the panel's own
+// files: the next page shows it after a restart, in another window or in a browser never used before
+const LAST_SEEN = "last-seen.json";
 
 /** The panel's service on every paired computer. The contract declares the state that is mirrored. */
 export function everywhere<C extends PanelContract<any>>(contract: C): Everywhere<C> {
@@ -76,8 +61,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     interface Watched {
         entry: PanelComputer<T>;
         load(): Promise<void>;
-        /** keeps what was last seen now, when it waits to be kept */
-        flush(): void;
+        /** shows what was last seen of it, when nothing newer is known */
+        offer(last: T): void;
         stop(): void;
     }
     const watched = new Map<string, Watched>();
@@ -85,6 +70,19 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     let order: string[] = [];
     let shown: readonly PanelComputer<T>[] = [];
     let disposed = false;
+    // what this computer's daemon keeps of each other computer; undefined until it is read, and for good when it can't be
+    let kept: Record<string, unknown> | undefined;
+    // the list of computers was read once: until then a save would forget every other computer
+    let listed = false;
+    let saving: ReturnType<typeof setTimeout> | undefined;
+    let written = "";
+    // saves land in the order they are made: one waits for the one before it, and one alone goes at once (a closing page waits for nothing)
+    let writing: Promise<void> | undefined;
+    const fits = (state: unknown): state is T => shape.check(state, "", false) === null;
+    const lastSeen = (id: string): T | undefined => {
+        const last = kept?.[id];
+        return last !== undefined && fits(last) ? last : undefined;
+    };
 
     const tell = () => {
         if (disposed) return;
@@ -94,21 +92,19 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
 
     const watch = (computer: Computer): Watched => {
         const { id, isThis } = computer;
-        const last = isThis ? undefined : readKept(contract.panelId, id);
-        const usable = last !== undefined && shape.check(last, "", false) === null;
+        const last = isThis ? undefined : lastSeen(id);
         // one hold on the computer's mirror for as long as it is watched, let go in stop():
         // every client asked for its state holds the mirror again, and keeps it until disposed
         const mirror = clientOn(contract, undefined, id).state!;
         const transport = getTransport(id);
         let retry: ReturnType<typeof setTimeout> | undefined;
-        let saving: ReturnType<typeof setTimeout> | undefined;
         let stopped = false;
         // whether the whole state was read once: until then a push is only its own part, over the contract's initial state
         let seen = false;
         const self: Watched = {
-            entry: { ...computer, status: "connecting", stale: usable, ...(usable ? { state: last as unknown as T } : {}) },
+            entry: { ...computer, status: "connecting", stale: last !== undefined, ...(last !== undefined ? { state: last } : {}) },
             load: async () => {},
-            flush: () => {},
+            offer: () => {},
             stop: () => {},
         };
         const change = (next: Partial<PanelComputer<T>>) => {
@@ -124,11 +120,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
                 return;
             }
             change({ status: "connected", error: undefined, state, stale: false });
-            if (isThis || saving) return;
-            saving = setTimeout(() => {
-                saving = undefined;
-                keep(contract.panelId, id, self.entry.state);
-            }, SAVE_AFTER_MS);
+            if (!isThis) save();
         };
         const lost = (error: string | undefined) => change({ status: "off", error: error ?? self.entry.error, stale: self.entry.state !== undefined });
         let reading = 0;
@@ -177,16 +169,12 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         });
         // it may be disabled or removed there, which its service can't say
         const offPanels = transport.subscribeEvent(PANELS_EVENT, () => void self.load().catch(() => undefined)); // quiet: the entry says why
-        self.flush = () => {
-            if (!saving) return;
-            clearTimeout(saving);
-            saving = undefined;
-            keep(contract.panelId, id, self.entry.state);
+        self.offer = (state) => {
+            if (self.entry.state === undefined) change({ state, stale: true });
         };
         self.stop = () => {
             stopped = true;
             clearTimeout(retry);
-            self.flush();
             off();
             offPanels();
             transport.offStatus(onStatus);
@@ -198,17 +186,66 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     };
 
     const own = (): Computer => ({ id: thisComputerId() ?? "local", name: "", icon: "indeterminate_question_box", isThis: true });
-    // computers that left while no page was open
-    const forget = (computers: Computer[]) => {
-        const prefix = keptAt(contract.panelId, "");
-        try {
-            for (const key of Object.keys(localStorage)) {
-                if (key.startsWith(prefix) && !computers.some(({ id }) => key === prefix + id)) localStorage.removeItem(key);
-            }
-        } catch (err) {
-            debugErr("forgetting the computers that left", err); // quiet: what is kept of them is shown nowhere
+
+    // what is kept is every other computer's state as shown now, in the list's order while it fits: one that left is left out
+    const write = () => {
+        if (kept === undefined) return;
+        const next: Record<string, unknown> = {};
+        for (const id of order) {
+            const entry = watched.get(id)?.entry;
+            if (!entry || entry.isThis || entry.state === undefined) continue;
+            next[id] = entry.state;
+            if (keptSize(next) > KEPT_MAX) delete next[id];
         }
+        kept = next;
+        const text = JSON.stringify(next);
+        if (text === written) return;
+        written = text;
+        const put = () =>
+            config.set(Object.keys(next).length > 0 ? next : null, contract.panelId, LAST_SEEN).then(
+                () => undefined,
+                (err) => {
+                    // the next change tries again
+                    if (written === text) written = "";
+                    debugErr("keeping what was last seen of the other computers", err); // quiet: nothing is shown of one while it's off, and the page works without
+                },
+            );
+        const mine = writing ? writing.then(put) : put();
+        writing = mine;
+        void mine.then(() => {
+            if (writing === mine) writing = undefined;
+        });
     };
+    // a save waits for what was kept to be read: before, it would forget the others. One that couldn't be read is never written over
+    const flush = () => {
+        if (!saving) return;
+        clearTimeout(saving);
+        saving = undefined;
+        if (kept !== undefined) write();
+        else void keptRead.then(() => !disposed && write());
+    };
+    const save = () => {
+        if (!saving && listed) saving = setTimeout(flush, SAVE_AFTER_MS);
+    };
+    // computers that left while no page was open
+    const forget = () => {
+        if (kept !== undefined && listed && Object.keys(kept).some((id) => !watched.has(id))) save();
+    };
+    const keptRead = config.get<unknown>(contract.panelId, LAST_SEEN).then(
+        (data) => {
+            kept = isRecord(data) ? data : {};
+            written = JSON.stringify(kept);
+            if (disposed) return;
+            for (const [id, w] of watched) {
+                const last = w.entry.isThis ? undefined : lastSeen(id);
+                if (last !== undefined) w.offer(last);
+            }
+            forget();
+        },
+        (err) => {
+            debugErr("what was last seen of the other computers", err); // quiet: nothing is shown of one that's off, and the page works without
+        },
+    );
     const follow = (computers: Computer[]) => {
         // this computer's id wasn't known yet
         const self = computers.find((computer) => computer.isThis);
@@ -224,7 +261,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
             watched.delete(id);
             old.stop();
             if (old.entry.isThis) continue;
-            keep(contract.panelId, id, undefined);
+            save();
             // stop dialing it; what else listens there hears it again once it is paired again
             getTransport(id).suspend();
         }
@@ -246,8 +283,9 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         try {
             const computers = await computersApi.list();
             if (disposed || mine !== asked) return;
-            forget(computers);
+            listed = true;
             follow(computers);
+            forget();
         } catch (err) {
             debugErr("the paired computers", err); // quiet: this computer's own state says when it isn't connected, and the list is read again
             // the connection coming back reads again by itself
@@ -258,10 +296,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
     const first = refresh();
     // a page closed or reloaded runs no cleanup: what changed in its last second is kept as it goes,
     // or the next page shows the list from before (a server removed, back as it was)
-    const flushAll = () => {
-        for (const w of watched.values()) w.flush();
-    };
-    globalThis.addEventListener?.("pagehide", flushAll);
+    globalThis.addEventListener?.("pagehide", flush);
 
     return {
         computers: () => shown,
@@ -278,7 +313,8 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         on: onComputer,
         dispose: () => {
             disposed = true;
-            globalThis.removeEventListener?.("pagehide", flushAll);
+            globalThis.removeEventListener?.("pagehide", flush);
+            flush();
             clearTimeout(again);
             listeners.clear();
             offChanged();

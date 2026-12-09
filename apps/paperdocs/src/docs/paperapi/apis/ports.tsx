@@ -36,6 +36,7 @@ await processApi.start({ id: "weather-relay", command: relayPath, args: ["--port
 {`portApi.claim(appId: string, request: PortRequest): Promise<PortClaim>;
 portApi.prepare(appId: string, name: string): Promise<PortClaim>;
 portApi.release(appId: string, name: string): Promise<void>;
+portApi.check(appId: string, request: { name: string; label: string; protocol: PortProtocol; port: number; count?: number }): Promise<string | null>;
 portApi.list(appId: string): Promise<PortClaim[]>;
 
 type PortProtocol = "tcp" | "udp" | "tcp+udp";
@@ -82,6 +83,10 @@ interface PortClaim {
                     <tr>
                         <td><PaperCode>release</PaperCode></td>
                         <td>Gives the number back. Releasing a name that holds nothing does nothing.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>check</PaperCode></td>
+                        <td>Why the name couldn't have that number now, as a sentence to show (<PaperCode>"Survival (Java) can't use port 8080: another program on this computer is using it."</PaperCode>), or null when it could. Nothing is claimed or moved: ask before saving a number someone typed. The name's own claim doesn't count against it, but its running program does.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>list</PaperCode></td>

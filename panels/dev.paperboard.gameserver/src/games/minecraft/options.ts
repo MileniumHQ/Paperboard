@@ -24,7 +24,7 @@ export function minecraftOptions(version: string): GameOption[] {
     const choices = (names: string[]) => names.map((label, i) => ({ value: named ? label.toLowerCase() : String(i), label }));
     const advanced = { tab: "advanced" };
     const fields: Field[] = [
-        { id: "server-port", label: "Port", kind: "number", min: 1, max: 65535, default: 25565, restartRequired: true },
+        { id: "server-port", label: "Port", kind: "number", min: 1, max: 65535, default: 25565, restartRequired: true, joinPort: true },
         { id: "difficulty", label: "Difficulty", kind: "select", choices: choices(["Peaceful", "Easy", "Normal", "Hard"]), default: named ? "easy" : "1", restartRequired: false },
         { id: "gamemode", label: "Game Mode", kind: "select", choices: choices(["Survival", "Creative", "Adventure", "Spectator"]), default: named ? "survival" : "0", restartRequired: false },
         { id: "max-players", label: "Max Players", kind: "number", min: 1, max: 2147483647, default: 20, restartRequired: true },

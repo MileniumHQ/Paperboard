@@ -47,6 +47,7 @@ import { StarItem, type Stars } from "./stars";
 import type { Undo } from "./undo";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
+import { PaperboardMark } from "./PaperboardMark";
 
 // the view lists what the service gave it, so its entries are the service's
 const asDrive = (entry: PaperFileViewEntry) => entry as DriveEntry;
@@ -303,10 +304,11 @@ export default function Browser(props: BrowserProps) {
     const [menuOn, setMenuOn] = createSignal<PaperFileViewEntry[]>([]);
     const menuEntry = () => (menuOn().length === 1 ? menuOn()[0] : null);
 
-    // ---------- protected folders wear a shield ----------
+    // ---------- protected folders wear a shield, and Paperboard's data its pinwheel ----------
     const listed = async (f: string) => {
         const entries = await drive.calls.list({ place: place(), folder: f });
         return entries.map((entry): PaperFileViewEntry => {
+            if (entry.paperboardData) return { ...entry, name: "Paperboard Data", disabled: true, folderSymbol: PaperboardMark };
             const one = entry.kind === "folder" ? props.places.protectedAt(source(), entry.path) : undefined;
             return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: "The last backup failed", tone: "danger" } : { icon: "shield", label: "Backed up" } } : entry;
         });

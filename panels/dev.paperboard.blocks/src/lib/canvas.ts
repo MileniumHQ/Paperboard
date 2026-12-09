@@ -13,6 +13,21 @@ import { addResultsTray } from "./results";
 import { tokenPixels } from "./tokens";
 import { addTrash, type TrashState } from "./trashZone";
 
+/**
+ * A moment after a menu or dropdown closes, Blockly's FocusManager puts focus
+ * back where it was, on a timer that doesn't ask whether that node's canvas is
+ * still there (Blockly 13.4 through 13.5.1). A canvas or mutator bubble that
+ * closed in that moment threw "Attempted to focus unregistered node" and left
+ * the manager ignoring focus for the rest of the page. A node whose canvas is
+ * gone has nothing to focus. Once per page: the manager is Blockly's, shared
+ * by every workspace.
+ */
+const focus = Blockly.getFocusManager();
+const focusNode = focus.focusNode.bind(focus);
+focus.focusNode = (node) => {
+    if (focus.isRegistered(node.getFocusableTree())) focusNode(node);
+};
+
 export interface Canvas {
     workspace: Blockly.WorkspaceSvg;
     dispose(): void;
@@ -51,7 +66,7 @@ export function createCanvas(
     const offTooltips = nativeTooltips(host);
     const offCulling = cullOffscreenStacks(workspace);
     addTrash(workspace, options.trash, options.onTrash);
-    addResultsTray(workspace, options.resultsTrayClass, uiGap());
+    const offResultsTray = addResultsTray(workspace, options.resultsTrayClass, uiGap());
 
     // The canvas is laid out again when its size changes, but not under a
     // block being dragged: Blockly would scroll to fit the block where it
@@ -91,6 +106,7 @@ export function createCanvas(
             resize.disconnect();
             offTooltips();
             offCulling();
+            offResultsTray();
             workspace.dispose();
         },
     };

@@ -112,6 +112,8 @@ export const probeSystemPort: PortProbe = async (port, protocol) => {
 export class PortRegistry {
     private readonly file: string;
     private state: PortsFile;
+    // the TCP ports Paperboard itself listens on: a probe can miss one held on a single address
+    private own: readonly number[] = [];
     // one change at a time: two claims must not both see a port as free
     private readonly queue = new SerialQueue();
 
@@ -146,6 +148,11 @@ export class PortRegistry {
         });
     }
 
+    /** the TCP ports this computer's Paperboard listens on, which no claim gets */
+    holdOwn(ports: readonly number[]): void {
+        this.own = [...ports];
+    }
+
     /** every claim on the computer; the shell shows them */
     all(): PortClaim[] {
         return this.state.claims.map((c) => ({ ...c }));
@@ -166,7 +173,7 @@ export class PortRegistry {
     private async problem(port: number, count: number, protocol: PortProtocol, panelId: string, name: string): Promise<string | null> {
         for (let at = port; at < port + count; at++) {
             const holder = this.state.claims.find((c) => at >= c.port && at < c.port + c.count && !(c.panelId === panelId && c.name === name));
-            const problem = holder ? `${holder.label} has it` : await this.probe(at, protocol);
+            const problem = protocol !== "udp" && this.own.includes(at) ? "Paperboard uses it" : holder ? `${holder.label} has it` : await this.probe(at, protocol);
             if (problem) return count === 1 ? problem : `${problem} (port ${at})`;
         }
         return null;
@@ -217,6 +224,25 @@ export class PortRegistry {
             }
             const port = await this.allocate(preferred, count, protocol, panelId, name, label);
             return this.store({ panelId, name, label, protocol, port, count });
+        });
+    }
+
+    /**
+     * Why (panelId, name) can't have the ports asked for, as a sentence, or
+     * null when it can: a setting asks before it saves the number, and
+     * nothing is claimed or moved.
+     */
+    check(panelId: string, params: { name: unknown; label: unknown; protocol: unknown; port: unknown; count?: unknown }): Promise<string | null> {
+        const { name, label, protocol, port } = params;
+        if (typeof name !== "string" || !NAME_RE.test(name)) throw invalidParams(`Invalid port name: ${JSON.stringify(name)}`);
+        if (typeof label !== "string" || !label.trim() || label.length > LABEL_MAX) throw invalidParams("A port needs a label of at most 80 characters");
+        if (!isProtocol(protocol)) throw invalidParams(`Invalid protocol: ${JSON.stringify(protocol)}`);
+        if (!isPortNumber(port)) throw invalidParams(`Invalid port: ${JSON.stringify(port)}`);
+        const count = params.count ?? 1;
+        if (!isCount(count, port)) throw invalidParams(`Invalid port count: ${JSON.stringify(params.count)}; 1 to ${MAX_PORT_COUNT} ports in a row, ending by 65535`);
+        return this.queue.run(async () => {
+            const problem = await this.problem(port, count, protocol, panelId, name);
+            return problem === null ? null : `${label} can't use ${portsText(port, count)}: ${problem}.`;
         });
     }
 

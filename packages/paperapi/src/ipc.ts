@@ -228,6 +228,7 @@ export const RPC_ROUTES = {
     "ports-claim": route("ports:claim", (r) => r),
     "ports-prepare": route("ports:prepare", (r) => r),
     "ports-release": route("ports:release", done),
+    "ports-check": route("ports:check", (r) => r.problem),
     "ports-list": route("ports:list", (r) => r.claims),
     "ports-all": route("ports:all", (r) => ({ claims: r.claims, policy: r.policy })),
     "ports-policy-set": route("ports:policy-set", (r) => r.policy),

@@ -31,6 +31,7 @@ export const portsRpc = rpcModule({
         await ports(ctx).release(claimsOf(panelId, ctx), name);
         return { success: true };
     },
+    "ports:check": async ({ panelId, ...params }, ctx) => ({ problem: await ports(ctx).check(claimsOf(panelId, ctx), params) }),
     "ports:list": ({ panelId }, ctx) => ({ claims: ports(ctx).list(claimsOf(panelId, ctx)) }),
     "ports:all": (_, ctx) => ({ claims: ports(ctx).all(), policy: ports(ctx).policy() }),
     "ports:policy-set": async ({ policy }, ctx) => ({ policy: await ports(ctx).setPolicy(policy) }),

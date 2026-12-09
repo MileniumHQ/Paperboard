@@ -340,7 +340,6 @@ export function ModePicker() {
             <PaperText preset="subheader" as="h3" id="poster">Cover art with a banner</PaperText>
             <PaperText preset="body" as="p">
                 A banner with a poster puts the cover art over the banner's bottom edge and the text beside it.
-                The gameserver panel's game picker uses this.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { PaperMediaCard, PaperMediaCardGroup } from "@mileniumhq/paperui";

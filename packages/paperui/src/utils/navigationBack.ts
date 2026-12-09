@@ -7,11 +7,41 @@ interface BackLayer {
     under: boolean;
 }
 
+/** dispatched on window in a framed document when its open places, or what Back would close, change */
+export const PAGE_CRUMBS_EVENT = "paperui:page-crumbs";
+
+export interface PageCrumbsDetail {
+    /** the open places, outermost first */
+    places: { title: string; /** it can be left */ back: boolean }[];
+    /** Back would close something: a place, or a dialog over them */
+    back: boolean;
+}
+
 const layers: BackLayer[] = [];
-const listeners = new Set<() => void>();
-const changed = () => {
-    for (const listener of listeners) listener();
-};
+
+// the places open now (places.ts, once a place is made); none before
+let placesNow: () => PageCrumbsDetail["places"] = () => [];
+let reporting = false;
+/**
+ * Tells the shell holding the frame where the person is and whether its Back
+ * closes something here: a dialog opened before any place did too, or Back
+ * would go past it.
+ */
+export function reportBack(): void {
+    if (reporting || typeof window === "undefined" || window.parent === window) return;
+    reporting = true;
+    // once the changes made together have all settled
+    queueMicrotask(() => {
+        reporting = false;
+        window.dispatchEvent(new CustomEvent<PageCrumbsDetail>(PAGE_CRUMBS_EVENT, { detail: { places: placesNow(), back: canGoBack() } }));
+    });
+}
+
+/** Where the places come from for the report. */
+export function reportPlacesFrom(places: () => PageCrumbsDetail["places"]): void {
+    placesNow = places;
+    reportBack();
+}
 
 const topLayer = () => layers.findLast((layer) => !layer.under && layer.can()) ?? layers.findLast((layer) => layer.under && layer.can());
 
@@ -23,9 +53,6 @@ export const backOverPages = (): (() => void) | undefined => {
     const top = topLayer();
     return top && !top.under ? top.close : undefined;
 };
-
-/** called when a layer opens or closes */
-export const onBackLayers = (listener: () => void): void => void listeners.add(listener);
 
 /** Hosts dispatch this cancelable event when their system Back action fires.
  * The most recently opened page or modal gets the first opportunity to close.
@@ -45,11 +72,11 @@ export function createNavigationBack(active: () => boolean, close: () => void, o
                 close();
             };
             window.addEventListener("paperboard:back", back);
-            changed();
+            reportBack();
             onCleanup(() => {
                 window.removeEventListener("paperboard:back", back);
                 layers.splice(layers.indexOf(layer), 1);
-                changed();
+                reportBack();
             });
         }),
     );

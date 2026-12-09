@@ -33,6 +33,7 @@ export function portsFor(ports: PortApi, summary: Accessor<ServerSummary>): Port
             ports.claim(panel, { ...request, name: portName(request.name), label: serverPortLabel(summary().name, request.label) }),
         prepare: (panel, name) => ports.prepare(panel, portName(name)),
         release: (panel, name) => ports.release(panel, portName(name)),
+        check: (panel, request) => ports.check(panel, { ...request, name: portName(request.name), label: serverPortLabel(summary().name, request.label) }),
         list: async (panel) => {
             const names = [portName(JAVA_PORT_NAME), portName(BEDROCK_PORT_NAME), portName(NETHERNET_PORT_NAME)];
             return (await ports.list(panel)).filter((claim) => names.includes(claim.name));

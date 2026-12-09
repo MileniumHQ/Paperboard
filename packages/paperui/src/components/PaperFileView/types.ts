@@ -16,6 +16,10 @@ export interface PaperFileViewEntry {
     where?: string;
     /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
+    /** drawn on a folder in place of the symbol its name gives it (a photo on Pictures): an SVG in currentColor */
+    folderSymbol?: () => JSX.Element;
+    /** shown, and nothing more: it can't be chosen, opened, dragged or dropped into, and has no menu */
+    disabled?: boolean;
 }
 
 export type PaperFileViewMode = "icons" | "list";

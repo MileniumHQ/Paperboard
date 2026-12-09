@@ -87,6 +87,8 @@ const isFolder = (p: string) =>
 export interface PlacesOptions {
     /** Drive's own folder, made when it's missing */
     root: string;
+    /** Paperboard's data folder, which holds root: a linked folder that holds it shows it, and keeps it out of everything */
+    paperboardDir: string;
     /** where the linked folders are kept */
     saved: string;
     /** the disks plugged in: the devices API, or a test's own */
@@ -117,6 +119,8 @@ type Problem = keyof typeof PROBLEMS;
 
 export class Places {
     readonly own: Drive;
+    // Paperboard's data folder, by its real path: nothing in it is linked
+    private realData = "";
     private linked: Linked[] = [];
     private disks: Disk[] = [];
     /** the disks were read once: what a later look finds new was plugged in while Drive ran */
@@ -149,6 +153,7 @@ export class Places {
     async open(): Promise<void> {
         await fs.promises.mkdir(this.options.root, { recursive: true });
         await this.own.open();
+        this.realData = await fs.promises.realpath(this.options.paperboardDir);
         this.linked = await this.load();
         await this.readSpaceOf(OWN_PLACE);
         // the windows see Drive's own folder and the linked ones, as they are, before any disk is looked at
@@ -168,6 +173,15 @@ export class Places {
         const space = setInterval(() => this.refreshSpace(), SPACE_POLL_MS);
         for (const t of [look, space]) t.unref?.();
         this.timers = [look, space];
+    }
+
+    /** Ends every upload under way in every place: no page is left to send the rest. */
+    async endUploads(): Promise<void> {
+        const drives = await Promise.all(
+            // quiet: a place that couldn't be opened told the call that opened it, and has no uploads
+            [...this.opened.values()].map((opening) => opening.catch(() => null)),
+        );
+        await Promise.all([this.own, ...drives].map((drive) => drive?.endUploads()));
     }
 
     async close(): Promise<void> {
@@ -220,7 +234,7 @@ export class Places {
         }
         let opening = this.opened.get(id);
         if (!opening) {
-            const drive = new Drive(root, this.options.onTrash);
+            const drive = new Drive(root, this.options.onTrash, this.options.paperboardDir);
             const made = drive.open().then(() => drive);
             opening = made;
             this.opened.set(id, made);
@@ -406,7 +420,7 @@ export class Places {
     private cannotLink(real: string, named: string, own: string): string | null {
         const name = `“${folderName(named)}”`;
         if (within(real, own)) return `${name} is in Drive's own files: they're under Drive already.`;
-        if (within(own, real)) return `${name} holds Drive's own files. Pick a folder inside it.`;
+        if (within(real, this.realData)) return `${name} is in Paperboard's data folder.`;
         const disk = this.disks.find((d) => d.mount === real || d.mount === named);
         if (disk) return `“${disk.name}” is a disk: it's already under Drives.`;
         if (this.linked.some((f) => f.path === real)) return `“${folderName(real)}” is already linked.`;
