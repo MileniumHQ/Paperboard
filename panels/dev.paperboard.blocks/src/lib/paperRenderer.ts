@@ -2,17 +2,19 @@
 // the block it feeds (a rounded pill, or a hexagon for true or false), and
 // steps stack on a notch. Here it's sized, spaced, rounded and lettered by
 // PaperUI's tokens, coloured by blockStyles.ts, and every block shows its
-// icon before its text.
+// icon before its text; one that runs on another computer than its
+// project's shows that computer's symbol after it.
 import * as Blockly from "blockly";
 import { token, tokenPixels } from "./tokens";
 import { getVarCss } from "@mileniumhq/paperui";
-import { blockIcon, blockStyles, type BlockIcon } from "./blockStyles";
+import { blockComputer, blockIcon, blockStyles, type BlockIcon } from "./blockStyles";
 import { PaperTextField, PLACEHOLDER_CLASS } from "./textField";
 import { RESULTS_ICON } from "./results";
 import { PROGRESS_CSS, drawProgress } from "./progress";
 
 export const PAPER_RENDERER = "paper";
 const ICON_FIELD = "PAPER_ICON";
+const COMPUTER_FIELD = "PAPER_COMPUTER";
 /** the class of a built-in block's symbol */
 const SYMBOL_CLASS = "paperBlockSymbol";
 /** Blockly sizes block text in points */
@@ -127,18 +129,45 @@ function sameIcon(field: Blockly.Field, icon: BlockIcon): boolean {
     return "symbol" in icon ? field instanceof SymbolField && field.getValue() === icon.symbol : field instanceof Blockly.FieldImage && field.getValue() === icon.src;
 }
 
+// the blocks whose tooltip says the computer they run on
+const toldWhere = new WeakSet<Blockly.BlockSvg>();
+
+/** Its tooltip says where it runs too, by the computer's name as it is when it's read. */
+function tellWhere(block: Blockly.BlockSvg): void {
+    if (toldWhere.has(block)) return;
+    toldWhere.add(block);
+    const own = block.tooltip;
+    block.setTooltip(() => {
+        const said = typeof own === "function" ? own() : own;
+        return `${said}\nRuns on ${blockComputer(block)!.name}`;
+    });
+}
+
 /**
- * Puts the block's icon first in its first row. Done as it's drawn, so it
- * holds for any block, Blockly's included, after one rebuilds its rows (a
- * "join" given more items). Shadows, the values typed into a socket, have none.
+ * Puts the block's icon first in its first row, and for a block that runs
+ * on another computer, that computer's symbol after it. Done as it's drawn,
+ * so it holds for any block, Blockly's included, after one rebuilds its rows
+ * (a "join" given more items). Shadows, the values typed into a socket, have none.
  */
 function placeIcon(block: Blockly.BlockSvg): void {
-    const current = block.getField(ICON_FIELD);
     const first = block.isShadow() ? undefined : block.inputList[0];
-    const icon = first ? blockIcon(block) : undefined;
-    if (current && icon && first!.fieldRow[0] === current && sameIcon(current, icon)) return;
-    if (current) current.getParentInput().removeField(ICON_FIELD, true);
-    if (icon) first!.insertFieldAt(0, iconField(icon), ICON_FIELD);
+    const wanted: [string, BlockIcon][] = [];
+    if (first) {
+        wanted.push([ICON_FIELD, blockIcon(block)]);
+        const computer = blockComputer(block);
+        if (computer) {
+            wanted.push([COMPUTER_FIELD, { symbol: computer.icon }]);
+            tellWhere(block);
+        }
+    }
+    const placed = (name: string, icon: BlockIcon, at: number) => {
+        const field = block.getField(name);
+        return field !== null && first!.fieldRow[at] === field && sameIcon(field, icon);
+    };
+    const present = [ICON_FIELD, COMPUTER_FIELD].filter((name) => block.getField(name));
+    if (present.length === wanted.length && wanted.every(([name, icon], at) => placed(name, icon, at))) return;
+    for (const name of [ICON_FIELD, COMPUTER_FIELD]) block.getField(name)?.getParentInput().removeField(name, true);
+    wanted.forEach(([name, icon], at) => first!.insertFieldAt(at, iconField(icon), name));
 }
 
 /**

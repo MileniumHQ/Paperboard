@@ -5,7 +5,7 @@
 // storage in memory and a clock they turn.
 import { blockEntry, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
-import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType } from "./lib/names";
+import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
 import { RUN_STOPPED } from "./lib/failure";
 import { isScheduleHat } from "./lib/schedule";
@@ -144,18 +144,24 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     }
 
     function host(project: string, signal: AbortSignal): Host {
-        const at = (target: string | undefined) => (target ? { project: target } : {});
+        // a block of another computer's panel is run there: its daemon is asked through this one's
+        const at = (target: string | undefined, computer: string | undefined) => ({ ...(target ? { project: target } : {}), ...(computer ? { computer } : {}) });
         return {
             signal,
-            run: (panelId, entry, inputs, blockId) => {
+            run: (named, entry, inputs, blockId) => {
+                const { panelId, computer } = splitPanel(named);
                 const { project: target, id } = parseEntry(entry);
-                return showingProgress(project, blockId, signal, (onProgress) => blocks.run(panelId, id, inputs, { ...at(target), onProgress }));
+                return showingProgress(project, blockId, signal, (onProgress) => blocks.run(panelId, id, inputs, { ...at(target, computer), onProgress }));
             },
-            read: (panelId, entry, inputs, blockId) => {
+            read: (named, entry, inputs, blockId) => {
+                const { panelId, computer } = splitPanel(named);
                 const { project: target, id } = parseEntry(entry);
-                return showingProgress(project, blockId, signal, (onProgress) => blocks.read(panelId, id, inputs, { ...at(target), onProgress }));
+                return showingProgress(project, blockId, signal, (onProgress) => blocks.read(panelId, id, inputs, { ...at(target, computer), onProgress }));
             },
-            property: (typeRef, field, value, target) => untilStopped(signal, blocks.property(typeRef, field, value, at(target))),
+            property: (named, field, value, target) => {
+                const { typeRef, computer } = splitTypeRef(named);
+                return untilStopped(signal, blocks.property(typeRef, field, value, at(target, computer)));
+            },
             log: (text, blockId) => log(project, "info", text, blockId),
             data: projectData(project),
         };

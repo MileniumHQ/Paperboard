@@ -16,6 +16,13 @@
 //   pb.choice|<panel>:<type>|<none|any>  the same, for an optional input
 //
 // An entry is "kind.id" or "project/kind.id" (PaperAPI's blockEntry).
+//
+// A project runs on one computer, and a block of a panel there names the
+// panel by its id. A command or value of another paired computer names it
+// with that computer too, "<panel>@<computer>", in the block's type and in
+// every type it reads or gives ("<panel>@<computer>:<type>"): a value from
+// there only fits a socket that runs there. The computer is split back off
+// only where a block is called, drawn or asked for its choices.
 
 export type RegistryBlockKind = "command" | "result" | "value" | "changes" | "event" | "event-value" | "choices";
 
@@ -77,6 +84,57 @@ export function parseEntry(entry: string): { project?: string; kind: string; id:
     const rest = slash === -1 ? entry : entry.slice(slash + 1);
     const dot = rest.indexOf(".");
     return { ...(project ? { project } : {}), kind: rest.slice(0, dot), id: rest.slice(dot + 1) };
+}
+
+const ON = "@";
+
+/** A panel as a block names it: with its computer when that isn't the project's. */
+export function panelOn(panelId: string, computer: string | undefined): string {
+    if (panelId.includes(ON)) throw new Error(`${panelId} already names its computer`);
+    return computer ? `${panelId}${ON}${computer}` : panelId;
+}
+
+/** A panel a block names, and the computer it is on when that isn't the project's. */
+export function splitPanel(named: string): { panelId: string; computer?: string } {
+    const at = named.indexOf(ON);
+    if (at === -1) return { panelId: named };
+    const computer = named.slice(at + 1);
+    if (!computer) throw new Error(`${named} names no computer after its "${ON}"`);
+    return { panelId: named.slice(0, at), computer };
+}
+
+// a custom type's panel, in a type ("panel:type", or a list of one)
+const TYPE_PANEL = /([a-z0-9][a-z0-9.-]*)(@[^:<>|]+)?:/g;
+
+/** A type as a block on that computer names it: every custom type in it with its panel's computer. */
+export function typeRefOn(typeRef: string, computer: string | undefined): string {
+    if (!computer) return typeRef;
+    return typeRef.replace(TYPE_PANEL, (_all, panelId: string, named: string | undefined) => {
+        if (named) throw new Error(`${typeRef} already names its computer`);
+        return `${panelOn(panelId, computer)}:`;
+    });
+}
+
+/** A type as its panel names it, and the computer it is on when that isn't the project's. */
+export function splitTypeRef(typeRef: string): { typeRef: string; computer?: string } {
+    let computer: string | undefined;
+    const plain = typeRef.replace(TYPE_PANEL, (_all, panelId: string, named: string | undefined) => {
+        if (named) {
+            const on = named.slice(ON.length);
+            if (computer !== undefined && computer !== on) throw new Error(`${typeRef} names two computers`);
+            computer = on;
+        }
+        return `${panelId}:`;
+    });
+    return { typeRef: plain, ...(computer ? { computer } : {}) };
+}
+
+/** The computer a block runs on when that isn't the project's: a panel's block of another computer, or undefined. */
+export function computerOfBlock(type: string): string | undefined {
+    const registry = parseRegistryBlockType(type);
+    if (registry) return splitPanel(registry.panelId).computer;
+    const typed = parsePropertyBlockType(type) ?? parseChoiceBlockType(type);
+    return typed ? splitTypeRef(typed.typeRef).computer : undefined;
 }
 
 /** Built-in blocks this panel adds beside Blockly's own. */

@@ -1,7 +1,9 @@
 // What the Library shows: the categories in its rail (the built-ins, then
-// each panel that offers blocks), the chosen one's blocks under their
-// headings, or every block a search finds, and a panel's projects to choose
-// from. Library.tsx draws the rail and header; the list is Blockly's flyout.
+// each panel that offers blocks on the computer it shows), the chosen one's
+// blocks under their headings, or every block a search finds, and a panel's
+// projects to choose from. It shows the project's computer's panels, or
+// another computer's commands and values. Library.tsx draws the rail and
+// header; the list is Blockly's flyout.
 import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import * as Blockly from "blockly";
 import { panelAssetUrl, type BlockProjectInfo } from "@mileniumhq/paperapi";
@@ -9,6 +11,7 @@ import { BUILTIN_SECTIONS, PROPERTIES_CATEGORY, type Definitions } from "./lib/b
 import { NO_PANEL_ICON, NO_PROJECT_ICON, type BlockIcon } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
 import { uiGap } from "./lib/libraryFlyout";
+import { panelOn, splitPanel } from "./lib/names";
 import { sortVariableReads } from "./lib/naturalOrder";
 import type { Registry } from "./editorFlows";
 import type { LibraryCategory, LibraryProject } from "./Library";
@@ -43,6 +46,8 @@ function kept<T extends LibraryCategory | LibraryProject>(previous: T[], next: T
 }
 
 export function createLibraryModel(options: {
+    /** the computer the project runs on, whose panels the Library shows first */
+    computer: string;
     workspace: () => Blockly.WorkspaceSvg | undefined;
     /** the canvas is drawn */
     ready: () => boolean;
@@ -51,7 +56,10 @@ export function createLibraryModel(options: {
     const [registry, setRegistry] = createSignal<Registry>({ panels: [], projects: [], sections: [] });
     // bumped each time the blocks are (re)defined, so the list draws them anew
     const [definitions, setDefinitions] = createSignal(0);
-    const [selected, setSelected] = createSignal(builtinId(BUILTIN_SECTIONS[0]!.name));
+    const [chosen, setSelected] = createSignal(builtinId(BUILTIN_SECTIONS[0]!.name));
+    const [shownComputer, setShownComputer] = createSignal(options.computer);
+    /** whether a panel (as the blocks name it) is on the computer the Library shows */
+    const shownHere = (panelId: string) => (splitPanel(panelId).computer ?? options.computer) === shownComputer();
     const [chosenProjects, setChosenProjects] = createSignal<Record<string, string>>({});
     const [search, setSearch] = createSignal("");
     // what the list is searched for: the search once typing pauses, so each
@@ -78,16 +86,16 @@ export function createLibraryModel(options: {
         scratch.dispose();
     });
 
-    const panelName = (id: string) => registry().panels.find((p) => p.id === id)?.name ?? id;
+    const panelName = (id: string) => registry().panels.find((p) => p.id === id)?.name ?? splitPanel(id).panelId;
     /** A panel's icon as the app shows it: the image it declares, or the symbol the launcher shows when it has none. */
     const panelIcon = (id: string): BlockIcon => {
         const found = registry().panels.find((p) => p.id === id);
         if (found?.iconUrl) return { src: found.iconUrl };
-        return found?.icon ? { src: panelAssetUrl(id, found.icon) } : { symbol: NO_PANEL_ICON };
+        return found?.icon ? { src: panelAssetUrl(splitPanel(id).panelId, found.icon) } : { symbol: NO_PANEL_ICON };
     };
     /** A project's picture as its panel gave it (a file in the panel's folder, or a data URL), else its symbol. */
     const projectIcon = (p: BlockProjectInfo): BlockIcon => {
-        if (p.image) return { src: p.image.startsWith("data:") ? p.image : panelAssetUrl(p.panelId, p.image) };
+        if (p.image) return { src: p.image.startsWith("data:") ? p.image : panelAssetUrl(splitPanel(p.panelId).panelId, p.image) };
         return { symbol: p.icon ?? NO_PROJECT_ICON };
     };
     const projectOf = (panel: string, project: string) => registry().projects.find((p) => p.panelId === panel && p.id === project);
@@ -97,10 +105,12 @@ export function createLibraryModel(options: {
         (previous) =>
             kept(
                 previous,
-                [...new Set(registry().sections.map((s) => s.panelId))].map((id) => pictured({ id: panelCategoryId(id), name: panelName(id) }, panelIcon(id))),
+                [...new Set(registry().sections.map((s) => s.panelId).filter(shownHere))].map((id) => pictured({ id: panelCategoryId(id), name: panelName(id) }, panelIcon(id))),
             ).sort((a, b) => a.name.localeCompare(b.name)),
         [],
     );
+    // a panel the computer shown doesn't offer (it went, or isn't read yet there) shows the first built-ins
+    const selected = createMemo(() => (chosen().startsWith("panel:") && !panels().some((c) => c.id === chosen()) ? builtins[0]!.id : chosen()));
     const category = createMemo(() => [...builtins, ...panels()].find((c) => c.id === selected()));
     const builtin = createMemo(() => BUILTIN_SECTIONS.find((s) => builtinId(s.name) === selected()));
 
@@ -160,7 +170,7 @@ export function createLibraryModel(options: {
             const all: Group[] = [
                 ...BUILTIN_SECTIONS.filter((s) => !s.custom).map((s) => ({ label: s.name, icon: { symbol: s.icon }, blocks: s.contents })),
                 // of a panel's projects, only the one picked in its section (or its first): ten bots aren't ten copies of every block
-                ...registry().sections.filter((s) => !s.project || s.project === projectFor(s.panelId)).map((s) => {
+                ...registry().sections.filter((s) => shownHere(s.panelId) && (!s.project || s.project === projectFor(s.panelId))).map((s) => {
                     const project = s.project ? projectOf(s.panelId, s.project) : undefined;
                     return {
                         // a project's blocks show the project, as its panel shows it
@@ -237,6 +247,15 @@ export function createLibraryModel(options: {
         },
         /** the Variables category is shown, which makes variables */
         showsVariables: () => builtin()?.custom === "VARIABLE",
+        shownComputer,
+        /** another computer's blocks, or the project's: the panel shown stays shown where that computer has it */
+        chooseComputer: (computer: string) => {
+            const panel = chosen().startsWith("panel:") ? splitPanel(chosen().slice("panel:".length)).panelId : null;
+            batch(() => {
+                setShownComputer(computer);
+                if (panel) setSelected(panelCategoryId(panelOn(panel, computer === options.computer ? undefined : computer)));
+            });
+        },
         search,
         query,
         typeSearch,

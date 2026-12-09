@@ -32,13 +32,13 @@ import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
 import { setLibraryTop, type LibraryFlyout } from "./lib/libraryFlyout";
 import { tokenPixels } from "./lib/tokens";
 import { loadBlockFonts } from "./lib/paperRenderer";
-import { setPanelIcons } from "./lib/blockStyles";
+import { lookOf, setComputerLooks, setPanelIcons } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
 import { setTextPlaceholders } from "./lib/textField";
 import type { TrashState } from "./lib/trashZone";
 import { createCanvas, type Canvas } from "./lib/canvas";
 import "./lib/undrawnFields";
-import { parseEntry, parseRegistryBlockType } from "./lib/names";
+import { parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { showProgress } from "./lib/progress";
@@ -71,6 +71,8 @@ export default function Editor(props: {
     const { id: projectId, computer } = untrack(props.project);
     const service = blocksOn(computer);
     const { blocks } = onComputer(computer);
+    /** the registry a block's panel (as blocks name it) is asked on: its own computer's */
+    const registryOf = (named: string | undefined) => (named ? onComputer(named).blocks : blocks);
     const place = createMemo(() => props.projects.computer(computer));
     const state = () => place()?.state ?? blocksContract.state.initial;
     let host!: HTMLDivElement;
@@ -95,12 +97,14 @@ export default function Editor(props: {
     const running = () => state().running[projectId] ?? 0;
     const log = createMemo(() => state().log.filter((entry) => entry.project === projectId));
 
-    const library = createLibraryModel({ workspace: () => workspace, ready, headingClasses: HEADING_CLASSES });
+    const library = createLibraryModel({ computer, workspace: () => workspace, ready, headingClasses: HEADING_CLASSES });
     const flows = createEditorFlows({
         project: projectId,
         computer,
         service,
-        isThis: () => place()?.isThis ?? false,
+        isThis: (id) => props.projects.computer(id)?.isThis ?? false,
+        computerName: (id) => lookOf(id).name,
+        shownComputer: library.shownComputer,
         workspace: () => workspace,
         onRegistry: library.setRegistry,
         onNotice: notify,
@@ -175,6 +179,8 @@ export default function Editor(props: {
         filled = new Set(Object.keys(now));
     }
     createEffect(on(progress, showRunProgress, { defer: true }));
+    // another computer's blocks shown in the Library are defined, or the project's again
+    createEffect(on(library.shownComputer, () => flows.registryChanged(), { defer: true }));
     // it's back: an edit that couldn't be sent is, and what was saved meanwhile is shown
     const connected = createMemo(() => place()?.status === "connected");
     createEffect(on(connected, (back) => back && flows.reconnected(), { defer: true }));
@@ -200,7 +206,15 @@ export default function Editor(props: {
 
     onMount(() => {
         registerChoicesField({
-            fetch: (s) => ("typeRef" in s ? blocks.typeChoices(s.typeRef, s.project ? { project: s.project } : {}) : blocks.choices(s.panelId, s.entry, s.input)),
+            // another computer's block asks that computer
+            fetch: (s) => {
+                if (!("typeRef" in s)) {
+                    const { panelId, computer: on } = splitPanel(s.panelId);
+                    return registryOf(on).choices(panelId, s.entry, s.input);
+                }
+                const { typeRef, computer: on } = splitTypeRef(s.typeRef);
+                return registryOf(on).typeChoices(typeRef, s.project ? { project: s.project } : {});
+            },
             report: (text) => showError("Couldn't load the choices", text),
         });
         // a type's values are listed in the project of the block they're in, when it's one of the type's own panel's
@@ -211,6 +225,11 @@ export default function Editor(props: {
         });
         define(BUILTIN_BLOCKS);
         setPanelIcons(library.panelIcon);
+        // a block of another computer shows which, by its name and symbol as they are now
+        setComputerLooks((id) => {
+            const found = props.projects.computer(id);
+            return found && { name: found.name, icon: found.icon };
+        });
         // an empty socket says what goes in it: the panel's name for the input, or a built-in's
         setTextPlaceholders((parent, input) => {
             if (!parent || !input) return builtinPlaceholder(null);
@@ -578,6 +597,9 @@ export default function Editor(props: {
                                 }
                             >
                                 <LibraryHeader
+                                    computers={props.projects.computers()}
+                                    computer={library.shownComputer()}
+                                    onComputer={library.chooseComputer}
                                     category={library.category()}
                                     selected={library.selected()}
                                     search={library.search()}

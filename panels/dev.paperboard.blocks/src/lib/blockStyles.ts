@@ -5,7 +5,7 @@
 import * as Blockly from "blockly";
 import { token } from "./tokens";
 import { BUILTIN_SECTIONS } from "./blockDefs";
-import { BUILTIN, parseChoiceBlockType, parsePropertyBlockType, parseRegistryBlockType } from "./names";
+import { BUILTIN, computerOfBlock, parseChoiceBlockType, parsePropertyBlockType, parseRegistryBlockType, splitPanel } from "./names";
 
 /** A PaperUI role: --paper-<role> and --paper-<role>-deep. */
 type Role = "primary" | "success" | "danger" | "warning" | "attention" | "extra-1" | "extra-2" | "extra-3";
@@ -80,10 +80,11 @@ function hash(text: string): number {
 /**
  * Gives each panel a colour: the one its id picks, or the next free one when
  * another panel has it. Sorted, so the same panels get the same colours each
- * time; a panel seen later takes the next free colour then.
+ * time; a panel seen later takes the next free colour then. A panel is one
+ * colour on every computer.
  */
 export function assignPanelStyles(panelIds: Iterable<string>): void {
-    for (const id of [...new Set(panelIds)].sort()) {
+    for (const id of [...new Set([...panelIds].map((named) => splitPanel(named).panelId))].sort()) {
         if (panelSwatch.has(id)) continue;
         const taken = new Set(panelSwatch.values());
         const start = hash(id) % PANEL_SWATCHES.length;
@@ -97,7 +98,7 @@ export function assignPanelStyles(panelIds: Iterable<string>): void {
 /** The style a panel's blocks wear. */
 export function panelStyle(panelId: string): string {
     assignPanelStyles([panelId]);
-    return `${PANEL_STYLE_PREFIX}${panelSwatch.get(panelId)!}`;
+    return `${PANEL_STYLE_PREFIX}${panelSwatch.get(splitPanel(panelId).panelId)!}`;
 }
 
 /** What a block shows before its text. */
@@ -113,6 +114,35 @@ let panelIcon: ((panelId: string) => BlockIcon) | null = null;
 /** A panel's icon; the page knows from the panel list. */
 export function setPanelIcons(resolve: (panelId: string) => BlockIcon): void {
     panelIcon = resolve;
+}
+
+/** A computer as a block that runs there shows it. */
+export interface ComputerLook {
+    name: string;
+    /** a Material Symbols name */
+    icon: string;
+}
+
+/** What a block shows of a computer that is no longer paired. */
+const UNPAIRED: ComputerLook = { name: "a computer that isn't paired anymore", icon: "link_off" };
+
+let computerLook: ((computer: string) => ComputerLook | undefined) | null = null;
+
+/** The paired computers' names and symbols; the page knows them from its computers. */
+export function setComputerLooks(resolve: (computer: string) => ComputerLook | undefined): void {
+    computerLook = resolve;
+}
+
+/** A paired computer as blocks show it, by its id. */
+export function lookOf(computer: string): ComputerLook {
+    if (!computerLook) throw new Error("The computers aren't known yet");
+    return computerLook(computer) ?? UNPAIRED;
+}
+
+/** The computer a block runs on, when that isn't its project's, or null. */
+export function blockComputer(block: Blockly.Block): ComputerLook | null {
+    const computer = computerOfBlock(block.type);
+    return computer ? lookOf(computer) : null;
 }
 
 function panelOf(type: string): string {

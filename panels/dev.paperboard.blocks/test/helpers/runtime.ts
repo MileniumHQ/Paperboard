@@ -68,7 +68,8 @@ export function setup(
         commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void) => unknown>;
     } = {},
 ) {
-    const ran: { panelId: string; command: string; inputs: Record<string, unknown> }[] = [];
+    // each command a flow ran, and the computer it was run on when that isn't the project's
+    const ran: { panelId: string; command: string; inputs: Record<string, unknown>; computer?: string }[] = [];
     const files = options.files ?? new Map<string, unknown>();
     const storage: ProjectStorage = options.storage ?? {
         get: async (path) => structuredClone(files.get(path) ?? null),
@@ -84,10 +85,10 @@ export function setup(
     const blocks: RuntimeDeps["blocks"] = {
         onEvent: (panelId, event, callback, project) => listen(`${panelId} ${project ?? ""}/event.${event}`, callback),
         onChange: (panelId, value, callback, project) => listen(`${panelId} ${project ?? ""}/value.${value}`, () => callback()),
-        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void }) => {
+        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void; computer?: string }) => {
             const answer = options.commands?.[command];
             if (answer) {
-                ran.push({ panelId, command, inputs });
+                ran.push({ panelId, command, inputs, ...(called?.computer ? { computer: called.computer } : {}) });
                 return answer(inputs, (done) => called?.onProgress?.(done));
             }
             if (command !== "wait") throw new Error(`the test has no command "${command}"`);

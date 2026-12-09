@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
-import { registryBlockType } from "../src/lib/names";
+import { panelOn, registryBlockType } from "../src/lib/names";
 
 const JOINED_KEY = `${GAME} /event.joined`;
 
@@ -100,6 +100,39 @@ describe("the service's runtime", () => {
         await until("the stopped run to end", () => !s2.state().running[stopped]);
         later(0.75);
         expect(s2.progressHeard).toEqual([[stopped, { "hat0.DO": 0.5 }], [stopped, undefined]]);
+    });
+
+    test("a block of another computer's panel runs on that computer, saying how far it is, and fails there as loudly as here", async () => {
+        let finish!: (ok: boolean) => void;
+        const s = setup({
+            commands: {
+                backup: (_inputs, progress) => {
+                    progress(0.5);
+                    return new Promise((resolve, reject) => (finish = (ok) => (ok ? resolve("done") : reject(new Error("The other computer can't be reached")))));
+                },
+            },
+        });
+        await s.ready;
+        const there = { type: registryBlockType({ kind: "command", panelId: panelOn(GAME, "c-0123456789abcdef"), entry: "s1/command.backup" }), inputs: {} };
+        const here = { type: registryBlockType({ kind: "command", panelId: GAME, entry: "s1/command.backup" }) };
+        const id = await s.make("Two computers", flows(onRun({ ...there, next: { block: here } })));
+        await s.call.runFlows({ project: id });
+        await until("the block there to say how far it is", () => s.progressHeard.length === 1);
+        expect(s.progressHeard).toEqual([[id, { "hat0.DO": 0.5 }]]);
+        finish(true);
+        await until("the block here to run", () => s.ran.length === 2);
+        finish(true);
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.ran).toEqual([
+            { panelId: GAME, command: "backup", inputs: {}, computer: "c-0123456789abcdef" },
+            { panelId: GAME, command: "backup", inputs: {} },
+        ]);
+
+        await s.call.runFlows({ project: id });
+        await until("the third run to start", () => s.ran.length === 3);
+        finish(false);
+        await until("the failed run to end", () => !s.state().running[id]);
+        expect(s.said(id).at(-1)).toBe("error: The other computer can't be reached.");
     });
 
     test("each project keeps its own last log lines, and a deleted one's go with it", async () => {
