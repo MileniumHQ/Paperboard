@@ -1,4 +1,5 @@
 import type { Component } from "solid-js";
+import { Brand } from "./pages/Brand";
 import { BlogIndex } from "./pages/BlogIndex";
 import { BlogPost } from "./pages/BlogPost";
 import { Contact } from "./pages/Contact";
@@ -55,5 +56,11 @@ export const SITE_ROUTES: SiteRoute[] = [
         description:
             "What leaves your computers when you use Paperboard and Origami, and where it goes.",
         component: Privacy,
+    },
+    {
+        path: "/brand/",
+        title: "Brand | Paperboard",
+        description: "The Paperboard logo, colors, and type, and how to use them.",
+        component: Brand,
     },
 ];
