@@ -152,7 +152,7 @@ export function cs2Service(ctx: Server): GameService {
         updateStatus: () => steamUpdateStatus(steam),
         installUpdate: install,
         initialState: () => ({ ...initialServerState(), serverSoftware: CS2.id, serverPort: String(CS2.defaultPort), serverMotd: "" }),
-        blocks: () => playerBlocks({ server: ctx, roster, players }),
+        blocks: async () => (await import("../../service/blocks")).mergeBlocks(await playerBlocks({ server: ctx, roster, players }), await (await import("../source/mapBlocks")).mapBlocks(ctx)),
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },
             writeGameOptions: async (ctx, { patch }) => {

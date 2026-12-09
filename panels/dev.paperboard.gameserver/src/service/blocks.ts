@@ -12,6 +12,7 @@ import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
 import { backUp, restoreBackup } from "./backups";
+import { MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 
 /**
  * A player, by the name the server knows them by. The panel's own type.
@@ -79,9 +80,50 @@ const AUTOMATION_TYPE: BlockTypeDefinition = {
     },
 };
 
+const ROUTINE_BACKUPS_TYPE: BlockTypeDefinition = {
+    id: "routine-backups",
+    name: "Routine Backups",
+    icon: "event_repeat",
+    description: "The backups a server makes on its own, every so many hours",
+    base: "object",
+    fields: {
+        on: { type: "boolean", name: "On" },
+        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run; none while they're off", optional: true },
+        keep: { type: "number", name: "Keep", description: "How many of them are kept; none while they're off", optional: true },
+        next: { type: "timestamp", name: "Next", description: "When the next one is due; none while they're off", optional: true },
+    },
+};
+
+const UPDATE_TYPE: BlockTypeDefinition = {
+    id: "update",
+    name: "Update",
+    icon: "update",
+    description: "Whether a newer build of a server's game is out",
+    base: "object",
+    fields: {
+        installed: { type: "text", name: "Installed", description: "The build the server has; none before its first install", optional: true },
+        latest: { type: "text", name: "Latest", description: "The newest build there is" },
+        available: { type: "boolean", name: "Available", description: "True when the server has an older build than the newest" },
+    },
+};
+
+const WORLD_TYPE: BlockTypeDefinition = {
+    id: "world",
+    name: "World",
+    icon: "public",
+    base: "object",
+    fields: {
+        name: { type: "text", name: "Name" },
+        active: { type: "boolean", name: "Active", description: "The world the server starts with" },
+        generated: { type: "boolean", name: "Generated", description: "False until the server first starts with it" },
+        nether: { type: "boolean", name: "Has the Nether", description: "Only a Minecraft world has one", optional: true },
+        end: { type: "boolean", name: "Has the End", description: "Only a Minecraft world has one", optional: true },
+    },
+};
+
 /** The types every game's blocks use, reading who's online on each server. A game adds its own through blockTypes(). */
 export function sharedTypes(onlinePlayers: (server: string) => readonly string[], servers: () => readonly string[]): BlockTypeDefinition[] {
-    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE];
+    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE];
 }
 
 /** The server's automation as its value reads. */
@@ -366,6 +408,164 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 icon: "error",
                 description: "Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made",
                 values: { error: { type: "text", name: "Error" } },
+            },
+        ],
+    };
+}
+
+/** What turns a server's routine backups on, changes them and turns them off: the schedule the Backups tab sets. */
+export interface RoutineSchedule {
+    set(server: Server, given: Partial<BackupScheduleChoice> | null): Promise<BackupSchedule | null>;
+}
+
+/** The routine backups as their value reads: off, or how often, how many and when the next is. */
+function routineValue(schedule: BackupSchedule | null) {
+    if (!schedule) return { on: false };
+    return { on: true, "every-hours": schedule.everyHours, keep: schedule.keep, next: Date.parse(schedule.nextRunAt) };
+}
+
+/** The server's routine backups, as its Backups tab schedules them. */
+export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): BlockSet {
+    return {
+        values: [
+            {
+                id: "routine-backups",
+                name: "Routine Backups",
+                category: "Backups",
+                icon: "event_repeat",
+                description: "Whether the server backs itself up every so many hours, how many of those it keeps, and when the next is due",
+                type: "routine-backups",
+                read: () => routineValue(ctx.stored.backupSchedule ?? null),
+            },
+        ],
+        commands: [
+            {
+                id: "set-routine-backups",
+                name: "Set Routine Backups",
+                category: "Backups",
+                icon: "event_repeat",
+                description: "Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first",
+                text: "Back up the server every {hours} hours, keeping {keep}",
+                inputs: {
+                    hours: { type: "number", name: "Hours", choices: ROUTINE_BACKUP_HOURS.map((hours) => ({ label: String(hours), value: hours })) },
+                    keep: { type: "number", name: "Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
+                },
+                output: "routine-backups",
+                run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => routineValue(await routine.set(ctx, { everyHours: hours, keep })),
+            },
+            {
+                id: "stop-routine-backups",
+                name: "Stop Routine Backups",
+                category: "Backups",
+                icon: "event_busy",
+                description: "Stops the server's routine backups. The ones it made are kept",
+                run: async () => {
+                    await routine.set(ctx, null);
+                },
+            },
+        ],
+    };
+}
+
+/** For a game that can update itself (Steam games, Factorio): whether a newer build is out, and installing it. */
+export function updateBlocks(ctx: Server): BlockSet {
+    if (!ctx.game.updateStatus || !ctx.game.installUpdate) return {};
+    return {
+        values: [
+            {
+                id: "update",
+                name: "Update",
+                category: "Server",
+                icon: "update",
+                description: "The build the server has, the newest one, and whether it's behind",
+                type: "update",
+                read: async () => {
+                    const status = await ctx.game.updateStatus!();
+                    return { ...(status.installed === null ? {} : { installed: status.installed }), latest: status.latest, available: status.updateAvailable };
+                },
+            },
+        ],
+        commands: [
+            {
+                id: "update-server",
+                name: "Update the Server",
+                category: "Server",
+                icon: "system_update_alt",
+                description: "Installs the newest build of the game, as the Updates tab does; the server must be stopped",
+                run: () => ctx.game.installUpdate!(),
+            },
+        ],
+    };
+}
+
+/** How a game keeps its worlds, for one that plays a world it names (Terraria, Factorio). */
+export interface WorldShelf {
+    list(): Promise<{ name: string; active: boolean; generated: boolean }[]>;
+    /** makes a world the one the server starts with */
+    play(name: string): Promise<unknown>;
+    /** makes a new world the one the server starts with, from the settings New World last used */
+    create(name: string): Promise<unknown>;
+    remove(name: string): Promise<unknown>;
+}
+
+/** The world blocks Minecraft has, for a game that keeps its worlds the same way. */
+export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
+    const world = { type: "text", name: "World" } as const;
+    const worlds = async () => (await shelf.list()).map(({ name, active, generated }) => ({ name, active, generated }));
+    return {
+        values: [
+            { id: "worlds", name: "Worlds", category: "Worlds", icon: "public", type: "list<world>", read: worlds },
+            {
+                id: "active-world",
+                name: "Active World",
+                category: "Worlds",
+                icon: "public",
+                description: "The name of the world the server starts with",
+                type: "text",
+                read: async () => {
+                    const active = (await worlds()).find((w) => w.active);
+                    if (!active) throw new Error("This server has no world yet; Create World makes one");
+                    return active.name;
+                },
+            },
+        ],
+        commands: [
+            {
+                id: "switch-world",
+                name: "Switch World",
+                category: "Worlds",
+                icon: "public",
+                description: "Makes a world on this server the one it starts with; the server must be stopped",
+                text: "Switch to world {world}",
+                inputs: { world },
+                run: async ({ world }: { world: string }) => {
+                    if (!(await worlds()).some((w) => w.name === world)) throw new Error(`This server has no world named "${world}"; Create World makes one`);
+                    await shelf.play(world);
+                },
+            },
+            {
+                id: "create-world",
+                name: "Create World",
+                category: "Worlds",
+                icon: "add_location_alt",
+                description: `Makes a new world the one the server starts with, with the settings New World last used; ${created}. The server must be stopped`,
+                text: "Create world {world}",
+                inputs: { world },
+                run: async ({ world }: { world: string }) => {
+                    await shelf.create(world);
+                },
+            },
+            {
+                id: "delete-world",
+                name: "Delete World",
+                category: "Worlds",
+                icon: "delete",
+                description: "Moves a world to the trash; the server must be stopped",
+                text: "Delete world {world}",
+                inputs: { world },
+                run: async ({ world }: { world: string }) => {
+                    await shelf.remove(world);
+                },
             },
         ],
     };

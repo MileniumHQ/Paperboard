@@ -263,6 +263,21 @@ export function valheimService(ctx: Server): GameService {
                     listCommand("unpermit-player", "Stop Permitting Player", "person_off", "Takes a player off the permitted list; with nobody left on it, anyone can join", "Stop permitting {player}", "permitted", false),
                 ],
                 values: [
+                    {
+                        id: "join-code",
+                        name: "Join Code",
+                        category: "Server",
+                        icon: "key",
+                        description: "The code players join the running server with, while crossplay is on",
+                        type: "text",
+                        read: async () => {
+                            const session = await runGameCall(ctx, "valheimSession", undefined);
+                            if (!session) throw new Error("The server is not online, so it has no join code");
+                            if (!session.crossplay) throw new Error("Crossplay is off, so the server has no join code; turn it on in Options");
+                            if (!session.joinCode) throw new Error("The server has not been given its join code yet");
+                            return session.joinCode;
+                        },
+                    },
                     listValue("admins", "Admins", "shield_person", "The players on Valheim's admin list", "admin"),
                     listValue("permitted-players", "Permitted Players", "how_to_reg", "The players on Valheim's permitted list; when it has anyone, only they can join", "permitted"),
                 ],
