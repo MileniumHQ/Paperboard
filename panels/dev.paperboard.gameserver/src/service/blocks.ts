@@ -704,12 +704,12 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
                     try {
                         await nodeFs.mkdir(dir, { recursive: true });
                         await nodeFs.writeFile(nodePath.join(dir, upload), blockFileBytes(file));
-                    } catch (err) {
+                        await shelf.upload.add(upload, world ?? (await shelf.upload.inspect(upload)).suggestedName);
+                    } finally {
+                        // a call removes the upload once it has read it, but one refused before then
+                        // (Factorio's, while the server runs) never does; nothing else sweeps the folder
                         await nodeFs.rm(nodePath.join(dir, upload), { force: true });
-                        throw err;
                     }
-                    // each call removes the upload once it has read it, as it does the page's
-                    await shelf.upload.add(upload, world ?? (await shelf.upload.inspect(upload)).suggestedName);
                 },
             },
         ],

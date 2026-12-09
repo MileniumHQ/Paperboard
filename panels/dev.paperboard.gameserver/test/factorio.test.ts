@@ -275,6 +275,9 @@ describe("Factorio", () => {
         // a running server is neither updated nor given another world
         await expect(run("update-server")).rejects.toThrow("Stop Factorio");
         await expect(run("create-world", { world: "Third" })).rejects.toThrow("Stop Factorio");
+        // an import it refuses before reading the upload leaves none behind
+        await expect(blocked.run("import-world", { file, world: "Running" })).rejects.toThrow("Stop Factorio");
+        expect(fs.readdirSync(path.join(server.dir, ".factorio-upload"))).toEqual([]);
         await stop(server);
     });
 
