@@ -2,6 +2,7 @@ import styles from "./index.module.css";
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { errorMessage } from "../../utils/errorMessage";
+import { cx } from "../../utils/cx";
 import { getVarCss } from "../../utils/theme";
 import { paperFileViewExtension, paperFileViewKind } from "./files";
 import type { PaperFileViewEntry, PaperFileViewThumbnailOptions } from "./types";
@@ -110,8 +111,17 @@ export function Glyph(props: GlyphProps) {
                 }
             >
                 <PaperIcon class={styles.folder}>folder</PaperIcon>
-                <Show when={!small() && FOLDER_BADGES[props.entry.name.toLowerCase()]}>
-                    {(badge) => <PaperIcon class={styles.folderBadge}>{badge()}</PaperIcon>}
+                <Show when={!small()}>
+                    <Show
+                        when={props.entry.folderSymbol}
+                        fallback={
+                            <Show when={FOLDER_BADGES[props.entry.name.toLowerCase()]}>
+                                {(badge) => <PaperIcon class={styles.folderBadge}>{badge()}</PaperIcon>}
+                            </Show>
+                        }
+                    >
+                        {(symbol) => <span class={cx(styles.folderBadge, styles.folderSymbol)}>{symbol()()}</span>}
+                    </Show>
                 </Show>
             </Show>
             <Show when={props.entry.badge}>
