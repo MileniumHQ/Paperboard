@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperIcon, PaperModal, PaperPageHeader, PaperQuote, PaperSectionHeader, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperText, PaperToggle, createRead, formatBytes, showError } from "@mileniumhq/paperui";
 import { backupProgressText, isLocationAway, type BackupRecord } from "@mileniumhq/paperapi";
-import { ROUTINE_BACKUP_HOURS, ROUTINE_BACKUP_LABEL, type BackupScheduleChoice } from "../backupSchedule";
+import { ROUTINE_BACKUP_HOURS, backupMaker, type BackupScheduleChoice } from "../backupSchedule";
 import { useServer } from "../lib/server";
 import { PANEL_ID } from "../service/contract";
 import { errorMessage, type Outcome } from "../lib/failure";
@@ -203,11 +203,11 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     };
 
     /** a backup named in a sentence: its label, or when it was made */
-    const backupName = (record: BackupRecord) =>
-        record.label === ROUTINE_BACKUP_LABEL || !record.label ? `the backup from ${dateText(record.createdAt)}` : `“${record.label}”`;
-    const recordTitle = (record: BackupRecord) => record.label === ROUTINE_BACKUP_LABEL || !record.label ? dateText(record.createdAt) : record.label;
+    const named = (record: BackupRecord) => record.label && !backupMaker(record.label) ? record.label : null;
+    const backupName = (record: BackupRecord) => named(record) ? `“${record.label}”` : `the backup from ${dateText(record.createdAt)}`;
+    const recordTitle = (record: BackupRecord) => named(record) ?? dateText(record.createdAt);
     const recordDetail = (record: BackupRecord) =>
-        [record.label === ROUTINE_BACKUP_LABEL ? "Routine" : record.label ? dateText(record.createdAt) : "Made by hand", sizeText(record)].join(" · ");
+        [backupMaker(record.label) ?? (record.label ? dateText(record.createdAt) : "Made by hand"), sizeText(record)].join(" · ");
 
     return (
         <>

@@ -8,6 +8,7 @@ import { MODPACK_LOADER } from "../../core/modpack";
 import { versionSupports, type CapabilityName } from "../../lib/versionProfile";
 import { SOFTWARE_NAMES, getRequiredJavaVersion } from "../../lib/software";
 import { minecraftOptions } from "./options";
+import { minecraftEula } from "./eula";
 import { MINECRAFT_CALLS, type CallName } from "../../service/contract";
 
 export function minecraftSoftware(value: string): ServerSoftwareType {
@@ -22,6 +23,7 @@ export const minecraft: GameDefinition = {
     name: "Minecraft",
     art: gameArt("minecraft"),
     icon: "grass",
+    eula: minecraftEula,
     hostSupport: () => ({ supported: true }),
     softwareLabel: ({ software, version }) => `${SOFTWARE_NAMES[minecraftSoftware(software)]} ${version}`,
     describe({ software: raw, version }: GameOptions) {
@@ -54,7 +56,7 @@ export const minecraft: GameDefinition = {
         const unavailable = new Set<CallName>();
         if (!ready("mapRendering")) for (const id of ["listMapRegions", "renderMapTile"] as const) unavailable.add(id);
         if (!ready("datapacks")) for (const id of ["listDatapacks", "listDatapackVersions", "installDatapack", "removeDatapack", "uploadDatapacks"] as const) unavailable.add(id);
-        if (!CROSSPLAY[software]) for (const id of ["readCrossplay", "writeCrossplaySetting", "prepareCrossplay"] as const) unavailable.add(id);
+        if (!CROSSPLAY[software]) for (const id of ["readCrossplay", "writeCrossplaySetting", "setCrossplay"] as const) unavailable.add(id);
         // Read-only discovery can still report an empty/unsupported view (Versions
         // counts the previous loader's add-ons before a switch). Mutations cannot.
         if (!SOFTWARE[software].addons) for (const id of ["deletePlugin", "uninstallAllPlugins", "uploadPlugins", "locateAddonConfig"] as const) unavailable.add(id);

@@ -155,15 +155,19 @@ export function terrariaService(ctx: Server): GameService {
         await fs.mkdir(home, { recursive: true });
         return { HOME: home, XDG_DATA_HOME: home };
     }
+    /** Downloads the .NET runtime a tModLoader release runs on when this computer lacks it; `installing` hears that it does. */
+    async function ensureRuntime(version: string, installing?: () => void): Promise<void> {
+        const runtime = tmodloaderReleaseFor(version).runtime;
+        if (await packageApi.isInstalled(runtime)) return;
+        installing?.();
+        await packageApi.download(runtime);
+    }
     /** tModLoader runs as `dotnet tModLoader.dll` on the Origami .NET package, without its launch scripts: they fetch .NET at launch. */
     async function launchTmodloader(directory: string, installDir: string, version: string) {
         const release = tmodloaderReleaseFor(version);
         await fs.access(path.join(installDir, TMODLOADER_ENTRYPOINT));
-        if (!(await packageApi.isInstalled(release.runtime))) {
-            // restored from another computer's backup, or it was removed
-            ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`);
-            await packageApi.download(release.runtime);
-        }
+        // restored from another computer's backup, or it was removed
+        await ensureRuntime(version, () => ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`));
         const runtime = path.join(await packageApi.getPath(release.runtime), "bin");
         const dotnet = path.join(runtime, process.platform === "win32" ? "dotnet.exe" : "dotnet");
         await fs.access(dotnet, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
@@ -244,15 +248,14 @@ export function terrariaService(ctx: Server): GameService {
             terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], host: hostFor("vanilla"), hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
             terrariaInstall: (ctx, { software: rawSoftware, version }) => exclusive(ctx, local, "Terraria", async () => {
                 const software = terrariaSoftware(rawSoftware ?? "vanilla");
-                host(software); const release = archiveFor(software, version);
+                // a host or release this computer can't install is refused before anything downloads
+                host(software); archiveFor(software, version);
                 const previous = ctx.settings;
                 // a world made by one can be unreadable to the other; a new server keeps them apart
                 if (previous.configured && softwareOf(previous) !== software) throw new Error(`This server runs ${softwareName(softwareOf(previous))}. Create a new server for ${softwareName(software)}.`);
                 if (previous.version && previous.version !== version) throw new Error("Back up and retain the old server before changing Terraria world formats");
-                if (software === "tmodloader") {
-                    const runtime = tmodloaderReleaseFor(version).runtime;
-                    if (!(await packageApi.isInstalled(runtime))) throw new Error(`Install the ${runtime} runtime before tModLoader ${release.version}`);
-                }
+                // the page has usually fetched it already, to show its download; Blocks hasn't
+                if (software === "tmodloader") await ensureRuntime(version);
                 await install(ctx, software, version);
                 await ctx.updateSettings({ software, version, configured: true });
                 await generate(""); await loadOptions(); return true;

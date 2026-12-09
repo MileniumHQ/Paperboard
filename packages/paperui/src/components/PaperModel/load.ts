@@ -29,7 +29,7 @@ import {
     type Texture,
     type WebGLRenderer,
 } from "three";
-import type { PaperModelFormat } from "../../templates/PaperPreview/kinds";
+import type { PaperModelFormat } from "../PaperPreview/kinds";
 import { MODEL_MESSAGES } from "./messages";
 
 /** A failure the viewer shows as it is, and whether trying again could help. */

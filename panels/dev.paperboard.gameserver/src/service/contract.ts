@@ -302,6 +302,10 @@ const serversCalls = {
         output: shape.nullable(backupSchedule),
         changes: true,
     },
+    /** the agreement the server's game requires before it runs, and whether it is agreed to; null for a game that asks for none */
+    readEula: { output: shape.nullable(shape.object({ name: text, holder: text, url: text, accepted: shape.boolean() })) },
+    /** agrees to that agreement, in the game's own file */
+    acceptEula: { output: done, changes: true },
     /** a picture from elsewhere as a data: address: a page never loads an address it was handed (service/pictures.ts) */
     servedPicture: { input: shape.object({ from: shape.oneOf("modrinth", "steam-workshop", "web"), url: shape.text() }), output: text, unscoped: true },
     /** a Steam account's profile picture as a data: address, null for an account with no profile (service/steamAvatars.ts); the account is its 17-digit Steam id, the size 64 px (`medium`, for a list's rows) or 184 px */
@@ -384,7 +388,7 @@ const minecraftCalls = {
     writeLoaderSetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
     readCrossplay: { output: crossplayView },
     writeCrossplaySetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
-    prepareCrossplay: { output: crossplayView, changes: true },
+    setCrossplay: { input: shape.object({ on: shape.boolean() }), output: crossplayView, changes: true },
 
     readServerIcon: { output: shape.nullable(text) },
     setServerIcon: { input: shape.object({ png: shape.text() }), output: text, changes: true },
@@ -938,7 +942,7 @@ export const serverStateShape = shape.object({
                     variant: shape.optional(shape.oneOf("danger", "warning", "brand", "primary")),
                     icon: shape.optional(shape.text()),
                     /** the repair, then a start once the failed one has ended */
-                    actionKey: shape.oneOf("killPortAndRetry", "acceptEula"),
+                    actionKey: shape.oneOf("killPortAndRetry"),
                 }),
             ),
         }),

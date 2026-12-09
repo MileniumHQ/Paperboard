@@ -8,7 +8,7 @@ import { normalizeUnicode, TextLayer, type PDFDocumentProxy, type PDFDocumentLoa
 import { PaperButton } from "../PaperButton";
 import { PaperEmptyState } from "../PaperEmptyState";
 import { PaperIcon } from "../PaperIcon";
-import { PaperPreviewControls, PaperPreviewReadout } from "../../templates/PaperPreview/controls";
+import { PaperPreviewControls, PaperPreviewReadout } from "../PaperPreview/controls";
 import { describePdfError, isCancellation, leasePdfWorker, openPdf, type PdfFailure, type PdfWorkerLease } from "./pdfjs";
 
 /** CSS pixels per PDF point: a zoom of 1 shows a page at its printed size. */

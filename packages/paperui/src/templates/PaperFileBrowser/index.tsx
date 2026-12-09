@@ -8,7 +8,7 @@ import { PaperIcon } from "../../components/PaperIcon";
 import { PaperLoader } from "../../components/PaperLoader";
 import { PaperModal } from "../../components/PaperModal";
 import { PaperText } from "../../components/PaperText";
-import { PaperPreview } from "../PaperPreview/PaperPreview";
+import { PaperPreview } from "../../components/PaperPreview/PaperPreview";
 import { PaperSplit } from "../PaperSplit";
 import { copyText } from "../../utils/clipboard";
 import { escapeAttributeValue } from "../../utils/selector";

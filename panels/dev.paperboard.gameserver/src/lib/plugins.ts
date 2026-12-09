@@ -16,7 +16,6 @@ import {
 import type { InstalledPlugin, InstalledRecord } from "../core/plugins";
 import { resolveGeyserMCLatest } from "./geysermc";
 import type { RawVersionDependency } from "../service/plugins";
-import type { GeyserMCSource } from "../core/plugins";
 import { SEARCH_LIMIT, getProject, modrinthFetch, parseSearchHits, type ModrinthHit, type ModrinthProject, type RawHit } from "./modrinth";
 
 /** the server a lookup picks builds for: its software and Minecraft version */
@@ -404,16 +403,4 @@ export async function updatePlugin(server: ServerPage, check: PluginUpdateCheck)
             ...(check.record.source ? { source: check.record.source } : {}),
         },
     }, [check.filename]);
-}
-
-/** Installs the newest build GeyserMC publishes for `source`, checked against its sha256, and records it. */
-export async function installGeyserMCProject(server: ServerPage, source: GeyserMCSource, filename: string, title: string): Promise<void> {
-    const latest = await resolveGeyserMCLatest(source, filename);
-    await server.files.download({
-        url: latest.url,
-        targetPath: `${pluginDirName(minecraftSoftware(server.serverSoftware()))}/${latest.filename}`,
-        appId: PANEL_ID,
-        sha256: latest.sha256,
-    });
-    await recordInstalls(server.calls, { [latest.filename]: { projectId: source.project, slug: source.project, version: latest.versionNumber, title, source } });
 }

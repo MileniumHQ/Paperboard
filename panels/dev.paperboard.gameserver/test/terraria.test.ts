@@ -77,14 +77,14 @@ describe("Terraria's blocks", () => {
     test("Install Terraria offers each software's releases, and is refused as setup refuses it", async () => {
         const server = await terrariaServer();
         const { choices, run } = await gameBlocks(server.server);
-        const versions = async (software?: string) => (await choices("command.install-terraria", "version", software ? { software } : {})).map((c) => c.value);
+        const versions = async (software?: string) => (await choices("command.install-software", "version", software ? { software } : {})).map((c) => c.value);
         expect(await versions("vanilla")).toEqual([release.version]);
         expect(await versions("tmodloader")).toEqual(tmodloaderReleases.map((r) => r.version));
         // nothing to list until the software is picked, as every dropdown that follows another
         expect(await versions()).toEqual([]);
         // the version is one of the software's own
-        await expect(run("install-terraria", { software: "vanilla", version: tmodloaderReleases[0].version })).rejects.toThrow('"Version" must be one of');
-        await expect(run("install-terraria", { software: "tmodloader", version: tmodloaderReleases[0].version })).rejects.toThrow("This server runs Vanilla. Create a new server for tModLoader.");
+        await expect(run("install-software", { software: "vanilla", version: tmodloaderReleases[0].version })).rejects.toThrow('"Version" must be one of');
+        await expect(run("install-software", { software: "tmodloader", version: tmodloaderReleases[0].version })).rejects.toThrow("This server runs Vanilla. Create a new server for tModLoader.");
     });
 
     test("the mod blocks are offered on tModLoader alone, and a mod file reaches Mods' upload check under its own name", async () => {

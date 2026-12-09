@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
+import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, portApi, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
 import { strToU8, zipSync } from "fflate";
 import { PNG } from "pngjs";
 import { panelCalls, serverCalls } from "./helpers/serverCall";
@@ -18,6 +18,7 @@ import { PANEL_ID } from "../src/servers";
 import { javaPackageFor } from "../src/lib/versionProfile";
 import { gamerulesFor } from "../src/core/gamerules";
 import { entrypoint, releaseFor } from "../src/games/terraria/catalog";
+import { BLOCKS_BACKUP_LABEL, backupMaker } from "../src/backupSchedule";
 
 const SERVERS = "servers-0123456789ab";
 const dataDir = process.env.PAPERBOARD_DIR!;
@@ -88,14 +89,14 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect((await blocksApi.projects(PANEL_ID)).map((p) => [p.id, p.name]).sort()).toEqual([["s-a", "Survival"], ["s-t", "Island"]]);
         const all = await blocksApi.list(PANEL_ID);
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
-        expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
+        expect(of("type.")).toEqual(["automation", "backup", "datapack", "eula", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "crossplay-setting", "datapacks", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
+            commands: [...SHARED.commands, "accept-eula", "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "crossplay", "crossplay-setting", "datapacks", "eula", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "import-world", "install-terraria", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "import-world", "install-software", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
             values: [...SHARED.values, "active-world", "banned-players", "world-file", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
@@ -156,6 +157,29 @@ describe("each server is a Blocks project with its game's blocks", () => {
         // the tab's own check refuses what it would refuse
         await expect(run("set-loader-setting", { setting: "paper.redstone", value: "EIGENCRAFT; rm" })).rejects.toThrow();
         await expect(run("set-loader-setting", { setting: "paper.nope", value: "1" })).rejects.toThrow('"Setting" must be one of');
+    });
+
+    test("crossplay turns on and off as the Crossplay tab's switch turns it", async () => {
+        const bedrockPorts = async () => (await portApi.list(PANEL_ID)).filter((c) => c.name === "s-a-bedrock" || c.name === "s-a-nethernet").map((c) => c.name).sort();
+        fs.cpSync(path.join(import.meta.dir, "fixtures", "crossplay", "paper"), serverDir, { recursive: true });
+        expect(await read("crossplay")).toBe(false);
+        // the jars are in place, so turning it on downloads nothing and sets them up as the tab does
+        const jar = (name: string) => zipSync({ "plugin.yml": strToU8(`name: ${name}\nversion: 1\nmain: x.Main\n`) });
+        writeTree(serverDir, { "plugins/Geyser-Spigot.jar": jar("Geyser-Spigot"), "plugins/floodgate-spigot.jar": jar("floodgate") });
+        await run("set-crossplay", { on: true });
+        expect(await read("crossplay")).toBe(true);
+        expect(fs.readFileSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"), "utf8")).toContain("auth-type: floodgate");
+        expect(fs.readFileSync(path.join(serverDir, "server.properties"), "utf8")).toContain("enforce-secure-profile=false");
+        expect(await bedrockPorts()).toEqual(["s-a-bedrock", "s-a-nethernet"]);
+
+        // off moves both jars to the trash and gives the ports back; their settings stay for next time
+        await run("set-crossplay", { on: false });
+        expect(await read("crossplay")).toBe(false);
+        expect(fs.readdirSync(path.join(serverDir, "plugins")).filter((f) => f.endsWith(".jar"))).toEqual([]);
+        expect(fs.existsSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"))).toBe(true);
+        expect(await bedrockPorts()).toEqual([]);
+        fs.rmSync(path.join(serverDir, "plugins"), { recursive: true });
+        fs.rmSync(path.join(serverDir, "server.properties"));
     });
 
     test("the icon, world and add-on blocks take and give files as the tabs do", async () => {
@@ -250,6 +274,54 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect(fs.existsSync(path.join(serverDir, "new.txt"))).toBe(false);
         await expect(read("file-text", { file: "../s-t/secret.txt" })).rejects.toThrow();
         await expect(read("files", { folder: ".." })).rejects.toThrow();
+    });
+
+    test("a start that ends before the server is online fails Start, and one that's stopped stops waiting", async () => {
+        const plan = path.join(serverDir, "fake-server.json");
+        const kept = fs.readFileSync(plan, "utf8");
+        fs.writeFileSync(plan, JSON.stringify({ ...JSON.parse(kept), exitBeforeDone: 1 }));
+        try {
+            await expect(run("start-server")).rejects.toThrow("Survival stopped before it was online. Logs has what it printed.");
+            expect(await read("server-status")).toBe("offline");
+        } finally {
+            fs.writeFileSync(plan, kept);
+        }
+        // a run stopped while the server starts ends; the server goes on starting
+        const state = servicesState();
+        const stopped = new AbortController();
+        const starting = blocksApi.run(PANEL_ID, "start-server", {}, { project: "s-a", signal: stopped.signal });
+        await state.waitFor("s-a", (s) => s.serverStatus === "starting" || s.serverStatus === "online", "s-a starting");
+        stopped.abort(new Error("Stopped"));
+        await expect(starting).rejects.toThrow();
+        await state.waitFor("s-a", (s) => s.serverStatus === "online", "s-a online");
+        await run("stop-server");
+    });
+
+    test("a Minecraft server starts once its EULA is accepted, and a start before then names the block that accepts it", async () => {
+        const eulaFile = path.join(serverDir, "eula.txt");
+        const kept = fs.readFileSync(eulaFile, "utf8");
+        fs.rmSync(eulaFile);
+        expect(await read("eula")).toEqual({ name: "Minecraft End User License Agreement", holder: "Mojang", address: "https://aka.ms/MinecraftEULA", accepted: false });
+        await expect(run("start-server")).rejects.toThrow(`Survival can't start until the Minecraft End User License Agreement is accepted: run its "Accept the EULA" block first`);
+        await expect(blocksApi.run(PANEL_ID, "start-server", { server: "s-a" })).rejects.toThrow(`run its "Accept the EULA" block first`);
+        // a start from the panel, or its automation, says where the panel accepts it
+        await expect(serverCalls("s-a").startServer()).rejects.toThrow("press Start on its Overview to read and accept it");
+        expect(await read("server-status")).toBe("offline");
+        expect(await serverCalls("s-a").readEula()).toEqual({ name: "Minecraft End User License Agreement", holder: "Mojang", url: "https://aka.ms/MinecraftEULA", accepted: false });
+
+        expect(await run("accept-eula")).toBeNull();
+        expect(fs.readFileSync(eulaFile, "utf8")).toBe("#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n");
+        expect(await read("eula")).toMatchObject({ accepted: true });
+        // the file the server wrote keeps its comments; only its answer changes
+        fs.writeFileSync(eulaFile, "#Mojang's note\n#Mon Dec 08 2026\neula=FALSE\n");
+        expect(await serverCalls("s-a").readEula()).toMatchObject({ accepted: false });
+        expect(await serverCalls("s-a").acceptEula()).toBe(true);
+        expect(fs.readFileSync(eulaFile, "utf8")).toBe("#Mojang's note\n#Mon Dec 08 2026\neula=true\n");
+        fs.writeFileSync(eulaFile, kept);
+
+        // a game that asks for none has no agreement, and no blocks for one
+        expect(await serverCalls("s-t").readEula()).toBeNull();
+        await expect(serverCalls("s-t").acceptEula()).rejects.toThrow("A Terraria server has no agreement to accept");
     });
 
     test("the values read the players online, and a kick announces the change before a fresh read shows it", async () => {
@@ -357,6 +429,9 @@ describe("the panel's own blocks run its servers, and each server's settings and
             expect(await panelRead("servers")).toEqual(["s-a", "s-t", made]);
             expect((await blocksApi.projects(PANEL_ID)).find((p) => p.id === made)?.name).toBe("Creative");
             expect(await field(made, "game")).toBe("Minecraft");
+            // it has no game until it's set up, and Start says so instead of failing on what's missing
+            await expect(panelRun("start-server", { server: made })).rejects.toThrow("Creative isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.");
+            expect(await field(made, "status")).toBe("offline");
 
             expect(await panelRun("rename-server", { server: made, name: "Builders" })).toBeNull();
             expect(await field(made, "name")).toBe("Builders");
@@ -431,6 +506,11 @@ describe("the panel's own blocks run its servers, and each server's settings and
         expect(await run("restore-backup", { backup: made }, "s-t")).toEqual(made);
         expect(fs.readFileSync(notes, "utf8")).toBe("kept");
         await expect(run("restore-backup", { backup: { id: "nope", size: 0 } }, "s-t")).rejects.toThrow();
+        // one made without a name says it came from Blocks, not that someone made it by hand
+        const unnamed = await run<BackupRecord>("back-up", {}, "s-t");
+        expect(unnamed.label).toBe(BLOCKS_BACKUP_LABEL);
+        expect(backupMaker(unnamed.label)).toBe("From Blocks");
+        await run("delete-backup", { backup: unnamed }, "s-t");
 
         // a backup location that can't be written to: the backup fails, and says why
         // the folder this computer keeps the server's backups in

@@ -14,7 +14,7 @@ import {
     killConflictingProcess,
     resetWorldFiles,
 } from "../../service/diagnostics";
-import { listInstalledPlugins, deletePlugin, recordPluginInstalls, uninstallAllPlugins, previewPluginInstall, installPluginVersion, pluginTarget, livePluginInstallDeps } from "../../service/plugins";
+import { listInstalledPlugins, deletePlugin, recordPluginInstalls, uninstallAllPlugins, previewPluginInstall, installPluginVersion, installPluginBuild, pluginTarget, livePluginInstallDeps } from "../../service/plugins";
 import {
     listWorldDirs,
     listWorlds,
@@ -23,6 +23,7 @@ import {
     type SetActiveWorldResult,
 } from "../../service/worlds";
 import { updatePanelConfig } from "./config";
+import { PANEL_ID } from "../../service/types";
 import { writeServerProperties } from "../../service/serverProperties";
 import { listMapRegions, renderMapTile } from "../../service/map";
 import { discardWorldTransfer, exportWorld, importWorld } from "../../service/worldTransfer";
@@ -36,7 +37,11 @@ import { installServerSoftware, isInstallRunning, withInstallLock } from "./soft
 import { settleInterruptedWork } from "../../service/recovery";
 import { readLoaderSettings, writeLoaderSetting } from "../../service/loaderSettings";
 import { locateAddonConfig } from "../../service/addonConfig";
-import { findCrossplayJars, prepareCrossplay, readBedrockNaming, readCrossplay, settleBedrockTransport, writeCrossplaySetting } from "../../service/crossplay";
+import { findCrossplayJars, prepareCrossplay, readBedrockNaming, readCrossplay, settleBedrockTransport, writeCrossplaySetting, type CrossplayView } from "../../service/crossplay";
+import { CROSSPLAY, GEYSER_MODRINTH_ID } from "../../software/crossplay";
+import { BEDROCK_PORT_NAME, NETHERNET_PORT_NAME } from "../../core/portNames";
+import { pluginDirName } from "../../core/plugins";
+import { resolveGeyserMCLatest } from "../../lib/geysermc";
 import { claimBedrockPorts } from "../../service/ports";
 import { livePortDeps } from "../../service/portDeps";
 import { readServerIcon, removeServerIcon, setServerIcon } from "../../service/serverIcon";
@@ -56,7 +61,7 @@ import { discardUpload, uploadDatapacks, uploadModpack, uploadPlugins } from "..
 import { liveUploadDeps } from "../../service/addonUploadDeps";
 import { liveModpackDeps } from "../../service/modpackDeps";
 import { assertPlayerName, assertSingleLine } from "../../core/players";
-import { isServerSoftware } from "../../software/catalog";
+import { isServerSoftware, SOFTWARE } from "../../software/catalog";
 import { INSTALL_OWNED_CONFIG_KEYS } from "../../software/installRecord";
 import { providerFor } from "./providers";
 import { isSupportedMcVersion, MIN_SUPPORTED_MC_VERSION, versionSupports } from "../../lib/versionProfile";
@@ -115,6 +120,47 @@ export async function removeWorld(ctx: Server, levelName: unknown): Promise<void
 export async function removePlugin(ctx: Server, filename: unknown): Promise<void> {
     if (!filename || typeof filename !== "string") throw new Error("Filename is required");
     await deletePlugin(ctx, filename);
+}
+
+/**
+ * Turns crossplay on or off, for the Crossplay tab and Blocks alike. On
+ * installs whichever of Geyser and Floodgate is missing, as the Plugins tab
+ * installs anything (checked and recorded, so updates show there), then has
+ * Bedrock players log in through Floodgate and claims their ports. Off moves
+ * both jars to the trash and gives the ports back; their settings folders
+ * stay, so turning it back on keeps them.
+ */
+export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayView> {
+    if (typeof on !== "boolean") throw new Error("Say whether crossplay is on or off");
+    if (isInstallRunning(ctx)) throw new Error(`A server install is running; turn crossplay ${on ? "on" : "off"} once it finishes.`);
+    const software = minecraftSoftware(ctx.state.serverSoftware);
+    const platform = CROSSPLAY[software];
+    if (!platform) throw new Error(`Crossplay needs Paper, Fabric or NeoForge, not ${SOFTWARE[software].name}.`);
+    const jars = await findCrossplayJars(software, loaderDeps(ctx));
+    if (!on) {
+        if (jars.geyser) await deletePlugin(ctx, jars.geyser);
+        if (jars.floodgate) await deletePlugin(ctx, jars.floodgate);
+        await ctx.ports.release(BEDROCK_PORT_NAME);
+        await ctx.ports.release(NETHERNET_PORT_NAME);
+        return readCrossplay(software, loaderDeps(ctx));
+    }
+    const target = pluginTarget(ctx.state);
+    if (!jars.geyser) await installPluginBuild(GEYSER_MODRINTH_ID, undefined, target, livePluginInstallDeps(ctx));
+    if (!jars.floodgate) {
+        const floodgate = platform.floodgate;
+        if (floodgate.kind === "modrinth") await installPluginBuild(floodgate.projectId, undefined, target, livePluginInstallDeps(ctx));
+        else {
+            const { kind, project, platform: build, filename } = floodgate;
+            const latest = await resolveGeyserMCLatest({ kind, project, platform: build }, filename);
+            await ctx.files.download({ url: latest.url, targetPath: `${pluginDirName(software)}/${latest.filename}`, sha256: latest.sha256, appId: PANEL_ID });
+            await recordPluginInstalls(ctx, {
+                set: { [latest.filename]: { projectId: project, slug: project, version: latest.versionNumber, title: "Floodgate", source: { kind, project, platform: build } } },
+            });
+        }
+    }
+    await prepareCrossplay(software, loaderDeps(ctx));
+    await claimBedrockPorts(software, livePortDeps(ctx));
+    return readCrossplay(software, loaderDeps(ctx));
 }
 
 /** Installs a server software for a Minecraft version over the stopped server. */
@@ -304,14 +350,7 @@ export const minecraftCalls: ServerCalls = {
         }
         return writeCrossplaySetting(minecraftSoftware(ctx.state.serverSoftware), inputs?.id, inputs?.value, loaderDeps(ctx));
     },
-    prepareCrossplay: async (ctx: Server) => {
-        if (isInstallRunning(ctx)) {
-            throw new Error("A server install is running; turn crossplay on once it finishes.");
-        }
-        await prepareCrossplay(minecraftSoftware(ctx.state.serverSoftware), loaderDeps(ctx));
-        await claimBedrockPorts(minecraftSoftware(ctx.state.serverSoftware), livePortDeps(ctx));
-        return readCrossplay(minecraftSoftware(ctx.state.serverSoftware), loaderDeps(ctx));
-    },
+    setCrossplay: async (ctx: Server, inputs: { on?: boolean }) => setCrossplay(ctx, inputs?.on),
     readServerIcon: async (ctx) => readServerIcon(loaderDeps(ctx)),
     setServerIcon: async (ctx, inputs) => setServerIcon(inputs?.png, loaderDeps(ctx)),
     removeServerIcon: async (ctx) => {
