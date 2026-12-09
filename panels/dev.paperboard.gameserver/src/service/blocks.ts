@@ -3,7 +3,7 @@
 // adds its own through its service's blocks().
 import type { Server } from "./server";
 import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, blockFileBytes, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, blockFile, blockFileBytes, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -719,6 +719,15 @@ export async function stageBlockFile(ctx: Server, file: BlockFile): Promise<stri
     await nodeFs.mkdir(dir, { recursive: true });
     await nodeFs.writeFile(nodePath.join(dir, blockFileName(file)), blockFileBytes(file));
     return stage;
+}
+
+/** A picture the panel keeps as a data: address (a map, a player's head) as an image a block gives, named `name` and its type's extension. */
+export function pictureFile(name: string, dataUrl: string): BlockFile {
+    const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+    if (!match) throw new Error(`The picture of ${name} isn't a base64 data: address of an image`);
+    const type = match[1]!;
+    const extension = type === "image/svg+xml" ? "svg" : type === "image/jpeg" ? "jpg" : type.slice("image/".length);
+    return blockFile(`${name}.${extension}`, type, Buffer.from(match[2]!, "base64"));
 }
 
 /** Every set as one: a game's blocks beside the shared ones. */
