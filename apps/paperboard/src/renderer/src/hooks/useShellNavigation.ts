@@ -15,6 +15,30 @@ export interface OpenedPanel {
     panelId: string;
 }
 
+// the panel the window shows, kept for this window alone: a reload opens it again
+const SHOWN_KEY = "paperboard:shown-panel";
+
+function readShown(): OpenedPanel | null {
+    try {
+        const kept: unknown = JSON.parse(sessionStorage.getItem(SHOWN_KEY) ?? "null");
+        if (typeof kept !== "object" || kept === null || !("computerId" in kept) || !("panelId" in kept)) return null;
+        const { computerId, panelId } = kept;
+        return typeof computerId === "string" && typeof panelId === "string" ? { computerId, panelId } : null;
+    } catch {
+        // quiet: a reload then starts on the launcher, as a new window does
+        return null;
+    }
+}
+
+function keepShown(shown: OpenedPanel | null): void {
+    try {
+        if (shown) sessionStorage.setItem(SHOWN_KEY, JSON.stringify(shown));
+        else sessionStorage.removeItem(SHOWN_KEY);
+    } catch {
+        // quiet: a reload then starts on the launcher, as a new window does
+    }
+}
+
 // What the window shows: the launcher, or a panel over it.
 export function useShellNavigation(options: ShellNavigationOptions) {
     const { openedPanels, openPanel, panelName } = options.panels;
@@ -28,19 +52,37 @@ export function useShellNavigation(options: ShellNavigationOptions) {
         return shown ? `${shown.computerId}::${shown.panelId}` : null;
     };
 
+    // the panel shown before the window was reloaded, until it opens again or another place is chosen
+    let restoring = readShown();
     // at once: the panel's loading screen measures where its icon flies to as
     // it mounts, so the area it is in has to show by then
     const show = (computerId: string, panelId: string) => batch(() => {
+        restoring = null;
         openPanel(`${computerId}::${panelId}`);
         setPanel({ computerId, panelId });
         setOpen(true);
+        keepShown({ computerId, panelId });
     });
-    const home = () => setOpen(false);
+    const home = () => {
+        restoring = null;
+        setOpen(false);
+        keepShown(null);
+    };
+
+    // the panel shown before a reload, once its computer lists it: one that's gone or disabled stays closed,
+    // and so does one whose computer couldn't say (off), rather than opening when it comes back later
+    createEffect(on(() => restoring && ([options.panels.panelsByComputer()[restoring.computerId], options.panels.panelsLoadError()[restoring.computerId]] as const), (read) => {
+        if (!restoring || !read) return;
+        const [listed, failed] = read;
+        const { computerId, panelId } = restoring;
+        if (listed?.some((p) => p.id === panelId && !p.disabled)) show(computerId, panelId);
+        else if (listed || failed) home();
+    }));
 
     // its frame was let go (removed, disabled, its computer forgotten)
     createEffect(on(openedPanels, (opened) => {
         const key = panelKey();
-        if (key && !opened.includes(key)) setOpen(false);
+        if (key && !opened.includes(key)) home();
     }));
 
     // A panel page holding unsaved work is shown and asked (its own dialog)

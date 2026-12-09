@@ -1,6 +1,8 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, useContext, type Accessor } from "solid-js";
 import { PlacePagesContext, PlaceScopeContext } from "../contexts/place";
-import { backOverPages, canGoBack, createNavigationBack, onBackLayers } from "./navigationBack";
+import { backOverPages, createNavigationBack, reportBack, reportPlacesFrom } from "./navigationBack";
+
+export { PAGE_CRUMBS_EVENT, type PageCrumbsDetail } from "./navigationBack";
 
 // Where the person is: every place open in the document that isn't a dialog
 // (a server, its tab, a file), outermost first. The places are the
@@ -10,9 +12,6 @@ import { backOverPages, canGoBack, createNavigationBack, onBackLayers } from "./
 // [data-paper-host-bars], and the frame's pages draw no bar of their own. The
 // shell's Back leaves the innermost place that can be left ("paperboard:back",
 // see navigationBack), and its breadcrumbs go back to one (GO_TO_PLACE_EVENT).
-
-/** dispatched on window in a framed document when its open places change */
-export const PAGE_CRUMBS_EVENT = "paperui:page-crumbs";
 
 /** dispatched on window to go back to one of the reported places; -1 is the document itself */
 export const GO_TO_PLACE_EVENT = "paperui:go-to-place";
@@ -30,13 +29,6 @@ export function createHostBars(): Accessor<boolean> {
     observer.observe(root, { attributes: true, attributeFilter: [HOST_BARS_ATTRIBUTE] });
     onCleanup(() => observer.disconnect());
     return bars;
-}
-
-export interface PageCrumbsDetail {
-    /** the open places, outermost first */
-    places: { title: string; /** it can be left */ back: boolean }[];
-    /** Back would close something: a place, or a dialog over them */
-    back: boolean;
 }
 
 export interface PlaceOptions {
@@ -70,18 +62,6 @@ const named = () => open.filter((place) => place.title().trim() !== "");
 /** leaves the innermost place inside a slide page that can be left, if one is open */
 export const backInside = (page: symbol): (() => void) | undefined => open.findLast((place) => place.pages.includes(page) && place.canBack())?.back;
 
-let reporting = false;
-function report() {
-    if (reporting || typeof window === "undefined" || window.parent === window) return;
-    reporting = true;
-    // once the changes made together have all settled
-    queueMicrotask(() => {
-        reporting = false;
-        const places = named().map((place) => ({ title: place.title(), back: place.canBack() }));
-        window.dispatchEvent(new CustomEvent<PageCrumbsDetail>(PAGE_CRUMBS_EVENT, { detail: { places, back: canGoBack() } }));
-    });
-}
-
 let going = 0;
 async function goTo(index: number) {
     const mine = ++going;
@@ -103,7 +83,7 @@ let listening = false;
 function listen() {
     if (listening || typeof window === "undefined") return;
     listening = true;
-    onBackLayers(report);
+    reportPlacesFrom(() => named().map((place) => ({ title: place.title(), back: place.canBack() })));
     window.addEventListener(GO_TO_PLACE_EVENT, (event) => {
         void goTo((event as CustomEvent<{ index: number }>).detail.index);
     });
@@ -126,14 +106,14 @@ export function createPlace(options: PlaceOptions): void {
             if (!now) return;
             const at = open.findIndex((other) => other.made > place.made);
             open.splice(at === -1 ? open.length : at, 0, place);
-            report();
+            reportBack();
             onCleanup(() => {
                 open.splice(open.indexOf(place), 1);
-                report();
+                reportBack();
             });
         }),
     );
-    createEffect(on([() => options.title(), canBack], () => isOpen() && report(), { defer: true }));
+    createEffect(on([() => options.title(), canBack], () => isOpen() && reportBack(), { defer: true }));
     // whichever opened last, Back leaves the innermost
     const back = () => open.findLast((other) => other.canBack())?.back();
     createNavigationBack(isOpen, back, { can: canBack, under: true });
