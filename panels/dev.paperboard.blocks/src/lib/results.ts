@@ -170,15 +170,22 @@ class ResultsTray extends Blockly.VerticalFlyout {
     }
 }
 
-/** Gives a canvas its tray; the class is its look (Editor.module.css). */
-export function addResultsTray(workspace: Blockly.WorkspaceSvg, className: string, gap: number): void {
+/** Gives a canvas its tray, which goes with the returned call; the class is its look (Editor.module.css). */
+export function addResultsTray(workspace: Blockly.WorkspaceSvg, className: string, gap: number): () => void {
     const tray = new ResultsTray(workspace.copyOptionsForFlyout(), gap);
     const svg = tray.createDom(Blockly.utils.Svg.SVG);
     Blockly.utils.dom.addClass(svg, className);
     workspace.getInjectionDiv().appendChild(svg);
     tray.init(workspace);
     trays.set(workspace, tray);
-    workspace.addChangeListener((event) => tray.follow(event));
+    const follow = (event: Blockly.Events.Abstract) => tray.follow(event);
+    workspace.addChangeListener(follow);
+    // not the canvas's own flyout, so the canvas doesn't dispose it
+    return () => {
+        workspace.removeChangeListener(follow);
+        trays.delete(workspace);
+        tray.dispose();
+    };
 }
 
 type BlockState = Blockly.serialization.blocks.State;
