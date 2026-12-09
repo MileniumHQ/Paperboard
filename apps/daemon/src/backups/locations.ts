@@ -71,13 +71,20 @@ type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; ic
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
 export const notFound = (message: string) => new RpcError(ErrorCode.NOT_FOUND, message);
 
-function field(input: unknown, name: string, max: number, optional = false): string {
+function field(input: unknown, name: string, max: number, label: string, optional = false): string {
     const value = isRecord(input) ? input[name] : undefined;
     if (value === undefined && optional) return "";
-    if (typeof value !== "string" || (!optional && !value.trim()) || value.length > max) {
-        throw invalidParams(`${name} must be a string of at most ${max} characters`);
+    if (typeof value !== "string") {
+        throw invalidParams(`${label} is invalid.`);
     }
-    return value.trim();
+    const trimmed = value.trim();
+    if (!optional && !trimmed) {
+        throw invalidParams(`${label} is required.`);
+    }
+    if (value.length > max) {
+        throw invalidParams(`${label} must be at most ${max} characters.`);
+    }
+    return trimmed;
 }
 
 export class BackupLocations {
@@ -372,9 +379,9 @@ export class BackupLocations {
     }
 
     async add(input: NewBackupLocation): Promise<BackupLocation> {
-        const label = field(input, "label", LOCATION_LABEL_MAX);
+        const label = field(input, "label", LOCATION_LABEL_MAX, "Name");
         const common = { id: `d-${crypto.randomBytes(6).toString("hex")}`, label, rev: newRev() };
-        if (input?.kind === "device") return this.addDrive(common, field(input, "deviceId", 64));
+        if (input?.kind === "device") return this.addDrive(common, field(input, "deviceId", 64, "Device ID"));
         let location: SignedInLocation;
         const secrets: Array<[string, string]> = [];
         if (input?.kind === "s3") {
@@ -382,26 +389,26 @@ export class BackupLocations {
                 ...common,
                 kind: "s3",
                 s3: {
-                    endpoint: field(input, "endpoint", 512),
-                    region: field(input, "region", 64),
-                    bucket: field(input, "bucket", 63),
-                    prefix: normalizeS3Prefix(field(input, "prefix", 256, true)),
-                    accessKeyId: field(input, "accessKeyId", 256),
+                    endpoint: field(input, "endpoint", 512, "S3 endpoint"),
+                    region: field(input, "region", 64, "Region"),
+                    bucket: field(input, "bucket", 63, "Bucket name"),
+                    prefix: normalizeS3Prefix(field(input, "prefix", 256, "Folder prefix", true)),
+                    accessKeyId: field(input, "accessKeyId", 256, "Access key ID"),
                     pathStyle: input.pathStyle === true,
                 },
             };
-            secrets.push(["secret-key", field(input, "secretAccessKey", 1024)]);
+            secrets.push(["secret-key", field(input, "secretAccessKey", 1024, "Secret access key")]);
         } else if (input?.kind === "gdrive") {
-            location = { ...common, kind: "gdrive", drive: { clientId: field(input, "clientId", 512), folderId: "" } };
-            secrets.push(["client-secret", field(input, "clientSecret", 1024)], ["refresh-token", field(input, "refreshToken", 2048)]);
+            location = { ...common, kind: "gdrive", drive: { clientId: field(input, "clientId", 512, "Client ID"), folderId: "" } };
+            secrets.push(["client-secret", field(input, "clientSecret", 1024, "Client secret")], ["refresh-token", field(input, "refreshToken", 2048, "Refresh token")]);
         } else if (input?.kind === "onedrive") {
-            location = { ...common, kind: "onedrive", oneDrive: { clientId: field(input, "clientId", 512), driveId: "" } };
-            secrets.push(["refresh-token", field(input, "refreshToken", 8192)]);
+            location = { ...common, kind: "onedrive", oneDrive: { clientId: field(input, "clientId", 512, "Client ID"), driveId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192, "Refresh token")]);
         } else if (input?.kind === "dropbox") {
-            location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512), accountId: "" } };
-            secrets.push(["refresh-token", field(input, "refreshToken", 8192)]);
+            location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512, "Client ID"), accountId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192, "Refresh token")]);
         } else {
-            throw invalidParams('kind must be "device", "s3", "gdrive", "onedrive" or "dropbox"');
+            throw invalidParams("Unsupported backup location type.");
         }
         const room = () => {
             if (this.shared().locations().length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
@@ -499,9 +506,9 @@ export class BackupLocations {
         const location = this.added(locationId);
         if (location.kind === "s3") throw invalidParams("A bucket has no sign-in. Remove it and add it again with its new key");
         if (location.kind === "device") throw invalidParams("A storage device has no sign-in");
-        const clientId = field(input, "clientId", 512);
-        const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192) };
-        if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024);
+        const clientId = field(input, "clientId", 512, "Client ID");
+        const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192, "Refresh token") };
+        if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024, "Client secret");
         const signedIn = (was: SignedInLocation): SignedInLocation => {
             switch (was.kind) {
                 case "s3": return was;
