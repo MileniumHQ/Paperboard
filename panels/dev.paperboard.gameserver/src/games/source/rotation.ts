@@ -133,7 +133,8 @@ export function mapCalls(game: SourceGame): ServerCalls {
             const map = mapName(raw);
             if (!(await mapAvailable(game, map))) throw new Error(`${map} is not installed`);
             const running = game.online();
-            await ctx.updateSettings({ map });
+            // choosing the map it starts on is what Setup's last step does: a server installed from Blocks is set up by it
+            await ctx.updateSettings({ map, configured: true });
             if (running) await game.rcon().exec(`changelevel ${map}`);
             await game.loadOptions();
             return { now: running };

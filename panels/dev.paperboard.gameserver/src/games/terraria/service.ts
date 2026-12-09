@@ -12,7 +12,7 @@ import {
 } from "../serviceKit";
 import { terraria } from "./index";
 import { configText, validateOptions, worldName } from "./config";
-import { archiveFor, entrypoint, installDirectories, releases, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
+import { archiveFor, entrypoint, installDirectories, releases, SOFTWARE, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
 import { ModStore, SAVE_DIR } from "./modStore";
 import { searchWorkshop, workshopItems, type ModscanSort } from "../steam/modscan";
 import { addonStageDir } from "../../core/addonUpload";
@@ -210,6 +210,34 @@ export function terrariaService(ctx: Server): GameService {
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
             }, "it generates on the next start"), {
                 commands: [{
+                    id: "install-software",
+                    name: "Install Server Software",
+                    category: "Server",
+                    icon: "deployed_code",
+                    description: "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
+                    text: "Install {software} {version}",
+                    inputs: {
+                        software: { type: "text", name: "Software", choices: SOFTWARE.map((value) => ({ label: softwareName(value), value })) },
+                        version: {
+                            type: "text",
+                            name: "Version",
+                            choices: [
+                                ...releases.map((r) => ({ label: `Terraria ${r.version}`, value: r.version })),
+                                ...tmodloaderReleases.map((r) => ({ label: `tModLoader ${r.version}`, value: r.version })),
+                            ],
+                        },
+                    },
+                    run: async ({ software: raw, version }: { software: string; version: string }) => {
+                        const software = terrariaSoftware(raw);
+                        // a release outside the catalog is refused before the runtime downloads
+                        archiveFor(software, version);
+                        if (software === "tmodloader") {
+                            const runtime = tmodloaderReleaseFor(version).runtime;
+                            if (!(await packageApi.isInstalled(runtime))) await packageApi.download(runtime);
+                        }
+                        await runGameCall(ctx, "terrariaInstall", { software, version });
+                    },
+                }, {
                     id: "set-message-of-the-day",
                     name: "Set Message of the Day",
                     category: "Chat",
