@@ -39,7 +39,8 @@ export function gameServer(game: string, opts: { settings?: Record<string, unkno
     const dir = path.join(process.env.PAPERBOARD_DIR!, "files", PANEL_ID, ...directory.split("/"));
     fs.mkdirSync(dir, { recursive: true });
     writeTree(dir, opts.files ?? {});
-    const server = testServer({ id, game, directory, settings: { ...opts.settings } }, opts.state ?? {});
+    // a server the tests run is set up, as one is once its setup or first install is done; a test of that install says otherwise
+    const server = testServer({ id, game, directory, settings: { configured: true, ...opts.settings } }, opts.state ?? {});
     const exits: ((code: number | undefined) => void)[] = [];
     const primary = server.game.primaryProcessId;
     server.unsubscribe.push(
