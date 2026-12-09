@@ -5,6 +5,7 @@ import * as os from "os";
 import type { WebSocket } from "ws";
 import type { PairingProof, PaperCraneAuth } from "../security/auth";
 import { getDetailedOsInfo } from "../system/osInfo";
+import { PAPERCRANE_VERSION } from "../system/discovery";
 import { mdnsHostName } from "./hostname";
 import { ErrorCode } from "../core/protocol";
 import { isRecord } from "../core/storage";
@@ -30,6 +31,7 @@ async function computerFacts() {
     const osInfo = await getDetailedOsInfo();
     const mdnsName = mdnsHostName();
     return {
+        version: PAPERCRANE_VERSION,
         hostname: os.hostname().replace(/\.local$/i, ""),
         os: osInfo.os,
         osVersion: osInfo.osVersion,

@@ -15,6 +15,7 @@ import { remoteHosts } from "daemon/system/remotes";
 import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
+import { versionMismatchError } from "./PaperCraneConnection";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
@@ -248,7 +249,14 @@ export class ConnectionPool extends EventEmitter {
     private async healthAt(host: string, port: number, cert: string): Promise<string | null> {
         try {
             const res = await pinnedRequest(`https://${bracketHost(host)}:${port}/health`, cert, { timeoutMs: 3000 });
-            return res.ok ? null : `Something other than the Paperboard server daemon answered (HTTP ${res.status})`;
+            if (!res.ok) return `Something other than the Paperboard server daemon answered (HTTP ${res.status})`;
+            let version: unknown;
+            try {
+                version = JSON.parse(res.body.toString("utf8"))?.version;
+            } catch {
+                version = undefined; // quiet: an unparseable /health body is treated as an incompatible/older daemon
+            }
+            return versionMismatchError(typeof version === "string" ? version : undefined);
         } catch (err) {
             return classifyProbeError(err);
         }

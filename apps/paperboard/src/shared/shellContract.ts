@@ -25,6 +25,8 @@ export interface ComputerStatus {
     host: string;
     port: number;
     error?: string;
+    /** set when a paired computer's Paperboard Server version doesn't match this Paperboard */
+    versionMismatch?: { remote?: string; local: string };
 }
 
 /** A paired computer as the shell shows it: never its token or pinned certificate. */

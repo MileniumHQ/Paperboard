@@ -31,21 +31,32 @@ export const ConnectionLostOverlay: Component<ConnectionLostOverlayProps> = (
         >
             <PaperFlex center direction="column" gap="half">
                 <PaperIcon class={styles.icon}>
-                    cloud_off
+                    {props.computer.status?.versionMismatch ? "system_update" : "cloud_off"}
                 </PaperIcon>
                 <PaperText preset="title">
-                    Connection Lost
+                    {props.computer.status?.versionMismatch ? "Update Required" : "Connection Lost"}
                 </PaperText>
-                <PaperText preset="text" class={styles.message}>
-                    Cannot communicate with{" "}
-                    <strong>{props.computer.name}</strong>{" "}
-                    {computerAddress(props.computer, { inSentence: true })}.
-                    Make sure the Paperboard server daemon is running.
-                    Paperboard keeps looking for it on your network, and
-                    reconnects once it's found.
-                </PaperText>
-                <Show when={props.computer.status?.error}>
-                    <PaperText preset="hint" class={styles.message}>
+                <Show
+                    when={props.computer.status?.versionMismatch}
+                    fallback={
+                        <>
+                            <PaperText preset="text" class={styles.message}>
+                                Cannot communicate with{" "}
+                                <strong>{props.computer.name}</strong>{" "}
+                                {computerAddress(props.computer, { inSentence: true })}.
+                                Make sure the Paperboard server daemon is running.
+                                Paperboard keeps looking for it on your network, and
+                                reconnects once it's found.
+                            </PaperText>
+                            <Show when={props.computer.status?.error}>
+                                <PaperText preset="hint" class={styles.message}>
+                                    {props.computer.status?.error}
+                                </PaperText>
+                            </Show>
+                        </>
+                    }
+                >
+                    <PaperText preset="text" class={styles.message}>
                         {props.computer.status?.error}
                     </PaperText>
                 </Show>

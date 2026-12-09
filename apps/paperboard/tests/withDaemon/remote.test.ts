@@ -367,7 +367,7 @@ describe("a paired computer found again", () => {
 
 	// answers pairing with the name it says it answers to, and every sign-in
 	const answering = (mdnsName: string) => (frame: any, reply: (frame: unknown) => void) => {
-		const facts = { hostname: "far", os: "linux", arch: "x64", mdnsName };
+		const facts = { version: PAPERCRANE_VERSION, hostname: "far", os: "linux", arch: "x64", mdnsName };
 		if (frame.action === "auth:pair") reply({ type: "response", id: frame.id, result: { success: true, token: "pc_far", ...facts } });
 		if (frame.action === "auth:verify") reply({ type: "response", id: frame.id, result: { success: true, ...facts } });
 		bothWays(frame, reply);
@@ -518,8 +518,13 @@ async function scriptedRemote(
 	const shown = ShownCode.create("123456", certFingerprint(identity.cert));
 	const frames: string[] = [];
 	const server = https.createServer({ key: identity.key, cert: identity.cert }, (req, res) => {
-		res.writeHead(req.url === "/health" ? 200 : 404);
-		res.end();
+		if (req.url === "/health") {
+			res.writeHead(200, { "Content-Type": "application/json" });
+			res.end(JSON.stringify({ status: "ok", version: PAPERCRANE_VERSION }));
+		} else {
+			res.writeHead(404);
+			res.end();
+		}
 	});
 	const wss = new WebSocketServer({ server });
 	wss.on("connection", (ws) => {
@@ -796,6 +801,43 @@ describe("tunnels and scoped credentials", () => {
 		} finally {
 			await local.close();
 			await fake.close();
+		}
+	});
+});
+
+describe("paired version mismatch refusal", () => {
+	afterEach(stopDaemon);
+
+	test("a paired remote on a different Paperboard Server version is refused with a clear status instead of connecting", async () => {
+		const dir = dataDir();
+		const remote = await startDaemon({ dataDir: dir, host: "0.0.0.0" });
+		const identity = identityOf(dir);
+		const client = new PaperCraneClient({ expectedVersion: "99.0.0", reconnectBaseMs: 60_000 });
+		try {
+			await expect(client.connect("127.0.0.1", remote.port, remote.token, identity.cert)).rejects.toThrow(
+				/older than this Paperboard \(99\.0\.0\)/,
+			);
+			const status = client.getStatus();
+			expect(status.connected).toBe(false);
+			expect(status.versionMismatch).toEqual({ remote: PAPERCRANE_VERSION, local: "99.0.0" });
+			expect(status.error).toContain("Update Paperboard Server on that computer to connect");
+		} finally {
+			client.disconnect();
+		}
+	});
+
+	test("a paired remote on the same Paperboard Server version connects normally", async () => {
+		const dir = dataDir();
+		const remote = await startDaemon({ dataDir: dir, host: "0.0.0.0" });
+		const identity = identityOf(dir);
+		const client = new PaperCraneClient({ expectedVersion: PAPERCRANE_VERSION });
+		try {
+			const status = await client.connect("127.0.0.1", remote.port, remote.token, identity.cert);
+			expect(status.connected).toBe(true);
+			expect(status.versionMismatch).toBeUndefined();
+			expect(status.error).toBeUndefined();
+		} finally {
+			client.disconnect();
 		}
 	});
 });

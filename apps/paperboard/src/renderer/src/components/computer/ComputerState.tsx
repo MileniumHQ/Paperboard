@@ -23,10 +23,16 @@ export const shortAddress = (computer: ComputerInfo) =>
 /** "Connected - studio.local", after a dot that says the same in color. */
 export default function ComputerState(props: { computer: ComputerInfo }) {
     const state = () => (needsPairing(props.computer) ? "unavailable" : computerState(props.computer));
+    const label = () =>
+        needsPairing(props.computer)
+            ? "Needs to be set up again"
+            : props.computer.status.versionMismatch
+              ? "Update required"
+              : WORDS[state()];
     return (
         <span class={styles.state}>
             <span class={styles.dot} classList={{ [styles.connected!]: state() === "connected", [styles.unavailable!]: state() === "unavailable" }} aria-hidden="true" />
-            <span class={styles.text}>{needsPairing(props.computer) ? "Needs to be set up again" : WORDS[state()]} - {shortAddress(props.computer)}</span>
+            <span class={styles.text}>{label()} - {shortAddress(props.computer)}</span>
         </span>
     );
 }
