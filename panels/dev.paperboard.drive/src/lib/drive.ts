@@ -737,7 +737,6 @@ export class Drive {
         }
     }
 
-    /** Writes text to a file, replacing what it held, and makes the folders above it. */
     /** A file's bytes, when it holds at most `most` of them. */
     async readBytes(rel: unknown, most: number): Promise<Buffer> {
         const { full } = await this.item(rel);
