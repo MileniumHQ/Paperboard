@@ -9,6 +9,7 @@ import { getVarCss } from "@mileniumhq/paperui";
 import { blockIcon, blockStyles, type BlockIcon } from "./blockStyles";
 import { PaperTextField, PLACEHOLDER_CLASS } from "./textField";
 import { RESULTS_ICON } from "./results";
+import { PROGRESS_CSS, drawProgress } from "./progress";
 
 export const PAPER_RENDERER = "paper";
 const ICON_FIELD = "PAPER_ICON";
@@ -221,6 +222,7 @@ class PaperConstants extends Blockly.zelos.ConstantProvider {
             `${selector} .${GEAR_CLASS} { pointer-events: none; }`,
             `${selector} .blocklyInsertionMarker>.blocklyPath { fill-opacity: ${this.INSERTION_MARKER_OPACITY}; stroke: none; }`,
             `${selector} .blocklySelected>.blocklyPath.blocklyPathSelected { fill: none; filter: var(--blocklySelectedGlowFilter); }`,
+            ...PROGRESS_CSS(selector),
         ];
     }
 }
@@ -288,6 +290,8 @@ class PaperRenderer extends Blockly.zelos.Renderer {
         for (const input of block.inputList) for (const field of input.fieldRow) if (field instanceof PaperTextField) field.refreshPlaceholder();
         super.render(block);
         paperGear(block);
+        // a running block's fill follows its outline and colour
+        drawProgress(block);
     }
 }
 

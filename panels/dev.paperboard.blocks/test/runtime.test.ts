@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
+import { registryBlockType } from "../src/lib/names";
 
 const JOINED_KEY = `${GAME} /event.joined`;
 
@@ -47,6 +48,58 @@ describe("the service's runtime", () => {
         await s.call.deleteProject({ project: id });
         await until("the run to end", () => !s.state().running[id]);
         expect(s.said(id)).toEqual(["info: The run was stopped"]);
+    });
+
+    test("a block's progress reaches its project's windows while it runs, and goes when it ends, failed or not", async () => {
+        let finish!: (ok: boolean) => void;
+        const s = setup({
+            commands: {
+                download: (_inputs, progress) => {
+                    progress(0.25);
+                    progress(0.25);
+                    progress(0.5);
+                    return new Promise((resolve, reject) => (finish = (ok) => (ok ? resolve("done") : reject(new Error("the download broke")))));
+                },
+            },
+        });
+        await s.ready;
+        const download = { type: registryBlockType({ kind: "command", panelId: GAME, entry: "command.download" }) };
+        const id = await s.make("Downloads", flows(onRun(download)));
+        await s.call.runFlows({ project: id });
+        await until("the download to say how far it is", () => s.progressHeard.length === 2);
+        // the block that runs it is the step under the hat; a repeat says nothing new
+        expect(s.progressHeard).toEqual([[id, { "hat0.DO": 0.25 }], [id, { "hat0.DO": 0.5 }]]);
+        finish(true);
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.progressHeard.at(-1)).toEqual([id, undefined]);
+
+        // a failure clears it too
+        await s.call.runFlows({ project: id });
+        await until("the second download to say how far it is", () => s.progressHeard.length === 5);
+        finish(false);
+        await until("the second run to end", () => !s.state().running[id]);
+        expect(s.progressHeard.slice(3)).toEqual([[id, { "hat0.DO": 0.25 }], [id, { "hat0.DO": 0.5 }], [id, undefined]]);
+        expect(s.said(id).at(-1)).toBe("error: the download broke.");
+
+        // Stop empties it at once, though the download goes on in its panel, and what it says after is not shown
+        let later!: (done: number) => void;
+        const s2 = setup({
+            commands: {
+                download: (_inputs, progress) => {
+                    progress(0.5);
+                    later = progress;
+                    return new Promise(() => {});
+                },
+            },
+        });
+        await s2.ready;
+        const stopped = await s2.make("Stopped", flows(onRun(download)));
+        await s2.call.runFlows({ project: stopped });
+        await until("the third download to say how far it is", () => s2.progressHeard.length === 1);
+        await s2.call.stopFlows({ project: stopped });
+        await until("the stopped run to end", () => !s2.state().running[stopped]);
+        later(0.75);
+        expect(s2.progressHeard).toEqual([[stopped, { "hat0.DO": 0.5 }], [stopped, undefined]]);
     });
 
     test("each project keeps its own last log lines, and a deleted one's go with it", async () => {

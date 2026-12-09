@@ -64,8 +64,8 @@ export function setup(
         storage?: ProjectStorage;
         files?: Map<string, unknown>;
         clock?: Clock;
-        /** commands the flows can run beside "wait", which never ends: each call is kept in `ran` */
-        commands?: Record<string, (inputs: Record<string, unknown>) => unknown>;
+        /** commands the flows can run beside "wait", which never ends: each call is kept in `ran`, and can say how far it is */
+        commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void) => unknown>;
     } = {},
 ) {
     const ran: { panelId: string; command: string; inputs: Record<string, unknown> }[] = [];
@@ -84,11 +84,11 @@ export function setup(
     const blocks: RuntimeDeps["blocks"] = {
         onEvent: (panelId, event, callback, project) => listen(`${panelId} ${project ?? ""}/event.${event}`, callback),
         onChange: (panelId, value, callback, project) => listen(`${panelId} ${project ?? ""}/value.${value}`, () => callback()),
-        run: (async (panelId: string, command: string, inputs: Record<string, unknown>) => {
+        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void }) => {
             const answer = options.commands?.[command];
             if (answer) {
                 ran.push({ panelId, command, inputs });
-                return answer(inputs);
+                return answer(inputs, (done) => called?.onProgress?.(done));
             }
             if (command !== "wait") throw new Error(`the test has no command "${command}"`);
             return new Promise<unknown>(() => {});
@@ -105,9 +105,23 @@ export function setup(
     const runtime = createRuntime({ storage, blocks, handle: registry.panel, ...(options.clock ? { clock: options.clock } : {}) });
     let state: PanelState = structuredClone(blocksContract.state.initial);
     const saves: { project: string; by: string | null }[] = [];
+    // the keyed progress, as the windows would hear it: each change in order
+    const progress = new Map<string, Record<string, number>>();
+    const progressHeard: [string, Record<string, number> | undefined][] = [];
     const ready = runtime.init((patch) => {
         state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
-    }, (one) => void saves.push(one));
+    }, (one) => void saves.push(one), {
+        get: (key) => progress.get(key),
+        set: (key, value) => {
+            progress.set(key, value);
+            progressHeard.push([key, value]);
+        },
+        delete: (key) => {
+            progress.delete(key);
+            progressHeard.push([key, undefined]);
+        },
+        keys: () => [...progress.keys()],
+    });
     const call = runtime.calls;
     const make = async (name: string, saved: SavedFlows) => {
         const made = await call.createProject({ name });
@@ -119,6 +133,6 @@ export function setup(
         for (const listener of listeners.get(key) ?? []) listener(payload);
     };
     const said = (project: string) => state.log.filter((l) => l.project === project).map((l) => `${l.level}: ${l.message}`);
-    return { ready, call, make, subscribers, fire, said, fired, saves, ran, registry, files, runtime, state: () => state };
+    return { ready, call, make, subscribers, fire, said, fired, saves, ran, registry, files, runtime, progressHeard, state: () => state };
 }
 

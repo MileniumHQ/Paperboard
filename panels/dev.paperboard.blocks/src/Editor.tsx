@@ -41,6 +41,7 @@ import "./lib/undrawnFields";
 import { parseEntry, parseRegistryBlockType } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
+import { showProgress } from "./lib/progress";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
 import { PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
@@ -103,10 +104,11 @@ export default function Editor(props: {
         workspace: () => workspace,
         onRegistry: library.setRegistry,
         onNotice: notify,
-        // the log lines from before the flows were shown are on the blocks they name
+        // the log lines from before the flows were shown are on the blocks they name, and the running ones fill as far as they've come
         onLoaded: () => {
             shownLogId = clearedLogId;
             showErrors();
+            showRunProgress();
         },
         needsPreview: () => {
             const project = props.project();
@@ -149,6 +151,30 @@ export default function Editor(props: {
     }
 
     createEffect(on(() => state().log, showErrors));
+
+    // how far each of the project's running blocks that says so has come, as its service says
+    const [progress, setProgress] = createSignal<Record<string, number>>({});
+    onCleanup(service.keyed.progress.follow(projectId)((now) => setProgress(now ?? {})));
+    service.keyed.progress.read(projectId).then(
+        (now) => setProgress(now ?? {}),
+        (err: unknown) => showError("Couldn't show how far the running blocks are", err),
+    );
+    // the blocks filled now, so one that's done is emptied
+    let filled = new Set<string>();
+    function showRunProgress(): void {
+        if (!workspace || !flows.loaded()) return;
+        const now = untrack(progress);
+        for (const id of filled) {
+            const block = workspace.getBlockById(id);
+            if (block && !Object.hasOwn(now, id)) showProgress(block, null);
+        }
+        for (const [id, done] of Object.entries(now)) {
+            const block = workspace.getBlockById(id);
+            if (block) showProgress(block, done);
+        }
+        filled = new Set(Object.keys(now));
+    }
+    createEffect(on(progress, showRunProgress, { defer: true }));
     // it's back: an edit that couldn't be sent is, and what was saved meanwhile is shown
     const connected = createMemo(() => place()?.status === "connected");
     createEffect(on(connected, (back) => back && flows.reconnected(), { defer: true }));

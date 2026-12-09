@@ -42,14 +42,17 @@ const PANEL_SWATCHES: Style[] = [...PANEL_ROLES.map((role) => ({ role })), ...PA
 const PANEL_STYLE_PREFIX = "panel_";
 
 
-/** A #rrggbb colour a share of the way to black: a block's edge, so it shows on its own fill. */
-function edge(hex: string): string {
+/** A #rrggbb colour with each channel at `share` of itself: toward black. */
+function darkened(hex: string, share: number): string {
     const match = /^#([0-9a-f]{6})$/i.exec(hex);
     if (!match) throw new Error(`${hex} isn't a #rrggbb colour, so blocks can't be drawn`);
     const n = parseInt(match[1]!, 16);
-    const darker = (shift: number) => Math.round(((n >> shift) & 0xff) * 0.72);
+    const darker = (shift: number) => Math.round(((n >> shift) & 0xff) * share);
     return `#${[16, 8, 0].map((s) => darker(s).toString(16).padStart(2, "0")).join("")}`;
 }
+
+/** A block's edge, so it shows on its own fill. */
+const edge = (hex: string) => darkened(hex, 0.72);
 
 function blocklyStyle(style: Style): Partial<Blockly.Theme.BlockStyle> {
     const base = token(`--paper-${style.role}`);
@@ -239,11 +242,27 @@ export function blockIcon(block: Blockly.Block): BlockIcon {
     return { symbol: section.icon };
 }
 
-/** The PaperUI colour a block is filled with, as a token's name: a field's for the value typed into it. */
-export function blockFill(block: Blockly.Block): string {
-    if (block.isShadow()) return "field";
+function styleOf(block: Blockly.Block): Style {
     const name = block.getStyleName();
     const style: Style | undefined = name.startsWith(PANEL_STYLE_PREFIX) ? PANEL_SWATCHES[Number(name.slice(PANEL_STYLE_PREFIX.length))] : STYLES[name as BlockStyleName];
     if (!style) throw new Error(`${block.type} has the style "${name}", which Blocks doesn't draw`);
+    return style;
+}
+
+/** The PaperUI colour a block is filled with, as a token's name: a field's for the value typed into it. */
+export function blockFill(block: Blockly.Block): string {
+    if (block.isShadow()) return "field";
+    const style = styleOf(block);
     return style.deep ? `${style.role}-deep` : style.role;
+}
+
+/**
+ * What a running block fills with, left to right, as it says how far it has
+ * come: the dark shade of its colour. That's its role's deep shade, or for a
+ * block already filled with that, a step past it, so the fill still shows.
+ */
+export function progressFill(block: Blockly.Block): string {
+    const style = styleOf(block);
+    const deep = token(`--paper-${style.role}-deep`);
+    return style.deep ? darkened(deep, 0.82) : deep;
 }
