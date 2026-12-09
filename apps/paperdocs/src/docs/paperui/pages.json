@@ -105,14 +105,6 @@
                     "name": "PaperColorChip",
                     "file": "paper-color-chip"
                 },
-                "papercomputeraway": {
-                    "name": "PaperComputerAway",
-                    "file": "paper-computer-away"
-                },
-                "papercomputerselect": {
-                    "name": "PaperComputerSelect",
-                    "file": "paper-computer-select"
-                },
                 "paperconsole": {
                     "name": "PaperConsole",
                     "file": "paper-console"
@@ -145,10 +137,6 @@
                     "name": "PaperFileView",
                     "file": "paper-file-view"
                 },
-                "papergrid": {
-                    "name": "PaperGrid",
-                    "file": "paper-grid"
-                },
                 "papericon": {
                     "name": "PaperIcon",
                     "file": "paper-icon"
@@ -168,10 +156,6 @@
                 "paperkeyvaluelist": {
                     "name": "PaperKeyValueList",
                     "file": "paper-key-value-list"
-                },
-                "paperlayeredicon": {
-                    "name": "PaperLayeredIcon",
-                    "file": "paper-layered-icon"
                 },
                 "paperlink": {
                     "name": "PaperLink",
@@ -313,9 +297,9 @@
                     "name": "PaperVideo",
                     "file": "paper-video"
                 },
-                "paperslidepage": {
-                    "name": "PaperSlidePage",
-                    "file": "paper-slide-page"
+                "paperpreview": {
+                    "name": "PaperPreview",
+                    "file": "paper-preview"
                 }
             }
         },
@@ -348,10 +332,6 @@
                     "name": "PaperPanel",
                     "file": "paper-panel"
                 },
-                "paperpreview": {
-                    "name": "PaperPreview",
-                    "file": "paper-preview"
-                },
                 "papersettinglist": {
                     "name": "PaperSettingList",
                     "file": "paper-setting-list"
@@ -360,13 +340,40 @@
                     "name": "PaperSplit",
                     "file": "paper-split"
                 },
-                "paperwidget": {
-                    "name": "PaperWidget",
-                    "file": "paper-widget"
-                },
                 "paperwizard": {
                     "name": "PaperWizard",
                     "file": "paper-wizard"
+                },
+                "papergrid": {
+                    "name": "PaperGrid",
+                    "file": "paper-grid"
+                },
+                "paperslidepage": {
+                    "name": "PaperSlidePage",
+                    "file": "paper-slide-page"
+                }
+            }
+        },
+        "paperboard": {
+            "name": "Paperboard",
+            "icon": "dashboard",
+            "sort": "alphabetical",
+            "pages": {
+                "papercomputeraway": {
+                    "name": "PaperComputerAway",
+                    "file": "paper-computer-away"
+                },
+                "papercomputerselect": {
+                    "name": "PaperComputerSelect",
+                    "file": "paper-computer-select"
+                },
+                "paperlayeredicon": {
+                    "name": "PaperLayeredIcon",
+                    "file": "paper-layered-icon"
+                },
+                "paperwidget": {
+                    "name": "PaperWidget",
+                    "file": "paper-widget"
                 }
             }
         },

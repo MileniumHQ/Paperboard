@@ -4,7 +4,7 @@ import { Dynamic } from "solid-js/web";
 import { PaperButton } from "../PaperButton";
 import { PaperEmptyState } from "../PaperEmptyState";
 import { PaperLoader } from "../PaperLoader";
-import { previewHost } from "../../templates/PaperPreview/controls";
+import { previewHost } from "../PaperPreview/controls";
 import { cx } from "../../utils/cx";
 import type { PdfDocumentProps, PdfViewerFailure } from "./PdfDocument";
 

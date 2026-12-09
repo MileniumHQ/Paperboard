@@ -1,7 +1,7 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
 import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, Switch } from "solid-js";
-import { PaperLoader } from "../../../components/PaperLoader";
+import { PaperLoader } from "../../PaperLoader";
 import { errorMessage } from "../../../utils/errorMessage";
 import { getVarCss } from "../../../utils/theme";
 

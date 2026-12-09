@@ -17,7 +17,7 @@ import { cx } from "../../utils/cx";
 
 export interface PaperPageHeaderProps
     extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
-    /** Icon glyph name or custom element shown in the leading chip. */
+    /** Icon glyph name or custom element shown before the title. */
     icon?: JSX.Element | string;
     title: JSX.Element | string;
     subtitle?: JSX.Element | string;
@@ -25,7 +25,7 @@ export interface PaperPageHeaderProps
     centerWhenStacked?: boolean;
 }
 
-// One header for a page/tab body: a leading icon chip, title, subtitle, and
+// One header for a page/tab body: a leading icon, title, subtitle, and
 // trailing actions. Flat by design — a border and surface, no shadow — so
 // it sits at the same depth as the content it introduces.
 //
@@ -105,7 +105,7 @@ export function PaperPageHeader(props: ParentProps<PaperPageHeaderProps>) {
                 <Show when={headingShown()}>
                     <div class={styles.heading} ref={headingRef}>
                         <Show when={titleShown() && icon()}>
-                            <span class={styles.iconChip}>
+                            <span class={styles.icon}>
                                 {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
                             </span>
                         </Show>

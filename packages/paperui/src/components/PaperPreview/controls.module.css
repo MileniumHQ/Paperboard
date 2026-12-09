@@ -12,7 +12,7 @@
     gap: var(--paper-uigap-onefourth);
     padding: var(--paper-uigap-onefourth);
     border: var(--paper-border-width) solid var(--paper-border);
-    border-radius: var(--paper-border-radius-pill);
+    border-radius: var(--paper-border-radius);
     background: color-mix(in srgb, var(--paper-surface-raised) 86%, transparent);
     backdrop-filter: var(--paper-blur-medium);
     box-shadow: var(--paper-element-shadow);

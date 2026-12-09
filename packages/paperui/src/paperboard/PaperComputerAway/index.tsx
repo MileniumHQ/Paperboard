@@ -2,13 +2,13 @@ import { createMemo, For, Show, type ParentProps } from "solid-js";
 import { getVarCss } from "../../utils/theme";
 import { keepUnchanged } from "../../utils/keepUnchanged";
 import { PaperFlex } from "../../templates/PaperFlex";
-import { PaperButton } from "../PaperButton";
+import { PaperButton } from "../../components/PaperButton";
 import type { PaperComputerOption } from "../PaperComputerSelect";
-import { PaperEmptyState } from "../PaperEmptyState";
-import { PaperError } from "../PaperError";
-import { PaperIcon } from "../PaperIcon";
+import { PaperEmptyState } from "../../components/PaperEmptyState";
+import { PaperError } from "../../components/PaperError";
+import { PaperIcon } from "../../components/PaperIcon";
 import { PaperPresence } from "../../motion/PaperPresence";
-import { PaperQuote } from "../PaperQuote";
+import { PaperQuote } from "../../components/PaperQuote";
 
 /** A paired computer's service as a panel mirrors it (PaperAPI's everywhere()). */
 export interface PaperComputerService extends PaperComputerOption {

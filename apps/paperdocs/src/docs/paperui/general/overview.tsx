@@ -44,13 +44,18 @@ export default function PaperUiOverviewDoc() {
                 <tbody>
                     <tr>
                         <td>Components</td>
-                        <td>Controls, text, lists, tables, dialogs, feedback, and charts. Each takes tokens through props.</td>
+                        <td>Controls, text, lists, tables, dialogs, feedback, charts, and file previews. Each takes tokens through props.</td>
                         <td>The Components pages, starting with <PaperLink href="/docs/paperui/paperbutton/">PaperButton</PaperLink></td>
                     </tr>
                     <tr>
                         <td>Templates</td>
-                        <td>The layouts a panel is made of: the panel shell, the page column, flex containers, setting lists, split panes, wizards, a file browser, and Home widgets.</td>
+                        <td>The layouts a panel is made of: the panel shell, the page column, flex and grid containers, setting lists, split panes, phone drill-down pages, wizards, and a file browser.</td>
                         <td>The Templates pages, starting with <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink></td>
+                    </tr>
+                    <tr>
+                        <td>Paperboard</td>
+                        <td>The parts that belong to Paperboard itself: choosing a computer, a computer that can't be reached, Home widgets, and app icons.</td>
+                        <td>The Paperboard pages, starting with <PaperLink href="/docs/paperui/papercomputeraway/">PaperComputerAway</PaperLink></td>
                     </tr>
                     <tr>
                         <td>Tokens</td>

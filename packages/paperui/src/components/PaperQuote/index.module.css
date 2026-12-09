@@ -24,6 +24,15 @@
     left: 0;
 }
 
+/* a lone message sits level with the icon instead of along its top */
+.untitled {
+    align-items: center;
+}
+
+.untitled .quoteIcon {
+    margin-top: 0;
+}
+
 .variantMonochrome {
     --quote-accent-color: var(--paper-border-emphasis);
     --quote-bg-color: var(--paper-surface);

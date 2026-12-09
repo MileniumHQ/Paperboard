@@ -1,9 +1,9 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
 import { batch, createEffect, createSignal, on, onCleanup, onMount, Show, useContext } from "solid-js";
-import { PaperButton } from "../../../components/PaperButton";
-import { PaperIcon } from "../../../components/PaperIcon";
-import { PaperLoader } from "../../../components/PaperLoader";
+import { PaperButton } from "../../PaperButton";
+import { PaperIcon } from "../../PaperIcon";
+import { PaperLoader } from "../../PaperLoader";
 import { PictureFitContext } from "../fit";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
 import { needsReading, readPicture } from "./picture";

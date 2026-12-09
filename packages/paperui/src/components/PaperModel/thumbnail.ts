@@ -6,7 +6,7 @@ import { WebGLRenderer } from "three";
 import { loadModel, ModelError } from "./load";
 import { MODEL_MESSAGES } from "./messages";
 import { configureRenderer, Stage } from "./stage";
-import type { PaperModelFormat } from "../../templates/PaperPreview/kinds";
+import type { PaperModelFormat } from "../PaperPreview/kinds";
 
 /** How long the renderer is kept after the last thumbnail, in case more are coming. */
 const IDLE_MS = 20_000;
