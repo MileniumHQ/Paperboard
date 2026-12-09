@@ -31,6 +31,9 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
 
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
+/** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
+const thisComputer = (ctx: RpcContext) => (ctx.peers ? ctx.peers.computers()[0]!.name : "this computer");
+
 const conflict = (what: string, panelId: string) =>
     `Registry namespace is owned by another socket: ${what} for panel "${panelId}" conflicts`;
 
@@ -88,8 +91,8 @@ export const blocksRpc = rpcModule({
     "blocks:call": ({ panelId, entry, request, progressId }, ctx) =>
         answeredAs(() => {
             // a panel this computer doesn't have is said apart from a service that isn't up (yet)
-            if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on this computer`, ErrorCode.NOT_FOUND);
-            if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on this computer`, ErrorCode.DISABLED);
+            if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on ${thisComputer(ctx)}`, ErrorCode.NOT_FOUND);
+            if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on ${thisComputer(ctx)}`, ErrorCode.DISABLED);
             // how far it has come goes to this caller alone
             const onProgress = progressId === undefined ? undefined : (progress: number) => ctx.sendEvent("blocks:progress", { progressId, progress });
             return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress);

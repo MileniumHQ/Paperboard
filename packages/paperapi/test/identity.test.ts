@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { captureServiceBootContext, serviceBootContext } from "../src/boot";
-import { grantedComputerId, resolvePanelId } from "../src/identity";
+import { grantedComputerId, resolvePanelId, thisComputerId } from "../src/identity";
+import { closeTransport, getTransport } from "../src/ipc";
 
-const BOOT_ENV = ["PAPERBOARD_PANEL_ID", "PAPERCRANE_PANEL_TOKEN", "PAPERCRANE_PORT", "PAPERCRANE_TOKEN"];
+const BOOT_ENV = ["PAPERBOARD_PANEL_ID", "PAPERCRANE_PANEL_TOKEN", "PAPERCRANE_PORT", "PAPERCRANE_TOKEN", "PAPERBOARD_COMPUTER_ID"];
 const g = globalThis as any;
 
 afterEach(() => {
@@ -62,5 +63,18 @@ describe("panel and computer identity are granted, never inferred", () => {
         env({ PAPERBOARD_PANEL_ID: "dev.svc", PAPERCRANE_PANEL_TOKEN: "pcp", PAPERCRANE_PORT: "4100" });
         captureServiceBootContext();
         expect(resolvePanelId()).toBe("dev.svc");
+    });
+
+    test("a service is told which computer it runs on: that one is its own connection, and any other is reached through it", () => {
+        env({ PAPERBOARD_PANEL_ID: "dev.svc", PAPERCRANE_PANEL_TOKEN: "pcp", PAPERCRANE_PORT: "4100", PAPERBOARD_COMPUTER_ID: "c-0123456789abcdef" });
+        expect(captureServiceBootContext()).toEqual({ panelId: "dev.svc", token: "pcp", port: 4100, computerId: "c-0123456789abcdef" });
+        expect(thisComputerId()).toBe("c-0123456789abcdef");
+        try {
+            expect(getTransport("c-0123456789abcdef")).toBe(getTransport("local"));
+            expect(getTransport("c-fedcba9876543210").computerId).toBe("c-fedcba9876543210");
+        } finally {
+            closeTransport("local");
+            closeTransport("c-fedcba9876543210");
+        }
     });
 });

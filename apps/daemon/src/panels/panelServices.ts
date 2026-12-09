@@ -112,6 +112,8 @@ export class PanelServicesManager {
     private services = new Map<string, RunningService>();
     private auth: PaperCraneAuth | null = null;
     private port = DEFAULT_LISTEN_PORT;
+    // the id every paired computer knows this one by, which each service is told
+    private computerId: string | null = null;
     // who hears about services starting, getting ready, exiting and failing
     // (the traffic monitor); empty unless someone is watching
     private lifecycleListeners = new Set<(change: MonitorLifecycle) => void>();
@@ -147,16 +149,20 @@ export class PanelServicesManager {
         }
     }
 
-    public init(port: number, auth?: PaperCraneAuth): void {
+    public init(port: number, auth: PaperCraneAuth, computerId: string): void {
         this.port = port;
-        if (auth) this.auth = auth;
+        this.setAuth(auth, computerId);
         this.startAll();
     }
     /** Why the panel's service last failed or exited unasked; undefined once it is ready again. */
     public failure(panelId: string): string | undefined {
         return this.failures.get(panelId);
     }
-    public setAuth(auth: PaperCraneAuth): void { this.auth = auth; }
+    /** What each service is started with: its panel's credential, from `auth`, and the id of the computer it runs on. */
+    public setAuth(auth: PaperCraneAuth, computerId: string): void {
+        this.auth = auth;
+        this.computerId = computerId;
+    }
     public tokenForPanel(panelId: string): string {
         if (!isPanelId(panelId) || !this.auth) return "";
         return this.auth.issuePanelToken(panelId);
@@ -208,9 +214,10 @@ export class PanelServicesManager {
         if (!fs.statSync(script).isFile()) throw new Error(`Service entry is not a file: ${id}`);
         const token = this.tokenForPanel(id);
         if (!token) throw new Error(`Cannot start ${id}: no scoped credential issuer`);
+        if (!this.computerId) throw new Error(`Cannot start ${id}: this computer's id isn't known yet`);
         const { command, prefix } = runtime();
         const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOARD_PANEL_ID: id, PAPERCRANE_PANEL_TOKEN: token,
-            PAPERCRANE_PORT: String(this.port), PAPERBOARD_DIR: this.baseDir };
+            PAPERCRANE_PORT: String(this.port), PAPERBOARD_COMPUTER_ID: this.computerId, PAPERBOARD_DIR: this.baseDir };
         delete env.PAPERCRANE_TOKEN;
         if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
         const child = cp.spawn(command, [...prefix, script], { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
