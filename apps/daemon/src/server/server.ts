@@ -350,6 +350,9 @@ function daemonLifecycle(parts: DaemonParts) {
         selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
+        // one a transfer still holds open is gone at the next start (open wipes the folder)
+        try { blockFilesFor(engine).stop(); }
+        catch (err) { logger.warn("[Paperboard Server] the files blocks were handing on weren't all deleted:", err); }
         removePidFile();
         process.exit(code);
     };
@@ -376,7 +379,6 @@ function daemonLifecycle(parts: DaemonParts) {
         step("leaving the panels as they are", () => keeper.stop());
         step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
-        step("deleting the files blocks were handing on", () => blockFilesFor(engine).stop());
         step("closing the network port", () => peers.stop());
         const closeServers = new Promise<void>((resolve) => {
             let settled = false;
@@ -406,6 +408,8 @@ function daemonLifecycle(parts: DaemonParts) {
             // last-resort sync sweep for anything that survived the grace period
             step("sweeping remaining panel services", () => panelServices.stopAll());
             step("sweeping remaining workloads", () => engine.killAllClients());
+            // once nothing can still be writing one
+            step("deleting the files blocks were handing on", () => blockFilesFor(engine).stop());
             process.off("exit", onExit);
             if (!config.noAuth && !config.headless) {
                 process.exit(0);

@@ -24,7 +24,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Transform } from "stream";
 import { pipeline } from "stream/promises";
-import { BLOCK_FILE_REF, blockFilesIn, isBlockFile, isMediaType, type BlockFile } from "@mileniumhq/paperapi/blocksSchema";
+import { BLOCK_FILE_REF, BLOCK_FILES_PATH, MAX_BLOCK_FILE_RELEASE, blockFilesIn, isBlockFile, isMediaType, type BlockFile } from "@mileniumhq/paperapi/blocksSchema";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { logger } from "../core/logger";
 import { ErrorCode } from "../core/protocol";
@@ -37,12 +37,11 @@ import type { PaperCraneAuth } from "../security/auth";
 import { pinnedTlsOptions } from "../security/pinnedTls";
 import { replyText as reply, sendFileStream } from "./dav";
 
-export const BLOCK_FILES_PREFIX = "/block-files";
 /** how long a file nobody let go of is kept after it was last used */
 export const BLOCK_FILE_KEEP_MS = 24 * 60 * 60_000;
 const SWEEP_MS = 60 * 60_000;
-/** how many refs one release names */
-export const MAX_RELEASE = 1024;
+/** what a file kept here must leave free on the disk, which is the one people's data and worlds are on */
+const KEEP_FREE_BYTES = 512 * 1024 * 1024;
 /** a file brought from another computer that sends nothing for this long is given up on */
 const PULL_IDLE_MS = 60_000;
 
@@ -56,6 +55,8 @@ interface Kept {
     readers: Set<string>;
     usedAt: number;
 }
+
+const noRoom = (name: string) => new Refusal(`There isn't room on this computer for ${name}: free up space and try again`, ErrorCode.UNAVAILABLE);
 
 const gone = (name?: string) =>
     new Refusal(`${name ?? "That file"} is no longer kept. A file a block gives lasts until its flow ends, or a day`, ErrorCode.NOT_FOUND);
@@ -97,10 +98,10 @@ export class BlockFiles {
     /** Deletes what wasn't used for a day, and what couldn't be deleted before. */
     sweep(): void {
         const before = this.now() - BLOCK_FILE_KEEP_MS;
-        for (const [ref, kept] of this.kept) if (kept.usedAt < before) this.delete(ref);
+        for (const [ref, kept] of this.kept) if (kept.usedAt < before) void this.delete(ref);
         for (const ref of this.undeleted) {
             this.undeleted.delete(ref);
-            this.delete(ref);
+            void this.delete(ref);
         }
     }
 
@@ -108,14 +109,22 @@ export class BlockFiles {
         return path.join(this.dir, ref);
     }
 
-    private delete(ref: string): void {
+    /** Gone at once for every reader, and settled once it's off the disk or left for the next sweep. */
+    private async delete(ref: string): Promise<void> {
         this.kept.delete(ref);
-        fs.rm(this.pathOf(ref), { force: true }, (err) => {
-            if (!err) return;
+        try {
+            await fs.promises.rm(this.pathOf(ref), { force: true });
+        } catch (err) {
             // Windows keeps a file another read still has open: the next sweep tries again
             this.undeleted.add(ref);
             logger.warn(`[block-files] ${ref} could not be deleted yet: ${errorMessage(err)}`);
-        });
+        }
+    }
+
+    /** How many bytes a file may still take here. */
+    private async room(): Promise<number> {
+        const disk = await fs.promises.statfs(this.dir);
+        return Math.max(0, disk.bavail * disk.bsize - KEEP_FREE_BYTES);
     }
 
     private handle(ref: string, kept: Kept): BlockFile {
@@ -136,12 +145,16 @@ export class BlockFiles {
     async receive(req: http.IncomingMessage, as: FileReader, name: string, type: string, signal?: AbortSignal): Promise<BlockFile> {
         if (!name.trim() || name.length > 255) throw new Refusal(`A file's name is 1 to 255 characters`, ErrorCode.INVALID_PARAMS);
         if (!isMediaType(type)) throw new Refusal(`A file's media type is written as image/png`, ErrorCode.INVALID_PARAMS);
+        const room = await this.room();
+        const said = Number(req.headers["content-length"]);
+        if (said > room) throw noRoom(name);
         const ref = crypto.randomBytes(16).toString("hex");
         let size = 0;
+        // a stream says no size ahead: it's stopped once it would leave the disk too full
         const counter = new Transform({
             transform(chunk: Buffer, _encoding, done) {
                 size += chunk.length;
-                done(null, chunk);
+                done(size > room ? noRoom(name) : null, chunk);
             },
         });
         try {
@@ -175,8 +188,8 @@ export class BlockFiles {
      * computer's are let go of there, for `as`. How many went.
      */
     async release(files: readonly { ref: string; computer: string }[], as: FileReader): Promise<number> {
-        if (files.length > MAX_RELEASE) throw new Refusal(`One release names at most ${MAX_RELEASE} files`, ErrorCode.INVALID_PARAMS);
-        let released = 0;
+        if (files.length > MAX_BLOCK_FILE_RELEASE) throw new Refusal(`One release names at most ${MAX_BLOCK_FILE_RELEASE} files`, ErrorCode.INVALID_PARAMS);
+        const deleting: Promise<void>[] = [];
         const elsewhere = new Map<string, { ref: string; computer: string }[]>();
         for (const file of files) {
             if (file.computer !== this.ownId()) {
@@ -185,9 +198,11 @@ export class BlockFiles {
             }
             const kept = this.kept.get(file.ref);
             if (!kept || (as !== null && !kept.readers.has(as))) continue;
-            this.delete(file.ref);
-            released++;
+            deleting.push(this.delete(file.ref));
         }
+        // answered once they're off the disk
+        await Promise.all(deleting);
+        let released = deleting.length;
         const there = await Promise.all(
             [...elsewhere].map(async ([computer, theirs]) => {
                 if (!this.peers) throw new Refusal("Files kept by another computer can't be let go of: this one has none paired", ErrorCode.NOT_FOUND);
@@ -229,14 +244,14 @@ export class BlockFiles {
                 swap.set(file.ref, here);
             }
         } catch (err) {
-            for (const ref of brought) this.delete(ref);
+            await Promise.all(brought.map((ref) => this.delete(ref)));
             throw err;
         }
         return { request: swap.size ? replaceFiles(request, swap) : request, brought };
     }
 
     /** The answer `callee` gave `caller`: its files are given to the caller, and what was brought for the call goes unless the answer holds it. */
-    settle(brought: readonly string[], answer: unknown, callee: string, caller: FileReader): void {
+    async settle(brought: readonly string[], answer: unknown, callee: string, caller: FileReader): Promise<void> {
         const answered = new Set<string>();
         for (const file of blockFilesIn(answer)) {
             if (file.computer !== this.ownId()) continue;
@@ -246,7 +261,7 @@ export class BlockFiles {
             kept.usedAt = this.now();
             if (caller !== null) kept.readers.add(caller);
         }
-        for (const ref of brought) if (!answered.has(ref)) this.delete(ref);
+        await Promise.all(brought.filter((ref) => !answered.has(ref)).map((ref) => this.delete(ref)));
     }
 
     /** A file another computer keeps, copied here for a call; `caller` must be able to read it there. */
@@ -261,10 +276,11 @@ export class BlockFiles {
             throw new Refusal(`${file.name} is kept by a computer that can't be reached. Make sure it's on and connected`, ErrorCode.UNAVAILABLE);
         }
         const { name, type, size } = asked.answer as { name: string; type: string; size: number };
+        if (size > (await this.room())) throw noRoom(name);
         const ref = crypto.randomBytes(16).toString("hex");
         const host = asked.host.includes(":") && !asked.host.startsWith("[") ? `[${asked.host}]` : asked.host;
         try {
-            await download(`https://${host}:${asked.port}${BLOCK_FILES_PREFIX}/${encodeURIComponent(file.computer)}/${file.ref}`, asked.token, asked.cert, this.pathOf(ref), size, signal);
+            await download(`https://${host}:${asked.port}${BLOCK_FILES_PATH}/${encodeURIComponent(file.computer)}/${file.ref}`, asked.token, asked.cert, this.pathOf(ref), size, signal);
         } catch (err) {
             await fs.promises.rm(this.pathOf(ref), { force: true });
             if (signal?.aborted) throw signal.reason;
@@ -287,7 +303,9 @@ function replaceFiles(value: unknown, swap: Map<string, BlockFile>): unknown {
 /** Streams a paired computer's file to `target`, which must end up exactly `size` bytes. */
 function download(url: string, token: string, cert: string, target: string, size: number, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
+        let answered: http.IncomingMessage | null = null;
         const req = https.get(url, { headers: { Authorization: `Bearer ${token}` }, agent: false, signal, ...pinnedTlsOptions(cert) }, (res) => {
+            answered = res;
             if (res.statusCode !== 200) {
                 res.resume();
                 reject(new Error(`it answered ${res.statusCode}`));
@@ -307,7 +325,8 @@ function download(url: string, token: string, cert: string, target: string, size
             );
         });
         req.setTimeout(PULL_IDLE_MS, () => req.destroy(new Error("it stopped sending")));
-        req.on("error", reject);
+        // once it answers, only the pipeline settles, after the file it writes is closed
+        req.on("error", (err) => (answered ? answered.destroy(err) : reject(err)));
     });
 }
 
@@ -343,7 +362,7 @@ export async function handleBlockFileRequest(store: BlockFiles, auth: PaperCrane
         return;
     }
     const method = (req.method || "GET").toUpperCase();
-    const rest = url.pathname.slice(BLOCK_FILES_PREFIX.length);
+    const rest = url.pathname.slice(BLOCK_FILES_PATH.length);
     try {
         if (method === "POST" && rest === "") {
             const abort = new AbortController();

@@ -1,6 +1,7 @@
 // The Blocks registry (PaperAPI's blocksApi): panels register types,
 // commands, values, events and templates here, each one entry named
 // "kind.id" (or "project/kind.id"), and the Blocks panel lists and calls them.
+import { WebSocket } from "ws";
 import { blocksRegistry } from "../server/actions";
 import { ErrorCode } from "../core/protocol";
 import type { RpcContext } from "./context";
@@ -114,15 +115,21 @@ export const blocksRpc = rpcModule({
                 calls.set(callId, cancel);
                 cancellable.set(ctx.ws, calls);
             }
+            // a caller that goes while a file is still being brought is never called for: the
+            // registry only drops the calls of a closed socket it already holds
+            const gone = () => cancel.abort(new Error("The caller stopped waiting for it"));
+            ctx.ws.once("close", gone);
+            if (ctx.ws.readyState !== WebSocket.OPEN) gone();
             let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
             let answer: unknown;
             try {
                 handed = await files.handOn(request ?? null, caller, panelId, cancel.signal);
-                answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, callId === undefined ? undefined : cancel.signal);
+                answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, cancel.signal);
                 return answer;
             } finally {
+                ctx.ws.off("close", gone);
                 if (callId !== undefined) calls.delete(callId);
-                if (handed) files.settle(handed.brought, answer, panelId, caller);
+                if (handed) await files.settle(handed.brought, answer, panelId, caller);
             }
         }),
     // a panel lets go as itself; only a host (another computer's daemon) lets go for a panel it names
