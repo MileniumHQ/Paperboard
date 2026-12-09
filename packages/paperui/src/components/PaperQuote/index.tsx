@@ -42,7 +42,7 @@ export function PaperQuote(props: ParentProps<PaperQuoteProps>) {
     return (
         <div
             {...rest}
-            class={cx(styles.PaperQuote, variantClass(), local.class)}
+            class={cx(styles.PaperQuote, variantClass(), !title() && styles.untitled, local.class)}
             classList={local.classList}
             style={roleStyle()}
         >
