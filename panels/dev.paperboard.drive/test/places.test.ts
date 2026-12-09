@@ -137,46 +137,49 @@ describe("places", () => {
 
     test("a folder that holds Paperboard's data links, and shows the data folder without letting anything into it or taking it along", async () => {
         const { dir, places, folder } = await openPlaces();
-        // Paperboard's data folder is dir/data here, where Settings may move it; .paperboard is where it is by default
+        // Paperboard's data folder is dir/data here; a .paperboard beside it is a copy (an old home folder's), and a folder like any other
         for (const data of [".paperboard", "data"]) fs.writeFileSync(path.join(folder(data), "secrets.json"), "{}");
-        fs.writeFileSync(path.join(folder("home/Notes"), "a.txt"), "a");
         fs.writeFileSync(path.join(folder("home/Old/.paperboard"), "secrets.json"), "{}");
         await expect(places.link(folder("data/inside"))).rejects.toThrow("is in Paperboard's data folder");
         const linked = await places.drive((await places.link(dir)).id);
 
-        const shown = (await linked.list("")).filter((entry) => entry.paperboardData).map((entry) => entry.name).sort();
-        expect(shown).toEqual([".paperboard", "data"]);
-        for (const data of [".paperboard", "data"]) {
-            for (const refused of [
-                () => linked.list(data),
-                () => linked.readText(`${data}/secrets.json`),
-                () => linked.rename(data, "mine"),
-                () => linked.toTrash([data]),
-                () => linked.delete([data]),
-                () => linked.move([data], "home"),
-                () => linked.createFolder(data, "new"),
-                () => linked.uploadBegin(data, "a.txt", 1),
-            ]) {
-                await expect((async () => refused())()).rejects.toThrow("Paperboard's data folder");
-            }
+        expect((await linked.list("")).filter((entry) => entry.paperboardData).map((entry) => entry.name)).toEqual(["data"]);
+        for (const refused of [
+            () => linked.list("data"),
+            () => linked.readText("data/secrets.json"),
+            () => linked.rename("data", "mine"),
+            () => linked.toTrash(["data"]),
+            () => linked.delete(["data"]),
+            () => linked.move(["data"], "home"),
+            () => linked.createFolder("data", "new"),
+            () => linked.uploadBegin("data", "a.txt", 1),
+        ]) {
+            await expect((async () => refused())()).rejects.toThrow("Paperboard's data folder");
         }
-        await expect(linked.createFolder("home", ".paperboard")).rejects.toThrow("Paperboard's data folder");
-        // a folder that holds it isn't deleted, trashed or copied with it
-        await expect(linked.delete(["home/Old"])).rejects.toThrow("holds Paperboard's data folder");
-        await expect(linked.toTrash(["home/Old"])).rejects.toThrow("holds Paperboard's data folder");
-        expect((await linked.parts("")).filter((part) => !part.paperboardData).map((part) => part.name)).toEqual(["home"]);
-        expect(fs.readdirSync(path.join(dir, ".paperboard"))).toEqual(["secrets.json"]);
+        expect((await linked.parts("")).filter((part) => part.paperboardData).map((part) => part.name)).toEqual(["data"]);
+        expect(fs.readdirSync(path.join(dir, "data"))).toContain("secrets.json");
+        // a copy opens, and goes like anything else
+        expect(await linked.readText(".paperboard/secrets.json")).toBe("{}");
+        await linked.toTrash(["home/Old"]);
+        await linked.delete([".paperboard"]);
+        expect(fs.existsSync(path.join(dir, ".paperboard"))).toBe(false);
     });
 
-    test("what holds Paperboard's data folder where Settings moved it can't be renamed or moved, inside or out of its place", async () => {
+    test("what holds Paperboard's data folder where Settings moved it can't be renamed, moved or deleted, inside or out of its place", async () => {
         const { dir, places, folder } = await openPlaces(undefined, [], "home/Documents/Paperboard");
         fs.writeFileSync(path.join(folder("home/Documents/Paperboard"), "secrets.json"), "{}");
         folder("home/Other");
         const home = await places.link(folder("home"));
         const linked = await places.drive(home.id);
-        await expect(linked.rename("Documents", "Docs")).rejects.toThrow("“Documents” holds Paperboard's data folder.");
-        await expect(linked.move(["Documents"], "Other")).rejects.toThrow("“Documents” holds Paperboard's data folder.");
-        await expect(linked.movable("Documents")).rejects.toThrow("“Documents” holds Paperboard's data folder.");
+        for (const refused of [
+            () => linked.rename("Documents", "Docs"),
+            () => linked.move(["Documents"], "Other"),
+            () => linked.movable("Documents"),
+            () => linked.toTrash(["Documents"]),
+            () => linked.delete(["Documents"]),
+        ]) {
+            await expect(refused()).rejects.toThrow("“Documents” holds Paperboard's data folder.");
+        }
         await linked.movable("Other");
         expect(fs.readdirSync(path.join(dir, "home/Documents/Paperboard"))).toEqual(["secrets.json"]);
     });

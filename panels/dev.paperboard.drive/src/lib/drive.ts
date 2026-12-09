@@ -29,8 +29,6 @@ export const NAME_BYTES = 255;
  * a slow connection. With no page left, uploads end at once (endUploads).
  */
 export const UPLOAD_IDLE_MS = 10 * 60_000;
-/** Paperboard's data folder, where it is unless it was moved: shown, never opened, changed or taken along. */
-export const PAPERBOARD_FOLDER = ".paperboard";
 const PAPERBOARD_DATA = "Paperboard's data folder can't be opened or changed in Drive.";
 /** The most uploads under way at once. */
 export const UPLOADS_AT_ONCE = 32;
@@ -81,7 +79,6 @@ export function nameProblem(name: unknown): string | null {
     if (name.includes("\0")) return "A name can't have a null character in it.";
     if (/[\x00-\x1f\x7f]/.test(name)) return "A name can't have control characters in it.";
     if (name === TRASH_NAME) return `“${name}” can't be a name: it's what Drive calls its trash.`;
-    if (name === PAPERBOARD_FOLDER) return `“${name}” can't be a name: it's Paperboard's data folder.`;
     if (Buffer.byteLength(name, "utf8") > NAME_BYTES) return `A name can be at most ${NAME_BYTES} bytes long.`;
     return null;
 }
@@ -223,9 +220,11 @@ export class Drive {
         await this.endUploads();
     }
 
-    /** Whether a folder on disk is Paperboard's data folder: by its name, or as where Settings moved it. */
+    /**
+     * Whether a folder on disk is this computer's Paperboard data folder, where
+     * it is now: a copy of one (an old home folder's backup) is a folder like any other.
+     */
     private async isPaperboard(full: string): Promise<boolean> {
-        if (path.basename(full) === PAPERBOARD_FOLDER) return true;
         if (this.realPaperboard === null) return false;
         const real = await fs.promises.realpath(full).catch((err: unknown) => {
             if (isMissing(err) || isUnreachable(err)) return null;
@@ -619,7 +618,10 @@ export class Drive {
     async toTrash(paths: unknown): Promise<string[]> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
         const items = await Promise.all(outermost(paths).map((p) => this.item(p)));
-        for (const { full } of items) await this.holdsNothingHidden(full);
+        for (const { full } of items) {
+            await this.leavesDataWhereItIs(full);
+            await this.holdsNothingHidden(full);
+        }
         const gone: { id: string; full: string }[] = [];
         try {
             for (const { rel, full } of items) gone.push({ id: this.trash.put(rel, full), full });
@@ -692,13 +694,17 @@ export class Drive {
     async delete(paths: unknown): Promise<void> {
         if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
         const items = await Promise.all(paths.map((p) => this.item(p)));
-        for (const item of items) await this.holdsNothingHidden(item.full);
+        for (const item of items) {
+            await this.leavesDataWhereItIs(item.full);
+            await this.holdsNothingHidden(item.full);
+        }
         for (const item of items) await fs.promises.rm(item.full, { recursive: true, force: true });
     }
 
     /**
-     * Refuses to move what holds Paperboard's data folder where Settings put it
-     * (a linked home folder's Documents, say): Paperboard would lose its data.
+     * Refuses to move, rename, trash or delete what holds Paperboard's data
+     * folder (a linked home folder's Documents, where Settings put it, say):
+     * Paperboard would lose its data.
      */
     private async leavesDataWhereItIs(full: string): Promise<void> {
         if (this.realPaperboard === null || !(await fs.promises.lstat(full)).isDirectory()) return;
@@ -726,7 +732,6 @@ export class Drive {
         for (const entry of entries) {
             if (!entry.isDirectory()) continue;
             if (entry.name === TRASH_NAME) throw new Error(`“${path.basename(full)}” has a trash of its own. Empty it first.`);
-            if (await this.isPaperboard(path.join(full, entry.name))) throw new Error(`“${path.basename(full)}” holds Paperboard's data folder.`);
             if (building.has(path.join(real, entry.name))) throw new Error(`Something is still on its way into “${path.basename(full)}”.`);
             await this.holdsNothingHidden(path.join(full, entry.name));
         }
