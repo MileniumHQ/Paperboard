@@ -10,8 +10,7 @@ import type { Server } from "./server";
 import type { BlockChoice, BlockEventDefinition, BlockSet, BlockTemplateDefinition, BlockTypeDefinition } from "@mileniumhq/paperapi";
 import type { GameServerState } from "./types";
 import { TRIGGER_IDS } from "./contract";
-import { startServerInstance } from "./lifecycle";
-import { restartFromBlocks, stopFromBlocks } from "./blocks";
+import { restartFromBlocks, startFromBlocks, stopFromBlocks } from "./blocks";
 
 
 /** One server as the panel's own blocks read it. */
@@ -177,10 +176,10 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 name: "Start Server",
                 category: "Servers",
                 icon: "power",
-                description: "Launches the server; it is online once it finishes starting",
+                description: "Launches the server; done once it is online, and fails when it stops before that",
                 text: "Start {server}",
                 inputs: { server },
-                run: ({ server }: { server: string }) => host.operate(idOf(server), (ctx) => startServerInstance(ctx)),
+                run: ({ server }: { server: string }, run) => host.operate(idOf(server), (ctx) => startFromBlocks(ctx, run.signal)),
             },
             {
                 id: "stop-server",

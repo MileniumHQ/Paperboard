@@ -154,6 +154,10 @@ export async function startServerInstance(
     // refused to the caller, and said in the console for the restarts that
     // have none: a half-settled server folder is not a launch failure
     try {
+        // a server made from Blocks has no game until it's set up; its launch would only fail on what's missing
+        if (ctx.settings.configured !== true) {
+            throw new Error(`${ctx.name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.`);
+        }
         assertRecoverySettled(ctx, "starting the server");
         refuseIfHeld(ctx);
     }

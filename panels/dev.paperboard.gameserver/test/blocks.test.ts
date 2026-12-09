@@ -258,6 +258,27 @@ describe("each server is a Blocks project with its game's blocks", () => {
         await expect(read("files", { folder: ".." })).rejects.toThrow();
     });
 
+    test("a start that ends before the server is online fails Start, and one that's stopped stops waiting", async () => {
+        const plan = path.join(serverDir, "fake-server.json");
+        const kept = fs.readFileSync(plan, "utf8");
+        fs.writeFileSync(plan, JSON.stringify({ ...JSON.parse(kept), exitBeforeDone: 1 }));
+        try {
+            await expect(run("start-server")).rejects.toThrow("Survival stopped before it was online. Logs has what it printed.");
+            expect(await read("server-status")).toBe("offline");
+        } finally {
+            fs.writeFileSync(plan, kept);
+        }
+        // a run stopped while the server starts ends; the server goes on starting
+        const state = servicesState();
+        const stopped = new AbortController();
+        const starting = blocksApi.run(PANEL_ID, "start-server", {}, { project: "s-a", signal: stopped.signal });
+        await state.waitFor("s-a", (s) => s.serverStatus === "starting" || s.serverStatus === "online", "s-a starting");
+        stopped.abort(new Error("Stopped"));
+        await expect(starting).rejects.toThrow();
+        await state.waitFor("s-a", (s) => s.serverStatus === "online", "s-a online");
+        await run("stop-server");
+    });
+
     test("the values read the players online, and a kick announces the change before a fresh read shows it", async () => {
         const state = servicesState();
         const changed = new Set<string>();
@@ -363,6 +384,9 @@ describe("the panel's own blocks run its servers, and each server's settings and
             expect(await panelRead("servers")).toEqual(["s-a", "s-t", made]);
             expect((await blocksApi.projects(PANEL_ID)).find((p) => p.id === made)?.name).toBe("Creative");
             expect(await field(made, "game")).toBe("Minecraft");
+            // it has no game until it's set up, and Start says so instead of failing on what's missing
+            await expect(panelRun("start-server", { server: made })).rejects.toThrow("Creative isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.");
+            expect(await field(made, "status")).toBe("offline");
 
             expect(await panelRun("rename-server", { server: made, name: "Builders" })).toBeNull();
             expect(await field(made, "name")).toBe("Builders");

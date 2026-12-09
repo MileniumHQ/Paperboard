@@ -149,6 +149,33 @@ const DAILY_RESTART_CHOICES = [
     }),
 ];
 
+/**
+ * Starts a server, as Start the Server does: done once it is online. A start
+ * that ends offline first (a crash, a missing file) fails, since a flow after
+ * it would act on a server that isn't there. A stopped run stops waiting; the
+ * server keeps starting.
+ */
+export async function startFromBlocks(ctx: Server, signal?: AbortSignal): Promise<void> {
+    await startServerInstance(ctx);
+    await new Promise<void>((resolve, reject) => {
+        const end = (settle: () => void) => {
+            unwatch();
+            signal?.removeEventListener("abort", aborted);
+            settle();
+        };
+        const check = () => {
+            const status = ctx.state.serverStatus;
+            if (status === "online") end(resolve);
+            else if (status === "offline") end(() => reject(new Error(`${ctx.name} stopped before it was online. Logs has what it printed.`)));
+        };
+        const aborted = () => end(() => reject(signal!.reason));
+        const unwatch = ctx.watchState(check);
+        signal?.addEventListener("abort", aborted, { once: true });
+        if (signal?.aborted) aborted();
+        else check();
+    });
+}
+
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
 export async function stopFromBlocks(ctx: Server): Promise<void> {
     if (ctx.state.serverStatus === "restarting") throw new Error("The server is restarting; stop it once it is online");
@@ -288,8 +315,8 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 name: "Start the Server",
                 category: "Server",
                 icon: "power",
-                description: "Launches the server; it is online once it finishes starting",
-                run: () => startServerInstance(ctx),
+                description: "Launches the server; done once it is online, and fails when it stops before that",
+                run: (_inputs, run) => startFromBlocks(ctx, run.signal),
             },
             {
                 id: "stop-server",
@@ -527,7 +554,7 @@ export function updateBlocks(ctx: Server): BlockSet {
                 name: "Update the Server",
                 category: "Server",
                 icon: "system_update_alt",
-                description: "Installs the newest build of the game, as the Updates tab does; the server must be stopped",
+                description: "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped",
                 run: () => ctx.game.installUpdate!(),
             },
         ],
