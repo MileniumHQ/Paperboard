@@ -206,6 +206,11 @@ export interface BlockCommandDefinition<I = any, O = any> extends BlockDefinitio
      * for a core type or a list; a custom type is called by its own name.
      */
     outputName?: string;
+    /**
+     * It may give back nothing (null or undefined): the modpack a server
+     * without one has. It reads as nothing, and "has a value" tells it apart.
+     */
+    outputOptional?: boolean;
     run: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
@@ -217,6 +222,11 @@ export interface BlockValueDefinition<I = any, O = any> extends BlockDefinitionB
      * that never says so.
      */
     changes?: boolean;
+    /**
+     * It may be nothing (null or undefined): the world of a server that has
+     * none yet. It reads as nothing, and "has a value" tells it apart.
+     */
+    optional?: boolean;
     read: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
@@ -481,6 +491,8 @@ export function validateBlockDefinitions(set: {
             if (command.outputName !== undefined) assertLabel(command.outputName, `${label} output`);
             else if (parseTypeRef(command.output).kind !== "custom") throw new Error(`${label} gives back ${command.output}, so it needs an outputName that says what that is`);
         } else if (command.outputName !== undefined) throw new Error(`${label} has an outputName but no output`);
+        if (command.outputOptional !== undefined && typeof command.outputOptional !== "boolean") throw new Error(`${label} outputOptional must be true or false`);
+        if (command.outputOptional && command.output === undefined) throw new Error(`${label} has outputOptional but no output`);
         if (typeof command.run !== "function") throw new Error(`${label} needs run`);
     }
     for (const value of set.values ?? []) {
@@ -489,6 +501,7 @@ export function validateBlockDefinitions(set: {
         assertType(value.type, `${label} type`, known);
         if (typeof value.read !== "function") throw new Error(`${label} needs read`);
         if (value.changes !== undefined && typeof value.changes !== "boolean") throw new Error(`${label} changes must be true or false`);
+        if (value.optional !== undefined && typeof value.optional !== "boolean") throw new Error(`${label} optional must be true or false`);
     }
     for (const event of set.events ?? []) {
         const label = assertBase(event, "event");

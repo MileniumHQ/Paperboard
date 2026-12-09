@@ -364,8 +364,8 @@ function describe(b: BlockInfo, descriptionChars: number) {
         };
     }
     const withInputs = { ...base, ...(Object.keys(inputs).length ? { inputs } : {}) };
-    if (s.kind === "command") return { ...withInputs, ...(s.output ? { output: s.output } : {}) };
-    if (s.kind === "value") return { ...withInputs, type: s.type };
+    if (s.kind === "command") return { ...withInputs, ...(s.output ? { output: `${s.output}${s.outputOptional ? " (optional)" : ""}` } : {}) };
+    if (s.kind === "value") return { ...withInputs, type: `${s.type}${s.optional ? " (optional)" : ""}` };
     const values: Record<string, string> = {};
     for (const [key, v] of Object.entries(s.values ?? {})) values[key] = `${v.type}${v.optional ? " (optional)" : ""}`;
     return { ...withInputs, event: true, ...(Object.keys(values).length ? { values } : {}) };

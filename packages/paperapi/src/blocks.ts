@@ -320,7 +320,7 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
                 if (request?.choices !== undefined) return choicesOf(command.inputs, request.choices, ctx, command.name);
                 const given = await checkedInputs(request?.inputs, command.inputs, inputs, lookup, ctx, command.name);
                 const result = await command.run(given, running(call));
-                if (command.output === undefined) return null;
+                if (command.output === undefined || (command.outputOptional && absent(result))) return null;
                 check(valueProblem(qualifyTypeRef(command.output, panelId), result, lookup), `${command.name} returned`);
                 return result;
             } });
@@ -333,6 +333,7 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
                 if (request?.choices !== undefined) return choicesOf(value.inputs, request.choices, ctx, value.name);
                 const given = await checkedInputs(request?.inputs, value.inputs, inputs, lookup, ctx, value.name);
                 const result = await value.read(given, running(call));
+                if (value.optional && absent(result)) return null;
                 check(valueProblem(qualifyTypeRef(value.type, panelId), result, lookup), value.name);
                 return result;
             } });

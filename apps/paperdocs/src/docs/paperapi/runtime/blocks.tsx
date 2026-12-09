@@ -196,6 +196,8 @@ interface BlockSet {
     output?: TypeRef;
     /** what it gives back is called, such as "Answer"; needed for a core type or a list */
     outputName?: string;
+    /** it may give back nothing */
+    outputOptional?: boolean;
     /** the panel's own: its page calls it, nothing lists it, and other panels are refused */
     internal?: boolean;
     run: (inputs, ctx: BlockRunContext) => unknown;
@@ -208,6 +210,8 @@ interface BlockValueDefinition {
     type: TypeRef;
     /** the panel calls changed(id), so Blocks offers "when it changes" */
     changes?: boolean;
+    /** it may be nothing */
+    optional?: boolean;
     read: (inputs, ctx: BlockRunContext) => unknown;
 }
 
@@ -244,6 +248,7 @@ interface BlockRunContext extends BlockContext {
                 <li>An <PaperCode>internal</PaperCode> block is how a panel's page talks to its own service: the page calls it by name with <PaperCode>blocksApi.run</PaperCode>, <PaperCode>read</PaperCode> or <PaperCode>onEvent</PaperCode>. It is never listed, so no toolbox, flow or agent offers it, and the daemon refuses it to every other panel. It is checked like any other block. Use it for what only the panel's own page needs, such as saving a layout. What a person would automate is a normal block.</li>
                 <li>A block has no time limit: it runs until <PaperCode>run</PaperCode> or <PaperCode>read</PaperCode> settles. For work that takes a while, such as a download or a backup, call <PaperCode>ctx.progress(done)</PaperCode> with how far it is, from 0 to 1, as often as it changes. The running block on the Blocks canvas fills with the dark shade of its colour from the left, as far as that. At most ten updates a second reach the canvas, and a repeated value is dropped. Anything but a number from 0 to 1 throws. A block that never calls it shows no fill.</li>
                 <li>When nobody waits for the answer anymore (a flow was stopped, a caller's wait ran out, or the caller went away), <PaperCode>ctx.signal</PaperCode> aborts with why. Work that takes a while can stop there. What the block answers after is dropped.</li>
+                <li>A value with <PaperCode>optional</PaperCode>, or a command with <PaperCode>outputOptional</PaperCode>, may give back <PaperCode>null</PaperCode> or nothing when there's nothing to give: the world of a server that has none yet. It reads as nothing, and the "has a value" block tells it apart. Without it, nothing fails the block like any other wrong result. Don't throw for a value that can rightly be missing, and don't give back empty text or a placeholder in its place.</li>
                 <li>An <PaperCode>optional</PaperCode> event value may be left out of a firing, or be <PaperCode>null</PaperCode>: the channel someone left, when they only joined. Inside the flow it reads as nothing. Don't fire empty text in its place.</li>
             </PaperTextList>
 

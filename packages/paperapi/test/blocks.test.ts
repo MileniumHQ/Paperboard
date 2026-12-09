@@ -308,3 +308,25 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
         expect(() => validateBlockDefinitions({ types: [{ id: "a", name: "A", base: "text", choices: [] as never }] }, "dev.test.choices")).toThrow("choices must be a function");
     });
 });
+
+describe("a value or a command's output may be nothing, when it says so", () => {
+    test("an optional value and an optional output give back nothing; one that doesn't say so is refused", async () => {
+        const memory = memoryBlocks("dev.test.nothing");
+        let world: string | null = null;
+        await memory.panel.register({
+            values: [
+                { id: "world", name: "Active World", type: "text", optional: true, read: () => world },
+                { id: "count", name: "Count", type: "number", read: () => null },
+            ],
+            commands: [{ id: "find", name: "Find", output: "text", outputName: "Found", outputOptional: true, run: () => world ?? undefined }],
+        });
+        expect(await memory.read("world")).toBeNull();
+        expect(await memory.run("find")).toBeNull();
+        world = "survival";
+        expect(await memory.read("world")).toBe("survival");
+        expect(await memory.run("find")).toBe("survival");
+        await expect(memory.read("count")).rejects.toThrow("Count: expected a number, got nothing");
+        expect(memory.list().find((b) => b.entry === "value.world")!.schema).toMatchObject({ optional: true });
+        expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", outputOptional: true, run: () => {} }] }, "dev.test.nothing")).toThrow("has outputOptional but no output");
+    });
+});

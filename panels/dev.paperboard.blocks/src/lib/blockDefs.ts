@@ -100,6 +100,9 @@ export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[],
     return { entries: offered, projects: projects.map((p) => ({ ...p, panelId: panelOn(p.panelId, computer) })) };
 }
 
+/** What a tooltip adds for a value that may be nothing. */
+const MAY_BE_NOTHING = '; it may have none (check with "has a value")';
+
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
 const MOST_INLINE_SOCKETS = 3;
 
@@ -288,7 +291,7 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
             output: checksFor(s.output, bases),
             mutator: RESULT_SOURCE,
             style: panelStyle(panelId),
-            tooltip: `What "${s.name}" gave back, the last time it ran`,
+            tooltip: `What "${s.name}" gave back, the last time it ran${s.outputOptional ? MAY_BE_NOTHING : ""}`,
         });
         const tray = [whole];
         // a field read per project is offered when the command is in one of its type's panel's projects, and read in it
@@ -320,7 +323,7 @@ function defineValue(c: EntryContext, s: Schema<"value">): void {
         ...message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases),
         output: checksFor(s.type, bases),
         style: panelStyle(panelId),
-        tooltip: s.description ?? s.name,
+        tooltip: `${s.description ?? s.name}${s.optional ? MAY_BE_NOTHING : ""}`,
     });
     contents.push(c.toolboxBlock(type, s.inputs as Inputs));
     c.choiceBlocks(type, s.inputs as Inputs);
@@ -346,7 +349,7 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
             message0: v.name,
             output: checksFor(v.type, bases),
             style: panelStyle(panelId),
-            tooltip: v.optional ? `${v.name}, inside "${s.name}"; it may have none (check with "has a value")` : `${v.name}, inside "${s.name}"`,
+            tooltip: `${v.name}, inside "${s.name}"${v.optional ? MAY_BE_NOTHING : ""}`,
         });
         valueBlocks.push({ kind: "block", type: valueType });
     }
