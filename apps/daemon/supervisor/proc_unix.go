@@ -14,9 +14,37 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const relayFlag = "--console-relay"
+
+// Watches the parent process that started this supervisor (used when embedded
+// in the Paperboard desktop app, so workloads never outlive a killed or
+// crashed app). Checking os.Getppid() is immune to PID reuse because Unix
+// reparents orphans to init/subreaper immediately.
+func parentAlive(pid int) bool {
+	if os.Getppid() != pid {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+func watchParent(pid int, onGone func()) {
+	if !parentAlive(pid) {
+		onGone()
+		return
+	}
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for range ticker.C {
+		if !parentAlive(pid) {
+			onGone()
+			return
+		}
+	}
+}
 
 // The console relay exists for Windows programs that read a console. A pipe
 // is a program's console everywhere else, so nothing starts one here.

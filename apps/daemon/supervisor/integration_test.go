@@ -8,11 +8,13 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -72,12 +74,54 @@ func runHelper(mode string) {
 		child.Wait()
 	case mode == "sleep":
 		time.Sleep(10 * time.Minute)
+	case mode == "slow-save":
+		// a game server: SIGTERM starts a save that takes seconds, and the
+		// save is on disk only if nothing kills it first
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGTERM)
+		if err := os.WriteFile(os.Getenv("PAPERBOARD_TEST_SAVED")+".ready", nil, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		<-stop
+		time.Sleep(3 * time.Second)
+		if err := os.WriteFile(os.Getenv("PAPERBOARD_TEST_SAVED"), []byte("saved"), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case strings.HasPrefix(mode, "exit:"):
 		code, _ := strconv.ParseInt(strings.TrimPrefix(mode, "exit:"), 10, 64)
 		os.Exit(int(code))
 	case mode == "where":
 		cwd, _ := os.Getwd()
 		fmt.Printf("cwd=%s pwd=%s marker=%s supervising=%s\n", cwd, os.Getenv("PWD"), os.Getenv("MARKER"), os.Getenv(superviseEnv))
+	case mode == "spawn-parent":
+		// spawns a supervisor tied to this helper's PID, then waits until killed
+		dataDir := os.Getenv("PAPERBOARD_TEST_DATADIR")
+		id := os.Getenv("PAPERBOARD_TEST_ID")
+		workload := os.Getenv("PAPERBOARD_TEST_WORKLOAD")
+		if workload == "" {
+			workload = "sleep"
+		}
+		cfg, _ := json.Marshal(map[string]any{
+			"command": os.Args[0],
+			"env":     map[string]string{helperEnv: workload, "PAPERBOARD_TEST_SAVED": os.Getenv("PAPERBOARD_TEST_SAVED")},
+		})
+		cmd := exec.Command(os.Args[0], "--data-dir", dataDir, "--supervise", id, "--exit-with-parent", strconv.Itoa(os.Getpid()))
+		var env []string
+		for _, entry := range os.Environ() {
+			if !strings.HasPrefix(entry, helperEnv+"=") {
+				env = append(env, entry)
+			}
+		}
+		cmd.Env = append(env, superviseEnv+"=1")
+		cmd.Stdin = strings.NewReader(string(cfg))
+		if err := cmd.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("sup:%d\n", cmd.Process.Pid)
+		time.Sleep(10 * time.Minute)
 	}
 }
 
@@ -484,4 +528,111 @@ func TestATerminalThatIgnoresTheHangupStopsOnSIGKILL(t *testing.T) {
 		t.Fatalf("exit code = %d, not 137 (SIGKILL)", code)
 	}
 	s.supervisorExit()
+}
+
+// a supervisor tied to a parent process (the desktop app) that this test can
+// kill: the supervisor's pid and endpoint once it listens
+func startParentTiedSupervisor(t *testing.T, id string, env ...string) (*exec.Cmd, int, endpoint) {
+	t.Helper()
+	dataDir := t.TempDir()
+	if runtime.GOOS != "windows" {
+		short, err := os.MkdirTemp("/tmp", "pbs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(short) })
+		dataDir = short
+	}
+	parent := exec.Command(os.Args[0])
+	parent.Env = append(append(os.Environ(),
+		helperEnv+"=spawn-parent",
+		"PAPERBOARD_TEST_DATADIR="+dataDir,
+		"PAPERBOARD_TEST_ID="+id,
+	), env...)
+	stdout, err := parent.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = parent.Process.Kill(); _ = parent.Wait() })
+
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "sup:") {
+		t.Fatalf("expected sup:<pid>, got %q (err=%v)", line, err)
+	}
+	supPid, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "sup:")))
+	if err != nil || supPid <= 0 {
+		t.Fatalf("invalid supervisor pid in %q: %v", line, err)
+	}
+
+	at, err := resolveEndpoint(dataDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		conn, err := dialEndpoint(at.address)
+		if err == nil {
+			conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("supervisor never listened on %s: %v", at.address, err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return parent, supPid, at
+}
+
+// waits for the supervisor to exit and remove its metadata
+func awaitSupervisorGone(t *testing.T, supPid int, at endpoint, within time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		_, statErr := os.Stat(at.metadataFile)
+		if os.IsNotExist(statErr) && !processAlive(supPid) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("supervisor (pid %d, alive=%v) or metadata %s still present after parent exited", supPid, processAlive(supPid), at.metadataFile)
+}
+
+// a supervisor started with --exit-with-parent stops its workload and exits
+// when its parent process dies (Paperboard desktop exit/crash)
+func TestExitWithParentStopsSupervisorAndWorkload(t *testing.T) {
+	parent, supPid, at := startParentTiedSupervisor(t, "parent-tied")
+	// kill the parent abruptly (simulating crash / SIGKILL / Task Manager)
+	if err := parent.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = parent.Wait()
+	awaitSupervisorGone(t, supPid, at, 5*time.Second)
+}
+
+// the teardown that follows the parent's exit gives a workload the time its
+// save takes, instead of killing it a moment after asking it to stop
+func TestExitWithParentLetsAWorkloadFinishItsSave(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows workload has no SIGTERM to save on")
+	}
+	saved := filepath.Join(t.TempDir(), "saved")
+	parent, supPid, at := startParentTiedSupervisor(t, "slow-save", "PAPERBOARD_TEST_WORKLOAD=slow-save", "PAPERBOARD_TEST_SAVED="+saved)
+	deadline := time.Now().Add(5 * time.Second)
+	for _, err := os.Stat(saved + ".ready"); err != nil; _, err = os.Stat(saved + ".ready") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the workload never got ready: %v", err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if err := parent.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = parent.Wait()
+	awaitSupervisorGone(t, supPid, at, 15*time.Second)
+	if data, err := os.ReadFile(saved); err != nil || string(data) != "saved" {
+		t.Fatalf("the workload was stopped before its save finished: %q, %v", data, err)
+	}
 }

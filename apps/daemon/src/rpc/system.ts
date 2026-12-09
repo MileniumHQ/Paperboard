@@ -13,6 +13,7 @@ import { requireReleaseOrder } from "../packages/releasePolicy";
 import { installCraneRelease, confirmCraneUpdate } from "../packages/craneUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
 import { daemonReleaseKey } from "@mileniumhq/release";
+import { WORKLOAD_STOP_GRACE_MS } from "../engine/workloads";
 
 // self-update URL must be https or loopback http
 function isSafeUpdateUrl(rawUrl: string): boolean {
@@ -100,6 +101,20 @@ export const systemRpc = rpcModule({
                 .filter((c) => c.clientName !== "host" && !c.panelId)
                 .map((c) => ({ name: c.clientName, pairedAt: c.pairedAt })),
         };
+    },
+    "system:close-all": async (_, ctx, action) => {
+        if (!ctx.auth.noAuth && !ctx.isOwnHost()) {
+            throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);
+        }
+        await ctx.engine.adopted();
+        const [services, workloads] = await Promise.all([
+            ctx.engine.stopAllServices(),
+            ctx.engine.disposeClients(WORKLOAD_STOP_GRACE_MS),
+        ]);
+        if (services.failed.length) {
+            throw new Error(`These panel services did not stop: ${services.failed.join(", ")}`);
+        }
+        return { services: services.stopped, workloads };
     },
     "system:update": async ({ downloadUrl, sha256, version, signature }, ctx) => {
         // replacing the daemon binary is host equipment, never panel

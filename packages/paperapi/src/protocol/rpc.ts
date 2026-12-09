@@ -370,6 +370,7 @@ export const RPC = {
     "system:pairing-start": { params: nothing },
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
+    "system:close-all": { params: nothing, host: true },
     "devices:list": { params: nothing },
     "devices:eject": { params: object({ id: id() }) },
 
@@ -554,6 +555,7 @@ export interface RpcResults {
     "system:pairing-start": { code: string };
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
+    "system:close-all": { services: number; workloads: number };
     "devices:list": { devices: Device[] };
     "devices:eject": Ack;
     "shared:list": { values: SharedValues };

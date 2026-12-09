@@ -759,13 +759,17 @@ export class ConnectionPool extends EventEmitter {
     }
 
     // remote supervised processes intentionally survive
-    public dispose(): void {
-        for (const client of this.clients.values()) {
-            // stop embedded daemons so supervised children terminate
-            client.stopEmbeddedServer();
-            client.disconnect();
-        }
+    public async dispose(): Promise<void> {
+        const clients = [...this.clients.values()];
         this.clients.clear();
+        await Promise.all(clients.map(async (client) => {
+            try {
+                // stop embedded daemons so supervised children and panel services terminate
+                await client.stopEmbeddedServer();
+            } finally {
+                client.disconnect();
+            }
+        }));
     }
 }
 

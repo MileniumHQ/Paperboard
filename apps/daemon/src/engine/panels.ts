@@ -21,7 +21,7 @@ import { releaseMessage, requireReleaseSignature, semverGt } from "@mileniumhq/r
 import { recoverParked, swapParked } from "../packages/parkedSwap";
 import type { WorkloadRegistry } from "./workloads";
 import { sanitizeIdOrThrow, type PackageManager, type ReleaseSource } from "./packages";
-import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 
 // what a caller expects to install (the release it showed the user or
 // planned an update to); the daemon's own registry lookup must agree
@@ -54,6 +54,27 @@ export interface PanelDirs {
     panelsDir: string;
     filesDir: string;
     configsDir: string;
+}
+
+// Formats a clean reason when a panel folder or dev-link symlink cannot be
+// stat'd (e.g. a Windows symlink/junction pointing to an unplugged drive).
+export function describeUnavailablePanelPath(
+    target: string | null,
+    driveExists: (root: string) => boolean = fs.existsSync,
+): string {
+    if (target) {
+        const driveMatch = /^(?:\\\\\?\\)?([A-Za-z]):[\\/]/.exec(target);
+        if (driveMatch) {
+            const letter = driveMatch[1]!.toUpperCase();
+            const display = target.replace(/^\\\\\?\\/, "");
+            if (!driveExists(`${letter}:\\`)) {
+                return `Its folder (${display}) is on drive ${letter}:, which isn't connected right now.`;
+            }
+            return `Its linked folder (${display}) couldn't be found.`;
+        }
+        return `Its linked folder (${target}) couldn't be found.`;
+    }
+    return "Its folder couldn't be found.";
 }
 
 export class PanelInstaller {
@@ -135,12 +156,32 @@ export class PanelInstaller {
             if (entry.startsWith(".")) continue;
             const panelPath = path.join(this.panelsDir, entry);
             try {
+                const linkStat = fs.lstatSync(panelPath, { throwIfNoEntry: false });
+                if (!linkStat) continue;
+                let stat: fs.Stats;
+                try {
+                    stat = fs.statSync(panelPath);
+                } catch (statErr) {
+                    const code = errorCode(statErr);
+                    if (code === "ENOENT" || code === "ENOTDIR" || code === "EIO") {
+                        let target: string | null = null;
+                        if (linkStat.isSymbolicLink()) {
+                            try {
+                                target = fs.readlinkSync(panelPath);
+                            } catch {
+                                // quiet: unreadable symlink target still gets a clean missing-folder message
+                            }
+                        }
+                        throw new Error(describeUnavailablePanelPath(target));
+                    }
+                    throw statErr;
+                }
                 // a stray file beside the panel folders is not a panel
-                if (!fs.statSync(panelPath).isDirectory()) continue;
+                if (!stat.isDirectory()) continue;
                 const manifestPath = this.findManifestFile(panelPath);
                 if (!manifestPath) throw new Error("it has no manifest.json");
                 const validated = validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), entry);
-                const isDevLink = fs.lstatSync(panelPath).isSymbolicLink();
+                const isDevLink = linkStat.isSymbolicLink();
                 const serviceError = this.services.failure(entry);
                 panels.push({
                     ...validated,

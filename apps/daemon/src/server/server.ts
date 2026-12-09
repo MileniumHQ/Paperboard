@@ -9,6 +9,7 @@ import * as crypto from "crypto";
 import type { Duplex } from "stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PaperCraneEngine } from "../engine/index";
+import { WORKLOAD_STOP_GRACE_MS } from "../engine/workloads";
 import { PaperCraneAuth } from "../security/auth";
 import { handleHttpRequest } from "./http";
 import { createHostAuthorityCheck } from "./hostAuthority";
@@ -43,6 +44,7 @@ import { killStalePaperCrane, removePidFile, writePidFile } from "../core/pidFil
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
+import { windowsFirewallWarning } from "../system/windowsFirewall";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -64,6 +66,9 @@ export interface ServerOptions {
     advertise?: boolean;
     // stop, as on SIGTERM, once the process that started the daemon is gone
     exitWithParent?: boolean;
+    // embedded desktop mode: supervisors exit if this process dies, and
+    // SIGTERM/SIGINT are owned by the embedding app instead of leaving workloads alive
+    stopWorkloadsOnExit?: boolean;
 }
 
 export interface ServerInstance {
@@ -78,7 +83,7 @@ export interface ServerInstance {
     host: string;
     /** other computers can reach this daemon */
     isOpenToNetwork: () => boolean;
-    stop: () => void;
+    stop: () => Promise<void>;
 }
 
 // what every listen attempt of one start shares
@@ -298,8 +303,10 @@ interface DaemonParts {
 }
 
 // How a running daemon ends. Three ways, each with its own workload policy:
-// - stop() (the TUI, an embedding app): ends the workloads, stops panel
-//   services at once and closes the servers; an interactive daemon then exits.
+// - stop() (the TUI, an embedding app): stops the panel services and the
+//   workloads, each with its SIGTERM grace (a workload's is long enough for a
+//   game server to save its world), and closes the servers; an interactive
+//   daemon then exits.
 // - SIGTERM/SIGINT: ends the daemon, never the workloads it supervises: a
 //   service manager's stop or restart (an OS update, a crane update) must
 //   not take a game server down. The next daemon adopts them. Panel
@@ -308,12 +315,13 @@ interface DaemonParts {
 //   service manager to start the new binary.
 // - any other process exit: children must never outlive the daemon, so
 //   services and workloads are killed, unless a signal already chose to
-//   leave the workloads running.
+//   leave the workloads running. An embedded daemon's workloads are let go
+//   instead: their supervisors are tied to the app's process
+//   (--exit-with-parent) and stop them, with the same grace, once it is gone.
 function daemonLifecycle(parts: DaemonParts) {
     const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     let leavingWorkloads = false;
-    let stopped = false;
 
     const onExit = () => {
         try {
@@ -321,7 +329,7 @@ function daemonLifecycle(parts: DaemonParts) {
             auth.flushTokenStore();
         } finally {
             panelServices.stopAll();
-            if (leavingWorkloads) engine.releaseAllClients();
+            if (leavingWorkloads || config.options.stopWorkloadsOnExit) engine.releaseAllClients();
             else engine.killAllClients();
         }
     };
@@ -340,13 +348,12 @@ function daemonLifecycle(parts: DaemonParts) {
         process.exit(code);
     };
     const onSignal = () => leave(EXIT.OK);
-    const stop = () => {
-        if (stopped) return;
-        stopped = true;
+    let stopping: Promise<void> | null = null;
+    const stop = (): Promise<void> => {
+        if (stopping) return stopping;
         let handshakeFailure: unknown;
         try { removeHandshake(); }
         catch (err) { handshakeFailure = err; }
-        process.off("exit", onExit);
         process.off("SIGTERM", onSignal);
         process.off("SIGINT", onSignal);
         // every step runs whatever the one before did; each failure is named
@@ -356,40 +363,62 @@ function daemonLifecycle(parts: DaemonParts) {
         };
         step("saving the paired tokens", () => auth.flushTokenStore());
         step("closing the token store", () => auth.dispose());
-        // synchronous: an embedded daemon restarted right after
-        // never overlaps the services of this one
-        step("stopping panel services", () => panelServices.stopAll());
         step("stopping the mDNS advertisement", () => {
             advertisement?.stop();
             advertisement = null;
         });
-        void engine.disposeClients(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err));
         step("leaving the panels as they are", () => keeper.stop());
         step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
-        step("closing the servers", () => {
-            // ws 8 leaves connected sockets open on close(); a
-            // stopped daemon must not keep serving them
-            for (const client of wss.clients) client.close(1001, "Paperboard Server stopped");
-            wss.close();
-            localServer?.close();
-            server.close(() => {
-                if (!config.noAuth && !config.headless) {
-                    process.exit(0);
-                }
+        const closeServers = new Promise<void>((resolve) => {
+            let settled = false;
+            const done = () => {
+                if (settled) return;
+                settled = true;
+                resolve();
+            };
+            step("closing the servers", () => {
+                // ws 8 leaves connected sockets open on close(); a
+                // stopped daemon must not keep serving them
+                for (const client of wss.clients) client.close(1001, "Paperboard Server stopped");
+                wss.close();
+                localServer?.close();
+                server.close(done);
             });
+            // never hang forever if a keep-alive socket lingers
+            const timer = setTimeout(done, 1000);
+            timer.unref?.();
         });
-        if (handshakeFailure) throw handshakeFailure;
+        stopping = (async () => {
+            await Promise.allSettled([
+                panelServices.stopAllServices(3000).catch((err) => logger.error("[Paperboard Server] while stopping, ending panel services failed:", err)),
+                engine.disposeClients(WORKLOAD_STOP_GRACE_MS).catch((err) => logger.error("[Paperboard Server] while stopping, ending the workloads failed:", err)),
+                closeServers,
+            ]);
+            // last-resort sync sweep for anything that survived the grace period
+            step("sweeping remaining panel services", () => panelServices.stopAll());
+            step("sweeping remaining workloads", () => engine.killAllClients());
+            process.off("exit", onExit);
+            if (!config.noAuth && !config.headless) {
+                process.exit(0);
+            }
+            if (handshakeFailure) throw handshakeFailure;
+        })();
+        return stopping;
     };
 
     return {
         stop,
-        // from here on the process's own end follows the policy above
+        // from here on the process's own end follows the policy above.
+        // An embedded daemon (stopWorkloadsOnExit) leaves SIGTERM/SIGINT to
+        // the app, which quits through stop().
         arm() {
             process.once("exit", onExit);
-            process.once("SIGTERM", onSignal);
-            process.once("SIGINT", onSignal);
+            if (!config.options.stopWorkloadsOnExit) {
+                process.once("SIGTERM", onSignal);
+                process.once("SIGINT", onSignal);
+            }
         },
         advertise(handle: AdvertisementHandle | null) {
             advertisement = handle;
@@ -441,7 +470,13 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
     const { options, host, noAuth, headless, staticToken, tlsIdentity } = config;
     return new Promise((resolve, reject) => {
         const panelServices = new PanelServicesManager(getPaperboardDir());
-        const engine = new PaperCraneEngine(undefined, panelServices);
+        const engine = new PaperCraneEngine(
+            undefined,
+            panelServices,
+            undefined,
+            undefined,
+            options.stopWorkloadsOnExit ? { exitWithParentPid: process.pid } : undefined,
+        );
         const auth = new PaperCraneAuth(noAuth, undefined, undefined);
         if (staticToken && !noAuth) auth.injectToken(staticToken, "host");
         // the address other computers use, for `papercrane status` and `pair`
@@ -565,13 +600,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 writePidFile();
             }
 
-            // LAN pairing may need a firewall exception on Windows
-            if (process.platform === "win32") {
-                logger.info(
-                    "[Paperboard Server] LAN pairing needs a Windows Firewall inbound exception for this binary. Accept the first-listen prompt, or add one manually (Defender Firewall > Allow an app > papercrane). Declined/missing = remote HTTP/WS times out while loopback works.",
-                );
-            }
-
+            let tui: PaperCraneTui | null = null;
             if (noAuth || headless) {
                 console.log(
                     `[Paperboard Server] Listening on ${tlsIdentity ? "https" : "http"}://${getDisplayHost(host)}:${actualPort}`,
@@ -583,13 +612,25 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 if (options.startPairing) {
                     auth.startPairing();
                 }
-                new PaperCraneTui({
+                tui = new PaperCraneTui({
                     host,
                     port: actualPort,
                     secure: tlsIdentity !== null,
                     auth,
                     onStop: lifecycle.stop,
-                }).start();
+                });
+                tui.start();
+            }
+
+            // a user-run papercrane that Windows Firewall blocks on this network
+            // says so; with no rule yet, Windows asks on its own as it listens
+            if (process.platform === "win32" && tlsIdentity !== null && !process.versions.electron) {
+                void windowsFirewallWarning(process.execPath).then((warning) => {
+                    if (!warning) return;
+                    logger.warn(`[Paperboard Server] ${warning}`);
+                    if (tui) tui.setWarning(warning);
+                    else console.warn(`\n${warning}\n`);
+                });
             }
 
             resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, stop: lifecycle.stop });

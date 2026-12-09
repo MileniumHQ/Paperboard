@@ -692,4 +692,26 @@ describe("unreadable backup metadata", () => {
 		expect((await host.ok("backup:locations")).locations.map((l: { id: string }) => l.id)).toEqual(["local"]);
 		await host.close();
 	});
+
+	test("S3 validation errors are human-readable instead of raw schema messages", async () => {
+		const service = new BackupService(new PaperCraneEngine(dataDir()));
+		const valid = {
+			kind: "s3" as const,
+			label: "Offsite",
+			endpoint: "https://s3.us-east-1.amazonaws.com",
+			region: "us-east-1",
+			bucket: "my-backups",
+			prefix: "",
+			accessKeyId: "AKIAEXAMPLE",
+			secretAccessKey: "secret",
+			pathStyle: false,
+		};
+		await expect(service.locations.add({ ...valid, label: "" })).rejects.toThrow("Name is required.");
+		await expect(service.locations.add({ ...valid, endpoint: "" })).rejects.toThrow("S3 endpoint is required.");
+		await expect(service.locations.add({ ...valid, region: "" })).rejects.toThrow("Region is required.");
+		await expect(service.locations.add({ ...valid, bucket: "" })).rejects.toThrow("Bucket name is required.");
+		await expect(service.locations.add({ ...valid, bucket: "a".repeat(64) })).rejects.toThrow("Bucket name must be at most 63 characters.");
+		await expect(service.locations.add({ ...valid, accessKeyId: "" })).rejects.toThrow("Access key ID is required.");
+		await expect(service.locations.add({ ...valid, secretAccessKey: "" })).rejects.toThrow("Secret access key is required.");
+	});
 });

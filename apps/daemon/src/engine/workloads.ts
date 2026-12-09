@@ -64,6 +64,13 @@ export interface WorkloadRuntime {
     ended(): void;
 }
 
+/**
+ * How long a workload has to end after its SIGTERM before it is killed. A
+ * game server saves its world on SIGTERM, which a big world takes well past a
+ * few seconds to do; the supervisor gives the same grace (supervisor.go).
+ */
+export const WORKLOAD_STOP_GRACE_MS = 30_000;
+
 // a workload running this long is something people rely on: it holds an
 // update of what it runs from, like one started as important
 const LONG_RUNNING_MS = 10 * 60_000;
@@ -84,7 +91,11 @@ export class WorkloadRegistry {
     private recovery: Promise<void> = Promise.resolve();
     private readonly lifecycleListeners = new Set<(change: MonitorLifecycle) => void>();
 
-    constructor(private localDir: string, private runtime: WorkloadRuntime) {
+    constructor(
+        private localDir: string,
+        private runtime: WorkloadRuntime,
+        private exitWithParentPid?: number,
+    ) {
         // a damaged ledger is set aside like every state file: its workloads
         // are then the host's alone, never a panel's by a guess
         const owners = readStateFileSync<Record<string, string | null>>(path.join(this.localDir, "process-owners.json"), {}, "workload ownership ledger");
@@ -355,6 +366,7 @@ export class WorkloadRegistry {
                 },
                 attach: (client) => this.wireStreams(id, client),
             },
+            this.exitWithParentPid,
         );
         if (!exited) {
             this.setClientOwner(id, owner);
@@ -474,6 +486,7 @@ export class WorkloadRegistry {
                     },
                     attach: (client) => this.wireStreams(id, client),
                 },
+                this.exitWithParentPid,
             );
         if (!exited) {
             this.setClientOwner(id, owner);
@@ -579,17 +592,18 @@ export class WorkloadRegistry {
         }
     }
 
-    // shutdown all clients: SIGTERM, then SIGKILL after grace
-    public async disposeClients(graceMs = 5000): Promise<void> {
+    // shutdown all clients: SIGTERM, then SIGKILL after grace; how many it stopped
+    public async disposeClients(graceMs = WORKLOAD_STOP_GRACE_MS): Promise<number> {
         await Promise.all(this.starting.values());
         const entries = [...this.clients.entries()];
-        if (entries.length === 0) return;
+        if (entries.length === 0) return 0;
 
         // kill and destroy only queue or write to a socket; neither throws
         for (const [, client] of entries) client.kill("SIGTERM");
 
         await Promise.all(entries.map(([, client]) => exitWithin(client, graceMs)));
         this.killAllClients();
+        return entries.length;
     }
 
     // lets go of every supervised workload without stopping it: the sockets

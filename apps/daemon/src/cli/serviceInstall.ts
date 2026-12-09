@@ -22,6 +22,7 @@ import { EXIT, type ServiceTarget } from "./cli";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { locatedDataDir, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 import { isCompiledCrane } from "../packages/selfUpdate";
+import { windowsFirewallWarning } from "../system/windowsFirewall";
 
 export interface InstallRequest {
     target: ServiceTarget;
@@ -541,45 +542,6 @@ async function waitForExit(pid: number): Promise<void> {
     }
 }
 
-/**
- * The inbound rules blocking a program: Windows makes them when its
- * first-run firewall prompt is dismissed, and a block outweighs any allow.
- * They're the person's to remove, never ours: only read here.
- */
-function windowsFirewallBlocks(program: string): { blocks: { name: string; displayName: string }[] } | { failed: string } {
-    const query = [
-        `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq '${program.replace(/'/g, "''")}' }`,
-        "Get-NetFirewallRule",
-        "Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' }",
-        "ForEach-Object { $_.Name + \"`t\" + $_.DisplayName }",
-    ].join(" | ");
-    let result: ReturnType<typeof tryRun>;
-    try {
-        result = tryRun(["powershell", "-NoProfile", "-NonInteractive", "-Command", query]);
-    } catch (err) {
-        // quiet: the service is installed; the caller prints why it wasn't checked
-        return { failed: errorMessage(err) };
-    }
-    if (result.status !== 0) return { failed: `${result.stderr}${result.stdout}`.trim() || `exit ${result.status}` };
-    const blocks = result.stdout.split(/\r?\n/).filter((line) => line.trim()).map((line) => {
-        const [name, displayName] = line.split("\t");
-        return { name: name!.trim(), displayName: (displayName ?? name!).trim() };
-    });
-    return { blocks };
-}
-
-function windowsFirewallWarning(program: string): string | null {
-    const found = windowsFirewallBlocks(program);
-    if ("failed" in found) return `Windows Firewall couldn't be checked for rules blocking ${program}: ${found.failed}`;
-    if (!found.blocks.length) return null;
-    return [
-        `Windows Firewall is blocking ${program}, so other computers can't reach it until that rule is removed:`,
-        ...found.blocks.map((rule) => `    ${rule.displayName}`),
-        "Allow it in Windows Security > Firewall & network protection > Allow an app through firewall, or from a terminal opened with Run as administrator:",
-        ...found.blocks.map((rule) => `    Remove-NetFirewallRule -Name '${rule.name.replace(/'/g, "''")}'`),
-    ].join("\n");
-}
-
 function windowsPlan(request: InstallRequest, execStart: (dataDir?: string) => string[]): Plan & { task: string; firewallRule: string | null; program: string } {
     const { target } = request;
     const account = windowsAccount(target.scope === "system" ? request.runAs : undefined);
@@ -793,7 +755,7 @@ export async function installService(request: InstallRequest): Promise<number> {
     if (plan.notes.length) console.log(`\n${plan.notes.join("\n")}`);
     if (process.platform === "win32") {
         const win = plan as ReturnType<typeof windowsPlan>;
-        const warning = win.firewallRule ? windowsFirewallWarning(win.program) : null;
+        const warning = win.firewallRule ? await windowsFirewallWarning(win.program) : null;
         if (warning) console.warn(`\n${warning}`);
     }
     return EXIT.OK;

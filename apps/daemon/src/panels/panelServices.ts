@@ -452,11 +452,19 @@ export class PanelServicesManager {
         this.auth?.revokePanelTokens(requirePanelId(id));
         this.failures.delete(id);
     }
-    /** Stops every service with its SIGTERM grace; one that will not stop is named and left to stopAll. */
-    public async stopAllServices(graceMs = 3000): Promise<void> {
+    /** Stops every service with its SIGTERM grace; one that will not stop is named, logged and left to stopAll. */
+    public async stopAllServices(graceMs = 3000): Promise<{ stopped: number; failed: string[] }> {
+        const failed: string[] = [];
+        // a service waiting to restart after a crash is stopped too, but
+        // only one that was running counts as stopped
+        const running = new Set(this.processRoots().map((root) => root.panelId));
         await Promise.all([...this.services.keys()].map((id) =>
-            this.stopService(id, graceMs).catch((err) => logger.error(`[services] ${id} did not stop:`, err)),
+            this.stopService(id, graceMs).catch((err) => {
+                failed.push(id);
+                logger.error(`[services] ${id} did not stop:`, err);
+            }),
         ));
+        return { stopped: [...running].filter((id) => !failed.includes(id)).length, failed };
     }
     /** Synchronous last-resort exit hook: a SIGKILL, with no grace. */
     public stopAll(): void {

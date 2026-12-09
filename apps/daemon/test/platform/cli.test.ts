@@ -44,6 +44,44 @@ describe("the daemon command line works headless", () => {
 		expect(typeof JSON.parse(identified.output).icon).toBe("string");
 	});
 
+	test("closeall stops running workloads both with a running daemon and after the daemon stops", async () => {
+		const dir = dataDir();
+		const empty = await runCrane(["closeall", "--json", "--data-dir", dir], childEnv(dataDir()));
+		expect(empty.code).toBe(0);
+		expect(JSON.parse(empty.output)).toEqual({ daemonRunning: false, services: 0, workloads: 0 });
+
+		const crane = await startCrane({ dataDir: dir });
+		const client = await crane.rpc();
+		try {
+			// start a workload while the daemon is running, then closeall via daemon
+			await client.ok("process:run", {
+				id: "closeall-live",
+				command: process.execPath,
+				args: ["-e", "setInterval(() => {}, 1000)"],
+			});
+			expect((await client.ok("process:exists", { id: "closeall-live" }) as { running: boolean }).running).toBe(true);
+			const whileRunning = await runCrane(["closeall", "--json", "--data-dir", dir], childEnv(dataDir()));
+			expect(whileRunning, whileRunning.output).toMatchObject({ code: 0 });
+			expect(JSON.parse(whileRunning.output)).toEqual({ daemonRunning: true, services: 0, workloads: 1 });
+			expect((await client.ok("process:exists", { id: "closeall-live" }) as { running: boolean }).running).toBe(false);
+
+			// start another workload, stop the daemon (workload survives), then closeall directly
+			await client.ok("process:run", {
+				id: "closeall-detached",
+				command: process.execPath,
+				args: ["-e", "setInterval(() => {}, 1000)"],
+			});
+		} finally {
+			await client.close();
+			await crane.stop();
+		}
+		expect(workloadRecords(dir).length).toBeGreaterThan(0);
+		const afterStop = await runCrane(["closeall", "--json", "--data-dir", dir], childEnv(dataDir()));
+		expect(afterStop.code).toBe(0);
+		expect(JSON.parse(afterStop.output)).toEqual({ daemonRunning: false, services: 0, workloads: 1 });
+		await waitFor("detached supervisor metadata to clear", () => workloadRecords(dir).length === 0, { timeoutMs: 10_000 });
+	});
+
 	// a pidfile a crash left behind names a PID the system may have handed
 	// to another program since: a busy port never ends that program
 	test("a busy port is not reclaimed from a recorded PID that now runs another program", async () => {
