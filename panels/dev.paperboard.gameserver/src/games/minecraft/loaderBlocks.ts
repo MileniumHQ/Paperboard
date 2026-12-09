@@ -1,8 +1,8 @@
 // Blocks for the settings a server's software and its crossplay plugins keep
 // in their own files, as the Loader and Crossplay tabs show them, and for
-// crossplay itself. Which
-// settings there are depends on the software, so each block's dropdown asks,
-// and the value's dropdown follows the setting picked beside it.
+// crossplay itself. Which settings there are depends on the software, so each
+// block's dropdown asks, and the value's dropdown follows the setting picked
+// beside it.
 import type { Server } from "../../service/server";
 import type { BlockChoice, BlockCommandDefinition, BlockSet, BlockValueDefinition } from "@mileniumhq/paperapi";
 import { needsCall, runGameCall } from "../../service/blocks";
