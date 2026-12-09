@@ -283,6 +283,7 @@ export default function Editor(props: {
                     // a schedule hat dropped on or switched off says so before the service answers
                     if (!event.isUiEvent) untrack(showNextRuns);
                     if (event.type === Blockly.Events.BLOCK_DRAG && !(event as Blockly.Events.BlockDrag).isStart) flows.dropped();
+                    if (event.type === Blockly.Events.BLOCK_CREATE) flows.placedOnCanvas(((event as Blockly.Events.BlockCreate).ids ?? []).flatMap((id) => Blockly.Workspace.getById(event.workspaceId!)?.getBlockById(id)?.type ?? []));
                     if (!flows.loaded() || event.isUiEvent) return;
                     if (event.type === Blockly.Events.BLOCK_CREATE || event.type === Blockly.Events.BLOCK_DELETE) flows.markResults();
                     flows.edited();

@@ -293,9 +293,10 @@ export function createEditorFlows(options: {
         changeWaiting = true;
         refreshBlocks(() => {
             changeWaiting = false;
-            // what the project's computer offers is kept, and of another computer's only what the canvas holds,
-            // so blocks only browsed in the Library don't stay defined as away ones
-            return { ...Object.fromEntries(Object.entries(schemas).filter(([, s]) => splitPanel(s.panelId).computer === undefined)), ...canvasSchemas() };
+            // what the project's computer offers is kept, and of another computer's only what has been on the canvas
+            // (an undo can bring it back), so blocks only browsed in the Library don't stay defined as away ones
+            const kept = new Set([...placed].flatMap((type) => [type, ...(uses[type] ?? [])]));
+            return { ...Object.fromEntries(Object.entries(schemas).filter(([type, s]) => splitPanel(s.panelId).computer === undefined || kept.has(type))), ...canvasSchemas() };
         }, canvasSchemas).then(markAway, fail("The blocks couldn't be updated"));
     }
 
@@ -327,6 +328,14 @@ export function createEditorFlows(options: {
             if (parseRegistryBlockType(block.type)?.kind !== "result" || block.isInFlyout) continue;
             block.setWarningText(sourceOf(block) ? null : "The block this reads is gone. Drag a new one out of its gear", "result");
         }
+    }
+
+    // every block type that has been on the canvas since it opened
+    const placed = new Set<string>();
+
+    /** Blocks were put on the canvas (a create event names each, inner ones too): they stay defined while it's open, so an undo finds them. */
+    function placedOnCanvas(types: string[]): void {
+        for (const type of types) placed.add(type);
     }
 
     /** The schemas of the blocks on the canvas, and of what they use. */
@@ -551,6 +560,7 @@ export function createEditorFlows(options: {
         load,
         registryChanged,
         reread,
+        placedOnCanvas,
         markResults,
         snapshot,
         saveNow,
