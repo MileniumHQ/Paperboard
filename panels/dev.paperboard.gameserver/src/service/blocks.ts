@@ -3,7 +3,7 @@
 // adds its own through its service's blocks().
 import type { Server } from "./server";
 import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, type BackupRecord, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, type BackupRecord, type BackupStep, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -157,12 +157,26 @@ export async function restartFromBlocks(ctx: Server): Promise<void> {
     await restartServerInstance(ctx);
 }
 
-/** Backup work for a block, which shows each step of it as the Backups tab does. */
+// the share of a whole backup or restore each measured step fills, in the order they run: each step's
+// own progress starts again from 0, so the block's fill is the steps' shares added up, never going back
+const BACKUP_STEPS: Partial<Record<BackupStep, readonly [from: number, to: number]>> = {
+    packing: [0, 0.5],
+    saving: [0.5, 1],
+    downloading: [0, 1],
+};
+
+/** Backup work for a block, which fills as far as the backup has come. */
 async function showingBackupProgress<T>(server: Server, run: BlockRunContext, work: () => Promise<T>): Promise<T> {
+    let shown = 0;
     const unwatch = backupApi.onProgress(PANEL_ID, (change) => {
         if (change.target !== server.id || !change.progress) return;
+        const share = BACKUP_STEPS[change.progress.step];
         const done = backupProgressFraction(change.progress);
-        if (done !== null) run.progress(done);
+        if (!share || done === null) return;
+        const whole = share[0] + (share[1] - share[0]) * done;
+        if (whole <= shown) return;
+        shown = whole;
+        run.progress(whole);
     });
     try {
         return await work();

@@ -259,7 +259,7 @@ describe("Factorio", () => {
         const installs = (steps: InstallProgress[]) => bindBlocks(server, () => {}, {
             commands: [{ id: "install", name: "Install", text: "Install", run: async () => steps.forEach((installProgress) => server.setState({ installProgress })) }],
         }).commands![0]!;
-        const ctx = { panelId: PANEL_ID, project: "s", progress: (done: number) => heard.push(done) };
+        const ctx = { panelId: PANEL_ID, project: "s", progress: (done: number) => void heard.push(done), signal: new AbortController().signal };
         await installs([
             { stage: "preparing", percent: 0 },
             { stage: "downloading", percent: 40 },
