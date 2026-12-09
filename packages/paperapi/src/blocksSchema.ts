@@ -44,6 +44,11 @@ export interface BlockFile {
     computer: string;
 }
 
+/** Where a daemon takes and gives block files, over HTTP. */
+export const BLOCK_FILES_PATH = "/block-files";
+/** How many files one release names. */
+export const MAX_BLOCK_FILE_RELEASE = 1024;
+
 /** What a daemon keeps a block's file by: 128 random bits, so one is never guessed. */
 export const BLOCK_FILE_REF = /^[0-9a-f]{32}$/;
 const BLOCK_FILE_KEYS = ["computer", "name", "ref", "size", "type"].join();
@@ -591,6 +596,19 @@ export function validateBlockDefinitions(set: {
         if (value.changes !== undefined && typeof value.changes !== "boolean") throw new Error(`${label} changes must be true or false`);
         if (value.optional !== undefined && typeof value.optional !== "boolean") throw new Error(`${label} optional must be true or false`);
     }
+    // a type of this set holds a file when a field of it does; another panel's is checked when its event fires
+    const holdsFile = (ref: TypeRef, seen = new Set<string>()): boolean => {
+        const walk = (t: ParsedType): boolean => {
+            if (t.kind === "list") return walk(t.item);
+            if (t.kind === "core") return t.name === "file" || t.name === "image";
+            const qualified = `${t.panelId ?? panelId}:${t.id}`;
+            const type = defined.get(qualified);
+            if (!type || seen.has(qualified)) return false;
+            seen.add(qualified);
+            return Object.values(type.fields ?? {}).some((field) => holdsFile(field.type, seen));
+        };
+        return walk(parseTypeRef(ref));
+    };
     for (const event of set.events ?? []) {
         const label = assertBase(event, "event");
         assertInputsOf(event, label);
@@ -601,6 +619,8 @@ export function validateBlockDefinitions(set: {
             if (!ID.test(key)) throw new Error(`${what} must be named with lowercase letters, digits and dashes`);
             assertLabel(v.name, what);
             assertType(v.type, what, known);
+            // a file is given to whom a call hands it, and an event has no one to give it to
+            if (holdsFile(v.type)) throw new Error(`${what}: an event can't carry a file; give it from a command or a value`);
             if (v.optional !== undefined && typeof v.optional !== "boolean") throw new Error(`${what} optional must be true or false`);
         }
         for (const [input, valueKey] of Object.entries(event.filters ?? {})) {

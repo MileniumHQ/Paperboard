@@ -5,14 +5,9 @@
 // Blocks panel's memory, so a file is as big as the disk lets it be.
 //
 // Service-only: a page has no HTTP route to its daemon.
-import { isBlockFile, isMediaType, type BlockFile } from "./blocksSchema";
+import { BLOCK_FILES_PATH, MAX_BLOCK_FILE_RELEASE, isBlockFile, isMediaType, type BlockFile } from "./blocksSchema";
 import { getTransport } from "./ipc";
 import { nodeBuiltin } from "./transport/socket";
-
-/** Where a daemon takes and gives block files, over HTTP. */
-export const BLOCK_FILES_PATH = "/block-files";
-
-const RELEASE_AT_ONCE = 1024;
 
 /** What a block's file is made from: its bytes, a stream of them, or a file on this computer. */
 export type BlockFileSource = Uint8Array | ReadableStream<Uint8Array> | { path: string };
@@ -129,8 +124,7 @@ export async function releaseBlockFiles(files: readonly BlockFile[]): Promise<vo
     if (files.length === 0) return;
     const transport = getTransport();
     await transport.ensureConnected();
-    // as many at once as one release names (the daemon's MAX_RELEASE)
-    for (let at = 0; at < files.length; at += RELEASE_AT_ONCE) {
-        await transport.call("blocks:file-release", { files: files.slice(at, at + RELEASE_AT_ONCE).map(({ ref, computer }) => ({ ref, computer })) });
+    for (let at = 0; at < files.length; at += MAX_BLOCK_FILE_RELEASE) {
+        await transport.call("blocks:file-release", { files: files.slice(at, at + MAX_BLOCK_FILE_RELEASE).map(({ ref, computer }) => ({ ref, computer })) });
     }
 }

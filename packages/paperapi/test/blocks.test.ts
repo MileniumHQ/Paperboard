@@ -487,3 +487,18 @@ describe("a file is a handle to bytes its daemon keeps, moved over HTTP", () => 
         expect(kept()).toEqual([]);
     });
 });
+
+describe("an event never carries a file", () => {
+    test("one whose values hold a file, in a list or a field of its own type, is refused when it's defined", () => {
+        const defined = (type: string) => () =>
+            validateBlockDefinitions(
+                {
+                    types: [{ id: "shot", name: "Screenshot", base: "object", fields: { picture: { type: "image", name: "Picture" } } }],
+                    events: [{ id: "taken", name: "Taken", values: { what: { type, name: "What" } } }],
+                },
+                "dev.test.events",
+            );
+        for (const type of ["file", "image", "list<file>", "shot", "list<shot>"]) expect(defined(type)).toThrow("an event can't carry a file");
+        expect(defined("text")).not.toThrow();
+    });
+});
