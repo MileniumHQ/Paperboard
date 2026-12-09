@@ -1,8 +1,8 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
 import { createMemo, For, Match, Switch } from "solid-js";
-import { PaperLoader } from "../../../components/PaperLoader";
-import { PaperTable } from "../../../components/PaperTable";
+import { PaperLoader } from "../../PaperLoader";
+import { PaperTable } from "../../PaperTable";
 import { previewExtension } from "../kinds";
 import { createTextRead } from "./read";
 import { Cut } from "./TextView";

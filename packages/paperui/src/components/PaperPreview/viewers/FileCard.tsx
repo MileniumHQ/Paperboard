@@ -1,7 +1,7 @@
 import styles from "./viewers.module.css";
 import { children, Show, type JSX } from "solid-js";
-import { PaperIcon } from "../../../components/PaperIcon";
-import { PaperText } from "../../../components/PaperText";
+import { PaperIcon } from "../../PaperIcon";
+import { PaperText } from "../../PaperText";
 import { formatBytes } from "../../../utils/bytes";
 import { previewIcon, previewKindLabel, type PaperPreviewKind } from "../kinds";
 

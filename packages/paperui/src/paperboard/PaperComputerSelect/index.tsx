@@ -1,5 +1,5 @@
 import { createMemo, createUniqueId, For, Show } from "solid-js";
-import { PaperSelectMenu, PaperSelectMenuItem } from "../PaperSelectMenu";
+import { PaperSelectMenu, PaperSelectMenuItem } from "../../components/PaperSelectMenu";
 
 /** A paired computer as a panel knows it (PaperAPI's everywhere()). */
 export interface PaperComputerOption {

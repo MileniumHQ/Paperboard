@@ -11,7 +11,7 @@ import {
     type ParentProps,
 } from "solid-js";
 import { getVarCss } from "../../utils/theme";
-import { PaperSlidePage } from "../../components/PaperSlidePage";
+import { PaperSlidePage } from "../PaperSlidePage";
 import { cx } from "../../utils/cx";
 import { createPlace } from "../../utils/places";
 

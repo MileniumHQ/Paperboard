@@ -1,5 +1,5 @@
 import { createSignal, Show, splitProps, type JSX } from "solid-js";
-import { PaperIcon } from "../PaperIcon";
+import { PaperIcon } from "../../components/PaperIcon";
 import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
 import motion from "../../motion/layers.module.css";

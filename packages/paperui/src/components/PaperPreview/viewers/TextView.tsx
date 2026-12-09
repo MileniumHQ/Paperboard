@@ -1,10 +1,10 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
 import { Match, Show, Switch } from "solid-js";
-import { PaperCode } from "../../../components/PaperCode";
-import { PaperLoader } from "../../../components/PaperLoader";
-import { PaperMarkdown } from "../../../components/PaperMarkdown";
-import { PaperText } from "../../../components/PaperText";
+import { PaperCode } from "../../PaperCode";
+import { PaperLoader } from "../../PaperLoader";
+import { PaperMarkdown } from "../../PaperMarkdown";
+import { PaperText } from "../../PaperText";
 import { PAPER_PREVIEW_TEXT_BYTES, previewLanguage } from "../kinds";
 import { createTextRead } from "./read";
 

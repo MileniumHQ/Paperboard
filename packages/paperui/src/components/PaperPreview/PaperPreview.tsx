@@ -1,10 +1,10 @@
 import styles from "./PaperPreview.module.css";
 import { Match, splitProps, Switch, type JSX } from "solid-js";
-import { PaperAudio } from "../../components/PaperAudio";
-import { PaperLoader } from "../../components/PaperLoader";
-import { PaperModel } from "../../components/PaperModel";
-import { PaperPdf } from "../../components/PaperPdf";
-import { PaperVideo } from "../../components/PaperVideo";
+import { PaperAudio } from "../PaperAudio";
+import { PaperLoader } from "../PaperLoader";
+import { PaperModel } from "../PaperModel";
+import { PaperPdf } from "../PaperPdf";
+import { PaperVideo } from "../PaperVideo";
 import { cx } from "../../utils/cx";
 import { previewKind, previewModelFormat, type PaperPreviewKind } from "./kinds";
 import { Failure } from "./viewers/Failure";

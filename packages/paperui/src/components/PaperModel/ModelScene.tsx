@@ -6,12 +6,12 @@ import styles from "./index.module.css";
 import { batch, createEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
-import { PaperPreviewControls } from "../../templates/PaperPreview/controls";
+import { PaperPreviewControls } from "../PaperPreview/controls";
 import { createLatest } from "../../utils/latest";
 import { loadModel, ModelError } from "./load";
 import { MODEL_MESSAGES, type ModelFailure } from "./messages";
 import { Viewer } from "./viewer";
-import type { PaperModelFormat } from "../../templates/PaperPreview/kinds";
+import type { PaperModelFormat } from "../PaperPreview/kinds";
 
 export interface ModelSceneProps {
     src: string;

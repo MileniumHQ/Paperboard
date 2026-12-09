@@ -1,6 +1,6 @@
 import styles from "./PaperPreviewThumbnail.module.css";
 import { createEffect, createSignal, on, onCleanup, onMount, Show, splitProps, type JSX } from "solid-js";
-import { PaperIcon } from "../../components/PaperIcon";
+import { PaperIcon } from "../PaperIcon";
 import { cx } from "../../utils/cx";
 import { errorMessage } from "../../utils/errorMessage";
 import { previewIcon, previewKind, type PaperPreviewKind } from "./kinds";
