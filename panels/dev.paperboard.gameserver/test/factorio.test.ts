@@ -132,7 +132,9 @@ describe("Factorio", () => {
         expect(made!.readData).toBe(path.join(server.dir, "install", "factorio", "data"));
         expect(synced!.args.slice(2)).toEqual(["--sync-mods", data(server, "saves", "World.zip")]);
         expect(spaceAgeOn(fs.readFileSync(data(server, "mods", "mod-list.json"), "utf8"))).toBe(false);
-        const rconPort = server.server.settings.rconPort;
+        // the port the run claimed: the saved one, or another when something took it first
+        const rconPort = server.server.runPorts.get("factorio-rcon");
+        expect(rconPort).toBeNumber();
         expect(started!.args.slice(started!.args.indexOf("--rcon-bind"), started!.args.indexOf("--rcon-bind") + 2)).toEqual(["--rcon-bind", `127.0.0.1:${rconPort}`]);
         expect(started!.args).not.toContain("--use-server-whitelist");
         expect(started!.cwd).toBe(data(server));
