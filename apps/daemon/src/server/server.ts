@@ -43,6 +43,7 @@ import { killStalePaperCrane, removePidFile, writePidFile } from "../core/pidFil
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
+import { windowsFirewallWarningAsync } from "../system/windowsFirewall";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -594,13 +595,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 writePidFile();
             }
 
-            // LAN pairing may need a firewall exception on Windows
-            if (process.platform === "win32") {
-                logger.info(
-                    "[Paperboard Server] LAN pairing needs a Windows Firewall inbound exception for this binary. Accept the first-listen prompt, or add one manually (Defender Firewall > Allow an app > papercrane). Declined/missing = remote HTTP/WS times out while loopback works.",
-                );
-            }
-
+            let tui: PaperCraneTui | null = null;
             if (noAuth || headless) {
                 console.log(
                     `[Paperboard Server] Listening on ${tlsIdentity ? "https" : "http"}://${getDisplayHost(host)}:${actualPort}`,
@@ -612,13 +607,24 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 if (options.startPairing) {
                     auth.startPairing();
                 }
-                new PaperCraneTui({
+                tui = new PaperCraneTui({
                     host,
                     port: actualPort,
                     secure: tlsIdentity !== null,
                     auth,
                     onStop: lifecycle.stop,
-                }).start();
+                });
+                tui.start();
+            }
+
+            // Warn on Windows when user-run papercrane is blocked or not yet allowed by Windows Firewall
+            if (process.platform === "win32" && tlsIdentity !== null && !process.versions.electron) {
+                void windowsFirewallWarningAsync(process.execPath, { requireAllow: true }).then((warning) => {
+                    if (!warning) return;
+                    logger.warn(`[Paperboard Server] ${warning}`);
+                    if (tui) tui.setWarning(warning);
+                    else console.warn(`\n${warning}\n`);
+                });
             }
 
             resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, stop: lifecycle.stop });
