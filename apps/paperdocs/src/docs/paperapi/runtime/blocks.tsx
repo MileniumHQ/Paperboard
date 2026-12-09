@@ -220,7 +220,7 @@ values: [{
             <PaperTextList>
                 <li>A file is at most 10 MB (<PaperCode>MAX_BLOCK_FILE_BYTES</PaperCode>). <PaperCode>blockFile</PaperCode> throws for a bigger one, naming its size, and so does a block given one. Say where the person can move a bigger file instead.</li>
                 <li>A socket of either type takes a file or an image. A block that takes an image refuses a file of another type when it runs: <PaperCode>{`expected an image, got world.zip, which is application/zip`}</PaperCode>.</li>
-                <li>Check what's inside when it matters. The media type is what the file says it is.</li>
+                <li>Check what's inside when it matters. The media type is what the file says it is. <PaperCode>mediaTypeOf(name)</PaperCode> gives a common file's type by its extension, for a file you make.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="blocks">Commands, values and events</PaperText>

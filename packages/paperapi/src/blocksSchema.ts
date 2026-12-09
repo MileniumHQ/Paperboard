@@ -63,6 +63,19 @@ export function blockFileBytes(file: BlockFile): Uint8Array {
     return bytes;
 }
 
+const MEDIA_TYPES: Record<string, string> = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp",
+    txt: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html", json: "application/json", xml: "application/xml", yml: "application/yaml", yaml: "application/yaml",
+    zip: "application/zip", jar: "application/java-archive", gz: "application/gzip", tar: "application/x-tar", "7z": "application/x-7z-compressed", pdf: "application/pdf",
+    mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm",
+};
+
+/** A file's media type by its name's extension, for blockFile: application/octet-stream when it isn't a known one. */
+export function mediaTypeOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return (dot === -1 ? undefined : MEDIA_TYPES[name.slice(dot + 1).toLowerCase()]) ?? "application/octet-stream";
+}
+
 /** Whether a value is a file, as a block gives one. */
 export function isBlockFile(value: unknown): value is BlockFile {
     return coreProblem("file", value) === null;

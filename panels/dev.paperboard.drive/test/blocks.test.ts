@@ -69,6 +69,7 @@ describe("Drive's blocks", () => {
             "command.protect-folder",
             "command.put-back",
             "command.rename",
+            "command.save-file",
             "command.star",
             "command.unprotect-folder",
             "command.unstar",
@@ -77,6 +78,7 @@ describe("Drive's blocks", () => {
             "event.disk-unplugged",
             "type.item",
             "value.backed-up-folders",
+            "value.file",
             "value.files-in-folder",
             "value.find-files",
             "value.starred-items",
@@ -105,6 +107,18 @@ describe("Drive's blocks", () => {
         expect(await registry.property("item", "parent", "Notes/today.md")).toBe("Notes");
         // each change names the folders it touched, so open windows list them again
         expect(changes).toEqual([[""], ["Notes", ""]]);
+    });
+
+    test("a flow hands a file of the drive on, and saves one it was given", async () => {
+        const { registry, root, put } = await blocks();
+        put("Pictures/icon.png", "\x89PNG");
+        const icon = await registry.read<{ name: string; type: string; data: string }>("file", { file: "Pictures/icon.png" });
+        expect(icon).toMatchObject({ name: "icon.png", type: "image/png" });
+        expect(await registry.run("save-file", { file: icon, path: "Servers/Survival/icon.png" })).toBe("Servers/Survival/icon.png");
+        expect(fs.readFileSync(path.join(root, "Servers/Survival/icon.png"))).toEqual(fs.readFileSync(path.join(root, "Pictures/icon.png")));
+        // left without a path, it goes to the top under its own name
+        expect(await registry.run("save-file", { file: icon })).toBe("icon.png");
+        await expect(registry.read("file", { file: "Pictures" })).rejects.toThrow("isn't a file");
     });
 
     test("a flow renames, moves and deletes", async () => {

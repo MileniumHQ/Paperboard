@@ -37,7 +37,7 @@ describe("paths", () => {
             await expect(drive.rename(bad, "x")).rejects.toThrow();
             await expect(drive.delete([bad])).rejects.toThrow();
             await expect(drive.move([bad], "")).rejects.toThrow();
-            await expect(drive.writeText(bad, "x")).rejects.toThrow();
+            await expect(drive.writeFile(bad, "x")).rejects.toThrow();
             await expect(drive.uploadBegin(bad, "x", 1)).rejects.toThrow();
         }
         expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("secret");
@@ -55,8 +55,8 @@ describe("paths", () => {
         await expect(drive.list("away")).rejects.toThrow("leads outside the drive");
         await expect(drive.read("secret.txt", 0)).rejects.toThrow("leads outside the drive");
         await expect(drive.readText("away/secret.txt")).rejects.toThrow("leads outside the drive");
-        await expect(drive.writeText("secret.txt", "overwritten")).rejects.toThrow("leads outside the drive");
-        await expect(drive.writeText("away/new.txt", "x")).rejects.toThrow("leads outside the drive");
+        await expect(drive.writeFile("secret.txt", "overwritten")).rejects.toThrow("leads outside the drive");
+        await expect(drive.writeFile("away/new.txt", "x")).rejects.toThrow("leads outside the drive");
         await expect(drive.createFolder("away", "x")).rejects.toThrow("leads outside the drive");
         await expect(drive.delete(["away"])).rejects.toThrow("leads outside the drive");
         await expect(drive.move(["notes.md"], "away")).rejects.toThrow("leads outside the drive");

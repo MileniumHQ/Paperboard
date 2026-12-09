@@ -738,8 +738,18 @@ export class Drive {
     }
 
     /** Writes text to a file, replacing what it held, and makes the folders above it. */
-    async writeText(rel: unknown, text: unknown): Promise<DriveEntry> {
-        if (typeof text !== "string") throw new Error("The text to write is text.");
+    /** A file's bytes, when it holds at most `most` of them. */
+    async readBytes(rel: unknown, most: number): Promise<Buffer> {
+        const { full } = await this.item(rel);
+        const st = await fs.promises.stat(full);
+        if (!st.isFile()) throw new Error(`“${rel}” isn't a file.`);
+        if (st.size > most) throw new Error(`“${rel}” is ${sizeText(st.size)}, more than a block can hand on (${sizeText(most)}).`);
+        return fs.promises.readFile(full);
+    }
+
+    /** Writes text or bytes to a file, replacing what it held, and makes the folders on its path. */
+    async writeFile(rel: unknown, data: unknown): Promise<DriveEntry> {
+        if (typeof data !== "string" && !(data instanceof Uint8Array)) throw new Error("What a file holds is text or bytes.");
         const parts = pathParts(rel);
         if (parts.length === 0) throw new Error("A file needs a name.");
         const parent = await this.folder(await this.makeFolders(parts.slice(0, -1).join("/")));
@@ -749,7 +759,7 @@ export class Drive {
             if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
             if ((await fs.promises.stat(full)).isDirectory()) throw new Error(`“${rel}” is a folder.`);
         }
-        await writeFileAtomic(full, text);
+        await writeFileAtomic(full, data);
         return this.entry(rel as string, full);
     }
 
