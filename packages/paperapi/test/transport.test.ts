@@ -260,6 +260,8 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
 
     test("a closed or refused tunnel sends no plain frame, and later calls wait for a new tunnel", async () => {
         const t = transport({ computerId: "remote-1" });
+        // something listens there, so a closed tunnel is opened again by itself
+        t.subscribeEvent("ping", () => {});
         await t.call("term:write", { id: "ping", data: "" });
         const firstTunnel = (await server.next("the first tunnel", (f) => f.msg?.type === "remote:open")).msg.id;
 
@@ -281,6 +283,30 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         expect(read.tunnel).not.toBeNull();
         expect(read.tunnel).not.toBe(firstTunnel);
         expect(plainRequests()).toEqual([]);
+    });
+
+    test("a computer that was only called isn't dialed again by itself, and no socket is kept open for it", async () => {
+        const t = transport({ computerId: "remote-1" });
+        await t.call("term:write", { id: "ping", data: "" });
+        await server.next("the first tunnel", (f) => f.msg?.type === "remote:open");
+        server.closeTunnel();
+        await server.connectionClosed(0);
+        const asked = server.frames.length;
+        // past the first reconnect delays: nothing was dialed
+        await new Promise((resolve) => setTimeout(resolve, 1_500)); // quiet: waits out the reconnect backoff to see nothing happen
+        expect(server.connections()).toBe(0);
+        expect(server.frames.length).toBe(asked);
+
+        // a refused tunnel lets go of the socket it was asked on, too
+        server.refuseTunnels = true;
+        await expect(t.call("term:write", { id: "ping", data: "" })).rejects.toThrow("refused by test");
+        await server.connectionClosed(1);
+        expect(server.connections()).toBe(0);
+
+        // the next call connects again
+        server.refuseTunnels = false;
+        await t.call("term:write", { id: "ping", data: "" });
+        expect(t.isConnected()).toBe(true);
     });
 
     test("a call that waits as long as it takes is refused once its tunnel closes", async () => {
@@ -514,6 +540,8 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
 
     test("a socket that closes while its tunnel opens rejects the wait at once, with why", async () => {
         const t = transport({ computerId: "remote-1" });
+        // something listens there, so a closed socket is opened again by itself
+        t.subscribeEvent("ping", () => {});
         server.holdTunnels = true;
         const connecting = t.ensureConnected();
         const held = await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
@@ -633,6 +661,22 @@ describe("long operations are not cut off by the default deadline", () => {
 });
 
 // processApi.run timeouts kill the child and report RUN_TIMEOUT.
+describe("a block's progress is heard only while a call listens", () => {
+    test("once no call listens, progress isn't subscribed to, so it holds no connection open", async () => {
+        const t = getTransport("remote-1");
+        t.credentialProvider = async () => ({ port: server.port, token: server.token });
+        try {
+            server.answer = (action) => (action === "blocks:call" ? { result: "done" } : {});
+            expect(await blocksApi.run("dev.a", "install", {}, { computer: "remote-1", onProgress: () => {} })).toBe("done");
+            const subscribed = (f: Frame) => isAction("events:subscribe")(f) && f.tunnel !== null;
+            await server.next("progress heard", (f) => subscribed(f) && f.msg.params.events.includes("blocks:progress"));
+            await server.next("progress let go of", (f) => subscribed(f) && f.msg.params.events.length === 0);
+        } finally {
+            closeTransport("remote-1");
+        }
+    });
+});
+
 describe("processApi.run timeouts", () => {
     test("a process.run timeout kills the child and resolves RUN_TIMEOUT", async () => {
         await initPaperApi({ port: server.port, token: server.token });

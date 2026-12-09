@@ -337,8 +337,38 @@ export class CraneTransport {
         });
     }
 
+    /**
+     * Whether something here hears from its computer or answers for it for as
+     * long as it is open (an event or status listener, a block, an attached
+     * terminal or process), so a lost connection is made again by itself. The
+     * own computer's always is; another one's that was only called is not:
+     * the next call connects again.
+     */
+    private heldOpen(): boolean {
+        return (
+            this.computerId === "local" ||
+            this.listeners.size > 0 ||
+            this.statusListeners.size > 0 ||
+            this.blocksRegistry.registeredActions.size > 0 ||
+            this.blocksRegistry.registeredProjects.size > 0 ||
+            this.attachedTerminals.size > 0 ||
+            this.attachedProcesses.size > 0
+        );
+    }
+
+    // lets go of the socket to this computer's daemon that only carried calls to another one, once
+    // its tunnel is gone; what it is asked next connects again
+    private dropUnheld(): void {
+        const ws = this.ws;
+        this.ws = null;
+        this.authenticated = false;
+        this.tunnelId = null;
+        this.lastSubscribedEvents = null;
+        ws?.close();
+    }
+
     private scheduleReconnect(): void {
-        if (this.closedByUser || this.reconnectTimer) return;
+        if (this.closedByUser || this.reconnectTimer || !this.heldOpen()) return;
         const delay = Math.min(
             RECONNECT_MAX_MS,
             RECONNECT_BASE_MS * Math.pow(2, this.reconnectAttempts),
@@ -461,7 +491,11 @@ export class CraneTransport {
             this.stillWanted(session);
         } catch (err) {
             debug(`target=${computerId} tunnel open FAILED: ${errorMessage(err)}`);
-            if (session === this.session) this.tunnelId = null;
+            if (session === this.session) {
+                this.tunnelId = null;
+                // refused, and nothing here waits for that computer: the socket isn't kept open for it
+                if (!this.heldOpen()) this.dropUnheld();
+            }
             throw err;
         }
         this.tunnelId = id;
@@ -512,7 +546,8 @@ export class CraneTransport {
                 // what was asked through it is answered by nothing anymore,
                 // though it may have got there and still happen
                 this.rejectAllPending(LOST_ANSWER);
-                this.keepConnected();
+                if (this.heldOpen()) this.keepConnected();
+                else this.dropUnheld();
                 return;
             case "action_call":
                 answerActionCall(this.blocksRegistry, frame, (reply) => this.frame(reply));

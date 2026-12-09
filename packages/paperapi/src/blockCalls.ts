@@ -6,19 +6,26 @@ import { getTransport } from "./ipc";
 
 type Transport = ReturnType<typeof getTransport>;
 // the calls each transport is hearing the progress of, by progressId: one
-// listener per transport for all of them, so a call doesn't resubscribe
-const progressListeners = new WeakMap<Transport, Map<string, (done: number) => void>>();
+// listener per transport for all of them while any call listens, so calls at
+// once don't each subscribe, and a transport no call listens on holds nothing open
+const progressListeners = new WeakMap<Transport, { heard: Map<string, (done: number) => void>; off: () => void }>();
 
 function hearProgress(transport: Transport, progressId: string, onProgress: (done: number) => void): () => void {
-    let listeners = progressListeners.get(transport);
-    if (!listeners) {
+    let listening = progressListeners.get(transport);
+    if (!listening) {
         const heard = new Map<string, (done: number) => void>();
-        transport.subscribeEvent("blocks:progress", ({ progressId: id, progress }) => heard.get(id)?.(progress));
-        progressListeners.set(transport, heard);
-        listeners = heard;
+        const off = transport.subscribeEvent("blocks:progress", ({ progressId: id, progress }) => heard.get(id)?.(progress));
+        listening = { heard, off };
+        progressListeners.set(transport, listening);
     }
-    listeners.set(progressId, onProgress);
-    return () => listeners.delete(progressId);
+    const { heard, off } = listening;
+    heard.set(progressId, onProgress);
+    return () => {
+        heard.delete(progressId);
+        if (heard.size > 0 || progressListeners.get(transport) !== listening) return;
+        progressListeners.delete(transport);
+        off();
+    };
 }
 
 /**

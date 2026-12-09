@@ -116,7 +116,7 @@ export interface BlockTemplateInfo {
  * panel's service answers, or refused when that service goes away.
  */
 export interface BlockCallOptions {
-    /** the computer the panel is asked on; the page's own when left out */
+    /** the computer the panel is asked on, from a page or a service; its own computer when left out */
     computer?: string;
 }
 
