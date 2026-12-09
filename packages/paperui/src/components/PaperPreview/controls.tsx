@@ -9,7 +9,7 @@ export interface PaperPreviewControlsProps extends JSX.HTMLAttributes<HTMLDivEle
 
 /**
  * The few controls a viewer floats over what it shows (zoom, pages, reset
- * view), in a pill at the bottom edge. Where a pointer can hover, they rest
+ * view), in a bar at the bottom edge. Where a pointer can hover, they rest
  * faded until the viewer is hovered or one of them has focus.
  */
 export function PaperPreviewControls(props: ParentProps<PaperPreviewControlsProps>) {

@@ -212,7 +212,7 @@ export function Example(props: { src: string }) {
                     <tr>
                         <td><PaperCode>image</PaperCode></td>
                         <td><PaperCode>image/*</PaperCode>, or png, jpg, gif, webp, avif, bmp, ico, svg, and similar</td>
-                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A pill with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
+                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A bar with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>video</PaperCode></td>
@@ -552,7 +552,7 @@ const blob = await paperPreviewThumbnail(
                     </tr>
                     <tr>
                         <td><PaperCode>PaperPreviewControls</PaperCode>, <PaperCode>PaperPreviewReadout</PaperCode></td>
-                        <td>The floating pill the viewers use, and a number inside it such as <PaperCode>125%</PaperCode>. Use them to give a custom viewer the same controls.</td>
+                        <td>The floating bar the viewers use, and a number inside it such as <PaperCode>125%</PaperCode>. Use them to give a custom viewer the same controls.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>clearPaperPreviewThumbnails()</PaperCode></td>

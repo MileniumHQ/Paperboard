@@ -90,12 +90,12 @@
     gap: var(--paper-uigap);
 }
 
-/* on a pill of its own: under code or a table it sits on whatever is behind the preview */
+/* on a label of its own: under code or a table it sits on whatever is behind the preview */
 .cut {
     flex-shrink: 0;
     align-self: center;
     padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
-    border-radius: var(--paper-border-radius-pill);
+    border-radius: var(--paper-border-radius-half);
     background: var(--paper-surface-raised);
     text-align: center;
 }
