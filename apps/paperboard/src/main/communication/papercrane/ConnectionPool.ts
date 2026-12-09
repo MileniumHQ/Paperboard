@@ -15,7 +15,7 @@ import { remoteHosts } from "daemon/system/remotes";
 import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
 import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
-import { versionMismatchError } from "./PaperCraneConnection";
+import type { TargetStatus } from "./PaperCraneConnection";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
@@ -249,14 +249,7 @@ export class ConnectionPool extends EventEmitter {
     private async healthAt(host: string, port: number, cert: string): Promise<string | null> {
         try {
             const res = await pinnedRequest(`https://${bracketHost(host)}:${port}/health`, cert, { timeoutMs: 3000 });
-            if (!res.ok) return `Something other than the Paperboard server daemon answered (HTTP ${res.status})`;
-            let version: unknown;
-            try {
-                version = JSON.parse(res.body.toString("utf8"))?.version;
-            } catch {
-                version = undefined; // quiet: an unparseable /health body is treated as an incompatible/older daemon
-            }
-            return versionMismatchError(typeof version === "string" ? version : undefined);
+            return res.ok ? null : `Something other than the Paperboard server daemon answered (HTTP ${res.status})`;
         } catch (err) {
             return classifyProbeError(err);
         }
@@ -386,10 +379,12 @@ export class ConnectionPool extends EventEmitter {
         let client = this.clients.get(id);
         if (!client) {
             client = new PaperCraneClient();
-            client.on("status", (status: { connected: boolean }) => {
+            client.on("status", (status: TargetStatus) => {
                 this.emit("change");
                 // a paired computer that dropped may have moved: look for it again
                 if (id !== "local" && !status.connected) this.emit("unreachable", id);
+                // one on another version: the updates bring it level
+                if (status.versionMismatch) this.emit("version-mismatch", id, status.versionMismatch.remote);
             });
             if (id !== "local") client.on("facts", (facts: OsFacts & { mdnsName?: string }) => this.refreshFacts(id, facts));
             this.clients.set(id, client);

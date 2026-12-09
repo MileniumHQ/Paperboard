@@ -40,6 +40,7 @@ export default function PanelsDoc() {
                 Every one of your computers runs the same version of each panel. Panels update on their own, and when one updates on a computer, it updates on all of them. A computer that was off catches up when it is back.
                 To check right away, select <b>Update everything now</b> in <b>Settings</b>, under <b>Updates</b>. There is no update button for a single panel.
                 A panel that needs a newer Paperboard waits until Paperboard on that computer has updated, then updates too.
+                Your computers run the same version of Paperboard too. A computer on another version shows <b>Updating…</b> until the one behind has updated, and its panels open then.
                 A panel page in the Panel Library shows <b>Latest</b> next to your installed version when a newer one is out.
             </PaperText>
             <PaperText preset="body" as="p">

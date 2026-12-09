@@ -25,8 +25,9 @@ export interface ComputerStatus {
     host: string;
     port: number;
     error?: string;
-    /** set when a paired computer's Paperboard Server version doesn't match this Paperboard */
-    versionMismatch?: { remote?: string; local: string };
+    /** a connected computer on another Paperboard Server version than this app: `updating` is the side
+     * behind, which the updates bring level; its panels wait for that */
+    versionMismatch?: { remote?: string; local: string; updating: "server" | "app" };
 }
 
 /** A paired computer as the shell shows it: never its token or pinned certificate. */

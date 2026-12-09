@@ -39,9 +39,7 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title={props.computer?.status?.versionMismatch
-                ? `Update required for ${props.computer?.name ?? "computer"}`
-                : `Can't reach ${props.computer?.name ?? "computer"}`}
+            title={`Can't reach ${props.computer?.name ?? "computer"}`}
             size="small"
             footer={
                 <>
@@ -63,9 +61,7 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
                     <Show when={reach.error()}>
                         {(why) => (
                             <PaperError
-                                title={computer().status?.versionMismatch
-                                    ? `${computer().name} needs an update to connect`
-                                    : `Couldn't reach ${computer().name} ${computerAddress(computer(), { inSentence: true })}`}
+                                title={`Couldn't reach ${computer().name} ${computerAddress(computer(), { inSentence: true })}`}
                                 error={why()}
                             />
                         )}

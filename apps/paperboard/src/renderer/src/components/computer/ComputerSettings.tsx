@@ -97,7 +97,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
 
                             <Show when={state() === "unavailable" && !needsPairing(computer())}>
                                 <PaperError
-                                    title={computer().status.versionMismatch ? `${computer().name} needs an update to connect` : `${computer().name} can't be reached`}
+                                    title={`${computer().name} can't be reached`}
                                     error={reach.error() ?? undefined}
                                     action={{ label: reach.checking() ? "Checking…" : "Try again", disabled: reach.checking(), onClick: () => void reach.check(computer()) }}
                                 />

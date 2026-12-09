@@ -81,34 +81,22 @@ async function verifiedLocalSocket(creds: CraneHandshakeFile): Promise<WebSocket
     });
 }
 
+export interface VersionMismatch {
+    remote?: string;
+    local: string;
+    updating: "server" | "app";
+}
+
 export interface TargetStatus {
     connected: boolean;
     isRemote: boolean;
     host: string;
     port: number;
     error?: string;
-    versionMismatch?: { remote?: string; local: string };
-}
-
-/**
- * Paired computers must run the same Paperboard Server version as this app.
- * Returns null when compatible, or a clear user-facing explanation when not.
- */
-export function versionMismatchError(
-    remoteVersion: string | undefined,
-    expectedVersion: string = PAPERCRANE_VERSION,
-): string | null {
-    if (remoteVersion === expectedVersion) return null;
-    if (!remoteVersion) {
-        return `This computer is running an older Paperboard Server (this Paperboard is ${expectedVersion}). Update Paperboard Server on that computer to connect.`;
-    }
-    if (semverGt(expectedVersion, remoteVersion)) {
-        return `This computer is running Paperboard Server ${remoteVersion}, which is older than this Paperboard (${expectedVersion}). Update Paperboard Server on that computer to connect.`;
-    }
-    if (semverGt(remoteVersion, expectedVersion)) {
-        return `This computer is running Paperboard Server ${remoteVersion}, which is newer than this Paperboard (${expectedVersion}). Update Paperboard on this computer to connect.`;
-    }
-    return `This computer is running Paperboard Server ${remoteVersion}, while this Paperboard is ${expectedVersion}. Both computers must be on the same version to connect.`;
+    /** a paired computer on another Paperboard Server version than this app's, while it is connected:
+     * the updates bring them level, and its panels wait for that. `remote` is left out for a server
+     * too old to say (every one before the version it says it from); `updating` is the side behind */
+    versionMismatch?: VersionMismatch;
 }
 
 const DEFAULT_RPC_TIMEOUT_MS = 30_000;
@@ -125,7 +113,7 @@ export interface PaperCraneClientOptions {
     connectTimeoutMs?: number;
     reconnectBaseMs?: number;
     reconnectMaxMs?: number;
-    /** version required from paired remote daemons (defaults to PAPERCRANE_VERSION) */
+    /** the Paperboard Server version paired computers should run: this app's own */
     expectedVersion?: string;
 }
 
@@ -175,8 +163,8 @@ export class PaperCraneConnection extends EventEmitter {
     private reconnectAttempts = 0;
     // why the last connection attempt or connection ended, shown while offline
     private lastError?: string;
-    // set when a paired remote runs a different Paperboard Server version
-    private versionMismatch?: { remote?: string; local: string };
+    // a paired remote on another Paperboard Server version, while connected
+    private versionMismatch?: VersionMismatch;
     // set when the daemon refused the credential; retrying cannot help
     private credentialRejected = false;
     // a ping is out and no pong came back yet
@@ -257,7 +245,7 @@ export class PaperCraneConnection extends EventEmitter {
             host: this.host,
             port: this.port,
             ...(!this.isConnected && this.lastError ? { error: this.lastError } : {}),
-            ...(!this.isConnected && this.versionMismatch ? { versionMismatch: this.versionMismatch } : {}),
+            ...(this.isConnected && this.versionMismatch ? { versionMismatch: this.versionMismatch } : {}),
         };
     }
 
@@ -486,31 +474,18 @@ export class PaperCraneConnection extends EventEmitter {
                         return;
                     }
                     if (!current()) return superseded();
-                    if (!this.own && !this.trustOnFirstUse) {
-                        let remoteVersion = typeof facts?.version === "string" ? facts.version : undefined;
-                        if (!remoteVersion) {
-                            // older daemons didn't include version in auth:verify; ask system:info
-                            try {
-                                const info = await this.request_("system:info", {}, AUTH_TIMEOUT_MS, ws);
-                                if (typeof info?.version === "string") remoteVersion = info.version;
-                            } catch {
-                                // quiet: if system:info also fails, treat as older incompatible daemon
-                            }
-                            if (!current()) return superseded();
+                    // stays connected all the same: the updates reach it this way
+                    const remote = typeof facts.version === "string" ? facts.version : undefined;
+                    this.versionMismatch = !this.own && remote !== this.expectedVersion
+                        ? {
+                            ...(remote ? { remote } : {}),
+                            local: this.expectedVersion,
+                            updating: remote && semverGt(remote, this.expectedVersion) ? "app" : "server",
                         }
-                        const mismatch = versionMismatchError(remoteVersion, this.expectedVersion);
-                        if (mismatch) {
-                            this.versionMismatch = { ...(remoteVersion ? { remote: remoteVersion } : {}), local: this.expectedVersion };
-                            fail(mismatch);
-                            this.emit("status", this.getStatus());
-                            ws.close();
-                            return;
-                        }
-                    }
+                        : undefined;
                 }
                 this.isConnected = true;
                 this.lastError = undefined;
-                this.versionMismatch = undefined;
                 this.reconnectAttempts = 0;
                 this.startHeartbeat(ws);
                 this.emit("status", this.getStatus());

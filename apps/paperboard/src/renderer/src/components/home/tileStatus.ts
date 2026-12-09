@@ -4,6 +4,7 @@ import type { HomeItem } from "../../lib/homeLayout";
 import type { TileStatus } from "./WidgetTile";
 import { sizeLabel } from "./WidgetLibrary";
 import { builtinWidget } from "./builtins";
+import { updatingMessage } from "../computer/ComputerState";
 
 export interface TileFacts {
     computers: ComputerInfo[];
@@ -30,12 +31,16 @@ export function tileStatus(item: HomeItem, facts: TileFacts): TileStatus {
         if (builtin.perComputer && !comp.isLocal && comp.status?.connected === false) {
             return { kind: "unavailable", message: `${comp.name} is offline.` };
         }
+        const updating = builtin.perComputer ? updatingMessage(comp) : undefined;
+        if (updating) return { kind: "waiting", message: updating };
         return { kind: "ok" };
     }
     const retry = () => facts.refreshPanels(item.computerId);
     if (!comp.isLocal && comp.status?.connected === false) {
         return { kind: "unavailable", message: `${comp.name} is offline.`, retry };
     }
+    const updating = updatingMessage(comp);
+    if (updating) return { kind: "waiting", message: updating };
     const panels = facts.panelsByComputer[item.computerId];
     if (!panels) {
         if (facts.panelsLoadFailed[item.computerId]) {
