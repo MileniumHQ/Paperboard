@@ -1,6 +1,7 @@
 // Game Server's blocks (Actions API v2), read the way the Blocks panel
 // reads them: through the real daemon, from the installed service.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
@@ -162,17 +163,17 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect(await read("server-icon")).toBeNull();
         const big = new PNG({ width: 128, height: 96 });
         big.data.fill(200);
-        await run("set-server-icon", { icon: blockFile("logo.png", "image/png", PNG.sync.write(big)) });
+        await run("set-server-icon", { icon: await blockFile("logo.png", "image/png", PNG.sync.write(big)) });
         const icon = await read<BlockFile>("server-icon");
         expect(icon).toMatchObject({ name: "server-icon.png", type: "image/png" });
-        const shown = PNG.sync.read(Buffer.from(blockFileBytes(icon)));
+        const shown = PNG.sync.read(Buffer.from(await blockFileBytes(icon, icon.size)));
         expect([shown.width, shown.height, shown.data[0]]).toEqual([64, 64, 200]);
-        await expect(run("set-server-icon", { icon: blockFile("logo.webp", "image/webp", new Uint8Array([1])) })).rejects.toThrow("A server icon is made from a PNG, and logo.webp is image/webp");
+        await expect(run("set-server-icon", { icon: await blockFile("logo.webp", "image/webp", new Uint8Array([1])) })).rejects.toThrow("A server icon is made from a PNG, and logo.webp is image/webp");
         // a small file that says it's a huge picture is refused before it's decoded
         const huge = Buffer.from(PNG.sync.write(new PNG({ width: 1, height: 1 })));
         huge.writeUInt32BE(30000, 16);
         huge.writeUInt32BE(30000, 20);
-        await expect(run("set-server-icon", { icon: blockFile("huge.png", "image/png", huge) })).rejects.toThrow("The icon is 30000×30000");
+        await expect(run("set-server-icon", { icon: await blockFile("huge.png", "image/png", huge) })).rejects.toThrow("The icon is 30000×30000");
         await run("remove-server-icon");
         expect(await read("server-icon")).toBeNull();
 
@@ -183,13 +184,29 @@ describe("each server is a Blocks project with its game's blocks", () => {
         await run("import-world", { file: zip, world: "Imported" });
         expect(fs.readFileSync(path.join(serverDir, "Imported", "level.dat"), "utf8")).toBe("level");
         expect(fs.readdirSync(path.join(serverDir, ".paperboard-transfer"))).toEqual([]);
+        // one bigger than one daemon message carries goes out and comes back whole
+        const region = randomBytes(21 * 1024 * 1024);
+        writeTree(serverDir, { "Large/level.dat": "level" });
+        fs.mkdirSync(path.join(serverDir, "Large", "region"));
+        fs.writeFileSync(path.join(serverDir, "Large", "region", "r.0.0.mca"), region);
+        const large = await run<BlockFile>("export-world", { world: "Large" });
+        expect(large.size).toBeGreaterThan(20 * 1024 * 1024);
+        await run("import-world", { file: large, world: "LargeCopy" });
+        expect(fs.readFileSync(path.join(serverDir, "LargeCopy", "region", "r.0.0.mca")).equals(region)).toBe(true);
+        expect(fs.readdirSync(path.join(serverDir, ".paperboard-transfer"))).toEqual([]);
 
         // an uploaded plugin is checked and moved into place, as the Plugins tab's Upload is
         const jar = zipSync({ "plugin.yml": strToU8("name: Hello\nmain: x.Main\n") });
-        await run("upload-plugin", { file: blockFile("Hello.jar", "application/java-archive", jar) });
+        await run("upload-plugin", { file: await blockFile("Hello.jar", "application/java-archive", jar) });
         expect(fs.existsSync(path.join(serverDir, "plugins", "Hello.jar"))).toBe(true);
-        await expect(run("upload-plugin", { file: blockFile("notes.jar", "application/java-archive", strToU8("not a zip")) })).rejects.toThrow("notes.jar is not a zip file");
+        await expect(run("upload-plugin", { file: await blockFile("notes.jar", "application/java-archive", strToU8("not a zip")) })).rejects.toThrow("notes.jar is not a zip file");
         await run("delete-plugin", { file: "Hello.jar" });
+
+        // an uploaded datapack goes into the active world, as the Datapacks tab's Upload puts it
+        await run("upload-datapack", { file: await blockFile("Mine.zip", "application/zip", zipSync({ "pack.mcmeta": strToU8('{"pack":{"pack_format":48}}') })) });
+        expect(await read("datapacks")).toContainEqual(expect.objectContaining({ name: "Mine.zip" }));
+        await expect(run("upload-datapack", { file: await blockFile("Loose.zip", "application/zip", zipSync({ "readme.txt": strToU8("no") })) })).rejects.toThrow("Nothing was added.");
+        expect(fs.readdirSync(path.join(serverDir, ".paperboard-transfer"))).toEqual([]);
     });
 
     test("Terraria's world blocks name the world its next start makes, and its message of the day is set as the Overview sets it", async () => {
