@@ -31,6 +31,15 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
 
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
+// the calls each connection can still cancel, by the callId it gave them
+const cancellable = new WeakMap<RpcContext["ws"], Map<string, AbortController>>();
+
+/** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
+const thisComputer = (ctx: RpcContext) => {
+    const computers = ctx.peers?.computers() ?? [];
+    return computers.length > 1 ? computers.find((c) => c.isThis)!.name : "this computer";
+};
+
 const conflict = (what: string, panelId: string) =>
     `Registry namespace is owned by another socket: ${what} for panel "${panelId}" conflicts`;
 
@@ -85,13 +94,31 @@ export const blocksRpc = rpcModule({
             .filter((e) => isTemplate(e.action))
             .map(({ panelId, schema: { kind: _kind, ...template } }) => ({ panelId, template })),
     }),
-    "blocks:call": ({ panelId, entry, request, timeoutMs }, ctx) =>
-        answeredAs(() => {
+    "blocks:call": ({ panelId, entry, request, callId, progress }, ctx) =>
+        answeredAs(async () => {
             // a panel this computer doesn't have is said apart from a service that isn't up (yet)
-            if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on this computer`, ErrorCode.NOT_FOUND);
-            if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on this computer`, ErrorCode.DISABLED);
-            return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, timeoutMs === undefined ? 30_000 : timeoutMs, ctx.callerPanelId());
+            if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on ${thisComputer(ctx)}`, ErrorCode.NOT_FOUND);
+            if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on ${thisComputer(ctx)}`, ErrorCode.DISABLED);
+            if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
+            // how far it has come goes to this caller alone
+            const onProgress = progress ? (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) : undefined;
+            if (callId === undefined) return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress);
+            const calls = cancellable.get(ctx.ws) ?? new Map<string, AbortController>();
+            if (calls.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
+            const cancel = new AbortController();
+            calls.set(callId, cancel);
+            cancellable.set(ctx.ws, calls);
+            try {
+                return await blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress, cancel.signal);
+            } finally {
+                calls.delete(callId);
+            }
         }),
+    "blocks:cancel": ({ callId }, ctx) => {
+        const cancel = cancellable.get(ctx.ws)?.get(callId);
+        cancel?.abort(new Error("The caller stopped waiting for it"));
+        return { cancelled: cancel !== undefined };
+    },
     // an event firing, or a value saying it changed: delivered to whoever
     // subscribed to "blocks:<panel>:<entry>"
     "blocks:emit": ({ panelId, entry, payload }, ctx) => {

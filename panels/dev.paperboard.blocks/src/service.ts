@@ -20,7 +20,7 @@ const runtime = createRuntime({
 export default definePanelService({
     contract: blocksContract,
     calls: runtime.calls,
-    onInit: (ctx) => runtime.init(ctx.setState, (saved) => ctx.emit("saved", saved)),
+    onInit: (ctx) => runtime.init(ctx.setState, (saved) => ctx.emit("saved", saved), ctx.keyed.progress),
     beforeBackup: (_ctx, { target }) => runtime.backup.beforeBackup(target),
     afterBackup: () => runtime.backup.resume(),
     beforeRestore: (_ctx, { target }) => runtime.backup.beforeRestore(target),

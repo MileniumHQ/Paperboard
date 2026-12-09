@@ -23,7 +23,7 @@ export default function PaperComputerSelectDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperComputerSelect</PaperText>
             <PaperText preset="body" as="p">
-                PaperComputerSelect chooses the computer something new runs on. Put it below the new thing's name.
+                PaperComputerSelect chooses a computer: the one something new runs on, below the new thing's name, or the one a list shows things of, above the list.
                 It takes the computers <PaperLink href="/docs/paperapi/computers/">everywhere</PaperLink> lists.
             </PaperText>
 

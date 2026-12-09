@@ -279,7 +279,26 @@ export function rustService(ctx: Server): GameService {
                     return runGameCall(ctx, "rustUnban", { steamId: byId ? byId.steamId : onlyIdNamed(name, banned, nameOf, idOf, "banned") });
                 },
                 banned: async () => (await bans()).map((ban) => ban.name || ban.steamId),
-            }));
+            }), {
+                commands: [{
+                    id: "wipe-map",
+                    name: "Wipe the Map",
+                    category: "Worlds",
+                    icon: "layers_clear",
+                    description: "Moves the map, and the blueprints if chosen, to the trash and picks a new seed, as Wipe does, so the next start makes a fresh map; the server must be stopped",
+                    text: "Wipe the map and {blueprints}",
+                    inputs: {
+                        blueprints: {
+                            type: "boolean",
+                            name: "Blueprints",
+                            choices: [{ label: "the blueprints", value: true }, { label: "keep the blueprints", value: false }],
+                        },
+                    },
+                    run: async ({ blueprints }: { blueprints: boolean }) => {
+                        await runGameCall(ctx, "rustWipe", { blueprints });
+                    },
+                }],
+            });
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },

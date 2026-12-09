@@ -96,6 +96,11 @@ const inProject = shape.object({ project: shape.text() });
 /** What the page and the service say to each other; only this panel's page may. */
 export const blocksContract = defineContract(PANEL_ID, {
     state: { shape: panelState, initial: { log: [], running: {}, projects: [], projectsError: null, blocksError: null, loaded: false, nextRuns: {} } },
+    /**
+     * By project: how far each of its running blocks that says so has come,
+     * from 0 to 1, by block. A project with none running has no key.
+     */
+    keyed: { progress: shape.record(shape.number()) },
     events: {
         /** a project's flows are others now: saved by a window (`by`), or a backup's (null) */
         saved: shape.object({ project: shape.text(), by: shape.nullable(shape.text()) }),

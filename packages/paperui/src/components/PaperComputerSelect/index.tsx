@@ -31,7 +31,8 @@ const WHY_NOT: Record<Exclude<PaperComputerOption["status"], "connected">, strin
 };
 
 /**
- * Which computer something new runs on, below its name. With one computer
+ * Chooses a computer: the one something new runs on, below the new thing's
+ * name, or the one a list shows things of, above the list. With one computer
  * there is nothing to choose, so nothing shows.
  */
 export function PaperComputerSelect(props: PaperComputerSelectProps) {

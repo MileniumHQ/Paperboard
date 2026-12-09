@@ -575,7 +575,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
 
             // Start background services for installed panels
             try {
-                panelServices.init(localPort, auth);
+                panelServices.init(localPort, auth, peers.ownId());
             } catch (err) {
                 logger.error("[Paperboard Server] no panel service started: the panels folder could not be read:", err);
             }

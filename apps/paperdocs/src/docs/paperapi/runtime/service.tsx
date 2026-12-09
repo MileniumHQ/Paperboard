@@ -317,6 +317,7 @@ const calls = {
                     <tr><td><PaperCode>PAPERBOARD_PANEL_ID</PaperCode></td><td>The panel id.</td></tr>
                     <tr><td><PaperCode>PAPERCRANE_PANEL_TOKEN</PaperCode></td><td>The panel's scoped credential. Never log it.</td></tr>
                     <tr><td><PaperCode>PAPERCRANE_PORT</PaperCode></td><td>The daemon's port on <PaperCode>127.0.0.1</PaperCode>.</td></tr>
+                    <tr><td><PaperCode>PAPERBOARD_COMPUTER_ID</PaperCode></td><td>The id every paired computer knows this one by, as <PaperCode>thisComputerId()</PaperCode> says it.</td></tr>
                     <tr><td><PaperCode>PAPERBOARD_DIR</PaperCode></td><td>The Paperboard data folder. Read and write the panel's data through the APIs, not through this path.</td></tr>
                 </tbody>
             </PaperTable>

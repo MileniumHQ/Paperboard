@@ -196,14 +196,32 @@ export function terrariaService(ctx: Server): GameService {
         primaryProcessId: PROC, processIds: [PROC],
         initialState: () => ({ ...initialServerState(), serverSoftware: "vanilla", serverPort: String(DEFAULT_PORT), serverMotd: "" }),
         blocks: async () => {
-            const { mergeBlocks, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
-            // each runs what the Players tab runs, by the name Terraria knows the player by
+            const { mergeBlocks, playerEvents, rosterBlocks, runGameCall, worldBlocks } = await import("../../service/blocks");
+            // each runs what the Players and Worlds tabs run, by the name Terraria knows the player or world by
             return mergeBlocks({ events: playerEvents() }, rosterBlocks({
                 kick: (name) => runGameCall(ctx, "terrariaKick", { name }),
                 ban: (name) => runGameCall(ctx, "terrariaBan", { name }),
                 unban: (name) => runGameCall(ctx, "terrariaUnban", { name }),
                 banned: async () => (await store().bans()).map((ban) => ban.name),
-            }));
+            }), worldBlocks({
+                list: () => runGameCall(ctx, "terrariaWorlds", undefined),
+                play: (name) => runGameCall(ctx, "terrariaWorld", { name, create: false }),
+                create: (name) => runGameCall(ctx, "terrariaWorld", { name, create: true }),
+                remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
+            }, "it generates on the next start"), {
+                commands: [{
+                    id: "set-message-of-the-day",
+                    name: "Set Message of the Day",
+                    category: "Chat",
+                    icon: "campaign",
+                    description: "The message players see when they join, as the Overview sets it: a running server takes it at once, except an empty one, which waits for the next start",
+                    text: "Set the message of the day to {message}",
+                    inputs: { message: { type: "text", name: "Message", optional: true } },
+                    run: async ({ message }: { message?: string }) => {
+                        await runGameCall(ctx, "terrariaMotd", { motd: message ?? "" });
+                    },
+                }],
+            });
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async ctx => { await loadOptions(); return ctx.state.gameSettings; },

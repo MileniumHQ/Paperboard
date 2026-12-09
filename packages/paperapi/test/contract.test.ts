@@ -71,14 +71,15 @@ describe("a panel's contract", () => {
     });
 
     test("the page waits for a call as long as its contract says", async () => {
-        await expect(service.calls.held()).rejects.toThrow("didn't answer in time");
+        await expect(service.calls.held()).rejects.toThrow("The panel didn't answer in 200 ms, so the call was cancelled");
         await service.calls.release();
     });
 
-    test("a contract can't make the page wait longer than the daemon lets a call wait", () => {
+    test("a contract's wait is a whole number of milliseconds, as long as the page likes, or none", () => {
         const waiting = (timeoutMs: number | null) => () => defineContract("dev.paperboard.waits", { calls: { slow: { output: shape.text(), timeoutMs } } });
-        expect(waiting(300_000)).toThrow('The call "slow" of dev.paperboard.waits waits 300000 ms, over the 60000 ms a call can wait; use null for work that runs longer');
-        expect(waiting(60_000)).not.toThrow();
+        expect(waiting(0)).toThrow('The call "slow" of dev.paperboard.waits waits 0 ms; a wait is a whole number of milliseconds over 0, or null to wait it out');
+        expect(waiting(1.5)).toThrow("a wait is a whole number of milliseconds");
+        expect(waiting(300_000)).not.toThrow();
         expect(waiting(null)).not.toThrow();
     });
 

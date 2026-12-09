@@ -18,10 +18,11 @@ export function grantedComputerId(): string {
 
 let learnedComputerId: string | undefined;
 
-/** The id every paired computer knows the one this document is connected to by; undefined until it's said. */
+/** The id every paired computer knows the one this document or service is connected to by; undefined until it's said. */
 export function thisComputerId(): string | undefined {
     const given = injectedCrane()?.thisComputer;
-    return typeof given === "string" && given ? given : learnedComputerId;
+    if (typeof given === "string" && given) return given;
+    return serviceBootContext()?.computerId ?? learnedComputerId;
 }
 
 /** The daemon said which computer it is. */

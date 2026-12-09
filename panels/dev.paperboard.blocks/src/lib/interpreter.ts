@@ -45,8 +45,10 @@ export interface ProjectData {
 
 /** What the interpreter asks of the outside world. */
 export interface Host {
-    run(panelId: string, entry: string, inputs: Record<string, unknown>): Promise<unknown>;
-    read(panelId: string, entry: string, inputs: Record<string, unknown>): Promise<unknown>;
+    /** runs a command for as long as it takes; `blockId` is the block that runs it, which its progress is shown on */
+    run(panelId: string, entry: string, inputs: Record<string, unknown>, blockId: string): Promise<unknown>;
+    /** reads a value, as run does */
+    read(panelId: string, entry: string, inputs: Record<string, unknown>, blockId: string): Promise<unknown>;
     /** a per-project field is read in its project */
     property(typeRef: string, field: string, value: unknown, project?: string): Promise<unknown>;
     log(message: string, blockId: string): void;
@@ -523,7 +525,7 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
     }
     const name = parseRegistryBlockType(block.type);
     if (name?.kind === "command") {
-        const result = await run.host.run(name.panelId, name.entry, await gatherInputs(run, block));
+        const result = await run.host.run(name.panelId, name.entry, await gatherInputs(run, block), block.id);
         run.results.set(block.id, result ?? null);
         return;
     }
@@ -933,7 +935,7 @@ async function evaluateOf(run: Run, block: SavedBlock): Promise<unknown> {
         return (await run.host.property(property.typeRef, fieldName, await required(run, block, "VALUE", "The value"), property.project)) ?? null;
     }
     const name = parseRegistryBlockType(block.type);
-    if (name?.kind === "value") return run.host.read(name.panelId, name.entry, await gatherInputs(run, block));
+    if (name?.kind === "value") return run.host.read(name.panelId, name.entry, await gatherInputs(run, block), block.id);
     if (name?.kind === "result") {
         const from = (block.extraState as { from?: unknown } | undefined)?.from;
         if (typeof from !== "string" || !from) throw new BlockError("This value names no block to read", block.id);

@@ -8,8 +8,8 @@
 //   init — inside that window — so the service owns its credentials for
 //   its whole lifetime, immune to later boots or env changes.
 // - Spawned services (own process): the daemon sets PAPERBOARD_PANEL_ID,
-//   PAPERCRANE_PANEL_TOKEN (scoped `pcp_`) and PAPERCRANE_PORT in the
-//   child env. The env is fixed for the process lifetime, so capturing it
+//   PAPERCRANE_PANEL_TOKEN (scoped `pcp_`), PAPERCRANE_PORT and
+//   PAPERBOARD_COMPUTER_ID in the child env. The env is fixed for the process lifetime, so capturing it
 //   once at init is equivalent to injection.
 //
 // Each panel bundles its own copy of PaperAPI (paperapi is not external in
@@ -23,6 +23,8 @@ export interface ServiceBootContext {
     panelId: string;
     token: string;
     port: number;
+    /** the id every paired computer knows the service's own by, when the daemon said */
+    computerId?: string;
 }
 
 const BOOT_GLOBAL = "__PAPERBOARD_SERVICE_BOOT";
@@ -55,7 +57,7 @@ function fromGlobal(): ServiceBootContext | null {
         );
         return null;
     }
-    return { panelId: raw.panelId, token: raw.token, port: raw.port };
+    return { panelId: raw.panelId, token: raw.token, port: raw.port, ...computerIdIn(raw.computerId) };
 }
 
 function fromEnv(): ServiceBootContext | null {
@@ -74,8 +76,10 @@ function fromEnv(): ServiceBootContext | null {
     // a service authenticates as its panel, never as the host
     const token = process.env.PAPERCRANE_PANEL_TOKEN;
     if (!token) return incomplete("PAPERCRANE_PANEL_TOKEN is not set");
-    return { panelId, token, port };
+    return { panelId, token, port, ...computerIdIn(process.env.PAPERBOARD_COMPUTER_ID) };
 }
+
+const computerIdIn = (said: unknown): { computerId?: string } => (typeof said === "string" && said ? { computerId: said } : {});
 
 // Resolves the boot context exactly once per module instance. The in-process
 // global is consumed at module init (it only exists during the import

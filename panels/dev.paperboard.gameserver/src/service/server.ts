@@ -70,6 +70,7 @@ export class Server {
     #state: GameServerState;
     readonly #host: ServerHost;
     readonly #runEnds = new Set<() => void>();
+    readonly #watchers = new Set<() => void>();
 
     /**
      * A backup's copy or a restore holding the server's folder, from its
@@ -174,6 +175,12 @@ export class Server {
         // before the change is told, so whatever it makes read again finds the run gone
         if (ended) for (const end of this.#runEnds) end();
         this.#host.changed(this, before);
+        for (const watch of this.#watchers) watch();
+    }
+    /** Calls `watch` after each change to the state, until the returned function is called. `watch` reads state and never sets it. */
+    watchState(watch: () => void): () => void {
+        this.#watchers.add(watch);
+        return () => void this.#watchers.delete(watch);
     }
     /**
      * Calls `end` each time a run ends, as the server goes offline: a stop,

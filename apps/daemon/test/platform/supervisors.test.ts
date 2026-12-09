@@ -252,7 +252,7 @@ describe("panel services start and hydrate", () => {
 		await installPanelFiles(dir, { id: "test.stopper", service: serviceSource({ extra: "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300));" }) });
 		const auth = new PaperCraneAuth(false, path.join(dir, "local"));
 		const services = new PanelServicesManager(dir);
-		services.setAuth(auth);
+		services.setAuth(auth, "c-0123456789abcdef");
 		expect(services.startService("test.stopper")).toBe(true);
 		const [root] = services.processRoots();
 		expect(root?.panelId).toBe("test.stopper");

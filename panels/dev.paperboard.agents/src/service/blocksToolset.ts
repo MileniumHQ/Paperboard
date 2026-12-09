@@ -38,9 +38,11 @@ const MAX_PANEL_NAMES = 20;
 const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_RESULT_CHARS = 16_000;
 const LIST_TTL_MS = 10_000;
+// an agent's turn waits this long for a block unless it asks for longer; one that runs out is cancelled
 const DEFAULT_CALL_MS = 30_000;
-const MAX_CALL_MS = 60_000; // the daemon refuses a longer deadline
+const MAX_CALL_MS = 60 * 60_000;
 
+/** Where a block is asked, and how long the turn waits for it. */
 interface CallOptions {
     project?: string;
     timeoutMs: number;
@@ -64,7 +66,12 @@ export interface BlocksToolsetDeps {
 }
 
 const projectArg = { type: "string", description: "A project id list_blocks showed, for a block in that project." };
-const timeoutArg = { type: "integer", minimum: 1, maximum: MAX_CALL_MS / 1000 };
+const timeoutArg = {
+    type: "integer",
+    minimum: 1,
+    maximum: MAX_CALL_MS / 1000,
+    description: `How many seconds to wait for the block, ${DEFAULT_CALL_MS / 1000} by default; it is stopped after that. Give more for slow work (an update, a backup).`,
+};
 
 const BLOCK_TOOLS: ToolSpec[] = [
     {
@@ -308,7 +315,7 @@ function customType(ref: string): string | null {
 
 function options(args: Record<string, unknown>, project: string | undefined): CallOptions {
     const seconds = Number(args.timeout_seconds);
-    const timeoutMs = Number.isFinite(seconds) && seconds >= 1 ? Math.min(seconds * 1000, MAX_CALL_MS) : DEFAULT_CALL_MS;
+    const timeoutMs = Number.isFinite(seconds) && seconds >= 1 ? Math.min(Math.round(seconds) * 1000, MAX_CALL_MS) : DEFAULT_CALL_MS;
     return { timeoutMs, ...(project ? { project } : {}) };
 }
 

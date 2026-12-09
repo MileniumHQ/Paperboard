@@ -54,7 +54,7 @@ $ echo $?
 1`;
 
 const MONITOR = `$ timeout 10 bunx paperapi monitor --panel dev.example.weather --json
-{"type":"rpc","at":1793802300891,"panel":null,"method":"blocks:call","target":"dev.example.weather","ms":0.2,"ok":true,"args":{"panelId":"dev.example.weather","entry":{"type":"string","size":17},"request":{"type":"object","keys":["inputs"]},"timeoutMs":30000}}`;
+{"type":"rpc","at":1793802300891,"panel":null,"method":"blocks:call","target":"dev.example.weather","ms":0.2,"ok":true,"args":{"panelId":"dev.example.weather","entry":{"type":"string","size":17},"request":{"type":"object","keys":["inputs"]}}}`;
 
 export default function AgentsGuideDoc() {
     return (

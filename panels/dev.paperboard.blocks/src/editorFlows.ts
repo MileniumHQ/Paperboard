@@ -1,17 +1,19 @@
 // One project's flows on the editor's canvas: the blocks they're drawn
-// with, defined from the registry and from the schemas they were saved with
-// while a panel is away; loading them, and saving each edit. Refreshes of
-// the blocks run one at a time, in the order they were asked for, so an
-// older registry answer never lands over a newer one.
+// with, defined from the registry of the project's computer, and of each
+// other computer whose blocks the canvas holds or the Library shows, and
+// from the schemas they were saved with while a panel is away; loading them,
+// and saving each edit. Refreshes of the blocks run one at a time, in the
+// order they were asked for, so an older registry answer never lands over a
+// newer one.
 import { createSignal } from "solid-js";
 import * as Blockly from "blockly";
 import { createLatest, dismissToast, showError } from "@mileniumhq/paperui";
 import { onComputer, panelsApi, type BlockInfo, type BlockProjectInfo, type PanelItem, errorMessage } from "@mileniumhq/paperapi";
-import { BUILTIN_BLOCKS, choicesSources, registryDefinitions, type Definitions } from "./lib/blockDefs";
+import { BUILTIN_BLOCKS, choicesSources, fromComputer, registryDefinitions, type Definitions } from "./lib/blockDefs";
 import { refreshChoices } from "./lib/choicesField";
 import { assignPanelStyles, blockFill } from "./lib/blockStyles";
 import { setResultBlocks, sourceOf } from "./lib/results";
-import { parseRegistryBlockType } from "./lib/names";
+import { onItsComputer, panelOn, parseRegistryBlockType, splitPanel } from "./lib/names";
 import { appendWorkspace } from "./lib/appendWorkspace";
 import { uiGap } from "./lib/libraryFlyout";
 import type { SavedWorkspace } from "./lib/interpreter";
@@ -31,6 +33,16 @@ export interface Registry {
     projects: BlockProjectInfo[];
     sections: Definitions["sections"];
 }
+
+/** What a computer's registry offers, and the panels there. */
+interface RegistryRead {
+    entries: BlockInfo[];
+    panels: PanelItem[];
+    projects: BlockProjectInfo[];
+}
+
+/** Another computer's registry as last read: what it offers, why it couldn't be read, or that it isn't paired. */
+type OtherRead = { read: RegistryRead } | { failed: string } | { unpaired: true };
 
 /** Replaces block definitions, so a registry change redefines them without a warning per block. */
 export function define(blocks: Json[]): void {
@@ -70,7 +82,14 @@ export function createEditorFlows(options: {
     /** the project's computer, and its service there */
     computer: string;
     service: ReturnType<typeof blocksOn>;
-    isThis: () => boolean;
+    /** whether a computer is the one this page runs on */
+    isThis: (computer: string) => boolean;
+    /** whether a computer is paired with this one: one that isn't is never dialed */
+    isPaired: (computer: string) => boolean;
+    /** a paired computer's name, as its blocks say it */
+    computerName: (computer: string) => string;
+    /** the computer whose blocks the Library shows: the project's, or another */
+    shownComputer: () => string;
     workspace: () => Blockly.WorkspaceSvg | undefined;
     /** what the registry offers now, each time the blocks are defined again */
     onRegistry: (registry: Registry) => void;
@@ -81,10 +100,12 @@ export function createEditorFlows(options: {
     needsPreview: () => boolean;
 }) {
     const service = options.service.calls;
-    const { blocks: registry } = onComputer(options.computer);
     // this editor's name on its saves: another's are shown on the canvas
     const editor = crypto.randomUUID();
     const fail = (title: string) => (err: unknown) => options.onNotice({ kind: "failed", title, text: errorMessage(err) });
+    // flows as this project holds them: a block that names the project's computer (made on another, then restored
+    // or imported here) is one of its own, as the service runs it
+    const ownFlows = (flows: SavedFlows): SavedFlows => onItsComputer(flows, options.computer);
     const canvas = () => {
         const workspace = options.workspace();
         if (!workspace) throw new Error("The canvas isn't drawn yet");
@@ -95,6 +116,14 @@ export function createEditorFlows(options: {
     // the other schemas each block needs saved beside its own
     let uses: Definitions["uses"] = {};
     let live = new Set<string>();
+    // each other computer whose blocks are defined: what its registry said last, why it couldn't be
+    // read, or that it isn't paired; one being read for the first time isn't here yet
+    const others = new Map<string, OtherRead>();
+    // the computers being read, the newest read of each (an older answer is dropped), and each one's
+    // registry, heard for its changes
+    const reading = new Set<string>();
+    const reads = new Map<string, number>();
+    const watching = new Map<string, () => void>();
     // the canvas shows the project's flows: until then, and after a load that failed, it holds nothing to save
     const [loaded, setLoaded] = createSignal(false);
     const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -114,30 +143,101 @@ export function createEditorFlows(options: {
     // change that leaves the canvas as it is stored is not an edit, so it saves nothing
     let stored: string | null = null;
 
+    /** What a computer's registry offers, and the panels there. */
+    async function readRegistry(computer: string): Promise<RegistryRead> {
+        const { blocks: registry } = onComputer(computer);
+        const [entries, panels, projects] = await Promise.all([registry.list(), panelsApi.list(computer), registry.projects()]);
+        return { entries, panels, projects };
+    }
+
+    /**
+     * Reads another computer's registry on its own, so one that doesn't answer keeps no refresh
+     * waiting, and defines the blocks again once it answers. A computer that isn't paired isn't dialed.
+     */
+    function readOther(computer: string): void {
+        const mine = (reads.get(computer) ?? 0) + 1;
+        reads.set(computer, mine);
+        if (!options.isPaired(computer)) {
+            reading.delete(computer);
+            others.set(computer, { unpaired: true });
+            watching.get(computer)?.();
+            watching.delete(computer);
+            return;
+        }
+        reading.add(computer);
+        const settle = (now: OtherRead) => {
+            // a newer read of it, or the editor or the computer's blocks gone: this answer isn't theirs
+            if (closed || reads.get(computer) !== mine) return;
+            reading.delete(computer);
+            const before = others.get(computer);
+            others.set(computer, now);
+            // the Library's computer couldn't be read: it says so once, and shows the built-ins meanwhile
+            if ("failed" in now && !(before && "failed" in before) && computer === options.shownComputer()) {
+                options.onNotice({ kind: "failed", title: `Couldn't load the blocks of ${options.computerName(computer)}`, text: now.failed });
+            }
+            registryChanged();
+        };
+        readRegistry(computer).then(
+            (read) => settle({ read }),
+            (err: unknown) => settle({ failed: errorMessage(err) }),
+        );
+    }
+
+    /** Another computer's blocks aren't needed anymore: they're no longer read or heard. */
+    function forget(computer: string): void {
+        reads.set(computer, (reads.get(computer) ?? 0) + 1);
+        reading.delete(computer);
+        others.delete(computer);
+        watching.get(computer)?.();
+        watching.delete(computer);
+    }
+
     /**
      * Defines every block the registry and `saved` name, and keeps what the Library shows.
      * `shown` holds the schemas of the blocks the canvas shows (or is about to).
      */
     async function defineBlocks(saved: Schemas, shown: Schemas): Promise<void> {
-        const [entries, there, offered, here] = await Promise.all([
-            registry.list(),
-            panelsApi.list(options.computer),
-            registry.projects(),
-            options.isThis() ? null : panelsApi.list(),
-        ]);
+        // the other computers it takes: those of the blocks shown, and the one the Library shows
+        const wanted = new Set(
+            [...Object.values(shown).map((s) => splitPanel(s.panelId).computer), options.shownComputer()].filter(
+                (computer): computer is string => computer !== undefined && computer !== options.computer,
+            ),
+        );
+        for (const computer of [...others.keys(), ...reading]) if (!wanted.has(computer)) forget(computer);
+        for (const computer of wanted) if (!others.has(computer) && !reading.has(computer)) readOther(computer);
+        // the project's own computer's registry is what the canvas is drawn from
+        const own = await readRegistry(options.computer);
+        // a picture in a panel's folder is read from this page's computer: a panel only another one has shows its symbol
+        const here = [options.computer, ...wanted].every(options.isThis) ? null : await panelsApi.list();
         // what is defined here is every editor's: another one, perhaps of another computer's project, has it now
         if (closed) return;
-        // a picture in a panel's folder is read from this page's computer: a panel only the other one has shows its symbol
-        const pictured = (panelId: string) => here === null || here.some((p) => p.id === panelId);
-        const panelList = there.map((p) => (pictured(p.id) || !p.icon?.includes(".") ? p : { ...p, icon: undefined }));
-        const projects = offered.map((p) => (pictured(p.panelId) || !p.image || p.image.startsWith("data:") ? p : { ...p, image: undefined }));
+        // the other computers that have answered, as they last did
+        const answered = [...wanted].flatMap((computer) => {
+            const now = others.get(computer);
+            return now && "read" in now ? [{ computer, ...now.read }] : [];
+        });
+        const entries: BlockInfo[] = [];
+        const panelList: PanelItem[] = [];
+        const offered: BlockProjectInfo[] = [];
+        for (const { computer, ...read } of [{ computer: options.computer, ...own }, ...answered]) {
+            const pictured = (panelId: string) => here === null || options.isThis(computer) || here.some((p) => p.id === panelId);
+            const other = computer === options.computer ? null : fromComputer(read.entries, read.projects, computer);
+            entries.push(...(other?.entries ?? read.entries));
+            for (const p of read.panels) {
+                const id = other ? panelOn(p.id, computer) : p.id;
+                panelList.push({ ...(pictured(p.id) || !p.icon?.includes(".") ? p : { ...p, icon: undefined }), id });
+            }
+            for (const p of other?.projects ?? read.projects) {
+                offered.push(pictured(splitPanel(p.panelId).panelId) || !p.image || p.image.startsWith("data:") ? p : { ...p, image: undefined });
+            }
+        }
         // ask for every dropdown's choices now, so the canvas and the Library show them. One on the canvas that
         // fails says so here; one only in the Library says so when its dropdown is opened, which asks again,
         // so a panel that isn't set up yet doesn't warn in every project
         // (a type's values, when its panel has a block on the canvas)
         const onCanvas = new Set(Object.values(shown).flatMap((s) => [`${s.panelId}\u0000${s.entry}`, s.panelId]));
         await Promise.all(
-            choicesSources(entries, projects).map((source) =>
+            choicesSources(entries, offered).map((source) =>
                 refreshChoices(source).catch((err: unknown) => {
                     const panelId = "typeRef" in source ? source.typeRef.slice(0, source.typeRef.indexOf(":")) : source.panelId;
                     if (!onCanvas.has("typeRef" in source ? panelId : `${source.panelId}\u0000${source.entry}`)) return;
@@ -148,7 +248,7 @@ export function createEditorFlows(options: {
         if (closed) return;
         // each panel's colour, worked out over every panel at once so two never share one
         assignPanelStyles([...entries.map((e) => e.panelId), ...Object.values(saved).map((s) => s.panelId)]);
-        const liveDefs = registryDefinitions(entries, projects);
+        const liveDefs = registryDefinitions(entries, offered);
         live = new Set(Object.keys(liveDefs.schemas));
         // a block whose panel is away keeps the shape it was saved with
         const away: BlockInfo[] = Object.entries(saved)
@@ -159,7 +259,19 @@ export function createEditorFlows(options: {
         schemas = { ...awayDefs.schemas, ...liveDefs.schemas };
         uses = { ...awayDefs.uses, ...liveDefs.uses };
         setResultBlocks({ ...awayDefs.results, ...liveDefs.results });
-        options.onRegistry({ panels: panelList, projects, sections: liveDefs.sections });
+        // each other computer is heard for its registry's changes while its blocks are defined
+        for (const computer of wanted) {
+            if (!watching.has(computer) && options.isPaired(computer)) watching.set(computer, onComputer(computer).blocks.onRegistryChange(() => reread(computer)));
+        }
+        options.onRegistry({ panels: panelList, projects: offered, sections: liveDefs.sections });
+    }
+
+    /** Reads another computer's blocks again (its registry changed, it connected or went, or it was unpaired), if they're defined. */
+    function reread(computer: string): void {
+        if (!others.has(computer) && !reading.has(computer)) return;
+        readOther(computer);
+        // it isn't paired: that's known without asking
+        if (!reading.has(computer)) registryChanged();
     }
 
     /** Defines the blocks once the refresh before it is done; `saved` and `shown` are read as it starts. */
@@ -181,20 +293,33 @@ export function createEditorFlows(options: {
         changeWaiting = true;
         refreshBlocks(() => {
             changeWaiting = false;
-            return schemas;
+            // what the project's computer offers is kept, and of another computer's only what has been on the canvas
+            // (an undo can bring it back), so blocks only browsed in the Library don't stay defined as away ones
+            const kept = new Set([...placed].flatMap((type) => [type, ...(uses[type] ?? [])]));
+            return { ...Object.fromEntries(Object.entries(schemas).filter(([type, s]) => splitPanel(s.panelId).computer === undefined || kept.has(type))), ...canvasSchemas() };
         }, canvasSchemas).then(markAway, fail("The blocks couldn't be updated"));
     }
 
-    /** Marks the blocks whose panel isn't offering them right now. */
+    /** Marks the blocks whose panel isn't offering them right now, or whose computer can't be reached. */
     function markAway(): void {
         const workspace = options.workspace();
         if (!workspace) return;
         for (const block of workspace.getAllBlocks(false)) {
             const saved = schemas[block.type];
             if (!saved) continue;
-            block.setWarningText(live.has(block.type) ? null : `${saved.schema.name} isn't available: its panel isn't running`, "away");
+            block.setWarningText(live.has(block.type) ? null : awayText(saved.schema.name, splitPanel(saved.panelId).computer), "away");
         }
         markResults();
+    }
+
+    /** Why a block isn't available, or null while its computer is still being read for the first time. */
+    function awayText(name: string, computer: string | undefined): string | null {
+        if (!computer) return `${name} isn't available: its panel isn't running`;
+        const now = others.get(computer);
+        if (!now) return null;
+        if ("unpaired" in now) return `${name} isn't available: its computer isn't paired with this one anymore`;
+        if ("failed" in now) return `${name} isn't available: ${options.computerName(computer)} can't be reached (${now.failed})`;
+        return `${name} isn't available: its panel isn't running on ${options.computerName(computer)}`;
     }
 
     /** Marks the result blocks whose block is gone, so they'd have nothing to read. */
@@ -203,6 +328,14 @@ export function createEditorFlows(options: {
             if (parseRegistryBlockType(block.type)?.kind !== "result" || block.isInFlyout) continue;
             block.setWarningText(sourceOf(block) ? null : "The block this reads is gone. Drag a new one out of its gear", "result");
         }
+    }
+
+    // every block type that has been on the canvas since it opened
+    const placed = new Set<string>();
+
+    /** Blocks were put on the canvas (a create event names each, inner ones too): they stay defined while it's open, so an undo finds them. */
+    function placedOnCanvas(types: string[]): void {
+        for (const type of types) placed.add(type);
     }
 
     /** The schemas of the blocks on the canvas, and of what they use. */
@@ -267,7 +400,7 @@ export function createEditorFlows(options: {
         behind = false;
         const seen = edits;
         try {
-            const flows = await service.loadFlows({ project: options.project });
+            const flows = ownFlows(await service.loadFlows({ project: options.project }));
             if (JSON.stringify(flows.workspace) !== stored) {
                 await refreshBlocks(() => ({ ...schemas, ...flows.schemas }), () => flows.schemas);
                 // an edit made and saved meanwhile is newer than what was read
@@ -380,7 +513,7 @@ export function createEditorFlows(options: {
         setLoaded(false);
         workspace.setIsReadOnly(true);
         try {
-            const flows = await service.loadFlows({ project: options.project });
+            const flows = ownFlows(await service.loadFlows({ project: options.project }));
             await refreshBlocks(() => flows.schemas);
             if (!current() || closed) return;
             Blockly.serialization.workspaces.load(flows.workspace, workspace);
@@ -402,8 +535,9 @@ export function createEditorFlows(options: {
     }
 
     /** A file's flows, added below what the canvas holds, and saved. */
-    async function addFlows(flows: SavedFlows): Promise<void> {
+    async function addFlows(file: SavedFlows): Promise<void> {
         const workspace = canvas();
+        const flows = ownFlows(file);
         if (!loaded()) throw new Error("The canvas has not loaded yet, so nothing can be added to it.");
         // the file's blocks take their shape from its schemas where their panel is away
         await refreshBlocks(
@@ -425,6 +559,8 @@ export function createEditorFlows(options: {
         unsaved,
         load,
         registryChanged,
+        reread,
+        placedOnCanvas,
         markResults,
         snapshot,
         saveNow,
@@ -454,6 +590,7 @@ export function createEditorFlows(options: {
         /** The editor goes: what isn't saved is sent from the canvas as it is now, before the canvas goes. */
         dispose: () => {
             closed = true;
+            for (const computer of [...others.keys(), ...reading]) forget(computer);
             window.removeEventListener("pagehide", saveLeaving);
             saveLeaving();
         },

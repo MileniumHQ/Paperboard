@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
+import { BUILTIN, panelOn, propertyBlockType, registryBlockType, typeRefOn } from "../src/lib/names";
 
 const JOINED_KEY = `${GAME} /event.joined`;
 
@@ -47,6 +48,110 @@ describe("the service's runtime", () => {
         await s.call.deleteProject({ project: id });
         await until("the run to end", () => !s.state().running[id]);
         expect(s.said(id)).toEqual(["info: The run was stopped"]);
+    });
+
+    test("a block's progress reaches its project's windows while it runs, and goes when it ends, failed or not", async () => {
+        let finish!: (ok: boolean) => void;
+        const s = setup({
+            commands: {
+                download: (_inputs, progress) => {
+                    progress(0.25);
+                    progress(0.25);
+                    progress(0.5);
+                    return new Promise((resolve, reject) => (finish = (ok) => (ok ? resolve("done") : reject(new Error("the download broke")))));
+                },
+            },
+        });
+        await s.ready;
+        const download = { type: registryBlockType({ kind: "command", panelId: GAME, entry: "command.download" }) };
+        const id = await s.make("Downloads", flows(onRun(download)));
+        await s.call.runFlows({ project: id });
+        await until("the download to say how far it is", () => s.progressHeard.length === 2);
+        // the block that runs it is the step under the hat; a repeat says nothing new
+        expect(s.progressHeard).toEqual([[id, { "hat0.DO": 0.25 }], [id, { "hat0.DO": 0.5 }]]);
+        finish(true);
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.progressHeard.at(-1)).toEqual([id, undefined]);
+
+        // a failure clears it too
+        await s.call.runFlows({ project: id });
+        await until("the second download to say how far it is", () => s.progressHeard.length === 5);
+        finish(false);
+        await until("the second run to end", () => !s.state().running[id]);
+        expect(s.progressHeard.slice(3)).toEqual([[id, { "hat0.DO": 0.25 }], [id, { "hat0.DO": 0.5 }], [id, undefined]]);
+        expect(s.said(id).at(-1)).toBe("error: the download broke.");
+
+        // Stop cancels the download in its panel and empties its fill at once; what it says after is not shown
+        let later!: (done: number) => void;
+        let cancelled!: AbortSignal;
+        const s2 = setup({
+            commands: {
+                download: (_inputs, progress, signal) => {
+                    progress(0.5);
+                    later = progress;
+                    cancelled = signal;
+                    return new Promise(() => {});
+                },
+            },
+        });
+        await s2.ready;
+        const stopped = await s2.make("Stopped", flows(onRun(download)));
+        await s2.call.runFlows({ project: stopped });
+        await until("the third download to say how far it is", () => s2.progressHeard.length === 1);
+        await s2.call.stopFlows({ project: stopped });
+        await until("the stopped run to end", () => !s2.state().running[stopped]);
+        expect(cancelled.aborted).toBe(true);
+        later(0.75);
+        expect(s2.progressHeard).toEqual([[stopped, { "hat0.DO": 0.5 }], [stopped, undefined]]);
+    });
+
+    test("a block of another computer's panel runs on that computer, saying how far it is, and fails there as loudly as here", async () => {
+        let finish!: (ok: boolean) => void;
+        const s = setup({
+            commands: {
+                backup: (_inputs, progress) => {
+                    progress(0.5);
+                    return new Promise((resolve, reject) => (finish = (ok) => (ok ? resolve("done") : reject(new Error("The other computer can't be reached")))));
+                },
+            },
+        });
+        await s.ready;
+        const there = { type: registryBlockType({ kind: "command", panelId: panelOn(GAME, "c-0123456789abcdef"), entry: "s1/command.backup" }), inputs: {} };
+        const here = { type: registryBlockType({ kind: "command", panelId: GAME, entry: "s1/command.backup" }) };
+        const id = await s.make("Two computers", flows(onRun({ ...there, next: { block: here } })));
+        await s.call.runFlows({ project: id });
+        await until("the block there to say how far it is", () => s.progressHeard.length === 1);
+        expect(s.progressHeard).toEqual([[id, { "hat0.DO": 0.5 }]]);
+        finish(true);
+        await until("the block here to run", () => s.ran.length === 2);
+        finish(true);
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.ran).toEqual([
+            { panelId: GAME, command: "backup", inputs: {}, computer: "c-0123456789abcdef" },
+            { panelId: GAME, command: "backup", inputs: {} },
+        ]);
+
+        await s.call.runFlows({ project: id });
+        await until("the third run to start", () => s.ran.length === 3);
+        finish(false);
+        await until("the failed run to end", () => !s.state().running[id]);
+        expect(s.said(id).at(-1)).toBe("error: The other computer can't be reached.");
+    });
+
+    test("a value of another computer's panel, and a field of what it gives, are read on that computer", async () => {
+        const FAR = "c-0123456789abcdef";
+        const s = setup({ values: { best: { name: "pxlkt" } }, fields: { [`${GAME}:player.name`]: (player) => (player as { name: string }).name } });
+        await s.ready;
+        const best = { type: registryBlockType({ kind: "value", panelId: panelOn(GAME, FAR), entry: "s1/value.best" }), inputs: {} };
+        const name = { type: propertyBlockType(typeRefOn(`${GAME}:player`, FAR), "s1"), fields: { FIELD: "name" }, inputs: { VALUE: { block: best } } };
+        const id = await s.make("Best friend", flows(onRun({ type: BUILTIN.log, inputs: { TEXT: { block: name } } })));
+        await s.call.runFlows({ project: id });
+        await until("the run to end", () => !s.state().running[id] && s.said(id).length > 0);
+        expect(s.said(id)).toEqual(["info: pxlkt"]);
+        expect(s.asked).toEqual([
+            { read: "best", panelId: GAME, project: "s1", computer: FAR },
+            { field: "name", typeRef: `${GAME}:player`, project: "s1", computer: FAR },
+        ]);
     });
 
     test("each project keeps its own last log lines, and a deleted one's go with it", async () => {

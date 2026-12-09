@@ -64,11 +64,21 @@ export function setup(
         storage?: ProjectStorage;
         files?: Map<string, unknown>;
         clock?: Clock;
-        /** commands the flows can run beside "wait", which never ends: each call is kept in `ran` */
-        commands?: Record<string, (inputs: Record<string, unknown>) => unknown>;
+        /** commands the flows can run beside "wait", which never ends: each call is kept in `ran`, and can say how far it is */
+        commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void, signal: AbortSignal) => unknown>;
+        /** the values the flows can read, by id, and the fields of what they give, by type and field: each is kept in `asked` */
+        values?: Record<string, unknown>;
+        fields?: Record<string, (value: unknown) => unknown>;
     } = {},
 ) {
-    const ran: { panelId: string; command: string; inputs: Record<string, unknown> }[] = [];
+    // each value and field a flow read, where it was asked
+    const asked: { read?: string; field?: string; panelId?: string; typeRef?: string; project?: string; computer?: string }[] = [];
+    const where = (called?: { project?: string; computer?: string }) => ({
+        ...(called?.project ? { project: called.project } : {}),
+        ...(called?.computer ? { computer: called.computer } : {}),
+    });
+    // each command a flow ran, and the computer it was run on when that isn't the project's
+    const ran: { panelId: string; command: string; inputs: Record<string, unknown>; computer?: string }[] = [];
     const files = options.files ?? new Map<string, unknown>();
     const storage: ProjectStorage = options.storage ?? {
         get: async (path) => structuredClone(files.get(path) ?? null),
@@ -84,20 +94,25 @@ export function setup(
     const blocks: RuntimeDeps["blocks"] = {
         onEvent: (panelId, event, callback, project) => listen(`${panelId} ${project ?? ""}/event.${event}`, callback),
         onChange: (panelId, value, callback, project) => listen(`${panelId} ${project ?? ""}/value.${value}`, () => callback()),
-        run: (async (panelId: string, command: string, inputs: Record<string, unknown>) => {
+        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void; computer?: string; signal?: AbortSignal }) => {
             const answer = options.commands?.[command];
             if (answer) {
-                ran.push({ panelId, command, inputs });
-                return answer(inputs);
+                ran.push({ panelId, command, inputs, ...(called?.computer ? { computer: called.computer } : {}) });
+                return answer(inputs, (done) => called?.onProgress?.(done), called!.signal!);
             }
             if (command !== "wait") throw new Error(`the test has no command "${command}"`);
             return new Promise<unknown>(() => {});
         }) as RuntimeDeps["blocks"]["run"],
-        read: (async () => {
-            throw new Error("the test reads nothing");
+        read: (async (panelId: string, value: string, _inputs: Record<string, unknown>, called?: { project?: string; computer?: string }) => {
+            if (!options.values || !(value in options.values)) throw new Error(`the test has no value "${value}"`);
+            asked.push({ read: value, panelId, ...where(called) });
+            return options.values[value];
         }) as RuntimeDeps["blocks"]["read"],
-        property: (async () => {
-            throw new Error("the test reads no fields");
+        property: (async (typeRef: string, field: string, value: unknown, called?: { project?: string; computer?: string }) => {
+            const answer = options.fields?.[`${typeRef}.${field}`];
+            if (!answer) throw new Error(`the test has no field "${field}" of ${typeRef}`);
+            asked.push({ field, typeRef, ...where(called) });
+            return answer(value);
         }) as RuntimeDeps["blocks"]["property"],
     };
     const fired: { event: string; payload: Record<string, unknown> }[] = [];
@@ -105,9 +120,23 @@ export function setup(
     const runtime = createRuntime({ storage, blocks, handle: registry.panel, ...(options.clock ? { clock: options.clock } : {}) });
     let state: PanelState = structuredClone(blocksContract.state.initial);
     const saves: { project: string; by: string | null }[] = [];
+    // the keyed progress, as the windows would hear it: each change in order
+    const progress = new Map<string, Record<string, number>>();
+    const progressHeard: [string, Record<string, number> | undefined][] = [];
     const ready = runtime.init((patch) => {
         state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
-    }, (one) => void saves.push(one));
+    }, (one) => void saves.push(one), {
+        get: (key) => progress.get(key),
+        set: (key, value) => {
+            progress.set(key, value);
+            progressHeard.push([key, value]);
+        },
+        delete: (key) => {
+            progress.delete(key);
+            progressHeard.push([key, undefined]);
+        },
+        keys: () => [...progress.keys()],
+    });
     const call = runtime.calls;
     const make = async (name: string, saved: SavedFlows) => {
         const made = await call.createProject({ name });
@@ -119,6 +148,6 @@ export function setup(
         for (const listener of listeners.get(key) ?? []) listener(payload);
     };
     const said = (project: string) => state.log.filter((l) => l.project === project).map((l) => `${l.level}: ${l.message}`);
-    return { ready, call, make, subscribers, fire, said, fired, saves, ran, registry, files, runtime, state: () => state };
+    return { ready, call, make, subscribers, fire, said, fired, saves, ran, asked, registry, files, runtime, progressHeard, state: () => state };
 }
 

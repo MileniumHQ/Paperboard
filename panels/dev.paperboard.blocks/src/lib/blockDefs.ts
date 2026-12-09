@@ -7,7 +7,7 @@ import { CHOICES_FIELD, choiceValue, type ChoicesSource, type EmptyChoice } from
 import { panelStyle, type BlockStyleName } from "./blockStyles";
 import { TEXT_BLOCK } from "./textField";
 import { RESULT_SOURCE, RESULTS_GEAR } from "./results";
-import { BUILTIN, choiceBlockType, parseEntry, propertyBlockType, registryBlockType } from "./names";
+import { BUILTIN, choiceBlockType, panelOn, parseEntry, propertyBlockType, registryBlockType, splitTypeRef, typeRefOn } from "./names";
 import { NEXT_RUN_FIELD, NEXT_RUN_ROW, SCHEDULE_EXTENSION } from "./scheduleFields";
 
 type Json = Record<string, unknown>;
@@ -23,7 +23,8 @@ export type TypeBases = Map<string, "text" | "number" | "boolean" | "object">;
  * typed into a Player socket and a Player reads as text. null takes anything.
  */
 export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
-    const t = parseTypeRef(typeRef);
+    // a type of another computer's panel is a kind of its own, as it's named
+    const t = parseTypeRef(splitTypeRef(typeRef).typeRef);
     if (t.kind === "list") return ["Array"];
     if (t.kind === "core") {
         if (t.name === "any") return null;
@@ -73,6 +74,30 @@ export function choicesSources(entries: BlockInfo[], projects: BlockProjectInfo[
         for (const [input, def] of Object.entries(schema.inputs ?? {})) if (def.dynamicChoices) out.push({ panelId, entry, input });
     }
     return out;
+}
+
+/**
+ * Another computer's commands and values, and the types they use, as a project here offers them: each
+ * named with that computer (names.ts), as are its projects. A flow here can't start from that computer's
+ * events or values changing, so its events and its values' "when it changes" aren't offered.
+ */
+export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[], computer: string): { entries: BlockInfo[]; projects: BlockProjectInfo[] } {
+    const on = (typeRef: string) => typeRefOn(typeRef, computer);
+    const typed = <T extends { type: string }>(defs: Record<string, T> | undefined) =>
+        defs ? Object.fromEntries(Object.entries(defs).map(([key, def]) => [key, { ...def, type: on(def.type) }])) : undefined;
+    const withInputs = (inputs: Inputs | undefined) => (inputs ? { inputs: typed(inputs) } : {});
+    const offered = entries.flatMap(({ panelId, entry, project, schema }): BlockInfo[] => {
+        let made: BlockSchema;
+        if (schema.kind === "event") return [];
+        if (schema.kind === "type") made = { ...schema, ...(schema.fields ? { fields: typed(schema.fields) } : {}) };
+        else if (schema.kind === "command") made = { ...schema, ...withInputs(schema.inputs), ...(schema.output ? { output: on(schema.output) } : {}) };
+        else {
+            const { changes: _changes, ...value } = schema;
+            made = { ...value, type: on(value.type), ...withInputs(value.inputs) };
+        }
+        return [{ panelId: panelOn(panelId, computer), entry, ...(project !== undefined ? { project } : {}), schema: made }];
+    });
+    return { entries: offered, projects: projects.map((p) => ({ ...p, panelId: panelOn(p.panelId, computer) })) };
 }
 
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
