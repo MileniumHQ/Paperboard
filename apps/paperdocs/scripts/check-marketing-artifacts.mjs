@@ -132,6 +132,26 @@ for (const name of GLYPHS) {
     );
 }
 
+// The brand page's downloads are copies of branding/; they may not drift.
+{
+    const branding = new URL("../../../branding/", import.meta.url);
+    const copies = {
+        "paperboard-light.svg": "logo/paperboard-light.svg",
+        "paperboard-light.png": "logo/png/paperboard-light.png",
+        "paperboard-dark.svg": "logo/paperboard-dark.svg",
+        "paperboard-dark.png": "logo/png/paperboard-dark.png",
+        "paperboard-icon.svg": "icons/paperboard.svg",
+        "paperboard-icon.png": "icons/png/paperboard.png",
+    };
+    for (const [copy, source] of Object.entries(copies)) {
+        assert.ok(
+            (await readFile(new URL(`brand/${copy}`, dist))).equals(await readFile(new URL(source, branding))),
+            `public/brand/${copy} no longer matches branding/${source}: copy it again`,
+        );
+    }
+    assert.ok(sitemap.includes("https://paperboard.dev/brand/"), "/brand/ is in the sitemap");
+}
+
 for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);

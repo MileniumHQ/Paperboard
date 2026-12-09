@@ -184,6 +184,55 @@
     color: var(--paper-danger-ink);
 }
 
+/* Brand page: each logo on the background it was made for. The tiles keep
+   their own light and dark whatever the theme, since that's what they show. */
+.brandCard {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    border: var(--paper-border-width) solid var(--paper-border);
+    border-radius: var(--paper-border-radius);
+    overflow: hidden;
+}
+
+.brandLogoTile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 16 / 9;
+    padding: var(--paper-uigap-double);
+    background: #ffffff;
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+}
+
+.brandLogoTileDark {
+    background: var(--paper-marketing-ink);
+}
+
+.brandWordmark {
+    width: 100%;
+    max-width: 14rem;
+    height: auto;
+}
+
+.brandIcon {
+    width: 4.5rem;
+    height: auto;
+}
+
+.brandCardCaption {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap);
+}
+
+/* A brand color, filled from its hex in Brand.tsx. */
+.brandColorTile {
+    height: 6rem;
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+}
+
 @media (max-width: 720px) {
     .main {
         padding: var(--paper-uigap) var(--paper-uigap-sixfourths);
