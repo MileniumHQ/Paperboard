@@ -479,6 +479,10 @@ end`;
 // Windows PowerShell 5.1 has no \`e, so the escapes are built from [char]
 const POWERSHELL = String.raw`if (-not $Global:__pbLoaded) {
 $Global:__pbLoaded = $true
+# PSReadLine draws the line being typed in the console's output encoding: an
+# OEM code page (437) turns what it can't hold into "?", so the console speaks
+# UTF-8, as the terminal does
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $Global:__pbRunning = $false
 $Global:__pbEsc = [string][char]27
 $Global:__pbBel = [string][char]7
