@@ -28,11 +28,11 @@ export function terrariaBlocks(ctx: Server): BlockSet {
         ],
         commands: [
             {
-                id: "install-terraria",
-                name: "Install Terraria",
+                id: "install-software",
+                name: "Install Server Software",
                 category: "Server",
                 icon: "deployed_code",
-                description: "Installs a release of Terraria or tModLoader, as setup does; a server keeps the software and release it was set up with",
+                description: "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
                 text: "Install {software} {version}",
                 inputs: {
                     software: { type: "text", name: "Software", choices: SOFTWARE.map((value) => ({ label: softwareName(value), value })) },
