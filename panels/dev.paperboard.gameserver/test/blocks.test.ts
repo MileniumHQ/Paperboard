@@ -17,6 +17,7 @@ import { PANEL_ID } from "../src/servers";
 import { javaPackageFor } from "../src/lib/versionProfile";
 import { gamerulesFor } from "../src/core/gamerules";
 import { entrypoint, releaseFor } from "../src/games/terraria/catalog";
+import { BLOCKS_BACKUP_LABEL, backupMaker } from "../src/backupSchedule";
 
 const SERVERS = "servers-0123456789ab";
 const dataDir = process.env.PAPERBOARD_DIR!;
@@ -461,6 +462,11 @@ describe("the panel's own blocks run its servers, and each server's settings and
         expect(await run("restore-backup", { backup: made }, "s-t")).toEqual(made);
         expect(fs.readFileSync(notes, "utf8")).toBe("kept");
         await expect(run("restore-backup", { backup: { id: "nope", size: 0 } }, "s-t")).rejects.toThrow();
+        // one made without a name says it came from Blocks, not that someone made it by hand
+        const unnamed = await run<BackupRecord>("back-up", {}, "s-t");
+        expect(unnamed.label).toBe(BLOCKS_BACKUP_LABEL);
+        expect(backupMaker(unnamed.label)).toBe("From Blocks");
+        await run("delete-backup", { backup: unnamed }, "s-t");
 
         // a backup location that can't be written to: the backup fails, and says why
         // the folder this computer keeps the server's backups in
