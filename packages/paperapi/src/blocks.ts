@@ -111,13 +111,23 @@ export interface BlockTemplateInfo {
     template: BlockTemplateDefinition;
 }
 
+/** How long a dropdown's choices are waited for when the caller names no wait. */
+const BLOCK_CHOICES_WAIT_MS = 30_000;
+
 /**
- * Where a block is asked. A call has no deadline: it is answered when the
- * panel's service answers, or refused when that service goes away.
+ * Where a block is asked, and how long for. Running a command or reading a
+ * value has no deadline unless the caller gives one: it is answered when the
+ * panel's service answers, or refused when that service goes away. A caller
+ * that stops waiting cancels the call, and the block hears so
+ * (BlockRunContext.signal).
  */
 export interface BlockCallOptions {
     /** the computer the panel is asked on, from a page or a service; its own computer when left out */
     computer?: string;
+    /** milliseconds to wait before the call is cancelled; null waits for the answer. Runs, reads and fields wait by default, choices 30 s */
+    timeoutMs?: number | null;
+    /** cancels the call when it aborts (a flow that was stopped) */
+    signal?: AbortSignal;
 }
 
 /** How a command is run or a value read. */
@@ -258,7 +268,7 @@ async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | und
 
 function handleFor(panelId: string, project: string | undefined, registered: Registered, backend: Backend): BlocksHandle {
     const ctx: BlockContext = project ? { panelId, project } : { panelId };
-    const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done) });
+    const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done), signal: call.signal });
     const lookup = lookupFor(panelId, registered);
     const own = (kind: BlockKind, id: string) => `${panelId}:${blockEntry(kind, id, project)}`;
 
@@ -436,7 +446,7 @@ export const createBlocksReader = (computer?: string) => ({
      * panel works out. `entry` is the block's registry entry, as listed.
      */
     choices: (panelId: string, entry: string, input: string, options?: BlockCallOptions): Promise<BlockChoice[]> =>
-        callEntry<BlockChoice[]>(panelId, entry, { choices: input }, { computer, ...options }),
+        callEntry<BlockChoice[]>(panelId, entry, { choices: input }, { computer, ...options, timeoutMs: options?.timeoutMs === undefined ? BLOCK_CHOICES_WAIT_MS : options.timeoutMs }),
 
     /**
      * The values of a type there are now ("panel.id:type"), for a type that
@@ -444,7 +454,7 @@ export const createBlocksReader = (computer?: string) => ({
      */
     typeChoices: async (typeRef: string, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]> => {
         const { panelId, entry } = splitTypeRef(typeRef, "typeChoices");
-        return callEntry<BlockChoice[]>(panelId, entry, { choices: true, ...(options?.project ? { project: options.project } : {}) }, { computer, ...options });
+        return callEntry<BlockChoice[]>(panelId, entry, { choices: true, ...(options?.project ? { project: options.project } : {}) }, { computer, ...options, timeoutMs: options?.timeoutMs === undefined ? BLOCK_CHOICES_WAIT_MS : options.timeoutMs });
     },
 
     /** Calls back whenever blocks or projects come or go. */
@@ -471,11 +481,11 @@ export const blocksApi = {
 
     /** Runs a command, for as long as it takes; its inputs and result are checked by the panel that owns it. */
     run: <T = unknown>(panelId: string, command: string, inputs?: Record<string, unknown>, options?: BlockRunOptions): Promise<T> =>
-        callEntry<T>(panelId, blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options),
+        callEntry<T>(panelId, blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, { ...options, timeoutMs: options?.timeoutMs ?? null }),
 
     /** Reads a value's current state, for as long as that takes. */
     read: <T = unknown>(panelId: string, value: string, inputs?: Record<string, unknown>, options?: BlockRunOptions): Promise<T> =>
-        callEntry<T>(panelId, blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options),
+        callEntry<T>(panelId, blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, { ...options, timeoutMs: options?.timeoutMs ?? null }),
 
     /**
      * Reads one field of a value of a type, as the type's panel answers it.
@@ -483,7 +493,7 @@ export const blocksApi = {
      */
     property: async <T = unknown>(typeRef: string, field: string, value: unknown, options?: BlockCallOptions & Pick<BlockRunOptions, "project">): Promise<T> => {
         const { panelId, entry } = splitTypeRef(typeRef, "property");
-        return callEntry<T>(panelId, entry, { field, value, ...(options?.project ? { project: options.project } : {}) }, options);
+        return callEntry<T>(panelId, entry, { field, value, ...(options?.project ? { project: options.project } : {}) }, { ...options, timeoutMs: options?.timeoutMs ?? null });
     },
 
     /** Calls back each time a panel's event fires, with its payload. */
@@ -523,8 +533,8 @@ export interface MemoryBlocks {
     list(): BlockInfo[];
     /** the templates registered, as blocksApi.templates() lists them */
     templates(): BlockTemplateInfo[];
-    run<T = unknown>(command: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress">): Promise<T>;
-    read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress">): Promise<T>;
+    run<T = unknown>(command: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress" | "signal">): Promise<T>;
+    read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress" | "signal">): Promise<T>;
     /** `type` is the type's id in this panel */
     property<T = unknown>(type: string, field: string, value: unknown, options?: { project?: string }): Promise<T>;
     choices(entry: string, input: string): Promise<BlockChoice[]>;
@@ -557,7 +567,8 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
         },
     };
     // every progress a block says is heard at once, so a test sees each one in order
-    const call = async <T>(entry: string, request: unknown, onProgress?: (done: number) => void): Promise<T> => {
+    // a block's signal aborts with the caller's, as a cancel reaches it through the daemon
+    const call = async <T>(entry: string, request: unknown, onProgress?: (done: number) => void, signal: AbortSignal = new AbortController().signal): Promise<T> => {
         const found = entries.get(entry);
         if (!found) throw new Error(`"${entry}" is not registered or unavailable`);
         let settled = false;
@@ -566,7 +577,7 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
             if (!settled) onProgress?.(done);
         };
         try {
-            return overTheWire((await found.handler(overTheWire(request), { progress })) as T);
+            return overTheWire((await found.handler(overTheWire(request), { progress, signal })) as T);
         } finally {
             settled = true;
         }
@@ -583,8 +594,8 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
                 return [{ panelId, entry, ...(slash === -1 ? {} : { project: entry.slice(0, slash) }), schema }];
             }),
         templates: () => [...entries.values()].flatMap(({ schema }) => (schema.kind === "template" ? [{ panelId, template: templateOf(schema) }] : [])),
-        run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options?.onProgress),
-        read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options?.onProgress),
+        run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
+        read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
         property: (type, field, value, options) => call(blockEntry("type", type), { field, value, ...(options?.project ? { project: options.project } : {}) }),
         choices: (entry, input) => call(entry, { choices: input }),
         typeChoices: (type, options) => call(blockEntry("type", type), { choices: true, ...(options?.project ? { project: options.project } : {}) }),

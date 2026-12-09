@@ -471,10 +471,13 @@ export const RPC = {
     "blocks:list": { params: object({ panelId: panelFilter }) },
     "blocks:templates": { params: object({ panelId: panelFilter }) },
     // a block has no deadline: it is answered when its service answers, or refused when that service goes.
-    // With a progressId, how far it is comes to the caller as "blocks:progress" events
+    // A callId, the caller's own, lets it cancel the call (blocks:cancel); with progress, how far it is
+    // comes to the caller as "blocks:progress" events naming that callId
     "blocks:call": {
-        params: object({ panelId: panelId(), entry: entry(), request: shape.optional(shape.json()), progressId: opt(text(128)) }),
+        params: object({ panelId: panelId(), entry: entry(), request: shape.optional(shape.json()), callId: opt(text(128)), progress: opt(shape.boolean()) }),
     },
+    // the caller stopped waiting for a call it made on this connection: the daemon drops it and tells its block
+    "blocks:cancel": { params: object({ callId: text(128) }) },
     "blocks:emit": { params: object({ panelId: panelId(), entry: entry(), payload: shape.optional(shape.json()) }) },
 } as const satisfies Record<string, RpcDefinition>;
 
@@ -628,6 +631,7 @@ export interface RpcResults {
     "blocks:list": { entries: BlockInfo[] };
     "blocks:templates": { templates: BlockTemplateInfo[] };
     "blocks:call": { result: unknown };
+    "blocks:cancel": { cancelled: boolean };
     "blocks:emit": Ack;
 }
 

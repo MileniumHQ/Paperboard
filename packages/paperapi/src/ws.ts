@@ -32,6 +32,8 @@ const FRAME = shape.either(
         args: shape.optional(shape.json()),
         progress: shape.optional(shape.boolean()),
     }),
+    // a call this transport's handler is running that nobody waits for anymore
+    shape.object({ type: shape.oneOf("action_cancel"), callId: shape.text(), reason: shape.text() }),
     // a request's id, or the tunnel's whose opening failed; null when the
     // daemon couldn't read the request it answers
     shape.object({
@@ -141,6 +143,8 @@ export class CraneTransport {
     private attachedProcesses = new Set<string>();
     // the Blocks registry (blocksApi): its names, handlers and replay
     private blocksRegistry = new TransportRegistry();
+    // the calls its handlers are running, by the daemon's callId: each can be cancelled
+    private runningCalls = new Map<string, AbortController>();
     // null tunnel means remote frames must fail
     private tunnelId: string | null = null;
     private isNode =
@@ -332,6 +336,8 @@ export class CraneTransport {
                 this.tunnelId = null;
                 this.emitStatus(false);
                 this.rejectAllPending(`PaperCrane connection closed (${why})`);
+                // the daemon dropped the calls it made here: their answers can't reach anyone
+                for (const running of this.runningCalls.values()) running.abort(new Error(`PaperCrane connection closed (${why})`));
                 if (!this.closedByUser) this.scheduleReconnect();
             });
         });
@@ -550,7 +556,10 @@ export class CraneTransport {
                 else this.dropUnheld();
                 return;
             case "action_call":
-                answerActionCall(this.blocksRegistry, frame, (reply) => this.frame(reply));
+                answerActionCall(this.blocksRegistry, frame, (reply) => this.frame(reply), this.runningCalls);
+                return;
+            case "action_cancel":
+                this.runningCalls.get(frame.callId)?.abort(new Error(frame.reason));
                 return;
             case "response": {
                 const id = typeof frame.id === "number" ? frame.id : null;

@@ -23,9 +23,9 @@ export interface CallDefinition {
     input?: ObjectShape<any>;
     output: Shape<any>;
     /**
-     * Milliseconds the page waits for the answer before it says the service
-     * didn't answer in time (the service still finishes what it started);
-     * defaults to 30_000, null waits it out.
+     * Milliseconds the page waits for the answer before it cancels the call
+     * and says the service didn't answer in time (the handler runs to its
+     * end, and its answer is dropped); defaults to 30_000, null waits it out.
      */
     timeoutMs?: number | null;
     /**
@@ -298,7 +298,7 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
     const hasScope = Object.keys(contract.scope).length > 0;
     for (const [name, def] of Object.entries(contract.calls as Record<string, CallDefinition>)) {
         const id = callBlockId(name);
-        const options = { computer, waitMs: def.timeoutMs === undefined ? DEFAULT_CALL_WAIT_MS : def.timeoutMs };
+        const options = { computer, timeoutMs: def.timeoutMs === undefined ? DEFAULT_CALL_WAIT_MS : def.timeoutMs };
         const takesInput = wireInput(contract as AnyContract, name) !== null;
         const withScope = hasScope && !def.unscoped;
         if (withScope && scope === undefined) {

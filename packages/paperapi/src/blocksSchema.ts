@@ -90,6 +90,12 @@ export interface BlockRunContext extends BlockContext {
      * Throws for anything that isn't a number from 0 to 1.
      */
     progress(done: number): void;
+    /**
+     * Aborted once nobody waits for the answer: the caller gave up (a flow
+     * was stopped, a wait ran out) or went away. Work that takes a while can
+     * stop there; what it answers after is dropped.
+     */
+    signal: AbortSignal;
 }
 
 export interface BlockChoice {

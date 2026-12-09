@@ -585,6 +585,6 @@ describe("brain failures", () => {
         await expect(app.init(ctx)).rejects.toThrow("the panel's storage is gone");
         await expect(app.ready()).rejects.toThrow("the Agent service didn't start: the panel's storage is gone");
         const send = app.flowBlocks().commands!.find((c) => c.id === "send-message")!;
-        await expect(Promise.resolve(send.run({ message: "hi" }, { panelId: PANEL_ID, progress: () => {} }))).rejects.toThrow("the Agent service didn't start");
+        await expect(Promise.resolve(send.run({ message: "hi" }, { panelId: PANEL_ID, progress: () => {}, signal: new AbortController().signal }))).rejects.toThrow("the Agent service didn't start");
     });
 });

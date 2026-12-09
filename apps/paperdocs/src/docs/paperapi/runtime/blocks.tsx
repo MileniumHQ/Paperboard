@@ -230,6 +230,8 @@ interface BlockContext {
 interface BlockRunContext extends BlockContext {
     /** how far the block has come, from 0 to 1; the Blocks canvas fills the block that far */
     progress(done: number): void;
+    /** aborted once nobody waits for the answer: the caller gave up or went away */
+    signal: AbortSignal;
 }`}
             </PaperCode>
             <PaperTextList>
@@ -241,6 +243,7 @@ interface BlockRunContext extends BlockContext {
                 <li>A filter's input and the value it compares have one type.</li>
                 <li>An <PaperCode>internal</PaperCode> block is how a panel's page talks to its own service: the page calls it by name with <PaperCode>blocksApi.run</PaperCode>, <PaperCode>read</PaperCode> or <PaperCode>onEvent</PaperCode>. It is never listed, so no toolbox, flow or agent offers it, and the daemon refuses it to every other panel. It is checked like any other block. Use it for what only the panel's own page needs, such as saving a layout. What a person would automate is a normal block.</li>
                 <li>A block has no time limit: it runs until <PaperCode>run</PaperCode> or <PaperCode>read</PaperCode> settles. For work that takes a while, such as a download or a backup, call <PaperCode>ctx.progress(done)</PaperCode> with how far it is, from 0 to 1, as often as it changes. The running block on the Blocks canvas fills with the dark shade of its colour from the left, as far as that. At most ten updates a second reach the canvas, and a repeated value is dropped. Anything but a number from 0 to 1 throws. A block that never calls it shows no fill.</li>
+                <li>When nobody waits for the answer anymore (a flow was stopped, a caller's wait ran out, or the caller went away), <PaperCode>ctx.signal</PaperCode> aborts with why. Work that takes a while can stop there. What the block answers after is dropped.</li>
                 <li>An <PaperCode>optional</PaperCode> event value may be left out of a firing, or be <PaperCode>null</PaperCode>: the channel someone left, when they only joined. Inside the flow it reads as nothing. Don't fire empty text in its place.</li>
             </PaperTextList>
 
@@ -345,6 +348,10 @@ blocksApi.onRegistryChange(callback): () => void;
 interface BlockCallOptions {
     /** the computer the panel is asked on, from a page or a service; its own when left out */
     computer?: string;
+    /** milliseconds to wait before the call is cancelled; null waits for the answer */
+    timeoutMs?: number | null;
+    /** cancels the call when it aborts */
+    signal?: AbortSignal;
 }
 
 interface BlockRunOptions extends BlockCallOptions {
@@ -363,7 +370,8 @@ interface BlockInfo {
             </PaperCode>
             <PaperTextList>
                 <li>Internal blocks and templates are left out of <PaperCode>list</PaperCode>. A listed schema is the definition without its code, with every custom type named by its panel: <PaperCode>dev.paperboard.gameserver:player</PaperCode>. A field the panel looks up is marked <PaperCode>resolved: true</PaperCode>.</li>
-                <li>A call has no time limit. It settles when the panel answers, or fails when the panel's service stops or goes away.</li>
+                <li><PaperCode>run</PaperCode>, <PaperCode>read</PaperCode> and <PaperCode>property</PaperCode> wait as long as the block takes, unless given a <PaperCode>timeoutMs</PaperCode>. <PaperCode>choices</PaperCode> and <PaperCode>typeChoices</PaperCode> wait 30 seconds. A call settles when the panel answers, or fails when the panel's service stops or goes away.</li>
+                <li>A call whose <PaperCode>timeoutMs</PaperCode> runs out, or whose <PaperCode>signal</PaperCode> aborts, is cancelled: it rejects at once, and the block's <PaperCode>ctx.signal</PaperCode> aborts. One that ran out says <PaperCode>The panel didn't answer in 30 s, so the call was cancelled</PaperCode>.</li>
                 <li><PaperCode>computer</PaperCode> runs the block on another paired computer, from a page or a service alike: the call goes through this computer's Paperboard Server, as the caller's panel, and its progress comes back the same way. It fails when that computer can't be reached, when it doesn't have the panel, or when the link to it drops while the block runs. A service naming its own computer runs the block here.</li>
                 <li><PaperCode>onProgress</PaperCode> hears a block's <PaperCode>ctx.progress</PaperCode>, at most ten times a second. Only the call that asked hears it.</li>
                 <li>A change says only that the value changed. Read it again for the new one.</li>

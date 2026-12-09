@@ -1,5 +1,6 @@
 // Calls the daemon makes into this transport's handlers (an `action_call`
-// frame), and how far one has come, for a caller that asked.
+// frame), how far one has come, for a caller that asked, and its cancel
+// once nobody waits for it (an `action_cancel` frame).
 import { debugErr } from "../debug";
 import { errorMessage } from "../errors";
 import type { ActionCall, TransportRegistry } from "./registry";
@@ -27,7 +28,7 @@ export function checkedProgress(done: unknown): number {
  * the newest one last, and never the same value twice. Nothing is sent
  * once `end` is called: the reply says the rest.
  */
-export function progressSender(send: (done: number) => void): ActionCall & { end(): void } {
+export function progressSender(send: (done: number) => void): Pick<ActionCall, "progress"> & { end(): void } {
     let sent: number | null = null;
     let waiting: number | null = null;
     let lastAt = -Infinity;
@@ -64,7 +65,12 @@ export function progressSender(send: (done: number) => void): ActionCall & { end
  * Dispatch is namespaced: only the unique `panelId:action` owner answers, and
  * a bare or unknown name is refused rather than resolved last-writer-wins.
  */
-export function answerActionCall(registry: TransportRegistry, call: ActionCallFrame, send: (reply: Record<string, unknown>) => void): void {
+export function answerActionCall(
+    registry: TransportRegistry,
+    call: ActionCallFrame,
+    send: (reply: Record<string, unknown>) => void,
+    running: Map<string, AbortController>,
+): void {
     const { callId, panelId, action, args } = call;
     const handler = registry.getHandler(`${panelId}:${action}`);
     if (!handler) {
@@ -80,11 +86,15 @@ export function answerActionCall(registry: TransportRegistry, call: ActionCallFr
             debugErr(`progress of ${panelId}:${action} (call ${callId}) was not delivered`, err);
         }
     });
+    // aborted by the daemon's action_cancel, or when this connection closes
+    const cancel = new AbortController();
+    running.set(callId, cancel);
     // the reply is sent once the handler settles, which can be after
     // the connection closed (a daemon restart mid-call): an undeliverable
     // reply is reported here, never thrown out of the handler's chain
     const reply = (outcome: { result: unknown } | { error: string }) => {
         progress.end();
+        running.delete(callId);
         try {
             send({ type: "action_reply", callId, ...outcome });
             return;
@@ -99,7 +109,7 @@ export function answerActionCall(registry: TransportRegistry, call: ActionCallFr
         }
     };
     Promise.resolve()
-        .then(() => handler(Array.isArray(args) ? args[0] : undefined, { progress: progress.progress }))
+        .then(() => handler(Array.isArray(args) ? args[0] : undefined, { progress: progress.progress, signal: cancel.signal }))
         .then(
             (result) => reply({ result: result === undefined ? null : result }),
             (err) => reply({ error: errorMessage(err) }),

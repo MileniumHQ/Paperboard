@@ -226,7 +226,7 @@ interface CallDefinition {
     /** an object of fields; left out for a call that takes nothing */
     input?: ObjectShape;
     output: Shape;
-    /** milliseconds the page waits for the answer; defaults to 30_000, null waits it out */
+    /** milliseconds the page waits before it cancels the call; defaults to 30_000, null waits it out */
     timeoutMs?: number | null;
     /** a call the scope is not about: made without it, its handler given none */
     unscoped?: true;
@@ -272,7 +272,7 @@ interface CallDefinition {
                         <td><PaperCode>calls.x.timeoutMs</PaperCode></td>
                         <td><PaperCode>number | null</PaperCode></td>
                         <td><PaperCode>30_000</PaperCode></td>
-                        <td>How long the page waits for the answer before it fails with <PaperCode>didn't answer in time</PaperCode>; the service still finishes the call. <PaperCode>null</PaperCode> waits as long as the call takes, for work such as an install.</td>
+                        <td>How long the page waits for the answer. Then it cancels the call and fails with <PaperCode>didn't answer in 30 s</PaperCode>; the handler runs to its end, and its answer is dropped. <PaperCode>null</PaperCode> waits as long as the call takes, for work such as an install.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>calls.x.unscoped</PaperCode></td>
@@ -614,8 +614,8 @@ interface ServiceClient {
                         <td>The service is not running, or has not registered its calls yet.</td>
                     </tr>
                     <tr>
-                        <td><PaperCode>Paperboard Server didn't answer in time. What was asked may still happen</PaperCode></td>
-                        <td>The call ran longer than its <PaperCode>timeoutMs</PaperCode>. The page stopped waiting; the service may still finish it.</td>
+                        <td><PaperCode>The panel didn't answer in 30 s, so the call was cancelled</PaperCode></td>
+                        <td>The call ran longer than its <PaperCode>timeoutMs</PaperCode>. The page cancelled it; work the handler already did stays done.</td>
                     </tr>
                     <tr>
                         <td>The handler's own message</td>

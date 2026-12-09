@@ -34,6 +34,8 @@ export interface RegisteredProject {
 export interface ActionCall {
     /** how far it has come, from 0 to 1: sent to a caller that asked to hear it, and dropped for one that didn't */
     progress(done: number): void;
+    /** aborted once nobody waits for the answer: the caller gave up, or went away */
+    signal: AbortSignal;
 }
 
 /** A registered handler: called with the request a call carries, which it reads itself, and the call. */

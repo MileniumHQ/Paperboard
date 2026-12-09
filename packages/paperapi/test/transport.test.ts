@@ -636,11 +636,12 @@ describe("long operations are not cut off by the default deadline", () => {
             const frame = await server.next("the call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.install");
             expect(frame.msg.params.request).toEqual({ inputs: { extra: 1 } });
             expect(frame.msg.params).not.toHaveProperty("timeoutMs");
-            const { progressId } = frame.msg.params;
-            expect(typeof progressId).toBe("string");
-            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId, progress: 0.25 } });
-            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId: "someone-else", progress: 0.9 } });
-            server.sendRaw({ type: "event", event: "blocks:progress", payload: { progressId, progress: 0.5 } });
+            const { callId } = frame.msg.params;
+            expect(typeof callId).toBe("string");
+            expect(frame.msg.params.progress).toBe(true);
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId, progress: 0.25 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId: "someone-else", progress: 0.9 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId, progress: 0.5 } });
             await twoHeard.promise;
             expect(heard).toEqual([0.25, 0.5]);
             jest.advanceTimersByTime(60 * 60_000);
@@ -652,11 +653,36 @@ describe("long operations are not cut off by the default deadline", () => {
             // a call that doesn't listen asks for no progress
             const quiet = blocksApi.read("dev.a", "status");
             const quietFrame = await server.next("the quiet call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "value.status");
-            expect(quietFrame.msg.params).not.toHaveProperty("progressId");
+            expect(quietFrame.msg.params).not.toHaveProperty("progress");
             await quiet;
         } finally {
             jest.useRealTimers();
         }
+    });
+
+    test("a caller that stops waiting cancels its call: a choice's wait running out, or a run's signal", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        server.answer = (action) => (action === "blocks:call" ? new Promise(() => {}) : { cancelled: true });
+        jest.useFakeTimers();
+        try {
+            const asked = blocksApi.choices("dev.a", "command.pick", "server");
+            const refused = asked.then(() => null, (err: Error) => err.message);
+            const frame = await server.next("the choices call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.pick");
+            jest.advanceTimersByTime(30_000);
+            const cancel = await server.next("its cancel", (f) => f.msg?.action === "blocks:cancel");
+            expect(cancel.msg.params.callId).toBe(frame.msg.params.callId);
+            expect(await refused).toBe("The panel didn't answer in 30 s, so the call was cancelled");
+        } finally {
+            jest.useRealTimers();
+        }
+        const stop = new AbortController();
+        const run = blocksApi.run("dev.a", "back-up", {}, { signal: stop.signal });
+        const stopped = run.then(() => null, (err: Error) => err.message);
+        const runFrame = await server.next("the run", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.back-up");
+        stop.abort(new Error("The run was stopped"));
+        const cancel = await server.next("the run's cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === runFrame.msg.params.callId);
+        expect(cancel).toBeTruthy();
+        expect(await stopped).toBe("The run was stopped");
     });
 });
 

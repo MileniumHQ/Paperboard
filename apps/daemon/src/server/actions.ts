@@ -244,10 +244,8 @@ export class BlocksRegistry {
 
         for (const [callId, pending] of this.pendingCalls.entries()) {
             if (pending.callerWs === ws) {
-                this.pendingCalls.delete(callId);
-                pending.reject(
-                    new Error(`Block call "${pending.panelId}:${pending.action}" aborted: caller socket closed`),
-                );
+                // nobody waits for it anymore: its block hears so, and can stop
+                this.drop(pending, new Error(`Block call "${pending.panelId}:${pending.action}" aborted: caller socket closed`));
             } else {
                 const key = this.actionKey(pending.panelId, pending.action);
                 const reg = this.actions.get(key);
@@ -270,7 +268,8 @@ export class BlocksRegistry {
 
     /**
      * Calls a block. It has no deadline: it settles when its service answers,
-     * or when its service's socket or the caller's closes.
+     * when its service's socket or the caller's closes, or when `cancelled`
+     * aborts, which tells the block (BlockRunContext.signal) it can stop.
      */
     public async call(
         panelId: string,
@@ -279,6 +278,7 @@ export class BlocksRegistry {
         callerWs: WebSocket,
         callerPanelId: string | null = null,
         onProgress?: (done: number) => void,
+        cancelled?: AbortSignal,
     ): Promise<unknown> {
         const key = this.actionKey(panelId, action);
         const registered = this.actions.get(key);
@@ -291,14 +291,24 @@ export class BlocksRegistry {
         }
 
         const callId = `call_${randomUUID()}`;
+        cancelled?.throwIfAborted();
 
         return new Promise((resolve, reject) => {
+            const cancel = () => {
+                const pending = this.pendingCalls.get(callId);
+                if (pending) this.drop(pending, cancelled!.reason instanceof Error ? cancelled!.reason : new Error(String(cancelled!.reason)));
+            };
+            cancelled?.addEventListener("abort", cancel, { once: true });
+            const settled = <T>(then: (value: T) => void) => (value: T) => {
+                cancelled?.removeEventListener("abort", cancel);
+                then(value);
+            };
             this.pendingCalls.set(callId, {
                 callId,
                 panelId,
                 action,
-                resolve,
-                reject,
+                resolve: settled(resolve),
+                reject: settled(reject),
                 onProgress,
                 callerWs,
                 targetWs: registered.ws,
@@ -318,8 +328,8 @@ export class BlocksRegistry {
                     }),
                 );
             } catch (err) {
+                this.pendingCalls.get(callId)?.reject(err as Error);
                 this.pendingCalls.delete(callId);
-                reject(err);
             }
         });
     }
@@ -350,6 +360,19 @@ export class BlocksRegistry {
             return;
         }
         pending.onProgress(progress);
+    }
+
+    /** A call nobody waits for anymore: refused to its caller, and its block is told it can stop. */
+    private drop(pending: PendingActionCall, why: Error): void {
+        this.pendingCalls.delete(pending.callId);
+        pending.reject(why);
+        if (pending.targetWs.readyState !== WebSocket.OPEN) return;
+        try {
+            pending.targetWs.send(JSON.stringify({ type: "action_cancel", callId: pending.callId, reason: why.message }));
+        } catch (err) {
+            // quiet: the call is already refused to its caller; a service that can't hear the cancel finishes and its reply is dropped
+            logger.debug(`[Blocks] couldn't tell "${pending.panelId}:${pending.action}" it was cancelled: ${String(err)}`);
+        }
     }
 
     private settle(pending: PendingActionCall, { result, error }: { result?: unknown; error?: string }): void {

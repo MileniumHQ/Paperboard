@@ -98,3 +98,36 @@ describe("a call's progress", () => {
 		expect(await unheard).toBeNull();
 	});
 });
+
+describe("a cancelled call", () => {
+	test("is refused to its caller and dropped, and its service is told so it can stop; so is one whose caller went away", async () => {
+		const registry = new BlocksRegistry();
+		const service = await connectBoth();
+		const caller = await connect();
+		registry.register(PANEL, [block("command.back-up")], service.served);
+		const frames: { type: string; callId: string }[] = [];
+		const nextFrame = () => new Promise<{ type: string; callId: string }>((resolve) => service.client.once("message", (data) => resolve(JSON.parse(String(data)))));
+
+		const cancel = new AbortController();
+		let sent = nextFrame();
+		const call = registry.call(PANEL, "command.back-up", [], caller, null, undefined, cancel.signal).then(() => "answered", (err: Error) => err.message);
+		frames.push(await within("the call to reach the service", sent));
+		sent = nextFrame();
+		cancel.abort(new Error("The caller stopped waiting for it"));
+		expect(await call).toBe("The caller stopped waiting for it");
+		frames.push(await within("the cancel to reach the service", sent));
+		expect(frames.map((f) => f.type)).toEqual(["action_call", "action_cancel"]);
+		expect(frames[1]!.callId).toBe(frames[0]!.callId);
+		// what the service answers after is nobody's
+		expect(registry.handleReply(frames[0]!.callId, "done", undefined, service.served)).toBe(false);
+
+		// a caller that goes away cancels what it was waiting for
+		sent = nextFrame();
+		const orphaned = registry.call(PANEL, "command.back-up", [], caller).then(() => "answered", (err: Error) => err.message);
+		const second = await within("the second call to reach the service", sent);
+		sent = nextFrame();
+		registry.handleSocketClose(caller);
+		expect(await orphaned).toContain("caller socket closed");
+		expect(await within("its cancel to reach the service", sent)).toMatchObject({ type: "action_cancel", callId: second.callId, reason: expect.stringContaining("caller socket closed") });
+	});
+});
