@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
-import { panelOn, registryBlockType } from "../src/lib/names";
+import { BUILTIN, panelOn, propertyBlockType, registryBlockType, typeRefOn } from "../src/lib/names";
 
 const JOINED_KEY = `${GAME} /event.joined`;
 
@@ -133,6 +133,22 @@ describe("the service's runtime", () => {
         finish(false);
         await until("the failed run to end", () => !s.state().running[id]);
         expect(s.said(id).at(-1)).toBe("error: The other computer can't be reached.");
+    });
+
+    test("a value of another computer's panel, and a field of what it gives, are read on that computer", async () => {
+        const FAR = "c-0123456789abcdef";
+        const s = setup({ values: { best: { name: "pxlkt" } }, fields: { [`${GAME}:player.name`]: (player) => (player as { name: string }).name } });
+        await s.ready;
+        const best = { type: registryBlockType({ kind: "value", panelId: panelOn(GAME, FAR), entry: "s1/value.best" }), inputs: {} };
+        const name = { type: propertyBlockType(typeRefOn(`${GAME}:player`, FAR), "s1"), fields: { FIELD: "name" }, inputs: { VALUE: { block: best } } };
+        const id = await s.make("Best friend", flows(onRun({ type: BUILTIN.log, inputs: { TEXT: { block: name } } })));
+        await s.call.runFlows({ project: id });
+        await until("the run to end", () => !s.state().running[id] && s.said(id).length > 0);
+        expect(s.said(id)).toEqual(["info: pxlkt"]);
+        expect(s.asked).toEqual([
+            { read: "best", panelId: GAME, project: "s1", computer: FAR },
+            { field: "name", typeRef: `${GAME}:player`, project: "s1", computer: FAR },
+        ]);
     });
 
     test("each project keeps its own last log lines, and a deleted one's go with it", async () => {

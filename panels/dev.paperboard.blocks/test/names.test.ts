@@ -7,6 +7,7 @@ import { fromComputer, registryDefinitions } from "../src/lib/blockDefs";
 import {
     choiceBlockType,
     computerOfBlock,
+    onItsComputer,
     panelOn,
     parseRegistryBlockType,
     propertyBlockType,
@@ -58,6 +59,43 @@ describe("a block of another computer's panel", () => {
         expect((kick(GAME).args0 as { check: string[] }[])[0]!.check).toEqual([`${GAME}:player`, "String"]);
         expect(defs.blocks.some((b) => b.type === registryBlockType({ kind: "changes", panelId: `${GAME}@${FAR}`, entry: "s1/value.online" }))).toBe(false);
     });
+});
+
+test("a name that isn't one a block could have is refused, not read as some other computer", () => {
+    for (const bad of ["c@d", "c|d", "c:d", "c<d", "c>d", "c/d", "c d", ""]) expect(() => panelOn(GAME, bad || " ")).toThrow("doesn't name a computer");
+    expect(() => splitPanel(`@${FAR}`)).toThrow("names no panel");
+    expect(() => splitPanel(`${GAME}@`)).toThrow("doesn't name a computer");
+    expect(() => splitPanel(`${GAME}@${FAR}@${FAR}`)).toThrow("doesn't name a computer");
+    expect(() => splitTypeRef(`${GAME}@:player`)).toThrow("doesn't name a computer");
+    expect(() => splitTypeRef(`${GAME}@c@d:player`)).toThrow("doesn't name a computer");
+    expect(() => splitTypeRef(`list<${GAME}@${FAR}:player>@x`)).toThrow("doesn't name a computer");
+    expect(() => splitTypeRef(`list<${GAME}@${FAR}:player>`.replace(">", `|dev.other@c-1:thing>`))).toThrow("names two computers");
+});
+
+test("every custom type in a type names the computer, however deep it is and whichever panel it is of", () => {
+    const deep = typeRefOn(`list<list<${GAME}:player>>`, FAR);
+    expect(deep).toBe(`list<list<${GAME}@${FAR}:player>>`);
+    expect(splitTypeRef(deep)).toEqual({ typeRef: `list<list<${GAME}:player>>`, computer: FAR });
+    // a block of one panel that takes another's type: both are that computer's
+    const other = typeRefOn("dev.test.other:thing", FAR);
+    expect(other).toBe(`dev.test.other@${FAR}:thing`);
+    expect(splitTypeRef(other)).toEqual({ typeRef: "dev.test.other:thing", computer: FAR });
+});
+
+test("a flow made on another computer and restored or imported onto the one its blocks name has them as its own", () => {
+    const named = registryBlockType({ kind: "result", panelId: panelOn(GAME, FAR), entry: "s1/command.pick", key: "name", typeRef: typeRefOn(`list<${GAME}:player>`, FAR) });
+    const elsewhere = registryBlockType({ kind: "command", panelId: panelOn(GAME, "c-fedcba9876543210"), entry: "s1/command.kick" });
+    const flows = {
+        workspace: { blocks: { blocks: [{ type: named, next: { block: { type: elsewhere, fields: { TEXT: `mail me@${FAR}` } } } }] } },
+        schemas: { [named]: { panelId: panelOn(GAME, FAR), entry: "s1/command.pick", schema: { kind: "command", output: `list<${GAME}@${FAR}:player>` } } },
+    };
+    const own = onItsComputer(flows, FAR);
+    const plain = registryBlockType({ kind: "result", panelId: GAME, entry: "s1/command.pick", key: "name", typeRef: `list<${GAME}:player>` });
+    expect(own).toEqual({
+        workspace: { blocks: { blocks: [{ type: plain, next: { block: { type: elsewhere, fields: { TEXT: `mail me@${FAR}` } } } }] } },
+        schemas: { [plain]: { panelId: GAME, entry: "s1/command.pick", schema: { kind: "command", output: `list<${GAME}:player>` } } },
+    });
+    expect(computerOfBlock(plain)).toBeUndefined();
 });
 
 test("a flow saved before computers were named runs its blocks on its project's computer", () => {

@@ -103,6 +103,7 @@ export default function Editor(props: {
         computer,
         service,
         isThis: (id) => props.projects.computer(id)?.isThis ?? false,
+        isPaired: (id) => props.projects.computer(id) !== undefined,
         computerName: (id) => lookOf(id).name,
         shownComputer: library.shownComputer,
         workspace: () => workspace,
@@ -181,6 +182,28 @@ export default function Editor(props: {
     createEffect(on(progress, showRunProgress, { defer: true }));
     // another computer's blocks shown in the Library are defined, or the project's again
     createEffect(on(library.shownComputer, () => flows.registryChanged(), { defer: true }));
+    // whether each other computer can be asked, by its id: one that connects, goes or is unpaired is read again
+    const reachable = createMemo(
+        () => new Map(props.projects.computers().filter((c) => c.id !== computer).map((c) => [c.id, c.status !== "off" && c.status !== "connecting"])),
+        undefined,
+        { equals: (before, after) => before.size === after.size && [...after].every(([id, can]) => before.get(id) === can) },
+    );
+    createEffect(
+        on(reachable, (now, before) => {
+            for (const id of new Set([...now.keys(), ...(before?.keys() ?? [])])) if (now.get(id) !== before?.get(id)) flows.reread(id);
+        }, { defer: true }),
+    );
+    // the computer the Library shows was unpaired: it shows the project's again
+    createEffect(
+        on([library.shownComputer, props.projects.computers], ([shown]) => {
+            if (shown !== computer && !props.projects.computer(shown)) library.chooseComputer(computer);
+        }),
+    );
+    // the computers the Library can show: one that's off or still connecting can't be read, but one where Blocks
+    // itself is missing, disabled or outdated still offers its other panels' blocks
+    const libraryComputers = createMemo(() =>
+        props.projects.computers().map((c) => ({ id: c.id, name: c.name, icon: c.icon, status: c.status === "off" || c.status === "connecting" ? c.status : ("connected" as const) })),
+    );
     // it's back: an edit that couldn't be sent is, and what was saved meanwhile is shown
     const connected = createMemo(() => place()?.status === "connected");
     createEffect(on(connected, (back) => back && flows.reconnected(), { defer: true }));
@@ -287,9 +310,9 @@ export default function Editor(props: {
     // refresh redraws the list where the person is reading it
     let shownList = "";
     createEffect(
-        on([library.flyout, library.definitions, library.selected, library.shownProject, library.query, ready], ([contents, , selected, project, query, drawn]) => {
+        on([library.flyout, library.definitions, library.shownComputer, library.selected, library.shownProject, library.query, ready], ([contents, , shown, selected, project, query, drawn]) => {
             if (!drawn || !workspace) return;
-            const list = JSON.stringify([selected, project, query]);
+            const list = JSON.stringify([shown, selected, project, query]);
             workspace.updateToolbox({ kind: "flyoutToolbox", contents } as unknown as Blockly.utils.toolbox.ToolboxDefinition);
             if (list !== shownList) {
                 workspace.getFlyout()?.scrollToStart();
@@ -597,7 +620,7 @@ export default function Editor(props: {
                                 }
                             >
                                 <LibraryHeader
-                                    computers={props.projects.computers()}
+                                    computers={libraryComputers()}
                                     computer={library.shownComputer()}
                                     onComputer={library.chooseComputer}
                                     category={library.category()}

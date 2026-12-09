@@ -138,8 +138,9 @@ function tellWhere(block: Blockly.BlockSvg): void {
     toldWhere.add(block);
     const own = block.tooltip;
     block.setTooltip(() => {
-        const said = typeof own === "function" ? own() : own;
-        return `${said}\nRuns on ${blockComputer(block)!.name}`;
+        const said = typeof own === "function" ? own.call(block) : own;
+        const where = `Runs on ${blockComputer(block)!.name}`;
+        return said ? `${said}\n${where}` : where;
     });
 }
 

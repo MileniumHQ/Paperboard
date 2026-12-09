@@ -87,30 +87,36 @@ export function parseEntry(entry: string): { project?: string; kind: string; id:
 }
 
 const ON = "@";
+// what a computer's id never holds: the marks names are put together with, and spaces
+const NOT_IN_COMPUTER = /[@|:<>/\s]/;
+
+function checkComputer(computer: string, named: string): string {
+    if (!computer || NOT_IN_COMPUTER.test(computer)) throw new Error(`${named} doesn't name a computer it can be run on`);
+    return computer;
+}
 
 /** A panel as a block names it: with its computer when that isn't the project's. */
 export function panelOn(panelId: string, computer: string | undefined): string {
     if (panelId.includes(ON)) throw new Error(`${panelId} already names its computer`);
-    return computer ? `${panelId}${ON}${computer}` : panelId;
+    return computer ? `${panelId}${ON}${checkComputer(computer, `${panelId}${ON}${computer}`)}` : panelId;
 }
 
 /** A panel a block names, and the computer it is on when that isn't the project's. */
 export function splitPanel(named: string): { panelId: string; computer?: string } {
     const at = named.indexOf(ON);
     if (at === -1) return { panelId: named };
-    const computer = named.slice(at + 1);
-    if (!computer) throw new Error(`${named} names no computer after its "${ON}"`);
-    return { panelId: named.slice(0, at), computer };
+    if (at === 0) throw new Error(`${named} names no panel before its "${ON}"`);
+    return { panelId: named.slice(0, at), computer: checkComputer(named.slice(at + 1), named) };
 }
 
-// a custom type's panel, in a type ("panel:type", or a list of one)
-const TYPE_PANEL = /([a-z0-9][a-z0-9.-]*)(@[^:<>|]+)?:/g;
+// a custom type's panel, in a type ("panel:type", or a list of one), and the computer it names
+const TYPE_PANEL = /([a-z0-9][a-z0-9.-]*)(@[^:<>|]*)?:/g;
 
 /** A type as a block on that computer names it: every custom type in it with its panel's computer. */
 export function typeRefOn(typeRef: string, computer: string | undefined): string {
     if (!computer) return typeRef;
     return typeRef.replace(TYPE_PANEL, (_all, panelId: string, named: string | undefined) => {
-        if (named) throw new Error(`${typeRef} already names its computer`);
+        if (named !== undefined) throw new Error(`${typeRef} already names its computer`);
         return `${panelOn(panelId, computer)}:`;
     });
 }
@@ -119,14 +125,39 @@ export function typeRefOn(typeRef: string, computer: string | undefined): string
 export function splitTypeRef(typeRef: string): { typeRef: string; computer?: string } {
     let computer: string | undefined;
     const plain = typeRef.replace(TYPE_PANEL, (_all, panelId: string, named: string | undefined) => {
-        if (named) {
-            const on = named.slice(ON.length);
+        if (named !== undefined) {
+            const on = checkComputer(named.slice(ON.length), typeRef);
             if (computer !== undefined && computer !== on) throw new Error(`${typeRef} names two computers`);
             computer = on;
         }
         return `${panelId}:`;
     });
+    if (plain.includes(ON)) throw new Error(`${typeRef} doesn't name a computer it can be run on`);
     return { typeRef: plain, ...(computer ? { computer } : {}) };
+}
+
+// where saved flows name a panel or a type: a block's type, and a schema's panel and the types it takes and gives
+const NAMING_KEYS = new Set(["type", "output", "panelId"]);
+
+/**
+ * Flows as a project on `computer` holds them: a block that names that computer (a flow made on
+ * another one, then restored or imported here) is one of its own, and named as one. Only names
+ * are changed, never what a person typed.
+ */
+export function onItsComputer<T extends { workspace: unknown; schemas: Record<string, unknown> }>(flows: T, computer: string): T {
+    checkComputer(computer, computer);
+    const own = new RegExp(`(?<=[a-z0-9])${ON}${computer.replace(/[.*+?^${}()[\]\\-]/g, "\\$&")}(?=[:|]|$)`, "g");
+    const named = (value: unknown, key?: string): unknown => {
+        if (typeof value === "string") return key !== undefined && NAMING_KEYS.has(key) ? value.replace(own, "") : value;
+        if (Array.isArray(value)) return value.map((inner) => named(inner));
+        if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([inner, held]) => [inner, named(held, inner)]));
+        return value;
+    };
+    return {
+        ...flows,
+        workspace: named(flows.workspace),
+        schemas: Object.fromEntries(Object.entries(flows.schemas).map(([type, saved]) => [type.replace(own, ""), named(saved)])),
+    };
 }
 
 /** The computer a block runs on when that isn't the project's: a panel's block of another computer, or undefined. */

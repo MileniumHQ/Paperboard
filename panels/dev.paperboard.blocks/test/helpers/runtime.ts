@@ -66,8 +66,17 @@ export function setup(
         clock?: Clock;
         /** commands the flows can run beside "wait", which never ends: each call is kept in `ran`, and can say how far it is */
         commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void) => unknown>;
+        /** the values the flows can read, by id, and the fields of what they give, by type and field: each is kept in `asked` */
+        values?: Record<string, unknown>;
+        fields?: Record<string, (value: unknown) => unknown>;
     } = {},
 ) {
+    // each value and field a flow read, where it was asked
+    const asked: { read?: string; field?: string; panelId?: string; typeRef?: string; project?: string; computer?: string }[] = [];
+    const where = (called?: { project?: string; computer?: string }) => ({
+        ...(called?.project ? { project: called.project } : {}),
+        ...(called?.computer ? { computer: called.computer } : {}),
+    });
     // each command a flow ran, and the computer it was run on when that isn't the project's
     const ran: { panelId: string; command: string; inputs: Record<string, unknown>; computer?: string }[] = [];
     const files = options.files ?? new Map<string, unknown>();
@@ -94,11 +103,16 @@ export function setup(
             if (command !== "wait") throw new Error(`the test has no command "${command}"`);
             return new Promise<unknown>(() => {});
         }) as RuntimeDeps["blocks"]["run"],
-        read: (async () => {
-            throw new Error("the test reads nothing");
+        read: (async (panelId: string, value: string, _inputs: Record<string, unknown>, called?: { project?: string; computer?: string }) => {
+            if (!options.values || !(value in options.values)) throw new Error(`the test has no value "${value}"`);
+            asked.push({ read: value, panelId, ...where(called) });
+            return options.values[value];
         }) as RuntimeDeps["blocks"]["read"],
-        property: (async () => {
-            throw new Error("the test reads no fields");
+        property: (async (typeRef: string, field: string, value: unknown, called?: { project?: string; computer?: string }) => {
+            const answer = options.fields?.[`${typeRef}.${field}`];
+            if (!answer) throw new Error(`the test has no field "${field}" of ${typeRef}`);
+            asked.push({ field, typeRef, ...where(called) });
+            return answer(value);
         }) as RuntimeDeps["blocks"]["property"],
     };
     const fired: { event: string; payload: Record<string, unknown> }[] = [];
@@ -134,6 +148,6 @@ export function setup(
         for (const listener of listeners.get(key) ?? []) listener(payload);
     };
     const said = (project: string) => state.log.filter((l) => l.project === project).map((l) => `${l.level}: ${l.message}`);
-    return { ready, call, make, subscribers, fire, said, fired, saves, ran, registry, files, runtime, progressHeard, state: () => state };
+    return { ready, call, make, subscribers, fire, said, fired, saves, ran, asked, registry, files, runtime, progressHeard, state: () => state };
 }
 

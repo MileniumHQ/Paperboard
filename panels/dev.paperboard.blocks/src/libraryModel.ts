@@ -89,7 +89,8 @@ export function createLibraryModel(options: {
     const panelName = (id: string) => registry().panels.find((p) => p.id === id)?.name ?? splitPanel(id).panelId;
     /** A panel's icon as the app shows it: the image it declares, or the symbol the launcher shows when it has none. */
     const panelIcon = (id: string): BlockIcon => {
-        const found = registry().panels.find((p) => p.id === id);
+        // a block of another computer's panel that isn't offered now looks as that panel does on the project's computer
+        const found = registry().panels.find((p) => p.id === id) ?? registry().panels.find((p) => p.id === splitPanel(id).panelId);
         if (found?.iconUrl) return { src: found.iconUrl };
         return found?.icon ? { src: panelAssetUrl(splitPanel(id).panelId, found.icon) } : { symbol: NO_PANEL_ICON };
     };
