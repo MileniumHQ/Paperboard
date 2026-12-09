@@ -54,7 +54,7 @@ export const minecraft: GameDefinition = {
         const unavailable = new Set<CallName>();
         if (!ready("mapRendering")) for (const id of ["listMapRegions", "renderMapTile"] as const) unavailable.add(id);
         if (!ready("datapacks")) for (const id of ["listDatapacks", "listDatapackVersions", "installDatapack", "removeDatapack", "uploadDatapacks"] as const) unavailable.add(id);
-        if (!CROSSPLAY[software]) for (const id of ["readCrossplay", "writeCrossplaySetting", "prepareCrossplay"] as const) unavailable.add(id);
+        if (!CROSSPLAY[software]) for (const id of ["readCrossplay", "writeCrossplaySetting", "setCrossplay"] as const) unavailable.add(id);
         // Read-only discovery can still report an empty/unsupported view (Versions
         // counts the previous loader's add-ons before a switch). Mutations cannot.
         if (!SOFTWARE[software].addons) for (const id of ["deletePlugin", "uninstallAllPlugins", "uploadPlugins", "locateAddonConfig"] as const) unavailable.add(id);

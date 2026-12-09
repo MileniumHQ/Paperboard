@@ -541,7 +541,7 @@ const serverCalls: Omit<Handlers, ServersCallName> = {
     setActiveWorld: game("setActiveWorld"), deleteWorld: game("deleteWorld"), exportWorld: game("exportWorld"), importWorld: game("importWorld"),
     discardWorldTransfer: game("discardWorldTransfer"), installServerVersion: game("installServerVersion"), listSoftwareVersions: game("listSoftwareVersions"),
     readLoaderSettings: game("readLoaderSettings"), writeLoaderSetting: game("writeLoaderSetting"), readCrossplay: game("readCrossplay"),
-    writeCrossplaySetting: game("writeCrossplaySetting"), prepareCrossplay: game("prepareCrossplay"), readServerIcon: game("readServerIcon"), setServerIcon: game("setServerIcon"),
+    writeCrossplaySetting: game("writeCrossplaySetting"), setCrossplay: game("setCrossplay"), readServerIcon: game("readServerIcon"), setServerIcon: game("setServerIcon"),
     removeServerIcon: game("removeServerIcon"), locateAddonConfig: game("locateAddonConfig"), listMapRegions: game("listMapRegions"), renderMapTile: game("renderMapTile"),
     listInstalledPlugins: game("listInstalledPlugins"), recordPluginInstalls: game("recordPluginInstalls"), previewPluginInstall: game("previewPluginInstall"),
     installPluginVersion: game("installPluginVersion"), deletePlugin: game("deletePlugin"), uninstallAllPlugins: game("uninstallAllPlugins"), listDatapacks: game("listDatapacks"),

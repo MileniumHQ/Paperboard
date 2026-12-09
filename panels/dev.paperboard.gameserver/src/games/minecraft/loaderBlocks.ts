@@ -1,5 +1,6 @@
 // Blocks for the settings a server's software and its crossplay plugins keep
-// in their own files, as the Loader and Crossplay tabs show them. Which
+// in their own files, as the Loader and Crossplay tabs show them, and for
+// crossplay itself. Which
 // settings there are depends on the software, so each block's dropdown asks,
 // and the value's dropdown follows the setting picked beside it.
 import type { Server } from "../../service/server";
@@ -119,7 +120,37 @@ function settingsBlocks(ctx: Server, source: SettingsSource): { value: BlockValu
     };
 }
 
+/** Crossplay itself, on or off, as the Crossplay tab's switch shows and turns it. */
+function crossplayBlocks(ctx: Server): { value: BlockValueDefinition; command: BlockCommandDefinition } {
+    return {
+        value: needsCall(ctx, "readCrossplay", {
+            id: "crossplay",
+            name: "Crossplay",
+            category: "Crossplay",
+            icon: "devices",
+            description: "Whether Bedrock players can join, as the Crossplay tab's switch shows it",
+            type: "boolean",
+            read: async () => {
+                const view = await runGameCall(ctx, "readCrossplay", undefined);
+                return Boolean(view.geyser && view.floodgate);
+            },
+        }),
+        command: needsCall(ctx, "setCrossplay", {
+            id: "set-crossplay",
+            name: "Turn Crossplay On or Off",
+            category: "Crossplay",
+            icon: "toggle_on",
+            description: "Turns crossplay on, installing Geyser and Floodgate, or off, moving them to the trash, as the Crossplay tab does; it applies when the server next starts",
+            text: "Turn crossplay {on}",
+            inputs: { on: { type: "boolean", name: "On", choices: [{ label: "on", value: true }, { label: "off", value: false }] } },
+            run: async ({ on }: { on: boolean }) => {
+                await runGameCall(ctx, "setCrossplay", { on });
+            },
+        }),
+    };
+}
+
 export function loaderBlocks(ctx: Server): BlockSet {
-    const made = SOURCES.map((source) => settingsBlocks(ctx, source));
+    const made = [...SOURCES.map((source) => settingsBlocks(ctx, source)), crossplayBlocks(ctx)];
     return { values: made.map((m) => m.value), commands: made.map((m) => m.command) };
 }

@@ -15,7 +15,7 @@ import {
 import ConfigSettings from "./ConfigSettings";
 import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
-import { crossplayPlatform, disableCrossplay, enableCrossplay } from "../lib/crossplay";
+import { crossplayPlatform } from "../lib/crossplay";
 import { useServer } from "../lib/server";
 import { BEDROCK_PORT_SETTING_ID } from "../software/crossplay";
 
@@ -23,8 +23,7 @@ import { BEDROCK_PORT_SETTING_ID } from "../software/crossplay";
 // Turning it off removes the jars and keeps their settings folders, so
 // turning it back on picks up where it left off.
 export default function Crossplay(props: { active: boolean }) {
-    const server = useServer();
-    const { calls, localIp, serverSoftware, serverStatus, onChanged } = server;
+    const { calls, localIp, serverSoftware, serverStatus, onChanged } = useServer();
     // read whenever the tab opens or the software changes; a view read
     // again, or answered by a save, keeps the rows it did not change
     const read = createRead(() => calls.readCrossplay(), {
@@ -42,10 +41,8 @@ export default function Crossplay(props: { active: boolean }) {
     // waits for the first to finish instead of racing it
     const saves = createSaves({ failed: (err) => showError("Couldn't change crossplay", errorMessage(err)) });
     const crossplay = saves.setting("crossplay", enabled, async (on) => {
-        const current = view();
-        if (!current) throw new Error("Crossplay has not been read yet");
         try {
-            read.set(on ? await enableCrossplay(server, current) : await disableCrossplay(server, current));
+            read.set(await calls.setCrossplay({ on }));
         } catch (err) {
             // whatever did land is what the switch shows
             await load();

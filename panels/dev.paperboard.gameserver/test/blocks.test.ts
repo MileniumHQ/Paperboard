@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
+import { backupLocationsApi, blockFile, blockFileBytes, blocksApi, getTransport, portApi, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
 import { strToU8, zipSync } from "fflate";
 import { PNG } from "pngjs";
 import { panelCalls, serverCalls } from "./helpers/serverCall";
@@ -89,8 +89,8 @@ describe("each server is a Blocks project with its game's blocks", () => {
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
         expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "crossplay-setting", "datapacks", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "export-world", "import-world", "install-datapack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-resource-pack", "remove-server-icon", "reset-world", "set-crossplay", "set-crossplay-setting", "set-game-rule", "set-loader-setting", "set-resource-pack", "set-resource-pack-address", "set-server-icon", "switch-world", "uninstall-plugins", "unwhitelist-player", "upload-datapack", "upload-plugin", "whitelist-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "crossplay", "crossplay-setting", "datapacks", "game-rule", "loader-setting", "map-picture", "modpack", "operators", "player-by-uuid", "player-head", "player-statistics", "plugins", "resource-pack", "server-icon", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
@@ -155,6 +155,29 @@ describe("each server is a Blocks project with its game's blocks", () => {
         // the tab's own check refuses what it would refuse
         await expect(run("set-loader-setting", { setting: "paper.redstone", value: "EIGENCRAFT; rm" })).rejects.toThrow();
         await expect(run("set-loader-setting", { setting: "paper.nope", value: "1" })).rejects.toThrow('"Setting" must be one of');
+    });
+
+    test("crossplay turns on and off as the Crossplay tab's switch turns it", async () => {
+        const bedrockPorts = async () => (await portApi.list(PANEL_ID)).filter((c) => c.name === "s-a-bedrock" || c.name === "s-a-nethernet").map((c) => c.name).sort();
+        fs.cpSync(path.join(import.meta.dir, "fixtures", "crossplay", "paper"), serverDir, { recursive: true });
+        expect(await read("crossplay")).toBe(false);
+        // the jars are in place, so turning it on downloads nothing and sets them up as the tab does
+        const jar = (name: string) => zipSync({ "plugin.yml": strToU8(`name: ${name}\nversion: 1\nmain: x.Main\n`) });
+        writeTree(serverDir, { "plugins/Geyser-Spigot.jar": jar("Geyser-Spigot"), "plugins/floodgate-spigot.jar": jar("floodgate") });
+        await run("set-crossplay", { on: true });
+        expect(await read("crossplay")).toBe(true);
+        expect(fs.readFileSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"), "utf8")).toContain("auth-type: floodgate");
+        expect(fs.readFileSync(path.join(serverDir, "server.properties"), "utf8")).toContain("enforce-secure-profile=false");
+        expect(await bedrockPorts()).toEqual(["s-a-bedrock", "s-a-nethernet"]);
+
+        // off moves both jars to the trash and gives the ports back; their settings stay for next time
+        await run("set-crossplay", { on: false });
+        expect(await read("crossplay")).toBe(false);
+        expect(fs.readdirSync(path.join(serverDir, "plugins")).filter((f) => f.endsWith(".jar"))).toEqual([]);
+        expect(fs.existsSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"))).toBe(true);
+        expect(await bedrockPorts()).toEqual([]);
+        fs.rmSync(path.join(serverDir, "plugins"), { recursive: true });
+        fs.rmSync(path.join(serverDir, "server.properties"));
     });
 
     test("the icon, world and add-on blocks take and give files as the tabs do", async () => {
