@@ -1,110 +1,97 @@
-// Windows Firewall checks for papercrane: used both by `install-service`
-// (which adds an allow rule for --system services and checks for blocks) and
-// by user-run `papercrane` on Windows startup (which warns when a block rule
-// exists or no allow rule exists yet).
-import { execFile, spawnSync } from "child_process";
+// The Windows Firewall rules that keep other computers from reaching
+// papercrane: `install-service` checks after installing, and a user-run
+// papercrane on Windows checks as it starts. Windows makes these rules when
+// its first-run prompt is dismissed, or allowed for one kind of network only
+// (an allow for Private comes with a block for Public). They're the person's
+// to change, never ours: only read here.
+import { execFile } from "child_process";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 
 export interface FirewallRule {
     name: string;
     displayName: string;
+    /** the network profiles it applies to: Domain, Private, Public */
+    profiles: string[];
 }
 
 export type FirewallQueryResult =
-    | { allows: FirewallRule[]; blocks: FirewallRule[] }
+    | { active: string[]; blocks: FirewallRule[] }
     | { failed: string };
+
+const PROFILES = ["Domain", "Private", "Public"];
+
+// "Any", or a list such as "Private, Public"
+function profilesOf(value: string): string[] {
+    const named = value.split(",").map((part) => part.trim()).filter(Boolean);
+    return named.some((part) => part.toLowerCase() === "any") ? PROFILES : named;
+}
+
+// a NetworkCategory: DomainAuthenticated is the Domain profile
+function activeProfileOf(category: string): string {
+    return category.trim() === "DomainAuthenticated" ? "Domain" : category.trim();
+}
 
 function buildQuery(program: string): string {
     return [
-        `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq '${program.replace(/'/g, "''")}' }`,
-        "Get-NetFirewallRule",
-        "Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' -and ($_.Action -eq 'Block' -or $_.Action -eq 'Allow') }",
-        "ForEach-Object { $_.Action.ToString() + \"`t\" + $_.Name + \"`t\" + $_.DisplayName }",
-    ].join(" | ");
+        "$active = @(Get-NetConnectionProfile | ForEach-Object { $_.NetworkCategory.ToString() }) -join ','",
+        "\"Active`t\" + $active",
+        [
+            `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq '${program.replace(/'/g, "''")}' }`,
+            "Get-NetFirewallRule",
+            "Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' -and $_.Action -eq 'Block' }",
+            "ForEach-Object { \"Block`t\" + $_.Name + \"`t\" + $_.DisplayName + \"`t\" + $_.Profile.ToString() }",
+        ].join(" | "),
+    ].join("; ");
 }
 
-export function parseWindowsFirewallRules(stdout: string): { allows: FirewallRule[]; blocks: FirewallRule[] } {
-    const allows: FirewallRule[] = [];
+export function parseWindowsFirewallRules(stdout: string): { active: string[]; blocks: FirewallRule[] } {
+    const active: string[] = [];
     const blocks: FirewallRule[] = [];
     for (const line of stdout.split(/\r?\n/)) {
         if (!line.trim()) continue;
-        const [action, name, displayName] = line.split("\t");
-        if (!name) continue;
-        const rule: FirewallRule = { name: name.trim(), displayName: (displayName ?? name).trim() };
-        if (action?.trim().toLowerCase() === "block") blocks.push(rule);
-        else if (action?.trim().toLowerCase() === "allow") allows.push(rule);
+        const [kind, ...rest] = line.split("\t");
+        if (kind === "Active") {
+            active.push(...(rest[0] ?? "").split(",").filter((category) => category.trim()).map(activeProfileOf));
+        } else if (kind === "Block" && rest[0]) {
+            const [name, displayName, profile] = rest;
+            blocks.push({ name: name!.trim(), displayName: (displayName || name!).trim(), profiles: profilesOf(profile ?? "Any") });
+        }
     }
-    return { allows, blocks };
+    return { active: [...new Set(active)], blocks };
 }
 
-export function formatWindowsFirewallWarning(
-    program: string,
-    found: FirewallQueryResult,
-    options: { requireAllow?: boolean } = {},
-): string | null {
+/** What to tell the person about the rules found, or null when nothing blocks papercrane on the networks this computer is on. */
+export function formatWindowsFirewallWarning(program: string, found: FirewallQueryResult): string | null {
     if ("failed" in found) {
         return `Windows Firewall couldn't be checked for rules blocking ${program}: ${found.failed}`;
     }
-    // a block outweighs any allow rule
-    if (found.blocks.length > 0) {
-        return [
-            `Windows Firewall is blocking ${program}, so other computers can't reach it until that rule is removed:`,
-            ...found.blocks.map((rule) => `    ${rule.displayName}`),
-            "Allow it in Windows Security > Firewall & network protection > Allow an app through firewall, or from a terminal opened with Run as administrator:",
-            ...found.blocks.map((rule) => `    Remove-NetFirewallRule -Name '${rule.name.replace(/'/g, "''")}'`),
-        ].join("\n");
-    }
-    if (options.requireAllow && found.allows.length === 0) {
-        return [
-            `Windows Firewall may block ${program}, so other computers can't reach it until it is allowed.`,
-            "Accept the Windows Firewall prompt if it appears, allow it in Windows Security > Firewall & network protection > Allow an app through firewall, or from a terminal opened with Run as administrator:",
-            `    netsh advfirewall firewall add rule name="Paperboard Server" dir=in action=allow program="${program}" enable=yes profile=any`,
-        ].join("\n");
-    }
-    return null;
+    // a block for a kind of network this computer isn't on blocks nothing
+    const blocking = found.blocks.filter((rule) => rule.profiles.some((profile) => found.active.includes(profile)));
+    if (!blocking.length) return null;
+    const onPublic = found.active.includes("Public");
+    return [
+        `Windows Firewall is blocking ${program} on this network, so other computers can't reach it:`,
+        ...blocking.map((rule) => `    ${rule.displayName}`),
+        onPublic
+            ? "This network is set to Public. If it's your home or work network, set it to Private in Settings > Network & internet, then allow papercrane for private networks in Windows Security > Firewall & network protection > Allow an app through firewall."
+            : "Allow papercrane for private networks in Windows Security > Firewall & network protection > Allow an app through firewall.",
+    ].join("\n");
 }
 
-/** Synchronous check, used at the end of `papercrane install-service`. */
-export function windowsFirewallWarning(
-    program: string,
-    options: { requireAllow?: boolean } = {},
-): string | null {
-    const query = buildQuery(program);
-    try {
-        const result = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", query], {
-            encoding: "utf8",
-            windowsHide: true,
-        });
-        if (result.error) return formatWindowsFirewallWarning(program, { failed: errorMessage(result.error) }, options);
-        if (result.status !== 0) {
-            const detail = `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() || `exit ${result.status}`;
-            return formatWindowsFirewallWarning(program, { failed: detail }, options);
-        }
-        return formatWindowsFirewallWarning(program, parseWindowsFirewallRules(result.stdout ?? ""), options);
-    } catch (err) {
-        // quiet: the caller prints why Windows Firewall wasn't checked
-        return formatWindowsFirewallWarning(program, { failed: errorMessage(err) }, options);
-    }
-}
-
-/** Asynchronous check, used on user-run `papercrane` startup on Windows. */
-export function windowsFirewallWarningAsync(
-    program: string,
-    options: { requireAllow?: boolean } = {},
-): Promise<string | null> {
-    const query = buildQuery(program);
+/** The warning for the rules blocking `program` now, or null when none applies. */
+export function windowsFirewallWarning(program: string): Promise<string | null> {
     return new Promise((resolve) => {
         execFile(
             "powershell",
-            ["-NoProfile", "-NonInteractive", "-Command", query],
+            ["-NoProfile", "-NonInteractive", "-Command", buildQuery(program)],
             { encoding: "utf8", windowsHide: true, timeout: 10_000 },
             (err, stdout, stderr) => {
                 if (err) {
                     const detail = `${stderr ?? ""}${stdout ?? ""}`.trim() || errorMessage(err);
-                    resolve(formatWindowsFirewallWarning(program, { failed: detail }, options));
+                    resolve(formatWindowsFirewallWarning(program, { failed: detail }));
                     return;
                 }
-                resolve(formatWindowsFirewallWarning(program, parseWindowsFirewallRules(stdout ?? ""), options));
+                resolve(formatWindowsFirewallWarning(program, parseWindowsFirewallRules(stdout ?? "")));
             },
         );
     });

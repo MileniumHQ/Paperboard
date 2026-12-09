@@ -43,7 +43,7 @@ import { killStalePaperCrane, removePidFile, writePidFile } from "../core/pidFil
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
-import { windowsFirewallWarningAsync } from "../system/windowsFirewall";
+import { windowsFirewallWarning } from "../system/windowsFirewall";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -619,7 +619,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
 
             // Warn on Windows when user-run papercrane is blocked or not yet allowed by Windows Firewall
             if (process.platform === "win32" && tlsIdentity !== null && !process.versions.electron) {
-                void windowsFirewallWarningAsync(process.execPath, { requireAllow: true }).then((warning) => {
+                void windowsFirewallWarning(process.execPath).then((warning) => {
                     if (!warning) return;
                     logger.warn(`[Paperboard Server] ${warning}`);
                     if (tui) tui.setWarning(warning);

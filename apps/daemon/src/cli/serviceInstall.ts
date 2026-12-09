@@ -755,7 +755,7 @@ export async function installService(request: InstallRequest): Promise<number> {
     if (plan.notes.length) console.log(`\n${plan.notes.join("\n")}`);
     if (process.platform === "win32") {
         const win = plan as ReturnType<typeof windowsPlan>;
-        const warning = win.firewallRule ? windowsFirewallWarning(win.program) : null;
+        const warning = win.firewallRule ? await windowsFirewallWarning(win.program) : null;
         if (warning) console.warn(`\n${warning}`);
     }
     return EXIT.OK;

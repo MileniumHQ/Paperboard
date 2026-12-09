@@ -1,56 +1,50 @@
 import { describe, expect, test } from "bun:test";
 import { formatWindowsFirewallWarning, parseWindowsFirewallRules } from "../src/system/windowsFirewall";
 
-describe("Windows Firewall startup warning", () => {
+describe("Windows Firewall warning", () => {
 	const program = "C:\\Users\\alice\\papercrane.exe";
+	const block = (profiles: string[]) => ({ name: "{block}", displayName: "papercrane.exe", profiles });
 
-	test("parses Allow and Block rules from PowerShell output", () => {
+	test("reads the networks this computer is on and the block rules with the profiles they apply to", () => {
 		const parsed = parseWindowsFirewallRules([
-			"Allow\t{1111}\tPaperboard Server",
-			"Block\t{2222}\tpapercrane.exe",
+			"Active\tPrivate,DomainAuthenticated",
+			"Block\t{1111}\tpapercrane.exe\tPublic",
+			"Block\t{2222}\tPaperboard Server\tAny",
+			"Block\t{3333}\t\tDomain, Private",
 		].join("\r\n"));
 		expect(parsed).toEqual({
-			allows: [{ name: "{1111}", displayName: "Paperboard Server" }],
-			blocks: [{ name: "{2222}", displayName: "papercrane.exe" }],
+			active: ["Private", "Domain"],
+			blocks: [
+				{ name: "{1111}", displayName: "papercrane.exe", profiles: ["Public"] },
+				{ name: "{2222}", displayName: "Paperboard Server", profiles: ["Domain", "Private", "Public"] },
+				{ name: "{3333}", displayName: "{3333}", profiles: ["Domain", "Private"] },
+			],
 		});
 	});
 
-	test("warns with Remove-NetFirewallRule when an explicit Block rule exists, even alongside an Allow rule", () => {
-		const warning = formatWindowsFirewallWarning(
-			program,
-			{
-				allows: [{ name: "{allow}", displayName: "Paperboard Server" }],
-				blocks: [{ name: "{block}", displayName: "papercrane.exe" }],
-			},
-			{ requireAllow: true },
-		);
-		expect(warning).toContain(`Windows Firewall is blocking ${program}`);
-		expect(warning).toContain("Allow an app through firewall");
-		expect(warning).toContain("Remove-NetFirewallRule -Name '{block}'");
+	test("an app allowed for private networks only, on a private network, gets no warning for its public block", () => {
+		expect(formatWindowsFirewallWarning(program, { active: ["Private"], blocks: [block(["Public"])] })).toBeNull();
 	});
 
-	test("warns on fresh user-run startup when no Allow rule exists yet", () => {
-		const warning = formatWindowsFirewallWarning(
-			program,
-			{ allows: [], blocks: [] },
-			{ requireAllow: true },
-		);
-		expect(warning).toContain(`Windows Firewall may block ${program}`);
-		expect(warning).toContain("Allow an app through firewall");
-		expect(warning).toContain(`netsh advfirewall firewall add rule name="Paperboard Server" dir=in action=allow program="${program}"`);
+	test("a block for the network this computer is on is named, with where to allow it, never opening it to public networks", () => {
+		const warning = formatWindowsFirewallWarning(program, { active: ["Private"], blocks: [block(["Private", "Public"])] });
+		expect(warning).toContain(`Windows Firewall is blocking ${program} on this network`);
+		expect(warning).toContain("    papercrane.exe");
+		expect(warning).toContain("Allow papercrane for private networks in Windows Security > Firewall & network protection > Allow an app through firewall.");
+		expect(warning).not.toContain("profile=any");
 	});
 
-	test("returns null when an Allow rule exists and no Block rule exists", () => {
-		const warning = formatWindowsFirewallWarning(
-			program,
-			{ allows: [{ name: "{allow}", displayName: "Paperboard Server" }], blocks: [] },
-			{ requireAllow: true },
-		);
-		expect(warning).toBeNull();
+	test("on a public network, it says to make the network private first", () => {
+		const warning = formatWindowsFirewallWarning(program, { active: ["Public"], blocks: [block(["Public"])] });
+		expect(warning).toContain("This network is set to Public");
+		expect(warning).toContain("set it to Private in Settings > Network & internet");
 	});
 
-	test("reports when Windows Firewall could not be checked", () => {
-		const warning = formatWindowsFirewallWarning(program, { failed: "Access denied" }, { requireAllow: true });
-		expect(warning).toBe(`Windows Firewall couldn't be checked for rules blocking ${program}: Access denied`);
+	test("with no rule at all there is nothing to warn about: Windows asks on its own as papercrane listens", () => {
+		expect(formatWindowsFirewallWarning(program, { active: ["Private"], blocks: [] })).toBeNull();
+	});
+
+	test("says when Windows Firewall couldn't be checked", () => {
+		expect(formatWindowsFirewallWarning(program, { failed: "Access denied" })).toBe(`Windows Firewall couldn't be checked for rules blocking ${program}: Access denied`);
 	});
 });
