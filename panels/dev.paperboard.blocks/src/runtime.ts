@@ -145,7 +145,8 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
 
     function host(project: string, signal: AbortSignal): Host {
         // a block of another computer's panel is run there: its daemon is asked through this one's
-        const at = (target: string | undefined, computer: string | undefined) => ({ ...(target ? { project: target } : {}), ...(computer ? { computer } : {}) });
+        // and Stop cancels what the run is waiting for
+        const at = (target: string | undefined, computer: string | undefined) => ({ ...(target ? { project: target } : {}), ...(computer ? { computer } : {}), signal });
         return {
             signal,
             run: (named, entry, inputs, blockId) => {

@@ -65,7 +65,7 @@ export function setup(
         files?: Map<string, unknown>;
         clock?: Clock;
         /** commands the flows can run beside "wait", which never ends: each call is kept in `ran`, and can say how far it is */
-        commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void) => unknown>;
+        commands?: Record<string, (inputs: Record<string, unknown>, progress: (done: number) => void, signal: AbortSignal) => unknown>;
         /** the values the flows can read, by id, and the fields of what they give, by type and field: each is kept in `asked` */
         values?: Record<string, unknown>;
         fields?: Record<string, (value: unknown) => unknown>;
@@ -94,11 +94,11 @@ export function setup(
     const blocks: RuntimeDeps["blocks"] = {
         onEvent: (panelId, event, callback, project) => listen(`${panelId} ${project ?? ""}/event.${event}`, callback),
         onChange: (panelId, value, callback, project) => listen(`${panelId} ${project ?? ""}/value.${value}`, () => callback()),
-        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void; computer?: string }) => {
+        run: (async (panelId: string, command: string, inputs: Record<string, unknown>, called?: { onProgress?: (done: number) => void; computer?: string; signal?: AbortSignal }) => {
             const answer = options.commands?.[command];
             if (answer) {
                 ran.push({ panelId, command, inputs, ...(called?.computer ? { computer: called.computer } : {}) });
-                return answer(inputs, (done) => called?.onProgress?.(done));
+                return answer(inputs, (done) => called?.onProgress?.(done), called!.signal!);
             }
             if (command !== "wait") throw new Error(`the test has no command "${command}"`);
             return new Promise<unknown>(() => {});

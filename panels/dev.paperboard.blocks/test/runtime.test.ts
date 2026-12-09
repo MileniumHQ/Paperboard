@@ -81,13 +81,15 @@ describe("the service's runtime", () => {
         expect(s.progressHeard.slice(3)).toEqual([[id, { "hat0.DO": 0.25 }], [id, { "hat0.DO": 0.5 }], [id, undefined]]);
         expect(s.said(id).at(-1)).toBe("error: the download broke.");
 
-        // Stop empties it at once, though the download goes on in its panel, and what it says after is not shown
+        // Stop cancels the download in its panel and empties its fill at once; what it says after is not shown
         let later!: (done: number) => void;
+        let cancelled!: AbortSignal;
         const s2 = setup({
             commands: {
-                download: (_inputs, progress) => {
+                download: (_inputs, progress, signal) => {
                     progress(0.5);
                     later = progress;
+                    cancelled = signal;
                     return new Promise(() => {});
                 },
             },
@@ -98,6 +100,7 @@ describe("the service's runtime", () => {
         await until("the third download to say how far it is", () => s2.progressHeard.length === 1);
         await s2.call.stopFlows({ project: stopped });
         await until("the stopped run to end", () => !s2.state().running[stopped]);
+        expect(cancelled.aborted).toBe(true);
         later(0.75);
         expect(s2.progressHeard).toEqual([[stopped, { "hat0.DO": 0.5 }], [stopped, undefined]]);
     });
