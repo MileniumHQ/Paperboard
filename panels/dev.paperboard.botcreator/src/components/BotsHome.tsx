@@ -93,7 +93,14 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
 
     // a computer that hasn't answered yet may have some
     const asking = () => props.bots.computers().some((computer) => computer.status === "connecting" && !computer.error && !computer.state);
-    const emptyShown = () => props.bots.list().length === 0 && props.bots.answered() && !asking() && !computerNotes(unlisted()).some((note) => note.failed);
+    // shown as last seen: nothing is asked of it until its computer says it is so
+    const held = (bot: PlacedBot) => bot.away || bot.unconfirmed;
+    // the menu's bot, held or gone
+    const menuHeld = () => {
+        const bot = menuFor();
+        return !bot || held(bot);
+    };
+    const emptyShown = () => props.bots.list().length === 0 && props.bots.answered() && !asking() && computerNotes(unlisted()).length === 0;
 
     const newBot = () => (
         <PaperEffect variant="success">
@@ -134,22 +141,23 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                         overline={several() ? bot.computerName : undefined}
                                         overlineIcon={bot.computerIcon}
                                         // as it was last seen: nothing can be asked of it until its computer is back
-                                        disabled={bot.away}
+                                        disabled={held(bot)}
+                                        interactive={!held(bot)}
                                         title={bot.name}
                                         subtitle={botStatusText(bot)}
-                                        description={bot.away ? computerAway(props.bots.computer(bot.computer), PANEL_NAME)?.title : bot.connected ? undefined : bot.lastError ?? undefined}
+                                        description={bot.away ? computerAway(props.bots.computer(bot.computer), PANEL_NAME)?.title : held(bot) || bot.connected ? undefined : bot.lastError ?? undefined}
                                         badge={
-                                            bot.away
-                                                ? <PaperBadge>Unreachable</PaperBadge>
-                                                : bot.connected
-                                                ? <PaperBadge variant="success">Online</PaperBadge>
-                                                : bot.enabled && bot.lastError ? <PaperBadge variant="danger">Error</PaperBadge> : undefined
+                                            <Show when={!held(bot)} fallback={<PaperBadge>{bot.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
+                                                {bot.connected
+                                                    ? <PaperBadge variant="success">Online</PaperBadge>
+                                                    : bot.enabled && bot.lastError ? <PaperBadge variant="danger">Error</PaperBadge> : undefined}
+                                            </Show>
                                         }
-                                        onClick={() => props.onOpen(bot)}
+                                        onClick={() => { if (!held(bot)) props.onOpen(bot); }}
                                         footerLeft={
                                             <PaperToggle
                                                 checked={bot.enabled}
-                                                disabled={!bot.hasToken || bot.away}
+                                                disabled={!bot.hasToken || held(bot)}
                                                 aria-label={`${bot.name} is on`}
                                                 title={bot.enabled ? "On: runs while Paperboard does" : "Off"}
                                                 onChange={(enabled) => setEnabled(bot, enabled)}
@@ -159,7 +167,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                             <PaperButton
                                                 icon
                                                 variant="text"
-                                                disabled={bot.away}
+                                                disabled={held(bot)}
                                                 title="More"
                                                 aria-label={`More for ${bot.name}`}
                                                 onClick={(e) => {
@@ -178,10 +186,10 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                 </Show>
             </PaperPage>
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuItem icon="open_in_new" onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
-                <PaperContextMenuItem icon="key" onClick={fromMenu(setReplacing)}>Replace token</PaperContextMenuItem>
+                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
+                <PaperContextMenuItem icon="key" disabled={menuHeld()} onClick={fromMenu(setReplacing)}>Replace token</PaperContextMenuItem>
                 <PaperSeparator role="separator" />
-                <PaperContextMenuItem icon="delete" danger onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
+                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
             </PaperContextMenu>
             <PlatformPicker
                 open={picking()}

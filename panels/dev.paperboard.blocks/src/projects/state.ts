@@ -25,6 +25,8 @@ export interface PlacedProject extends ProjectSummary, ProjectRef {
     computerIcon: ComputerIcon;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
+    /** what is shown of it was last seen, and its computer hasn't said it is so (yet): nothing can be asked of it */
+    unconfirmed: boolean;
 }
 
 export const keyOf = ({ id, computer }: ProjectRef): string => `${computer}/${id}`;
@@ -48,12 +50,15 @@ export function createProjects() {
         computerName: computer.name,
         computerIcon: computer.icon,
         away: computerAway(computer, PANEL_NAME) !== null,
+        unconfirmed: computer.stale,
     });
     // reconciled by key, so a project keeps its object across announcements and
     // its card stays mounted: a remounted switch would skip its slide
     const [state, setState] = createStore<{ projects: PlacedProject[] }>({ projects: [] });
     createComputed(() => {
-        const next = computers().flatMap((computer) => (computer.state?.projects ?? []).map((project) => placed(project, computer)));
+        const next = computers().flatMap((computer) =>
+            (computer.state?.projectsError ? [] : computer.state?.projects ?? []).map((project) => placed(project, computer)),
+        );
         // the most recently edited first, wherever it is
         setState("projects", reconcile(next.sort((a, b) => b.editedAt - a.editedAt), { key: "key" }));
     });
