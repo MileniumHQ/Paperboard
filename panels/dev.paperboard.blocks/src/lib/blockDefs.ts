@@ -30,6 +30,8 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
         if (t.name === "any") return null;
         if (t.name === "number" || t.name === "timestamp" || t.name === "duration") return ["Number"];
         if (t.name === "boolean") return ["Boolean"];
+        // an image is a file, and a file may be an image: the panel that takes one checks which
+        if (t.name === "file" || t.name === "image") return ["File"];
         return ["String"];
     }
     const base = bases.get(typeRef);
@@ -541,7 +543,7 @@ export const BUILTIN_BLOCKS: Json[] = [
     reporter(BUILTIN.timeFormat, "%1 as %2", [socket("TIME", "Number"), dropdown("FORMAT", [["date and time", "DATETIME"], ["date", "DATE"], ["time", "TIME"], ["weekday", "WEEKDAY"], ["ISO text", "ISO"]])], "String", "A timestamp as text, in this computer's time zone", "time_blocks"),
     reporter(BUILTIN.timePart, "%1 of %2", [dropdown("PART", [["year", "YEAR"], ["month", "MONTH"], ["day", "DAY"], ["hour", "HOUR"], ["minute", "MINUTE"], ["second", "SECOND"]]), socket("TIME", "Number")], "Number", "One part of a timestamp, in this computer's time zone", "time_blocks"),
     reporter(BUILTIN.timeAdd, "%1 %2 after %3", [socket("AMOUNT", "Number"), dropdown("UNIT", [["seconds", "SECONDS"], ["minutes", "MINUTES"], ["hours", "HOURS"], ["days", "DAYS"]]), socket("TIME", "Number")], "Number", "A later timestamp; a negative amount goes back", "time_blocks"),
-    reporter(BUILTIN.webGet, "get %1 as %2", [socket("URL", "String"), dropdown("AS", [["text", "TEXT"], ["JSON", "JSON"]])], null, "Fetches a web address (https, or http on this computer)", "web_blocks"),
+    reporter(BUILTIN.webGet, "get %1 as %2", [socket("URL", "String"), dropdown("AS", [["text", "TEXT"], ["JSON", "JSON"], ["a file", "FILE"]])], null, "Fetches a web address (https, or http on this computer): its text, its JSON, or the file it gives, up to 10 MB", "web_blocks"),
     reporter(BUILTIN.webPost, "post %1 to %2 and read %3", [socket("BODY"), socket("URL", "String"), dropdown("AS", [["JSON", "JSON"], ["text", "TEXT"]])], null, "Sends a value as JSON to a web address (https, or http on this computer)", "web_blocks"),
     reporter(BUILTIN.textPad, "pad %1 to %2 characters at the %3 with %4", [socket("TEXT", "String"), socket("LENGTH", "Number"), dropdown("SIDE", [["start", "START"], ["end", "END"]]), socket("WITH", "String")], "String", "Adds characters to one end until the text is that long, as 7 to 007; with nothing, it adds spaces", "text_blocks"),
     reporter(

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { blocksApi, memoryBlocks, validateBlockDefinitions, valueProblem } from "../src/blocks";
+import { blockFile, blockFileBytes, blocksApi, MAX_BLOCK_FILE_BYTES, memoryBlocks, validateBlockDefinitions, valueProblem } from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
 
@@ -402,5 +402,39 @@ describe("a handle's blocks can be replaced, so one that can't work isn't offere
         expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.start", "s1/value.modpack"]);
         await server.replace({});
         expect(memory.list()).toEqual([]);
+    });
+});
+
+describe("a file or an image travels with its bytes", () => {
+    const lookup = () => undefined;
+    test("a file is made from bytes and read back, and an image is a file of an image type", () => {
+        const icon = blockFile("icon.png", "image/png", new Uint8Array([137, 80, 78, 71, 0, 255]));
+        expect(icon).toEqual({ name: "icon.png", type: "image/png", data: "iVBORwD/" });
+        expect([...blockFileBytes(icon)]).toEqual([137, 80, 78, 71, 0, 255]);
+        expect(valueProblem("image", icon, lookup)).toBeNull();
+        expect(valueProblem("file", icon, lookup)).toBeNull();
+        const world = blockFile("world.zip", "application/zip", new Uint8Array(3));
+        expect(valueProblem("file", world, lookup)).toBeNull();
+        expect(valueProblem("image", world, lookup)).toBe("expected an image, got world.zip, which is application/zip");
+    });
+
+    test("anything else is refused, saying why, and so is a file bigger than a block hands on", () => {
+        expect(valueProblem("file", "icon.png", lookup)).toBe('expected a file, got the text "icon.png"');
+        expect(valueProblem("file", { name: "a", type: "text/plain", data: "not base64!" }, lookup)).toBe("expected a file whose data is base64");
+        expect(valueProblem("file", { name: "", type: "text/plain", data: "" }, lookup)).toBe("expected a file with a name");
+        expect(valueProblem("file", { name: "a", type: "plain", data: "" }, lookup)).toContain("with a media type");
+        expect(() => blockFile("world.zip", "application/zip", new Uint8Array(MAX_BLOCK_FILE_BYTES + 1))).toThrow("world.zip is 10 MB, more than a block can hand on (10 MB)");
+        const big = { name: "big.bin", type: "application/octet-stream", data: "A".repeat(Math.ceil((MAX_BLOCK_FILE_BYTES + 1) / 3) * 4) };
+        expect(valueProblem("file", big, lookup)).toContain("more than a block can hand on");
+    });
+
+    test("a block takes and gives a file, checked as any other value", async () => {
+        const memory = memoryBlocks("dev.test.files");
+        await memory.panel.register({
+            commands: [{ id: "flip", name: "Flip", inputs: { picture: { type: "image", name: "Picture" } }, output: "image", outputName: "Flipped", run: ({ picture }) => blockFile(picture.name, picture.type, blockFileBytes(picture).reverse()) }],
+        });
+        const flipped = await memory.run("flip", { picture: blockFile("a.png", "image/png", new Uint8Array([1, 2])) });
+        expect([...blockFileBytes(flipped as never)]).toEqual([2, 1]);
+        await expect(memory.run("flip", { picture: blockFile("a.txt", "text/plain", new Uint8Array([1])) })).rejects.toThrow('Flip: "Picture": expected an image, got a.txt, which is text/plain');
     });
 });

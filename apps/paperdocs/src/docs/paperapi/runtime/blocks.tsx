@@ -142,6 +142,7 @@ interface BlockSet {
                     <tr><td><PaperCode>timestamp</PaperCode>, <PaperCode>duration</PaperCode></td><td>Milliseconds: since 1970, or long.</td></tr>
                     <tr><td><PaperCode>color</PaperCode></td><td>A hex color, such as <PaperCode>#3366ff</PaperCode>.</td></tr>
                     <tr><td><PaperCode>url</PaperCode></td><td>A web address.</td></tr>
+                    <tr><td><PaperCode>file</PaperCode>, <PaperCode>image</PaperCode></td><td>A <PaperLink href="#files">file</PaperLink> with its bytes, at most 10 MB. An image is a file of an <PaperCode>image/*</PaperCode> type.</td></tr>
                     <tr><td><PaperCode>any</PaperCode></td><td>Anything.</td></tr>
                     <tr><td><PaperCode>list&lt;type&gt;</PaperCode></td><td>A list of that type, four deep at most.</td></tr>
                     <tr><td><PaperCode>player</PaperCode></td><td>One of the panel's own types.</td></tr>
@@ -181,6 +182,45 @@ interface BlockSet {
                 <li>An <PaperCode>optional</PaperCode> field may be missing from the value, or <PaperCode>resolve</PaperCode> may give back <PaperCode>null</PaperCode>: a member with no nickname. It reads as nothing, and the "has a value" block tells it apart.</li>
                 <li>A type with <PaperCode>choices</PaperCode> lists its values: the servers there are, a server's online players. Every input of the type, in any panel, starts as a dropdown of them, and a block can be dropped in its place, a text block too. Give it to any type whose values can be listed, so nobody has to type an ID. <PaperCode>ctx.project</PaperCode> is set when the input's block is in one of this panel's projects. An optional input's dropdown starts on <b>none</b>, or <b>any</b> on an event.</li>
                 <li>A <PaperCode>perProject</PaperCode> field depends on the project that asks: whether a player is online on this server. Each project's section in the toolbox gets its own "[field] of [value]" block for these fields, and <PaperCode>resolve</PaperCode> gets that project in <PaperCode>ctx.project</PaperCode>. It needs <PaperCode>resolve</PaperCode>.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="files">Files and images</PaperText>
+            <PaperText preset="body" as="p">
+                A file travels with its bytes, so it reaches any panel on any computer the way text does: a server's icon, a player's skin, a plugin to install.
+                Make one from bytes with <PaperCode>blockFile</PaperCode>, and read the bytes of one a block was given with <PaperCode>blockFileBytes</PaperCode>.
+                A flow gets one from another panel's block, or from the web with "get [address] as a file".
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { blockFile, blockFileBytes, type BlockFile } from "@mileniumhq/paperapi";
+
+interface BlockFile {
+    /** its file name, such as "icon.png" */
+    name: string;
+    /** its media type, such as "image/png" */
+    type: string;
+    /** its bytes, in base64 */
+    data: string;
+}
+
+commands: [{
+    id: "set-icon",
+    name: "Set Server Icon",
+    text: "Set the server icon to {icon}",
+    inputs: { icon: { type: "image", name: "Icon" } },
+    run: ({ icon }: { icon: BlockFile }) => writeIcon(blockFileBytes(icon)),
+}],
+values: [{
+    id: "icon",
+    name: "Server Icon",
+    type: "image",
+    optional: true,
+    read: async () => blockFile("server-icon.png", "image/png", await readIcon()),
+}],`}
+            </PaperCode>
+            <PaperTextList>
+                <li>A file is at most 10 MB (<PaperCode>MAX_BLOCK_FILE_BYTES</PaperCode>). <PaperCode>blockFile</PaperCode> throws for a bigger one, naming its size, and so does a block given one. Say where the person can move a bigger file instead.</li>
+                <li>A socket of either type takes a file or an image. A block that takes an image refuses a file of another type when it runs: <PaperCode>{`expected an image, got world.zip, which is application/zip`}</PaperCode>.</li>
+                <li>Check what's inside when it matters. The media type is what the file says it is.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="blocks">Commands, values and events</PaperText>

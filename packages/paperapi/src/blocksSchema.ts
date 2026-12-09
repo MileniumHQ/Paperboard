@@ -16,9 +16,77 @@
 // Values travel as JSON. A type names its base (text, number, boolean or
 // object), and a value of the type is that JSON.
 
-/** The types every panel shares. A timestamp and a duration are milliseconds. */
-export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "any"] as const;
+/**
+ * The types every panel shares. A timestamp and a duration are milliseconds;
+ * a file and an image are a BlockFile, an image's of an image/* type.
+ */
+export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "any"] as const;
 export type CoreType = (typeof CORE_TYPES)[number];
+
+// ─── Files ──────────────────────────────────────────────────────────────────
+
+/** The most bytes a file value holds: it travels as JSON, in one message, to any panel on any computer. */
+export const MAX_BLOCK_FILE_BYTES = 10 * 1024 * 1024;
+
+/** A file or an image, as a block takes and gives one: its bytes travel with it. */
+export interface BlockFile {
+    /** its file name, as "world.zip" */
+    name: string;
+    /** its media type, as "application/zip" or "image/png" */
+    type: string;
+    /** its bytes, in base64 */
+    data: string;
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const CHUNK = 0x8000;
+
+/** How many bytes a base64 text holds. */
+const base64Bytes = (data: string) => (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+
+/** A file a block gives back, from its bytes. Throws for one bigger than MAX_BLOCK_FILE_BYTES, naming it. */
+export function blockFile(name: string, type: string, bytes: Uint8Array): BlockFile {
+    if (bytes.length > MAX_BLOCK_FILE_BYTES) throw new Error(`${name} is ${sizeText(bytes.length)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    const file = { name, type, data: btoa(binary) };
+    const problem = coreProblem("file", file);
+    if (problem) throw new Error(`${name}: ${problem}`);
+    return file;
+}
+
+/** The bytes of a file a block was given, checked as its input was. */
+export function blockFileBytes(file: BlockFile): Uint8Array {
+    const binary = atob(file.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+/** Whether a value is a file, as a block gives one. */
+export function isBlockFile(value: unknown): value is BlockFile {
+    return coreProblem("file", value) === null;
+}
+
+/** A size as a person reads it: "340 KB". */
+function sizeText(bytes: number): string {
+    if (bytes < 1024) return `${bytes} bytes`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+}
+
+function fileProblem(value: unknown, image: boolean): string | null {
+    const kind = image ? "an image" : "a file";
+    if (!value || typeof value !== "object" || Array.isArray(value)) return `expected ${kind}, got ${describeValue(value)}`;
+    const { name, type, data } = value as Record<string, unknown>;
+    if (typeof name !== "string" || !name.trim()) return `expected ${kind} with a name`;
+    if (typeof type !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(type)) return `expected ${kind} with a media type as image/png, got ${describeValue(type)}`;
+    if (image && !type.startsWith("image/")) return `expected an image, got ${name}, which is ${type}`;
+    if (typeof data !== "string" || data.length % 4 !== 0 || !BASE64.test(data)) return `expected ${kind} whose data is base64`;
+    const bytes = base64Bytes(data);
+    if (bytes > MAX_BLOCK_FILE_BYTES) return `${name} is ${sizeText(bytes)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`;
+    return null;
+}
 
 /** What a custom type's values are on the wire. */
 export type TypeBase = "text" | "number" | "boolean" | "object";
@@ -724,6 +792,9 @@ function coreProblem(name: CoreType | "any", value: unknown): string | null {
             return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? null : `expected a color like #3366ff, got ${describeValue(value)}`;
         case "url":
             return typeof value === "string" && URL.canParse(value) ? null : `expected a web address, got ${describeValue(value)}`;
+        case "file":
+        case "image":
+            return fileProblem(value, name === "image");
     }
 }
 
@@ -732,10 +803,14 @@ export function describeValue(value: unknown): string {
     if (value === null) return "nothing";
     if (value === undefined) return "nothing";
     if (Array.isArray(value)) return "a list";
+    if (fileShaped(value)) return `the file ${value.name}`;
     if (typeof value === "string") return `the text ${JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}…` : value)}`;
     if (typeof value === "object") return "an object";
     return `${typeof value} ${String(value)}`;
 }
+
+const fileShaped = (value: unknown): value is { name: string } =>
+    !!value && typeof value === "object" && typeof (value as { name?: unknown }).name === "string" && typeof (value as { data?: unknown }).data === "string";
 
 /** Inputs with each one left out given its default. */
 export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSchema> | undefined): unknown {

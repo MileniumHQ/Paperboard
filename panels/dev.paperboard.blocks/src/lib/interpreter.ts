@@ -6,7 +6,7 @@ import { RUN_STOPPED } from "./failure";
 import { base64, formatNumber, formatTime, isPrime, median, modes, pad, position, regex, standardDeviation, timePart, unitMs, web, type WebAnswer } from "./library";
 import { isScheduleHat } from "./schedule";
 import { BUILTIN, parseChoiceBlockType, parseEntry, parsePropertyBlockType, parseRegistryBlockType } from "./names";
-import { errorMessage } from "@mileniumhq/paperapi";
+import { errorMessage, isBlockFile } from "@mileniumhq/paperapi";
 
 export interface SavedInput {
     block?: SavedBlock;
@@ -266,17 +266,19 @@ function pause(run: Run, block: SavedBlock, ms: number): Promise<void> {
     });
 }
 
-/** Text as a person reads it: lists and objects as JSON. */
+/** Text as a person reads it: a file by its name, lists and objects as JSON. */
 export function asText(v: unknown): string {
     if (v === undefined || v === null) return "";
     if (typeof v === "string") return v;
     if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (isBlockFile(v)) return v.name;
     return JSON.stringify(v);
 }
 
 function describe(v: unknown): string {
     if (v === undefined || v === null) return "nothing";
     if (Array.isArray(v)) return "a list";
+    if (isBlockFile(v)) return `the file ${v.name}`;
     if (typeof v === "string") return `the text "${v.length > 40 ? `${v.slice(0, 40)}…` : v}"`;
     if (typeof v === "object") return "an object";
     return String(v);
