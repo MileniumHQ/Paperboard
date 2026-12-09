@@ -1,21 +1,34 @@
 // Blockly's own questions (a new variable's name, renaming one, deleting one
-// still in use) and a dropdown's "other…" as PaperUI modals. Blockly asks with the browser's prompt,
+// still in use) and a dropdown's "other…" (askNamed) as PaperUI modals. Blockly asks with the browser's prompt,
 // alert and confirm, which a panel's frame isn't allowed to open: without
 // this, "Create variable..." would do nothing.
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import * as Blockly from "blockly";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperText } from "@mileniumhq/paperui";
 
 type Ask =
-    | { kind: "prompt"; message: string; value: string; answer(value: string | null): void }
+    | { kind: "prompt"; message: string; placeholder: string; value: string; answer(value: string | null): void }
     | { kind: "confirm"; message: string; answer(ok: boolean): void }
     | { kind: "alert"; message: string; answer(): void };
+
+/** Opens the prompt of the dialogs on screen; nothing until they are. */
+let openPrompt: ((ask: Extract<Ask, { kind: "prompt" }>) => void) | null = null;
+
+/** Asks for a value by the name of what it is ("Version"), which the empty field also says. */
+export function askNamed(name: string, answer: (value: string | null) => void): void {
+    if (!openPrompt) throw new Error(`Asked for a ${name} before the Blocks dialogs were on screen`);
+    openPrompt({ kind: "prompt", message: name, placeholder: name, value: "", answer });
+}
 
 export function BlocklyDialogs() {
     const [ask, setAsk] = createSignal<Ask | null>(null);
     // what the modal shows while it closes, after the question is answered
     const [shown, setShown] = createSignal<Ask | null>(null);
     const [value, setValue] = createSignal("");
+    const prompting = () => {
+        const current = shown();
+        return current?.kind === "prompt" ? current : null;
+    };
 
     const open = (next: Ask) => {
         setShown(next);
@@ -23,7 +36,12 @@ export function BlocklyDialogs() {
         setAsk(next);
     };
 
-    Blockly.dialog.setPrompt((message, value, answer) => open({ kind: "prompt", message, value, answer }));
+    openPrompt = open;
+    onCleanup(() => {
+        if (openPrompt === open) openPrompt = null;
+    });
+    // Blockly's own questions ("New variable name:") ask for a name
+    Blockly.dialog.setPrompt((message, value, answer) => open({ kind: "prompt", message, placeholder: "Name", value, answer }));
     Blockly.dialog.setConfirm((message, answer) => open({ kind: "confirm", message, answer }));
     Blockly.dialog.setAlert((message, answer) => open({ kind: "alert", message, answer: () => answer?.() }));
 
@@ -56,12 +74,10 @@ export function BlocklyDialogs() {
             }
         >
             <PaperFlex direction="column" gap="half">
-                {shown()?.kind === "prompt" ? (
+                {prompting() ? (
                     <PaperInput
                         fullWidth
-                        // Blockly's own questions ("New variable name:") ask for a name; a dropdown's
-                        // "other…" asks by the input's name ("Version"), which is what it takes
-                        placeholder={/:\s*$/.test(shown()!.message) ? "Name" : shown()!.message}
+                        placeholder={prompting()?.placeholder}
                         value={value()}
                         onInput={(e) => setValue(e.currentTarget.value)}
                         onKeyDown={(e) => {

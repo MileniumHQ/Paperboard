@@ -28,7 +28,7 @@ import {
     createPlace,
 } from "@mileniumhq/paperui";
 import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
-import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
+import { followInputs, registerChoicesField, setChoicesProject } from "./lib/choicesField";
 import { setLibraryTop, type LibraryFlyout } from "./lib/libraryFlyout";
 import { tokenPixels } from "./lib/tokens";
 import { loadBlockFonts } from "./lib/paperRenderer";
@@ -49,7 +49,7 @@ import { AUTO_START, createRunsOn, switchFailed, type PlacedProject, type Projec
 import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
-import { BlocklyDialogs } from "./BlocklyDialogs";
+import { askNamed, BlocklyDialogs } from "./BlocklyDialogs";
 import { LibraryHeader, LibraryRail } from "./Library";
 import { createLibraryModel } from "./libraryModel";
 import { createEditorFlows, define } from "./editorFlows";
@@ -239,6 +239,7 @@ export default function Editor(props: {
                 return registryOf(on).typeChoices(typeRef, s.project ? { project: s.project } : {});
             },
             report: (text) => showError("Couldn't load the choices", text),
+            prompt: askNamed,
         });
         // a type's values are listed in the project of the block they're in, when it's one of the type's own panel's
         setChoicesProject((holder, typeRef) => {
@@ -285,6 +286,8 @@ export default function Editor(props: {
                     if (event.type === Blockly.Events.BLOCK_DRAG && !(event as Blockly.Events.BlockDrag).isStart) flows.dropped();
                     if (event.type === Blockly.Events.BLOCK_CREATE) flows.placedOnCanvas(((event as Blockly.Events.BlockCreate).ids ?? []).flatMap((id) => Blockly.Workspace.getById(event.workspaceId!)?.getBlockById(id)?.type ?? []));
                     if (!flows.loaded() || event.isUiEvent) return;
+                    // a dropdown that follows the input just changed checks its value against what it offers now
+                    void followInputs(event);
                     if (event.type === Blockly.Events.BLOCK_CREATE || event.type === Blockly.Events.BLOCK_DELETE) flows.markResults();
                     flows.edited();
                 },

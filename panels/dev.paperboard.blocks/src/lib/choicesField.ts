@@ -2,9 +2,10 @@
 // worlds a server has now), or the values a type lists (the servers there
 // are): the latter in a block of its own, so a block can take its place.
 // It asks each time it opens; until the answer comes it shows what it was
-// last told. A value no longer offered stays as
-// it was saved, so a flow never changes under you: running it says the
-// choice is gone.
+// last told. A value no longer offered stays as it was saved, so a flow never
+// changes under you: running it says the choice is gone. Only changing what
+// the dropdown follows (the software a version is of) moves it, to the first
+// choice offered beside the new inputs.
 import * as Blockly from "blockly";
 import type { BlockChoice } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -25,6 +26,8 @@ export interface ChoicesBackend {
     fetch(source: ChoicesSource): Promise<BlockChoice[]>;
     /** a fetch that failed, said where the person sees it */
     report(message: string): void;
+    /** "other…": asks for a value, by the name of the input it goes in */
+    prompt(name: string, answer: (value: string | null) => void): void;
 }
 
 let backend: ChoicesBackend | null = null;
@@ -134,6 +137,8 @@ class ChoicesField extends Blockly.FieldDropdown {
     // set after super(): the generator below runs inside it, before fields exist
     declare private config: FieldConfig;
     declare private incoming: string | undefined;
+    /** which check of the inputs it follows is the newest: an older answer is dropped */
+    declare private followed: number | undefined;
 
     static override fromJson(options: Blockly.FieldDropdownFromJsonConfig & FieldConfig): ChoicesField {
         const { panelId, entry, input, typeRef, empty, other } = options;
@@ -188,7 +193,7 @@ class ChoicesField extends Blockly.FieldDropdown {
             super.onItemSelected_(menu, menuItem);
             return;
         }
-        Blockly.dialog.prompt(other.name, "", (answer) => {
+        promptFor(other.name, (answer) => {
             const text = answer?.trim();
             if (!text) return;
             const value = other.kind === "number" ? Number(text) : text;
@@ -211,6 +216,25 @@ class ChoicesField extends Blockly.FieldDropdown {
         return value;
     }
 
+    /**
+     * The inputs beside it changed: asks for the choices they offer now, and a
+     * value those don't hold moves to the first one, or to "none" when there
+     * are none. A suggestion's typed value stays while nothing is suggested.
+     */
+    async follow(): Promise<void> {
+        const source = this.source();
+        if (!source || "typeRef" in source) return;
+        const check = (this.followed = (this.followed ?? 0) + 1);
+        await refreshChoices(source);
+        if (check !== this.followed || !this.getSourceBlock() || this.getSourceBlock()!.isDisposed()) return;
+        const value = this.getValue();
+        if (value === NOTHING || value === NO_CHOICE) return;
+        const offered = known.get(keyOf(source)) ?? [];
+        if (offered.some((o) => o[1] === value)) return;
+        if (offered.length) this.setValue(offered[0]![1]);
+        else if (!this.config.other) this.setValue(NOTHING);
+    }
+
     protected override showEditor_(e?: MouseEvent): void {
         if (this.config.options) {
             super.showEditor_(e);
@@ -229,6 +253,49 @@ class ChoicesField extends Blockly.FieldDropdown {
             },
         );
     }
+}
+
+/** The dropdowns in `parent`'s inputs that follow their siblings, but for the one in `changed`. */
+function followers(parent: Blockly.Block | null, changed: Blockly.Block | null): ChoicesField[] {
+    if (!parent) return [];
+    return parent.inputList.flatMap((input) => {
+        const held = input.connection?.targetBlock();
+        const field = held && held !== changed ? held.getField("VALUE") : null;
+        return field instanceof ChoicesField ? [field] : [];
+    });
+}
+
+/**
+ * A change someone made on the canvas: a value typed or picked in a block's
+ * input, or a block put in or taken out of one. The block's other dropdowns
+ * check what they hold against the choices beside its inputs now. Settles
+ * once they all have; one that couldn't ask says so where the person sees it.
+ */
+export async function followInputs(event: Blockly.Events.Abstract): Promise<void> {
+    const ws = event.workspaceId ? Blockly.Workspace.getById(event.workspaceId) : null;
+    if (!ws || event.isUiEvent) return;
+    const fields: ChoicesField[] = [];
+    if (event.type === Blockly.Events.BLOCK_CHANGE) {
+        const change = event as Blockly.Events.BlockChange;
+        const changed = change.element === "field" && change.blockId ? ws.getBlockById(change.blockId) : null;
+        fields.push(...followers(changed?.getParent() ?? null, changed));
+    } else if (event.type === Blockly.Events.BLOCK_MOVE) {
+        const move = event as Blockly.Events.BlockMove;
+        if (move.oldParentId === move.newParentId && move.oldInputName === move.newInputName) return;
+        const moved = move.blockId ? ws.getBlockById(move.blockId) : null;
+        for (const id of new Set([move.oldParentId, move.newParentId])) fields.push(...followers(id ? ws.getBlockById(id) : null, moved));
+    }
+    await Promise.all(
+        fields.map((field) =>
+            field.follow().catch((err: unknown) => backend?.report(`The choices for this dropdown couldn't be loaded: ${errorMessage(err)}`)),
+        ),
+    );
+}
+
+/** Asks for a value by the input's name, which is also what the empty field says it takes. */
+function promptFor(name: string, answer: (value: string | null) => void): void {
+    if (!backend) throw new Error("The choices dropdown was used before registerChoicesField");
+    backend.prompt(name, answer);
 }
 
 /** Registers the field with Blockly, asking `with` for choices. */

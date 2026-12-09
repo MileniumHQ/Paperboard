@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { PANEL_ID } from "../src/contract";
-import { memoryBlocks, type BlockProjectInfo, type MemoryBlocks } from "@mileniumhq/paperapi";
+import { blockFile, memoryBlocks, type BlockProjectInfo, type MemoryBlocks } from "@mileniumhq/paperapi";
 import { blocksToolset, type BlocksRegistry } from "../src/service/blocksToolset";
 import { MCP_TOKEN_ENV, startComputerMcp, type ComputerMcp } from "../src/service/computerMcp";
 import { MAX_IMAGES, toToolResult } from "../src/service/mcpClient";
@@ -20,6 +20,7 @@ const USER = { fromFlow: false };
 const SERVERS = "dev.example.servers";
 const TERMINAL = "dev.paperboard.terminal";
 const BOTS = "dev.example.bots";
+const MAPS = "dev.example.maps";
 
 /** Three panels' blocks in memory, with the daemon's checks, and what was run through them. */
 async function registry() {
@@ -57,6 +58,8 @@ async function registry() {
     const guild = await bots.defineProject({ id: "guild", name: "Guild" });
     projects.push({ panelId: BOTS, id: "guild", name: "Guild" });
     await guild.register({ commands: [{ id: "announce", name: "Announce", inputs: { server: { type: `${SERVERS}:server`, name: "Server" } }, run: () => void ran.push("announce") }] });
+    // a picture of 3,000 bytes, which as base64 would fill an answer
+    await panel(MAPS).panel.register({ values: [{ id: "picture", name: "Map Picture", type: "list<image>", read: () => [blockFile("map.png", "image/png", new Uint8Array(3000).fill(7))] }] });
     await panel(TERMINAL).panel.register({ commands: [{ id: "run-command", name: "Run Command", inputs: { command: { type: "text", name: "Command" } }, run: () => void ran.push("terminal") }] });
     await panel(PANEL_ID).panel.register({ commands: [{ id: "send-message", name: "Send Message", run: () => void ran.push("agent") }] });
 
@@ -132,6 +135,8 @@ describe("Paperboard's blocks as the agent's tools", () => {
         expect(await call("block_choices", { panel: SERVERS, block: "command.start", input: "server" })).toEqual({ text: '{\n "choices": [\n  {\n   "label": "Survival",\n   "value": "survival"\n  }\n ]\n}' });
         expect(await call("run_block", { panel: SERVERS, block: "command.start", inputs: { server: "survival" } })).toEqual({ text: "started" });
         expect(await call("run_block", { panel: SERVERS, block: "value.count" })).toEqual({ text: "1" });
+        // a file is named with its type and size, wherever it sits in the answer, and never as its bytes
+        expect(JSON.parse((await call("run_block", { panel: MAPS, block: "value.picture" })).text)).toEqual([{ file: "map.png", type: "image/png", bytes: 3000 }]);
         expect(await call("run_block", { panel: SERVERS, block: "command.say", project: "survival", inputs: { text: "hi" } })).toEqual({ text: "Done (the block gives nothing back)." });
         expect(await call("block_field", { type: server, field: "status", value: "survival" })).toEqual({ text: "online" });
         expect(ran).toEqual(["start survival", "count", "say hi", "status survival"]);
