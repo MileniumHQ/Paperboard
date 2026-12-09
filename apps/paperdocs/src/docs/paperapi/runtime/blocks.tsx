@@ -86,6 +86,8 @@ blocksApi.defineProject(project: BlockProjectDefinition, panelId?: string): Prom
 
 interface BlocksHandle {
     register(set: BlockSet): Promise<void>;
+    /** the set is everything the handle offers: what it registered before and leaves out goes */
+    replace(set: BlockSet): Promise<void>;
     unregister(kind: "type" | "command" | "value" | "event" | "template", id: string): Promise<void>;
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
     changed(value: string): Promise<void>;
@@ -114,6 +116,7 @@ interface BlockSet {
             </PaperCode>
             <PaperTextList>
                 <li><PaperCode>register</PaperCode> checks the whole set first, and a broken definition registers nothing. The error says what to fix: <PaperCode>Command "kick" text names {"{who}"}, which is not one of its inputs</PaperCode>.</li>
+                <li>A block that can't work where it is isn't offered there. When what a project can do changes, such as the software a server runs, register what it can do now with <PaperCode>replace</PaperCode>: what the handle registered before and the new set leaves out is unregistered. Don't register a block that only refuses when it runs.</li>
                 <li>Types belong to the panel, so only <PaperCode>blocksApi.panel()</PaperCode> registers them. Its projects use them.</li>
                 <li>Templates belong to the panel too, and only <PaperCode>blocksApi.panel()</PaperCode> registers them.</li>
                 <li>Categories belong to the panel too. A block names one in <PaperCode>category</PaperCode>, and the Library heads its section with the category's <PaperCode>icon</PaperCode>, a Material Symbols name. Register them before the blocks that name them. A category with no declaration gets a plain heading.</li>

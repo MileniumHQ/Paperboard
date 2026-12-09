@@ -73,6 +73,12 @@ export interface BlocksHandle {
     readonly project?: string;
     /** registers the set, types first; a broken definition registers nothing */
     register(set: BlockSet): Promise<void>;
+    /**
+     * Registers the set as everything this handle offers: what it registered
+     * before and leaves out is unregistered, so a block that can't work now
+     * (plugins on a server software without them) isn't offered at all.
+     */
+    replace(set: BlockSet): Promise<void>;
     unregister(kind: BlockKind, id: string): Promise<void>;
     /** fires an event with its payload, checked against the values it declares */
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
@@ -276,6 +282,21 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
     const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done), signal: call.signal });
     const lookup = lookupFor(panelId, registered);
     const own = (kind: BlockKind, id: string) => `${panelId}:${blockEntry(kind, id, project)}`;
+    // what this handle registered, by kind and id, for replace to take away what a new set leaves out
+    const offered = new Map<string, { kind: BlockKind; id: string }>();
+    const entriesOf = (set: BlockSet) =>
+        new Map(
+            (["type", "command", "value", "event", "template"] as const).flatMap((kind) =>
+                (({ type: set.types, command: set.commands, value: set.values, event: set.events, template: set.templates })[kind] ?? []).map((def) => [blockEntry(kind, def.id, project), { kind, id: def.id }] as const),
+            ),
+        );
+    const unregister = async (kind: BlockKind, id: string) => {
+        registered.events.delete(own(kind, id));
+        registered.values.delete(own(kind, id));
+        if (kind === "type") registered.types.delete(`${panelId}:${id}`);
+        offered.delete(blockEntry(kind, id, project));
+        await backend.unregister(panelId, blockEntry(kind, id, project));
+    };
 
     const register = async (set: BlockSet): Promise<void> => {
         if (project && set.types?.length) {
@@ -356,18 +377,20 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             } });
         }
         if (blocks.length) await backend.register(panelId, blocks);
+        for (const [entry, block] of entriesOf(set)) offered.set(entry, block);
     };
 
     return {
         panelId,
         ...(project ? { project } : {}),
         register,
-        unregister: async (kind, id) => {
-            registered.events.delete(own(kind, id));
-            registered.values.delete(own(kind, id));
-            if (kind === "type") registered.types.delete(`${panelId}:${id}`);
-            await backend.unregister(panelId, blockEntry(kind, id, project));
+        replace: async (set) => {
+            const next = entriesOf(set);
+            const gone = [...offered].filter(([entry]) => !next.has(entry)).map(([, block]) => block);
+            await register(set);
+            for (const { kind, id } of gone) await unregister(kind, id);
         },
+        unregister,
         fire: async (eventId, payload) => {
             const event = registered.events.get(own("event", eventId));
             if (!event) throw new Error(`Event "${eventId}" is not registered${project ? ` in project "${project}"` : ""}`);

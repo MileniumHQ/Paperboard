@@ -21,6 +21,10 @@ export class TestBlocks implements BlocksHandle {
         this.set = set;
     }
 
+    async replace(set: BlockSet): Promise<void> {
+        throw new Error(`the service never replaces its blocks (${Object.keys(set).join(", ")})`);
+    }
+
     async unregister(kind: BlockKind, id: string): Promise<void> {
         throw new Error(`the service never unregisters blocks (${kind}.${id})`);
     }

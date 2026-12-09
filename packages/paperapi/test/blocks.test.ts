@@ -384,3 +384,23 @@ describe("a dropdown can follow the block's other inputs, or only suggest", () =
         expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", inputs: { b: { type: "text", name: "B", anyValue: true } }, run: () => {} }] }, "dev.test.suggest")).toThrow("only means something beside choices");
     });
 });
+
+describe("a handle's blocks can be replaced, so one that can't work isn't offered", () => {
+    test("replace registers the set and takes away what this handle registered and the set leaves out", async () => {
+        const memory = memoryBlocks("dev.test.replace");
+        const server = await memory.defineProject({ id: "s1", name: "Survival" });
+        const plugins = { id: "plugins", name: "Plugins", type: "list<text>", read: () => ["essentials"] };
+        const modpack = { id: "modpack", name: "Modpack", type: "text", read: () => "Create" };
+        const start = { id: "start", name: "Start", run: () => {} };
+        await server.register({ values: [plugins], commands: [start] });
+        await server.replace({ values: [modpack], commands: [start] });
+        expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.start", "s1/value.modpack"]);
+        await expect(memory.read("plugins", {}, { project: "s1" })).rejects.toThrow("is not registered or unavailable");
+        expect(await memory.read("modpack", {}, { project: "s1" })).toBe("Create");
+        // a broken set replaces nothing
+        await expect(server.replace({ values: [{ ...plugins, type: "nope" }] })).rejects.toThrow('the type "nope" is not defined');
+        expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.start", "s1/value.modpack"]);
+        await server.replace({});
+        expect(memory.list()).toEqual([]);
+    });
+});
