@@ -34,8 +34,28 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
 
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
-// the calls each connection can still cancel, by the callId it gave them
-const cancellable = new WeakMap<RpcContext["ws"], Map<string, AbortController>>();
+const STOPPED_WAITING = "The caller stopped waiting for it";
+
+/** The calls a connection is still waiting on: each stops when it closes, and one it named can be cancelled by that callId. */
+interface Waiting {
+    all: Set<AbortController>;
+    named: Map<string, AbortController>;
+}
+const waiting = new WeakMap<RpcContext["ws"], Waiting>();
+
+// one close listener per connection, however many calls it waits on; a caller that goes
+// while a file is still being brought is never called for, since the registry only drops
+// the calls of a closed socket it already holds
+function waitingOn(ws: RpcContext["ws"]): Waiting {
+    const known = waiting.get(ws);
+    if (known) return known;
+    const made: Waiting = { all: new Set(), named: new Map() };
+    waiting.set(ws, made);
+    ws.once("close", () => {
+        for (const cancel of made.all) cancel.abort(new Error(STOPPED_WAITING));
+    });
+    return made;
+}
 
 /** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
 const thisComputer = (ctx: RpcContext) => {
@@ -105,21 +125,15 @@ export const blocksRpc = rpcModule({
             if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
             // how far it has come goes to this caller alone
             const onProgress = progress ? (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) : undefined;
-            const calls = cancellable.get(ctx.ws) ?? new Map<string, AbortController>();
-            if (callId !== undefined && calls.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
+            const calls = waitingOn(ctx.ws);
+            if (callId !== undefined && calls.named.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
             // the files it hands on become the called panel's to read, and those it gives back its caller's
             const files = blockFilesFor(ctx.engine);
             const caller = ctx.callerPanelId();
             const cancel = new AbortController();
-            if (callId !== undefined) {
-                calls.set(callId, cancel);
-                cancellable.set(ctx.ws, calls);
-            }
-            // a caller that goes while a file is still being brought is never called for: the
-            // registry only drops the calls of a closed socket it already holds
-            const gone = () => cancel.abort(new Error("The caller stopped waiting for it"));
-            ctx.ws.once("close", gone);
-            if (ctx.ws.readyState !== WebSocket.OPEN) gone();
+            calls.all.add(cancel);
+            if (callId !== undefined) calls.named.set(callId, cancel);
+            if (ctx.ws.readyState !== WebSocket.OPEN) cancel.abort(new Error(STOPPED_WAITING));
             let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
             let answer: unknown;
             try {
@@ -127,8 +141,8 @@ export const blocksRpc = rpcModule({
                 answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, cancel.signal);
                 return answer;
             } finally {
-                ctx.ws.off("close", gone);
-                if (callId !== undefined) calls.delete(callId);
+                calls.all.delete(cancel);
+                if (callId !== undefined) calls.named.delete(callId);
                 if (handed) await files.settle(handed.brought, answer, panelId, caller);
             }
         }),
@@ -136,8 +150,8 @@ export const blocksRpc = rpcModule({
     "blocks:file-release": async ({ files, as }, ctx) => ({ released: await blockFilesFor(ctx.engine).release(files, ctx.callerPanelId() ?? as ?? null) }),
     "blocks:file-lend": ({ ref, panelId }, ctx) => blockFilesFor(ctx.engine).lend(ref, panelId),
     "blocks:cancel": ({ callId }, ctx) => {
-        const cancel = cancellable.get(ctx.ws)?.get(callId);
-        cancel?.abort(new Error("The caller stopped waiting for it"));
+        const cancel = waiting.get(ctx.ws)?.named.get(callId);
+        cancel?.abort(new Error(STOPPED_WAITING));
         return { cancelled: cancel !== undefined };
     },
     // an event firing, or a value saying it changed: delivered to whoever
