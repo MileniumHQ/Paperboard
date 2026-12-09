@@ -103,8 +103,17 @@ export interface BlockChoice {
     value: string | number | boolean;
 }
 
-/** Choices the panel works out when they're asked for: the worlds a server has now. */
-export type BlockChoicesFunction = (ctx: BlockContext) => BlockChoice[] | Promise<BlockChoice[]>;
+/**
+ * Choices the panel works out when they're asked for: the worlds a server
+ * has now. `inputs` are the block's other inputs as far as they're known,
+ * so one dropdown can follow another (the versions of the software picked
+ * beside it): the ones set in the editor while it's open, all of them when
+ * the block runs. Any may be missing.
+ */
+export type BlockChoicesFunction = (ctx: BlockContext, inputs: Record<string, unknown>) => BlockChoice[] | Promise<BlockChoice[]>;
+
+/** A type's values, as its panel lists them. */
+export type BlockTypeChoicesFunction = (ctx: BlockContext) => BlockChoice[] | Promise<BlockChoice[]>;
 
 export interface BlockInputDefinition {
     type: TypeRef;
@@ -119,6 +128,11 @@ export interface BlockInputDefinition {
      * follows what the panel has now.
      */
     choices?: BlockChoice[] | BlockChoicesFunction;
+    /**
+     * The choices are suggestions: the input takes any value of its type,
+     * not only one of them (a map that's installed, or any other by name).
+     */
+    anyValue?: boolean;
     /** what the input holds until someone changes it, and what it is when left out */
     default?: string | number | boolean;
     /** limits a number (min, max, integer) or text (maxLength) */
@@ -162,7 +176,7 @@ export interface BlockTypeDefinition<V = any> {
      * block can still be put in its place. Asked in a project when the
      * input's block is in one of this panel's projects.
      */
-    choices?: BlockChoicesFunction;
+    choices?: BlockTypeChoicesFunction;
 }
 
 /** A toolbox section a panel's blocks name in `category`, with the symbol its heading shows. */
@@ -397,6 +411,8 @@ function assertInputs(def: BlockDefinitionBase, label: string, known: (t: Parsed
             if (input.choices.length > MAX_CHOICES) throw new Error(`${what} has more than ${MAX_CHOICES} choices`);
             for (const choice of input.choices) assertLabel(choice.label, `${what} choice`);
         }
+        if (input.anyValue !== undefined && typeof input.anyValue !== "boolean") throw new Error(`${what} anyValue must be true or false`);
+        if (input.anyValue && input.choices === undefined) throw new Error(`${what} takes any value, which only means something beside choices`);
         if (input.default !== undefined) {
             if (!["string", "number", "boolean"].includes(typeof input.default)) throw new Error(`${what} default must be text, a number or true/false`);
             const { choices, ...rest } = input;
@@ -735,7 +751,7 @@ export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSch
 export function inputProblem(def: BlockInputSchema, value: unknown, lookup: TypeLookup): string | null {
     const problem = valueProblem(def.type, value, lookup);
     if (problem) return `"${def.name}": ${problem}`;
-    if (def.choices && !def.choices.some((c) => c.value === value)) return `"${def.name}" must be one of ${def.choices.map((c) => c.label).join(", ")}`;
+    if (def.choices && !def.anyValue && !def.choices.some((c) => c.value === value)) return `"${def.name}" must be one of ${def.choices.map((c) => c.label).join(", ")}`;
     if (typeof value === "number") {
         if (def.integer && !Number.isInteger(value)) return `"${def.name}" must be a whole number`;
         if (def.min !== undefined && value < def.min) return `"${def.name}" must be at least ${def.min}`;

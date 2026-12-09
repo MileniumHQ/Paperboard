@@ -11,8 +11,12 @@ import { errorMessage } from "@mileniumhq/paperapi";
 
 export const CHOICES_FIELD = "pb_field_choices";
 
-/** Which input of which block a dropdown's choices belong to, or which type's values it lists (in a project, or not). */
-export type ChoicesSource = { panelId: string; entry: string; input: string } | { typeRef: string; project?: string };
+/**
+ * Which input of which block a dropdown's choices belong to, with the block's
+ * other inputs set on the canvas (its choices may follow them), or which
+ * type's values it lists (in a project, or not).
+ */
+export type ChoicesSource = { panelId: string; entry: string; input: string; inputs?: Record<string, unknown> } | { typeRef: string; project?: string };
 
 /** What an optional dropdown of a type's values says for leaving it out: "none", or "any" for an event's filter. */
 export type EmptyChoice = "none" | "any";
@@ -26,7 +30,46 @@ export interface ChoicesBackend {
 let backend: ChoicesBackend | null = null;
 const known = new Map<string, Blockly.MenuOption[]>();
 
-const keyOf = (s: ChoicesSource) => ("typeRef" in s ? `type\u0000${s.typeRef}\u0000${s.project ?? ""}` : `${s.panelId}\u0000${s.entry}\u0000${s.input}`);
+const keyOf = (s: ChoicesSource) =>
+    "typeRef" in s ? `type\u0000${s.typeRef}\u0000${s.project ?? ""}` : `${s.panelId}\u0000${s.entry}\u0000${s.input}${s.inputs ? `\u0000${JSON.stringify(s.inputs)}` : ""}`;
+
+/**
+ * What a block in a socket holds, when it's a value typed or picked on the
+ * canvas: a text, a number, true or false, or a dropdown's choice. Anything
+ * else is only known when it runs.
+ */
+function literalOf(block: Blockly.Block | null): unknown {
+    if (!block) return undefined;
+    switch (block.type) {
+        case "text":
+            return block.getFieldValue("TEXT");
+        case "math_number":
+            return Number(block.getFieldValue("NUM"));
+        case "logic_boolean":
+            return block.getFieldValue("BOOL") === "TRUE";
+    }
+    const choice = block.getField("VALUE");
+    if (!(choice instanceof Blockly.FieldDropdown)) return undefined;
+    const value = choice.getValue();
+    if (typeof value !== "string") return undefined;
+    try {
+        return JSON.parse(value);
+    } catch {
+        return undefined; // quiet: not one of our dropdowns' choices, so not a value known here
+    }
+}
+
+/** The other inputs of the block a dropdown sits in, as far as the canvas sets them. */
+function siblingInputs(owner: Blockly.Block | null, own: string): Record<string, unknown> | undefined {
+    if (!owner) return undefined;
+    const inputs: Record<string, unknown> = {};
+    for (const input of owner.inputList) {
+        if (!input.name || input.name === own || !input.connection) continue;
+        const value = literalOf(input.connection.targetBlock());
+        if (value !== undefined && value !== null && value !== "") inputs[input.name] = value;
+    }
+    return Object.keys(inputs).length ? inputs : undefined;
+}
 
 /** A choice's value as the field keeps it: JSON, as the static dropdowns do. */
 export const choiceValue = (value: BlockChoice["value"]) => JSON.stringify(value);
@@ -73,9 +116,16 @@ interface FieldConfig {
     panelId?: string;
     entry?: string;
     input?: string;
+    /** an input's choices declared up front, in place of asking for them */
+    options?: [string, string][];
     typeRef?: string;
     empty?: EmptyChoice;
+    /** the choices are suggestions: "other…" asks for any value of this kind, by name */
+    other?: { kind: "text" | "number"; name: string };
 }
+
+/** The menu item that asks for a value the choices don't offer: not JSON, so never a choice of its own. */
+const OTHER = "\u0000other";
 
 class ChoicesField extends Blockly.FieldDropdown {
     // set after super(): the generator below runs inside it, before fields exist
@@ -83,9 +133,9 @@ class ChoicesField extends Blockly.FieldDropdown {
     declare private incoming: string | undefined;
 
     static override fromJson(options: Blockly.FieldDropdownFromJsonConfig & FieldConfig): ChoicesField {
-        const { panelId, entry, input, typeRef, empty } = options;
+        const { panelId, entry, input, typeRef, empty, other } = options;
         if (!typeRef && (!panelId || !entry || !input)) throw new Error(`${CHOICES_FIELD} needs panelId, entry and input, or a typeRef`);
-        return new ChoicesField(typeRef ? { typeRef, ...(empty ? { empty } : {}) } : { panelId, entry, input });
+        return new ChoicesField(typeRef ? { typeRef, ...(empty ? { empty } : {}) } : { panelId, entry, input, ...(options.options ? { options: options.options } : {}), ...(other ? { other } : {}) });
     }
 
     constructor(config: FieldConfig) {
@@ -100,25 +150,46 @@ class ChoicesField extends Blockly.FieldDropdown {
     /** Where the choices come from now: a type's are listed in the project of the block holding this one. */
     private source(): ChoicesSource | null {
         const c = this.config;
-        if (!c) return null;
+        if (!c || c.options) return null;
         if (c.typeRef) {
             const holder = this.getSourceBlock()?.getParent() ?? null;
             const project = projectOf(holder, c.typeRef);
             return { typeRef: c.typeRef, ...(project ? { project } : {}) };
         }
-        return { panelId: c.panelId!, entry: c.entry!, input: c.input! };
+        const inputs = siblingInputs(this.getSourceBlock()?.getParent() ?? null, c.input!);
+        return { panelId: c.panelId!, entry: c.entry!, input: c.input!, ...(inputs ? { inputs } : {}) };
     }
 
     private menu(): Blockly.MenuOption[] {
         const source = this.source();
-        const offered = source ? (known.get(keyOf(source)) ?? []) : [];
+        // until the choices beside these inputs are asked for, the ones asked up front name the value
+        const offered = this.config?.options ?? (source ? (known.get(keyOf(source)) ?? ("inputs" in source && source.inputs ? known.get(keyOf({ ...source, inputs: undefined })) : undefined) ?? []) : []);
         // leaving an optional input out is a choice of its own, first
         const options: Blockly.MenuOption[] = this.config?.empty ? [[this.config.empty, NO_CHOICE], ...offered] : [...offered];
         for (const value of [this.incoming, this.getValue()]) {
             if (value && !options.some((o) => o[1] === value)) options.push([labelOf(value), value]);
         }
+        if (this.config?.other) options.push(["other…", OTHER]);
         // Blockly needs one option; an empty choice runs as a missing input, which the panel names
         return options.length ? options : [["none", choiceValue("")]];
+    }
+
+    protected override onItemSelected_(menu: Blockly.Menu, menuItem: Blockly.MenuItem): void {
+        const other = this.config.other;
+        if (!other || menuItem.getValue() !== OTHER) {
+            super.onItemSelected_(menu, menuItem);
+            return;
+        }
+        Blockly.dialog.prompt(other.name, "", (answer) => {
+            const text = answer?.trim();
+            if (!text) return;
+            const value = other.kind === "number" ? Number(text) : text;
+            if (typeof value === "number" && !Number.isFinite(value)) {
+                backend?.report(`${other.name} must be a number, not "${text}"`);
+                return;
+            }
+            this.setValue(choiceValue(value));
+        });
     }
 
     protected override doClassValidation_(value?: string): string | null {
@@ -130,6 +201,10 @@ class ChoicesField extends Blockly.FieldDropdown {
     }
 
     protected override showEditor_(e?: MouseEvent): void {
+        if (this.config.options) {
+            super.showEditor_(e);
+            return;
+        }
         const source = this.source();
         if (!source) throw new Error("This dropdown was opened before it knew where its choices come from");
         refreshChoices(source).then(

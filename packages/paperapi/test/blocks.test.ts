@@ -330,3 +330,57 @@ describe("a value or a command's output may be nothing, when it says so", () => 
         expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", outputOptional: true, run: () => {} }] }, "dev.test.nothing")).toThrow("has outputOptional but no output");
     });
 });
+
+describe("a dropdown can follow the block's other inputs, or only suggest", () => {
+    const versions: Record<string, string[]> = { paper: ["1.21.4", "1.21.3"], fabric: ["1.21.4"] };
+    const install = {
+        id: "install",
+        name: "Install",
+        text: "Install {software} {version}",
+        inputs: {
+            software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
+            version: {
+                type: "text",
+                name: "Version",
+                // the versions of the software picked beside it; none until one is
+                choices: (_ctx: unknown, inputs: Record<string, unknown>) => (versions[String(inputs.software)] ?? []).map((v) => ({ label: v, value: v })),
+            },
+        },
+        output: "text",
+        outputName: "Installed",
+        run: ({ software, version }: { software: string; version: string }) => `${software} ${version}`,
+    };
+
+    test("choices are asked beside the other inputs, and a run checks its value against the ones its inputs give", async () => {
+        const memory = memoryBlocks("dev.test.follow");
+        await memory.panel.register({ commands: [install] });
+        expect(await memory.choices("command.install", "version")).toEqual([]);
+        expect((await memory.choices("command.install", "version", { software: "paper" })).map((c) => c.value)).toEqual(["1.21.4", "1.21.3"]);
+        // its own input, and one the block hasn't, aren't handed on
+        expect((await memory.choices("command.install", "version", { software: "fabric", version: "x", nope: 1 })).map((c) => c.value)).toEqual(["1.21.4"]);
+        expect(await memory.run("install", { software: "paper", version: "1.21.3" })).toBe("paper 1.21.3");
+        await expect(memory.run("install", { software: "fabric", version: "1.21.3" })).rejects.toThrow('Install: "Version" must be one of 1.21.4');
+        await expect(memory.choices("command.install", "version", "paper" as never)).rejects.toThrow("must be an object of values by input");
+    });
+
+    test("an input that takes any value offers its choices and takes others too, of its type", async () => {
+        const memory = memoryBlocks("dev.test.suggest");
+        await memory.panel.register({
+            commands: [{
+                id: "change-map",
+                name: "Change Map",
+                inputs: {
+                    map: { type: "text", name: "Map", anyValue: true, choices: () => [{ label: "de_dust2", value: "de_dust2" }] },
+                    rounds: { type: "number", name: "Rounds", anyValue: true, choices: [{ label: "short", value: 16 }] },
+                },
+                output: "text",
+                outputName: "Map",
+                run: ({ map, rounds }) => `${map} ${rounds}`,
+            }],
+        });
+        expect(memory.list()[0]!.schema).toMatchObject({ inputs: { map: { anyValue: true, dynamicChoices: true }, rounds: { anyValue: true, choices: [{ label: "short", value: 16 }] } } });
+        expect(await memory.run("change-map", { map: "workshop/1234", rounds: 30 })).toBe("workshop/1234 30");
+        await expect(memory.run("change-map", { map: "de_dust2", rounds: "30" })).rejects.toThrow('"Rounds": expected a number');
+        expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", inputs: { b: { type: "text", name: "B", anyValue: true } }, run: () => {} }] }, "dev.test.suggest")).toThrow("only means something beside choices");
+    });
+});

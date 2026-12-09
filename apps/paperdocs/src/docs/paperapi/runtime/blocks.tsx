@@ -266,12 +266,29 @@ interface BlockRunContext extends BlockContext {
                     <tr><td><PaperCode>name</PaperCode></td><td><PaperCode>string</PaperCode></td><td>Required. The input's name, and the name in its errors.</td></tr>
                     <tr><td><PaperCode>description</PaperCode></td><td><PaperCode>string</PaperCode></td><td>More about the value.</td></tr>
                     <tr><td><PaperCode>optional</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>The block runs without it. Without this, an empty input is refused: <PaperCode>"Player" is required</PaperCode>.</td></tr>
-                    <tr><td><PaperCode>choices</PaperCode></td><td><PaperCode>{"BlockChoice[] | (ctx) => BlockChoice[]"}</PaperCode></td><td>A dropdown of these, in the input's socket: a variable or any block can take its place. A function is asked each time the dropdown opens and each time the block runs, so it follows what the panel has now, such as the game rules of the installed version. A choice that's gone stays in a saved flow, and running it says so.</td></tr>
+                    <tr><td><PaperCode>choices</PaperCode></td><td><PaperCode>{"BlockChoice[] | (ctx, inputs) => BlockChoice[]"}</PaperCode></td><td>A dropdown of these, in the input's socket: a variable or any block can take its place. A function is asked each time the dropdown opens and each time the block runs, so it follows what the panel has now, such as the game rules of the installed version. A choice that's gone stays in a saved flow, and running it says so.</td></tr>
+                    <tr><td><PaperCode>anyValue</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>With <PaperCode>choices</PaperCode>: they're suggestions, and the input takes any value of its type too, such as a map that isn't installed yet. The dropdown ends in <b>other…</b>, which asks for one.</td></tr>
                     <tr><td><PaperCode>default</PaperCode></td><td><PaperCode>string | number | boolean</PaperCode></td><td>What a new block holds, and what a call that leaves the input out gets. It's checked against the input when registered.</td></tr>
                     <tr><td><PaperCode>min</PaperCode>, <PaperCode>max</PaperCode>, <PaperCode>integer</PaperCode></td><td><PaperCode>number</PaperCode>, <PaperCode>boolean</PaperCode></td><td>Limits on a number, timestamp or duration.</td></tr>
                     <tr><td><PaperCode>maxLength</PaperCode></td><td><PaperCode>number</PaperCode></td><td>Most characters in text.</td></tr>
                 </tbody>
             </PaperTable>
+
+            <PaperText preset="body" as="p">
+                A choices function gets the block's other inputs as its second argument, so one dropdown can follow another: the versions of the software picked beside it.
+                While the dropdown is open in the editor, they're the inputs set to a value on the canvas, and any that hold a block or nothing are left out. When the block runs, they're all of its inputs.
+                List what fits what's known, and don't refuse a missing input: list everything, or nothing until it's set.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`inputs: {
+    software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
+    version: {
+        type: "text",
+        name: "Version",
+        choices: async (ctx, { software }) => (software ? await versionsOf(String(software)) : []).map((v) => ({ label: v, value: v })),
+    },
+}`}
+            </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="templates">Templates</PaperText>
             <PaperText preset="body" as="p">
@@ -341,8 +358,8 @@ blocksApi.run<T>(panelId, command, inputs?, options?: BlockRunOptions): Promise<
 blocksApi.read<T>(panelId, value, inputs?, options?: BlockRunOptions): Promise<T>;
 /** typeRef is "panel.id:type"; a perProject field needs options.project */
 blocksApi.property<T>(typeRef, field, value, options?: BlockCallOptions & { project?: string }): Promise<T>;
-/** a dropdown's choices now, for an input whose choices are a function */
-blocksApi.choices(panelId, entry, input, options?: BlockCallOptions): Promise<BlockChoice[]>;
+/** a dropdown's choices now, for an input whose choices are a function; options.inputs are the block's other inputs */
+blocksApi.choices(panelId, entry, input, options?: BlockCallOptions & { inputs?: Record<string, unknown> }): Promise<BlockChoice[]>;
 /** a type's values now, for a type with choices; in one of its panel's projects when given */
 blocksApi.typeChoices(typeRef, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]>;
 
@@ -403,6 +420,7 @@ await blocks.run("kick-player", { player: "pxlkt" }, { project: "s1" });
 await blocks.read("player-count", {}, { project: "s1" });
 await blocks.property("player", "online", "pxlkt", { project: "s1" });
 await blocks.choices("s1/command.set-game-rule", "rule");
+await blocks.choices("s1/command.install-software", "version", { software: "paper" });
 blocks.templates(); // the templates registered, as blocksApi.templates() lists them`}
             </PaperCode>
         </PaperFlex>

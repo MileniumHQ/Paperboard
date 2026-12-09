@@ -135,3 +135,54 @@ describe("fields read in a project", () => {
         expect(logs).toEqual(["true"]);
     });
 });
+
+describe("a dropdown that follows the block's other inputs, or only suggests", () => {
+    const INSTALL = registryBlockType({ kind: "command", panelId: GAME, entry: "command.install" });
+    const SOFTWARE = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "software" });
+    const VERSION = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "version" });
+    const MAP = registryBlockType({ kind: "choices", panelId: GAME, entry: "command.install", key: "map" });
+    const entries = [{
+        panelId: GAME,
+        entry: "command.install",
+        schema: {
+            kind: "command",
+            id: "install",
+            name: "Install",
+            text: "Install {software} {version} on {map}",
+            inputs: {
+                software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
+                version: { type: "text", name: "Version", dynamicChoices: true },
+                map: { type: "text", name: "Map", anyValue: true, choices: [{ label: "Dust", value: "de_dust2" }] },
+            },
+        },
+    }] as BlockInfo[];
+
+    test("the dropdown asks beside what the block's other inputs hold, and suggestions end in other…", async () => {
+        const asked: unknown[] = [];
+        registerChoicesField({
+            fetch: async (source) => {
+                asked.push(source);
+                const software = "inputs" in source ? source.inputs?.software : undefined;
+                return software === "paper" ? [{ label: "1.21.4", value: "1.21.4" }] : [];
+            },
+            report: (message) => { throw new Error(message); },
+        });
+        Blockly.common.defineBlocksWithJsonArray(registryDefinitions(entries).blocks);
+        const ws = new Blockly.Workspace();
+        try {
+            const install = Blockly.serialization.blocks.append({
+                type: INSTALL,
+                inputs: { software: pick(SOFTWARE, '"paper"'), version: pick(VERSION, '""'), map: pick(MAP, '"de_dust2"') },
+            }, ws);
+            const source = { panelId: GAME, entry: "command.install", input: "version", inputs: { software: "paper", map: "de_dust2" } };
+            await refreshChoices(source);
+            expect(asked).toEqual([source]);
+            const version = install.getInput("version")!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
+            expect(version.getOptions(false)[0]).toEqual(["1.21.4", '"1.21.4"']);
+            const map = install.getInput("map")!.connection!.targetBlock()!.getField("VALUE") as Blockly.FieldDropdown;
+            expect(map.getOptions(false).map(([label]) => label)).toEqual(["Dust", "other…"]);
+        } finally {
+            ws.dispose();
+        }
+    });
+});

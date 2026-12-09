@@ -137,11 +137,17 @@ function inputChoiceBlocks(inputs: Inputs, bases: TypeBases, owner: { panelId: s
         .filter(([, input]) => input.choices || input.dynamicChoices)
         .map(([key, input]) => {
             let field: Json;
-            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key };
+            const checks = checksFor(input.type, bases);
+            // choices that are only suggestions end in "other…", which asks for any value
+            const other = input.anyValue ? { other: { kind: checks?.includes("Number") ? "number" : "text", name: input.name } } : {};
+            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other };
             else {
                 // the default first, so a new block starts on it
                 const choices = [...input.choices!].sort((a, b) => Number(b.value === input.default) - Number(a.value === input.default));
-                field = { type: "field_dropdown", name: "VALUE", options: choices.map((c) => [c.label, choiceValue(c.value)]) };
+                const options = choices.map((c) => [c.label, choiceValue(c.value)]);
+                field = input.anyValue
+                    ? { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, options, ...other }
+                    : { type: "field_dropdown", name: "VALUE", options };
             }
             return {
                 type: registryBlockType({ kind: "choices", panelId: owner.panelId, entry: owner.entry, key }),

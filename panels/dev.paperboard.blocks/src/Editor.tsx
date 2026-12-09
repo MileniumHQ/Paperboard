@@ -233,7 +233,7 @@ export default function Editor(props: {
             fetch: (s) => {
                 if (!("typeRef" in s)) {
                     const { panelId, computer: on } = splitPanel(s.panelId);
-                    return registryOf(on).choices(panelId, s.entry, s.input);
+                    return registryOf(on).choices(panelId, s.entry, s.input, s.inputs ? { inputs: s.inputs } : {});
                 }
                 const { typeRef, computer: on } = splitTypeRef(s.typeRef);
                 return registryOf(on).typeChoices(typeRef, s.project ? { project: s.project } : {});

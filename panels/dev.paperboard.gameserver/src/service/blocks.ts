@@ -779,7 +779,7 @@ export function bindBlocks(server: Server, ran: () => void, set: BlockSet): Bloc
             Object.entries(def.inputs).map(([key, input]) => {
                 const choices = input.choices;
                 if (typeof choices !== "function") return [key, input];
-                return [key, { ...input, choices: (ctx: Parameters<typeof choices>[0]) => (live(server), choices(ctx)) }];
+                return [key, { ...input, choices: (ctx: Parameters<typeof choices>[0], given: Parameters<typeof choices>[1]) => (live(server), choices(ctx, given)) }];
             }),
         );
         return { ...def, inputs: bound };
