@@ -4,7 +4,7 @@
 // casts); the service registers handlers for it, and every input is checked
 // against its shape before a handler runs, every answer before it leaves.
 import { blocksApi } from "./blocks";
-import { callEntry } from "./blockCalls";
+import { PAGE_CALL_WAIT_MS, callEntry } from "./blockCalls";
 import { blockEntry, describeValue } from "./blocksSchema";
 import { STATE_EVENT, STATE_KEY_VALUE, callBlockId, eventBlockId } from "./serviceCalls";
 import { createPanelBridge } from "./bridge";
@@ -14,8 +14,6 @@ import { shape, type Fields, type Infer, type ObjectOf, type ObjectShape, type S
 
 // ─── Contracts ──────────────────────────────────────────────────────────────
 
-/** How long a page waits for a call that names no wait of its own. */
-const DEFAULT_CALL_WAIT_MS = 30_000;
 
 /** One call: what the page gives, what the service answers. */
 export interface CallDefinition {
@@ -298,7 +296,7 @@ export function clientOn<C extends PanelContract<any>>(contract: C, scope: Recor
     const hasScope = Object.keys(contract.scope).length > 0;
     for (const [name, def] of Object.entries(contract.calls as Record<string, CallDefinition>)) {
         const id = callBlockId(name);
-        const options = { computer, timeoutMs: def.timeoutMs === undefined ? DEFAULT_CALL_WAIT_MS : def.timeoutMs };
+        const options = { computer, timeoutMs: def.timeoutMs === undefined ? PAGE_CALL_WAIT_MS : def.timeoutMs };
         const takesInput = wireInput(contract as AnyContract, name) !== null;
         const withScope = hasScope && !def.unscoped;
         if (withScope && scope === undefined) {
@@ -402,7 +400,7 @@ function keyedState(panelId: string, field: string, pushes: ReturnType<typeof st
             if (changes) Object.assign(pushed, changes);
         });
         try {
-            const fetched = await blocksApi.read<T>(panelId, STATE_KEY_VALUE, key === undefined ? { field } : { field, key }, { computer });
+            const fetched = await blocksApi.read<T>(panelId, STATE_KEY_VALUE, key === undefined ? { field } : { field, key }, { computer, timeoutMs: PAGE_CALL_WAIT_MS });
             return settle(fetched, pushed);
         } finally {
             off();

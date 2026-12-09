@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
 import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
+import { shape } from "../src/shape";
 import { closeTransport, getTransport, initPaperApi, invoke, on } from "../src/ipc";
 import { processApi } from "../src/process";
 import { CraneTransport } from "../src/ws";
@@ -683,6 +684,25 @@ describe("long operations are not cut off by the default deadline", () => {
         const cancel = await server.next("the run's cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === runFrame.msg.params.callId);
         expect(cancel).toBeTruthy();
         expect(await stopped).toBe("The run was stopped");
+    });
+
+    test("a page's read of its own service's state waits 30 s, then cancels; a call's id fits any panel's; a wait a timer can't hold is refused", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        server.answer = (action) => (action === "blocks:call" ? new Promise(() => {}) : { cancelled: true });
+        const longId = `dev.${"a".repeat(120)}`;
+        const client = serviceClient(defineContract(longId, { calls: {}, keyed: { drafts: shape.record(shape.number()) } }));
+        jest.useFakeTimers();
+        try {
+            const read = client.keyed.drafts.read("chores").then(() => null, (err: Error) => err.message);
+            const frame = await server.next("the state read", (f) => f.msg?.action === "blocks:call" && f.msg.params.panelId === longId);
+            expect(frame.msg.params.callId.length <= 128).toBe(true);
+            jest.advanceTimersByTime(30_000);
+            await server.next("its cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === frame.msg.params.callId);
+            expect(await read).toBe("The panel didn't answer in 30 s, so the call was cancelled");
+        } finally {
+            jest.useRealTimers();
+        }
+        await expect(blocksApi.read("dev.a", "status", {}, { timeoutMs: 2 ** 31 })).rejects.toThrow("A call waits from 1 to 2147483647 milliseconds");
     });
 });
 

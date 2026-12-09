@@ -30,6 +30,11 @@ function hearProgress(transport: Transport, callId: string, onProgress: (done: n
     };
 }
 
+/** How long a page waits for its own service (a call, its state, its readiness) when nothing says otherwise. */
+export const PAGE_CALL_WAIT_MS = 30_000;
+// the longest wait a timer can hold: setTimeout fires at once past it
+const MAX_WAIT_MS = 2 ** 31 - 1;
+
 export interface EntryCallOptions {
     computer?: string;
     onProgress?: (done: number) => void;
@@ -46,12 +51,15 @@ export interface EntryCallOptions {
  */
 export async function callEntry<T>(panelId: string, entry: string, request: unknown, options: EntryCallOptions): Promise<T> {
     const { signal, timeoutMs, onProgress } = options;
-    if (timeoutMs !== null && !(Number.isFinite(timeoutMs) && timeoutMs > 0)) throw new RangeError(`A call waits a number of milliseconds over 0, or null for as long as it takes; got ${timeoutMs}`);
+    if (timeoutMs !== null && !(Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_WAIT_MS)) {
+        throw new RangeError(`A call waits from 1 to ${MAX_WAIT_MS} milliseconds, or null for as long as it takes; got ${timeoutMs}`);
+    }
     signal?.throwIfAborted();
     const transport = getTransport(options.computer);
     await transport.ensureConnected();
     signal?.throwIfAborted();
-    const callId = newClientId(panelId);
+    // one id per call on this connection: the panel's id would only make it longer than the wire takes
+    const callId = newClientId("call");
     const stopHearing = onProgress ? hearProgress(transport, callId, onProgress) : () => {};
     const answer = transport.call("blocks:call", { panelId, entry, request, callId, ...(onProgress ? { progress: true } : {}) }, null);
     let timer: ReturnType<typeof setTimeout> | undefined;
