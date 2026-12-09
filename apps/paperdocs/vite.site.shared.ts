@@ -11,6 +11,11 @@ export const paperuiAlias = [
         replacement: resolve(paperuiRoot, "src/styles/styles.css"),
     },
     {
+        // the brand page reads its colors from the palette source (?raw rides along)
+        find: /^@mileniumhq\/paperui\/colors\.css(?=\?|$)/,
+        replacement: resolve(paperuiRoot, "src/styles/colors.css"),
+    },
+    {
         find: /^@mileniumhq\/paperui\/marketing\/elements$/,
         replacement: resolve(paperuiRoot, "src/marketing/elements/index.ts"),
     },
