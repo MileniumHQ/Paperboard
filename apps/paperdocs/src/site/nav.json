@@ -18,7 +18,23 @@
             "href": "/contact"
         }
     ],
-    "legal": [
+    "footer": [
+        {
+            "label": "Blog",
+            "href": "/blog"
+        },
+        {
+            "label": "Downloads",
+            "href": "/downloads"
+        },
+        {
+            "label": "Brand",
+            "href": "/brand"
+        },
+        {
+            "label": "Contact",
+            "href": "/contact"
+        },
         {
             "label": "Privacy",
             "href": "/privacy"
