@@ -59,6 +59,8 @@ export interface RpcEventPayloads {
     /** what a panel shares changed, here or on another computer */
     [SHARED_EVENT]: { panelId: string };
     "blocks:registry-updated": RegistryChangeEvent;
+    /** how far a block called with this callId and progress has come, from 0 to 1: sent to its caller only */
+    "blocks:progress": { callId: string; progress: number };
 }
 
 export type RpcEvent = keyof RpcEventPayloads;

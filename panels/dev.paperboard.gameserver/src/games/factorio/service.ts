@@ -260,7 +260,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         installUpdate: install,
         initialState: () => ({ ...initialServerState(), serverSoftware: GAME, serverPort: String(FACTORIO_DEFAULT_PORT), serverMotd: "" }),
         blocks: async () => {
-            const { mergeBlocks, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
+            const { mergeBlocks, playerEvents, rosterBlocks, runGameCall, worldBlocks } = await import("../../service/blocks");
             const player = { type: "player", name: "Player" } as const;
             const listCommand = (id: string, name: string, icon: string, description: string, text: string, list: "admins" | "whitelist", on: boolean) => ({
                 id, name, category: "Players", icon, description, text, inputs: { player },
@@ -284,8 +284,26 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 values: [
                     listValue("admins", "Admins", "shield_person", "The players on Factorio's admin list", "admins"),
                     listValue("whitelisted-players", "Whitelisted Players", "how_to_reg", "The players on Factorio's whitelist", "whitelist"),
+                    {
+                        id: "evolution",
+                        name: "Evolution",
+                        category: "Worlds",
+                        icon: "bug_report",
+                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says",
+                        type: "number",
+                        read: async () => {
+                            const { evolution } = await runGameCall(ctx, "factorioStatus", undefined);
+                            if (evolution === null) throw new Error("The server is not online, so it can't say its evolution");
+                            return evolution;
+                        },
+                    },
                 ],
-            });
+            }, worldBlocks({
+                list: () => runGameCall(ctx, "factorioWorlds", undefined),
+                play: (name) => runGameCall(ctx, "factorioWorld", { name, create: false }),
+                create: (name) => runGameCall(ctx, "factorioWorld", { name, create: true }),
+                remove: (name) => runGameCall(ctx, "factorioWorldDelete", { name }),
+            }, "it's generated now, which takes a while"));
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },

@@ -26,21 +26,8 @@ import {
 import { resetWorldFiles } from "../../service/diagnostics";
 
 
-/** Minecraft's types, beside the shared ones; the panel registers them. */
+/** Minecraft's types, beside the shared ones (its worlds are the shared World); the panel registers them. */
 export const minecraftBlockTypes: BlockTypeDefinition[] = [
-    {
-        id: "world",
-        name: "World",
-        icon: "public",
-        base: "object",
-        fields: {
-            name: { type: "text", name: "Name" },
-            active: { type: "boolean", name: "Active", description: "The world the server starts with" },
-            generated: { type: "boolean", name: "Generated", description: "False until the server first starts with it" },
-            nether: { type: "boolean", name: "Has the Nether" },
-            end: { type: "boolean", name: "Has the End" },
-        },
-    },
     {
         id: "plugin",
         name: "Plugin",
@@ -339,6 +326,40 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                     await runGameCall(ctx, "removeModpack", undefined);
                 },
             }),
+            needsCall(ctx, "selectResourcePack", {
+                id: "set-resource-pack",
+                name: "Set Resource Pack",
+                category: "Resource Pack",
+                icon: "palette",
+                description: "Offers players a Modrinth resource pack's build for this server's Minecraft version when they join, in place of the one it offered",
+                text: "Set the resource pack to {pack}",
+                inputs: { pack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" } },
+                run: async ({ pack }: { pack: string }) => {
+                    await runGameCall(ctx, "selectResourcePack", { projectId: pack });
+                },
+            }),
+            needsCall(ctx, "selectResourcePack", {
+                id: "set-resource-pack-address",
+                name: "Set Resource Pack Address",
+                category: "Resource Pack",
+                icon: "link",
+                description: "Offers players the resource pack at an address when they join, in place of the one it offered",
+                text: "Set the resource pack to the one at {address}",
+                inputs: { address: { type: "url", name: "Address" } },
+                run: async ({ address }: { address: string }) => {
+                    await runGameCall(ctx, "selectResourcePack", { url: address });
+                },
+            }),
+            needsCall(ctx, "removeResourcePack", {
+                id: "remove-resource-pack",
+                name: "Remove Resource Pack",
+                category: "Resource Pack",
+                icon: "delete",
+                description: "Stops offering players a resource pack when they join",
+                run: async () => {
+                    await runGameCall(ctx, "removeResourcePack", undefined);
+                },
+            }),
         ],
         values: [
             rules.value,
@@ -365,6 +386,19 @@ export function minecraftBlocks(ctx: Server): BlockSet {
                     const { modpack } = await runGameCall(ctx, "readModpack", undefined);
                     if (!modpack) throw new Error("This server has no modpack");
                     return { title: modpack.title, version: modpack.versionNumber, minecraft: modpack.mcVersion };
+                },
+            }),
+            needsCall(ctx, "readResourcePack", {
+                id: "resource-pack",
+                name: "Resource Pack",
+                category: "Resource Pack",
+                icon: "palette",
+                description: "The address of the resource pack players are offered when they join; a server that offers none fails",
+                type: "url",
+                read: async () => {
+                    const { url } = await runGameCall(ctx, "readResourcePack", undefined);
+                    if (!url) throw new Error("This server offers no resource pack");
+                    return url;
                 },
             }),
             roster("whitelisted-players", "Whitelisted Players", "verified_user", "whitelisted"),

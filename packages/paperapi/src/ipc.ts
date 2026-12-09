@@ -56,8 +56,8 @@ export function configureHostConnection(provider: NonNullable<CraneTransport["cr
     };
 }
 
-// the computer this document is connected to is "local" to its transports,
-// by whichever name it's asked for
+// the computer this page or service is connected to is "local" to its
+// transports, by whichever name it's asked for
 const transportId = (scope: string | undefined): string => {
     const id = scope || initializedComputerId || grantedComputerId();
     return id === thisComputerId() ? "local" : id;

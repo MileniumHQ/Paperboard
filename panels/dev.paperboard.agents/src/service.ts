@@ -68,7 +68,8 @@ const host: AppHost = {
             run: (panel, command, inputs, o) => blocksApi.run(panel, command, inputs, o),
             read: (panel, value, inputs, o) => blocksApi.read(panel, value, inputs, o),
             property: (type, field, value, o) => blocksApi.property(type, field, value, o),
-            choices: (panel, entry, input, o) => blocksApi.choices(panel, entry, input, o),
+            // a dropdown is asked by its entry, which names its project already
+            choices: (panel, entry, input, o) => blocksApi.choices(panel, entry, input, { timeoutMs: o.timeoutMs }),
             typeChoices: (type, o) => blocksApi.typeChoices(type, o),
         },
     },

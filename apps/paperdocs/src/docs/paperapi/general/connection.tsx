@@ -45,8 +45,8 @@ const computerId = grantedComputerId();`}
                     </tr>
                     <tr>
                         <td>Service started by the daemon</td>
-                        <td>The environment, read once on first use: <PaperCode>PAPERBOARD_PANEL_ID</PaperCode>, <PaperCode>PAPERCRANE_PANEL_TOKEN</PaperCode>, <PaperCode>PAPERCRANE_PORT</PaperCode>. The daemon also sets <PaperCode>PAPERBOARD_DIR</PaperCode> and removes the host's <PaperCode>PAPERCRANE_TOKEN</PaperCode>.</td>
-                        <td>A token scoped to the panel. A service never authenticates as the host.</td>
+                        <td>The environment, read once on first use: <PaperCode>PAPERBOARD_PANEL_ID</PaperCode>, <PaperCode>PAPERCRANE_PANEL_TOKEN</PaperCode>, <PaperCode>PAPERCRANE_PORT</PaperCode>, and <PaperCode>PAPERBOARD_COMPUTER_ID</PaperCode>, the computer it runs on. The daemon also sets <PaperCode>PAPERBOARD_DIR</PaperCode> and removes the host's <PaperCode>PAPERCRANE_TOKEN</PaperCode>.</td>
+                        <td>A token scoped to the panel, for the computer it runs on, which relays to the paired ones. A service never authenticates as the host.</td>
                     </tr>
                     <tr>
                         <td>Any other Node or Bun script</td>
@@ -85,7 +85,7 @@ const computerId = grantedComputerId();`}
                     <tr>
                         <td><PaperCode>thisComputerId</PaperCode></td>
                         <td><PaperCode>() =&gt; string | undefined</PaperCode></td>
-                        <td>The id every paired computer knows the one this document is connected to by. <PaperCode>undefined</PaperCode> until it is known: a service learns it from <PaperCode>computersApi.list()</PaperCode>.</td>
+                        <td>The id every paired computer knows the one this page or service is connected to by. <PaperCode>undefined</PaperCode> until it is known: a page without <PaperCode>thisComputer</PaperCode> learns it from <PaperCode>computersApi.list()</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>isPanelId</PaperCode></td>

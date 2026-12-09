@@ -82,7 +82,7 @@ import { RPC, readParams } from "@mileniumhq/paperapi/protocol";`}
                     <tr>
                         <td>Service</td>
                         <td>The script the manifest names in <PaperCode>service</PaperCode>, run by the Paperboard server daemon as a child process with Node or Bun. It keeps running when the Paperboard window is closed.</td>
-                        <td>The environment the daemon starts it with: <PaperCode>PAPERBOARD_PANEL_ID</PaperCode>, <PaperCode>PAPERCRANE_PANEL_TOKEN</PaperCode>, <PaperCode>PAPERCRANE_PORT</PaperCode> and <PaperCode>PAPERBOARD_DIR</PaperCode>.</td>
+                        <td>The environment the daemon starts it with: <PaperCode>PAPERBOARD_PANEL_ID</PaperCode>, <PaperCode>PAPERCRANE_PANEL_TOKEN</PaperCode>, <PaperCode>PAPERCRANE_PORT</PaperCode>, <PaperCode>PAPERBOARD_COMPUTER_ID</PaperCode> and <PaperCode>PAPERBOARD_DIR</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td>Widget page</td>

@@ -330,8 +330,8 @@ $ bunx paperapi call dev.example.weather nope
                 <li>A panel with no blocks right now fails the listing with <PaperCode>has no blocks to run right now</PaperCode>. Run <PaperCode>doctor</PaperCode> to see whether its service is up.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                <PaperCode>--timeout</PaperCode> takes a whole number of milliseconds from 1 to 60000, or <PaperCode>none</PaperCode> to wait for as long as the block runs. The default is 30000.
-                Any other value exits 2 with <PaperCode>--timeout must be a whole number of milliseconds from 1 to 60000, or "none"</PaperCode>.
+                A call waits for as long as the block runs. <PaperCode>--timeout</PaperCode> sets the most milliseconds to wait, a whole number over 0; the block may still finish after that.
+                Any other value exits 2 with <PaperCode>--timeout must be a whole number of milliseconds over 0, or "none"</PaperCode>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="restart">restart</PaperText>
@@ -360,7 +360,7 @@ $ bunx paperapi restart dev.example.nothing
             <PaperCode block language="sh">
 {`$ bunx paperapi monitor
 Watching every panel on Paperboard at 127.0.0.1:47911. Press Ctrl+C to stop.
-04:50:13.009  host                      blocks:call                          1.0 ms  ok  panelId=dev.example.weather entry=‹20 chars› request={inputs} timeoutMs=30000
+04:50:13.009  host                      blocks:call                          1.0 ms  ok  panelId=dev.example.weather entry=‹20 chars› request={inputs}
 04:50:13.010  dev.example.weather       event blocks:dev.example.weather:event.panel-state-changed  109 B → 0 sockets
 04:50:13.048  dev.example.weather       secrets:set                          0.8 ms  ok  name=apiKey value=‹15 chars›
 04:50:13.049  dev.example.weather       config:set                           0.6 ms  ok  id=dev.example.weather data={city,units}

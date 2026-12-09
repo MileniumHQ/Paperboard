@@ -1,10 +1,25 @@
 // The Library beside the canvas: a rail of
 // categories (the built-ins, then each panel by its icon), and over the
-// block list a header with the category, how many blocks it has, a search,
-// and for a panel with projects, which one. The list itself is Blockly's
-// flyout (libraryFlyout.ts), drawn under this header.
+// block list a header with the computer whose panels it shows (with several),
+// the category, how many blocks it has, a search, and for a panel with
+// projects, which one. The list itself is Blockly's flyout
+// (libraryFlyout.ts), drawn under this header.
 import { For, Show } from "solid-js";
-import { PaperBadge, PaperButton, PaperFlex, PaperIcon, PaperInput, PaperRail, PaperRailItem, PaperSelectMenu, PaperSelectMenuItem, PaperSeparator, PaperText } from "@mileniumhq/paperui";
+import {
+    PaperBadge,
+    PaperButton,
+    PaperComputerSelect,
+    PaperFlex,
+    PaperIcon,
+    PaperInput,
+    PaperRail,
+    PaperRailItem,
+    PaperSelectMenu,
+    PaperSelectMenuItem,
+    PaperSeparator,
+    PaperText,
+    type PaperComputerOption,
+} from "@mileniumhq/paperui";
 import styles from "./Library.module.css";
 
 export interface LibraryCategory {
@@ -25,6 +40,10 @@ export interface LibraryProject {
 }
 
 export interface LibraryProps {
+    /** the paired computers: the Library shows one's panels, the project's at first */
+    computers: readonly PaperComputerOption[];
+    computer: string;
+    onComputer(id: string): void;
     builtins: LibraryCategory[];
     panels: LibraryCategory[];
     selected: string;
@@ -73,6 +92,7 @@ export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | 
     return (
         <div class={styles.header} ref={props.headerRef}>
             <PaperFlex direction="column" gap="half" fullWidth>
+                <PaperComputerSelect fullWidth computers={props.computers} value={props.computer} onValueChange={(id) => props.onComputer(id)} />
                 <PaperFlex direction="row" align="center" justify="space-between" fullWidth>
                     <PaperFlex direction="row" align="center" gap="half">
                         <Show

@@ -80,6 +80,24 @@ export interface BlockContext {
     project?: string;
 }
 
+/** What a command's run and a value's read have: where they run, and a way to say how far they are. */
+export interface BlockRunContext extends BlockContext {
+    /**
+     * How far the block has come, from 0 to 1. The Blocks canvas fills the
+     * running block that far, so work that takes a while (a download, a
+     * backup) shows it moving; a block that never says shows no fill. Say it
+     * as often as it changes: what reaches the canvas is at most ten a second.
+     * Throws for anything that isn't a number from 0 to 1.
+     */
+    progress(done: number): void;
+    /**
+     * Aborted once nobody waits for the answer: the caller gave up (a flow
+     * was stopped, a wait ran out) or went away. Work that takes a while can
+     * stop there; what it answers after is dropped.
+     */
+    signal: AbortSignal;
+}
+
 export interface BlockChoice {
     label: string;
     value: string | number | boolean;
@@ -188,7 +206,7 @@ export interface BlockCommandDefinition<I = any, O = any> extends BlockDefinitio
      * for a core type or a list; a custom type is called by its own name.
      */
     outputName?: string;
-    run: (inputs: I, ctx: BlockContext) => O | Promise<O>;
+    run: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
 export interface BlockValueDefinition<I = any, O = any> extends BlockDefinitionBase {
@@ -199,7 +217,7 @@ export interface BlockValueDefinition<I = any, O = any> extends BlockDefinitionB
      * that never says so.
      */
     changes?: boolean;
-    read: (inputs: I, ctx: BlockContext) => O | Promise<O>;
+    read: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
 export interface BlockEventValueDefinition {

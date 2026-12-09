@@ -132,6 +132,15 @@ for (const name of GLYPHS) {
     );
 }
 
+// The brand page is listed, and every file it offers was copied into the build.
+{
+    assert.ok(sitemap.includes("https://paperboard.dev/brand/"), "/brand/ is in the sitemap");
+    const brand = await read("brand/index.html");
+    const offered = [...new Set([...brand.matchAll(/(?:href|src)="(\/brand\/[^"]+\.(?:svg|png))"/g)].map((m) => m[1]))];
+    assert.equal(offered.length, 6, "the brand page offers three logos as SVG and PNG");
+    for (const path of offered) await readFile(new URL(`.${path}`, dist));
+}
+
 for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);

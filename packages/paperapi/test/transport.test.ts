@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
 import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
+import { shape } from "../src/shape";
 import { closeTransport, getTransport, initPaperApi, invoke, on } from "../src/ipc";
 import { processApi } from "../src/process";
 import { CraneTransport } from "../src/ws";
@@ -260,6 +261,8 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
 
     test("a closed or refused tunnel sends no plain frame, and later calls wait for a new tunnel", async () => {
         const t = transport({ computerId: "remote-1" });
+        // something listens there, so a closed tunnel is opened again by itself
+        t.subscribeEvent("ping", () => {});
         await t.call("term:write", { id: "ping", data: "" });
         const firstTunnel = (await server.next("the first tunnel", (f) => f.msg?.type === "remote:open")).msg.id;
 
@@ -281,6 +284,30 @@ describe("remote-computer traffic never leaks outside its tunnel", () => {
         expect(read.tunnel).not.toBeNull();
         expect(read.tunnel).not.toBe(firstTunnel);
         expect(plainRequests()).toEqual([]);
+    });
+
+    test("a computer that was only called isn't dialed again by itself, and no socket is kept open for it", async () => {
+        const t = transport({ computerId: "remote-1" });
+        await t.call("term:write", { id: "ping", data: "" });
+        await server.next("the first tunnel", (f) => f.msg?.type === "remote:open");
+        server.closeTunnel();
+        await server.connectionClosed(0);
+        const asked = server.frames.length;
+        // past the first reconnect delays: nothing was dialed
+        await new Promise((resolve) => setTimeout(resolve, 1_500)); // quiet: waits out the reconnect backoff to see nothing happen
+        expect(server.connections()).toBe(0);
+        expect(server.frames.length).toBe(asked);
+
+        // a refused tunnel lets go of the socket it was asked on, too
+        server.refuseTunnels = true;
+        await expect(t.call("term:write", { id: "ping", data: "" })).rejects.toThrow("refused by test");
+        await server.connectionClosed(1);
+        expect(server.connections()).toBe(0);
+
+        // the next call connects again
+        server.refuseTunnels = false;
+        await t.call("term:write", { id: "ping", data: "" });
+        expect(t.isConnected()).toBe(true);
     });
 
     test("a call that waits as long as it takes is refused once its tunnel closes", async () => {
@@ -514,6 +541,8 @@ describe("subscriptions and stream attaches survive reconnect and teardown", () 
 
     test("a socket that closes while its tunnel opens rejects the wait at once, with why", async () => {
         const t = transport({ computerId: "remote-1" });
+        // something listens there, so a closed socket is opened again by itself
+        t.subscribeEvent("ping", () => {});
         server.holdTunnels = true;
         const connecting = t.ensureConnected();
         const held = await server.next("the held tunnel", (f) => f.msg?.type === "remote:open");
@@ -590,39 +619,110 @@ describe("long operations are not cut off by the default deadline", () => {
         }
     });
 
-    test("blocksApi.run honours timeoutMs: a number bounds the call, null waits", async () => {
+    test("blocksApi.run has no deadline, and hears its own progress, not another call's", async () => {
         await initPaperApi({ port: server.port, token: server.token });
         const held = deferred();
-        server.answer = (action, params) => (action === "blocks:call" && params.timeoutMs === null ? held.promise : new Promise(() => {}));
+        server.answer = (action) => (action === "blocks:call" ? held.promise : {});
         jest.useFakeTimers();
         try {
-            const bounded = track(blocksApi.run("dev.a", "slow", {}, { timeoutMs: 1_000 }));
-            const unboundedCall = blocksApi.run("dev.a", "install", { extra: 1 }, { timeoutMs: null });
-            const unbounded = track(unboundedCall);
-            const calls = async () => {
-                await server.next("the bounded call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.slow");
-                return server.next("the unbounded call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.install");
-            };
-            const unboundedFrame = await calls();
-            expect(server.frames.find((f) => f.msg?.params?.entry === "command.slow")?.msg.params.timeoutMs).toBe(1_000);
-            expect(unboundedFrame.msg.params.timeoutMs).toBeNull();
-            expect(unboundedFrame.msg.params.request).toEqual({ inputs: { extra: 1 } });
-            jest.advanceTimersByTime(1_001);
-            await flushMicrotasks();
-            expect(bounded.error?.message).toBe("Paperboard Server didn't answer in time. What was asked may still happen");
+            const heard: number[] = [];
+            const twoHeard = deferred();
+            const call = blocksApi.run("dev.a", "install", { extra: 1 }, {
+                onProgress: (done) => {
+                    heard.push(done);
+                    if (heard.length === 2) twoHeard.resolve(undefined);
+                },
+            });
+            const tracked = track(call);
+            const frame = await server.next("the call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.install");
+            expect(frame.msg.params.request).toEqual({ inputs: { extra: 1 } });
+            expect(frame.msg.params).not.toHaveProperty("timeoutMs");
+            const { callId } = frame.msg.params;
+            expect(typeof callId).toBe("string");
+            expect(frame.msg.params.progress).toBe(true);
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId, progress: 0.25 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId: "someone-else", progress: 0.9 } });
+            server.sendRaw({ type: "event", event: "blocks:progress", payload: { callId, progress: 0.5 } });
+            await twoHeard.promise;
+            expect(heard).toEqual([0.25, 0.5]);
             jest.advanceTimersByTime(60 * 60_000);
             await flushMicrotasks();
-            expect(unbounded.settled).toBe(false);
+            expect(tracked.settled).toBe(false);
             jest.useRealTimers();
             held.resolve({ result: "installed" });
-            expect(await unboundedCall).toBe("installed");
+            expect(await call).toBe("installed");
+            // a call that doesn't listen asks for no progress
+            const quiet = blocksApi.read("dev.a", "status");
+            const quietFrame = await server.next("the quiet call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "value.status");
+            expect(quietFrame.msg.params).not.toHaveProperty("progress");
+            await quiet;
         } finally {
             jest.useRealTimers();
         }
     });
+
+    test("a caller that stops waiting cancels its call: a choice's wait running out, or a run's signal", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        server.answer = (action) => (action === "blocks:call" ? new Promise(() => {}) : { cancelled: true });
+        jest.useFakeTimers();
+        try {
+            const asked = blocksApi.choices("dev.a", "command.pick", "server");
+            const refused = asked.then(() => null, (err: Error) => err.message);
+            const frame = await server.next("the choices call", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.pick");
+            jest.advanceTimersByTime(30_000);
+            const cancel = await server.next("its cancel", (f) => f.msg?.action === "blocks:cancel");
+            expect(cancel.msg.params.callId).toBe(frame.msg.params.callId);
+            expect(await refused).toBe("The panel didn't answer in 30 s, so the call was cancelled");
+        } finally {
+            jest.useRealTimers();
+        }
+        const stop = new AbortController();
+        const run = blocksApi.run("dev.a", "back-up", {}, { signal: stop.signal });
+        const stopped = run.then(() => null, (err: Error) => err.message);
+        const runFrame = await server.next("the run", (f) => f.msg?.action === "blocks:call" && f.msg.params.entry === "command.back-up");
+        stop.abort(new Error("The run was stopped"));
+        const cancel = await server.next("the run's cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === runFrame.msg.params.callId);
+        expect(cancel).toBeTruthy();
+        expect(await stopped).toBe("The run was stopped");
+    });
+
+    test("a page's read of its own service's state waits 30 s, then cancels; a call's id fits any panel's; a wait a timer can't hold is refused", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        server.answer = (action) => (action === "blocks:call" ? new Promise(() => {}) : { cancelled: true });
+        const longId = `dev.${"a".repeat(120)}`;
+        const client = serviceClient(defineContract(longId, { calls: {}, keyed: { drafts: shape.record(shape.number()) } }));
+        jest.useFakeTimers();
+        try {
+            const read = client.keyed.drafts.read("chores").then(() => null, (err: Error) => err.message);
+            const frame = await server.next("the state read", (f) => f.msg?.action === "blocks:call" && f.msg.params.panelId === longId);
+            expect(frame.msg.params.callId.length <= 128).toBe(true);
+            jest.advanceTimersByTime(30_000);
+            await server.next("its cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === frame.msg.params.callId);
+            expect(await read).toBe("The panel didn't answer in 30 s, so the call was cancelled");
+        } finally {
+            jest.useRealTimers();
+        }
+        await expect(blocksApi.read("dev.a", "status", {}, { timeoutMs: 2 ** 31 })).rejects.toThrow("A call waits from 1 to 2147483647 milliseconds");
+    });
 });
 
 // processApi.run timeouts kill the child and report RUN_TIMEOUT.
+describe("a block's progress is heard only while a call listens", () => {
+    test("once no call listens, progress isn't subscribed to, so it holds no connection open", async () => {
+        const t = getTransport("remote-1");
+        t.credentialProvider = async () => ({ port: server.port, token: server.token });
+        try {
+            server.answer = (action) => (action === "blocks:call" ? { result: "done" } : {});
+            expect(await blocksApi.run("dev.a", "install", {}, { computer: "remote-1", onProgress: () => {} })).toBe("done");
+            const subscribed = (f: Frame) => isAction("events:subscribe")(f) && f.tunnel !== null;
+            await server.next("progress heard", (f) => subscribed(f) && f.msg.params.events.includes("blocks:progress"));
+            await server.next("progress let go of", (f) => subscribed(f) && f.msg.params.events.length === 0);
+        } finally {
+            closeTransport("remote-1");
+        }
+    });
+});
+
 describe("processApi.run timeouts", () => {
     test("a process.run timeout kills the child and resolves RUN_TIMEOUT", async () => {
         await initPaperApi({ port: server.port, token: server.token });

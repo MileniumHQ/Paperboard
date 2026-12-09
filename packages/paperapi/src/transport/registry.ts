@@ -30,8 +30,16 @@ export interface RegisteredProject {
     image?: string;
 }
 
-/** A registered handler: called with the args a call carries, which it reads itself. */
-export type ActionHandler = (...args: unknown[]) => unknown;
+/** What a handler has of the call it answers, beside the request. */
+export interface ActionCall {
+    /** how far it has come, from 0 to 1: sent to a caller that asked to hear it, and dropped for one that didn't */
+    progress(done: number): void;
+    /** aborted once nobody waits for the answer: the caller gave up, or went away */
+    signal: AbortSignal;
+}
+
+/** A registered handler: called with the request a call carries, which it reads itself, and the call. */
+export type ActionHandler = (request: unknown, call: ActionCall) => unknown;
 
 export class TransportRegistry {
     // handlers keyed by "panelId:entry": every name is owned by its panel,

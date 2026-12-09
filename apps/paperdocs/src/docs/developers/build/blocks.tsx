@@ -242,7 +242,7 @@ export default function BlocksGuideDoc() {
             <PaperCode block language="tsx">{CALLER}</PaperCode>
             <PaperTextList>
                 <li>The call rejects with the block's own message, such as <PaperCode>Enter a city name</PaperCode>. Show it like any other failure.</li>
-                <li>A call waits 30 seconds by default. Pass <PaperCode>{"{ timeoutMs: null }"}</PaperCode> as the fourth argument for a block that takes longer.</li>
+                <li>A call waits as long as the block takes. To show how far one is, pass <PaperCode>{"{ onProgress: (done) => … }"}</PaperCode> as the fourth argument: it hears the block's progress, from 0 to 1.</li>
                 <li>The panel you call may not be installed. The call then fails with a message that the block is not registered or unavailable; tell the person which panel to install.</li>
             </PaperTextList>
 

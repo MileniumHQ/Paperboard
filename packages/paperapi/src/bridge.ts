@@ -1,4 +1,5 @@
 import { blocksApi } from "./blocks";
+import { PAGE_CALL_WAIT_MS } from "./blockCalls";
 import { getPanelId, getTransport } from "./ipc";
 import { STATE_EVENT, STATE_VALUE } from "./serviceCalls";
 import { registerPanelHydrator } from "./panelHydration";
@@ -49,7 +50,7 @@ export function createPanelBridge<
         const patched = new Set<string>();
         patchedDuring.set(read, patched);
         try {
-            const fetched = await blocksApi.read<TState>(panelId, STATE_VALUE, undefined, { computer });
+            const fetched = await blocksApi.read<TState>(panelId, STATE_VALUE, undefined, { computer, timeoutMs: PAGE_CALL_WAIT_MS });
             if (fetched && typeof fetched === "object" && read > appliedRead) {
                 appliedRead = read;
                 status = { ready: true };

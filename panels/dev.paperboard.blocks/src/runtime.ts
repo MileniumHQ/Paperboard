@@ -3,9 +3,9 @@
 // events the switched-on projects start from, keeps their schedules, and runs
 // them. service.ts hands it the daemon's; the tests hand it a registry,
 // storage in memory and a clock they turn.
-import { blockEntry, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
+import { blockEntry, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
-import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType } from "./lib/names";
+import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
 import { RUN_STOPPED } from "./lib/failure";
 import { isScheduleHat } from "./lib/schedule";
@@ -28,6 +28,8 @@ export interface RuntimeDeps {
 }
 
 type SetState = ServiceContext<PanelState>["setState"];
+/** Where each project's running blocks' progress is kept for the windows: the contract's keyed "progress". */
+type ProgressEntries = KeyedEntries<Record<string, number>>;
 /** Tells every window that a project's flows are others now, and which window saved them. */
 type OnSaved = (saved: { project: string; by: string | null }) => void;
 
@@ -42,12 +44,44 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     const announcer = new BlocksAnnouncer(handle);
     let setState!: SetState;
     let onSaved!: OnSaved;
+    let progressEntries!: ProgressEntries;
     // past every id of the service before this one, so an open window knows its lines are new
     let nextLogId = Date.now();
     // every run in progress and its project, so Stop ends a project's runs
     const runs = new Map<AbortController, string>();
     // one subscription per event or value the flows start from
     const listening = new Map<string, () => void>();
+    // how far each running block that says so has come, by project and block, with the call that said
+    // it: when two runs of one block overlap, the newer call's progress shows, and only its end clears it
+    const progress = new Map<string, Map<string, { done: number; call: symbol }>>();
+
+    /** A block's progress, or (null) that its call ended: every window of the project hears it. */
+    function blockProgress(project: string, blockId: string, call: symbol, done: number | null): void {
+        const blocks = progress.get(project) ?? new Map<string, { done: number; call: symbol }>();
+        const current = blocks.get(blockId);
+        if (done === null) {
+            if (current?.call !== call) return;
+            blocks.delete(blockId);
+        } else {
+            if (current?.call === call && current.done === done) return;
+            blocks.set(blockId, { done, call });
+        }
+        if (blocks.size === 0) {
+            progress.delete(project);
+            progressEntries.delete(project);
+            return;
+        }
+        progress.set(project, blocks);
+        progressEntries.set(project, Object.fromEntries([...blocks].map(([id, { done }]) => [id, done])));
+    }
+
+    /** A call to another panel, ended early by Stop, whose progress shows on its block until either ends. */
+    function showingProgress<T>(project: string, blockId: string, signal: AbortSignal, call: (onProgress: (done: number) => void) => Promise<T>): Promise<T> {
+        const id = Symbol(blockId);
+        // a stopped run's call can go on in its panel, but its block is done filling
+        const heard = (done: number) => signal.aborted || blockProgress(project, blockId, id, done);
+        return untilStopped(signal, call(heard)).finally(() => blockProgress(project, blockId, id, null));
+    }
 
     function log(project: string, level: LogEntry["level"], text: string, blockId?: string): void {
         // a failure is said as a sentence in the console and on its block, whoever worded it
@@ -110,18 +144,25 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     }
 
     function host(project: string, signal: AbortSignal): Host {
-        const at = (target: string | undefined) => (target ? { project: target } : {});
+        // a block of another computer's panel is run there: its daemon is asked through this one's
+        // and Stop cancels what the run is waiting for
+        const at = (target: string | undefined, computer: string | undefined) => ({ ...(target ? { project: target } : {}), ...(computer ? { computer } : {}), signal });
         return {
             signal,
-            run: (panelId, entry, inputs) => {
+            run: (named, entry, inputs, blockId) => {
+                const { panelId, computer } = splitPanel(named);
                 const { project: target, id } = parseEntry(entry);
-                return untilStopped(signal, blocks.run(panelId, id, inputs, { ...at(target), timeoutMs: null }));
+                return showingProgress(project, blockId, signal, (onProgress) => blocks.run(panelId, id, inputs, { ...at(target, computer), onProgress }));
             },
-            read: (panelId, entry, inputs) => {
+            read: (named, entry, inputs, blockId) => {
+                const { panelId, computer } = splitPanel(named);
                 const { project: target, id } = parseEntry(entry);
-                return untilStopped(signal, blocks.read(panelId, id, inputs, at(target)));
+                return showingProgress(project, blockId, signal, (onProgress) => blocks.read(panelId, id, inputs, { ...at(target, computer), onProgress }));
             },
-            property: (typeRef, field, value, target) => untilStopped(signal, blocks.property(typeRef, field, value, at(target))),
+            property: (named, field, value, target) => {
+                const { typeRef, computer } = splitTypeRef(named);
+                return untilStopped(signal, blocks.property(typeRef, field, value, at(target, computer)));
+            },
             log: (text, blockId) => log(project, "info", text, blockId),
             data: projectData(project),
         };
@@ -341,9 +382,10 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     }
 
     /** Reads the projects, starts listening, and adds the Projects blocks; every failure ends up in the state. */
-    async function init(state: SetState, saved: OnSaved): Promise<void> {
+    async function init(state: SetState, saved: OnSaved, progressKept: ProgressEntries): Promise<void> {
         setState = state;
         onSaved = saved;
+        progressEntries = progressKept;
         const failure = await open();
         settle(failure);
         if (failure === null) await addBlocks();

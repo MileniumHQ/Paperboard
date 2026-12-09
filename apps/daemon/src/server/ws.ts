@@ -282,6 +282,14 @@ export function setupWebSocketServer(
                     }
                     return;
                 }
+                if (isRecord(maybe) && maybe.type === "action_progress") {
+                    if (!identity.authenticated) {
+                        logger.debug("[ws] dropping pre-auth action_progress frame");
+                        return;
+                    }
+                    if (typeof maybe.callId === "string") blocksRegistry.handleProgress(maybe.callId, maybe.progress, ws);
+                    return;
+                }
 
                 if (tunnels.handleFrame(maybe)) return;
 

@@ -46,7 +46,7 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
             updateStatus: () => steamUpdateStatus(steam),
             installUpdate: install,
             initialState: () => ({ ...initialServerState(), serverSoftware: spec.id, serverPort: String(spec.defaultPort), serverMotd: "" }),
-            blocks: () => playerBlocks(game),
+            blocks: async () => (await import("../../service/blocks")).mergeBlocks(await playerBlocks(game), await (await import("./mapBlocks")).mapBlocks(ctx)),
             calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
                 readGameOptions: async (ctx) => { await game.loadOptions(); return ctx.state.gameSettings; },
                 writeGameOptions: async (ctx, { patch }) => {

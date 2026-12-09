@@ -32,15 +32,16 @@ import { registerChoicesField, setChoicesProject } from "./lib/choicesField";
 import { setLibraryTop, type LibraryFlyout } from "./lib/libraryFlyout";
 import { tokenPixels } from "./lib/tokens";
 import { loadBlockFonts } from "./lib/paperRenderer";
-import { setPanelIcons } from "./lib/blockStyles";
+import { lookOf, setComputerLooks, setPanelIcons } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
 import { setTextPlaceholders } from "./lib/textField";
 import type { TrashState } from "./lib/trashZone";
 import { createCanvas, type Canvas } from "./lib/canvas";
 import "./lib/undrawnFields";
-import { parseEntry, parseRegistryBlockType } from "./lib/names";
+import { parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
+import { showProgress } from "./lib/progress";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
 import { PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
@@ -70,6 +71,8 @@ export default function Editor(props: {
     const { id: projectId, computer } = untrack(props.project);
     const service = blocksOn(computer);
     const { blocks } = onComputer(computer);
+    /** the registry a block's panel (as blocks name it) is asked on: its own computer's */
+    const registryOf = (named: string | undefined) => (named ? onComputer(named).blocks : blocks);
     const place = createMemo(() => props.projects.computer(computer));
     const state = () => place()?.state ?? blocksContract.state.initial;
     let host!: HTMLDivElement;
@@ -94,19 +97,23 @@ export default function Editor(props: {
     const running = () => state().running[projectId] ?? 0;
     const log = createMemo(() => state().log.filter((entry) => entry.project === projectId));
 
-    const library = createLibraryModel({ workspace: () => workspace, ready, headingClasses: HEADING_CLASSES });
+    const library = createLibraryModel({ computer, workspace: () => workspace, ready, headingClasses: HEADING_CLASSES });
     const flows = createEditorFlows({
         project: projectId,
         computer,
         service,
-        isThis: () => place()?.isThis ?? false,
+        isThis: (id) => props.projects.computer(id)?.isThis ?? false,
+        isPaired: (id) => props.projects.computer(id) !== undefined,
+        computerName: (id) => lookOf(id).name,
+        shownComputer: library.shownComputer,
         workspace: () => workspace,
         onRegistry: library.setRegistry,
         onNotice: notify,
-        // the log lines from before the flows were shown are on the blocks they name
+        // the log lines from before the flows were shown are on the blocks they name, and the running ones fill as far as they've come
         onLoaded: () => {
             shownLogId = clearedLogId;
             showErrors();
+            showRunProgress();
         },
         needsPreview: () => {
             const project = props.project();
@@ -149,6 +156,54 @@ export default function Editor(props: {
     }
 
     createEffect(on(() => state().log, showErrors));
+
+    // how far each of the project's running blocks that says so has come, as its service says
+    const [progress, setProgress] = createSignal<Record<string, number>>({});
+    onCleanup(service.keyed.progress.follow(projectId)((now) => setProgress(now ?? {})));
+    service.keyed.progress.read(projectId).then(
+        (now) => setProgress(now ?? {}),
+        (err: unknown) => showError("Couldn't show how far the running blocks are", err),
+    );
+    // the blocks filled now, so one that's done is emptied
+    let filled = new Set<string>();
+    function showRunProgress(): void {
+        if (!workspace || !flows.loaded()) return;
+        const now = untrack(progress);
+        for (const id of filled) {
+            const block = workspace.getBlockById(id);
+            if (block && !Object.hasOwn(now, id)) showProgress(block, null);
+        }
+        for (const [id, done] of Object.entries(now)) {
+            const block = workspace.getBlockById(id);
+            if (block) showProgress(block, done);
+        }
+        filled = new Set(Object.keys(now));
+    }
+    createEffect(on(progress, showRunProgress, { defer: true }));
+    // another computer's blocks shown in the Library are defined, or the project's again
+    createEffect(on(library.shownComputer, () => flows.registryChanged(), { defer: true }));
+    // whether each other computer can be asked, by its id: one that connects, goes or is unpaired is read again
+    const reachable = createMemo(
+        () => new Map(props.projects.computers().filter((c) => c.id !== computer).map((c) => [c.id, c.status !== "off" && c.status !== "connecting"])),
+        undefined,
+        { equals: (before, after) => before.size === after.size && [...after].every(([id, can]) => before.get(id) === can) },
+    );
+    createEffect(
+        on(reachable, (now, before) => {
+            for (const id of new Set([...now.keys(), ...(before?.keys() ?? [])])) if (now.get(id) !== before?.get(id)) flows.reread(id);
+        }, { defer: true }),
+    );
+    // the computer the Library shows was unpaired: it shows the project's again
+    createEffect(
+        on([library.shownComputer, props.projects.computers], ([shown]) => {
+            if (shown !== computer && !props.projects.computer(shown)) library.chooseComputer(computer);
+        }),
+    );
+    // the computers the Library can show: one that's off or still connecting can't be read, but one where Blocks
+    // itself is missing, disabled or outdated still offers its other panels' blocks
+    const libraryComputers = createMemo(() =>
+        props.projects.computers().map((c) => ({ id: c.id, name: c.name, icon: c.icon, status: c.status === "off" || c.status === "connecting" ? c.status : ("connected" as const) })),
+    );
     // it's back: an edit that couldn't be sent is, and what was saved meanwhile is shown
     const connected = createMemo(() => place()?.status === "connected");
     createEffect(on(connected, (back) => back && flows.reconnected(), { defer: true }));
@@ -174,7 +229,15 @@ export default function Editor(props: {
 
     onMount(() => {
         registerChoicesField({
-            fetch: (s) => ("typeRef" in s ? blocks.typeChoices(s.typeRef, s.project ? { project: s.project } : {}) : blocks.choices(s.panelId, s.entry, s.input)),
+            // another computer's block asks that computer
+            fetch: (s) => {
+                if (!("typeRef" in s)) {
+                    const { panelId, computer: on } = splitPanel(s.panelId);
+                    return registryOf(on).choices(panelId, s.entry, s.input);
+                }
+                const { typeRef, computer: on } = splitTypeRef(s.typeRef);
+                return registryOf(on).typeChoices(typeRef, s.project ? { project: s.project } : {});
+            },
             report: (text) => showError("Couldn't load the choices", text),
         });
         // a type's values are listed in the project of the block they're in, when it's one of the type's own panel's
@@ -185,6 +248,11 @@ export default function Editor(props: {
         });
         define(BUILTIN_BLOCKS);
         setPanelIcons(library.panelIcon);
+        // a block of another computer shows which, by its name and symbol as they are now
+        setComputerLooks((id) => {
+            const found = props.projects.computer(id);
+            return found && { name: found.name, icon: found.icon };
+        });
         // an empty socket says what goes in it: the panel's name for the input, or a built-in's
         setTextPlaceholders((parent, input) => {
             if (!parent || !input) return builtinPlaceholder(null);
@@ -215,6 +283,7 @@ export default function Editor(props: {
                     // a schedule hat dropped on or switched off says so before the service answers
                     if (!event.isUiEvent) untrack(showNextRuns);
                     if (event.type === Blockly.Events.BLOCK_DRAG && !(event as Blockly.Events.BlockDrag).isStart) flows.dropped();
+                    if (event.type === Blockly.Events.BLOCK_CREATE) flows.placedOnCanvas(((event as Blockly.Events.BlockCreate).ids ?? []).flatMap((id) => Blockly.Workspace.getById(event.workspaceId!)?.getBlockById(id)?.type ?? []));
                     if (!flows.loaded() || event.isUiEvent) return;
                     if (event.type === Blockly.Events.BLOCK_CREATE || event.type === Blockly.Events.BLOCK_DELETE) flows.markResults();
                     flows.edited();
@@ -242,9 +311,9 @@ export default function Editor(props: {
     // refresh redraws the list where the person is reading it
     let shownList = "";
     createEffect(
-        on([library.flyout, library.definitions, library.selected, library.shownProject, library.query, ready], ([contents, , selected, project, query, drawn]) => {
+        on([library.flyout, library.definitions, library.shownComputer, library.selected, library.shownProject, library.query, ready], ([contents, , shown, selected, project, query, drawn]) => {
             if (!drawn || !workspace) return;
-            const list = JSON.stringify([selected, project, query]);
+            const list = JSON.stringify([shown, selected, project, query]);
             workspace.updateToolbox({ kind: "flyoutToolbox", contents } as unknown as Blockly.utils.toolbox.ToolboxDefinition);
             if (list !== shownList) {
                 workspace.getFlyout()?.scrollToStart();
@@ -552,6 +621,9 @@ export default function Editor(props: {
                                 }
                             >
                                 <LibraryHeader
+                                    computers={libraryComputers()}
+                                    computer={library.shownComputer()}
+                                    onComputer={library.chooseComputer}
                                     category={library.category()}
                                     selected={library.selected()}
                                     search={library.search()}

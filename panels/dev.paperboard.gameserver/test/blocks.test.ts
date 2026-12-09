@@ -22,7 +22,7 @@ const folder = (id: string) => path.join(dataDir, "files", PANEL_ID, SERVERS, id
 const serverDir = folder("s-a");
 const terraria = releaseFor("1.4.5.8");
 const read = <T>(value: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.read<T>(PANEL_ID, value, inputs, { project });
-const run = <T>(command: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.run<T>(PANEL_ID, command, inputs, { project, timeoutMs: null });
+const run = <T>(command: string, inputs?: Record<string, unknown>, project = "s-a") => blocksApi.run<T>(PANEL_ID, command, inputs, { project });
 
 /** resolves with what the next firing of `event` in `project` (or the panel's own, without one) carried */
 function nextEvent(event: string, project: string | undefined, timeoutMs = 10_000): Promise<Record<string, unknown>> {
@@ -42,8 +42,8 @@ function nextEvent(event: string, project: string | undefined, timeoutMs = 10_00
 const settle = () => getTransport().subscriptionsSettled();
 
 const SHARED = {
-    commands: ["back-up", "delete-backup", "restart-server", "restore-backup", "run-command", "save-world", "say", "set-automatic-updates", "set-daily-restart", "set-option", "set-restart-after-crash", "start-server", "stop-server", "write-file"],
-    values: ["automation", "backups", "console-output", "file-text", "files", "log", "log-files", "online-players", "option", "player-count", "server-status"],
+    commands: ["back-up", "delete-backup", "restart-server", "restore-backup", "run-command", "save-world", "say", "set-automatic-updates", "set-daily-restart", "set-option", "set-restart-after-crash", "set-routine-backups", "start-server", "stop-routine-backups", "stop-server", "write-file"],
+    values: ["automation", "backups", "console-output", "file-text", "files", "log", "log-files", "online-players", "option", "player-count", "routine-backups", "server-status"],
     events: ["backup-failed", "backup-finished", "server-crashed", "server-started", "server-stopped"],
 };
 const PLAYER_EVENTS = ["chat-message", "player-joined", "player-left"];
@@ -85,15 +85,15 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect((await blocksApi.projects(PANEL_ID)).map((p) => [p.id, p.name]).sort()).toEqual([["s-a", "Survival"], ["s-t", "Island"]]);
         const all = await blocksApi.list(PANEL_ID);
         const of = (prefix: string) => all.map((b) => b.entry).filter((e) => e.startsWith(prefix)).sort();
-        expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "server", "world"].map((t) => `type.${t}`));
+        expect(of("type.")).toEqual(["automation", "backup", "datapack", "log-file", "modpack", "player", "player-statistics", "plugin", "routine-backups", "server", "update", "world"].map((t) => `type.${t}`));
         expect(of("s-a/")).toEqual(entriesOf("s-a", {
-            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "install-datapack", "install-modpack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-modpack", "reset-world", "set-game-rule", "switch-world", "uninstall-plugins", "unwhitelist-player", "whitelist-player"],
-            values: [...SHARED.values, "active-world", "banned-players", "datapacks", "game-rule", "modpack", "operators", "player-by-uuid", "player-statistics", "plugins", "statistics-of", "whitelisted-players", "worlds"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-player-data", "delete-plugin", "delete-world", "deop-player", "install-datapack", "install-modpack", "install-plugin", "install-software", "kick-player", "kill-player", "op-player", "pardon-player", "remove-datapack", "remove-modpack", "remove-resource-pack", "reset-world", "set-game-rule", "set-resource-pack", "set-resource-pack-address", "switch-world", "uninstall-plugins", "unwhitelist-player", "whitelist-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "datapacks", "game-rule", "modpack", "operators", "player-by-uuid", "player-statistics", "plugins", "resource-pack", "statistics-of", "whitelisted-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
         expect(of("s-t/")).toEqual(entriesOf("s-t", {
-            commands: [...SHARED.commands, "ban-player", "kick-player", "unban-player"],
-            values: [...SHARED.values, "banned-players"],
+            commands: [...SHARED.commands, "ban-player", "create-world", "delete-world", "kick-player", "set-message-of-the-day", "switch-world", "unban-player"],
+            values: [...SHARED.values, "active-world", "banned-players", "worlds"],
             events: [...SHARED.events, ...PLAYER_EVENTS],
         }).sort());
 
@@ -127,6 +127,20 @@ describe("each server is a Blocks project with its game's blocks", () => {
         await expect(run("remove-datapack", { datapack: "missing.zip" })).rejects.toThrow("The active world has no datapack named missing.zip");
         await expect(run("install-modpack", { modpack: "fabulously-optimized" })).rejects.toThrow('does not support "installModpack"');
         await expect(read("modpack")).rejects.toThrow("This server has no modpack");
+        expect(await run("remove-resource-pack")).toBeNull();
+        await expect(read("resource-pack")).rejects.toThrow("This server offers no resource pack");
+    });
+
+    test("Terraria's world blocks name the world its next start makes, and its message of the day is set as the Overview sets it", async () => {
+        expect(await read("worlds", undefined, "s-t")).toEqual([{ name: "World", active: true, generated: false }]);
+        expect(await run("create-world", { world: "Second" }, "s-t")).toBeNull();
+        expect(await read("active-world", undefined, "s-t")).toBe("Second");
+        expect(await read("worlds", undefined, "s-t")).toEqual([{ name: "Second", active: true, generated: false }]);
+        await expect(run("create-world", { world: "../out" }, "s-t")).rejects.toThrow();
+        await expect(run("switch-world", { world: "Elsewhere" }, "s-t")).rejects.toThrow('This server has no world named "Elsewhere"');
+        await expect(run("delete-world", { world: "Elsewhere" }, "s-t")).rejects.toThrow('There is no world named "Elsewhere"');
+        expect(await run("set-message-of-the-day", { message: "Welcome" }, "s-t")).toBeNull();
+        expect(await read("option", { option: "motd" }, "s-t")).toBe("Welcome");
     });
 
     test("the option blocks read and change what the Options tab does, and refuse what it would", async () => {
@@ -203,7 +217,7 @@ describe("each server is a Blocks project with its game's blocks", () => {
 });
 
 describe("the panel's own blocks run its servers, and each server's settings and backups", () => {
-    const panelRun = <T>(command: string, inputs?: Record<string, unknown>) => blocksApi.run<T>(PANEL_ID, command, inputs, { timeoutMs: null });
+    const panelRun = <T>(command: string, inputs?: Record<string, unknown>) => blocksApi.run<T>(PANEL_ID, command, inputs);
     const panelRead = <T>(value: string, inputs?: Record<string, unknown>) => blocksApi.read<T>(PANEL_ID, value, inputs);
     const field = <T>(server: string, name: string) => blocksApi.property<T>(`${PANEL_ID}:server`, name, server);
 
@@ -302,6 +316,7 @@ describe("the panel's own blocks run its servers, and each server's settings and
     });
 
     test("Back Up the Server and Restore Backup answer with the backup, and each backup fires Finishes or Fails", async () => {
+        await expect(run("set-routine-backups", { hours: 24, keep: 3 }, "s-t")).rejects.toThrow("Choose where this server's backups go first");
         await backupLocationsApi.setForPanel(PANEL_ID, "local");
         const notes = path.join(folder("s-t"), "notes.txt");
         fs.writeFileSync(notes, "kept");
@@ -358,5 +373,21 @@ describe("the panel's own blocks run its servers, and each server's settings and
             fs.renameSync(`${where}.aside`, where);
         }
         await run("delete-backup", { backup: made }, "s-t");
+    });
+
+    test("Set Routine Backups schedules a server's backups as the Backups tab does, and Stop Routine Backups turns them off", async () => {
+        expect(await read("routine-backups", undefined, "s-t")).toEqual({ on: false });
+        const before = Date.now();
+        const set = await run<Record<string, unknown>>("set-routine-backups", { hours: 24, keep: 3 }, "s-t");
+        expect(set).toMatchObject({ on: true, "every-hours": 24, keep: 3 });
+        expect(set.next as number).toBeGreaterThanOrEqual(before + 24 * 3_600_000 - 1_000);
+        expect(await read("routine-backups", undefined, "s-t")).toEqual(set);
+        expect(await serverCalls("s-t").readBackupSchedule()).toMatchObject({ everyHours: 24, keep: 3, nextRunAt: new Date(set.next as number).toISOString() });
+        // only the hours the Backups tab offers, and a count it keeps
+        await expect(run("set-routine-backups", { hours: 5, keep: 3 }, "s-t")).rejects.toThrow('"Hours" must be one of');
+        await expect(run("set-routine-backups", { hours: 24, keep: 0 }, "s-t")).rejects.toThrow();
+        expect(await run("stop-routine-backups", undefined, "s-t")).toBeNull();
+        expect(await read("routine-backups", undefined, "s-t")).toEqual({ on: false });
+        expect(await serverCalls("s-t").readBackupSchedule()).toBeNull();
     });
 });

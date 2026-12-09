@@ -23,7 +23,7 @@ import {
 import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
-import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, serverOperation, sharedBlocks, sharedTypes } from "./service/blocks";
+import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
 import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
@@ -211,7 +211,7 @@ async function initialize(server: Server): Promise<Server> {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
         const blocks = server.blocks;
-        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), settingsBlocks(server), await game.blocks?.())));
+        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), settingsBlocks(server), await game.blocks?.())));
         let wasRunning = false;
         let onlineSince: number | null = null;
         let portMoves: GameServerState["portMoves"] = [];
@@ -489,12 +489,14 @@ const BLOCK_CATEGORIES = [
     { name: "Players", icon: "group" },
     { name: "Chat", icon: "chat" },
     { name: "Worlds", icon: "public" },
+    { name: "Maps", icon: "map" },
     { name: "Game Rules", icon: "rule" },
     { name: "Options", icon: "tune" },
     { name: "Files", icon: "folder" },
     { name: "Plugins", icon: "extension" },
     { name: "Datapacks", icon: "deployed_code" },
     { name: "Modpack", icon: "package_2" },
+    { name: "Resource Pack", icon: "palette" },
     { name: "Backups", icon: "backup" },
     { name: "Automation", icon: "autorenew" },
     { name: "Logs", icon: "receipt_long" },
