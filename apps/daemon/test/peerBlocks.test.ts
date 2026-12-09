@@ -141,11 +141,16 @@ describe("a block on another paired computer", () => {
 		expect((await relay("here", idOf(near))).result).toEqual({ result: "done here" });
 	});
 
-	test("fails when the panel's service there ends, when that computer is suddenly gone, and for one that isn't paired", async () => {
+	test("fails for a panel that computer doesn't have or doesn't run, when the panel's service there ends, when that computer is suddenly gone, and for one that isn't paired", async () => {
 		const { far, there, relay, heard } = await two();
 		// a panel that computer doesn't have is said by its name, not as "this computer"
 		const { computers } = await there.ok("computers:list");
 		expect((await relay("work", undefined, PANEL, "test.missing")).error).toContain(`test.missing isn't on ${computers[0].name}`);
+		// and one it has but doesn't run
+		await there.ok("panel:setEnabled", { panelId: PANEL, enabled: false, stop: true });
+		expect((await relay("work")).error).toContain(`${PANEL} is disabled on ${computers[0].name}`);
+		await there.ok("panel:setEnabled", { panelId: PANEL, enabled: true });
+		await waitFor(`${PANEL}'s service there to start again`, async () => !(await there.call("blocks:call", serviceCall(PANEL, "ping"))).error);
 		expect((await relay("vanish")).error).toContain("disconnected");
 		await waitFor(`${PANEL}'s service there to start again`, async () => !(await there.call("blocks:call", serviceCall(PANEL, "ping"))).error);
 

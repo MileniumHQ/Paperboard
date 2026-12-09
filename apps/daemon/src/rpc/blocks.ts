@@ -32,7 +32,10 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
 /** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
-const thisComputer = (ctx: RpcContext) => (ctx.peers ? ctx.peers.computers()[0]!.name : "this computer");
+const thisComputer = (ctx: RpcContext) => {
+    const computers = ctx.peers?.computers() ?? [];
+    return computers.length > 1 ? computers.find((c) => c.isThis)!.name : "this computer";
+};
 
 const conflict = (what: string, panelId: string) =>
     `Registry namespace is owned by another socket: ${what} for panel "${panelId}" conflicts`;
