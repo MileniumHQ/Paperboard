@@ -38,6 +38,9 @@ export default function BlocksDoc() {
                 When it is off, the project's flows don't start on their events. <b>Run</b> still works.
                 Blocks saves your changes as you make them.
             </PaperText>
+            <PaperText preset="body" as="p">
+                Flows can manage projects too. The <b>Projects</b> section of the Library can create, rename, copy, delete, turn on, run and stop them, and start a flow when another one fails.
+            </PaperText>
 
             <PaperText preset="subheader" as="h2" id="build-a-flow">Build a flow</PaperText>
             <PaperTextList ordered>

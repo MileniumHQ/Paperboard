@@ -50,7 +50,7 @@ export async function setUpTransfers(copyBackup: (backup: BackupRef, into: strin
     const bring = async (options: Partial<Parameters<Transfers["bring"]>[0]> & { paths: string[] }) => {
         const done = over();
         const answer = await transfers.bring({ place: "b", folder: "", effect: "copy", from: { drive: a.drive, place: "a" }, ...options });
-        if (answer.id) await done;
+        if ("id" in answer) await done;
         return answer;
     };
     // another computer's Drive, as its service answers
