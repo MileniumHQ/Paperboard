@@ -13,6 +13,7 @@ import { filesRpc } from "../rpc/files";
 import { packagesRpc } from "../rpc/packages";
 import { panelsRpc } from "../rpc/panels";
 import { blocksRpc } from "../rpc/blocks";
+import { mcpRpc } from "../mcp/rpc";
 import { systemRpc } from "../rpc/system";
 import { devicesRpc } from "../rpc/devices";
 import { secretsRpc } from "../rpc/secrets";
@@ -113,7 +114,7 @@ const PANELS_SAID_AFTER_MS = 50;
 // every action PaperAPI's protocol/rpc.ts declares, past the auth gate
 const dispatch = rpcDispatcher([
     terminalRpc, processRpc, filesRpc, packagesRpc, panelsRpc, blocksRpc,
-    systemRpc, secretsRpc, endpointsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc, devicesRpc,
+    systemRpc, secretsRpc, endpointsRpc, backupsRpc, portsRpc, problemsRpc, pagesRpc, peersRpc, devicesRpc, mcpRpc,
 ]);
 const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 

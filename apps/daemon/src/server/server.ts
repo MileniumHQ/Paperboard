@@ -35,6 +35,9 @@ import { NetworkPort, NETWORK_HOST } from "../peers/networkPort";
 import { PanelSync } from "../peers/panelSync";
 import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
+import { blocksMcp, blocksMcpFor, type BlocksMcp } from "../mcp/server";
+import { blocksTools } from "../mcp/tools";
+import { daemonComputers } from "../mcp/reach";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
 import { BlockFiles, blockFilesFor } from "./blockFiles";
@@ -197,9 +200,11 @@ export async function startPaperCraneServer(
 function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: PaperCraneAuth, networkChanged: () => void, exitForUpdate: () => void) {
     const { tlsIdentity, staticToken } = config;
     const sessions = new DavSessionStore();
+    // made once the peers it reaches other computers through are
+    let mcp: BlocksMcp | null = null;
     const onRequest = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
         try {
-            handleHttpRequest(engine, req, res, { auth, sessions, allowsHost });
+            handleHttpRequest(engine, req, res, { auth, sessions, allowsHost, mcp });
         } catch (err) {
             logger.error(`[Paperboard Server] ${req.method} ${req.url} failed (staying up):`, err);
             try {
@@ -284,6 +289,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     blockFilesFor(engine, () => new BlockFiles(path.join(getLocalDir(), "block-files"), () => peers.ownId())).open(peers);
     blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
+    mcp = blocksMcpFor(engine, () => blocksMcp(blocksTools(daemonComputers(engine, peers))));
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,

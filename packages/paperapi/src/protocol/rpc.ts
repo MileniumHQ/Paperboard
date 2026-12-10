@@ -479,6 +479,8 @@ export const RPC = {
     // the caller stopped waiting for a call it made on this connection: the daemon drops it and tells its block
     "blocks:cancel": { params: object({ callId: text(128) }) },
     "blocks:emit": { params: object({ panelId: panelId(), entry: entry(), payload: shape.optional(shape.json()) }) },
+    // one MCP (JSON-RPC) message to the Blocks MCP; a connection's requests are its own to cancel, and stop when it closes
+    "mcp:message": { params: object({ message: shape.json() }), host: true },
     // which of the panel's events a flow listens for now: "blocks:listened:<panel>" says when that changes
     "blocks:listened": { params: object({ panelId: panelId() }) },
     // a block's files its caller is done with: each computer's daemon deletes those it keeps now, instead of when they
@@ -648,6 +650,8 @@ export interface RpcResults {
     "blocks:templates": { templates: BlockTemplateInfo[] };
     "blocks:call": { result: unknown };
     "blocks:cancel": { cancelled: boolean };
+    // null for a notification, and for a request the client cancelled: neither is answered
+    "mcp:message": { answer: Record<string, unknown> | null };
     "blocks:emit": Ack;
     "blocks:listened": { entries: string[] };
     "blocks:file-release": { released: number };

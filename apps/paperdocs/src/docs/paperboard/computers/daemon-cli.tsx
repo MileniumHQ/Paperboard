@@ -36,6 +36,7 @@ export default function DaemonCliDoc() {
                     <tr><td><PaperCode>pair</PaperCode></td><td>Opens pairing on the daemon running for the data directory, prints the code, and waits until a computer pairs.</td></tr>
                     <tr><td><PaperCode>status</PaperCode></td><td>Shows whether a daemon is running for the data directory, with its version, PID, address and paired computers.</td></tr>
                     <tr><td><PaperCode>closeall</PaperCode></td><td>Stops every panel service and supervised workload (game servers, terminals, bots) for the data directory, whether or not the daemon is running.</td></tr>
+                    <tr><td><PaperCode>mcp</PaperCode></td><td>Lets an AI agent use Paperboard, as an MCP server on stdio.</td></tr>
                     <tr><td><PaperCode>identify</PaperCode></td><td>Prints what this computer is, as Paperboard names it: its OS, what is built on it, the machine it runs in, its motherboard, and an agent operating it.</td></tr>
                     <tr><td><PaperCode>install-service</PaperCode></td><td>Installs, turns on and starts the daemon as a systemd (Linux) or launchd (macOS) service, or a Task Scheduler task (Windows).</td></tr>
                     <tr><td><PaperCode>uninstall-service</PaperCode></td><td>Stops the service and removes it, and on Windows its task and firewall rule. The data directory is kept.</td></tr>
@@ -181,6 +182,26 @@ papercrane --host 127.0.0.1             # only accept this computer`}
                 <PaperCode>daemonRunning</PaperCode> is false when no daemon was running; panel services only run under a daemon, so <PaperCode>services</PaperCode> is then 0.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="mcp">mcp</PaperText>
+            <PaperTable>
+                <thead>
+                    <tr>
+                        <th>Option</th>
+                        <th>Default</th>
+                        <th>What it does</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>~/.paperboard</PaperCode>, or <PaperCode>PAPERBOARD_DIR</PaperCode></td><td>Which running daemon to bring the agent to.</td></tr>
+                </tbody>
+            </PaperTable>
+            <PaperText preset="body" as="p">
+                To set up your agent, see <PaperLink href="/docs/paperboard/ai-agents/">Use Paperboard from an AI agent</PaperLink>.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                It exits 0 when the client closes it, and 3 when no daemon is running.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="identify">identify</PaperText>
             <PaperText preset="body" as="p">
                 Reads the computer the way the daemon does when Paperboard connects, and prints each layer it found. A layer it found nothing for is left out.
@@ -264,7 +285,7 @@ Arch         x64`}
                     <tr><td><PaperCode>0</PaperCode></td><td>Success.</td></tr>
                     <tr><td><PaperCode>1</PaperCode></td><td>The command ran and failed. The reason is printed.</td></tr>
                     <tr><td><PaperCode>2</PaperCode></td><td>The command line was wrong: an unknown option or command, a bad value, or <PaperCode>--headless</PaperCode> with <PaperCode>--start-pairing</PaperCode>. It prints the error and the usage. Nothing starts.</td></tr>
-                    <tr><td><PaperCode>3</PaperCode></td><td><PaperCode>status</PaperCode> only: no daemon is running for the data directory.</td></tr>
+                    <tr><td><PaperCode>3</PaperCode></td><td><PaperCode>status</PaperCode> and <PaperCode>mcp</PaperCode>: no daemon is running for the data directory.</td></tr>
                     <tr><td><PaperCode>75</PaperCode></td><td>The daemon stopped so its service starts the new version an update put in place.</td></tr>
                     <tr><td><PaperCode>130</PaperCode></td><td><PaperCode>pair</PaperCode> was cancelled with Ctrl+C.</td></tr>
                 </tbody>

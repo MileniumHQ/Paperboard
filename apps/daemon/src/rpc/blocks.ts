@@ -14,6 +14,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { blockFilesIn, blockSecretsIn } from "@mileniumhq/paperapi/blocksSchema";
 import { blockFilesFor } from "../server/blockFiles";
 import { blockSecretsFor } from "../server/blockSecrets";
+import type { BlockInfo } from "@mileniumhq/paperapi/blocks";
 
 export function ownNamespace(panelId: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), panelId)!;
@@ -59,10 +60,53 @@ function waitingOn(ws: RpcContext["ws"]): Waiting {
 }
 
 /** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
-const thisComputer = (ctx: RpcContext) => {
-    const computers = ctx.peers?.computers() ?? [];
+const thisComputer = (peers: RpcContext["peers"]) => {
+    const computers = peers?.computers() ?? [];
     return computers.length > 1 ? computers.find((c) => c.isThis)!.name : "this computer";
 };
+
+/** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name, nor a template. */
+export function listedBlocks(panelId?: string): BlockInfo[] {
+    return blocksRegistry
+        .list(panelId)
+        .filter((e) => e.schema?.internal !== true && !isTemplate(e.action))
+        .map((e) => ({ panelId: e.panelId, entry: e.action, ...(e.project !== undefined ? { project: e.project } : {}), schema: e.schema }));
+}
+
+/** Who calls a block, and how they stop waiting. */
+export interface BlockCaller {
+    /** the calling panel; null for a host credential */
+    caller: string | null;
+    /** the caller's socket; null for a caller in the daemon's own process */
+    ws: WebSocket | null;
+    signal: AbortSignal;
+    onProgress?: (done: number) => void;
+}
+
+/**
+ * Calls a block on this computer, as a flow does: the files and secrets the
+ * request hands on become the called panel's to read, and those it gives
+ * back its caller's.
+ */
+export async function callBlock(engine: RpcContext["engine"], peers: RpcContext["peers"], panelId: string, entry: string, request: unknown, from: BlockCaller): Promise<unknown> {
+    // a panel this computer doesn't have is said apart from a service that isn't up (yet)
+    if (!blocksRegistry.hasPanel(panelId) && !engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on ${thisComputer(peers)}`, ErrorCode.NOT_FOUND);
+    if (engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on ${thisComputer(peers)}`, ErrorCode.DISABLED);
+    const files = blockFilesFor(engine);
+    const secrets = blockSecretsFor(engine);
+    let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
+    let handedSecrets: Awaited<ReturnType<typeof secrets.handOn>> | undefined;
+    let answer: unknown;
+    try {
+        handedSecrets = await secrets.handOn(request, from.caller, panelId, from.signal);
+        handed = await files.handOn(handedSecrets.request, from.caller, panelId, from.signal);
+        answer = await blocksRegistry.call(panelId, entry, [handed.request], from.ws, from.caller, from.onProgress, from.signal);
+        return answer;
+    } finally {
+        if (handedSecrets) secrets.settle(handedSecrets.brought, answer, panelId, from.caller);
+        if (handed) await files.settle(handed.brought, answer, panelId, from.caller);
+    }
+}
 
 const conflict = (what: string, panelId: string) =>
     `Registry namespace is owned by another socket: ${what} for panel "${panelId}" conflicts`;
@@ -106,12 +150,7 @@ export const blocksRpc = rpcModule({
     // an internal block is its panel's own, called by name: never listed,
     // so no toolbox, flow or agent is offered it. A template is no block;
     // blocks:templates lists those
-    "blocks:list": ({ panelId }) => ({
-        entries: blocksRegistry
-            .list(panelId)
-            .filter((e) => e.schema?.internal !== true && !isTemplate(e.action))
-            .map((e) => ({ panelId: e.panelId, entry: e.action, ...(e.project !== undefined ? { project: e.project } : {}), schema: e.schema })),
-    }),
+    "blocks:list": ({ panelId }) => ({ entries: listedBlocks(panelId) }),
     "blocks:templates": ({ panelId }) => ({
         templates: blocksRegistry
             .list(panelId)
@@ -120,35 +159,24 @@ export const blocksRpc = rpcModule({
     }),
     "blocks:call": ({ panelId, entry, request, callId, progress }, ctx) =>
         answeredAs(async () => {
-            // a panel this computer doesn't have is said apart from a service that isn't up (yet)
-            if (!blocksRegistry.hasPanel(panelId) && !ctx.engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on ${thisComputer(ctx)}`, ErrorCode.NOT_FOUND);
-            if (ctx.engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on ${thisComputer(ctx)}`, ErrorCode.DISABLED);
             if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
-            // how far it has come goes to this caller alone
-            const onProgress = progress ? (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) : undefined;
             const calls = waitingOn(ctx.ws);
             if (callId !== undefined && calls.named.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
-            // the files and secrets it hands on become the called panel's to read, and those it gives back its caller's
-            const files = blockFilesFor(ctx.engine);
-            const secrets = blockSecretsFor(ctx.engine);
-            const caller = ctx.callerPanelId();
             const cancel = new AbortController();
             calls.all.add(cancel);
             if (callId !== undefined) calls.named.set(callId, cancel);
             if (ctx.ws.readyState !== WebSocket.OPEN) cancel.abort(new Error(STOPPED_WAITING));
-            let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
-            let handedSecrets: Awaited<ReturnType<typeof secrets.handOn>> | undefined;
-            let answer: unknown;
             try {
-                handedSecrets = await secrets.handOn(request ?? null, caller, panelId, cancel.signal);
-                handed = await files.handOn(handedSecrets.request, caller, panelId, cancel.signal);
-                answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, cancel.signal);
-                return answer;
+                return await callBlock(ctx.engine, ctx.peers, panelId, entry, request ?? null, {
+                    caller: ctx.callerPanelId(),
+                    ws: ctx.ws,
+                    signal: cancel.signal,
+                    // how far it has come goes to this caller alone
+                    ...(progress ? { onProgress: (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) } : {}),
+                });
             } finally {
                 calls.all.delete(cancel);
                 if (callId !== undefined) calls.named.delete(callId);
-                if (handedSecrets) secrets.settle(handedSecrets.brought, answer, panelId, caller);
-                if (handed) await files.settle(handed.brought, answer, panelId, caller);
             }
         }),
     // a panel lets go as itself; only a host (another computer's daemon) lets go for a panel it names

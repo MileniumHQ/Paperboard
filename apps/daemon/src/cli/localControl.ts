@@ -60,8 +60,10 @@ function readHandshake(): Handshake {
 
 export interface LocalDaemon {
     handshake: Handshake;
-    /** Asks the daemon; the answer is checked against the action's shape (PaperAPI's protocol/rpc.ts). */
-    call<A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs?: number): Promise<RpcResult<A>>;
+    /** Asks the daemon; the answer is checked against the action's shape (PaperAPI's protocol/rpc.ts). A null timeout waits as long as it takes. */
+    call<A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs?: number | null): Promise<RpcResult<A>>;
+    /** false once the connection closed, as it does when the daemon stops: nothing more can be asked on it */
+    isOpen(): boolean;
     close(): void;
 }
 
@@ -110,7 +112,7 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
     });
 
     let nextId = 1;
-    const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+    const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> | undefined }>();
     const failAll = (err: Error) => {
         for (const [, p] of pending) { clearTimeout(p.timer); p.reject(err); }
         pending.clear();
@@ -130,10 +132,10 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
     ws.on("close", () => failAll(new Error("The daemon closed the connection.")));
     ws.on("error", (err) => failAll(err));
 
-    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs = RPC_TIMEOUT_MS): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
+    const call = <A extends RpcAction>(action: A, params?: RpcParams<A>, timeoutMs: number | null = RPC_TIMEOUT_MS): Promise<RpcResult<A>> => new Promise((resolve, reject) => {
         if (ws.readyState !== WebSocket.OPEN) { reject(new Error("The connection to the daemon is closed.")); return; }
         const id = nextId++;
-        const timer = setTimeout(() => {
+        const timer = timeoutMs === null ? undefined : setTimeout(() => {
             pending.delete(id);
             reject(new Error(`The daemon did not answer ${action} within ${timeoutMs / 1000} seconds.`));
         }, timeoutMs);
@@ -146,7 +148,7 @@ export async function connectLocalDaemon(): Promise<LocalDaemon> {
     });
 
     if (handshake.token) await call("auth:verify", { token: handshake.token });
-    return { handshake, call, close: () => ws.close() };
+    return { handshake, call, isOpen: () => ws.readyState === WebSocket.OPEN, close: () => ws.close() };
 }
 
 type PairingStatus = RpcResult<"system:pairing-status">;

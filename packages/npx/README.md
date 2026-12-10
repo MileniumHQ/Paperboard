@@ -36,6 +36,7 @@ npx @mileniumhq/paperboard serve --port 45465
 npx @mileniumhq/paperboard install-service    # run it in the background, starting with the computer
 npx @mileniumhq/paperboard pair               # show a pairing code on the running daemon
 npx @mileniumhq/paperboard status
+npx @mileniumhq/paperboard mcp                # give an AI agent Paperboard's blocks, over MCP on stdio
 ```
 
 The daemon comes from the same signed release Paperboard's own updater reads:

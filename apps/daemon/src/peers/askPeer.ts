@@ -20,14 +20,44 @@ export class PeerRefusal extends Error {
     }
 }
 
+/** The peer couldn't be reached at these addresses: nothing was asked, so asking at others is safe. */
+export class PeerUnreachable extends Error {}
+
+/** How long an ask waits for its answer, and what stops it. */
+export interface AskOptions {
+    /** milliseconds to wait for the answer once the peer is reached; null waits as long as it takes (a block that runs) */
+    waitMs?: number | null;
+    /** stops waiting: the connection closes, and the peer drops the call with it */
+    signal?: AbortSignal;
+}
+
 /** Throws PeerRefusal when the peer answered with an error, anything else when it couldn't be asked. */
-export async function askPeer(peer: PeerEndpoint, action: string, params: Record<string, unknown> = {}): Promise<{ answer: unknown; host: string; port: number }> {
-    const { socket, host } = await dialPinned(peer.hosts, peer.port, peer.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD, token: peer.token }).result;
+export async function askPeer(peer: PeerEndpoint, action: string, params: Record<string, unknown> = {}, options: AskOptions = {}): Promise<{ answer: unknown; host: string; port: number }> {
+    const { signal } = options;
+    signal?.throwIfAborted();
+    const dial = dialPinned(peer.hosts, peer.port, peer.cert, { timeoutMs: HANDSHAKE_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD, token: peer.token });
+    const stopDialing = () => dial.cancel();
+    signal?.addEventListener("abort", stopDialing, { once: true });
+    let dialed: Awaited<typeof dial.result>;
     try {
+        dialed = await dial.result;
+    } catch (err) {
+        signal?.throwIfAborted();
+        throw new PeerUnreachable(err instanceof Error ? err.message : String(err), { cause: err });
+    } finally {
+        signal?.removeEventListener("abort", stopDialing);
+    }
+    const { socket, host } = dialed;
+    try {
+        const waitMs = options.waitMs === undefined ? HANDSHAKE_TIMEOUT_MS : options.waitMs;
         const answer = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error("The other computer didn't answer in time")), HANDSHAKE_TIMEOUT_MS);
+            const timer = waitMs === null ? undefined : setTimeout(() => reject(new Error("The other computer didn't answer in time")), waitMs);
+            const stop = () => reject(signal!.reason instanceof Error ? signal!.reason : new Error(String(signal!.reason)));
+            signal?.addEventListener("abort", stop, { once: true });
+            if (signal?.aborted) stop();
             const settle = (done: () => void) => {
                 clearTimeout(timer);
+                signal?.removeEventListener("abort", stop);
                 done();
             };
             socket.on("error", (err) => settle(() => reject(err)));

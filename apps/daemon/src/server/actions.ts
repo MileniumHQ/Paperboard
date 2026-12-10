@@ -39,7 +39,8 @@ export interface PendingActionCall {
     reject: (error: Error) => void;
     // hears how far the block has come, for a caller that asked; a call has no deadline
     onProgress: ((done: number) => void) | undefined;
-    callerWs: WebSocket;
+    // null for a caller in the daemon's own process (the MCP), which stops waiting by its signal
+    callerWs: WebSocket | null;
     // the socket the block is registered on: the only socket whose
     // action_reply may settle this call
     targetWs: WebSocket;
@@ -308,7 +309,7 @@ export class BlocksRegistry {
         panelId: string,
         action: string,
         args: unknown[] = [],
-        callerWs: WebSocket,
+        callerWs: WebSocket | null,
         callerPanelId: string | null = null,
         onProgress?: (done: number) => void,
         cancelled?: AbortSignal,
