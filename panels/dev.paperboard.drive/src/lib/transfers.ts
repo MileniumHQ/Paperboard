@@ -139,7 +139,11 @@ export interface Bring {
     from: { drive: Drive; place: string } | { remote: RemoteDrive };
 }
 
-/** A transfer under way: its id, and where what it brought is once it's over, or why it failed. */
+/**
+ * A transfer under way: its id, and where what it brought is once it's over,
+ * or why it failed. One started `awaited` tells only its caller why it failed:
+ * the list shows it while it runs, never as a failed row.
+ */
 export interface Started {
     id: string;
     landed: Promise<string[]>;
@@ -188,7 +192,7 @@ export class Transfers {
     }
 
     /** Starts copying or moving; or, with no word on what to do about them, says which names are taken. */
-    async bring(request: Bring): Promise<{ taken: string[]; id: string | null; landed: Promise<string[]> | null }> {
+    async bring(request: Bring, awaited = false): Promise<{ taken: string[] } | ({ taken: [] } & Started)> {
         const { place, folder, effect, from } = request;
         const paths = outermost(request.paths);
         if (paths.length === 0) throw new Error("Nothing to copy.");
@@ -204,13 +208,13 @@ export class Transfers {
             beside.add(rel);
         }
         const taken = await into.takenIn(folder, paths.filter((rel) => !beside.has(rel)).map(baseOf));
-        if (taken.length > 0 && !request.exists) return { taken, id: null, landed: null };
+        if (taken.length > 0 && !request.exists) return { taken };
         // what was asked about is replaced, once: not what takes its name later, or what else of this one lands there
         const replaced = new Set<string>();
         const asked = new Set(taken);
         for (const rel of paths) if (request.exists === "replace" && !beside.has(rel) && asked.delete(baseOf(rel))) replaced.add(rel);
-        const { id, landed } = this.start(place, folder, effect, paths.map(baseOf), true, (running) => this.copy(running, into, { ...request, paths }, (rel) => (replaced.has(rel) ? "replace" : "both")));
-        return { taken: [], id, landed };
+        const started = this.start(place, folder, effect, paths.map(baseOf), true, awaited, (running) => this.copy(running, into, { ...request, paths }, (rel) => (replaced.has(rel) ? "replace" : "both")));
+        return { taken: [], ...started };
     }
 
     /** Copies backups into a folder, each as one archive, one after another. */
@@ -219,7 +223,7 @@ export class Transfers {
         const into = await this.options.drive(place);
         const total = backups.reduce((sum, { size }) => sum + size, 0);
         await needRoom(into.root, total);
-        const { id } = this.start(place, folder, "copy", backups.map(({ name }) => name), false, async (running) => {
+        const { id } = this.start(place, folder, "copy", backups.map(({ name }) => name), false, false, async (running) => {
             const arrival = await into.receive(folder);
             try {
                 let before = 0;
@@ -242,11 +246,11 @@ export class Transfers {
     }
 
     /** Puts files of a backup in a folder: what it replaces goes to the trash. */
-    async bringVersion(place: string, folder: string, version: Version, asked: readonly string[], exists: "both" | "replace"): Promise<Started> {
+    async bringVersion(place: string, folder: string, version: Version, asked: readonly string[], exists: "both" | "replace", awaited = false): Promise<Started> {
         const paths = outermost(asked);
         if (paths.length === 0) throw new Error("Nothing to restore.");
         const into = await this.options.drive(place);
-        return this.start(place, folder, "restore", paths.map(baseOf), false, async (running) => {
+        return this.start(place, folder, "restore", paths.map(baseOf), false, awaited, async (running) => {
             // the folder may be gone since
             const arrival = await into.receive(await into.makeFolders(folder));
             try {
@@ -264,11 +268,11 @@ export class Transfers {
     }
 
     /** Packs things of a place into one zip. */
-    async zip(place: string, asked: readonly string[]): Promise<Started> {
+    async zip(place: string, asked: readonly string[], awaited = false): Promise<Started> {
         const paths = outermost(asked);
         if (paths.length === 0) throw new Error("Nothing to download.");
         const drive = await this.options.drive(place);
-        return this.start(place, parentOf(paths[0]!), "zip", paths.map(baseOf), true, (running) => this.pack(running, drive, paths));
+        return this.start(place, parentOf(paths[0]!), "zip", paths.map(baseOf), true, awaited, (running) => this.pack(running, drive, paths));
     }
 
     private async pack(running: Running, drive: Drive, paths: string[]): Promise<string[]> {
@@ -333,7 +337,7 @@ export class Transfers {
         for (const { stop } of this.running.values()) stop.abort(new Error("Drive is closing"));
     }
 
-    private start(place: string, folder: string, effect: DriveTransfer["effect"], names: string[], cancelable: boolean, run: (running: Running) => Promise<string[]>): Started {
+    private start(place: string, folder: string, effect: DriveTransfer["effect"], names: string[], cancelable: boolean, awaited: boolean, run: (running: Running) => Promise<string[]>): Started {
         const id = randomBytes(8).toString("hex");
         const running: Running = { shown: { id, place, folder, effect, name: names[0]!, count: names.length, done: 0, total: 0, cancelable }, stop: new AbortController(), toldAt: Date.now(), shows: false, linksLeft: 0 };
         this.running.set(id, running);
@@ -344,17 +348,17 @@ export class Transfers {
         }, SHOWN_AFTER_MS);
         const landed = run(running).finally(() => clearTimeout(shows));
         landed.then(
-            (landed) => {
+            (paths) => {
                 this.running.delete(id);
                 this.dropFailedMatching(running.shown);
                 this.tell();
-                if (effect === "zip") return this.options.onPacked(id, landed[0]!);
+                if (effect === "zip") return this.options.onPacked(id, paths[0]!);
                 this.options.changed(place, [folder]);
-                this.options.onArrived(running.shown, landed, running.linksLeft);
+                this.options.onArrived(running.shown, paths, running.linksLeft);
             },
             (err: unknown) => {
-                // quiet: the list says why, until it's dismissed
-                if (running.stop.signal.aborted) this.running.delete(id);
+                // quiet: the list says why, until it's dismissed; one awaited tells its caller
+                if (running.stop.signal.aborted || awaited) this.running.delete(id);
                 else {
                     // replace an earlier failure for the same transfer instead of stacking duplicates
                     this.dropFailedMatching(running.shown, id);

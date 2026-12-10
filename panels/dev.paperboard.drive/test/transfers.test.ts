@@ -4,7 +4,7 @@ import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { Drive, PART_PREFIX, UPLOAD_IDLE_MS } from "../src/lib/drive";
-import type { RemoteDrive } from "../src/lib/transfers";
+import type { RemoteDrive, Started } from "../src/lib/transfers";
 import { openDrive } from "./helpers/drive";
 import { setUpTransfers } from "./helpers/transfers";
 
@@ -75,7 +75,7 @@ describe("copies and moves", () => {
         const { a, b, bring } = await setUpTransfers();
         a.put("Trip/new.txt", "new");
         b.put("Trip/old.txt", "old");
-        expect(await bring({ paths: ["Trip"] })).toEqual({ taken: ["Trip"], id: null, landed: null });
+        expect(await bring({ paths: ["Trip"] })).toEqual({ taken: ["Trip"] });
         expect(names(b.root)).toEqual(["Trip"]);
         await bring({ paths: ["Trip"], exists: "both" });
         expect(names(b.root)).toEqual(["Trip", "Trip 2"]);
@@ -214,7 +214,7 @@ describe("copies and moves", () => {
             },
         };
         a.put("Trip/two.txt", "two");
-        ({ id } = (await transfers.bring({ place: "b", folder: "", effect: "copy", paths: ["Trip"], from: { remote: slow } })) as { id: string });
+        ({ id } = (await transfers.bring({ place: "b", folder: "", effect: "copy", paths: ["Trip"], from: { remote: slow } })) as Started);
         while (names(b.root).length > 0 || transfers.list().length > 0 || b.drive.uploading() > 0) await new Promise((r) => setImmediate(r));
         expect(shown()).toEqual([]);
         expect(names(b.root)).toEqual([]);
