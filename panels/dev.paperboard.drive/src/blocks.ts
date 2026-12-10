@@ -302,8 +302,6 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 run: async ({ item, computer, folder }: { item: string; computer?: string; folder?: string }) => {
                     const from = await hooks.source(computer ?? null);
                     const started = await hooks.transfers.bring({ place: OWN_PLACE, folder: folder ?? "", effect: "copy", exists: "both", paths: [item], from }, true);
-                    // one of the same name stays, so nothing is ever taken
-                    if (!("landed" in started)) throw new Error(`“${baseOf(item)}” is already there.`);
                     return (await started.landed)[0]!;
                 },
             },

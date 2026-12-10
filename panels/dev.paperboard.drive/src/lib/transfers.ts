@@ -192,6 +192,8 @@ export class Transfers {
     }
 
     /** Starts copying or moving; or, with no word on what to do about them, says which names are taken. */
+    bring(request: Bring & { exists: NonNullable<Bring["exists"]> }, awaited?: boolean): Promise<{ taken: [] } & Started>;
+    bring(request: Bring, awaited?: boolean): Promise<{ taken: string[] } | ({ taken: [] } & Started)>;
     async bring(request: Bring, awaited = false): Promise<{ taken: string[] } | ({ taken: [] } & Started)> {
         const { place, folder, effect, from } = request;
         const paths = outermost(request.paths);
