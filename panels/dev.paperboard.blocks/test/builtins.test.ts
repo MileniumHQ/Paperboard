@@ -3,8 +3,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { BUILTIN_BLOCKS } from "../src/lib/blockDefs";
-import { runHat, type Host } from "../src/lib/interpreter";
-import { WEB_MAX_CHARS, web, webRefusal } from "../src/lib/library";
+import { MAX_LOOP_ITERATIONS, runHat, type Host } from "../src/lib/interpreter";
+import { WEB_MAX_CHARS, isPrime, web, webRefusal } from "../src/lib/library";
 import { BUILTIN } from "../src/lib/names";
 import { scheduleOf } from "../src/lib/schedule";
 import { block, num, saved, steps, text, top, type Json } from "./helpers/workspace";
@@ -90,6 +90,8 @@ describe("text and list blocks real flows need", () => {
     test("pad fills one end to a length, with spaces when given nothing, and leaves longer text be", async () => {
         const pad = (t: string, length: number, side: string, with_: string) => v(BUILTIN.textPad, { fields: { SIDE: side }, inputs: { TEXT: text(t), LENGTH: num(length), WITH: text(with_) } });
         expect(await values(pad("7", 3, "START", "0"), pad("ab", 4, "END", ""), pad("12345", 3, "START", "0"))).toEqual(["007", "ab  ", "12345"]);
+        // characters, as Length counts them, in the text and in the fill
+        expect(await values(pad("👋", 3, "START", "0"), pad("a", 4, "END", "🙂-"), pad("👋👋", 2, "START", "0"))).toEqual(["00👋", "a🙂-🙂", "👋👋"]);
         await expect(values(pad("7", 2.5, "START", "0"))).rejects.toThrow("Pad to a whole number of characters");
     });
 
@@ -131,6 +133,42 @@ describe("text and list blocks real flows need", () => {
         const h = host();
         await runHat(top(ws, BUILTIN.onRun), null, ws, h.host);
         expect(h.logs).toEqual(["1. a", "2. b"]);
+    });
+});
+
+describe("the interpreter's edges", () => {
+    test("a loop may go round exactly the limit, and one that would go round again is stopped", async () => {
+        const repeat = (times: number) => ({ type: "controls_repeat_ext", inputs: { TIMES: num(times) } });
+        expect(await run([repeat(MAX_LOOP_ITERATIONS), log(text("after"))])).toEqual(["after"]);
+        await expect(run([repeat(MAX_LOOP_ITERATIONS + 1)])).rejects.toThrow(`went round ${MAX_LOOP_ITERATIONS} times`);
+        await expect(run([{ type: "controls_whileUntil", fields: { MODE: "WHILE" }, inputs: { BOOL: v("logic_boolean", { fields: { BOOL: "TRUE" } }) } }])).rejects.toThrow(`went round ${MAX_LOOP_ITERATIONS} times`);
+    });
+
+    test("objects are equal whatever order their keys came in, and only to objects with the same keys", async () => {
+        const json = (t: string) => v(BUILTIN.jsonParse, { inputs: { TEXT: text(t) } });
+        const eq = (a: string, b: string) => v("logic_compare", { fields: { OP: "EQ" }, inputs: { A: json(a), B: json(b) } });
+        expect(await values(eq(`{"a":1,"b":[1,{"c":2,"d":3}]}`, `{"b":[1,{"d":3,"c":2}],"a":1}`), eq(`{"a":1}`, `{"a":1,"b":2}`), eq(`[1,2]`, `{"0":1,"1":2}`))).toEqual(["true", "false", "false"]);
+    });
+
+    test("length and find count characters the way Letter # does, an emoji as one", async () => {
+        const word = text("👋 hi");
+        expect(
+            await values(
+                v("text_length", { inputs: { VALUE: word } }),
+                v("text_indexOf", { fields: { END: "FIRST" }, inputs: { VALUE: word, FIND: text("h") } }),
+                v("text_charAt", { fields: { WHERE: "FROM_START" }, inputs: { VALUE: word, AT: num(3) } }),
+                v("text_indexOf", { fields: { END: "LAST" }, inputs: { VALUE: word, FIND: text("x") } }),
+            ),
+        ).toEqual(["4", "3", "h", "0"]);
+    });
+
+    test("is prime answers at once, even for the largest whole number a block holds exactly", () => {
+        const primes = [2, 3, 37, 41, 7919, 2_147_483_647, 9_007_199_254_740_881];
+        const composites = [-7, 0, 1, 1.5, 4, 1369, 561, 3_215_031_751, 2_147_483_647 * 3, 2 ** 60];
+        const started = performance.now();
+        expect(primes.filter(isPrime)).toEqual(primes);
+        expect(composites.filter(isPrime)).toEqual([]);
+        expect(performance.now() - started).toBeLessThan(500);
     });
 });
 

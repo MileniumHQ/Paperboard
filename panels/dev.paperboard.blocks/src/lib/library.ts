@@ -225,10 +225,35 @@ export function standardDeviation(nums: number[]): number {
     return Math.sqrt(nums.reduce((a, b) => a + (b - mean) ** 2, 0) / nums.length);
 }
 
+const SMALL_PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+
+// Miller–Rabin with these bases is exact below 3.3 × 10^24, and every number
+// a block holds past 2^53 is even; dividing by every number up to the root
+// instead held the service for seconds
 export function isPrime(n: number): boolean {
     if (!Number.isInteger(n) || n < 2) return false;
-    for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
-    return true;
+    for (const p of SMALL_PRIMES) if (n % p === 0) return n === p;
+    const big = BigInt(n);
+    let d = big - 1n;
+    let twos = 0;
+    while (d % 2n === 0n) {
+        d /= 2n;
+        twos++;
+    }
+    const power = (base: bigint, exp: bigint) => {
+        let out = 1n;
+        for (base %= big; exp > 0n; exp >>= 1n, base = (base * base) % big) if (exp & 1n) out = (out * base) % big;
+        return out;
+    };
+    return SMALL_PRIMES.every((p) => {
+        let x = power(BigInt(p), d);
+        if (x === 1n || x === big - 1n) return true;
+        for (let r = 1; r < twos; r++) {
+            x = (x * x) % big;
+            if (x === big - 1n) return true;
+        }
+        return false;
+    });
 }
 
 export function regex(pattern: string): RegExp {
@@ -262,10 +287,13 @@ export const MAX_PAD = 10_000;
 /** Text made `length` long by adding `with` (a space when empty) at its start or end; longer text stays as it is. */
 export function pad(text: string, length: number, side: string, with_: string): string {
     if (!Number.isInteger(length) || length < 0 || length > MAX_PAD) throw new Error(`Pad to a whole number of characters, 0 to ${MAX_PAD}`);
-    const fill = with_ || " ";
-    if (side === "START") return text.padStart(length, fill);
-    if (side === "END") return text.padEnd(length, fill);
-    throw new Error(`Unknown side ${side}`);
+    if (side !== "START" && side !== "END") throw new Error(`Unknown side ${side}`);
+    // characters, as Length counts them: an emoji is one, in the text and in the fill
+    const fill = [...(with_ || " ")];
+    const missing = length - [...text].length;
+    if (missing <= 0) return text;
+    const padding = Array.from({ length: missing }, (_, i) => fill[i % fill.length]).join("");
+    return side === "START" ? padding + text : text + padding;
 }
 
 /** The most decimals a number is written with. */
