@@ -3,9 +3,9 @@
 // are): the latter in a block of its own, so a block can take its place.
 // It asks each time it opens; until the answer comes it shows what it was
 // last told. A value no longer offered stays as it was saved, so a flow never
-// changes under you: running it says the choice is gone. Only changing what
-// the dropdown follows (the software a version is of) moves it, to the first
-// choice offered beside the new inputs.
+// changes under you: running it says the choice is gone. Only changing an
+// input the dropdown follows (the software a version is of) moves it, to the
+// first choice offered beside the new inputs.
 import * as Blockly from "blockly";
 import type { BlockChoice } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -125,6 +125,8 @@ interface FieldConfig {
     empty?: EmptyChoice;
     /** the choices are suggestions: "other…" asks for any value of this kind, by name */
     other?: { kind: "text" | "number"; name: string };
+    /** the block's other inputs the choices are listed by: changing one moves a value they don't offer */
+    follows?: string[];
 }
 
 /** A dropdown with nothing to pick: empty text, which runs as a missing input. */
@@ -141,10 +143,10 @@ class ChoicesField extends Blockly.FieldDropdown {
     declare private followed: number | undefined;
 
     static override fromJson(options: Blockly.FieldDropdownFromJsonConfig & FieldConfig): ChoicesField {
-        const { panelId, entry, input, typeRef, empty, other } = options;
+        const { panelId, entry, input, typeRef, empty, other, follows } = options;
         if (!typeRef && (!panelId || !entry || !input)) throw new Error(`${CHOICES_FIELD} needs panelId, entry and input, or a typeRef`);
         return new ChoicesField({
-            ...(typeRef ? { typeRef } : { panelId, entry, input, ...(options.options ? { options: options.options } : {}), ...(other ? { other } : {}) }),
+            ...(typeRef ? { typeRef } : { panelId, entry, input, ...(options.options ? { options: options.options } : {}), ...(other ? { other } : {}), ...(follows ? { follows } : {}) }),
             ...(empty ? { empty } : {}),
         });
     }
@@ -216,8 +218,13 @@ class ChoicesField extends Blockly.FieldDropdown {
         return value;
     }
 
+    /** Whether changing `input` beside it can change what it offers. */
+    follows(input: string): boolean {
+        return this.config.follows?.includes(input) ?? false;
+    }
+
     /**
-     * The inputs beside it changed: asks for the choices they offer now, and a
+     * An input it follows changed: asks for the choices offered now, and a
      * value those don't hold moves to the first one, or to "none" when there
      * are none. A suggestion's typed value stays while nothing is suggested.
      */
@@ -255,21 +262,25 @@ class ChoicesField extends Blockly.FieldDropdown {
     }
 }
 
-/** The dropdowns in `parent`'s inputs that follow their siblings, but for the one in `changed`. */
-function followers(parent: Blockly.Block | null, changed: Blockly.Block | null): ChoicesField[] {
-    if (!parent) return [];
+/** The dropdowns in `parent`'s inputs that follow its input `changed`. */
+function followers(parent: Blockly.Block | null, changed: string | null | undefined): ChoicesField[] {
+    if (!parent || !changed) return [];
     return parent.inputList.flatMap((input) => {
-        const held = input.connection?.targetBlock();
-        const field = held && held !== changed ? held.getField("VALUE") : null;
-        return field instanceof ChoicesField ? [field] : [];
+        const field = input.name !== changed ? input.connection?.targetBlock()?.getField("VALUE") : null;
+        return field instanceof ChoicesField && field.follows(changed) ? [field] : [];
     });
+}
+
+/** The name of the input of `parent` that holds `child`. */
+function inputHolding(parent: Blockly.Block | null, child: Blockly.Block | null): string | undefined {
+    return child ? parent?.inputList.find((input) => input.connection?.targetBlock() === child)?.name : undefined;
 }
 
 /**
  * A change someone made on the canvas: a value typed or picked in a block's
- * input, or a block put in or taken out of one. The block's other dropdowns
- * check what they hold against the choices beside its inputs now. Settles
- * once they all have; one that couldn't ask says so where the person sees it.
+ * input, or a block put in or taken out of one. The block's dropdowns that
+ * follow that input check what they hold against the choices offered now.
+ * Settles once they all have; one that couldn't ask says so where the person sees it.
  */
 export async function followInputs(event: Blockly.Events.Abstract): Promise<void> {
     const ws = event.workspaceId ? Blockly.Workspace.getById(event.workspaceId) : null;
@@ -278,12 +289,13 @@ export async function followInputs(event: Blockly.Events.Abstract): Promise<void
     if (event.type === Blockly.Events.BLOCK_CHANGE) {
         const change = event as Blockly.Events.BlockChange;
         const changed = change.element === "field" && change.blockId ? ws.getBlockById(change.blockId) : null;
-        fields.push(...followers(changed?.getParent() ?? null, changed));
+        const parent = changed?.getParent() ?? null;
+        fields.push(...followers(parent, inputHolding(parent, changed)));
     } else if (event.type === Blockly.Events.BLOCK_MOVE) {
         const move = event as Blockly.Events.BlockMove;
         if (move.oldParentId === move.newParentId && move.oldInputName === move.newInputName) return;
-        const moved = move.blockId ? ws.getBlockById(move.blockId) : null;
-        for (const id of new Set([move.oldParentId, move.newParentId])) fields.push(...followers(id ? ws.getBlockById(id) : null, moved));
+        fields.push(...followers(move.oldParentId ? ws.getBlockById(move.oldParentId) : null, move.oldInputName));
+        fields.push(...followers(move.newParentId ? ws.getBlockById(move.newParentId) : null, move.newInputName));
     }
     await Promise.all(
         fields.map((field) =>

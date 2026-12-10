@@ -110,6 +110,7 @@ function settingsBlocks(ctx: Server, source: SettingsSource): { value: BlockValu
                         const found = (await settingsOf(ctx, source)).find(({ setting }) => setting.id === id);
                         return found ? valueChoices(found.setting) : [];
                     },
+                    follows: ["setting"],
                 },
             },
             run: async ({ setting: id, value }: { setting: string; value: string }) => {

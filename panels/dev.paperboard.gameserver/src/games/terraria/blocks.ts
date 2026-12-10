@@ -45,6 +45,7 @@ export function terrariaBlocks(ctx: Server): BlockSet {
                             const { releases, tmodloaderReleases } = await runGameCall(ctx, "terrariaVersions", undefined);
                             return (software === "tmodloader" ? tmodloaderReleases : releases).map(({ version }) => ({ label: version, value: version }));
                         },
+                        follows: ["software"],
                     },
                 },
                 run: async ({ software, version }: { software: "vanilla" | "tmodloader"; version: string }) => {
