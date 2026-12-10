@@ -92,7 +92,8 @@ export interface BlocksHandle {
      * Hears whether a switched-on flow starts from the event: once it's
      * known, and each time that changes. An event costly to watch for (a
      * folder's files) is watched only while one does. A failure to find out
-     * goes to onError, and is tried again when the connection comes back.
+     * goes to onError, and is tried again when the connection comes back;
+     * the listener hears the answer then, even when it's unchanged.
      * Returns the stop.
      */
     onListening(event: string, listener: (listening: boolean) => void, onError: (err: unknown) => void): () => void;
@@ -473,12 +474,20 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             if (!registered.events.has(own("event", eventId))) throw new Error(`Event "${eventId}" is not registered${project ? ` in project "${project}"` : ""}`);
             const entry = blockEntry("event", eventId, project);
             let was: boolean | null = null;
-            return backend.listened(panelId, (entries) => {
-                const now = entries.includes(entry);
-                if (now === was) return;
-                was = now;
-                listener(now);
-            }, onError);
+            return backend.listened(
+                panelId,
+                (entries) => {
+                    const now = entries.includes(entry);
+                    if (now === was) return;
+                    was = now;
+                    listener(now);
+                },
+                (err) => {
+                    // the next answer is heard even when it's the same: it says finding out works again
+                    was = null;
+                    onError(err);
+                },
+            );
         },
     };
 }
