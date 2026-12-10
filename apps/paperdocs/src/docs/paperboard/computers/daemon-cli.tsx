@@ -36,7 +36,7 @@ export default function DaemonCliDoc() {
                     <tr><td><PaperCode>pair</PaperCode></td><td>Opens pairing on the daemon running for the data directory, prints the code, and waits until a computer pairs.</td></tr>
                     <tr><td><PaperCode>status</PaperCode></td><td>Shows whether a daemon is running for the data directory, with its version, PID, address and paired computers.</td></tr>
                     <tr><td><PaperCode>closeall</PaperCode></td><td>Stops every panel service and supervised workload (game servers, terminals, bots) for the data directory, whether or not the daemon is running.</td></tr>
-                    <tr><td><PaperCode>mcp</PaperCode></td><td>Gives an AI agent the blocks of every panel, on this computer and the ones paired with it, as an MCP server on stdio. The daemon has to be running.</td></tr>
+                    <tr><td><PaperCode>mcp</PaperCode></td><td>Lets an AI agent use Paperboard, as an MCP server on stdio.</td></tr>
                     <tr><td><PaperCode>identify</PaperCode></td><td>Prints what this computer is, as Paperboard names it: its OS, what is built on it, the machine it runs in, its motherboard, and an agent operating it.</td></tr>
                     <tr><td><PaperCode>install-service</PaperCode></td><td>Installs, turns on and starts the daemon as a systemd (Linux) or launchd (macOS) service, or a Task Scheduler task (Windows).</td></tr>
                     <tr><td><PaperCode>uninstall-service</PaperCode></td><td>Stops the service and removes it, and on Windows its task and firewall rule. The data directory is kept.</td></tr>
@@ -196,9 +196,7 @@ papercrane --host 127.0.0.1             # only accept this computer`}
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                An MCP client starts it as a program and speaks MCP over its stdin and stdout.
-                It passes each message to the daemon running for the data directory, which answers at <PaperCode>/mcp</PaperCode>, and checks first that the daemon is the real one.
-                It keeps working when the daemon restarts. See <PaperLink href="/docs/paperboard/ai-agents/">Use Paperboard from an AI agent</PaperLink> for what an agent can do with it.
+                To set up your agent, see <PaperLink href="/docs/paperboard/ai-agents/">Use Paperboard from an AI agent</PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">
                 It exits 0 when the client closes it, and 3 when no daemon is running.
