@@ -208,7 +208,7 @@ describe("the Blocks MCP", () => {
         expect(Date.now() - begun).toBeLessThan(10_000);
     });
 
-    test("papercrane mcp brings a stdio client to the running daemon, and a cancel stops the block", async () => {
+    test("papercrane mcp brings a stdio client to the running daemon, finds it again after a restart, and a cancel stops the block", async () => {
         const notRunning = await runCrane(["mcp"], childEnv(dataDir()));
         expect(notRunning.code).toBe(EXIT.NOT_RUNNING);
         expect(notRunning.output).toContain("Paperboard isn't running on this computer");
@@ -235,6 +235,15 @@ describe("the Blocks MCP", () => {
         send({ jsonrpc: "2.0", id: 4, method: "ping" });
         expect((await answer(4)).result).toEqual({});
         expect(answers.some((a) => a.id === 3)).toBe(false);
+
+        // Paperboard stops: the call says so, and once it is back (on a new port) the bridge finds it again
+        await crane.stop();
+        send({ jsonrpc: "2.0", id: 5, method: "ping" });
+        expect((await answer(5)).error.message).toContain("Paperboard isn't running on this computer");
+        const back = await startCrane({ dataDir: crane.dataDir });
+        cranes.push(back);
+        send({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "search_blocks", arguments: { block: `${PANEL}:command.echo` } } });
+        expect((await answer(6)).result.content[0].text).toContain("echo");
 
         bridge.proc.stdin!.end();
         expect((await bridge.exited).code).toBe(EXIT.OK);

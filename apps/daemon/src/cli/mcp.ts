@@ -2,8 +2,9 @@
 // as programs speaking over stdio (Claude Code, Codex, ...). It brings each
 // message to the daemon already running on this computer, at /mcp, signed in
 // with the host credential in crane.json, and each answer back. The daemon
-// proves it holds that credential before it is sent (connectLocalDaemon), and
-// again whenever it was restarted on a new port.
+// proves it holds that credential before it is sent (connectLocalDaemon). It
+// is looked up again whenever it can't be reached or refuses the credential,
+// as after a restart: nothing ran then, so the message is sent once more.
 //
 // stdout carries MCP messages only, one per line; anything else goes to stderr.
 import * as http from "http";
@@ -29,7 +30,10 @@ async function findDaemon(): Promise<Daemon> {
     return { port: daemon.handshake.port, token: daemon.handshake.token };
 }
 
-/** Posts one message to the daemon's /mcp; the answer's body, or null for none. Rejects with ECONNREFUSED when nothing listens. */
+/** The daemon didn't take the message: nothing listens where it was, or it no longer takes the credential. Nothing ran. */
+class Unreached extends Error {}
+
+/** Posts one message to the daemon's /mcp; the answer's body, or null for none. */
 function post(daemon: Daemon, body: string, signal: AbortSignal): Promise<string | null> {
     return new Promise((resolve, reject) => {
         const req = http.request(
@@ -53,21 +57,22 @@ function post(daemon: Daemon, body: string, signal: AbortSignal): Promise<string
                 res.on("error", reject);
                 res.on("end", () => {
                     const text = Buffer.concat(chunks).toString("utf8");
-                    if (res.statusCode === 202) resolve(null);
+                    if (res.statusCode === 401) reject(new Unreached("Paperboard didn't take its own credential"));
+                    else if (res.statusCode === 202) resolve(null);
                     else if (res.statusCode === 200) resolve(text);
                     else reject(new Error(`Paperboard refused the message (HTTP ${res.statusCode}): ${text.trim() || "no reason given"}`));
                 });
             },
         );
-        req.on("error", reject);
+        req.on("error", (err) => reject(errorCode(err) === "ECONNREFUSED" ? new Unreached(notRunning(), { cause: err }) : err));
         req.end(body);
     });
 }
 
 export async function runMcp(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stdout): Promise<number> {
-    let daemon: Promise<Daemon>;
+    let daemon: Daemon;
     try {
-        daemon = Promise.resolve(await findDaemon());
+        daemon = await findDaemon();
     } catch (err) {
         console.error(err instanceof DaemonNotRunning ? notRunning() : `Paperboard's daemon can't be reached: ${errorMessage(err)}`);
         return EXIT.NOT_RUNNING;
@@ -78,6 +83,15 @@ export async function runMcp(input: NodeJS.ReadableStream = process.stdin, outpu
     const send = (message: Json) => output.write(`${JSON.stringify(message)}\n`);
     const fail = (id: unknown, code: number, message: string) => send({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
+    // one lookup for the messages that found the daemon gone together; a failed one isn't kept
+    let lookup: Promise<Daemon> | null = null;
+    const lookUp = () =>
+        (lookup ??= findDaemon()
+            .then((found) => (daemon = found))
+            .finally(() => {
+                lookup = null;
+            }));
+
     const forward = async (raw: string, message: Json) => {
         const id = message.id as string | number | undefined;
         const stop = new AbortController();
@@ -85,18 +99,17 @@ export async function runMcp(input: NodeJS.ReadableStream = process.stdin, outpu
         try {
             let answer: string | null;
             try {
-                answer = await post(await daemon, raw, stop.signal);
+                answer = await post(daemon, raw, stop.signal);
             } catch (err) {
-                if (errorCode(err) !== "ECONNREFUSED") throw err;
-                // nothing was sent: the daemon was restarted, perhaps on another port, or stopped
-                daemon = findDaemon();
-                answer = await post(await daemon, raw, stop.signal);
+                if (!(err instanceof Unreached)) throw err;
+                // the daemon was restarted, perhaps on another port or with a new credential, or stopped
+                answer = await post(await lookUp(), raw, stop.signal);
             }
             if (answer !== null && !stop.signal.aborted) output.write(`${answer.trim()}\n`);
         } catch (err) {
             // a cancelled request is answered by nobody, as MCP has it
             if (stop.signal.aborted || id === undefined) return;
-            fail(id, -32603, err instanceof DaemonNotRunning || errorCode(err) === "ECONNREFUSED" ? notRunning() : errorMessage(err));
+            fail(id, -32603, err instanceof DaemonNotRunning ? notRunning() : errorMessage(err));
         } finally {
             if (id !== undefined && waiting.get(id) === stop) waiting.delete(id);
         }
