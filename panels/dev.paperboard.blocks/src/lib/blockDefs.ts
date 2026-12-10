@@ -118,7 +118,7 @@ export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[],
 /** What a tooltip adds for a value that may be nothing. */
 const MAY_BE_NOTHING = '; it may have none (check with "has a value")';
 /** What a tooltip adds for a command its panel marked dangerous. */
-const DANGEROUS = "; it can't easily be undone";
+const DANGEROUS = ". This is a dangerous command";
 
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
 const MOST_INLINE_SOCKETS = 3;
