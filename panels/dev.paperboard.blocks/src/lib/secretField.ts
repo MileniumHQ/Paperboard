@@ -14,7 +14,7 @@ export const SECRET_FIELD = "pb_field_secret";
 /** What the editor does for a secret field: whether the vault holds a name, and asking for a new one. */
 export interface SecretEditor {
     holds(name: string): boolean;
-    /** asks for a new secret; the vault name it was kept under, "" to clear the field, or null when nothing changes */
+    /** asks for a new secret; the vault name it was kept under, "" to clear the field, or null when nothing changes (a failure shown) */
     ask(field: PaperSecretField, placeholder: string, set: boolean): Promise<string | null>;
 }
 
@@ -24,12 +24,6 @@ let editor: SecretEditor | null = null;
 export function setSecretEditor(next: SecretEditor | null): void {
     editor = next;
 }
-
-/**
- * Every vault name a secret field held in this editor: Undo can bring any of
- * them back, so a save keeps them in the vault while the editor is open.
- */
-export const heldSecrets = new Set<string>();
 
 export class PaperSecretField extends Blockly.Field<string> {
     override SERIALIZABLE = true;
@@ -46,12 +40,6 @@ export class PaperSecretField extends Blockly.Field<string> {
 
     protected override doClassValidation_(value?: unknown): string | null {
         return typeof value === "string" && (value === "" || value.startsWith(SECRET_NAME_PREFIX)) ? value : null;
-    }
-
-    protected override doValueUpdate_(value: string): void {
-        if (this.value_) heldSecrets.add(this.value_);
-        if (value) heldSecrets.add(value);
-        super.doValueUpdate_(value);
     }
 
     /** Whether this computer's vault holds the secret the field names. */
@@ -91,7 +79,7 @@ export class PaperSecretField extends Blockly.Field<string> {
                 this.setValue(name);
                 this.forceRerender();
             },
-            // quiet: the editor shows why the secret wasn't kept; the field keeps what it had
+            // quiet: ask shows its own failures and answers null; the field keeps what it had
             () => undefined,
         );
     }
@@ -99,7 +87,7 @@ export class PaperSecretField extends Blockly.Field<string> {
 
 if (!Blockly.registry.hasItem(Blockly.registry.Type.FIELD, SECRET_FIELD)) Blockly.fieldRegistry.register(SECRET_FIELD, PaperSecretField);
 
-/** The Secret block: just its field, as the text block is. It plugs in wherever text or a secret goes. */
+/** The Secret block: just its field, as the text block is. It plugs in wherever text or a secret goes; a secret's socket takes only it. */
 export const SECRET_BLOCK = {
     type: BUILTIN.secret,
     message0: "%1",

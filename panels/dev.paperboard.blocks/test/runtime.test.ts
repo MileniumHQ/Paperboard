@@ -6,6 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
+import { SECRET_UNUSED_KEPT_MS } from "../src/runtime";
+import { testClock } from "./helpers/clock";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
 import { BUILTIN, panelOn, propertyBlockType, registryBlockType, typeRefOn } from "../src/lib/names";
 
@@ -325,6 +327,7 @@ describe("the Projects blocks", () => {
 describe("the Secret blocks' secrets", () => {
     const A = "secret.0a0a0a0a-0000-4000-8000-00000000000a";
     const B = "secret.0b0b0b0b-0000-4000-8000-00000000000b";
+    const C = "secret.0c0c0c0c-0000-4000-8000-00000000000c";
     const logSecret = (name: string) => onRun({ type: BUILTIN.log, inputs: { TEXT: { block: { type: BUILTIN.secret, fields: { SECRET: name } } } } });
 
     test("a run logs one as •••••, and the daemon is let go of it once the run ends", async () => {
@@ -337,17 +340,26 @@ describe("the Secret blocks' secrets", () => {
         await until("the run to let go of it", () => s.kept.size === 0 && !s.state().running[id]);
     });
 
-    test("a save forgets the ones no flow names, but those an open editor held, and the vault's other names", async () => {
-        const s = setup({ vault: new Map([[A, "one"], ["token.bot", "not a Secret block's"]]) });
+    test("one no flow names is forgotten a day on, so an open editor's Undo can bring it back, and the vault's other names stay", async () => {
+        const time = testClock(Date.UTC(2026, 11, 9));
+        const s = setup({ clock: time.clock, vault: new Map([[A, "one"], ["token.bot", "not a Secret block's"]]) });
         await s.ready;
         const id = await s.make("Bot", flows(logSecret(A)));
-        // the editor replaced A with B: Undo can still bring A back
+        // an editor replaced A with B; another editor set C, which its next save names
         s.vault.set(B, "two");
-        await s.call.saveFlows({ project: id, flows: flows(logSecret(B)), preview: null, by: "a window", held: [A, B] });
-        expect([...s.vault.keys()].sort()).toEqual([A, B, "token.bot"].sort());
+        s.vault.set(C, "three");
         await s.call.saveFlows({ project: id, flows: flows(logSecret(B)), preview: null, by: "a window" });
-        expect([...s.vault.keys()].sort()).toEqual([B, "token.bot"].sort());
+        expect([...s.vault.keys()].sort()).toEqual([A, B, C, "token.bot"].sort());
+        time.sleep(SECRET_UNUSED_KEPT_MS - 1);
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B), logSecret(C)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([A, B, C, "token.bot"].sort());
+        time.sleep(1);
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B), logSecret(C)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([B, C, "token.bot"].sort());
         await s.call.deleteProject({ project: id });
+        expect([...s.vault.keys()].sort()).toEqual([B, C, "token.bot"].sort());
+        time.sleep(SECRET_UNUSED_KEPT_MS);
+        await s.call.saveFlows({ project: await s.make("Other", flows(say("no secret"))), flows: flows(say("no secret")), preview: null, by: "a window" });
         expect([...s.vault.keys()]).toEqual(["token.bot"]);
     });
 

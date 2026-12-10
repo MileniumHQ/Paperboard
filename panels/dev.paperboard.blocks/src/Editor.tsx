@@ -50,7 +50,7 @@ import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./proj
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
 import { askNamed, askSecret, BlocklyDialogs } from "./BlocklyDialogs";
-import { heldSecrets, setSecretEditor } from "./lib/secretField";
+import { setSecretEditor } from "./lib/secretField";
 import { newSecretName } from "./lib/secretNames";
 import { LibraryHeader, LibraryRail } from "./Library";
 import { createLibraryModel } from "./libraryModel";
@@ -271,11 +271,16 @@ export default function Editor(props: {
         const showSecrets = () => {
             for (const block of workspace?.getAllBlocks(false) ?? []) if (block.type === BUILTIN.secret) block.getField("SECRET")?.forceRerender();
         };
-        heldSecrets.clear();
         setSecretEditor({
             holds: (name) => vaulted.has(name),
             ask: async (_field, placeholder, set) => {
-                const answer = await askSecret(placeholder, set);
+                let answer: Awaited<ReturnType<typeof askSecret>>;
+                try {
+                    answer = await askSecret(placeholder, set);
+                } catch (err) {
+                    showError("Couldn't ask for the secret", err);
+                    return null;
+                }
                 if (answer === null) return null;
                 if (answer === "clear") return "";
                 // a new name each time, so a copy of this block keeps the secret it had
