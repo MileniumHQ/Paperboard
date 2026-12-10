@@ -1,7 +1,7 @@
 // Drive's blocks, run the way the Blocks panel runs them: through PaperAPI's
 // registry in memory, which checks what they register, take and give back
 // as the daemon's does, over a real drive on disk.
-import { describe, expect, onTestFinished, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -21,11 +21,18 @@ import { openDrive } from "./helpers/drive";
 
 const allowedPorts: Set<number> = (globalThis as any)[Symbol.for("paperboard.drive.test.daemonPorts")];
 
+// the daemon is built once for the file, before any test's clock starts: a cold Go build outlasts one test
+let bin = "";
+let craneBinary = "";
+beforeAll(() => {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), "drive-crane-"));
+    craneBinary = buildCrane(bin);
+}, 600_000);
+afterAll(() => fs.rmSync(bin, { recursive: true, force: true }));
+
 /** A real daemon over this process's throwaway data folder, which the SDK finds as a service's would. */
 async function daemon() {
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "drive-crane-"));
-    onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
-    const crane = await startCrane(buildCrane(bin), process.env.PAPERBOARD_DIR!);
+    const crane = await startCrane(craneBinary, process.env.PAPERBOARD_DIR!);
     allowedPorts.add(crane.port);
     onTestFinished(async () => {
         closeTransport();
