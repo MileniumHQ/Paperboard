@@ -35,7 +35,8 @@ const record = await backupApi.create(PANEL_ID, { label: "Before the city import
             <PaperCode block language="tsx">
 {`backupApi.status(appId: string, options?: { target?: string }): Promise<BackupStatus>;
 backupApi.chooseLocation(appId: string, options?: { target?: string }): Promise<ChooseBackupLocationResult>;
-backupApi.create(appId: string, options?: { target?: string; label?: string }): Promise<BackupRecord>;
+/** signal stops it while it runs */
+backupApi.create(appId: string, options?: { target?: string; label?: string; signal?: AbortSignal }): Promise<BackupRecord>;
 /** this computer's, newest first */
 backupApi.list(appId: string, options?: { target?: string }): Promise<BackupRecord[]>;
 /** from names a backup outside the target's own history, such as another computer's */
@@ -211,6 +212,8 @@ interface BackupProgressChange {
                 <li>The backups and restores of one panel run one after another: one for another target waits its turn. A second one for a target that already has one running is refused.</li>
                 <li><PaperCode>label</PaperCode> is at most 100 characters.</li>
                 <li>A backup started from inside one of the service's own calls or blocks just awaits <PaperCode>backupApi.create</PaperCode>: the service keeps running, so the call returns the record as any other.</li>
+                <li>When the <PaperCode>signal</PaperCode> given to <PaperCode>create</PaperCode> aborts, the call rejects at once and the backup stops wherever it is. Nothing of it is kept, and <PaperCode>afterBackup</PaperCode> still runs, so the service carries on as it was. Hand it a block's <PaperCode>ctx.signal</PaperCode>, and Stop on a flow stops the backup.</li>
+                <li>A restore takes no signal: it is never stopped halfway. It finishes, or puts every file back.</li>
                 <li>The calls have no timeout. Show <PaperCode>onProgress</PaperCode> to say how far along a backup is, as the sample below does.</li>
                 <li>Backups made before v0.5 list and restore as any other, but don't say which computer made them.</li>
             </PaperTextList>
