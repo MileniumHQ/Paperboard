@@ -13,6 +13,8 @@ import { ShownCode } from "daemon/security/pairingCode";
 import { certFingerprint, pinnedTlsOptions } from "daemon/security/pinnedTls";
 import { createTlsIdentity } from "daemon/security/tlsIdentity";
 import { PAPERCRANE_VERSION } from "daemon/system/discovery";
+import { BlockFiles, blockFilesFor } from "daemon/server/blockFiles";
+import { BlockSecrets, blockSecretsFor } from "daemon/server/blockSecrets";
 import { setupWebSocketServer } from "daemon/server/ws";
 import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
 import { PaperCraneClient } from "../../src/main/communication/papercrane/PaperCraneClient";
@@ -451,6 +453,9 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 	const remotesFile = path.join(dir, "local", "paired_computers.json");
 	fs.writeFileSync(remotesFile, JSON.stringify({ computers: remotes }));
 	const engine = new PaperCraneEngine(dir);
+	// what a block call hands on, as the daemon's server opens them
+	blockFilesFor(engine, () => new BlockFiles(path.join(dir, "local", "block-files"), () => "this")).open(null);
+	blockSecretsFor(engine, () => new BlockSecrets(() => "this")).open(null);
 	const auth = new PaperCraneAuth(false, path.join(dir, "local"));
 	const hostToken = crypto.randomBytes(24).toString("hex");
 	auth.injectToken(hostToken, "host");

@@ -37,6 +37,10 @@ export class TestBlocks implements BlocksHandle {
         return this.memory.panel.changed(value);
     }
 
+    onListening(event: string, listener: (listening: boolean) => void, onError: (err: unknown) => void): () => void {
+        return this.memory.panel.onListening(event, listener, onError);
+    }
+
     /** what the daemon lists of them: internal ones left out */
     list() {
         return this.memory.list();
