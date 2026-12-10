@@ -253,11 +253,13 @@ export function terrariaService(ctx: Server): GameService {
                 const previous = ctx.settings;
                 // a world made by one can be unreadable to the other; a new server keeps them apart
                 if (previous.configured && softwareOf(previous) !== software) throw new Error(`This server runs ${softwareName(softwareOf(previous))}. Create a new server for ${softwareName(software)}.`);
-                if (previous.version && previous.version !== version) throw new Error("Back up and retain the old server before changing Terraria world formats");
                 // the page has usually fetched it already, to show its download; Blocks hasn't
                 if (software === "tmodloader") await ensureRuntime(version);
                 await install(ctx, software, version, signal);
                 await ctx.updateSettings({ software, version, configured: true });
+                // a server runs one release: the one it ran before is gone once this one is saved
+                const releasesDir = path.join(await ctx.root(), "install"); const kept = archiveFor(software, version).directory;
+                for (const entry of await fs.readdir(releasesDir)) if (entry !== kept) await fs.rm(path.join(releasesDir, entry), { recursive: true, force: true });
                 await generate(""); await loadOptions(); return true;
             }),
             terrariaWorlds: async () => listWorlds(path.join(await ctx.root(), "worlds"), worldName(ctx.settings.world ?? "World")),
