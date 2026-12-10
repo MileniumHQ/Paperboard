@@ -7,6 +7,7 @@ import {
     blockFileStream,
     blockSecret,
     blocksApi,
+    hostedBlocks,
     inputProblem,
     memoryBlocks,
     readBlockSecret,
@@ -16,6 +17,7 @@ import {
     valueProblem,
     writeBlockFile,
     type BlockFile,
+    type HostedBlock,
 } from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
@@ -549,5 +551,47 @@ describe("an event never carries a file", () => {
             );
         for (const type of ["file", "image", "list<file>", "shot", "list<shot>", "secret", "list<secret>"]) expect(defined(type)).toThrow("an event can't carry a file or a secret");
         expect(defined("text")).not.toThrow();
+    });
+});
+
+describe("a command that can't easily be undone says so", () => {
+    const command = { id: "wipe", name: "Wipe", run: () => undefined };
+    test("dangerous is kept in its listing, and must be true or false", () => {
+        expect(() => validateBlockDefinitions({ commands: [{ ...command, dangerous: true }] }, "dev.test.dangerous")).not.toThrow();
+        expect(() => validateBlockDefinitions({ commands: [{ ...command, dangerous: "yes" as never }] }, "dev.test.dangerous")).toThrow("dangerous must be true or false");
+    });
+    test("an event's value can describe itself, within the description limit", () => {
+        const event = (description: string) => ({ events: [{ id: "gone", name: "Gone", values: { who: { type: "text", name: "Who", description } } }] });
+        expect(() => validateBlockDefinitions(event("Who left"), "dev.test.dangerous")).not.toThrow();
+        expect(() => validateBlockDefinitions(event("x".repeat(10_000)), "dev.test.dangerous")).toThrow("description");
+    });
+});
+
+describe("a host keeps blocks in its own process", () => {
+    test("they register with the host, as data with the same checks, answer through it, and fire through it", async () => {
+        const kept = new Map<string, HostedBlock>();
+        const emitted: unknown[] = [];
+        const handle = hostedBlocks("dev.test.hosted", {
+            register: async (_panel, blocks) => {
+                for (const block of blocks) kept.set(block.entry, block);
+            },
+            unregister: async (_panel, entry) => void kept.delete(entry),
+            emit: async (panel, entry, payload) => void emitted.push([panel, entry, payload]),
+        });
+        await handle.register({
+            categories: [{ name: "Things", icon: "category" }],
+            types: [{ id: "thing", name: "Thing", base: "text", category: "Things" }],
+            commands: [{ id: "drop", name: "Drop", category: "Things", dangerous: true, inputs: { what: { type: "thing", name: "What" } }, output: "text", outputName: "Dropped", run: ({ what }) => `dropped ${what}` }],
+            events: [{ id: "dropped", name: "Dropped", values: { what: { type: "thing", name: "What" } } }],
+        });
+        expect([...kept.keys()].sort()).toEqual(["command.drop", "event.dropped", "type.thing"]);
+        expect(kept.get("command.drop")!.schema).toMatchObject({ dangerous: true, category: "Things", categoryIcon: "category" });
+        expect(kept.get("type.thing")!.schema).toMatchObject({ category: "Things", categoryIcon: "category" });
+        const call = { progress: () => undefined, signal: new AbortController().signal };
+        expect(await kept.get("command.drop")!.handler({ inputs: { what: "cup" } }, call as never)).toBe("dropped cup");
+        await expect(kept.get("command.drop")!.handler({ inputs: {} }, call as never)).rejects.toThrow('"What" is required');
+        await handle.fire("dropped", { what: "cup" });
+        await expect(handle.fire("dropped", { what: 3 } as never)).rejects.toThrow("expected text");
+        expect(emitted).toEqual([["dev.test.hosted", "event.dropped", { what: "cup" }]]);
     });
 });
