@@ -1,8 +1,8 @@
 // Drive's blocks for the Blocks panel: a flow lists, reads, writes, stars and
 // rearranges what is in the drive, through the same Drive the page uses, and
 // hears disks being plugged into and out of this computer.
-import type { BlockSet } from "@mileniumhq/paperapi";
-import { ancestorsOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
+import { blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
+import { ancestorsOf, baseOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
 import type { Drive } from "./lib/drive";
 import type { Protection } from "./lib/protection";
 import { FOUND_MAX, search } from "./lib/search";
@@ -32,6 +32,16 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
         const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
         if (!one) throw new Error(`“${folder === "" ? "Drive" : folder}” isn't backed up.`);
         return one;
+    };
+    // a written file, and any folder the write made, shows in the folder above it
+    const written = (entry: DriveEntry) => {
+        const folders = new Set<string>();
+        for (let p = parentOf(entry.path); ; p = parentOf(p)) {
+            folders.add(p);
+            if (p === "") break;
+        }
+        changed([...folders]);
+        return entry.path;
     };
     const done = (entry: DriveEntry, ...also: string[]) => {
         changed([parentOf(entry.path), ...also]);
@@ -120,6 +130,17 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 text: "starred items",
                 type: "list<item>",
                 read: () => hooks.starred(),
+            },
+            {
+                id: "file",
+                name: "File",
+                category: CATEGORY,
+                icon: "draft",
+                description: "A file in the drive, to hand to another block: a picture for a server's icon, say. At most 10 MB",
+                text: "file {file}",
+                inputs: { file: { type: "item", name: "File" } },
+                type: "file",
+                read: async ({ file }: { file: string }) => blockFile(baseOf(file), mediaTypeOf(file), await drive.readBytes(file, MAX_BLOCK_FILE_BYTES)),
             },
             {
                 id: "text-of-file",
@@ -323,17 +344,21 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                     file: { type: "text", name: "File" },
                 },
                 output: "item",
-                run: async ({ text, file }: { text: string; file: string }) => {
-                    const entry = await drive.writeText(file, text);
-                    // a folder the write made shows in the one above it
-                    const folders = new Set<string>();
-                    for (let p = parentOf(entry.path); ; p = parentOf(p)) {
-                        folders.add(p);
-                        if (p === "") break;
-                    }
-                    changed([...folders]);
-                    return entry.path;
+                run: async ({ text, file }: { text: string; file: string }) => written(await drive.writeFile(file, text)),
+            },
+            {
+                id: "save-file",
+                name: "Save File",
+                category: CATEGORY,
+                icon: "save",
+                description: "Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path",
+                text: "save {file} as {path}",
+                inputs: {
+                    file: { type: "file", name: "File" },
+                    path: { type: "text", name: "Path", optional: true, description: "Where it goes, with its name; the drive's top, under the file's own name, when left out" },
                 },
+                output: "item",
+                run: async ({ file, path }: { file: BlockFile; path?: string }) => written(await drive.writeFile(path ?? file.name, blockFileBytes(file))),
             },
         ],
     };

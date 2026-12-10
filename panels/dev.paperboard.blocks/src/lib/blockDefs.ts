@@ -30,6 +30,8 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
         if (t.name === "any") return null;
         if (t.name === "number" || t.name === "timestamp" || t.name === "duration") return ["Number"];
         if (t.name === "boolean") return ["Boolean"];
+        // an image is a file, and a file may be an image: the panel that takes one checks which
+        if (t.name === "file" || t.name === "image") return ["File"];
         return ["String"];
     }
     const base = bases.get(typeRef);
@@ -100,6 +102,9 @@ export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[],
     return { entries: offered, projects: projects.map((p) => ({ ...p, panelId: panelOn(p.panelId, computer) })) };
 }
 
+/** What a tooltip adds for a value that may be nothing. */
+const MAY_BE_NOTHING = '; it may have none (check with "has a value")';
+
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
 const MOST_INLINE_SOCKETS = 3;
 
@@ -134,11 +139,21 @@ function inputChoiceBlocks(inputs: Inputs, bases: TypeBases, owner: { panelId: s
         .filter(([, input]) => input.choices || input.dynamicChoices)
         .map(([key, input]) => {
             let field: Json;
-            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key };
+            const checks = checksFor(input.type, bases);
+            // choices that are only suggestions end in "other…", which asks for any value
+            const other = input.anyValue ? { other: { kind: checks?.includes("Number") ? "number" : "text", name: input.name } } : {};
+            // an optional input's worked-out choices start with leaving it out
+            const empty = input.optional ? { empty: "none" } : {};
+            // a choice moves only when what it follows changes
+            const follows = input.follows ? { follows: input.follows } : {};
+            if (input.dynamicChoices) field = { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, ...other, ...empty, ...follows };
             else {
                 // the default first, so a new block starts on it
                 const choices = [...input.choices!].sort((a, b) => Number(b.value === input.default) - Number(a.value === input.default));
-                field = { type: "field_dropdown", name: "VALUE", options: choices.map((c) => [c.label, choiceValue(c.value)]) };
+                const options = choices.map((c) => [c.label, choiceValue(c.value)]);
+                field = input.anyValue
+                    ? { type: CHOICES_FIELD, name: "VALUE", panelId: owner.panelId, entry: owner.entry, input: key, options, ...other, ...empty }
+                    : { type: "field_dropdown", name: "VALUE", options };
             }
             return {
                 type: registryBlockType({ kind: "choices", panelId: owner.panelId, entry: owner.entry, key }),
@@ -288,7 +303,7 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
             output: checksFor(s.output, bases),
             mutator: RESULT_SOURCE,
             style: panelStyle(panelId),
-            tooltip: `What "${s.name}" gave back, the last time it ran`,
+            tooltip: `What "${s.name}" gave back, the last time it ran${s.outputOptional ? MAY_BE_NOTHING : ""}`,
         });
         const tray = [whole];
         // a field read per project is offered when the command is in one of its type's panel's projects, and read in it
@@ -320,7 +335,7 @@ function defineValue(c: EntryContext, s: Schema<"value">): void {
         ...message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases),
         output: checksFor(s.type, bases),
         style: panelStyle(panelId),
-        tooltip: s.description ?? s.name,
+        tooltip: `${s.description ?? s.name}${s.optional ? MAY_BE_NOTHING : ""}`,
     });
     contents.push(c.toolboxBlock(type, s.inputs as Inputs));
     c.choiceBlocks(type, s.inputs as Inputs);
@@ -346,7 +361,7 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
             message0: v.name,
             output: checksFor(v.type, bases),
             style: panelStyle(panelId),
-            tooltip: v.optional ? `${v.name}, inside "${s.name}"; it may have none (check with "has a value")` : `${v.name}, inside "${s.name}"`,
+            tooltip: `${v.name}, inside "${s.name}"${v.optional ? MAY_BE_NOTHING : ""}`,
         });
         valueBlocks.push({ kind: "block", type: valueType });
     }
@@ -532,7 +547,7 @@ export const BUILTIN_BLOCKS: Json[] = [
     reporter(BUILTIN.timeFormat, "%1 as %2", [socket("TIME", "Number"), dropdown("FORMAT", [["date and time", "DATETIME"], ["date", "DATE"], ["time", "TIME"], ["weekday", "WEEKDAY"], ["ISO text", "ISO"]])], "String", "A timestamp as text, in this computer's time zone", "time_blocks"),
     reporter(BUILTIN.timePart, "%1 of %2", [dropdown("PART", [["year", "YEAR"], ["month", "MONTH"], ["day", "DAY"], ["hour", "HOUR"], ["minute", "MINUTE"], ["second", "SECOND"]]), socket("TIME", "Number")], "Number", "One part of a timestamp, in this computer's time zone", "time_blocks"),
     reporter(BUILTIN.timeAdd, "%1 %2 after %3", [socket("AMOUNT", "Number"), dropdown("UNIT", [["seconds", "SECONDS"], ["minutes", "MINUTES"], ["hours", "HOURS"], ["days", "DAYS"]]), socket("TIME", "Number")], "Number", "A later timestamp; a negative amount goes back", "time_blocks"),
-    reporter(BUILTIN.webGet, "get %1 as %2", [socket("URL", "String"), dropdown("AS", [["text", "TEXT"], ["JSON", "JSON"]])], null, "Fetches a web address (https, or http on this computer)", "web_blocks"),
+    reporter(BUILTIN.webGet, "get %1 as %2", [socket("URL", "String"), dropdown("AS", [["text", "TEXT"], ["JSON", "JSON"], ["a file", "FILE"]])], null, "Fetches a web address (https, or http on this computer): its text, its JSON, or the file it gives, up to 10 MB", "web_blocks"),
     reporter(BUILTIN.webPost, "post %1 to %2 and read %3", [socket("BODY"), socket("URL", "String"), dropdown("AS", [["JSON", "JSON"], ["text", "TEXT"]])], null, "Sends a value as JSON to a web address (https, or http on this computer)", "web_blocks"),
     reporter(BUILTIN.textPad, "pad %1 to %2 characters at the %3 with %4", [socket("TEXT", "String"), socket("LENGTH", "Number"), dropdown("SIDE", [["start", "START"], ["end", "END"]]), socket("WITH", "String")], "String", "Adds characters to one end until the text is that long, as 7 to 007; with nothing, it adds spaces", "text_blocks"),
     reporter(

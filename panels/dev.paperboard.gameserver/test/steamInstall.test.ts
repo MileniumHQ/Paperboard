@@ -112,7 +112,7 @@ describe("Steam and Terraria installs", () => {
 
     test("a second install while one downloads joins it instead of starting another", async () => {
         const steam = fakeSteamcmd({ install: { [PALWORLD_APP_ID]: { mode: "ok", build: "25247047", files: { "DefaultPalWorldSettings.ini": DEFAULT_INI, "PalServer.sh": "#!/bin/sh\n" } } } });
-        const server = gameServer("palworld", { });
+        const server = gameServer("palworld", { settings: { configured: false } });
         await server.server.game.initialize(false);
         const [first, second] = [server.server.game.installUpdate!(), server.server.game.installUpdate!()];
         expect(second).toBe(first);

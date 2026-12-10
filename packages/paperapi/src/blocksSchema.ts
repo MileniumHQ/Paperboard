@@ -16,9 +16,90 @@
 // Values travel as JSON. A type names its base (text, number, boolean or
 // object), and a value of the type is that JSON.
 
-/** The types every panel shares. A timestamp and a duration are milliseconds. */
-export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "any"] as const;
+/**
+ * The types every panel shares. A timestamp and a duration are milliseconds;
+ * a file and an image are a BlockFile, an image's of an image/* type.
+ */
+export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "any"] as const;
 export type CoreType = (typeof CORE_TYPES)[number];
+
+// ─── Files ──────────────────────────────────────────────────────────────────
+
+/** The most bytes a file value holds: it travels as JSON, in one message, to any panel on any computer. */
+export const MAX_BLOCK_FILE_BYTES = 10 * 1024 * 1024;
+
+/** A file or an image, as a block takes and gives one: its bytes travel with it. */
+export interface BlockFile {
+    /** its file name, as "world.zip" */
+    name: string;
+    /** its media type, as "application/zip" or "image/png" */
+    type: string;
+    /** its bytes, in base64 */
+    data: string;
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const CHUNK = 0x8000;
+
+/** How many bytes a base64 text holds. */
+const base64Bytes = (data: string) => (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+
+/** A file a block gives back, from its bytes. Throws for one bigger than MAX_BLOCK_FILE_BYTES, naming it. */
+export function blockFile(name: string, type: string, bytes: Uint8Array): BlockFile {
+    if (bytes.length > MAX_BLOCK_FILE_BYTES) throw new Error(`${name} is ${sizeText(bytes.length)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    const file = { name, type, data: btoa(binary) };
+    const problem = coreProblem("file", file);
+    if (problem) throw new Error(`${name}: ${problem}`);
+    return file;
+}
+
+/** The bytes of a file a block was given, checked as its input was. */
+export function blockFileBytes(file: BlockFile): Uint8Array {
+    const binary = atob(file.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+const MEDIA_TYPES: Record<string, string> = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp",
+    txt: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html", json: "application/json", xml: "application/xml", yml: "application/yaml", yaml: "application/yaml",
+    zip: "application/zip", jar: "application/java-archive", gz: "application/gzip", tar: "application/x-tar", "7z": "application/x-7z-compressed", pdf: "application/pdf",
+    mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm",
+};
+
+/** A file's media type by its name's extension, for blockFile: application/octet-stream when it isn't a known one. */
+export function mediaTypeOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return (dot === -1 ? undefined : MEDIA_TYPES[name.slice(dot + 1).toLowerCase()]) ?? "application/octet-stream";
+}
+
+/** Whether a value is a file, as a block gives one. */
+export function isBlockFile(value: unknown): value is BlockFile {
+    return coreProblem("file", value) === null;
+}
+
+/** A size as a person reads it: "340 KB". */
+function sizeText(bytes: number): string {
+    if (bytes < 1024) return `${bytes} bytes`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+}
+
+function fileProblem(value: unknown, image: boolean): string | null {
+    const kind = image ? "an image" : "a file";
+    if (!value || typeof value !== "object" || Array.isArray(value)) return `expected ${kind}, got ${describeValue(value)}`;
+    const { name, type, data } = value as Record<string, unknown>;
+    if (typeof name !== "string" || !name.trim()) return `expected ${kind} with a name`;
+    if (typeof type !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(type)) return `expected ${kind} with a media type as image/png, got ${describeValue(type)}`;
+    if (image && !type.startsWith("image/")) return `expected an image, got ${name}, which is ${type}`;
+    if (typeof data !== "string" || data.length % 4 !== 0 || !BASE64.test(data)) return `expected ${kind} whose data is base64`;
+    const bytes = base64Bytes(data);
+    if (bytes > MAX_BLOCK_FILE_BYTES) return `${name} is ${sizeText(bytes)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`;
+    return null;
+}
 
 /** What a custom type's values are on the wire. */
 export type TypeBase = "text" | "number" | "boolean" | "object";
@@ -103,8 +184,17 @@ export interface BlockChoice {
     value: string | number | boolean;
 }
 
-/** Choices the panel works out when they're asked for: the worlds a server has now. */
-export type BlockChoicesFunction = (ctx: BlockContext) => BlockChoice[] | Promise<BlockChoice[]>;
+/**
+ * Choices the panel works out when they're asked for: the worlds a server
+ * has now. `inputs` are the block's other inputs as far as they're known,
+ * so one dropdown can follow another (the versions of the software picked
+ * beside it): the ones set in the editor while it's open, all of them when
+ * the block runs. Any may be missing.
+ */
+export type BlockChoicesFunction = (ctx: BlockContext, inputs: Record<string, unknown>) => BlockChoice[] | Promise<BlockChoice[]>;
+
+/** A type's values, as its panel lists them. */
+export type BlockTypeChoicesFunction = (ctx: BlockContext) => BlockChoice[] | Promise<BlockChoice[]>;
 
 export interface BlockInputDefinition {
     type: TypeRef;
@@ -119,6 +209,17 @@ export interface BlockInputDefinition {
      * follows what the panel has now.
      */
     choices?: BlockChoice[] | BlockChoicesFunction;
+    /**
+     * The choices are suggestions: the input takes any value of its type,
+     * not only one of them (a map that's installed, or any other by name).
+     */
+    anyValue?: boolean;
+    /**
+     * The block's other inputs a choices function lists by (a version follows
+     * the software picked beside it). Changing one in the editor moves a
+     * picked value the new choices don't hold; any other edit leaves it.
+     */
+    follows?: string[];
     /** what the input holds until someone changes it, and what it is when left out */
     default?: string | number | boolean;
     /** limits a number (min, max, integer) or text (maxLength) */
@@ -162,7 +263,7 @@ export interface BlockTypeDefinition<V = any> {
      * block can still be put in its place. Asked in a project when the
      * input's block is in one of this panel's projects.
      */
-    choices?: BlockChoicesFunction;
+    choices?: BlockTypeChoicesFunction;
 }
 
 /** A toolbox section a panel's blocks name in `category`, with the symbol its heading shows. */
@@ -206,6 +307,11 @@ export interface BlockCommandDefinition<I = any, O = any> extends BlockDefinitio
      * for a core type or a list; a custom type is called by its own name.
      */
     outputName?: string;
+    /**
+     * It may give back nothing (null or undefined): the modpack a server
+     * without one has. It reads as nothing, and "has a value" tells it apart.
+     */
+    outputOptional?: boolean;
     run: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
@@ -217,6 +323,11 @@ export interface BlockValueDefinition<I = any, O = any> extends BlockDefinitionB
      * that never says so.
      */
     changes?: boolean;
+    /**
+     * It may be nothing (null or undefined): the world of a server that has
+     * none yet. It reads as nothing, and "has a value" tells it apart.
+     */
+    optional?: boolean;
     read: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
@@ -387,6 +498,15 @@ function assertInputs(def: BlockDefinitionBase, label: string, known: (t: Parsed
             if (input.choices.length > MAX_CHOICES) throw new Error(`${what} has more than ${MAX_CHOICES} choices`);
             for (const choice of input.choices) assertLabel(choice.label, `${what} choice`);
         }
+        if (input.anyValue !== undefined && typeof input.anyValue !== "boolean") throw new Error(`${what} anyValue must be true or false`);
+        if (input.anyValue && input.choices === undefined) throw new Error(`${what} takes any value, which only means something beside choices`);
+        if (input.follows !== undefined) {
+            if (typeof input.choices !== "function") throw new Error(`${what} follows other inputs, which only means something beside a choices function`);
+            if (!Array.isArray(input.follows) || input.follows.length === 0) throw new Error(`${what} follows must name at least one other input`);
+            for (const other of input.follows) {
+                if (other === key || !keys.includes(other)) throw new Error(`${what} follows "${String(other)}", which isn't another of its block's inputs`);
+            }
+        }
         if (input.default !== undefined) {
             if (!["string", "number", "boolean"].includes(typeof input.default)) throw new Error(`${what} default must be text, a number or true/false`);
             const { choices, ...rest } = input;
@@ -481,6 +601,8 @@ export function validateBlockDefinitions(set: {
             if (command.outputName !== undefined) assertLabel(command.outputName, `${label} output`);
             else if (parseTypeRef(command.output).kind !== "custom") throw new Error(`${label} gives back ${command.output}, so it needs an outputName that says what that is`);
         } else if (command.outputName !== undefined) throw new Error(`${label} has an outputName but no output`);
+        if (command.outputOptional !== undefined && typeof command.outputOptional !== "boolean") throw new Error(`${label} outputOptional must be true or false`);
+        if (command.outputOptional && command.output === undefined) throw new Error(`${label} has outputOptional but no output`);
         if (typeof command.run !== "function") throw new Error(`${label} needs run`);
     }
     for (const value of set.values ?? []) {
@@ -489,6 +611,7 @@ export function validateBlockDefinitions(set: {
         assertType(value.type, `${label} type`, known);
         if (typeof value.read !== "function") throw new Error(`${label} needs read`);
         if (value.changes !== undefined && typeof value.changes !== "boolean") throw new Error(`${label} changes must be true or false`);
+        if (value.optional !== undefined && typeof value.optional !== "boolean") throw new Error(`${label} optional must be true or false`);
     }
     for (const event of set.events ?? []) {
         const label = assertBase(event, "event");
@@ -695,6 +818,9 @@ function coreProblem(name: CoreType | "any", value: unknown): string | null {
             return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? null : `expected a color like #3366ff, got ${describeValue(value)}`;
         case "url":
             return typeof value === "string" && URL.canParse(value) ? null : `expected a web address, got ${describeValue(value)}`;
+        case "file":
+        case "image":
+            return fileProblem(value, name === "image");
     }
 }
 
@@ -703,10 +829,14 @@ export function describeValue(value: unknown): string {
     if (value === null) return "nothing";
     if (value === undefined) return "nothing";
     if (Array.isArray(value)) return "a list";
+    if (fileShaped(value)) return `the file ${value.name}`;
     if (typeof value === "string") return `the text ${JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}…` : value)}`;
     if (typeof value === "object") return "an object";
     return `${typeof value} ${String(value)}`;
 }
+
+const fileShaped = (value: unknown): value is { name: string } =>
+    !!value && typeof value === "object" && typeof (value as { name?: unknown }).name === "string" && typeof (value as { data?: unknown }).data === "string";
 
 /** Inputs with each one left out given its default. */
 export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSchema> | undefined): unknown {
@@ -722,7 +852,7 @@ export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSch
 export function inputProblem(def: BlockInputSchema, value: unknown, lookup: TypeLookup): string | null {
     const problem = valueProblem(def.type, value, lookup);
     if (problem) return `"${def.name}": ${problem}`;
-    if (def.choices && !def.choices.some((c) => c.value === value)) return `"${def.name}" must be one of ${def.choices.map((c) => c.label).join(", ")}`;
+    if (def.choices && !def.anyValue && !def.choices.some((c) => c.value === value)) return `"${def.name}" must be one of ${def.choices.map((c) => c.label).join(", ")}`;
     if (typeof value === "number") {
         if (def.integer && !Number.isInteger(value)) return `"${def.name}" must be a whole number`;
         if (def.min !== undefined && value < def.min) return `"${def.name}" must be at least ${def.min}`;

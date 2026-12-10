@@ -16,7 +16,7 @@
 // panel's blocks (the agent has its own tools for itself) and every block of
 // the panels in WITHHELD_PANELS, both from the list and again at run time.
 
-import { errorMessage, parseTypeRef, type BlockChoice, type BlockInfo, type BlockInputSchema, type BlockProjectInfo, type BlockSchema, type ParsedType } from "@mileniumhq/paperapi";
+import { errorMessage, isBlockFile, parseTypeRef, type BlockChoice, type BlockInfo, type BlockInputSchema, type BlockProjectInfo, type BlockSchema, type ParsedType } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "../contract";
 import type { ToolResult } from "./computerMcp";
 import type { ToolSpec } from "./computerTools";
@@ -55,7 +55,7 @@ export interface BlocksRegistry {
     run(panel: string, command: string, inputs: Record<string, unknown>, o: CallOptions): Promise<unknown>;
     read(panel: string, value: string, inputs: Record<string, unknown>, o: CallOptions): Promise<unknown>;
     property(typeRef: string, field: string, value: unknown, o: CallOptions): Promise<unknown>;
-    choices(panel: string, entry: string, input: string, o: CallOptions): Promise<BlockChoice[]>;
+    choices(panel: string, entry: string, input: string, o: CallOptions & { inputs?: Record<string, unknown> }): Promise<BlockChoice[]>;
     typeChoices(typeRef: string, o: CallOptions): Promise<BlockChoice[]>;
 }
 
@@ -134,6 +134,7 @@ const BLOCK_TOOLS: ToolSpec[] = [
                 panel: { type: "string" },
                 block: { type: "string" },
                 input: { type: "string", description: "An input key the block lists." },
+                inputs: { type: "object", description: "The block's other inputs you'll run it with: some choices follow them, like the versions of the software picked." },
                 type: { type: "string", description: "A type, in place of panel, block and input." },
                 project: projectArg,
                 timeout_seconds: timeoutArg,
@@ -286,7 +287,7 @@ export function blocksToolset(deps: BlocksToolsetDeps): Toolset {
         const def = schema.inputs?.[input];
         if (!def) return fault(`${target.panelId}:${blockOf(target)} has no input "${input}". Its inputs: ${Object.keys(schema.inputs ?? {}).join(", ") || "none"}.`);
         if (def.choices) return choiceList(def.choices);
-        if (def.dynamicChoices) return choiceList(await deps.registry.choices(target.panelId, target.entry, input, options(args, target.project)));
+        if (def.dynamicChoices) return choiceList(await deps.registry.choices(target.panelId, target.entry, input, { ...options(args, target.project), ...(isObject(args.inputs) ? { inputs: args.inputs } : {}) }));
         const custom = customType(def.type);
         // a type's values are listed in a project of the type's own panel: another panel's type has none of this one's projects
         if (custom) return typeValues(custom, args, custom.startsWith(`${target.panelId}:`) ? target.project : undefined);
@@ -327,8 +328,12 @@ function choiceList(list: BlockChoice[]): ToolResult {
     });
 }
 
+/** A file a block gave, as an agent reads it: its bytes would only fill the answer with cut-off base64. */
+const fileSummary = (_key: string, value: unknown) =>
+    isBlockFile(value) ? { file: value.name, type: value.type, bytes: (value.data.length / 4) * 3 - (value.data.match(/=*$/)?.[0].length ?? 0) } : value;
+
 function answer(result: unknown, nothing: string): ToolResult {
-    const out = result === undefined || result === null ? nothing : typeof result === "string" ? result : JSON.stringify(result, null, 1);
+    const out = result === undefined || result === null ? nothing : typeof result === "string" ? result : JSON.stringify(result, fileSummary, 1);
     return { text: out.length > MAX_RESULT_CHARS ? out.slice(0, MAX_RESULT_CHARS) + `\n… ${out.length - MAX_RESULT_CHARS} characters cut …` : out };
 }
 
@@ -357,6 +362,7 @@ function describe(b: BlockInfo, descriptionChars: number) {
             ...(p.default !== undefined ? { default: p.default } : {}),
             ...(p.choices?.length ? { choices: p.choices.slice(0, 12).map((c) => c.value) } : {}),
             ...(p.dynamicChoices ? { choices: "ask block_choices" } : {}),
+            ...(p.anyValue ? { anyValue: "the choices are suggestions; any value fits" } : {}),
             ...(p.min !== undefined ? { min: p.min } : {}),
             ...(p.max !== undefined ? { max: p.max } : {}),
             ...(p.integer ? { integer: true } : {}),
@@ -364,8 +370,8 @@ function describe(b: BlockInfo, descriptionChars: number) {
         };
     }
     const withInputs = { ...base, ...(Object.keys(inputs).length ? { inputs } : {}) };
-    if (s.kind === "command") return { ...withInputs, ...(s.output ? { output: s.output } : {}) };
-    if (s.kind === "value") return { ...withInputs, type: s.type };
+    if (s.kind === "command") return { ...withInputs, ...(s.output ? { output: `${s.output}${s.outputOptional ? " (optional)" : ""}` } : {}) };
+    if (s.kind === "value") return { ...withInputs, type: `${s.type}${s.optional ? " (optional)" : ""}` };
     const values: Record<string, string> = {};
     for (const [key, v] of Object.entries(s.values ?? {})) values[key] = `${v.type}${v.optional ? " (optional)" : ""}`;
     return { ...withInputs, event: true, ...(Object.keys(values).length ? { values } : {}) };

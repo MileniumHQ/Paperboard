@@ -388,7 +388,7 @@ const minecraftCalls = {
     writeLoaderSetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
     readCrossplay: { output: crossplayView },
     writeCrossplaySetting: { input: shape.object({ id: shape.text(), value: shape.text() }), output: settingWritten, changes: true },
-    prepareCrossplay: { output: crossplayView, changes: true },
+    setCrossplay: { input: shape.object({ on: shape.boolean() }), output: crossplayView, changes: true },
 
     readServerIcon: { output: shape.nullable(text) },
     setServerIcon: { input: shape.object({ png: shape.text() }), output: text, changes: true },

@@ -268,14 +268,12 @@ export function valheimService(ctx: Server): GameService {
                         name: "Join Code",
                         category: "Server",
                         icon: "key",
-                        description: "The code players join the running server with, while crossplay is on",
+                        description: "The code players join the running server with, while crossplay is on; none while it's offline, before Valheim gives it one, or with crossplay off",
                         type: "text",
+                        optional: true,
                         read: async () => {
                             const session = await runGameCall(ctx, "valheimSession", undefined);
-                            if (!session) throw new Error("The server is not online, so it has no join code");
-                            if (!session.crossplay) throw new Error("Crossplay is off, so the server has no join code; turn it on in Options");
-                            if (!session.joinCode) throw new Error("The server has not been given its join code yet");
-                            return session.joinCode;
+                            return session?.crossplay ? session.joinCode || null : null;
                         },
                     },
                     listValue("admins", "Admins", "shield_person", "The players on Valheim's admin list", "admin"),

@@ -99,12 +99,12 @@ describe("the drive", () => {
 
     test("writes text over a file, making its folders, and reads it back", async () => {
         const { drive, root } = await openDrive();
-        expect((await drive.writeText("Notes/2026/today.md", "# Today")).path).toBe("Notes/2026/today.md");
+        expect((await drive.writeFile("Notes/2026/today.md", "# Today")).path).toBe("Notes/2026/today.md");
         expect(await drive.readText("Notes/2026/today.md")).toBe("# Today");
-        await drive.writeText("Notes/2026/today.md", "replaced");
+        await drive.writeFile("Notes/2026/today.md", "replaced");
         expect(fs.readFileSync(path.join(root, "Notes/2026/today.md"), "utf8")).toBe("replaced");
-        await expect(drive.writeText("Notes", "x")).rejects.toThrow("is a folder");
-        await expect(drive.writeText("", "x")).rejects.toThrow("needs a name");
+        await expect(drive.writeFile("Notes", "x")).rejects.toThrow("is a folder");
+        await expect(drive.writeFile("", "x")).rejects.toThrow("needs a name");
     });
 
     test("reads only text as text", async () => {

@@ -86,6 +86,8 @@ blocksApi.defineProject(project: BlockProjectDefinition, panelId?: string): Prom
 
 interface BlocksHandle {
     register(set: BlockSet): Promise<void>;
+    /** the set is everything the handle offers: what it registered before and leaves out goes */
+    replace(set: BlockSet): Promise<void>;
     unregister(kind: "type" | "command" | "value" | "event" | "template", id: string): Promise<void>;
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
     changed(value: string): Promise<void>;
@@ -114,6 +116,7 @@ interface BlockSet {
             </PaperCode>
             <PaperTextList>
                 <li><PaperCode>register</PaperCode> checks the whole set first, and a broken definition registers nothing. The error says what to fix: <PaperCode>Command "kick" text names {"{who}"}, which is not one of its inputs</PaperCode>.</li>
+                <li>A block that can't work where it is isn't offered there. When what a project can do changes, such as the software a server runs, register what it can do now with <PaperCode>replace</PaperCode>: what the handle registered before and the new set leaves out is unregistered. Don't register a block that only refuses when it runs.</li>
                 <li>Types belong to the panel, so only <PaperCode>blocksApi.panel()</PaperCode> registers them. Its projects use them.</li>
                 <li>Templates belong to the panel too, and only <PaperCode>blocksApi.panel()</PaperCode> registers them.</li>
                 <li>Categories belong to the panel too. A block names one in <PaperCode>category</PaperCode>, and the Library heads its section with the category's <PaperCode>icon</PaperCode>, a Material Symbols name. Register them before the blocks that name them. A category with no declaration gets a plain heading.</li>
@@ -139,6 +142,7 @@ interface BlockSet {
                     <tr><td><PaperCode>timestamp</PaperCode>, <PaperCode>duration</PaperCode></td><td>Milliseconds: since 1970, or long.</td></tr>
                     <tr><td><PaperCode>color</PaperCode></td><td>A hex color, such as <PaperCode>#3366ff</PaperCode>.</td></tr>
                     <tr><td><PaperCode>url</PaperCode></td><td>A web address.</td></tr>
+                    <tr><td><PaperCode>file</PaperCode>, <PaperCode>image</PaperCode></td><td>A <PaperLink href="#files">file</PaperLink> with its bytes, at most 10 MB. An image is a file of an <PaperCode>image/*</PaperCode> type.</td></tr>
                     <tr><td><PaperCode>any</PaperCode></td><td>Anything.</td></tr>
                     <tr><td><PaperCode>list&lt;type&gt;</PaperCode></td><td>A list of that type, four deep at most.</td></tr>
                     <tr><td><PaperCode>player</PaperCode></td><td>One of the panel's own types.</td></tr>
@@ -180,6 +184,45 @@ interface BlockSet {
                 <li>A <PaperCode>perProject</PaperCode> field depends on the project that asks: whether a player is online on this server. Each project's section in the toolbox gets its own "[field] of [value]" block for these fields, and <PaperCode>resolve</PaperCode> gets that project in <PaperCode>ctx.project</PaperCode>. It needs <PaperCode>resolve</PaperCode>.</li>
             </PaperTextList>
 
+            <PaperText preset="subheader" as="h3" id="files">Files and images</PaperText>
+            <PaperText preset="body" as="p">
+                A file travels with its bytes, so it reaches any panel on any computer the way text does: a server's icon, a player's skin, a plugin to install.
+                Make one from bytes with <PaperCode>blockFile</PaperCode>, and read the bytes of one a block was given with <PaperCode>blockFileBytes</PaperCode>.
+                A flow gets one from another panel's block, or from the web with "get [address] as a file".
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { blockFile, blockFileBytes, type BlockFile } from "@mileniumhq/paperapi";
+
+interface BlockFile {
+    /** its file name, such as "icon.png" */
+    name: string;
+    /** its media type, such as "image/png" */
+    type: string;
+    /** its bytes, in base64 */
+    data: string;
+}
+
+commands: [{
+    id: "set-icon",
+    name: "Set Server Icon",
+    text: "Set the server icon to {icon}",
+    inputs: { icon: { type: "image", name: "Icon" } },
+    run: ({ icon }: { icon: BlockFile }) => writeIcon(blockFileBytes(icon)),
+}],
+values: [{
+    id: "icon",
+    name: "Server Icon",
+    type: "image",
+    optional: true,
+    read: async () => blockFile("server-icon.png", "image/png", await readIcon()),
+}],`}
+            </PaperCode>
+            <PaperTextList>
+                <li>A file is at most 10 MB (<PaperCode>MAX_BLOCK_FILE_BYTES</PaperCode>). <PaperCode>blockFile</PaperCode> throws for a bigger one, naming its size, and so does a block given one. Say where the person can move a bigger file instead.</li>
+                <li>A socket of either type takes a file or an image. A block that takes an image refuses a file of another type when it runs: <PaperCode>{`expected an image, got world.zip, which is application/zip`}</PaperCode>.</li>
+                <li>Check what's inside when it matters. The media type is what the file says it is. <PaperCode>mediaTypeOf(name)</PaperCode> gives a common file's type by its extension, for a file you make.</li>
+            </PaperTextList>
+
             <PaperText preset="subheader" as="h2" id="blocks">Commands, values and events</PaperText>
             <PaperCode block language="tsx">
 {`interface BlockCommandDefinition {
@@ -196,6 +239,8 @@ interface BlockSet {
     output?: TypeRef;
     /** what it gives back is called, such as "Answer"; needed for a core type or a list */
     outputName?: string;
+    /** it may give back nothing */
+    outputOptional?: boolean;
     /** the panel's own: its page calls it, nothing lists it, and other panels are refused */
     internal?: boolean;
     run: (inputs, ctx: BlockRunContext) => unknown;
@@ -208,6 +253,8 @@ interface BlockValueDefinition {
     type: TypeRef;
     /** the panel calls changed(id), so Blocks offers "when it changes" */
     changes?: boolean;
+    /** it may be nothing */
+    optional?: boolean;
     read: (inputs, ctx: BlockRunContext) => unknown;
 }
 
@@ -244,6 +291,7 @@ interface BlockRunContext extends BlockContext {
                 <li>An <PaperCode>internal</PaperCode> block is how a panel's page talks to its own service: the page calls it by name with <PaperCode>blocksApi.run</PaperCode>, <PaperCode>read</PaperCode> or <PaperCode>onEvent</PaperCode>. It is never listed, so no toolbox, flow or agent offers it, and the daemon refuses it to every other panel. It is checked like any other block. Use it for what only the panel's own page needs, such as saving a layout. What a person would automate is a normal block.</li>
                 <li>A block has no time limit: it runs until <PaperCode>run</PaperCode> or <PaperCode>read</PaperCode> settles. For work that takes a while, such as a download or a backup, call <PaperCode>ctx.progress(done)</PaperCode> with how far it is, from 0 to 1, as often as it changes. The running block on the Blocks canvas fills with the dark shade of its colour from the left, as far as that. At most ten updates a second reach the canvas, and a repeated value is dropped. Anything but a number from 0 to 1 throws. A block that never calls it shows no fill.</li>
                 <li>When nobody waits for the answer anymore (a flow was stopped, a caller's wait ran out, or the caller went away), <PaperCode>ctx.signal</PaperCode> aborts with why. Work that takes a while can stop there. What the block answers after is dropped.</li>
+                <li>A value with <PaperCode>optional</PaperCode>, or a command with <PaperCode>outputOptional</PaperCode>, may give back <PaperCode>null</PaperCode> or nothing when there's nothing to give: the world of a server that has none yet. It reads as nothing, and the "has a value" block tells it apart. Without it, nothing fails the block like any other wrong result. Don't throw for a value that can rightly be missing, and don't give back empty text or a placeholder in its place.</li>
                 <li>An <PaperCode>optional</PaperCode> event value may be left out of a firing, or be <PaperCode>null</PaperCode>: the channel someone left, when they only joined. Inside the flow it reads as nothing. Don't fire empty text in its place.</li>
             </PaperTextList>
 
@@ -261,12 +309,32 @@ interface BlockRunContext extends BlockContext {
                     <tr><td><PaperCode>name</PaperCode></td><td><PaperCode>string</PaperCode></td><td>Required. The input's name, and the name in its errors.</td></tr>
                     <tr><td><PaperCode>description</PaperCode></td><td><PaperCode>string</PaperCode></td><td>More about the value.</td></tr>
                     <tr><td><PaperCode>optional</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>The block runs without it. Without this, an empty input is refused: <PaperCode>"Player" is required</PaperCode>.</td></tr>
-                    <tr><td><PaperCode>choices</PaperCode></td><td><PaperCode>{"BlockChoice[] | (ctx) => BlockChoice[]"}</PaperCode></td><td>A dropdown of these, in the input's socket: a variable or any block can take its place. A function is asked each time the dropdown opens and each time the block runs, so it follows what the panel has now, such as the game rules of the installed version. A choice that's gone stays in a saved flow, and running it says so.</td></tr>
+                    <tr><td><PaperCode>choices</PaperCode></td><td><PaperCode>{"BlockChoice[] | (ctx, inputs) => BlockChoice[]"}</PaperCode></td><td>A dropdown of these, in the input's socket: a variable or any block can take its place. A function is asked each time the dropdown opens and each time the block runs, so it follows what the panel has now, such as the game rules of the installed version. A choice that's gone stays in a saved flow, and running it says so.</td></tr>
+                    <tr><td><PaperCode>anyValue</PaperCode></td><td><PaperCode>boolean</PaperCode></td><td>With <PaperCode>choices</PaperCode>: they're suggestions, and the input takes any value of its type too, such as a map that isn't installed yet. The dropdown ends in <b>other…</b>, which asks for one.</td></tr>
+                    <tr><td><PaperCode>follows</PaperCode></td><td><PaperCode>string[]</PaperCode></td><td>With a choices function: the block's other inputs it lists by, such as the software a version is of. Changing one in the editor moves a picked value the new choices don't hold.</td></tr>
                     <tr><td><PaperCode>default</PaperCode></td><td><PaperCode>string | number | boolean</PaperCode></td><td>What a new block holds, and what a call that leaves the input out gets. It's checked against the input when registered.</td></tr>
                     <tr><td><PaperCode>min</PaperCode>, <PaperCode>max</PaperCode>, <PaperCode>integer</PaperCode></td><td><PaperCode>number</PaperCode>, <PaperCode>boolean</PaperCode></td><td>Limits on a number, timestamp or duration.</td></tr>
                     <tr><td><PaperCode>maxLength</PaperCode></td><td><PaperCode>number</PaperCode></td><td>Most characters in text.</td></tr>
                 </tbody>
             </PaperTable>
+
+            <PaperText preset="body" as="p">
+                A choices function gets the block's other inputs as its second argument, so one dropdown can follow another: the versions of the software picked beside it.
+                While the dropdown is open in the editor, they're the inputs set to a value on the canvas, and any that hold a block or nothing are left out. When the block runs, they're all of its inputs.
+                Name the ones it lists by in <PaperCode>follows</PaperCode>: changing one of them on the canvas moves the dropdown to the first choice the new inputs offer, when they don't offer the one it holds; with nothing offered, it holds nothing, unless its choices are suggestions. Any other edit leaves its value as it is.
+                List what fits what's known, and don't refuse a missing input: list everything, or nothing until it's set.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`inputs: {
+    software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
+    version: {
+        type: "text",
+        name: "Version",
+        choices: async (ctx, { software }) => (software ? await versionsOf(String(software)) : []).map((v) => ({ label: v, value: v })),
+        follows: ["software"],
+    },
+}`}
+            </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="templates">Templates</PaperText>
             <PaperText preset="body" as="p">
@@ -336,8 +404,8 @@ blocksApi.run<T>(panelId, command, inputs?, options?: BlockRunOptions): Promise<
 blocksApi.read<T>(panelId, value, inputs?, options?: BlockRunOptions): Promise<T>;
 /** typeRef is "panel.id:type"; a perProject field needs options.project */
 blocksApi.property<T>(typeRef, field, value, options?: BlockCallOptions & { project?: string }): Promise<T>;
-/** a dropdown's choices now, for an input whose choices are a function */
-blocksApi.choices(panelId, entry, input, options?: BlockCallOptions): Promise<BlockChoice[]>;
+/** a dropdown's choices now, for an input whose choices are a function; options.inputs are the block's other inputs */
+blocksApi.choices(panelId, entry, input, options?: BlockCallOptions & { inputs?: Record<string, unknown> }): Promise<BlockChoice[]>;
 /** a type's values now, for a type with choices; in one of its panel's projects when given */
 blocksApi.typeChoices(typeRef, options?: BlockCallOptions & { project?: string }): Promise<BlockChoice[]>;
 
@@ -398,6 +466,7 @@ await blocks.run("kick-player", { player: "pxlkt" }, { project: "s1" });
 await blocks.read("player-count", {}, { project: "s1" });
 await blocks.property("player", "online", "pxlkt", { project: "s1" });
 await blocks.choices("s1/command.set-game-rule", "rule");
+await blocks.choices("s1/command.install-software", "version", { software: "paper" });
 blocks.templates(); // the templates registered, as blocksApi.templates() lists them`}
             </PaperCode>
         </PaperFlex>

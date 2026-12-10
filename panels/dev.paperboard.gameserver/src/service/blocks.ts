@@ -2,18 +2,23 @@
 // a Blocks project of its own; what every game shares is here, and a game
 // adds its own through its service's blocks().
 import type { Server } from "./server";
-import type { BlockCommandDefinition, BlockEventDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, type BackupRecord, type BackupStep, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import type { BlockCommandDefinition, BlockEventDefinition, BlockInputDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
-import { restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
+import { assertSetUp, restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
 import { listLogFiles, readLogFile } from "./logs";
 import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
+import type { GameOption } from "../games/types";
 import { assertEulaAccepted, EULA_TYPE } from "./eula";
 import { backUp, restoreBackup } from "./backups";
-import { MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
+import { BLOCKS_BACKUP_LABEL, MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
+import { randomUUID } from "node:crypto";
+import * as nodeFs from "node:fs/promises";
+import * as nodePath from "node:path";
+import { addonStageDir } from "../core/addonUpload";
 
 /**
  * A player, by the name the server knows them by. The panel's own type.
@@ -88,10 +93,9 @@ const ROUTINE_BACKUPS_TYPE: BlockTypeDefinition = {
     description: "The backups a server makes on its own, every so many hours",
     base: "object",
     fields: {
-        on: { type: "boolean", name: "On" },
-        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run; none while they're off", optional: true },
-        keep: { type: "number", name: "Keep", description: "How many of them are kept; none while they're off", optional: true },
-        next: { type: "timestamp", name: "Next", description: "When the next one is due; none while they're off", optional: true },
+        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run" },
+        keep: { type: "number", name: "Keep", description: "How many of them are kept" },
+        next: { type: "timestamp", name: "Next", description: "When the next one is due" },
     },
 };
 
@@ -146,10 +150,35 @@ const DAILY_RESTART_CHOICES = [
     }),
 ];
 
-/** Starts a server, as Start the Server does; one whose agreement isn't accepted names the block that accepts it. */
-export async function startFromBlocks(ctx: Server): Promise<void> {
+/**
+ * Starts a server, as Start the Server does: done once it is online. A start
+ * that ends offline first (a crash, a missing file) fails, since a flow after
+ * it would act on a server that isn't there. A stopped run stops waiting; the
+ * server keeps starting. One whose agreement isn't accepted names the block
+ * that accepts it.
+ */
+export async function startFromBlocks(ctx: Server, signal?: AbortSignal): Promise<void> {
+    // what's missing first: an agreement accepted on a server with no game wouldn't start it
+    assertSetUp(ctx);
     await assertEulaAccepted(ctx, "blocks");
     await startServerInstance(ctx);
+    await new Promise<void>((resolve, reject) => {
+        const end = (settle: () => void) => {
+            unwatch();
+            signal?.removeEventListener("abort", aborted);
+            settle();
+        };
+        const check = () => {
+            const status = ctx.state.serverStatus;
+            if (status === "online") end(resolve);
+            else if (status === "offline") end(() => reject(new Error(`${ctx.name} stopped before it was online. Logs has what it printed.`)));
+        };
+        const aborted = () => end(() => reject(signal!.reason));
+        const unwatch = ctx.watchState(check);
+        signal?.addEventListener("abort", aborted, { once: true });
+        if (signal?.aborted) aborted();
+        else check();
+    });
 }
 
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
@@ -291,8 +320,8 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 name: "Start the Server",
                 category: "Server",
                 icon: "power",
-                description: "Launches the server; it is online once it finishes starting",
-                run: () => startFromBlocks(ctx),
+                description: "Launches the server; done once it is online, and fails when it stops before that",
+                run: (_inputs, run) => startFromBlocks(ctx, run.signal),
             },
             {
                 id: "stop-server",
@@ -349,7 +378,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 text: "Back up the server as {name}",
                 inputs: { name: { type: "text", name: "Name", optional: true, maxLength: 128 } },
                 output: "backup",
-                run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name)),
+                run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name?.trim() || BLOCKS_BACKUP_LABEL)),
             },
             {
                 id: "restore-backup",
@@ -453,10 +482,9 @@ export interface RoutineSchedule {
     set(server: Server, given: Partial<BackupScheduleChoice> | null): Promise<BackupSchedule | null>;
 }
 
-/** The routine backups as their value reads: off, or how often, how many and when the next is. */
-function routineValue(schedule: BackupSchedule | null) {
-    if (!schedule) return { on: false };
-    return { on: true, "every-hours": schedule.everyHours, keep: schedule.keep, next: Date.parse(schedule.nextRunAt) };
+/** The routine backups as their value reads: how often, how many and when the next is. */
+function routineValue(schedule: BackupSchedule) {
+    return { "every-hours": schedule.everyHours, keep: schedule.keep, next: Date.parse(schedule.nextRunAt) };
 }
 
 /** The server's routine backups, as its Backups tab schedules them. */
@@ -468,9 +496,10 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
                 name: "Routine Backups",
                 category: "Backups",
                 icon: "event_repeat",
-                description: "Whether the server backs itself up every so many hours, how many of those it keeps, and when the next is due",
+                description: "How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't",
                 type: "routine-backups",
-                read: () => routineValue(ctx.stored.backupSchedule ?? null),
+                optional: true,
+                read: () => (ctx.stored.backupSchedule ? routineValue(ctx.stored.backupSchedule) : null),
             },
         ],
         commands: [
@@ -486,7 +515,11 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
                     keep: { type: "number", name: "Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
                 },
                 output: "routine-backups",
-                run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => routineValue(await routine.set(ctx, { everyHours: hours, keep })),
+                run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => {
+                    const schedule = await routine.set(ctx, { everyHours: hours, keep });
+                    if (!schedule) throw new Error("The routine backups were turned off while they were set");
+                    return routineValue(schedule);
+                },
             },
             {
                 id: "stop-routine-backups",
@@ -526,7 +559,7 @@ export function updateBlocks(ctx: Server): BlockSet {
                 name: "Update the Server",
                 category: "Server",
                 icon: "system_update_alt",
-                description: "Installs the newest build of the game, as the Updates tab does; the server must be stopped",
+                description: "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped",
                 run: () => ctx.game.installUpdate!(),
             },
         ],
@@ -538,15 +571,50 @@ export interface WorldShelf {
     list(): Promise<{ name: string; active: boolean; generated: boolean }[]>;
     /** makes a world the one the server starts with */
     play(name: string): Promise<unknown>;
-    /** makes a new world the one the server starts with, from the settings New World last used */
-    create(name: string): Promise<unknown>;
+    /** the settings New World asks for (the game's options of the "world" scope), which Create World takes as inputs */
+    generation: readonly GameOption[];
+    /** what Create World says: {world}, and each setting by its input key (its option id in kebab case) */
+    createText: string;
+    /** makes a new world the one the server starts with, with New World's settings by option id */
+    create(name: string, generation: Record<string, unknown>): Promise<unknown>;
     remove(name: string): Promise<unknown>;
+    /** the file a world is kept in, which the Worlds tab downloads */
+    file(name: string): Promise<string>;
+    /** how the Worlds tab adds a world from a file: where the file lands first, the call that names it, and the one that adds it */
+    upload: {
+        /** relative to the server folder */
+        dir: string;
+        extension: string;
+        inspect(file: string): Promise<{ suggestedName: string }>;
+        add(file: string, name: string): Promise<unknown>;
+    };
 }
 
-/** The world blocks Minecraft has, for a game that keeps its worlds the same way. */
-export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
+/** An option New World asks for, as a Create World input: its choices, limits and default. */
+function generationInput(option: GameOption): BlockInputDefinition {
+    const base = { name: option.label, ...(option.description ? { description: option.description } : {}) };
+    switch (option.kind) {
+        case "select":
+            return { ...base, type: "text", choices: option.choices.map(({ label, value }) => ({ label, value })), ...(option.default === undefined ? {} : { default: option.default }) };
+        case "text":
+            return { ...base, type: "text", ...(option.default ? { default: option.default } : { optional: true }), ...(option.maxLength === undefined ? {} : { maxLength: option.maxLength }) };
+        case "boolean":
+            return { ...base, type: "boolean", ...(option.default === undefined ? {} : { default: option.default }) };
+        case "number":
+        case "slider":
+            return { ...base, type: "number", min: option.min, max: option.max, ...(option.default === undefined ? {} : { default: option.default }) };
+        case "secret":
+            throw new Error(`${option.label} is a secret, which New World doesn't ask for`);
+    }
+}
+
+const inputKey = (id: string) => id.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+/** The world blocks Minecraft has, for a game that keeps its worlds the same way, and a world's file in and out. */
+export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): BlockSet {
     const world = { type: "text", name: "World" } as const;
     const worlds = async () => (await shelf.list()).map(({ name, active, generated }) => ({ name, active, generated }));
+    const generation = shelf.generation.map((option) => ({ option, key: inputKey(option.id) }));
     return {
         values: [
             { id: "worlds", name: "Worlds", category: "Worlds", icon: "public", type: "list<world>", read: worlds },
@@ -555,12 +623,29 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 name: "Active World",
                 category: "Worlds",
                 icon: "public",
-                description: "The name of the world the server starts with",
+                description: "The name of the world the server starts with; none before it has one",
                 type: "text",
-                read: async () => {
-                    const active = (await worlds()).find((w) => w.active);
-                    if (!active) throw new Error("This server has no world yet; Create World makes one");
-                    return active.name;
+                optional: true,
+                read: async () => (await worlds()).find((w) => w.active)?.name ?? null,
+            },
+            {
+                id: "world-file",
+                name: "World File",
+                category: "Worlds",
+                icon: "download",
+                description: "A world's file, as Worlds downloads it",
+                text: "File of world {world}",
+                inputs: { world },
+                type: "file",
+                read: async ({ world }: { world: string }) => {
+                    const found = (await worlds()).find((w) => w.name === world);
+                    if (!found) throw new Error(`This server has no world named "${world}"`);
+                    if (!found.generated) throw new Error(`World "${world}" is made on the server's next start, so it has no file yet`);
+                    const file = await shelf.file(world);
+                    const { size } = await nodeFs.stat(file);
+                    if (size > MAX_BLOCK_FILE_BYTES) throw new Error(`World "${world}" is ${Math.ceil(size / (1024 * 1024))} MB, more than the ${MAX_BLOCK_FILE_BYTES / (1024 * 1024)} MB a block can hand on; download it from Worlds`);
+                    const name = nodePath.basename(file);
+                    return blockFile(name, mediaTypeOf(name), await nodeFs.readFile(file));
                 },
             },
         ],
@@ -583,11 +668,14 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 name: "Create World",
                 category: "Worlds",
                 icon: "add_location_alt",
-                description: `Makes a new world the one the server starts with, with the settings New World last used; ${created}. The server must be stopped`,
-                text: "Create world {world}",
-                inputs: { world },
-                run: async ({ world }: { world: string }) => {
-                    await shelf.create(world);
+                description: `Makes a new world the one the server starts with, with the settings New World asks for; ${created}. The server must be stopped`,
+                text: shelf.createText,
+                inputs: { world, ...Object.fromEntries(generation.map(({ option, key }) => [key, generationInput(option)])) },
+                run: async ({ world, ...given }: { world: string } & Record<string, unknown>) => {
+                    const settings: Record<string, unknown> = {};
+                    // one left out is its option's default; a text one's is empty (a seed left out: a random one)
+                    for (const { option, key } of generation) settings[option.id] = given[key] ?? ("default" in option && option.default !== undefined ? option.default : "");
+                    await shelf.create(world, settings);
                 },
             },
             {
@@ -600,6 +688,28 @@ export function worldBlocks(shelf: WorldShelf, created: string): BlockSet {
                 inputs: { world },
                 run: async ({ world }: { world: string }) => {
                     await shelf.remove(world);
+                },
+            },
+            {
+                id: "import-world",
+                name: "Import World",
+                category: "Worlds",
+                icon: "upload",
+                description: "Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself",
+                text: "Import world {file} as {world}",
+                inputs: { file: { type: "file", name: "World File" }, world: { ...world, optional: true } },
+                run: async ({ file, world }: { file: BlockFile; world?: string }) => {
+                    const upload = `upload-${randomUUID()}${shelf.upload.extension}`;
+                    const dir = nodePath.join(await ctx.root(), shelf.upload.dir);
+                    try {
+                        await nodeFs.mkdir(dir, { recursive: true });
+                        await nodeFs.writeFile(nodePath.join(dir, upload), blockFileBytes(file));
+                        await shelf.upload.add(upload, world ?? (await shelf.upload.inspect(upload)).suggestedName);
+                    } finally {
+                        // a call removes the upload once it has read it, but one refused before then
+                        // (Factorio's, while the server runs) never does; nothing else sweeps the folder
+                        await nodeFs.rm(nodePath.join(dir, upload), { force: true });
+                    }
                 },
             },
         ],
@@ -704,6 +814,41 @@ export function onlyIdNamed<T>(name: string, players: readonly T[], nameOf: (p: 
     return ids[0]!;
 }
 
+/** A file's name as one in a folder of the server: its last part, refused when that names no file. */
+export function blockFileName(file: BlockFile): string {
+    const name = nodePath.basename(file.name.replaceAll("\\", "/"));
+    if (!name || name === "." || name === "..") throw new Error(`"${file.name}" isn't a file name`);
+    return name;
+}
+
+/**
+ * Puts a file a block was given where the page's uploads go, under its own
+ * name or `as`, and runs the upload call (uploadPlugins, sourcePluginUpload)
+ * with that stage. The call checks the file and removes the stage, as it does
+ * a page's; one refused before it reads the stage leaves it, so it goes here.
+ */
+export async function withStagedFile<T>(ctx: Server, file: BlockFile, upload: (stage: string) => Promise<T>, as?: string): Promise<T> {
+    const stage = randomUUID();
+    const dir = nodePath.join(await ctx.root(), addonStageDir(stage));
+    try {
+        await nodeFs.mkdir(dir, { recursive: true });
+        await nodeFs.writeFile(nodePath.join(dir, as ?? blockFileName(file)), blockFileBytes(file));
+        return await upload(stage);
+    } catch (err) {
+        await nodeFs.rm(dir, { recursive: true, force: true });
+        throw err;
+    }
+}
+
+/** A picture the panel keeps as a data: address (a map, a player's head) as an image a block gives, named `name` and its type's extension. */
+export function pictureFile(name: string, dataUrl: string): BlockFile {
+    const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+    if (!match) throw new Error(`The picture of ${name} isn't a base64 data: address of an image`);
+    const type = match[1]!;
+    const extension = type === "image/svg+xml" ? "svg" : type === "image/jpeg" ? "jpg" : type.slice("image/".length);
+    return blockFile(`${name}.${extension}`, type, Buffer.from(match[2]!, "base64"));
+}
+
 /** Every set as one: a game's blocks beside the shared ones. */
 export function mergeBlocks(...sets: (BlockSet | undefined)[]): BlockSet {
     return {
@@ -713,20 +858,62 @@ export function mergeBlocks(...sets: (BlockSet | undefined)[]): BlockSet {
     };
 }
 
+// the call each block of needsCall shares its work with, so a set offers only the blocks the server can run now
+const NEEDED = new WeakMap<object, CallName>();
+
 /**
  * A block that only works where the game offers the call it shares its
- * work with, such as plugins on a server software that has them.
+ * work with, such as plugins on a server software that has them. It's
+ * offered only there (availableBlocks), and refused if it runs anywhere else.
  */
 export function needsCall<T extends BlockCommandDefinition | BlockValueDefinition>(ctx: Server, call: CallName, def: T): T {
     const check = () => {
         assertGameCall(ctx.definition, { settings: ctx.state.gameSettings, software: ctx.state.serverSoftware, version: ctx.state.serverVersion }, call);
     };
+    let wrapped: T;
     if ("run" in def) {
         const run = def.run;
-        return { ...def, run: (inputs: unknown, block: unknown) => (check(), run(inputs, block as never)) };
+        wrapped = { ...def, run: (inputs: unknown, block: unknown) => (check(), run(inputs, block as never)) };
+    } else {
+        const read = def.read;
+        wrapped = { ...def, read: (inputs: unknown, block: unknown) => (check(), read(inputs, block as never)) };
     }
-    const read = def.read;
-    return { ...def, read: (inputs: unknown, block: unknown) => (check(), read(inputs, block as never)) };
+    NEEDED.set(wrapped, call);
+    return wrapped;
+}
+
+/** The set's blocks the server can run with its software, version and settings now: one whose call it lacks is left out. */
+export function availableBlocks(ctx: Server, set: BlockSet): BlockSet {
+    const calls = ctx.definition.describe({ settings: ctx.state.gameSettings, software: ctx.state.serverSoftware, version: ctx.state.serverVersion }).calls;
+    const can = (def: object) => {
+        const call = NEEDED.get(def);
+        return call === undefined || calls.includes(call);
+    };
+    return { ...set, commands: set.commands?.filter(can), values: set.values?.filter(can) };
+}
+
+/**
+ * Offers a server's blocks to Blocks: the ones it can run now, bound to it.
+ * `refresh` offers them again when its software or settings may have
+ * changed, replacing what it offered when that's different; one refresh
+ * runs at a time, so the last one stands.
+ */
+export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: BlockSet, ran: () => void): { refresh(): Promise<void> } {
+    let offered: string | null = null;
+    let queue: Promise<void> = Promise.resolve();
+    const refresh = () => {
+        const next = queue.then(async () => {
+            const now = availableBlocks(server, set);
+            const key = JSON.stringify([now.commands?.map((c) => c.id), now.values?.map((v) => v.id)]);
+            if (key === offered) return;
+            await handle.replace(bindBlocks(server, ran, now));
+            offered = key;
+        });
+        // quiet: a refresh that failed is said by its caller; the next one tries again
+        queue = next.catch(() => {});
+        return next;
+    };
+    return { refresh };
 }
 
 const live = (server: Server) => {
@@ -786,7 +973,7 @@ export function bindBlocks(server: Server, ran: () => void, set: BlockSet): Bloc
             Object.entries(def.inputs).map(([key, input]) => {
                 const choices = input.choices;
                 if (typeof choices !== "function") return [key, input];
-                return [key, { ...input, choices: (ctx: Parameters<typeof choices>[0]) => (live(server), choices(ctx)) }];
+                return [key, { ...input, choices: (ctx: Parameters<typeof choices>[0], given: Parameters<typeof choices>[1]) => (live(server), choices(ctx, given)) }];
             }),
         );
         return { ...def, inputs: bound };

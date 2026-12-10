@@ -3,7 +3,7 @@
 // interpreter calls; each throws a plain Error the interpreter pins on the
 // block that asked.
 import { RUN_STOPPED } from "./failure";
-import { errorMessage } from "@mileniumhq/paperapi";
+import { blockFile, errorMessage, MAX_BLOCK_FILE_BYTES } from "@mileniumhq/paperapi";
 
 /** The longest a web request may take, in milliseconds. */
 export const WEB_TIMEOUT_MS = 30_000;
@@ -28,7 +28,45 @@ export function webRefusal(raw: string): string | null {
     return null;
 }
 
-export type WebAnswer = "TEXT" | "JSON";
+export type WebAnswer = "TEXT" | "JSON" | "FILE";
+
+/** The answer's bytes, or null once they run past `max`: what is past that is not read. */
+async function bytesUpTo(response: Response, max: number): Promise<Uint8Array | null> {
+    if (!response.body) return new Uint8Array();
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > max) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, at);
+        at += chunk.length;
+    }
+    return bytes;
+}
+
+/** What a downloaded file is called: the name its answer gives, or the last part of its address. */
+function fileNameOf(url: string, response: Response): string {
+    const disposition = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "");
+    const given = disposition?.[1] ?? new URL(url).pathname.split("/").filter(Boolean).pop() ?? "";
+    let name = given;
+    try {
+        name = decodeURIComponent(given);
+    } catch {
+        name = given; // quiet: a name that isn't percent-encoded is its own name
+    }
+    return name.trim() || new URL(url).hostname;
+}
 
 /** The answer's text, or null once it runs past `max` characters: what is past that is not read. */
 async function textUpTo(response: Response, max: number): Promise<string | null> {
@@ -48,8 +86,9 @@ async function textUpTo(response: Response, max: number): Promise<string | null>
 }
 
 /**
- * Fetches a URL and reads the answer as text or JSON; a non-2xx answer
- * fails, and so does one longer than WEB_MAX_CHARS.
+ * Fetches a URL and reads the answer as text, JSON or a file; a non-2xx
+ * answer fails, and so does text longer than WEB_MAX_CHARS or a file
+ * bigger than a block can hand on.
  */
 export async function web(method: "GET" | "POST", url: string, body: unknown, answer: WebAnswer, signal: AbortSignal): Promise<unknown> {
     const refused = webRefusal(url);
@@ -63,18 +102,25 @@ export async function web(method: "GET" | "POST", url: string, body: unknown, an
     };
     let response: Response;
     let text: string | null = "";
+    let bytes: Uint8Array | null = null;
     try {
         response = await fetch(url, {
             method,
             signal: AbortSignal.any([signal, timeout]),
             ...(method === "POST" ? { body: JSON.stringify(body ?? null), headers: { "content-type": "application/json" } } : {}),
         });
-        if (response.ok) text = await textUpTo(response, WEB_MAX_CHARS);
-        else await response.body?.cancel();
+        if (!response.ok) await response.body?.cancel();
+        else if (answer === "FILE") bytes = await bytesUpTo(response, MAX_BLOCK_FILE_BYTES);
+        else text = await textUpTo(response, WEB_MAX_CHARS);
     } catch (err) {
         throw failed(err);
     }
     if (!response.ok) throw new Error(`${method} ${url} answered ${response.status} ${response.statusText}`.trim());
+    if (answer === "FILE") {
+        if (!bytes) throw new Error(`${url} answered with more than a block can hand on (${MAX_BLOCK_FILE_BYTES / (1024 * 1024)} MB)`);
+        const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
+        return blockFile(fileNameOf(url, response), type, bytes);
+    }
     if (text === null) throw new Error(`${url} answered with more than ${WEB_MAX_CHARS} characters`);
     if (answer === "TEXT") return text;
     try {

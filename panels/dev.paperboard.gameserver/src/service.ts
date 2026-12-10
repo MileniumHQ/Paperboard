@@ -24,7 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { acceptEula, eulaBlocks, readEula } from "./service/eula";
-import { announceChanges, bindBlocks, fireTrigger, mergeBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
+import { announceChanges, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
 import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
@@ -180,6 +180,10 @@ function createServer(stored: StoredServer): Server {
             // a start or a stop changes files of the server's own
             if (before.serverStatus !== server.state.serverStatus) rootContext.changed({ server: server.id });
             announceChanges(server.blocks, before, server.state, server.name);
+            // what it can do may have changed with its software or settings
+            if (before.serverSoftware !== server.state.serverSoftware || before.serverVersion !== server.state.serverVersion || before.gameSettings !== server.state.gameSettings) {
+                server.offeredBlocks?.refresh().catch((err) => report(server, "The Blocks Library can't offer what this server can do now", err));
+            }
             publish(server);
             history.changed(server.state);
         },
@@ -211,8 +215,9 @@ async function initialize(server: Server): Promise<Server> {
     try {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
-        const blocks = server.blocks;
-        await blocks.register(bindBlocks(server, () => rootContext.changed({ server: server.id }), mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.())));
+        const set = mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.());
+        server.offeredBlocks = offerBlocks(server, server.blocks, set, () => rootContext.changed({ server: server.id }));
+        await server.offeredBlocks.refresh();
         let wasRunning = false;
         let onlineSince: number | null = null;
         let portMoves: GameServerState["portMoves"] = [];
@@ -498,6 +503,8 @@ const BLOCK_CATEGORIES = [
     { name: "Datapacks", icon: "deployed_code" },
     { name: "Modpack", icon: "package_2" },
     { name: "Resource Pack", icon: "palette" },
+    { name: "Loader", icon: "settings_applications" },
+    { name: "Crossplay", icon: "devices" },
     { name: "Backups", icon: "backup" },
     { name: "Automation", icon: "autorenew" },
     { name: "Logs", icon: "receipt_long" },
@@ -540,7 +547,7 @@ const serverCalls: Omit<Handlers, ServersCallName> = {
     setActiveWorld: game("setActiveWorld"), deleteWorld: game("deleteWorld"), exportWorld: game("exportWorld"), importWorld: game("importWorld"),
     discardWorldTransfer: game("discardWorldTransfer"), installServerVersion: game("installServerVersion"), listSoftwareVersions: game("listSoftwareVersions"),
     readLoaderSettings: game("readLoaderSettings"), writeLoaderSetting: game("writeLoaderSetting"), readCrossplay: game("readCrossplay"),
-    writeCrossplaySetting: game("writeCrossplaySetting"), prepareCrossplay: game("prepareCrossplay"), readServerIcon: game("readServerIcon"), setServerIcon: game("setServerIcon"),
+    writeCrossplaySetting: game("writeCrossplaySetting"), setCrossplay: game("setCrossplay"), readServerIcon: game("readServerIcon"), setServerIcon: game("setServerIcon"),
     removeServerIcon: game("removeServerIcon"), locateAddonConfig: game("locateAddonConfig"), listMapRegions: game("listMapRegions"), renderMapTile: game("renderMapTile"),
     listInstalledPlugins: game("listInstalledPlugins"), recordPluginInstalls: game("recordPluginInstalls"), previewPluginInstall: game("previewPluginInstall"),
     installPluginVersion: game("installPluginVersion"), deletePlugin: game("deletePlugin"), uninstallAllPlugins: game("uninstallAllPlugins"), listDatapacks: game("listDatapacks"),

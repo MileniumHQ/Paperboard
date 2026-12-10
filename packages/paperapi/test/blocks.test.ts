@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { blocksApi, memoryBlocks, validateBlockDefinitions, valueProblem } from "../src/blocks";
+import { blockFile, blockFileBytes, blocksApi, MAX_BLOCK_FILE_BYTES, memoryBlocks, validateBlockDefinitions, valueProblem } from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
 
@@ -306,5 +306,144 @@ describe("a registry in memory checks what the daemon's does, for a panel's test
         online.s1 = ["ashsmirks", "ashsmirks"];
         await expect(memory.typeChoices("player", { project: "s1" })).rejects.toThrow('Player offers the value "ashsmirks" twice');
         expect(() => validateBlockDefinitions({ types: [{ id: "a", name: "A", base: "text", choices: [] as never }] }, "dev.test.choices")).toThrow("choices must be a function");
+    });
+});
+
+describe("a value or a command's output may be nothing, when it says so", () => {
+    test("an optional value and an optional output give back nothing; one that doesn't say so is refused", async () => {
+        const memory = memoryBlocks("dev.test.nothing");
+        let world: string | null = null;
+        await memory.panel.register({
+            values: [
+                { id: "world", name: "Active World", type: "text", optional: true, read: () => world },
+                { id: "count", name: "Count", type: "number", read: () => null },
+            ],
+            commands: [{ id: "find", name: "Find", output: "text", outputName: "Found", outputOptional: true, run: () => world ?? undefined }],
+        });
+        expect(await memory.read("world")).toBeNull();
+        expect(await memory.run("find")).toBeNull();
+        world = "survival";
+        expect(await memory.read("world")).toBe("survival");
+        expect(await memory.run("find")).toBe("survival");
+        await expect(memory.read("count")).rejects.toThrow("Count: expected a number, got nothing");
+        expect(memory.list().find((b) => b.entry === "value.world")!.schema).toMatchObject({ optional: true });
+        expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", outputOptional: true, run: () => {} }] }, "dev.test.nothing")).toThrow("has outputOptional but no output");
+    });
+});
+
+describe("a dropdown can follow the block's other inputs, or only suggest", () => {
+    const versions: Record<string, string[]> = { paper: ["1.21.4", "1.21.3"], fabric: ["1.21.4"] };
+    const install = {
+        id: "install",
+        name: "Install",
+        text: "Install {software} {version}",
+        inputs: {
+            software: { type: "text", name: "Software", choices: [{ label: "Paper", value: "paper" }, { label: "Fabric", value: "fabric" }] },
+            version: {
+                type: "text",
+                name: "Version",
+                // the versions of the software picked beside it; none until one is
+                choices: (_ctx: unknown, inputs: Record<string, unknown>) => (versions[String(inputs.software)] ?? []).map((v) => ({ label: v, value: v })),
+                follows: ["software"],
+            },
+        },
+        output: "text",
+        outputName: "Installed",
+        run: ({ software, version }: { software: string; version: string }) => `${software} ${version}`,
+    };
+
+    test("choices are asked beside the other inputs, and a run checks its value against the ones its inputs give", async () => {
+        const memory = memoryBlocks("dev.test.follow");
+        await memory.panel.register({ commands: [install] });
+        expect(await memory.choices("command.install", "version")).toEqual([]);
+        expect((await memory.choices("command.install", "version", { software: "paper" })).map((c) => c.value)).toEqual(["1.21.4", "1.21.3"]);
+        // its own input, and one the block hasn't, aren't handed on
+        expect((await memory.choices("command.install", "version", { software: "fabric", version: "x", nope: 1 })).map((c) => c.value)).toEqual(["1.21.4"]);
+        expect(await memory.run("install", { software: "paper", version: "1.21.3" })).toBe("paper 1.21.3");
+        await expect(memory.run("install", { software: "fabric", version: "1.21.3" })).rejects.toThrow('Install: "Version" must be one of 1.21.4');
+        await expect(memory.choices("command.install", "version", "paper" as never)).rejects.toThrow("must be an object of values by input");
+    });
+
+    test("an input follows only other inputs of its block, beside a choices function", () => {
+        const withVersion = (version: Record<string, unknown>) => ({ commands: [{ ...install, inputs: { ...install.inputs, version: { ...install.inputs.version, ...version } } }] });
+        expect(() => validateBlockDefinitions(withVersion({ follows: ["sofware"] }), "dev.test.follow")).toThrow('follows "sofware", which isn\'t another of its block\'s inputs');
+        expect(() => validateBlockDefinitions(withVersion({ follows: ["version"] }), "dev.test.follow")).toThrow("isn't another of its block's inputs");
+        expect(() => validateBlockDefinitions(withVersion({ follows: [] }), "dev.test.follow")).toThrow("must name at least one other input");
+        expect(() => validateBlockDefinitions(withVersion({ choices: [{ label: "1", value: "1" }] }), "dev.test.follow")).toThrow("only means something beside a choices function");
+    });
+
+    test("an input that takes any value offers its choices and takes others too, of its type", async () => {
+        const memory = memoryBlocks("dev.test.suggest");
+        await memory.panel.register({
+            commands: [{
+                id: "change-map",
+                name: "Change Map",
+                inputs: {
+                    map: { type: "text", name: "Map", anyValue: true, choices: () => [{ label: "de_dust2", value: "de_dust2" }] },
+                    rounds: { type: "number", name: "Rounds", anyValue: true, choices: [{ label: "short", value: 16 }] },
+                },
+                output: "text",
+                outputName: "Map",
+                run: ({ map, rounds }) => `${map} ${rounds}`,
+            }],
+        });
+        expect(memory.list()[0]!.schema).toMatchObject({ inputs: { map: { anyValue: true, dynamicChoices: true }, rounds: { anyValue: true, choices: [{ label: "short", value: 16 }] } } });
+        expect(await memory.run("change-map", { map: "workshop/1234", rounds: 30 })).toBe("workshop/1234 30");
+        await expect(memory.run("change-map", { map: "de_dust2", rounds: "30" })).rejects.toThrow('"Rounds": expected a number');
+        expect(() => validateBlockDefinitions({ commands: [{ id: "a", name: "A", inputs: { b: { type: "text", name: "B", anyValue: true } }, run: () => {} }] }, "dev.test.suggest")).toThrow("only means something beside choices");
+    });
+});
+
+describe("a handle's blocks can be replaced, so one that can't work isn't offered", () => {
+    test("replace registers the set and takes away what this handle registered and the set leaves out", async () => {
+        const memory = memoryBlocks("dev.test.replace");
+        const server = await memory.defineProject({ id: "s1", name: "Survival" });
+        const plugins = { id: "plugins", name: "Plugins", type: "list<text>", read: () => ["essentials"] };
+        const modpack = { id: "modpack", name: "Modpack", type: "text", read: () => "Create" };
+        const start = { id: "start", name: "Start", run: () => {} };
+        await server.register({ values: [plugins], commands: [start] });
+        await server.replace({ values: [modpack], commands: [start] });
+        expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.start", "s1/value.modpack"]);
+        await expect(memory.read("plugins", {}, { project: "s1" })).rejects.toThrow("is not registered or unavailable");
+        expect(await memory.read("modpack", {}, { project: "s1" })).toBe("Create");
+        // a broken set replaces nothing
+        await expect(server.replace({ values: [{ ...plugins, type: "nope" }] })).rejects.toThrow('the type "nope" is not defined');
+        expect(memory.list().map((b) => b.entry).sort()).toEqual(["s1/command.start", "s1/value.modpack"]);
+        await server.replace({});
+        expect(memory.list()).toEqual([]);
+    });
+});
+
+describe("a file or an image travels with its bytes", () => {
+    const lookup = () => undefined;
+    test("a file is made from bytes and read back, and an image is a file of an image type", () => {
+        const icon = blockFile("icon.png", "image/png", new Uint8Array([137, 80, 78, 71, 0, 255]));
+        expect(icon).toEqual({ name: "icon.png", type: "image/png", data: "iVBORwD/" });
+        expect([...blockFileBytes(icon)]).toEqual([137, 80, 78, 71, 0, 255]);
+        expect(valueProblem("image", icon, lookup)).toBeNull();
+        expect(valueProblem("file", icon, lookup)).toBeNull();
+        const world = blockFile("world.zip", "application/zip", new Uint8Array(3));
+        expect(valueProblem("file", world, lookup)).toBeNull();
+        expect(valueProblem("image", world, lookup)).toBe("expected an image, got world.zip, which is application/zip");
+    });
+
+    test("anything else is refused, saying why, and so is a file bigger than a block hands on", () => {
+        expect(valueProblem("file", "icon.png", lookup)).toBe('expected a file, got the text "icon.png"');
+        expect(valueProblem("file", { name: "a", type: "text/plain", data: "not base64!" }, lookup)).toBe("expected a file whose data is base64");
+        expect(valueProblem("file", { name: "", type: "text/plain", data: "" }, lookup)).toBe("expected a file with a name");
+        expect(valueProblem("file", { name: "a", type: "plain", data: "" }, lookup)).toContain("with a media type");
+        expect(() => blockFile("world.zip", "application/zip", new Uint8Array(MAX_BLOCK_FILE_BYTES + 1))).toThrow("world.zip is 10 MB, more than a block can hand on (10 MB)");
+        const big = { name: "big.bin", type: "application/octet-stream", data: "A".repeat(Math.ceil((MAX_BLOCK_FILE_BYTES + 1) / 3) * 4) };
+        expect(valueProblem("file", big, lookup)).toContain("more than a block can hand on");
+    });
+
+    test("a block takes and gives a file, checked as any other value", async () => {
+        const memory = memoryBlocks("dev.test.files");
+        await memory.panel.register({
+            commands: [{ id: "flip", name: "Flip", inputs: { picture: { type: "image", name: "Picture" } }, output: "image", outputName: "Flipped", run: ({ picture }) => blockFile(picture.name, picture.type, blockFileBytes(picture).reverse()) }],
+        });
+        const flipped = await memory.run("flip", { picture: blockFile("a.png", "image/png", new Uint8Array([1, 2])) });
+        expect([...blockFileBytes(flipped as never)]).toEqual([2, 1]);
+        await expect(memory.run("flip", { picture: blockFile("a.txt", "text/plain", new Uint8Array([1])) })).rejects.toThrow('Flip: "Picture": expected an image, got a.txt, which is text/plain');
     });
 });

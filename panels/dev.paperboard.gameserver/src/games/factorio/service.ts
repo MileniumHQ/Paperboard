@@ -17,7 +17,7 @@ import { newestRelease } from "./catalog";
 import { dataIn, executableIn, installedRelease, installRelease, toolProcessId, toolRunner, type ToolRunner } from "./install";
 import { FactorioLists, LIST_FILES, parseOnline, playerName, type FactorioList } from "./lists";
 import { modListFor, optionValue, playerDataWithoutSecrets, publicProblem, saveName, seedValue, serverSettings, setting, spaceAgeOn } from "./settings";
-import { discardUpload, importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld } from "./saves";
+import { discardUpload, importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, UPLOAD_DIR } from "./saves";
 
 const GAME = "factorio";
 const PROC = "factorio-server";
@@ -289,20 +289,26 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                         name: "Evolution",
                         category: "Worlds",
                         icon: "bug_report",
-                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says",
+                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says; none while it's offline",
                         type: "number",
-                        read: async () => {
-                            const { evolution } = await runGameCall(ctx, "factorioStatus", undefined);
-                            if (evolution === null) throw new Error("The server is not online, so it can't say its evolution");
-                            return evolution;
-                        },
+                        optional: true,
+                        read: async () => (await runGameCall(ctx, "factorioStatus", undefined)).evolution,
                     },
                 ],
-            }, worldBlocks({
+            }, worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "factorioWorlds", undefined),
                 play: (name) => runGameCall(ctx, "factorioWorld", { name, create: false }),
-                create: (name) => runGameCall(ctx, "factorioWorld", { name, create: true }),
+                generation: options.filter((o) => o.scope === "world"),
+                createText: "Create world {world} from preset {preset}, seed {seed}, Space Age {space-age}",
+                create: (name, generation) => runGameCall(ctx, "factorioWorld", { name, create: true, generation }),
                 remove: (name) => runGameCall(ctx, "factorioWorldDelete", { name }),
+                file: async (name) => saveFile(await dataDir(), name),
+                upload: {
+                    dir: UPLOAD_DIR,
+                    extension: ".zip",
+                    inspect: (file) => runGameCall(ctx, "factorioWorldInspect", { file }),
+                    add: (file, name) => runGameCall(ctx, "factorioWorldImport", { file, name }),
+                },
             }, "it's generated now, which takes a while"));
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,

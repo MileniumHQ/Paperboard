@@ -20,16 +20,16 @@ import {
 } from "@mileniumhq/paperui";
 import { backupProgressText, onComputer, type BackupLocation, type BackupProgress } from "@mileniumhq/paperapi";
 import { backedUpServers, type BackedUpServer, type KeptBackup } from "../backedUpServers";
-import { ROUTINE_BACKUP_LABEL } from "../backupSchedule";
+import { backupMaker } from "../backupSchedule";
 import { PANEL_ID, SERVER_NAME_MAX, createServerId } from "../servers";
 import { panelOn } from "../lib/api";
 import { errorMessage } from "../lib/failure";
 import type { ServerRef, Servers } from "../lib/servers";
 
 const dateText = (iso: string) => new Date(iso).toLocaleString();
-const labelOf = ({ record }: KeptBackup) => (record.label === ROUTINE_BACKUP_LABEL || !record.label ? dateText(record.createdAt) : record.label);
-const detailOf = ({ record, location }: KeptBackup) =>
-    [record.label && record.label !== ROUTINE_BACKUP_LABEL ? dateText(record.createdAt) : null, formatBytes(record.size), location.label].filter(Boolean).join(" · ");
+const named = ({ record }: KeptBackup) => (record.label && !backupMaker(record.label) ? record.label : null);
+const labelOf = (kept: KeptBackup) => named(kept) ?? dateText(kept.record.createdAt);
+const detailOf = (kept: KeptBackup) => [named(kept) ? dateText(kept.record.createdAt) : null, formatBytes(kept.record.size), kept.location.label].filter(Boolean).join(" · ");
 
 /**
  * New server's From a Backup: the servers the chosen computer reaches backups

@@ -64,6 +64,16 @@ export function readBackupSchedule(value: unknown): BackupSchedule {
     };
 }
 
+/** the label a backup Blocks made without a name carries, so it isn't taken for one made by hand */
+export const BLOCKS_BACKUP_LABEL = "Blocks backup";
+
+/** what made a backup the panel labelled itself ("Routine"), or null for a backup someone made and named or left unnamed */
+export function backupMaker(label: string | null): string | null {
+    if (label === ROUTINE_BACKUP_LABEL) return "Routine";
+    if (label === BLOCKS_BACKUP_LABEL) return "From Blocks";
+    return null;
+}
+
 /** whether a label is the one kept for routine backups */
 export const isRoutineLabel = (label: string | null | undefined) => label?.trim().toLowerCase() === ROUTINE_BACKUP_LABEL.toLowerCase();
 

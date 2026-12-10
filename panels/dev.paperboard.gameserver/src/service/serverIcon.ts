@@ -53,6 +53,54 @@ export async function setServerIcon(png: unknown, deps: ServerIconDeps): Promise
     return dataUrl(bytes);
 }
 
+/** The widest or tallest picture an icon is made from: decoding one costs 4 bytes a pixel. */
+const MAX_ICON_SOURCE_SIDE = 4096;
+
+/**
+ * A PNG up to 4096×4096 as the 64×64 PNG the game shows, for a picture that
+ * didn't pass through the page's scaling (a block's). Each pixel of the
+ * icon is the average of the source pixels it covers.
+ */
+export async function iconFromPng(bytes: Uint8Array): Promise<Buffer> {
+    // a small file can say it's a huge picture: its header is read before it's decoded
+    const header = Buffer.from(bytes.subarray(0, 24));
+    if (header.length === 24 && header.toString("latin1", 12, 16) === "IHDR") {
+        const width = header.readUInt32BE(16);
+        const height = header.readUInt32BE(20);
+        if (width > MAX_ICON_SOURCE_SIDE || height > MAX_ICON_SOURCE_SIDE) {
+            throw new Error(`The icon is ${width}×${height}; a server icon is made from a picture at most ${MAX_ICON_SOURCE_SIDE} pixels wide and high`);
+        }
+    }
+    const { PNG } = await loadPng();
+    let source: Png;
+    try {
+        source = PNG.sync.read(Buffer.from(bytes));
+    } catch (err) {
+        throw new Error(`The icon isn't a readable PNG: ${errorMessage(err)}`);
+    }
+    if (source.width === SERVER_ICON_SIZE && source.height === SERVER_ICON_SIZE) return PNG.sync.write(source);
+    const icon = new PNG({ width: SERVER_ICON_SIZE, height: SERVER_ICON_SIZE });
+    for (let y = 0; y < SERVER_ICON_SIZE; y++) {
+        const top = Math.floor((y * source.height) / SERVER_ICON_SIZE);
+        const bottom = Math.max(top + 1, Math.floor(((y + 1) * source.height) / SERVER_ICON_SIZE));
+        for (let x = 0; x < SERVER_ICON_SIZE; x++) {
+            const left = Math.floor((x * source.width) / SERVER_ICON_SIZE);
+            const right = Math.max(left + 1, Math.floor(((x + 1) * source.width) / SERVER_ICON_SIZE));
+            const sum = [0, 0, 0, 0];
+            for (let sy = top; sy < bottom; sy++) {
+                for (let sx = left; sx < right; sx++) {
+                    const at = (sy * source.width + sx) * 4;
+                    for (let c = 0; c < 4; c++) sum[c]! += source.data[at + c]!;
+                }
+            }
+            const count = (bottom - top) * (right - left);
+            const at = (y * SERVER_ICON_SIZE + x) * 4;
+            for (let c = 0; c < 4; c++) icon.data[at + c] = Math.round(sum[c]! / count);
+        }
+    }
+    return PNG.sync.write(icon);
+}
+
 /** deletes the icon; a server without one shows the game's default */
 export async function removeServerIcon(deps: ServerIconDeps): Promise<void> {
     const file = nodePath.join(await deps.serverDir(), SERVER_ICON_FILE);

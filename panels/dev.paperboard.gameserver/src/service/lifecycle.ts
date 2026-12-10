@@ -140,6 +140,13 @@ function refuseIfHeld(ctx: Server): void {
     if (ctx.backupHold) throw new Error(ctx.backupHold === "backup" ? "The server's files are being backed up; start it once the copy is made" : "A backup is being restored; start the server once it is in place");
 }
 
+/** A server made from Blocks has no game until it's set up; its launch would only fail on what's missing. */
+export function assertSetUp(ctx: Server): void {
+    if (ctx.settings.configured !== true) {
+        throw new Error(`${ctx.name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.`);
+    }
+}
+
 /** `carry`: lines the fresh console opens with, as why the server is starting again. */
 export async function startServerInstance(
     ctx: Server,
@@ -155,6 +162,7 @@ export async function startServerInstance(
     // refused to the caller, and said in the console for the restarts that
     // have none: a half-settled server folder is not a launch failure
     try {
+        assertSetUp(ctx);
         assertRecoverySettled(ctx, "starting the server");
         refuseIfHeld(ctx);
     }

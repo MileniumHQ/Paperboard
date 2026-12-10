@@ -176,10 +176,10 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 name: "Start Server",
                 category: "Servers",
                 icon: "power",
-                description: "Launches the server; it is online once it finishes starting",
+                description: "Launches the server; done once it is online, and fails when it stops before that",
                 text: "Start {server}",
                 inputs: { server },
-                run: ({ server }: { server: string }) => host.operate(idOf(server), startFromBlocks),
+                run: ({ server }: { server: string }, run) => host.operate(idOf(server), (ctx) => startFromBlocks(ctx, run.signal)),
             },
             {
                 id: "stop-server",

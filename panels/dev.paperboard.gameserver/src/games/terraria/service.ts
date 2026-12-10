@@ -12,7 +12,7 @@ import {
 } from "../serviceKit";
 import { terraria } from "./index";
 import { configText, validateOptions, worldName } from "./config";
-import { archiveFor, entrypoint, installDirectories, releases, SOFTWARE, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
+import { archiveFor, entrypoint, installDirectories, releases, softwareName, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, TMODLOADER_ENTRYPOINT, type TerrariaSoftware } from "./catalog";
 import { ModStore, SAVE_DIR } from "./modStore";
 import { searchWorkshop, workshopItems, type ModscanSort } from "../steam/modscan";
 import { addonStageDir } from "../../core/addonUpload";
@@ -21,8 +21,8 @@ import { recoverRelease } from "../releaseSwap";
 import { consoleInput } from "./windows";
 import { XNA_4 } from "../windowsRuntime";
 import { provideWindowsRuntime } from "../windowsRuntimeInstall";
-import { discardUpload, importUpload, inspectUpload, listWorlds, trashWorld } from "./worldStore";
-import { WORLD_GENERATION } from "./index";
+import { discardUpload, importUpload, inspectUpload, listWorlds, trashWorld, UPLOAD_DIR } from "./worldStore";
+import { options, WORLD_GENERATION } from "./index";
 import { parseConsoleLine, playerName, PlayerStore, stripPrompt, type ConsoleEvent } from "./roster";
 import { TRIGGER_IDS } from "../../service/contract";
 
@@ -207,34 +207,22 @@ export function terrariaService(ctx: Server): GameService {
                 ban: (name) => runGameCall(ctx, "terrariaBan", { name }),
                 unban: (name) => runGameCall(ctx, "terrariaUnban", { name }),
                 banned: async () => (await store().bans()).map((ban) => ban.name),
-            }), worldBlocks({
+            }), worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "terrariaWorlds", undefined),
                 play: (name) => runGameCall(ctx, "terrariaWorld", { name, create: false }),
-                create: (name) => runGameCall(ctx, "terrariaWorld", { name, create: true }),
+                generation: options.filter((o) => o.scope === "world"),
+                createText: "Create world {world}, size {autocreate}, {difficulty}, seed {seed}",
+                create: (name, generation) => runGameCall(ctx, "terrariaWorld", { name, create: true, generation }),
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
-            }, "it generates on the next start"), {
+                file: async (name) => path.join(await ctx.root(), "worlds", `${worldName(name)}.wld`),
+                upload: {
+                    dir: UPLOAD_DIR,
+                    extension: ".wld",
+                    inspect: (file) => runGameCall(ctx, "terrariaWorldInspect", { file }),
+                    add: (file, name) => runGameCall(ctx, "terrariaWorldImport", { file, name }),
+                },
+            }, "it generates on the next start"), (await import("./blocks")).terrariaBlocks(ctx), {
                 commands: [{
-                    id: "install-software",
-                    name: "Install Server Software",
-                    category: "Server",
-                    icon: "deployed_code",
-                    description: "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
-                    text: "Install {software} {version}",
-                    inputs: {
-                        software: { type: "text", name: "Software", choices: SOFTWARE.map((value) => ({ label: softwareName(value), value })) },
-                        version: {
-                            type: "text",
-                            name: "Version",
-                            choices: [
-                                ...releases.map((r) => ({ label: `Terraria ${r.version}`, value: r.version })),
-                                ...tmodloaderReleases.map((r) => ({ label: `tModLoader ${r.version}`, value: r.version })),
-                            ],
-                        },
-                    },
-                    run: async ({ software, version }: { software: string; version: string }) => {
-                        await runGameCall(ctx, "terrariaInstall", { software: terrariaSoftware(software), version });
-                    },
-                }, {
                     id: "set-message-of-the-day",
                     name: "Set Message of the Day",
                     category: "Chat",

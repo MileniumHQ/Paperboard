@@ -1,6 +1,7 @@
 // Who is on a Source server and what they do there: the players its log
 // lines and `status` name, the stats they gather on the way to the roster,
-// and the calls and blocks that kick and ban them.
+// and the calls and blocks that kick, ban and make admins of them.
+import type { BlockSet } from "@mileniumhq/paperapi";
 import type { ServerCalls } from "../../service/calls";
 import type { Server } from "../../service/server";
 import { TRIGGER_IDS } from "../../service/contract";
@@ -280,15 +281,59 @@ export function playerCalls(game: SourceGame): ServerCalls {
     };
 }
 
-/** The game's player blocks: the server kicks by its own user id and bans by Steam id, so a block's player name is looked up among the players online, then the ones it has seen. */
+/**
+ * The game's player blocks: the server kicks by its own user id, and bans and
+ * makes admins by Steam id, so a block's player name is looked up among the
+ * players online, then the ones it has seen. Its bots and, with SourceMod,
+ * its admins are here too, as the Overview and Players tab show them.
+ */
 export async function playerBlocks(game: Pick<SourcePlayersHost, "server" | "roster"> & { readonly players: SourcePlayers }) {
-    const { mergeBlocks, onlyIdNamed, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
+    const { mergeBlocks, needsCall, onlyIdNamed, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
     const nameOf = (p: { name: string }) => p.name;
     const steamOf = (p: { steamId: string }) => p.steamId;
     const server = game.server;
-    return mergeBlocks({ events: playerEvents() }, rosterBlocks({
+    const known = async () => [...game.players.people(), ...await game.roster().seen()];
+    const player = { type: "player", name: "Player" } as const;
+    const admin = (id: string, name: string, icon: string, description: string, text: string, on: boolean) => needsCall(server, ids.admin, {
+        id, name, category: "Players", icon, description, text, inputs: { player },
+        run: async ({ player }: { player: string }) => {
+            await runGameCall(server, ids.admin, { steamId: onlyIdNamed(player, await known(), nameOf, steamOf, "on this server"), admin: on });
+        },
+    });
+    const extra: BlockSet = {
+        values: [
+            {
+                id: "bots",
+                name: "Bots",
+                category: "Players",
+                icon: "smart_toy",
+                description: "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to",
+                type: "number",
+                read: async () => (await runGameCall(server, ids.metrics, undefined)).bots,
+            },
+            needsCall(server, ids.admin, {
+                id: "admins",
+                name: "Admins",
+                category: "Players",
+                icon: "shield_person",
+                description: "SourceMod's admins, by name where the server has seen them and by Steam id otherwise",
+                type: "list<player>",
+                read: async () => {
+                    const { admins, seen, online } = await runGameCall(server, ids.players, undefined);
+                    if (admins === null) throw new Error("Turn SourceMod on in Mods first");
+                    const names = new Map([...seen, ...online].map((p) => [p.steamId, p.name]));
+                    return admins.map((id) => names.get(id) || id);
+                },
+            }),
+        ],
+        commands: [
+            admin("make-admin", "Make Admin", "shield_person", "Makes a player a SourceMod admin with every right, as the Players tab does", "Make {player} an admin", true),
+            admin("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's SourceMod admin rights away", "Remove {player} as an admin", false),
+        ],
+    };
+    return mergeBlocks({ events: playerEvents() }, extra, rosterBlocks({
         kick: (name) => runGameCall(server, ids.kick, { userId: Number(onlyIdNamed(name, [...game.players.online.values()], nameOf, (p) => String(p.userId), "online")) }),
-        ban: async (name) => runGameCall(server, ids.ban, { steamId: onlyIdNamed(name, [...game.players.people(), ...await game.roster().seen()], nameOf, steamOf, "on this server") }),
+        ban: async (name) => runGameCall(server, ids.ban, { steamId: onlyIdNamed(name, await known(), nameOf, steamOf, "on this server") }),
         unban: async (name) => {
             const bans = await game.roster().bans();
             // listed by their Steam id when Paperboard never saw them

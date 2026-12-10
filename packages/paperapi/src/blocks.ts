@@ -73,6 +73,12 @@ export interface BlocksHandle {
     readonly project?: string;
     /** registers the set, types first; a broken definition registers nothing */
     register(set: BlockSet): Promise<void>;
+    /**
+     * Registers the set as everything this handle offers: what it registered
+     * before and leaves out is unregistered, so a block that can't work now
+     * (plugins on a server software without them) isn't offered at all.
+     */
+    replace(set: BlockSet): Promise<void>;
     unregister(kind: BlockKind, id: string): Promise<void>;
     /** fires an event with its payload, checked against the values it declares */
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
@@ -221,12 +227,17 @@ function check(problem: string | null, what: string): void {
 
 const absent = (v: unknown) => v === undefined || v === null;
 
-/** A dropdown's choices as the panel has them now, checked so a broken list fails where it's made. */
-async function choicesOf(defs: BlockDefinitionBaseInputs | undefined, key: unknown, ctx: BlockContext, what: string): Promise<BlockChoice[]> {
+/**
+ * A dropdown's choices as the panel has them now, beside the block's other
+ * inputs as far as they're known, checked so a broken list fails where it's made.
+ */
+async function choicesOf(defs: BlockDefinitionBaseInputs | undefined, key: unknown, inputs: unknown, ctx: BlockContext, what: string): Promise<BlockChoice[]> {
     const input = typeof key === "string" ? defs?.[key] : undefined;
     if (!input) throw new Error(`${what} has no input "${String(key)}"`);
     if (!input.choices) throw new Error(`${what} input "${input.name}" has no choices`);
-    return checkChoices(typeof input.choices === "function" ? await input.choices(ctx) : input.choices, `${what} input "${input.name}"`);
+    if (inputs !== undefined && (!inputs || typeof inputs !== "object" || Array.isArray(inputs))) throw new Error(`${what}: the inputs a dropdown's choices follow must be an object of values by input`);
+    const others = Object.fromEntries(Object.entries((inputs ?? {}) as Record<string, unknown>).filter(([k, v]) => k !== key && Object.hasOwn(defs!, k) && !absent(v)));
+    return checkChoices(typeof input.choices === "function" ? await input.choices(ctx, others) : input.choices, `${what} input "${input.name}"`);
 }
 
 /** A list of choices as a panel gave it, refused where it's broken. */
@@ -259,8 +270,8 @@ async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | und
     check(inputsProblem(inputs, schemas, lookup), what);
     const given = (inputs ?? {}) as Record<string, unknown>;
     for (const [key, def] of Object.entries(defs ?? {})) {
-        if (typeof def.choices !== "function" || absent(given[key]) || given[key] === "") continue;
-        const choices = await choicesOf(defs, key, ctx, what);
+        if (typeof def.choices !== "function" || def.anyValue || absent(given[key]) || given[key] === "") continue;
+        const choices = await choicesOf(defs, key, given, ctx, what);
         check(inputProblem({ ...schemas![key]!, choices }, given[key], lookup), what);
     }
     return given;
@@ -271,6 +282,21 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
     const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done), signal: call.signal });
     const lookup = lookupFor(panelId, registered);
     const own = (kind: BlockKind, id: string) => `${panelId}:${blockEntry(kind, id, project)}`;
+    // what this handle registered, by kind and id, for replace to take away what a new set leaves out
+    const offered = new Map<string, { kind: BlockKind; id: string }>();
+    const entriesOf = (set: BlockSet) =>
+        new Map(
+            (["type", "command", "value", "event", "template"] as const).flatMap((kind) =>
+                (({ type: set.types, command: set.commands, value: set.values, event: set.events, template: set.templates })[kind] ?? []).map((def) => [blockEntry(kind, def.id, project), { kind, id: def.id }] as const),
+            ),
+        );
+    const unregister = async (kind: BlockKind, id: string) => {
+        registered.events.delete(own(kind, id));
+        registered.values.delete(own(kind, id));
+        if (kind === "type") registered.types.delete(`${panelId}:${id}`);
+        offered.delete(blockEntry(kind, id, project));
+        await backend.unregister(panelId, blockEntry(kind, id, project));
+    };
 
     const register = async (set: BlockSet): Promise<void> => {
         if (project && set.types?.length) {
@@ -317,10 +343,10 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             const schema = schemaOf("command", command);
             const inputs = (schema as { inputs?: Record<string, BlockInputSchema> }).inputs;
             blocks.push({ entry: blockEntry("command", command.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }, call) => {
-                if (request?.choices !== undefined) return choicesOf(command.inputs, request.choices, ctx, command.name);
+                if (request?.choices !== undefined) return choicesOf(command.inputs, request.choices, request.inputs, ctx, command.name);
                 const given = await checkedInputs(request?.inputs, command.inputs, inputs, lookup, ctx, command.name);
                 const result = await command.run(given, running(call));
-                if (command.output === undefined) return null;
+                if (command.output === undefined || (command.outputOptional && absent(result))) return null;
                 check(valueProblem(qualifyTypeRef(command.output, panelId), result, lookup), `${command.name} returned`);
                 return result;
             } });
@@ -330,17 +356,18 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             const inputs = (schema as { inputs?: Record<string, BlockInputSchema> }).inputs;
             registered.values.set(own("value", value.id), value);
             blocks.push({ entry: blockEntry("value", value.id, project), schema, handler: async (request: { inputs?: unknown; choices?: unknown }, call) => {
-                if (request?.choices !== undefined) return choicesOf(value.inputs, request.choices, ctx, value.name);
+                if (request?.choices !== undefined) return choicesOf(value.inputs, request.choices, request.inputs, ctx, value.name);
                 const given = await checkedInputs(request?.inputs, value.inputs, inputs, lookup, ctx, value.name);
                 const result = await value.read(given, running(call));
+                if (value.optional && absent(result)) return null;
                 check(valueProblem(qualifyTypeRef(value.type, panelId), result, lookup), value.name);
                 return result;
             } });
         }
         for (const event of set.events ?? []) {
             registered.events.set(own("event", event.id), event);
-            blocks.push({ entry: blockEntry("event", event.id, project), schema: schemaOf("event", event), handler: async (request: { choices?: unknown }) => {
-                if (request?.choices !== undefined) return choicesOf(event.inputs, request.choices, ctx, event.name);
+            blocks.push({ entry: blockEntry("event", event.id, project), schema: schemaOf("event", event), handler: async (request: { choices?: unknown; inputs?: unknown }) => {
+                if (request?.choices !== undefined) return choicesOf(event.inputs, request.choices, request.inputs, ctx, event.name);
                 throw new Error(`${event.name} is an event: it fires, it is not run`);
             } });
         }
@@ -350,18 +377,20 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             } });
         }
         if (blocks.length) await backend.register(panelId, blocks);
+        for (const [entry, block] of entriesOf(set)) offered.set(entry, block);
     };
 
     return {
         panelId,
         ...(project ? { project } : {}),
         register,
-        unregister: async (kind, id) => {
-            registered.events.delete(own(kind, id));
-            registered.values.delete(own(kind, id));
-            if (kind === "type") registered.types.delete(`${panelId}:${id}`);
-            await backend.unregister(panelId, blockEntry(kind, id, project));
+        replace: async (set) => {
+            const next = entriesOf(set);
+            const gone = [...offered].filter(([entry]) => !next.has(entry)).map(([, block]) => block);
+            await register(set);
+            for (const { kind, id } of gone) await unregister(kind, id);
         },
+        unregister,
         fire: async (eventId, payload) => {
             const event = registered.events.get(own("event", eventId));
             if (!event) throw new Error(`Event "${eventId}" is not registered${project ? ` in project "${project}"` : ""}`);
@@ -443,10 +472,12 @@ export const createBlocksReader = (computer?: string) => ({
 
     /**
      * The choices a dropdown offers now, for an input whose choices the
-     * panel works out. `entry` is the block's registry entry, as listed.
+     * panel works out. `entry` is the block's registry entry, as listed;
+     * `inputs` are the block's other inputs as far as they're known, for a
+     * dropdown that follows them.
      */
-    choices: (panelId: string, entry: string, input: string, options?: BlockCallOptions): Promise<BlockChoice[]> =>
-        callEntry<BlockChoice[]>(panelId, entry, { choices: input }, { computer, ...options, timeoutMs: options?.timeoutMs === undefined ? BLOCK_CHOICES_WAIT_MS : options.timeoutMs }),
+    choices: (panelId: string, entry: string, input: string, options?: BlockCallOptions & { inputs?: Record<string, unknown> }): Promise<BlockChoice[]> =>
+        callEntry<BlockChoice[]>(panelId, entry, { choices: input, ...(options?.inputs ? { inputs: options.inputs } : {}) }, { computer, ...options, timeoutMs: options?.timeoutMs === undefined ? BLOCK_CHOICES_WAIT_MS : options.timeoutMs }),
 
     /**
      * The values of a type there are now ("panel.id:type"), for a type that
@@ -537,7 +568,7 @@ export interface MemoryBlocks {
     read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress" | "signal">): Promise<T>;
     /** `type` is the type's id in this panel */
     property<T = unknown>(type: string, field: string, value: unknown, options?: { project?: string }): Promise<T>;
-    choices(entry: string, input: string): Promise<BlockChoice[]>;
+    choices(entry: string, input: string, inputs?: Record<string, unknown>): Promise<BlockChoice[]>;
     /** `type` is the type's id in this panel */
     typeChoices(type: string, options?: { project?: string }): Promise<BlockChoice[]>;
 }
@@ -597,7 +628,7 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
         run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
         read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
         property: (type, field, value, options) => call(blockEntry("type", type), { field, value, ...(options?.project ? { project: options.project } : {}) }),
-        choices: (entry, input) => call(entry, { choices: input }),
+        choices: (entry, input, inputs) => call(entry, { choices: input, ...(inputs ? { inputs } : {}) }),
         typeChoices: (type, options) => call(blockEntry("type", type), { choices: true, ...(options?.project ? { project: options.project } : {}) }),
     };
 }
