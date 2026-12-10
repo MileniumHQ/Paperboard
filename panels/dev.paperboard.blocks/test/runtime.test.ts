@@ -288,7 +288,19 @@ describe("the Projects blocks", () => {
         expect(await s.registry.property("project", "name", kept)).toBe("Server tools");
         expect(await s.registry.property("project", "flows", kept)).toBe(1);
         expect(s.registry.list().map((b) => b.entry).sort()).toEqual(
-            ["command.run-project", "command.stop-project", "command.turn-off-project", "command.turn-on-project", "event.flow-failed", "type.project", "value.projects"].sort(),
+            [
+                "command.create-project",
+                "command.delete-project",
+                "command.duplicate-project",
+                "command.rename-project",
+                "command.run-project",
+                "command.stop-project",
+                "command.turn-off-project",
+                "command.turn-on-project",
+                "event.flow-failed",
+                "type.project",
+                "value.projects",
+            ].sort(),
         );
     });
 
@@ -312,6 +324,29 @@ describe("the Projects blocks", () => {
         expect(await s.registry.run("stop-project", { project: id })).toBe(1);
         await until("the run to end", () => !s.state().running[id]);
         expect(await s.registry.property("project", "running", id)).toBe(false);
+    });
+
+    test("create, rename, duplicate and delete a project, its runs stopping with it", async () => {
+        const s = setup();
+        await s.ready;
+        const made = await s.registry.run<string>("create-project", { name: "Tools" });
+        expect(s.state().projects.find((p) => p.id === made)!.name).toBe("Tools");
+        // left without a name, it's named as the New button names one
+        const unnamed = await s.registry.run<string>("create-project", {});
+        expect(await s.registry.property("project", "name", unnamed)).not.toBe("");
+        await s.registry.run("rename-project", { project: made, name: "Server tools" });
+        expect(await s.registry.property("project", "name", made)).toBe("Server tools");
+        const id = await s.make("Waiter", flows(onRun({ type: WAIT })));
+        const copy = await s.registry.run<string>("duplicate-project", { project: id });
+        expect(await s.registry.property("project", "name", copy)).toBe("Copy of Waiter");
+        expect(await s.registry.property("project", "flows", copy)).toBe(1);
+        await s.call.runFlows({ project: id });
+        await until("the run to start", () => s.state().running[id] === 1);
+        await s.registry.run("delete-project", { project: id });
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.state().projects.map((p) => p.id)).not.toContain(id);
+        await expect(s.registry.run("delete-project", { project: id })).rejects.toThrow("no project");
+        await expect(s.registry.run("rename-project", { project: made, name: "" })).rejects.toThrow();
     });
 
     test("a project that doesn't exist fails the block and says so", async () => {

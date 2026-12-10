@@ -5,7 +5,7 @@ import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { closeTransport, memoryBlocks, releaseBlockFiles, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
+import { blockFile, blockFileBytes, closeTransport, memoryBlocks, releaseBlockFiles, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
 import os from "node:os";
 import { buildCrane, startCrane } from "testkit/craneBinary";
 import { driveBlocks } from "../src/blocks";
@@ -14,12 +14,71 @@ import { Protection } from "../src/lib/protection";
 import { FOUND_MAX } from "../src/lib/search";
 import { following } from "../src/lib/following";
 import { Stars } from "../src/lib/starred";
+import { Recents } from "../src/lib/recents";
+import { Transfers, type RemoteDrive } from "../src/lib/transfers";
+import type { Version } from "../src/lib/contract";
 import { openDrive } from "./helpers/drive";
 
 const allowedPorts: Set<number> = (globalThis as any)[Symbol.for("paperboard.drive.test.daemonPorts")];
 
+/** A real daemon over this process's throwaway data folder, which the SDK finds as a service's would. */
+async function daemon() {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "drive-crane-"));
+    onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
+    const crane = await startCrane(buildCrane(bin), process.env.PAPERBOARD_DIR!);
+    allowedPorts.add(crane.port);
+    onTestFinished(async () => {
+        closeTransport();
+        allowedPorts.delete(crane.port);
+        await crane.stop();
+    });
+}
+
 async function blocks() {
     const t = await openDrive();
+    // another computer's drive, as its service answers
+    const other = await openDrive();
+    const remote: RemoteDrive = {
+        part: (rel) => other.drive.part(rel),
+        parts: (folder) => other.drive.parts(folder),
+        read: async (rel, offset) => {
+            const piece = await other.drive.read(rel, offset);
+            return { ...piece, data: piece.data.toString("base64") };
+        },
+        delete: (paths) => other.drive.delete(paths),
+    };
+    // backups of backed-up folders: each holds its files as "<path> at <backup>"
+    const versions: { version: Version; at: number; names: string[] }[] = [];
+    // in a folder of its own, removed once what came in is noted
+    const keptIn = fs.mkdtempSync(path.join(os.tmpdir(), "drive-recents-"));
+    let noted = Promise.resolve();
+    onTestFinished(async () => {
+        await noted;
+        fs.rmSync(keptIn, { recursive: true, force: true });
+    });
+    const recents = new Recents(path.join(keptIn, "recents.json"));
+    await recents.open();
+    const transfers = new Transfers({
+        drive: async () => t.drive,
+        onChange: () => {},
+        // as the service notes what came in, kept here so a test waits for it
+        onArrived: (transfer, paths) => void (noted = recents.add(transfer.place, paths)),
+        changed: () => {},
+        packInto: async () => {
+            const dir = fs.mkdtempSync(path.join(t.outside, "packed-"));
+            return { dir, drop: async () => fs.rmSync(dir, { recursive: true, force: true }) };
+        },
+        onPacked: () => {},
+        copyBackup: async () => [],
+        copyVersion: async (version, paths, into) =>
+            paths.map((rel) => {
+                const name = path.basename(rel);
+                fs.writeFileSync(path.join(into, name), `${rel} at ${version.backupId}`);
+                return name;
+            }),
+        onMoved: () => {},
+    });
+    onTestFinished(() => transfers.close());
     const changes: string[][] = [];
     const backedUp: string[] = [];
     const protection = new Protection({
@@ -50,11 +109,34 @@ async function blocks() {
                 removeFromTrash: (ids) => follows.removeFromTrash(OWN_PLACE, t.drive.trash, ids),
                 star: async (paths, starred) => void (await stars.set(OWN_PLACE, paths, starred)),
                 starred: async () => (await stars.list(async () => t.drive)).map(({ entry }) => entry.path),
+                computers: async () => [
+                    { id: "c-here", name: "Desk" },
+                    { id: "c-other", name: "Laptop" },
+                ],
+                copy: async (item, folder, computer) => {
+                    const from = computer === "c-other" ? { remote } : { drive: t.drive, place: OWN_PLACE };
+                    const { landed } = await transfers.bring({ place: OWN_PLACE, folder, effect: "copy", exists: "both", paths: [item], from });
+                    return (await landed!)[0]!;
+                },
+                versions: async (target) => versions.filter(({ version }) => version.target === target),
+                namesIn: async (version) => versions.find((one) => one.version.backupId === version.backupId)!.names,
+                bringVersion: async (folder, version, paths) => (await transfers.bringVersion(OWN_PLACE, folder, version, paths, "replace")).landed,
+                zip: async (item) => {
+                    const [file] = await (await transfers.zip(OWN_PLACE, [item])).landed;
+                    return blockFile(path.basename(file!), "application/zip", { path: file! });
+                },
+                link: async () => {},
+                unlink: async () => {},
+                eject: async () => {},
+                recents: async () => {
+                    await noted;
+                    return (await recents.list(async () => t.drive)).map(({ entry }) => entry.path);
+                },
             },
             (folders) => changes.push(folders),
         ),
     );
-    return { ...t, registry, changes, protection, backedUp };
+    return { ...t, other, registry, changes, protection, backedUp, versions };
 }
 
 describe("Drive's blocks", () => {
@@ -67,27 +149,38 @@ describe("Drive's blocks", () => {
                 .sort(),
         ).toEqual([
             "command.back-up-now",
+            "command.change-backup-schedule",
+            "command.copy",
             "command.create-folder",
             "command.delete",
+            "command.delete-forever",
+            "command.eject-disk",
             "command.empty-trash",
+            "command.link-folder",
             "command.move",
             "command.protect-folder",
             "command.put-back",
             "command.rename",
+            "command.restore",
             "command.save-file",
             "command.star",
+            "command.unlink-folder",
             "command.unprotect-folder",
             "command.unstar",
             "command.write-text-file",
             "event.disk-plugged-in",
             "event.disk-unplugged",
+            "type.computer",
             "type.item",
             "value.backed-up-folders",
             "value.file",
             "value.files-in-folder",
             "value.find-files",
+            "value.recent-files",
             "value.starred-items",
             "value.text-of-file",
+            "value.trash",
+            "value.zip",
         ]);
     });
 
@@ -116,16 +209,7 @@ describe("Drive's blocks", () => {
 
     test("a flow hands a file of the drive on, bigger than one message, and saves one it was given, leaving nothing half written", async () => {
         const { registry, root, put } = await blocks();
-        // a real daemon over this process's throwaway data folder, which the SDK finds as a service's would
-        const bin = fs.mkdtempSync(path.join(os.tmpdir(), "drive-crane-"));
-        onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
-        const daemon = await startCrane(buildCrane(bin), process.env.PAPERBOARD_DIR!);
-        allowedPorts.add(daemon.port);
-        onTestFinished(async () => {
-            closeTransport();
-            allowedPorts.delete(daemon.port);
-            await daemon.stop();
-        });
+        await daemon();
         // past the 20 MB one daemon message carries, so only HTTP moves it
         const world = randomBytes(21 * 1024 * 1024);
         fs.mkdirSync(path.join(root, "Worlds"));
@@ -216,6 +300,88 @@ describe("Drive's blocks", () => {
         for (let i = 0; i <= FOUND_MAX; i++) fs.writeFileSync(path.join(root, `n${i}`), "");
         await expect(registry.read("find-files", { words: "n" })).rejects.toThrow("More than");
         expect(await registry.read("find-files", { words: "n1000" })).toEqual(["n1000"]);
+    });
+
+    test("a flow copies a file beside itself, a folder into another, and a file from another computer's drive", async () => {
+        const { registry, root, other, put } = await blocks();
+        put("notes.md", "mine");
+        put("Photos/beach.jpg", "sand");
+        fs.mkdirSync(path.join(root, "Archive"));
+        fs.writeFileSync(path.join(other.root, "notes.md"), "the laptop's");
+        // beside itself, the copy is numbered and the original stays
+        const beside = await registry.run<string>("copy", { item: "notes.md" });
+        expect(beside).not.toBe("notes.md");
+        expect(fs.readFileSync(path.join(root, beside), "utf8")).toBe("mine");
+        expect(await registry.run("copy", { item: "Photos", folder: "Archive" })).toBe("Archive/Photos");
+        expect(fs.readFileSync(path.join(root, "Archive/Photos/beach.jpg"), "utf8")).toBe("sand");
+        expect(fs.readFileSync(path.join(root, "Photos/beach.jpg"), "utf8")).toBe("sand");
+        expect(await registry.run("copy", { item: "notes.md", computer: "c-other", folder: "Archive" })).toBe("Archive/notes.md");
+        expect(fs.readFileSync(path.join(root, "Archive/notes.md"), "utf8")).toBe("the laptop's");
+        expect(fs.readFileSync(path.join(other.root, "notes.md"), "utf8")).toBe("the laptop's");
+        expect(await registry.property("computer", "name", "c-other")).toBe("Laptop");
+        // what came in is recent
+        // the files that came in are recent, the last first; a folder isn't
+        expect(await registry.read("recent-files", {})).toEqual(["Archive/notes.md", beside]);
+        await expect(registry.run("copy", { item: "missing.md" })).rejects.toThrow();
+    });
+
+    test("a flow restores a file and a whole backed-up folder as its backup by then held them, and what was there goes to the trash", async () => {
+        const { registry, root, put, protection, versions, drive } = await blocks();
+        put("Docs/plan.md", "now");
+        put("Docs/todo.md", "now");
+        await registry.run("protect-folder", { folder: "Docs", hours: 24, keep: 3 });
+        const target = protection.all()[0]!.id;
+        await expect(registry.run("restore", { item: "Docs/plan.md" })).rejects.toThrow("“Docs” has no backups yet.");
+        versions.push({ version: { target, backupId: "monday", locationId: "local" }, at: Date.UTC(2026, 11, 7), names: ["plan.md", "todo.md"] });
+        versions.push({ version: { target, backupId: "tuesday", locationId: "local" }, at: Date.UTC(2026, 11, 8), names: ["plan.md", "todo.md"] });
+        // the newest one, when no time is given, or the block's 0
+        expect(await registry.run("restore", { item: "Docs/plan.md", time: 0 })).toBe("Docs/plan.md");
+        expect(fs.readFileSync(path.join(root, "Docs/plan.md"), "utf8")).toBe("plan.md at tuesday");
+        // the newest by that time
+        expect(await registry.run("restore", { item: "Docs", time: Date.UTC(2026, 11, 7, 12) })).toBe("Docs");
+        expect(fs.readFileSync(path.join(root, "Docs/plan.md"), "utf8")).toBe("plan.md at monday");
+        expect(fs.readFileSync(path.join(root, "Docs/todo.md"), "utf8")).toBe("todo.md at monday");
+        expect((await drive.trash.list()).map((item) => item.path).sort()).toEqual(["Docs/plan.md", "Docs/plan.md", "Docs/todo.md"]);
+        await expect(registry.run("restore", { item: "Docs/plan.md", time: Date.UTC(2026, 11, 1) })).rejects.toThrow("“Docs” has no backup from then.");
+        put("loose.md");
+        await expect(registry.run("restore", { item: "loose.md" })).rejects.toThrow("isn't in a backed-up folder");
+    });
+
+    test("a flow lists the trash and deletes one thing in it forever, leaving the rest", async () => {
+        const { registry, put, drive } = await blocks();
+        put("a.md", "1");
+        put("b.md", "2");
+        await registry.run("delete", { item: "a.md" });
+        await registry.run("delete", { item: "b.md" });
+        expect(((await registry.read("trash", {})) as string[]).sort()).toEqual(["a.md", "b.md"]);
+        await registry.run("delete-forever", { item: "a.md" });
+        expect(await registry.read("trash", {})).toEqual(["b.md"]);
+        expect((await drive.trash.list()).map((item) => item.path)).toEqual(["b.md"]);
+        await expect(registry.run("delete-forever", { item: "a.md" })).rejects.toThrow("isn't in the trash");
+        expect(await registry.run("put-back", { item: "b.md" })).toBe("b.md");
+    });
+
+    test("a flow changes how often a folder is backed up, and how many backups are kept", async () => {
+        const { registry, put, protection } = await blocks();
+        put("Photos/beach.jpg", "1");
+        await registry.run("protect-folder", { folder: "Photos", hours: 24, keep: 3 });
+        await registry.run("change-backup-schedule", { folder: "Photos", hours: 6, keep: 10 });
+        expect(protection.all()[0]).toMatchObject({ path: "Photos", everyHours: 6, keep: 10 });
+        await expect(registry.run("change-backup-schedule", { folder: "Photos", hours: 5, keep: 10 })).rejects.toThrow();
+        await expect(registry.run("change-backup-schedule", { folder: "Other", hours: 6, keep: 10 })).rejects.toThrow("isn't backed up");
+    });
+
+    test("a flow zips a folder, hands it on as a file, and saves it in the drive", async () => {
+        const { registry, root, put } = await blocks();
+        await daemon();
+        put("Photos/beach.jpg", "sand");
+        const zip = await registry.read<BlockFile>("zip", { item: "Photos" });
+        expect(zip).toMatchObject({ name: "Photos.zip", type: "application/zip" });
+        // a zip's first bytes are "PK"
+        expect(Buffer.from(await blockFileBytes(zip, 1024)).subarray(0, 2).toString()).toBe("PK");
+        expect(await registry.run("save-file", { file: zip, path: "Photos.zip" })).toBe("Photos.zip");
+        expect(fs.statSync(path.join(root, "Photos.zip")).size).toBe(zip.size);
+        await releaseBlockFiles([zip]);
     });
 
     test("a flow can't reach outside the drive, and says why", async () => {

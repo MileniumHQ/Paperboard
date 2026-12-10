@@ -75,7 +75,7 @@ describe("copies and moves", () => {
         const { a, b, bring } = await setUpTransfers();
         a.put("Trip/new.txt", "new");
         b.put("Trip/old.txt", "old");
-        expect(await bring({ paths: ["Trip"] })).toEqual({ taken: ["Trip"], id: null });
+        expect(await bring({ paths: ["Trip"] })).toEqual({ taken: ["Trip"], id: null, landed: null });
         expect(names(b.root)).toEqual(["Trip"]);
         await bring({ paths: ["Trip"], exists: "both" });
         expect(names(b.root)).toEqual(["Trip", "Trip 2"]);
