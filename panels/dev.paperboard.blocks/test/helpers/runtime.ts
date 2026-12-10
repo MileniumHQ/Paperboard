@@ -69,6 +69,8 @@ export function setup(
         /** the values the flows can read, by id, and the fields of what they give, by type and field: each is kept in `asked` */
         values?: Record<string, unknown>;
         fields?: Record<string, (value: unknown) => unknown>;
+        /** Blocks' vault, by name: what the Secret blocks keep */
+        vault?: Map<string, string>;
     } = {},
 ) {
     // each value and field a flow read, where it was asked
@@ -117,7 +119,28 @@ export function setup(
     };
     const fired: { event: string; payload: Record<string, unknown> }[] = [];
     const registry = memoryBlocks(PANEL_ID, { fired: (event, payload) => fired.push({ event, payload }) });
-    const runtime = createRuntime({ storage, blocks, handle: registry.panel, ...(options.clock ? { clock: options.clock } : {}) });
+    const vault = options.vault ?? new Map<string, string>();
+    // the secrets runs hand on, as the daemon keeps them, by ref
+    const kept = new Map<string, string>();
+    const secrets: RuntimeDeps["secrets"] = {
+        get: async (name) => vault.get(name) ?? null,
+        names: async () => [...vault.keys()],
+        forget: async (name) => void vault.delete(name),
+        keep: async (value) => {
+            const secret = crypto.randomUUID().replaceAll("-", "");
+            kept.set(secret, value);
+            return { secret, computer: "c-test" };
+        },
+        read: async ({ secret }) => {
+            const value = kept.get(secret);
+            if (value === undefined) throw new Error("That secret is no longer kept");
+            return value;
+        },
+        release: async (released) => {
+            for (const { secret } of released) kept.delete(secret);
+        },
+    };
+    const runtime = createRuntime({ storage, blocks, handle: registry.panel, secrets, ...(options.clock ? { clock: options.clock } : {}) });
     let state: PanelState = structuredClone(blocksContract.state.initial);
     const saves: { project: string; by: string | null }[] = [];
     // the keyed progress, as the windows would hear it: each change in order
@@ -148,6 +171,6 @@ export function setup(
         for (const listener of listeners.get(key) ?? []) listener(payload);
     };
     const said = (project: string) => state.log.filter((l) => l.project === project).map((l) => `${l.level}: ${l.message}`);
-    return { ready, call, make, subscribers, fire, said, fired, saves, ran, asked, registry, files, runtime, progressHeard, state: () => state };
+    return { ready, call, make, subscribers, fire, said, fired, saves, ran, asked, registry, files, runtime, progressHeard, vault, kept, state: () => state };
 }
 

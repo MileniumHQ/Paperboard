@@ -321,3 +321,46 @@ describe("the Projects blocks", () => {
         await expect(s.registry.property("project", "name", "p-gone")).rejects.toThrow("no project");
     });
 });
+
+describe("the Secret blocks' secrets", () => {
+    const A = "secret.0a0a0a0a-0000-4000-8000-00000000000a";
+    const B = "secret.0b0b0b0b-0000-4000-8000-00000000000b";
+    const logSecret = (name: string) => onRun({ type: BUILTIN.log, inputs: { TEXT: { block: { type: BUILTIN.secret, fields: { SECRET: name } } } } });
+
+    test("a run logs one as •••••, and the daemon is let go of it once the run ends", async () => {
+        const s = setup({ vault: new Map([[A, "tok-4242"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(A)));
+        await s.call.runFlows({ project: id });
+        await until("the run to log", () => s.said(id).length === 1);
+        expect(s.said(id)).toEqual(["info: •••••"]);
+        await until("the run to let go of it", () => s.kept.size === 0 && !s.state().running[id]);
+    });
+
+    test("a save forgets the ones no flow names, but those an open editor held, and the vault's other names", async () => {
+        const s = setup({ vault: new Map([[A, "one"], ["token.bot", "not a Secret block's"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(A)));
+        // the editor replaced A with B: Undo can still bring A back
+        s.vault.set(B, "two");
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B)), preview: null, by: "a window", held: [A, B] });
+        expect([...s.vault.keys()].sort()).toEqual([A, B, "token.bot"].sort());
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([B, "token.bot"].sort());
+        await s.call.deleteProject({ project: id });
+        expect([...s.vault.keys()]).toEqual(["token.bot"]);
+    });
+
+    test("nothing is forgotten while a project can't be read: its flows may name any", async () => {
+        const files = new Map<string, unknown>([
+            ["projects.json", { version: 1, projects: [{ id: "p-bad", name: "Bad", enabled: false, createdAt: 1, editedAt: 1 }] }],
+            ["projects/p-bad.json", { workspace: {}, schemas: "broken" }],
+        ]);
+        const s = setup({ files, vault: new Map([[A, "one"], [B, "two"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(B)));
+        expect(s.state().projects.find((p) => p.id === "p-bad")!.loadError).toBeTruthy();
+        await s.call.saveFlows({ project: id, flows: flows(say("no secret")), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([A, B].sort());
+    });
+});
