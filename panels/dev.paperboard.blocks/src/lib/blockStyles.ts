@@ -109,10 +109,10 @@ export const NO_PANEL_ICON = "dashboard";
 /** What a project that has neither a picture nor a symbol shows. */
 export const NO_PROJECT_ICON = "folder";
 
-let panelIcon: ((panelId: string) => BlockIcon) | null = null;
+let panelIcon: ((panelId: string, blockType: string) => BlockIcon) | null = null;
 
-/** A panel's icon; the page knows from the panel list. */
-export function setPanelIcons(resolve: (panelId: string) => BlockIcon): void {
+/** The icon a panel's block shows; the page knows from the panel list. */
+export function setPanelIcons(resolve: (panelId: string, blockType: string) => BlockIcon): void {
     panelIcon = resolve;
 }
 
@@ -262,7 +262,7 @@ export function blockIcon(block: Blockly.Block): BlockIcon {
     const name = previewStyles.get(block) ?? block.getStyleName();
     if (name.startsWith(PANEL_STYLE_PREFIX)) {
         if (!panelIcon) throw new Error("The panels' icons aren't known yet");
-        return panelIcon(panelOf(block.type));
+        return panelIcon(panelOf(block.type), block.type);
     }
     const style: Style | undefined = STYLES[name as BlockStyleName];
     if (!style) throw new Error(`${block.type} has the style "${name}", which Blocks doesn't draw`);

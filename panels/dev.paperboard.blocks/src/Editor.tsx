@@ -250,7 +250,7 @@ export default function Editor(props: {
             return parseEntry(name.entry).project;
         });
         define(BUILTIN_BLOCKS);
-        setPanelIcons(library.panelIcon);
+        setPanelIcons(library.blockIcon);
         // a block of another computer shows which, by its name and symbol as they are now
         setComputerLooks((id) => {
             const found = props.projects.computer(id);
@@ -632,7 +632,7 @@ export default function Editor(props: {
             />
             <div class={styles.body} ref={bodyRef}>
                 <Show when={libraryShown()}>
-                    <LibraryRail builtins={library.builtins} panels={library.panels()} selected={library.selected()} onSelect={library.choose} />
+                    <LibraryRail builtins={library.builtins} panels={library.panels()} core={library.core()} selected={library.selected()} onSelect={library.choose} />
                 </Show>
                 <div class={styles.main}>
                     <div class={styles.stage}>

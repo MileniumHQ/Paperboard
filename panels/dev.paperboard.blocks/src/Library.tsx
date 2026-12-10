@@ -1,5 +1,6 @@
 // The Library beside the canvas: a rail of
-// categories (the built-ins, then each panel by its icon), and over the
+// categories (the built-ins, then each panel by its icon, then Paperboard's
+// own), and over the
 // block list a header with the computer whose panels it shows (with several),
 // the category, how many blocks it has, a search, and for a panel with
 // projects, which one. The list itself is Blockly's flyout
@@ -23,7 +24,7 @@ import {
 import styles from "./Library.module.css";
 
 export interface LibraryCategory {
-    /** "builtin:<name>" or "panel:<id>" */
+    /** "builtin:<name>", "panel:<id>" or "core:<name>" */
     id: string;
     name: string;
     /** a Material Symbols name, or the panel's icon */
@@ -46,6 +47,8 @@ export interface LibraryProps {
     onComputer(id: string): void;
     builtins: LibraryCategory[];
     panels: LibraryCategory[];
+    /** Paperboard's own categories, below every panel */
+    core: LibraryCategory[];
     selected: string;
     onSelect(id: string): void;
     search: string;
@@ -65,7 +68,7 @@ export interface LibraryProps {
     headerRef(el: HTMLDivElement): void;
 }
 
-export function LibraryRail(props: Pick<LibraryProps, "builtins" | "panels" | "selected" | "onSelect">) {
+export function LibraryRail(props: Pick<LibraryProps, "builtins" | "panels" | "core" | "selected" | "onSelect">) {
     return (
         <div class={styles.rail}>
             <PaperRail name="library-category" value={props.selected} onValueChange={(value) => props.onSelect(String(value))} showLabels>
@@ -83,12 +86,16 @@ export function LibraryRail(props: Pick<LibraryProps, "builtins" | "panels" | "s
                         )}
                     </For>
                 </Show>
+                <Show when={props.core.length > 0}>
+                    <PaperSeparator direction="horizontal" class={styles.railSeparator} />
+                    <For each={props.core}>{(category) => <PaperRailItem value={category.id} icon={category.icon ?? "extension"} label={category.name} showLabel />}</For>
+                </Show>
             </PaperRail>
         </div>
     );
 }
 
-export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | "onSelect"> & { category: LibraryCategory | undefined }) {
+export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | "core" | "onSelect"> & { category: LibraryCategory | undefined }) {
     return (
         <div class={styles.header} ref={props.headerRef}>
             <PaperFlex direction="column" gap="half" fullWidth>
