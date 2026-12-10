@@ -5,8 +5,7 @@
 //
 // Signed in with the daemon's host credential, as the rest of its HTTP is:
 // `papercrane mcp` bridges a client's stdio here with the one in crane.json,
-// and a client on another computer can bring the same. Paperboard Cloud will
-// hand its own verified calls to `handle` the same way.
+// and a client on another computer can bring the same.
 import type * as http from "http";
 import { logger } from "../core/logger";
 import { PAPERCRANE_VERSION } from "../system/discovery";
@@ -25,13 +24,12 @@ class RpcFailure extends Error {
 }
 
 export interface BlocksMcp {
-    /** answers one JSON-RPC message; null for a notification, which has no answer */
-    handle(message: unknown, signal: AbortSignal): Promise<Json | null>;
     /** serves MCP_PATH, once the request is signed in */
     serveHttp(req: http.IncomingMessage, res: http.ServerResponse): void;
 }
 
 export function blocksMcp(tools: BlocksTools): BlocksMcp {
+    // answers one JSON-RPC message; null for a notification, which has no answer
     const handle = async (message: unknown, signal: AbortSignal): Promise<Json | null> => {
         if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
             return failure(isObject(message) && isId(message.id) ? message.id : null, -32600, "One JSON-RPC 2.0 request or notification per message");
@@ -102,7 +100,7 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         });
     };
 
-    return { handle, serveHttp };
+    return { serveHttp };
 }
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
