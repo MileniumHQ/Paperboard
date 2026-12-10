@@ -174,7 +174,7 @@ describe("a backup copies what changed", () => {
 		const { root: store, shelf, files } = local();
 		const root = tempDir();
 		// what doesn't shrink, so each file is a section and some parts
-		const bytes = () => Buffer.from(crypto.getRandomValues(new Uint8Array(600_000))).toString("hex").repeat(40);
+		const bytes = () => Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString("hex").repeat(40);
 		const held = Object.fromEntries([1, 2, 3, 4].map((n) => [`${n}.bin`, bytes()]));
 		for (const [name, content] of Object.entries(held)) write(root, name, content);
 		write(root, "5.txt", "small");
