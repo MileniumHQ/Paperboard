@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { BUILTIN_BLOCKS } from "../src/lib/blockDefs";
 import { MAX_LOOP_ITERATIONS, runHat, type Host } from "../src/lib/interpreter";
-import { WEB_MAX_CHARS, web, webRefusal } from "../src/lib/library";
+import { WEB_MAX_CHARS, isPrime, web, webRefusal } from "../src/lib/library";
 import { BUILTIN } from "../src/lib/names";
 import { scheduleOf } from "../src/lib/schedule";
 import { block, num, saved, steps, text, top, type Json } from "./helpers/workspace";
@@ -160,6 +160,14 @@ describe("the interpreter's edges", () => {
         ).toEqual(["4", "3", "h", "0"]);
     });
 
+    test("is prime answers at once, even for the largest whole number a block holds exactly", () => {
+        const primes = [2, 3, 37, 41, 7919, 2_147_483_647, 9_007_199_254_740_881];
+        const composites = [-7, 0, 1, 1.5, 4, 1369, 561, 3_215_031_751, 2_147_483_647 * 3, 2 ** 60];
+        const started = performance.now();
+        expect(primes.filter(isPrime)).toEqual(primes);
+        expect(composites.filter(isPrime)).toEqual([]);
+        expect(performance.now() - started).toBeLessThan(500);
+    });
 });
 
 describe("schedule hats", () => {
