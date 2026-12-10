@@ -43,6 +43,8 @@ import { readTlsCert } from "../security/tlsIdentity";
 import { certFingerprint } from "../security/pinnedTls";
 import { handleAuth } from "./wsAuth";
 import { socketTunnels, type TunnelOptions } from "./wsTunnels";
+import { startSelfBlocks } from "./selfBlocks";
+import { CORE_BLOCKS_PANEL } from "@mileniumhq/paperapi/blocksSchema";
 
 export { MAX_WS_PAYLOAD };
 
@@ -155,6 +157,15 @@ export function setupWebSocketServer(
         }, PANELS_SAID_AFTER_MS);
         unrefTimer(panelsTimer);
     });
+    // Paperboard's own blocks, beside the paired computers they speak of
+    const self = options.peers && options.keeper
+        ? startSelfBlocks({ engine, peers: options.peers, keeper: options.keeper }, {
+              register: async (panelId, blocks) => blocksRegistry.host(panelId, blocks),
+              unregister: async (panelId, entry) => blocksRegistry.unhost(panelId, entry),
+              emit: async (panelId, entry, payload) => events.deliver(`blocks:${panelId}:${entry}`, payload, null),
+          })
+        : null;
+    self?.ready.catch((err: unknown) => logger.error("[Blocks] Paperboard's own blocks couldn't be registered:", err));
     wss.options.maxPayload = Math.min(wss.options.maxPayload ?? MAX_WS_PAYLOAD, MAX_WS_PAYLOAD);
     const revokeSockets = (sockets?: Set<WebSocket>) => {
         for (const socket of sockets ?? []) {
@@ -173,6 +184,8 @@ export function setupWebSocketServer(
         options.peers?.off("shared", onShared);
         offDataDeleted();
         offPanels();
+        self?.stop();
+        blocksRegistry.unhost(CORE_BLOCKS_PANEL);
         if (panelsTimer) clearTimeout(panelsTimer);
         identities.clear();
         events.clear();
