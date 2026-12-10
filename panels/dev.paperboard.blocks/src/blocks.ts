@@ -1,6 +1,7 @@
 // The Blocks panel's own blocks, so a flow can drive the projects beside it:
-// list them, switch their flows on and off, run and stop them, and hear when
-// one of their flows fails. The service hands in what each block does.
+// list, create, rename, duplicate and delete them, switch their flows on and
+// off, run and stop them, and hear when one of their flows fails. The service
+// hands in what each block does.
 import type { BlockSet, BlocksHandle } from "@mileniumhq/paperapi";
 import type { ProjectSummary } from "./panel";
 
@@ -17,6 +18,13 @@ export interface BlocksPanelHost {
     run(id: string): number;
     /** stops the project's runs; how many were stopped */
     stop(id: string): number;
+    /** a new, empty project; its id */
+    create(name: string): Promise<string>;
+    rename(id: string, name: string): Promise<void>;
+    /** a copy of the project and its flows; the copy's id */
+    duplicate(id: string): Promise<string>;
+    /** deletes the project, its flows and its Data */
+    delete(id: string): Promise<void>;
 }
 
 export const FLOW_FAILED_EVENT = "flow-failed";
@@ -54,6 +62,50 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
             },
         ],
         commands: [
+            {
+                id: "create-project",
+                name: "Create Project",
+                category: CATEGORY,
+                icon: "add",
+                description: "A new, empty project, switched on",
+                text: "create project {name}",
+                inputs: { name: { type: "text", name: "Name", optional: true } },
+                output: "project",
+                outputName: "Project",
+                run: ({ name }: { name?: string }) => host.create(name ?? ""),
+            },
+            {
+                id: "rename-project",
+                name: "Rename Project",
+                category: CATEGORY,
+                icon: "edit",
+                description: "Gives the project a new name",
+                text: "rename {project} to {name}",
+                inputs: { project: { type: "project", name: "Project" }, name: { type: "text", name: "Name" } },
+                run: ({ project, name }: { project: string; name: string }) => host.rename(project, name),
+            },
+            {
+                id: "duplicate-project",
+                name: "Duplicate Project",
+                category: CATEGORY,
+                icon: "content_copy",
+                description: 'A copy of the project and its flows, named "Copy of …"',
+                text: "duplicate {project}",
+                inputs: { project: { type: "project", name: "Project" } },
+                output: "project",
+                outputName: "Copy",
+                run: ({ project }: { project: string }) => host.duplicate(project),
+            },
+            {
+                id: "delete-project",
+                name: "Delete Project",
+                category: CATEGORY,
+                icon: "delete",
+                description: "Deletes the project, its flows and its Data, and stops its runs",
+                text: "delete {project}",
+                inputs: { project: { type: "project", name: "Project" } },
+                run: ({ project }: { project: string }) => host.delete(project),
+            },
             {
                 id: "turn-on-project",
                 name: "Turn On Project",

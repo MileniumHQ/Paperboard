@@ -372,6 +372,24 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         }
     };
 
+    /** Deletes a project with its flows' runs, its log, its Data and the secrets only it named. */
+    async function deleteProject(project: string): Promise<void> {
+        try {
+            await changing(store.remove(project));
+        } finally {
+            // a deleted project's flows stop with it, also when its file couldn't be removed after
+            if (!store.has(project)) {
+                stop(project);
+                setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
+            }
+        }
+        // its Data goes with it; the project is deleted by now, so Data that stays says only that
+        await data.remove(project).catch((why: unknown) => {
+            throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
+        });
+        await forgetUnusedSecrets([]);
+    }
+
     const calls = {
         loadFlows: call(({ project }) => store.flows(project)),
         saveFlows: call(async ({ project, flows, preview, by, held }) => {
@@ -388,22 +406,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         createProject: call(({ name, flows }) => changing(store.create(name, flows))),
         updateProject: call(({ project, name, enabled }) => changing(store.update(project, { name, enabled }))),
         duplicateProject: call(({ project }) => changing(store.duplicate(project))),
-        deleteProject: call(async ({ project }) => {
-            try {
-                await changing(store.remove(project));
-            } finally {
-                // a deleted project's flows stop with it, also when its file couldn't be removed after
-                if (!store.has(project)) {
-                    stop(project);
-                    setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
-                }
-            }
-            // its Data goes with it; the project is deleted by now, so Data that stays says only that
-            await data.remove(project).catch((why: unknown) => {
-                throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
-            });
-            await forgetUnusedSecrets([]);
-        }),
+        deleteProject: call(({ project }) => deleteProject(project)),
         readProjects: async () => {
             if ((await read) === null) return;
             read = open();
@@ -450,6 +453,10 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
                     setEnabled: async (id, enabled) => void (await changing(store.update(id, { enabled }))),
                     run: runProject,
                     stop: (id) => stop(store.summaryOf(id).id),
+                    create: async (name) => (await changing(store.create(name))).id,
+                    rename: async (id, name) => void (await changing(store.update(id, { name }))),
+                    duplicate: async (id) => (await changing(store.duplicate(id))).id,
+                    delete: (id) => deleteProject(store.summaryOf(id).id),
                 }),
                 projectIds(),
             );
