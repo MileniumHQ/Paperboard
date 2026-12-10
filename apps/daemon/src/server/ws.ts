@@ -139,11 +139,16 @@ export function setupWebSocketServer(
     };
     // which of each panel's Blocks events a flow listens for: the panel hears when its own change
     let listened = new Map<string, string[]>();
+    // the blocks this process answers itself hear it here, as a socket's panel hears it over the wire
+    const listenedHere = new Map<string, Set<(entries: readonly string[]) => void>>();
     const tellListened = () => {
         const now = listenedEvents(events.names());
         const changed = [...new Set([...listened.keys(), ...now.keys()])].filter((panel) => (listened.get(panel) ?? []).join("\n") !== (now.get(panel) ?? []).join("\n"));
         listened = now;
-        for (const panel of changed) events.deliver(`${LISTENED_PREFIX}${panel}`, { entries: now.get(panel) ?? [] }, null);
+        for (const panel of changed) {
+            events.deliver(`${LISTENED_PREFIX}${panel}`, { entries: now.get(panel) ?? [] }, null);
+            for (const heard of [...(listenedHere.get(panel) ?? [])]) heard(now.get(panel) ?? []);
+        }
     };
     const events: EventSubscriptions = new EventSubscriptions(monitor, () => {
         followDevices();
@@ -174,6 +179,12 @@ export function setupWebSocketServer(
               register: async (panelId, blocks) => blocksRegistry.host(panelId, blocks),
               unregister: async (panelId, entry) => blocksRegistry.unhost(panelId, entry),
               emit: async (panelId, entry, payload) => events.deliver(`blocks:${panelId}:${entry}`, payload, null),
+              listened: (panelId, heard) => {
+                  const hearers = listenedHere.get(panelId) ?? new Set();
+                  listenedHere.set(panelId, hearers.add(heard));
+                  heard(listened.get(panelId) ?? []);
+                  return () => void hearers.delete(heard);
+              },
           })
         : null;
     self?.ready.catch((err: unknown) => logger.error("[Blocks] Paperboard's own blocks couldn't be registered:", err));

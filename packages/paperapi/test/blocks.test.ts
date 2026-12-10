@@ -632,15 +632,20 @@ describe("a command that can't easily be undone says so", () => {
 });
 
 describe("a host keeps blocks in its own process", () => {
-    test("they register with the host, as data with the same checks, answer through it, and fire through it", async () => {
+    test("they register with the host, as data with the same checks, answer through it, fire through it, and hear who listens", async () => {
         const kept = new Map<string, HostedBlock>();
         const emitted: unknown[] = [];
+        let tell: ((entries: readonly string[]) => void) | null = null;
         const handle = hostedBlocks("dev.test.hosted", {
             register: async (_panel, blocks) => {
                 for (const block of blocks) kept.set(block.entry, block);
             },
             unregister: async (_panel, entry) => void kept.delete(entry),
             emit: async (panel, entry, payload) => void emitted.push([panel, entry, payload]),
+            listened: (_panel, heard) => {
+                tell = heard;
+                return () => void (tell = null);
+            },
         });
         await handle.register({
             categories: [{ name: "Things", icon: "category" }],
@@ -657,5 +662,14 @@ describe("a host keeps blocks in its own process", () => {
         await handle.fire("dropped", { what: "cup" });
         await expect(handle.fire("dropped", { what: 3 } as never)).rejects.toThrow("expected text");
         expect(emitted).toEqual([["dev.test.hosted", "event.dropped", { what: "cup" }]]);
+
+        const heard: boolean[] = [];
+        const stop = handle.onListening("dropped", (listening) => heard.push(listening), (err) => { throw err; });
+        tell!([]);
+        tell!(["event.dropped"]);
+        tell!(["event.dropped"]);
+        stop();
+        expect(heard).toEqual([false, true]);
+        expect(tell).toBeNull();
     });
 });
