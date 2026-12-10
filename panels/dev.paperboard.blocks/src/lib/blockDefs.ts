@@ -33,7 +33,7 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
         if (t.name === "boolean") return ["Boolean"];
         // an image is a file, and a file may be an image: the panel that takes one checks which
         if (t.name === "file" || t.name === "image") return ["File"];
-        // a secret takes text too, and gives its text where text goes
+        // a secret gives its text where text goes; its own socket takes only a secret (socketChecksFor)
         if (t.name === "secret") return ["Secret", "String"];
         return ["String"];
     }
@@ -42,6 +42,15 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
     if (base === "number") return [typeRef, "Number"];
     if (base === "boolean") return [typeRef, "Boolean"];
     return [typeRef];
+}
+
+/**
+ * What a block's socket for this type takes: a secret's takes only a Secret
+ * block (or a variable), so a Text block doesn't put a token on the canvas.
+ */
+function socketChecksFor(typeRef: string, bases: TypeBases): string[] | null {
+    const checks = checksFor(typeRef, bases);
+    return checks?.includes("Secret") ? ["Secret"] : checks;
 }
 
 /**
@@ -121,7 +130,7 @@ function message(
 ): { message0: string; args0: Json[]; inputsInline?: false } {
     const args: Json[] = [];
     // every input is a socket, so a variable or any block fits it; one with choices holds their dropdown (inputChoiceBlocks)
-    const arg = (key: string): Json => ({ type: "input_value", name: key, check: checksFor(inputs[key]!.type, bases) });
+    const arg = (key: string): Json => ({ type: "input_value", name: key, check: socketChecksFor(inputs[key]!.type, bases) });
     const keys = Object.keys(inputs);
     const message0 = text
         ? text.replace(/\{([^}]+)\}/g, (_m, key: string) => {

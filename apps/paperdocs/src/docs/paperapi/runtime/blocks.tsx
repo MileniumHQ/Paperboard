@@ -262,7 +262,7 @@ values: [{
 }],`}
             </PaperCode>
             <PaperTextList>
-                <li>A <PaperCode>secret</PaperCode> input takes text too, so <PaperCode>readBlockSecret</PaperCode> takes either. A <PaperCode>text</PaperCode> or <PaperCode>url</PaperCode> input given a secret gets its text.</li>
+                <li>A <PaperCode>secret</PaperCode> input's socket takes a Secret block, but a variable or an agent can still give it text, so <PaperCode>readBlockSecret</PaperCode> takes either. A <PaperCode>text</PaperCode> or <PaperCode>url</PaperCode> input given a secret gets its text.</li>
                 <li>Never log, show or give back a secret's text. Keep it in <PaperLink href="/docs/developers/settings-and-secrets/">secretsApi</PaperLink> if it has to last.</li>
                 <li>A panel can read only a secret it made or was handed. Like a file, it lasts until the flow that got it ends, or a day after it was last used. A flow can't put one in Data, and an event can't carry one.</li>
             </PaperTextList>
