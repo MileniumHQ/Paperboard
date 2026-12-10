@@ -58,6 +58,7 @@ describe("a panel's blocks reach the registry as data", () => {
             "s1/command.warp",
             "s1/event.joined",
             "s1/event.left",
+            "s1/value.heard-listening",
             "s1/value.kicks",
             "s1/value.online",
             "type.player",
@@ -249,6 +250,38 @@ describe("events and changes reach whoever listens", () => {
         }
     });
 
+    test("a panel hears whether a flow listens for its event, as listeners come and go", async () => {
+        // earlier tests listened too: what it heard since this one began is the end of the list
+        const before = ((await read("heard-listening")) as string[]).length;
+        const since = async () => ((await read("heard-listening")) as string[]).slice(before);
+        const heard = async (want: string[]) => {
+            for (let tries = 0; ; tries++) {
+                const now = await since();
+                if (JSON.stringify(now) === JSON.stringify(want) || tries === 100) return now;
+                await new Promise((resolve) => setTimeout(resolve, 20)); // quiet: a step of the wait for the panel to hear the daemon
+            }
+        };
+        expect(((await read("heard-listening")) as string[]).at(-1)).toBe("not listening");
+        // two listeners are one; the panel hears "no one" only once the last leaves
+        const first = blocksApi.onEvent(PANEL, "joined", () => {}, "s1");
+        const second = blocksApi.onEvent(PANEL, "joined", () => {}, "s1");
+        expect(await heard(["listening"])).toEqual(["listening"]);
+        first();
+        await getTransport().subscriptionsSettled();
+        await new Promise((resolve) => setTimeout(resolve, 200)); // quiet: time for a wrong "not listening" to arrive, which it must not
+        expect(await since()).toEqual(["listening"]);
+        second();
+        expect(await heard(["listening", "not listening"])).toEqual(["listening", "not listening"]);
+        // another of its events, or a change, is not the one asked about
+        const left = blocksApi.onEvent(PANEL, "left", () => {}, "s1");
+        const online = blocksApi.onChange(PANEL, "online", () => {}, "s1");
+        await getTransport().subscriptionsSettled();
+        await new Promise((resolve) => setTimeout(resolve, 200)); // quiet: time for a wrong "listening" to arrive, which it must not
+        expect(await since()).toEqual(["listening", "not listening"]);
+        left();
+        online();
+    });
+
     test("an optional value may be left out of a firing", async () => {
         expect(await run("leave", { name: "pxlkt" })).toBeNull();
     });
@@ -370,6 +403,37 @@ describe("a dropdown can follow the block's other inputs, or only suggest", () =
         outputName: "Installed",
         run: ({ software, version }: { software: string; version: string }) => `${software} ${version}`,
     };
+
+    test("a panel hears whether a flow listens for one of its events, in a project or not, only when that changes", async () => {
+        const memory = memoryBlocks("dev.test.listening");
+        const joined = { id: "joined", name: "Player Joined", text: "When a player joins", values: {} };
+        await memory.panel.register({ events: [joined, { ...joined, id: "left", name: "Player Left", text: "When a player leaves" }] });
+        const server = await memory.defineProject({ id: "s1", name: "Server" });
+        await server.register({ events: [joined] });
+        const heard: boolean[] = [];
+        const inProject: boolean[] = [];
+        const stop = memory.panel.onListening("joined", (on) => heard.push(on), (err) => { throw err; });
+        server.onListening("joined", (on) => inProject.push(on), (err) => { throw err; });
+        expect(heard).toEqual([false]);
+        const first = memory.listen("joined");
+        const second = memory.listen("joined");
+        memory.listen("left");
+        first();
+        first();
+        expect(heard).toEqual([false, true]);
+        second();
+        expect(heard).toEqual([false, true, false]);
+        // the project's event is its own: the panel's isn't heard there, nor the other way
+        const s1 = memory.listen("joined", { project: "s1" });
+        expect(heard).toEqual([false, true, false]);
+        expect(inProject).toEqual([false, true]);
+        s1();
+        expect(inProject).toEqual([false, true, false]);
+        stop();
+        memory.listen("joined");
+        expect(heard).toEqual([false, true, false]);
+        expect(() => memory.panel.onListening("kicked", () => {}, () => {})).toThrow('Event "kicked" is not registered');
+    });
 
     test("choices are asked beside the other inputs, and a run checks its value against the ones its inputs give", async () => {
         const memory = memoryBlocks("dev.test.follow");

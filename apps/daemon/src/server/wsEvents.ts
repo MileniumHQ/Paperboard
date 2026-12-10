@@ -27,6 +27,11 @@ export class EventSubscriptions {
         return this.byEvent.has(event) || this.byEvent.has("*");
     }
 
+    /** every event name some socket declared */
+    names(): string[] {
+        return [...this.byEvent.keys()];
+    }
+
     // sends an event to the sockets that declared it; fromPanel is who raised it
     deliver<E extends string>(event: E, payload: EventPayload<E>, fromPanel: string | null): void {
         const recipients = new Set<WebSocket>();
@@ -87,4 +92,30 @@ export class EventSubscriptions {
         this.onInterest();
         return declared.size;
     }
+}
+
+/** What says a panel's listened events changed: "blocks:listened:<panel>", with them. */
+export const LISTENED_PREFIX = "blocks:listened:";
+
+/**
+ * The Blocks events a flow listens for, by the panel that fires them, out of
+ * the names sockets declared: "blocks:<panel>:<entry>" whose entry is an
+ * event ("event.<id>" or "<project>/event.<id>"), sorted.
+ */
+export function listenedEvents(names: Iterable<string>): Map<string, string[]> {
+    const byPanel = new Map<string, string[]>();
+    for (const name of names) {
+        if (!name.startsWith("blocks:") || name.startsWith(LISTENED_PREFIX)) continue;
+        const rest = name.slice("blocks:".length);
+        const colon = rest.indexOf(":");
+        if (colon <= 0) continue;
+        const panel = rest.slice(0, colon);
+        const entry = rest.slice(colon + 1);
+        if (!entry.slice(entry.indexOf("/") + 1).startsWith("event.")) continue;
+        const entries = byPanel.get(panel) ?? [];
+        entries.push(entry);
+        byPanel.set(panel, entries);
+    }
+    for (const entries of byPanel.values()) entries.sort();
+    return byPanel;
 }

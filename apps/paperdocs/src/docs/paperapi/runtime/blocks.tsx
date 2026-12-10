@@ -91,6 +91,8 @@ interface BlocksHandle {
     unregister(kind: "type" | "command" | "value" | "event" | "template", id: string): Promise<void>;
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
     changed(value: string): Promise<void>;
+    /** hears whether a switched-on flow listens for the event, now and each time that changes; returns the stop */
+    onListening(event: string, listener: (listening: boolean) => void, onError: (err: unknown) => void): () => void;
 }
 
 interface BlocksProjectHandle extends BlocksHandle {
@@ -124,6 +126,7 @@ interface BlockSet {
                 <li>The Blocks project menu shows a project by <PaperCode>image</PaperCode> when it has one, else by <PaperCode>icon</PaperCode>, a Material Symbols name. Give it the picture your panel shows for the project, such as a server's icon.</li>
                 <li><PaperCode>image</PaperCode> is a path in the panel's folder, such as <PaperCode>/assets/games/minecraft/icon.webp</PaperCode>, or a base64 <PaperCode>data:image</PaperCode> URL of a PNG, WebP, JPEG or GIF. It is at most 512 KB. Any other value is refused with <PaperCode>{`Project "s1"'s picture must be an image file in the panel's folder or a base64 data:image URL`}</PaperCode>.</li>
                 <li><PaperCode>fire</PaperCode> checks the payload against the values the event declares, and <PaperCode>changed</PaperCode> needs a value with <PaperCode>changes: true</PaperCode>. Both refuse before anything is sent.</li>
+                <li>Use <PaperCode>onListening</PaperCode> when hearing an event costs something, such as watching folders for files. Do that work only while a flow listens. The listener hears <PaperCode>false</PaperCode> at first when no flow does. A project's event is heard apart from the panel's.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="types">Types</PaperText>
@@ -517,7 +520,8 @@ await blocks.read("player-count", {}, { project: "s1" });
 await blocks.property("player", "online", "pxlkt", { project: "s1" });
 await blocks.choices("s1/command.set-game-rule", "rule");
 await blocks.choices("s1/command.install-software", "version", { software: "paper" });
-blocks.templates(); // the templates registered, as blocksApi.templates() lists them`}
+blocks.templates(); // the templates registered, as blocksApi.templates() lists them
+const stop = blocks.listen("player-joined", { project: "s1" }); // a flow listens, for onListening, until stop()`}
             </PaperCode>
         </PaperFlex>
     );

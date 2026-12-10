@@ -6,6 +6,9 @@
 // they're looked at again then. A linked folder stays linked while it's
 // missing (a disk it's on unplugged) and says so: the folders are looked at
 // every couple of seconds. Which folders are linked is kept in the panel's data.
+// While a flow listens for files changing (watchFiles), each place that's
+// here is watched (watch.ts); a disk's watch is let go before it's ejected,
+// so it never holds the disk.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -16,6 +19,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { COMPUTER, OWN_PLACE, type HostFolder, type Place } from "./contract";
 import { Drive, within, type Space } from "./drive";
+import { FolderWatch, type FileChange, type WatchTiming } from "./watch";
 
 /** How often the linked folders are looked at again. */
 export const POLL_MS = 2_000;
@@ -107,6 +111,10 @@ export interface PlacesOptions {
      * problem until then.
      */
     onProblem: (key: string, title: string, error: unknown | null) => void;
+    /** hears the files added, changed and removed in a place, by its id, while watchFiles is on */
+    onFiles?: (place: string, changes: FileChange[]) => void;
+    /** how quickly a watch reads a folder again: a test's own */
+    watchTiming?: Partial<WatchTiming>;
 }
 
 /** The problems the background work reports, by key, with what each says. */
@@ -145,6 +153,13 @@ export class Places {
     private queued: Promise<void> | null = null;
     /** links and unlinks, one at a time: each saves the list the one before it left */
     private changing: Promise<unknown> = Promise.resolve();
+    /** each place here whose files are watched, by its id */
+    private watches = new Map<string, FolderWatch>();
+    /** the watches whose failure the panel shows */
+    private watchFailing = new Set<string>();
+    private closed = false;
+    /** a flow listens for files changing: the places are watched */
+    private filesWanted = false;
 
     constructor(private readonly options: PlacesOptions) {
         this.own = new Drive(options.root, options.onTrash);
@@ -185,12 +200,13 @@ export class Places {
     }
 
     async close(): Promise<void> {
+        this.closed = true;
         this.offDisks?.();
         this.offDisks = null;
         for (const t of this.timers) clearInterval(t);
         this.timers = [];
         await this.sweeping;
-        await Promise.all([this.own.close(), ...[...this.opened.keys()].map((id) => this.forget(id))]);
+        await Promise.all([this.own.close(), ...[...this.opened.keys()].map((id) => this.forget(id)), ...[...this.watches.keys()].map((id) => this.unwatch(id))]);
     }
 
     /** Every place, in the order the sidebar shows them. */
@@ -298,15 +314,16 @@ export class Places {
     async eject(id: string): Promise<void> {
         const disk = this.disks.find((d) => diskId(d) === id);
         if (!disk) throw new Error("That disk isn't plugged in.");
-        // uploads to it stop first: the disk can't go while they write to it
+        // its leaving was asked for, so the next look that finds it gone says it was ejected, and nothing watches it meanwhile
+        this.ejecting.add(id);
+        // uploads to it and watches of it stop first: the disk can't go while they hold it
         const onIt = [id, ...this.foldersOn([disk])];
         await Promise.all(onIt.map((p) => this.forget(p)));
-        // its leaving was asked for, so the next look that finds it gone says it was ejected
-        this.ejecting.add(id);
         try {
             await this.options.disks.eject(disk.id);
         } catch (err) {
             this.ejecting.delete(id);
+            this.watchAll();
             throw err;
         }
         await this.refresh();
@@ -334,6 +351,17 @@ export class Places {
         });
         this.looking = look;
         return look;
+    }
+
+    /** Watches each place while on, for onFiles, and lets go of every watch when off. */
+    watchFiles(on: boolean): void {
+        this.filesWanted = on;
+        this.watchAll();
+    }
+
+    /** Waits for each place's watch to have read what's there: what changes from then on is heard. */
+    async watching(): Promise<void> {
+        await Promise.all([...this.watches.values()].map((watch) => watch.ready()));
     }
 
     /** Files changed on a place: the space left on it is read again. */
@@ -427,13 +455,51 @@ export class Places {
         return null;
     }
 
-    /** Lets go of a place's drive: its uploads end, and the next call opens it again. */
+    /** Lets go of a place's drive and its watch: its uploads end, and the next call opens it again. */
     private async forget(id: string): Promise<void> {
         const opening = this.opened.get(id);
         this.opened.delete(id);
         this.space.delete(id);
+        const unwatched = this.unwatch(id);
         const drive = await opening?.catch(() => null); // quiet: a drive that never opened has nothing to let go
-        await drive?.close();
+        await Promise.all([drive?.close(), unwatched]);
+    }
+
+    /** Watches each place that's here and isn't yet, and lets go of the watch of each that left, or of all when no flow listens. */
+    private watchAll(): void {
+        if (!this.options.onFiles || this.closed) return;
+        // a disk being ejected, and the folders on it, aren't watched: a watch would hold it
+        const here = !this.filesWanted ? [] : this.list().filter((p) => p.available && !this.ejecting.has(p.id) && !(p.disk !== undefined && this.ejecting.has(p.disk)));
+        for (const id of this.watches.keys()) if (!here.some((p) => p.id === id)) void this.unwatch(id);
+        for (const place of here) if (!this.watches.has(place.id)) this.watch(place);
+    }
+
+    private watch(place: Place): void {
+        const { id } = place;
+        const key = `watch:${id}`;
+        const title = `Drive can't watch “${place.name}” for changes`;
+        const watch = new FolderWatch({
+            root: place.location,
+            skip: this.realData,
+            onChanges: (changes) => this.options.onFiles!(id, changes),
+            onProblem: (error) => {
+                if (error === null) this.watchFailing.delete(id);
+                else this.watchFailing.add(id);
+                this.options.onProblem(key, title, error);
+            },
+            timing: this.options.watchTiming,
+        });
+        this.watches.set(id, watch);
+        void watch.start();
+    }
+
+    /** Stops watching a place; a failure it showed goes with it. */
+    private async unwatch(id: string): Promise<void> {
+        const watch = this.watches.get(id);
+        if (!watch) return;
+        this.watches.delete(id);
+        await watch.close();
+        if (this.watchFailing.delete(id)) this.options.onProblem(`watch:${id}`, "", null);
     }
 
     /**
@@ -551,8 +617,9 @@ export class Places {
         }
     }
 
-    /** Tells the windows, only when something they show changed. */
+    /** Tells the windows, only when something they show changed, and watches what's here now. */
     private publish(): void {
+        this.watchAll();
         const places = this.list();
         const json = JSON.stringify(places);
         if (json === this.last) return;
