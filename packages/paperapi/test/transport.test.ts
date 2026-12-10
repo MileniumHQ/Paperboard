@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
+import * as net from "node:net";
 import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
 import { backupApi } from "../src/backups";
@@ -704,6 +705,24 @@ describe("long operations are not cut off by the default deadline", () => {
         const before = server.frames.length;
         await expect(backupApi.create("dev.a", { target: "w1", signal: stop.signal })).rejects.toThrow("The flow was stopped");
         expect(server.frames.length).toBe(before);
+    });
+
+    test("a call stopped while its connection is still being made is refused at once", async () => {
+        // takes the connection and never answers it
+        const silent = net.createServer(() => undefined);
+        await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+        try {
+            // it waits for the connection, which closing the transport ends
+            const connecting = initPaperApi({ port: (silent.address() as net.AddressInfo).port, token: "t" });
+            const stop = new AbortController();
+            const made = backupApi.create("dev.a", { target: "w1", signal: stop.signal });
+            stop.abort(new Error("The flow was stopped"));
+            await expect(made).rejects.toThrow("The flow was stopped");
+            closeTransport();
+            await expect(connecting).rejects.toThrow();
+        } finally {
+            await new Promise((resolve) => silent.close(resolve));
+        }
     });
 
     test("a page's read of its own service's state waits 30 s, then cancels; a call's id fits any panel's; a wait a timer can't hold is refused", async () => {

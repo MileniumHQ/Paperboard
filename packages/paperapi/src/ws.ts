@@ -655,7 +655,18 @@ export class CraneTransport {
      */
     public async callAsGiven<A extends RpcAction>(action: A, params: Record<string, unknown>, timeoutMs: number | null = 30_000, signal?: AbortSignal): Promise<RpcResult<A>> {
         signal?.throwIfAborted();
-        await this.ensureConnected();
+        if (!signal) await this.ensureConnected();
+        else {
+            // a stop while it connects rejects at once; the connection is still made for the calls after
+            let stop!: () => void;
+            const stopped = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); });
+            signal.addEventListener("abort", stop, { once: true });
+            try {
+                await Promise.race([this.ensureConnected(), stopped]);
+            } finally {
+                signal.removeEventListener("abort", stop);
+            }
+        }
         return (await this.request(action, params, timeoutMs, true, signal)) as RpcResult<A>;
     }
 
