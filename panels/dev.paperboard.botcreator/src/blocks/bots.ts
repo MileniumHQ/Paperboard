@@ -1,14 +1,14 @@
-// The blocks that run Bot Creator itself: turning bots on and off,
-// deleting them, and their slash commands, and the panel-wide set that
-// holds them with the types and the builders. A bot is added, and its token
-// replaced, in Bot Creator only: a token typed into a flow would be saved in
-// it as plain text.
-import type { BlockCommandDefinition, BlockEventDefinition, BlockSet, BlockTypeDefinition, BlockValueDefinition } from "@mileniumhq/paperapi";
+// The blocks that run Bot Creator itself: adding bots, turning them on and
+// off, replacing their tokens, deleting them, and their slash commands, and
+// the panel-wide set that holds them with the types and the builders. A
+// token comes as a secret, so a flow names it without holding it, and goes
+// to the vault the way Bot Creator's own dialogs put it there.
+import { readBlockSecret, type BlockCommandDefinition, type BlockEventDefinition, type BlockSet, type BlockTypeDefinition, type BlockValueDefinition } from "@mileniumhq/paperapi";
 import type { BotSummary } from "../bots";
 import { COMMAND_OPTION_TYPES, COMMAND_OPTION_TYPE_LABELS, GLOBAL_SCOPE, type CommandMutationResult, type SlashCommandDefinition } from "../types";
 import type { Inputs } from "./bot";
 import { choice } from "./builders";
-import { PLATFORMS, PLATFORM_INFO } from "../platforms";
+import { PLATFORMS, PLATFORM_INFO, type Platform } from "../platforms";
 import { blockTypes, optionalId, type ConnectedClients } from "./blockTypes";
 
 // ─── the bots themselves: everything the home screen does ──────────────────
@@ -27,6 +27,10 @@ export interface BotView {
 export interface BotsBlocksHost {
     /** every bot's id, oldest first */
     ids(): string[];
+    /** adds a bot once it logs in with its token (and, for Slack, its app-level token); its id */
+    add(platform: Platform, tokens: BotTokens): Promise<string>;
+    /** gives a bot a new token, kept once its platform takes it */
+    replaceToken(id: string, tokens: BotTokens): Promise<void>;
     /** the bot, or why there is none */
     bot(id: unknown): BotView;
     remove(id: string): Promise<void>;
@@ -37,6 +41,22 @@ export interface BotsBlocksHost {
     inviteLink(id: string, permissions: string[] | undefined): Promise<string>;
     userInstallLink(id: string): string;
 }
+
+/** A bot's token as a block gives it, and a Slack bot's app-level token beside it. */
+export interface BotTokens {
+    token: string;
+    app: string | null;
+}
+
+/** The tokens an Add Bot or a Replace Token block was given, as text. */
+async function tokensOf(i: Inputs): Promise<BotTokens> {
+    return { token: await readBlockSecret(i.token), app: i["app-token"] === undefined || i["app-token"] === null ? null : await readBlockSecret(i["app-token"]) };
+}
+
+const tokenInputs = {
+    token: { type: "secret", name: "Token" },
+    "app-token": { type: "secret", name: "App Token", optional: true, description: "A Slack bot's app-level token (xapp-…), beside its bot token (xoxb-…). Only Slack bots have one" },
+} as const;
 
 /** A slash command, as a value carrying the bot it belongs to, so it can be deleted by itself. */
 interface SlashCommandValue {
@@ -171,6 +191,31 @@ function committed(result: CommandMutationResult, what: string): CommandMutation
 export function botsBlocks(host: BotsBlocksHost): BlockSet {
     const idOfBot = (value: unknown) => host.bot(value).summary.id;
     const commands: BlockCommandDefinition<Inputs>[] = [
+        {
+            id: "add-bot",
+            name: "Add Bot",
+            category: "Bots",
+            icon: "add",
+            description: "Adds a bot with its token, once it logs in with it. It's turned on, and stays on whenever Paperboard runs",
+            text: "Add a {platform} bot with {token} {app-token}",
+            inputs: {
+                platform: { type: "text", name: "Platform", choices: PLATFORMS.map((p) => choice(PLATFORM_INFO[p].name, p)) },
+                ...tokenInputs,
+            },
+            output: "bot",
+            outputName: "Bot",
+            run: async (i) => host.add(i.platform, await tokensOf(i)),
+        },
+        {
+            id: "replace-bot-token",
+            name: "Replace Token",
+            category: "Bots",
+            icon: "key",
+            description: "Gives the bot a new token for the same bot. The saved one is kept unless its platform takes the new one. A bot that's on logs in with it",
+            text: "Replace {bot}'s token with {token} {app-token}",
+            inputs: { bot: botInput, ...tokenInputs },
+            run: async (i) => host.replaceToken(idOfBot(i.bot), await tokensOf(i)),
+        },
         {
             id: "turn-on-bot",
             name: "Turn On Bot",
