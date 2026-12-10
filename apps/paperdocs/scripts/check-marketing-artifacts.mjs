@@ -114,11 +114,11 @@ await assertImages("the landing", await read("index.html"));
 
 // A learn page that moved leaves a redirect behind, out of the sitemap, so
 // old links still land on the panel.
-{
-    const moved = await read("actions/index.html");
-    assert.ok(moved.includes('content="0; url=/blocks/"'), "/actions/ redirects to /blocks/");
-    assert.ok(!moved.includes('class="learn-page"'), "/actions/ is no longer a page of its own");
-    assert.ok(!sitemap.includes("https://paperboard.dev/actions/"), "/actions/ is not in the sitemap");
+for (const slug of ["ai", "agents", "actions"]) {
+    const moved = await read(`${slug}/index.html`);
+    assert.ok(moved.includes('content="0; url=/blocks/"'), `/${slug}/ redirects to /blocks/`);
+    assert.ok(!moved.includes('class="learn-page"'), `/${slug}/ is no longer a page of its own`);
+    assert.ok(!sitemap.includes(`https://paperboard.dev/${slug}/`), `/${slug}/ is not in the sitemap`);
 }
 
 // An intro's glyph is its branding icon's own layer-3, cropped by

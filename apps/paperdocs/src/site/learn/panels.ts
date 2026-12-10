@@ -289,5 +289,7 @@ export const LEARN_PANELS: LearnPanel[] = [
 
 // Learn pages that moved, kept as redirects so old links still land.
 export const MOVED_LEARN_PAGES: { path: string; target: string }[] = [
+    { path: "/ai/", target: "/blocks/" },
+    { path: "/agents/", target: "/blocks/" },
     { path: "/actions/", target: "/blocks/" },
 ];
