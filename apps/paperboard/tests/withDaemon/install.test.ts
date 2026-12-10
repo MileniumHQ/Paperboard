@@ -6,6 +6,7 @@ import { semverGt } from "@mileniumhq/release";
 import { resolveRegistryUrl } from "daemon/core/util";
 import { setEndpointOverride } from "daemon/core/endpoints";
 import { PAPERBOARD_ENDPOINTS } from "@mileniumhq/paperapi/endpointManifest";
+import { CORE_BLOCKS_PANEL } from "@mileniumhq/paperapi/blocksSchema";
 import { fetchRegistryJson } from "@mileniumhq/paperapi/config";
 import { planUpdateTasks, withInstalledRecords, type ComputerUpdateState } from "../../src/main/updatePlan";
 import { killWorkloads, startCrane } from "testkit/crane";
@@ -282,6 +283,35 @@ describe("updates held by running processes", () => {
 			expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["1.0.0 before test.unheld-server", "2.0.0 after test.unheld-server true"]);
 		} finally {
 			await killWorkloads(dir);
+		}
+	});
+
+	// Inventory: Updates — a flow's Update Panel holds and updates as the updater does.
+	test("the Update Panel block is held by an important process, and updates through the panel when nothing holds it", async () => {
+		const updatePanel = (host: Rpc, panelId: string) =>
+			host.call("blocks:call", { panelId: CORE_BLOCKS_PANEL, entry: "command.update-panel", request: { inputs: { panel: panelId } } });
+		const heldLog = path.join(dataDir(), "update.log");
+		const held = await panelWithWorkload("test.blockheld", heldLog, { important: true });
+		try {
+			const before = downloads("test.blockheld");
+			expect((await updatePanel(held.host, "test.blockheld")).error).toContain("test.blockheld wasn't updated: test.blockheld-server is running and holds its updates");
+			expect(downloads("test.blockheld")).toBe(before);
+			expect((await held.host.ok("process:exists", { id: "test.blockheld-server" })).running).toBe(true);
+			expect(JSON.parse(fs.readFileSync(held.manifest, "utf8")).version).toBe("1.0.0");
+		} finally {
+			await killWorkloads(held.dir);
+		}
+		await stopDaemon();
+
+		const log = path.join(dataDir(), "update.log");
+		const unheld = await panelWithWorkload("test.blockunheld", log, {});
+		try {
+			expect((await updatePanel(unheld.host, "test.blockunheld")).error).toBeUndefined();
+			expect(JSON.parse(fs.readFileSync(unheld.manifest, "utf8")).version).toBe("2.0.0");
+			await waitFor("the new release to hear the update end", () => fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("2.0.0 after"));
+			expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["1.0.0 before test.blockunheld-server", "2.0.0 after test.blockunheld-server true"]);
+		} finally {
+			await killWorkloads(unheld.dir);
 		}
 	});
 

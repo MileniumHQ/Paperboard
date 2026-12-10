@@ -131,3 +131,57 @@ describe("a cancelled call", () => {
 		expect(await within("its cancel to reach the service", sent)).toMatchObject({ type: "action_cancel", callId: second.callId, reason: expect.stringContaining("caller socket closed") });
 	});
 });
+
+describe("blocks the daemon hosts", () => {
+	const HOST = "test.hosted";
+	test("are listed and answered in its process, as JSON, with progress and cancelling; no socket registers under their panel", async () => {
+		const registry = new BlocksRegistry();
+		const caller = await connect();
+		let heard: AbortSignal | null = null;
+		let started!: () => void;
+		const begun = new Promise<void>((resolve) => (started = resolve));
+		registry.host(HOST, [
+			{ entry: "value.when", schema: { kind: "value", id: "when", name: "When", type: "any" } as never, handler: async () => ({ at: new Date(0), gone: undefined }) },
+			{
+				entry: "command.wait",
+				schema: { kind: "command", id: "wait", name: "Wait" } as never,
+				handler: async (_request, call) => {
+					call.progress(0.5);
+					heard = call.signal;
+					started();
+					await new Promise(() => undefined);
+				},
+			},
+		]);
+		expect(registry.hasPanel(HOST)).toBe(true);
+		expect(registry.list(HOST).map((e) => e.action)).toEqual(["value.when", "command.wait"]);
+		expect(await registry.call(HOST, "value.when", [{ inputs: {} }], caller)).toEqual({ at: "1970-01-01T00:00:00.000Z" });
+
+		const progress: number[] = [];
+		const cancel = new AbortController();
+		const waiting = registry.call(HOST, "command.wait", [{ inputs: {} }], caller, null, (done) => progress.push(done), cancel.signal).then(
+			() => "answered",
+			(err: Error) => err.message,
+		);
+		await within("the block to start", begun);
+		cancel.abort(new Error("the caller stopped waiting"));
+		expect(await waiting).toBe("the caller stopped waiting");
+		expect(heard!.aborted).toBe(true);
+		expect(progress).toEqual([0.5]);
+
+		const socket = await connect();
+		expect(registry.register(HOST, [block("command.mine")], socket)).toEqual({ ok: false, code: "CONFLICT", owner: null });
+		expect(registry.defineProject(HOST, { id: "p", name: "P" }, socket)).toEqual({ ok: false, code: "CONFLICT", owner: null });
+
+		registry.unhost(HOST, "command.wait");
+		expect(registry.list(HOST).map((e) => e.action)).toEqual(["value.when"]);
+		registry.unhost(HOST);
+		expect(registry.hasPanel(HOST)).toBe(false);
+	});
+
+	test("can't take a panel a socket already registered", async () => {
+		const registry = new BlocksRegistry();
+		registry.register(HOST, [block("command.mine")], await connect());
+		expect(() => registry.host(HOST, [])).toThrow("registered blocks over a socket");
+	});
+});

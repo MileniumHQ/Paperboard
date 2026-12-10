@@ -1,5 +1,6 @@
 // What the Library shows: the categories in its rail (the built-ins, then
-// each panel that offers blocks on the computer it shows), the chosen one's
+// each panel that offers blocks on the computer it shows, then Paperboard's
+// own categories, as the computer it shows has them), the chosen one's
 // blocks under their headings, or every block a search finds, and a panel's
 // projects to choose from. It shows the project's computer's panels, or
 // another computer's commands and values. Library.tsx draws the rail and
@@ -7,6 +8,7 @@
 import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import * as Blockly from "blockly";
 import { panelAssetUrl, type BlockProjectInfo } from "@mileniumhq/paperapi";
+import { CORE_BLOCKS_PANEL } from "@mileniumhq/paperapi/blocksSchema";
 import { BUILTIN_SECTIONS, PROPERTIES_CATEGORY, type Definitions } from "./lib/blockDefs";
 import { NO_PANEL_ICON, NO_PROJECT_ICON, type BlockIcon } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
@@ -26,6 +28,10 @@ const PROPERTIES_SYMBOL = "tune";
 
 const builtinId = (name: string) => `builtin:${name}`;
 const panelCategoryId = (id: string) => `panel:${id}`;
+const coreCategoryId = (name: string) => `core:${name}`;
+/** Paperboard's own blocks, by whose name the search heads them */
+const CORE_NAME = "Paperboard";
+const isCore = (panelId: string) => splitPanel(panelId).panelId === CORE_BLOCKS_PANEL;
 
 /** A run of the list under one heading. */
 interface Group {
@@ -43,6 +49,23 @@ function kept<T extends LibraryCategory | LibraryProject>(previous: T[], next: T
         const old = previous.find((p) => p.id === item.id);
         return old && old.name === item.name && old.icon === item.icon && old.iconUrl === item.iconUrl ? old : item;
     });
+}
+
+/**
+ * The rail's categories after the built-ins, for the computer shown: each
+ * panel that offers blocks there, by name, then Paperboard's own categories
+ * there, in the order Paperboard gives them.
+ */
+export function railCategories(
+    sections: Definitions["sections"],
+    shownHere: (panelId: string) => boolean,
+    panel: (id: string) => LibraryCategory,
+): { panels: LibraryCategory[]; core: LibraryCategory[] } {
+    const here = sections.filter((s) => shownHere(s.panelId));
+    const panels = [...new Set(here.filter((s) => !isCore(s.panelId)).map((s) => s.panelId))].map(panel).sort((a, b) => a.name.localeCompare(b.name));
+    const core = new Map<string, string>();
+    for (const s of here) if (isCore(s.panelId) && s.category && !core.has(s.category)) core.set(s.category, s.categoryIcon ?? CATEGORY_SYMBOL);
+    return { panels, core: [...core].map(([name, icon]) => ({ id: coreCategoryId(name), name, icon })) };
 }
 
 export function createLibraryModel(options: {
@@ -86,13 +109,19 @@ export function createLibraryModel(options: {
         scratch.dispose();
     });
 
-    const panelName = (id: string) => registry().panels.find((p) => p.id === id)?.name ?? splitPanel(id).panelId;
+    const panelName = (id: string) => (isCore(id) ? CORE_NAME : (registry().panels.find((p) => p.id === id)?.name ?? splitPanel(id).panelId));
     /** A panel's icon as the app shows it: the image it declares, or the symbol the launcher shows when it has none. */
     const panelIcon = (id: string): BlockIcon => {
         // a block of another computer's panel that isn't offered now looks as that panel does on the project's computer
         const found = registry().panels.find((p) => p.id === id) ?? registry().panels.find((p) => p.id === splitPanel(id).panelId);
         if (found?.iconUrl) return { src: found.iconUrl };
         return found?.icon ? { src: panelAssetUrl(splitPanel(id).panelId, found.icon) } : { symbol: NO_PANEL_ICON };
+    };
+    /** The icon a block shows: Paperboard's own show their section's, as the rail does, a panel's its panel's. */
+    const blockIcon = (id: string, blockType: string): BlockIcon => {
+        if (!isCore(id)) return panelIcon(id);
+        const section = registry().sections.find((s) => s.panelId === id && s.contents.some((b) => b.type === blockType));
+        return { symbol: section?.categoryIcon ?? NO_PANEL_ICON };
     };
     /** A project's picture as its panel gave it (a file in the panel's folder, or a data URL), else its symbol. */
     const projectIcon = (p: BlockProjectInfo): BlockIcon => {
@@ -102,17 +131,19 @@ export function createLibraryModel(options: {
     const projectOf = (panel: string, project: string) => registry().projects.find((p) => p.panelId === panel && p.id === project);
 
     const builtins: LibraryCategory[] = BUILTIN_SECTIONS.map((s) => ({ id: builtinId(s.name), name: s.name, icon: s.icon }));
-    const panels = createMemo<LibraryCategory[]>(
-        (previous) =>
-            kept(
-                previous,
-                [...new Set(registry().sections.map((s) => s.panelId).filter(shownHere))].map((id) => pictured({ id: panelCategoryId(id), name: panelName(id) }, panelIcon(id))),
-            ).sort((a, b) => a.name.localeCompare(b.name)),
-        [],
-    );
-    // a panel the computer shown doesn't offer (it went, or isn't read yet there) shows the first built-ins
-    const selected = createMemo(() => (chosen().startsWith("panel:") && !panels().some((c) => c.id === chosen()) ? builtins[0]!.id : chosen()));
-    const category = createMemo(() => [...builtins, ...panels()].find((c) => c.id === selected()));
+    const rail = createMemo(() => railCategories(registry().sections, shownHere, (id) => pictured({ id: panelCategoryId(id), name: panelName(id) }, panelIcon(id))));
+    const panels = createMemo<LibraryCategory[]>((previous) => kept(previous, rail().panels), []);
+    const core = createMemo<LibraryCategory[]>((previous) => kept(previous, rail().core), []);
+    /** Paperboard's own sections on the computer shown */
+    const coreSections = () => registry().sections.filter((s) => isCore(s.panelId) && shownHere(s.panelId));
+    // a category the computer shown doesn't offer (it went, or isn't read yet there) shows the first built-ins
+    const selected = createMemo(() => {
+        const id = chosen();
+        if (id.startsWith("panel:") && !panels().some((c) => c.id === id)) return builtins[0]!.id;
+        if (id.startsWith("core:") && !core().some((c) => c.id === id)) return builtins[0]!.id;
+        return id;
+    });
+    const category = createMemo(() => [...builtins, ...panels(), ...core()].find((c) => c.id === selected()));
     const builtin = createMemo(() => BUILTIN_SECTIONS.find((s) => builtinId(s.name) === selected()));
 
     const shownPanel = createMemo(() => (selected().startsWith("panel:") ? selected().slice("panel:".length) : null));
@@ -175,7 +206,7 @@ export function createLibraryModel(options: {
                     const project = s.project ? projectOf(s.panelId, s.project) : undefined;
                     return {
                         // a project's blocks show the project, as its panel shows it
-                        icon: project ? projectIcon(project) : panelIcon(s.panelId),
+                        icon: project ? projectIcon(project) : isCore(s.panelId) ? { symbol: s.categoryIcon ?? NO_PANEL_ICON } : panelIcon(s.panelId),
                         // a category named for its panel isn't said twice
                         label: [panelName(s.panelId), s.project ? (project?.name ?? s.project) : null, s.category === panelName(s.panelId) ? null : s.category].filter(Boolean).join(" · "),
                         blocks: s.contents,
@@ -202,6 +233,12 @@ export function createLibraryModel(options: {
                 return [{ blocks: Blockly.Procedures.flyoutCategory(workspace) as unknown as Json[] }];
             }
             return [{ blocks: shown.contents }];
+        }
+        if (selected().startsWith("core:")) {
+            const name = selected().slice("core:".length);
+            const shownCategory = category();
+            const blocks = coreSections().flatMap((s) => (s.category === name ? s.contents : []));
+            return [{ label: name, icon: { symbol: shownCategory?.icon ?? CATEGORY_SYMBOL }, blocks }];
         }
         const id = shownPanel();
         return id ? panelGroups(id, shownProject()) : [];
@@ -236,9 +273,10 @@ export function createLibraryModel(options: {
         definitions,
         variablesChanged: () => setVariablesVersion((v) => v + 1),
         setFunctionsShape,
-        panelIcon,
+        blockIcon,
         builtins,
         panels,
+        core,
         category,
         selected,
         /** a category from the rail: the search starts again */

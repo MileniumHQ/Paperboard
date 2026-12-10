@@ -5,6 +5,7 @@ import { getNetworkIp } from "../core/util";
 import { PAPERCRANE_VERSION } from "../system/discovery";
 import { logger } from "../core/logger";
 import type { RpcContext } from "./context";
+import type { PaperCraneEngine } from "../engine/index";
 import { forbidden, Refusal } from "./errors";
 import { rpcModule } from "./dispatch";
 import { getGpuReport } from "../system/gpu";
@@ -36,16 +37,17 @@ function isSafeUpdateUrl(rawUrl: string): boolean {
     }
 }
 
-function usageRoots(ctx: RpcContext): UsageRoots {
+/** each panel's processes and Paperboard's own, for the usage report */
+export function usageRoots(engine: PaperCraneEngine): UsageRoots {
     const panels = new Map<string, number[]>();
     const add = (owner: string, pid: number) => {
         const list = panels.get(owner);
         if (list) list.push(pid);
         else panels.set(owner, [pid]);
     };
-    for (const { panelId, pid } of ctx.engine.serviceRoots()) add(panelId, pid);
+    for (const { panelId, pid } of engine.serviceRoots()) add(panelId, pid);
     const paperboard = [process.pid];
-    for (const { owner, pid } of ctx.engine.workloadRoots()) {
+    for (const { owner, pid } of engine.workloadRoots()) {
         if (owner) add(owner, pid);
         else paperboard.push(pid);
     }
@@ -85,7 +87,7 @@ export const systemRpc = rpcModule({
         };
     },
     "system:gpus": () => getGpuReport(),
-    "system:usage": (_, ctx) => usageSampler.sample(() => usageRoots(ctx)),
+    "system:usage": (_, ctx) => usageSampler.sample(() => usageRoots(ctx.engine)),
     "system:pairing-start": (_, ctx, action) => ({ code: pairing(ctx, action).startPairing() }),
     "system:pairing-cancel": (_, ctx, action) => {
         const auth = pairing(ctx, action);

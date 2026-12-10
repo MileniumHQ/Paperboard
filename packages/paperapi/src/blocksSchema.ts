@@ -24,6 +24,12 @@
 export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "secret", "any"] as const;
 export type CoreType = (typeof CORE_TYPES)[number];
 
+/**
+ * Paperboard's own blocks: each computer's daemon offers them (its panels,
+ * its usage, its other computers), with no panel behind them.
+ */
+export const CORE_BLOCKS_PANEL = "dev.paperboard.self";
+
 // ─── Files ──────────────────────────────────────────────────────────────────
 
 /**
@@ -297,6 +303,8 @@ export interface BlockTypeDefinition<V = any> {
     /** a Material Symbols name */
     icon?: string;
     base: TypeBase;
+    /** the toolbox section its properties sit in; "Properties" when left out */
+    category?: string;
     fields?: Record<string, BlockFieldDefinition<V>>;
     /**
      * The values of the type there are now (the servers, a server's online
@@ -353,6 +361,12 @@ export interface BlockCommandDefinition<I = any, O = any> extends BlockDefinitio
      * without one has. It reads as nothing, and "has a value" tells it apart.
      */
     outputOptional?: boolean;
+    /**
+     * It's a dangerous command: it deletes something for good (a panel, a
+     * file) or runs a shell command. Its tooltip in Blocks says so; a flow
+     * still runs it without asking.
+     */
+    dangerous?: boolean;
     run: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
 }
 
@@ -444,6 +458,8 @@ export type BlockSchema =
           fields?: Record<string, Omit<BlockFieldDefinition, "resolve"> & { resolved?: true }>;
           /** the panel lists the type's values (blocksApi.typeChoices) */
           dynamicChoices?: true;
+          /** the symbol of the type's category, when its panel declared that category */
+          categoryIcon?: string;
       })
     | ({ kind: "command" } & WithInputSchemas<Omit<BlockCommandDefinition, "run">>)
     | ({ kind: "value" } & WithInputSchemas<Omit<BlockValueDefinition, "read">>)
@@ -644,6 +660,7 @@ export function validateBlockDefinitions(set: {
         } else if (command.outputName !== undefined) throw new Error(`${label} has an outputName but no output`);
         if (command.outputOptional !== undefined && typeof command.outputOptional !== "boolean") throw new Error(`${label} outputOptional must be true or false`);
         if (command.outputOptional && command.output === undefined) throw new Error(`${label} has outputOptional but no output`);
+        if (command.dangerous !== undefined && typeof command.dangerous !== "boolean") throw new Error(`${label} dangerous must be true or false`);
         if (typeof command.run !== "function") throw new Error(`${label} needs run`);
     }
     for (const value of set.values ?? []) {
@@ -676,6 +693,7 @@ export function validateBlockDefinitions(set: {
             const what = `${label} value "${key}"`;
             if (!ID.test(key)) throw new Error(`${what} must be named with lowercase letters, digits and dashes`);
             assertLabel(v.name, what);
+            assertOptionalText(v.description, `${what} description`, MAX_DESCRIPTION);
             assertType(v.type, what, known);
             // a file or a secret is given to whom a call hands it, and an event has no one to give it to
             if (holdsHandle(v.type)) throw new Error(`${what}: an event can't carry a file or a secret; give it from a command or a value`);

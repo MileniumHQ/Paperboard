@@ -157,17 +157,18 @@ export interface BlockRunOptions extends BlockCallOptions {
     onProgress?: (done: number) => void;
 }
 
-/** What the handlers need of the registry the blocks live in: the daemon, or memory in a test. */
-interface Backend {
+/** What the handlers need of the registry the blocks live in: the daemon, a host's own process, or memory in a test. */
+export interface BlocksHost {
     /** one registration pass: every block in it, in one go */
-    register(panelId: string, blocks: BackendBlock[]): Promise<void>;
+    register(panelId: string, blocks: HostedBlock[]): Promise<void>;
     unregister(panelId: string, entry: string): Promise<void>;
     emit(panelId: string, entry: string, payload: Record<string, unknown> | null): Promise<void>;
     /** hears which of the panel's events a flow listens for, each time that may have changed; returns the stop */
     listened(panelId: string, heard: (entries: readonly string[]) => void, onError: (err: unknown) => void): () => void;
 }
 
-interface BackendBlock {
+/** One block as a host keeps it: its registry entry, its listing, and what answers a call of it. */
+export interface HostedBlock {
     entry: string;
     handler: (request: any, call: ActionCall) => Promise<unknown>;
     schema: BlockSchema | BlockTemplateSchema;
@@ -191,7 +192,7 @@ const newRegistered = (): Registered => ({ types: new Map(), events: new Map(), 
 // what this process registered through the daemon
 const processRegistered = newRegistered();
 
-const daemon: Backend = {
+const daemon: BlocksHost = {
     register: async (panelId, blocks) => {
         const transport = getTransport();
         await transport.ensureConnected();
@@ -337,7 +338,7 @@ async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | und
     return given;
 }
 
-function handleFor(panelId: string, project: string | undefined, registered: Registered, backend: Backend): BlocksHandle {
+function handleFor(panelId: string, project: string | undefined, registered: Registered, backend: BlocksHost): BlocksHandle {
     const ctx: BlockContext = project ? { panelId, project } : { panelId };
     const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done), signal: call.signal });
     const lookup = lookupFor(panelId, registered);
@@ -372,15 +373,15 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
         validateBlockDefinitions(set, panelId, available);
         for (const category of set.categories ?? []) registered.categories.set(`${panelId}:${category.name}`, category.icon);
         // the listing carries the category's symbol, so the Blocks panel can head the section with it
-        const schemaOf = (kind: "command" | "value" | "event", def: { category?: string }) => {
+        const schemaOf = (kind: "type" | "command" | "value" | "event", def: { category?: string }) => {
             const schema = blockSchema(kind, def, panelId);
             const icon = def.category === undefined ? undefined : registered.categories.get(`${panelId}:${def.category}`);
             return icon ? ({ ...schema, categoryIcon: icon } as BlockSchema) : schema;
         };
 
-        const blocks: BackendBlock[] = [];
+        const blocks: HostedBlock[] = [];
         for (const type of set.types ?? []) {
-            const schema = blockSchema("type", type, panelId);
+            const schema = schemaOf("type", type);
             registered.types.set(`${panelId}:${type.id}`, type);
             blocks.push({ entry: blockEntry("type", type.id), schema, handler: async (request: { field?: unknown; value?: unknown; project?: unknown; choices?: unknown }) => {
                 if (request?.choices !== undefined) return typeChoicesOf(type, request.project, panelId, registered);
@@ -497,7 +498,7 @@ function projectHandle(
     panelId: string,
     project: BlockProjectDefinition,
     registered: Registered,
-    backend: Backend,
+    backend: BlocksHost,
     define: (project: BlockProjectDefinition) => Promise<void>,
     remove: () => Promise<void>,
 ): BlocksProjectHandle {
@@ -624,6 +625,15 @@ export const blocksApi = {
 
 export const blocks = blocksApi;
 
+/**
+ * Blocks a host keeps in its own process, as Paperboard's daemon keeps its
+ * own: the same handlers and checks as blocksApi's, registered with and
+ * answered by `host` instead of over a socket.
+ */
+export function hostedBlocks(panelId: string, host: BlocksHost): BlocksHandle {
+    return handleFor(panelId, undefined, newRegistered(), host);
+}
+
 // ─── In memory, for a panel's tests ─────────────────────────────────────────
 
 /** What a test hears from the blocks it registered in memory. */
@@ -662,8 +672,8 @@ export interface MemoryBlocks {
  */
 export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners = {}): MemoryBlocks {
     const registered = newRegistered();
-    const entries = new Map<string, { handler: BackendBlock["handler"]; schema: BlockSchema | BlockTemplateSchema }>();
-    const backend: Backend = {
+    const entries = new Map<string, { handler: HostedBlock["handler"]; schema: BlockSchema | BlockTemplateSchema }>();
+    const backend: BlocksHost = {
         register: async (_panel, blocks) => {
             for (const { entry, handler, schema } of blocks) entries.set(entry, { handler, schema: overTheWire(schema) });
         },

@@ -253,6 +253,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             icon: "delete",
             description: "Removes the bot's commands from its platform, stops it, and removes it and its token from Bot Creator. Its flows stop working. If its platform won't take its commands off, the bot is kept",
             text: "Delete {bot}",
+            dangerous: true,
             inputs: { bot: botInput },
             run: (i) => host.remove(idOfBot(i.bot)),
         },
@@ -301,6 +302,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
             icon: "delete",
             description: "Removes the command from its bot and from its platform. Flows that start from it stop firing",
             text: "Delete {command}",
+            dangerous: true,
             inputs: { command: { type: "slash-command", name: "Slash Command" } },
             run: async (i) => {
                 const command = i.command as SlashCommandValue;

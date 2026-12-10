@@ -33,7 +33,8 @@ export async function fetchRegistryRecord(
             if (ctrl.signal.aborted) throw ctrl.signal.reason;
             throw new Error("couldn't reach Paperboard's registry, check this computer's internet connection", { cause: err });
         });
-        if (!res.ok) throw new Error(`registry answered HTTP ${res.status}${await registryRefusal(res)}`);
+        // the status rides along: a 404 means the registry has no such record
+        if (!res.ok) throw Object.assign(new Error(`registry answered HTTP ${res.status}${await registryRefusal(res)}`), { status: res.status });
         if (!res.body) throw new Error("registry answered with no body");
         // read under the cap: the whole body is never buffered past it
         const reader = res.body.getReader();

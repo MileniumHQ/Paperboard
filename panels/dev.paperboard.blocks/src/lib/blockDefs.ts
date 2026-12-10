@@ -117,6 +117,8 @@ export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[],
 
 /** What a tooltip adds for a value that may be nothing. */
 const MAY_BE_NOTHING = '; it may have none (check with "has a value")';
+/** What a tooltip adds for a command its panel marked dangerous. */
+const DANGEROUS = ". This is a dangerous command";
 
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
 const MOST_INLINE_SOCKETS = 3;
@@ -297,7 +299,7 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
         nextStatement: null,
         ...(s.output ? { extensions: [RESULTS_GEAR] } : {}),
         style: panelStyle(panelId),
-        tooltip: s.description ?? s.name,
+        tooltip: `${s.description ?? s.name}${s.dangerous ? DANGEROUS : ""}`,
     });
     contents.push(c.toolboxBlock(type, s.inputs as Inputs));
     c.choiceBlocks(type, s.inputs as Inputs);
@@ -374,7 +376,7 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
             message0: v.name,
             output: checksFor(v.type, bases),
             style: panelStyle(panelId),
-            tooltip: `${v.name}, inside "${s.name}"${v.optional ? MAY_BE_NOTHING : ""}`,
+            tooltip: `${v.description ?? `${v.name}, inside "${s.name}"`}${v.optional ? MAY_BE_NOTHING : ""}`,
         });
         valueBlocks.push({ kind: "block", type: valueType });
     }
@@ -423,8 +425,8 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
             panelId,
             entry,
             project,
-            // a type's property block sits under Properties, after the panel's own categories
-            contents: schema.kind === "type" ? section(panelId, project, PROPERTIES_CATEGORY) : section(panelId, project, schema.category, schema.categoryIcon),
+            // a type's property block sits under Properties, after the panel's own categories, unless the type names its category
+            contents: section(panelId, project, schema.kind === "type" ? (schema.category ?? PROPERTIES_CATEGORY) : schema.category, schema.categoryIcon),
             record: (type) => {
                 out.schemas[type] = { panelId, entry, schema };
             },

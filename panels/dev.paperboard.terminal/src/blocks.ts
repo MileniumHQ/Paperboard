@@ -247,6 +247,7 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
                 icon: "keyboard_return",
                 description: "Types a command into the tab's shell and presses Enter",
                 text: "run {command} in {tab}",
+                dangerous: true,
                 inputs: {
                     command: { type: "text", name: "Command" },
                     tab: { type: "tab", name: "Tab" },
@@ -273,6 +274,7 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
                 icon: "terminal",
                 description: "Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error",
                 text: "run {command} in a shell",
+                dangerous: true,
                 inputs: { command: { type: "text", name: "Command" } },
                 output: "text",
                 outputName: "Output",

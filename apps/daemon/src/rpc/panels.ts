@@ -2,7 +2,7 @@ import type { RpcContext } from "./context";
 import { Refusal } from "./errors";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
-import { problemsFor } from "./problems";
+import { installPanelHere, uninstallPanelHere } from "../panels/panelOps";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { DownloadProgressPayload } from "../packages/download";
 
@@ -35,11 +35,7 @@ export const panelsRpc = rpcModule({
             await ctx.keeper?.settled(panelId);
             return ctx.engine.updatePanel(panelId, expected, progress);
         }
-        const install = () => ctx.engine.installPanel(panelId, expected, progress);
-        if (ctx.keeper) return { panel: await ctx.keeper.installHere(panelId, expected.allowDowngrade, install) };
-        const panel = await install();
-        ctx.peers?.addPanel(panelId, panel.version);
-        return { panel };
+        return { panel: await installPanelHere(ctx, panelId, expected, progress) };
     },
     // Stop and update: stops what the updates wait for, then installs
     // every panel and swaps in every staged package
@@ -52,19 +48,7 @@ export const panelsRpc = rpcModule({
     },
     "panel:uninstall": ({ panelId, deleteData }, ctx) => {
         const owned = ownPanel(panelId, ctx);
-        return failedAs("Uninstall", async () => {
-            await ctx.keeper?.settled(owned);
-            try {
-                return { success: true, ...(await ctx.engine.uninstallPanel(owned, { deleteData: deleteData === true })) };
-            } finally {
-                // one that failed on its data is gone all the same, or the list would bring it back
-                if (ctx.engine.panelPlace(owned) === null) {
-                    // what went wrong with it went with it
-                    problemsFor(ctx.engine).clear(owned);
-                    ctx.peers?.removePanel(owned);
-                }
-            }
-        });
+        return failedAs("Uninstall", async () => ({ success: true, ...(await uninstallPanelHere(ctx, owned, deleteData === true)) }));
     },
     "panel:setEnabled": ({ panelId, enabled, stop }, ctx) =>
         failedAs(enabled ? "Enabling it" : "Disabling it", () => ctx.engine.setPanelEnabled(panelId, enabled, stop === true)),

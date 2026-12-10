@@ -387,6 +387,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 icon: "settings_backup_restore",
                 description: "Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it",
                 text: "Restore {backup}",
+                dangerous: true,
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 output: "backup",
                 run: ({ backup }: { backup: unknown }, run) => showingBackupProgress(ctx, run, () => restoreBackup(ctx, backupId(backup))),
@@ -398,6 +399,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 icon: "delete",
                 description: "Deletes one of the server's backups from where its backups go. It can't be brought back",
                 text: "Delete {backup}",
+                dangerous: true,
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 run: async ({ backup }: { backup: unknown }) => {
                     await backupApi.delete(PANEL_ID, backupId(backup), { target: ctx.id });

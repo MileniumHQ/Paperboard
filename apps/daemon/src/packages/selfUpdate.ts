@@ -11,9 +11,9 @@ import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
 import { PAPERCRANE_VERSION } from "../system/discovery";
 import type { PaperCraneEngine } from "../engine/index";
-import { needsNewerPaperboard } from "../panels/panelNeeds";
 import { confirmCraneUpdate, installCraneRelease } from "./craneUpdate";
 import { hostPlatformKey, validSha256 } from "./packageChecksum";
+import { newerPanelRelease } from "./panelRelease";
 import { fetchRegistryRecord } from "./registryRecord";
 
 export const SELF_UPDATE_EVERY_MS = 6 * 60 * 60_000;
@@ -102,17 +102,16 @@ export class SelfUpdater {
         for (const { id, version } of this.options.engine.installedPanels()) {
             if (this.stopped) return;
             try {
-                const record = await fetchRegistryRecord(`${url}/panel/${encodeURIComponent(id)}.json`) as Record<string, any>;
-                if (record?.id !== id || typeof record.version !== "string" || !semverGt(record.version, version)) continue;
+                const release = await newerPanelRelease(url, id, version);
+                if (!release) continue;
                 // it comes once this server's own update has
-                const tooNew = needsNewerPaperboard({ ...(record.manifest ?? {}), id, name: record.name, version: record.version });
-                if (tooNew) {
-                    logger.info(`[updates] ${tooNew}`);
+                if (release.waits) {
+                    logger.info(`[updates] ${release.waits}`);
                     continue;
                 }
-                const outcome = await this.options.engine.updatePanel(id, { version: record.version, sha256: record.sha256 });
-                if ("held" in outcome) logger.info(`[updates] ${id} updates to ${record.version} once what it runs stops`);
-                else logger.info(`[updates] ${id} is updated to ${record.version}`);
+                const outcome = await this.options.engine.updatePanel(id, { version: release.version, sha256: release.sha256 });
+                if ("held" in outcome) logger.info(`[updates] ${id} updates to ${release.version} once what it runs stops`);
+                else logger.info(`[updates] ${id} is updated to ${release.version}`);
             } catch (err) {
                 logger.error(`[updates] ${id} couldn't be updated; it tries again later: ${errorMessage(err)}`); // quiet: logged on a headless server, retried on the next look
             }

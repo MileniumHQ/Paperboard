@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { logger } from "../core/logger";
 import { RpcError } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
+import type { HostedBlock } from "@mileniumhq/paperapi/blocks";
 
 export interface ActionProject {
     panelId: string;
@@ -45,11 +46,11 @@ export interface PendingActionCall {
 }
 
 // result of a namespace write; ok:false with code "CONFLICT" means the name
-// is already owned by a different open socket; `block` names the entry it is
-// refused for, when it is an entry
+// is already owned by a different open socket, or by the daemon itself
+// (owner null); `block` names the entry it is refused for, when it is an entry
 export type RegistryResult =
     | { ok: true }
-    | { ok: false; code: "CONFLICT"; owner: WebSocket; block?: string };
+    | { ok: false; code: "CONFLICT"; owner: WebSocket | null; block?: string };
 
 /** A refused project definition or project block: answered INVALID_PARAMS. */
 export class ProjectError extends Error {
@@ -64,6 +65,8 @@ export class BlocksRegistry {
     // projects keyed "panelId:projectId", owned by the socket that defined them
     private projects = new Map<string, RegisteredProject>();
     private socketProjects = new Map<WebSocket, Set<string>>();
+    // the blocks the daemon answers itself, by panel and then entry: no socket may register under their panel
+    private hosted = new Map<string, Map<string, HostedBlock>>();
 
     private actionKey(panelId: string, action: string): string {
         return `${panelId}:${action}`;
@@ -90,6 +93,7 @@ export class BlocksRegistry {
         entries: { entry: string; schema?: any }[],
         ws: WebSocket,
     ): RegistryResult {
+        if (this.hosted.has(panelId)) return this.refusedForHosted(panelId, "register");
         for (const { entry } of entries) {
             const existing = this.actions.get(this.actionKey(panelId, entry));
             if (existing && this.heldByAnother(existing.ws, ws)) {
@@ -122,6 +126,7 @@ export class BlocksRegistry {
         actionName?: string,
         ws?: WebSocket,
     ): RegistryResult {
+        if (this.hosted.has(panelId)) return this.refusedForHosted(panelId, "unregister");
         if (actionName) {
             const key = this.actionKey(panelId, actionName);
             const existing = this.actions.get(key);
@@ -160,6 +165,7 @@ export class BlocksRegistry {
 
     /** Defines a project, or renames one this socket already owns. */
     public defineProject(panelId: string, project: { id: string; name: string; icon?: string; image?: string }, ws: WebSocket): RegistryResult {
+        if (this.hosted.has(panelId)) return this.refusedForHosted(panelId, "define a project");
         const name = project.name.trim();
         if (!name) throw new ProjectError(`Project "${project.id}" needs a name`);
         const key = this.actionKey(panelId, project.id);
@@ -261,9 +267,36 @@ export class BlocksRegistry {
         return changed;
     }
 
-    /** whether the panel has registered any block */
-    public hasPanel(panelId: string): boolean {
+    private refusedForHosted(panelId: string, what: string): RegistryResult {
+        logger.warn(`[Blocks] Refused to ${what} for panel "${panelId}": its blocks are the daemon's own`);
+        return { ok: false, code: "CONFLICT", owner: null };
+    }
+
+    /**
+     * Blocks the daemon answers itself, in its own process: listed and
+     * called as a panel's are, and their panel is refused to every socket.
+     * Registering an entry again replaces it.
+     */
+    public host(panelId: string, blocks: HostedBlock[]): void {
+        if (this.hasSocketPanel(panelId)) throw new Error(`Panel "${panelId}" registered blocks over a socket; the daemon can't host its blocks too`);
+        let entries = this.hosted.get(panelId);
+        if (!entries) this.hosted.set(panelId, (entries = new Map()));
+        for (const block of blocks) entries.set(block.entry, block);
+    }
+
+    /** Takes away one block the daemon hosts, or all of a panel's. */
+    public unhost(panelId: string, entry?: string): void {
+        if (entry === undefined) this.hosted.delete(panelId);
+        else this.hosted.get(panelId)?.delete(entry);
+    }
+
+    private hasSocketPanel(panelId: string): boolean {
         return [...this.actions.values()].some((action) => action.panelId === panelId);
+    }
+
+    /** whether the panel has registered any block, or the daemon hosts its blocks */
+    public hasPanel(panelId: string): boolean {
+        return this.hosted.has(panelId) || this.hasSocketPanel(panelId);
     }
 
     /**
@@ -280,6 +313,8 @@ export class BlocksRegistry {
         onProgress?: (done: number) => void,
         cancelled?: AbortSignal,
     ): Promise<unknown> {
+        const hosted = this.hosted.get(panelId)?.get(action);
+        if (hosted) return this.callHosted(panelId, hosted, args, callerPanelId, onProgress, cancelled);
         const key = this.actionKey(panelId, action);
         const registered = this.actions.get(key);
         if (!registered || registered.ws.readyState !== WebSocket.OPEN) {
@@ -332,6 +367,39 @@ export class BlocksRegistry {
                 this.pendingCalls.delete(callId);
             }
         });
+    }
+
+    private async callHosted(
+        panelId: string,
+        block: HostedBlock,
+        args: unknown[],
+        callerPanelId: string | null,
+        onProgress: ((done: number) => void) | undefined,
+        cancelled: AbortSignal | undefined,
+    ): Promise<unknown> {
+        if ((block.schema as { internal?: boolean }).internal === true && callerPanelId !== null && callerPanelId !== panelId) {
+            throw new RpcError(ErrorCode.FORBIDDEN, `Block "${block.entry}" is internal to panel "${panelId}"`);
+        }
+        const signal = cancelled ?? new AbortController().signal;
+        signal.throwIfAborted();
+        let settled = false;
+        // a block can say how far it is while it runs; once it answered, its caller has heard the rest
+        const progress = (done: number) => {
+            if (typeof done !== "number" || !(done >= 0 && done <= 1)) throw new RangeError(`Progress is a number from 0 to 1, got ${String(done)}`);
+            if (!settled) onProgress?.(done);
+        };
+        // what crosses back is JSON, as a panel's answer over its socket is
+        const answered = block.handler(args[0] ?? null, { progress, signal }).then((answer) => (answer === undefined ? null : JSON.parse(JSON.stringify(answer))));
+        try {
+            // a caller that stops waiting is answered at once; the block hears so through its signal
+            return await new Promise((resolve, reject) => {
+                const stop = () => reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
+                signal.addEventListener("abort", stop, { once: true });
+                answered.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+            });
+        } finally {
+            settled = true;
+        }
     }
 
     public handleReply(
@@ -388,6 +456,10 @@ export class BlocksRegistry {
         filterPanelId?: string,
     ): { panelId: string; action: string; project?: string; schema?: any }[] {
         const list: { panelId: string; action: string; project?: string; schema?: any }[] = [];
+        for (const [panelId, blocks] of this.hosted) {
+            if (filterPanelId && panelId !== filterPanelId) continue;
+            for (const block of blocks.values()) list.push({ panelId, action: block.entry, schema: block.schema });
+        }
         for (const entry of this.actions.values()) {
             if (!filterPanelId || entry.panelId === filterPanelId) {
                 const project = projectOfAction(entry.action);
