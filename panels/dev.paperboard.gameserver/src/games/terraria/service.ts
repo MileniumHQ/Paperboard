@@ -253,7 +253,6 @@ export function terrariaService(ctx: Server): GameService {
                 const previous = ctx.settings;
                 // a world made by one can be unreadable to the other; a new server keeps them apart
                 if (previous.configured && softwareOf(previous) !== software) throw new Error(`This server runs ${softwareName(softwareOf(previous))}. Create a new server for ${softwareName(software)}.`);
-                if (previous.version && previous.version !== version) throw new Error("Back up and retain the old server before changing Terraria world formats");
                 // the page has usually fetched it already, to show its download; Blocks hasn't
                 if (software === "tmodloader") await ensureRuntime(version);
                 await install(ctx, software, version, signal);
