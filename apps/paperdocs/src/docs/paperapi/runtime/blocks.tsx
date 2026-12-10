@@ -159,6 +159,8 @@ interface BlockSet {
     icon?: string;
     /** what its values are on the wire */
     base: "text" | "number" | "boolean" | "object";
+    /** the toolbox section its properties sit in; "Properties" when left out */
+    category?: string;
     fields?: Record<string, {
         type: TypeRef;
         name: string;
@@ -287,6 +289,8 @@ values: [{
     outputOptional?: boolean;
     /** the panel's own: its page calls it, nothing lists it, and other panels are refused */
     internal?: boolean;
+    /** it removes or stops something that isn't easily brought back */
+    dangerous?: boolean;
     run: (inputs, ctx: BlockRunContext) => unknown;
 }
 
@@ -331,6 +335,8 @@ interface BlockRunContext extends BlockContext {
                 <li>The panel that owns a block checks every call: inputs before <PaperCode>run</PaperCode> or <PaperCode>read</PaperCode>, and the result against the declared type after. A result that isn't its type fails the block, so nothing wrong reaches the next one: <PaperCode>Lie returned: expected a number, got the text "not a number"</PaperCode>.</li>
                 <li>A command is always a step. When it has an <PaperCode>output</PaperCode>, its gear opens a tray of what it gave back: the value, named by <PaperCode>outputName</PaperCode> or its type ("message"), and one block per field of its type ("message ID"). Each reads that one block's result in the run.</li>
                 <li>A block that only reads, with no effect, is a value, not a command, even when it takes inputs: an Embed built from its title and text.</li>
+                <li>Mark a command <PaperCode>dangerous</PaperCode> when it removes or stops something that isn't easily brought back, such as a panel or a file. Its tooltip in Blocks says it can't easily be undone, and an agent or MCP client that runs it for someone can ask them first.</li>
+                <li>Give every block, and every value an event fires with, a short <PaperCode>description</PaperCode>: what it does or is, with no period at the end. Blocks shows it when you point at the block, and agents read it to pick one.</li>
                 <li>A filter's input and the value it compares have one type.</li>
                 <li>An <PaperCode>internal</PaperCode> block is how a panel's page talks to its own service: the page calls it by name with <PaperCode>blocksApi.run</PaperCode>, <PaperCode>read</PaperCode> or <PaperCode>onEvent</PaperCode>. It is never listed, so no toolbox, flow or agent offers it, and the daemon refuses it to every other panel. It is checked like any other block. Use it for what only the panel's own page needs, such as saving a layout. What a person would automate is a normal block.</li>
                 <li>A block has no time limit: it runs until <PaperCode>run</PaperCode> or <PaperCode>read</PaperCode> settles. For work that takes a while, such as a download or a backup, call <PaperCode>ctx.progress(done)</PaperCode> with how far it is, from 0 to 1, as often as it changes. The running block on the Blocks canvas fills with the dark shade of its colour from the left, as far as that. At most ten updates a second reach the canvas, and a repeated value is dropped. Anything but a number from 0 to 1 throws. A block that never calls it shows no fill.</li>

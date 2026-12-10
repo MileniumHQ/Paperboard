@@ -69,6 +69,13 @@ export default function BlocksDoc() {
                 A panel with projects of its own, such as Game Server's servers, has a menu at the top of its section to pick which one the blocks use. Each project shows the picture its panel shows, such as a server's icon. A search finds the blocks of the project picked there.
             </PaperText>
             <PaperText preset="body" as="p">
+                Paperboard's own sections are at the bottom, on every computer:
+            </PaperText>
+            <PaperTextList>
+                <li><b>System</b> reads the computer: <b>This Computer</b>, <b>Computers</b> (this one and the ones paired with it), <b>System Usage</b> (processor, memory and disk) and <b>Problems</b> (what went wrong in its panels). A computer's operating system and Paperboard version are read on that computer: pick it in the menu at the top of the Library, then use its <b>This Computer</b>.</li>
+                <li><b>Panels</b> reads and changes the panels: <b>Installed Panels</b>, <b>Available Updates</b> and <b>Store Panels</b>, the steps <b>Add Panel</b>, <b>Update Panel</b>, <b>Remove Panel</b>, <b>Enable Panel</b>, <b>Disable Panel</b> and <b>Restart Panel</b>, and the events <b>When a Panel Is Added</b>, <b>When a Panel Is Removed</b> and <b>When a Panel Updates</b>. Adding, updating and removing a panel does it on every paired computer, as the store does. Removing a panel keeps its settings and files.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
                 With several computers, the menu at the top of the Library picks whose panels it shows: the project's computer at first, or another one.
                 Another computer's section has its panels' steps and values, such as making a backup of a server there. Its events, and <b>When … changes</b>, aren't in it: a flow starts on its own computer's.
                 Its blocks show that computer's icon after the panel's, and say its name when you point at them. They run on that computer, and fail with a warning when it can't be reached or doesn't have the panel.
