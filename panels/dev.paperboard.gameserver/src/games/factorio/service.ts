@@ -17,7 +17,7 @@ import { newestRelease } from "./catalog";
 import { dataIn, executableIn, installedRelease, installRelease, toolProcessId, toolRunner, type ToolRunner } from "./install";
 import { FactorioLists, LIST_FILES, parseOnline, playerName, type FactorioList } from "./lists";
 import { modListFor, optionValue, playerDataWithoutSecrets, publicProblem, saveName, seedValue, serverSettings, setting, spaceAgeOn } from "./settings";
-import { discardUpload, importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, UPLOAD_DIR } from "./saves";
+import { importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, uploads } from "./saves";
 
 const GAME = "factorio";
 const PROC = "factorio-server";
@@ -287,7 +287,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 remove: (name) => runGameCall(ctx, "factorioWorldDelete", { name }),
                 file: async (name) => saveFile(await dataDir(), name),
                 upload: {
-                    dir: UPLOAD_DIR,
+                    dir: uploads.dir,
                     extension: ".zip",
                     inspect: (file) => runGameCall(ctx, "factorioWorldInspect", { file }),
                     add: (file, name) => runGameCall(ctx, "factorioWorldImport", { file, name }),
@@ -352,7 +352,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 if (activeName() === null) await ctx.updateSettings({ save: saveName(name) });
                 return true;
             }),
-            factorioWorldDiscard: async (ctx, { file }) => { await discardUpload(await ctx.root(), file); return true; },
+            factorioWorldDiscard: async (ctx, { file }) => { await uploads.discard(await ctx.root(), file); return true; },
             factorioPlayers: async () => ({
                 seen: await lists().seen(),
                 online: players.online().map((p) => p.name),

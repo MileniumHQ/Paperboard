@@ -24,6 +24,7 @@ import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import { fitsNumber, numberRule } from "../games/options";
+import { freeName } from "../core/worlds";
 
 /**
  * One option's control. Toggles and menus report a change at once; text,
@@ -178,13 +179,6 @@ export function GameOptionItem(props: {
     );
 }
 
-/** The first of "World", "World 2", … that no taken name has, whatever its case. */
-export function freeWorldName(taken: readonly string[]): string {
-    const free = (name: string) => !taken.some((t) => t.toLowerCase() === name.toLowerCase());
-    if (free("World")) return "World";
-    for (let n = 2; ; n++) if (free(`World ${n}`)) return `World ${n}`;
-}
-
 /**
  * New World for a game whose world-scoped options are what it generates a
  * world with: the form starts on the saved options, and `submit` gets what
@@ -199,7 +193,7 @@ export function createGenerationForm(
     const fields = options.filter((field) => field.scope === "world");
     const [generation, setGeneration] = createSignal<Record<string, unknown>>({});
     return {
-        defaultName: freeWorldName,
+        defaultName: (taken: readonly string[]) => freeName("World", taken),
         load: async () => {
             const saved = await calls.readGameOptions();
             setGeneration(Object.fromEntries(fields.map((field) => [field.id, saved[field.id] ?? (field.kind === "secret" ? "" : field.default)])));
