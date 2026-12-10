@@ -265,10 +265,6 @@ function splitTypeRef(typeRef: string, call: string): { panelId: string; entry: 
     return { panelId: typeRef.slice(0, colon), entry: blockEntry("type", typeRef.slice(colon + 1)) };
 }
 
-/**
- * Fills defaults and checks the inputs, asking for any choices worked out
- * on demand so a value that's gone (a deleted world) is refused by name.
- */
 /** Inputs with a secret given for text (or a web address) as its text: the panel called may read it. */
 async function secretsAsText(inputs: unknown, schemas: Record<string, BlockInputSchema> | undefined): Promise<unknown> {
     if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) return inputs;
@@ -279,6 +275,10 @@ async function secretsAsText(inputs: unknown, schemas: Record<string, BlockInput
     return given;
 }
 
+/**
+ * Fills defaults and checks the inputs, asking for any choices worked out
+ * on demand so a value that's gone (a deleted world) is refused by name.
+ */
 async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | undefined, schemas: Record<string, BlockInputSchema> | undefined, lookup: TypeLookup, ctx: BlockContext, what: string): Promise<Record<string, unknown>> {
     const inputs = await secretsAsText(withDefaults(raw, schemas), schemas);
     check(inputsProblem(inputs, schemas, lookup), what);
