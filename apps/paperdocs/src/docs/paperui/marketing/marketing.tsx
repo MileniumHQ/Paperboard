@@ -22,7 +22,7 @@ import gameServerGlyph from "../../../site/learn/glyphs/game-server.svg?raw";
 const stage = (rows: number) => ({ "min-height": `calc(${getVarCss("uigap")} * ${rows})`, "border-radius": getVarCss("border-radius") });
 const centered = { display: "flex", "flex-direction": "column", "align-items": "center", "justify-content": "center", gap: getVarCss("uigap-double"), padding: getVarCss("uigap-double") } as const;
 
-const DEMO_ICONS = ["/pictures/agents.png", "/pictures/game-server.png", "/pictures/blocks.png", "/pictures/discord-bot.png", "/pictures/crane.png"];
+const DEMO_ICONS = ["/pictures/drive.png", "/pictures/game-server.png", "/pictures/blocks.png", "/pictures/discord-bot.png", "/pictures/crane.png"];
 const DEMO_ICON_SIZE = 72;
 
 

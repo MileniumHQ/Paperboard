@@ -196,7 +196,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="header">A popover with a header</PaperText>
             <PaperText preset="body" as="p">
-                With <PaperCode>header</PaperCode>, the title gets a modal's bar and a close button. The Agent panel's usage popover is one.
+                With <PaperCode>header</PaperCode>, the title gets a modal's bar and a close button.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">
                 <HeaderDemo />

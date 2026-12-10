@@ -80,7 +80,6 @@ export default function PaperboardOverviewDoc() {
                     <tr><td>Drive</td><td>The files on all of your computers in one place. See <PaperLink href="/docs/paperboard/drive/">Your files with Drive</PaperLink>.</td></tr>
                     <tr><td>Bot Creator</td><td>Creates and runs Discord, Telegram and Slack bots. See <PaperLink href="/docs/paperboard/bot-creator/">Make a bot with Bot Creator</PaperLink>.</td></tr>
                     <tr><td>Blocks</td><td>Builds automations from blocks your panels offer. See <PaperLink href="/docs/paperboard/blocks/">Automate with Blocks</PaperLink>.</td></tr>
-                    <tr><td>Agent</td><td>An agent you text, with a web browser of its own. It thinks with ChatGPT, Gemini, Claude or OpenCode.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">

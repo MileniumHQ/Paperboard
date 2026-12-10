@@ -197,7 +197,6 @@ export const LEARN_PANELS: LearnPanel[] = [
         blend: [
             "var(--paper-panel-gameserver)",
             "var(--paper-panel-botcreator)",
-            "var(--paper-panel-agents)",
             "var(--paper-panel-blocks)",
         ],
         features: [
@@ -286,67 +285,9 @@ export const LEARN_PANELS: LearnPanel[] = [
         ],
         note: "Drive works with the computers you've added to Paperboard. Backups can also go to Google Drive, Dropbox or an S3 bucket.",
     },
-    {
-        slug: "agents",
-        kind: "features",
-        summary: "An agent you text, with a computer of its own",
-        name: "Agent",
-        seoTitle: "Your own AI agent | Paperboard",
-        icon: "/pictures/agents.png",
-        accent: "var(--paper-panel-agents)",
-        headline: "An agent you text",
-        description:
-            "Text it like a friend. It makes you apps, browses the web, and asks before it touches your computer.",
-        image: "/screens/agents-5.png",
-        alt: "Texting your agent to wipe a game server, and the new map it sends back",
-        features: [
-            {
-                title: "It makes you apps",
-                description:
-                    "Ask for a planner, a tracker, or a list, and it builds a small app that opens beside the chat.",
-                image: "/screens/agents-1.png",
-                alt: "An app the agent made, open beside the chat",
-            },
-            {
-                title: "It has a computer of its own",
-                description: "It browses the web in its own browser, which you can watch and use yourself.",
-                image: "/screens/agents-2.png",
-                alt: "The agent's computer, a web browser you can watch and use",
-            },
-            {
-                title: "It remembers what matters",
-                description: "It keeps facts and notes as you talk. Read them all, and make it forget anything.",
-                image: "/screens/agents-6.png",
-                alt: "What the agent remembers: short facts and longer notes",
-            },
-            {
-                title: "It asks before it touches your computer",
-                description:
-                    "To open a folder or a shell on your computer, it asks first. Allow it once, always, or decline. A command that needs sudo shows on a card, exactly as it runs: you type your password for it, and it never sees it. Close its shells and change your mind on the Access page.",
-                image: "/screens/agents-3.png",
-                alt: "The agent asking permission to remove files in a folder, with Allow this time, Always allow and Decline",
-            },
-            {
-                title: "It adds its own tools",
-                description:
-                    "Ask it to connect a service, or add a tool server yourself. Their keys stay safe in Paperboard's vault.",
-                image: "/screens/agents-tools.png",
-                alt: "The agent's tool servers, each with its own switch, and a way to add another",
-            },
-            {
-                title: "It keeps your routines",
-                description:
-                    "Ask for a reminder or a daily check-in, and it runs on a schedule you can see and delete.",
-                image: "/screens/agents-7.png",
-                alt: "Routines: what the agent does on a schedule",
-            },
-        ],
-        note: "You'll need a ChatGPT, Google, or Claude account, or another provider through OpenCode, which has free models too.",
-    },
 ];
 
 // Learn pages that moved, kept as redirects so old links still land.
 export const MOVED_LEARN_PAGES: { path: string; target: string }[] = [
-    { path: "/ai/", target: "/agents/" },
     { path: "/actions/", target: "/blocks/" },
 ];
