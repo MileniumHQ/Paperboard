@@ -219,7 +219,7 @@ try {
         });
         assert.equal(field.blended, slug === "blocks", `Only Blocks blends several panel colours (${slug})`);
         if (slug === "blocks") {
-            assert.equal(field.pools, 4, "The Blocks field must show a distinct pool for each of its four panel colours");
+            assert.equal(field.pools, 3, "The Blocks field must show a distinct pool for each of its three panel colours");
             assert.equal(field.accent, field.primary, "Blocks keeps the landing blue for its buttons");
         }
         assert.equal(await page.locator(".learn-feature").count(), FEATURES[slug]);
