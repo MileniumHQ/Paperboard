@@ -66,8 +66,9 @@ export class KeptList<T extends Kept> {
         this.kept = [];
     }
 
-    /** What is kept, the newest first. */
+    /** What is kept, the newest first, once the changes asked for so far are written. */
     async all(): Promise<readonly T[]> {
+        await this.queue;
         await this.readable();
         return this.kept;
     }
