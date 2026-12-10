@@ -9,9 +9,9 @@ import { computerId, printOf } from "../src/peers/computerLine";
 import { readTlsCert } from "../src/security/tlsIdentity";
 import { killWorkloads, startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir } from "testkit/fs";
-import { pairWith } from "testkit/pairing";
+import { pairCranes } from "testkit/pairing";
 import { installPanelFiles, PAPERAPI, serviceCall, serviceSource } from "testkit/panels";
-import { Rpc } from "testkit/rpc";
+import type { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
 
 setDefaultTimeout(TEST_TIMEOUT_MS * 2);
@@ -150,7 +150,7 @@ describe("a block's file", () => {
 		await installPanelFiles(farDir, { id: PANEL, service: filesService });
 		const near = await crane(nearDir, "0.0.0.0");
 		const far = await crane(farDir, "0.0.0.0");
-		await pair(near, far);
+		await pairCranes(near, far);
 		const here = await ready(near);
 		await ready(far);
 
@@ -163,19 +163,4 @@ describe("a block's file", () => {
 		expect(kept(near)).toEqual([]);
 		await waitFor("the file to be deleted on the computer that made it", () => kept(far).length === 0);
 	});
-
-	/** Pairs `far` into `near`'s computers the way the app does, and waits until both know it. */
-	async function pair(near: CraneProcess, far: CraneProcess): Promise<void> {
-		const here = await rpc(near);
-		const there = await rpc(far);
-		const { code } = await there.ok("system:pairing-start");
-		const invitation = await here.ok("peer:invite");
-		const pairer = await Rpc.open(far.url);
-		sockets.push(pairer);
-		await pairWith((action, params) => pairer.ok(action, params), code, "test");
-		const joined = await pairer.ok("peer:join", { from: invitation.cert, lines: invitation.lines });
-		await pairer.ok("auth:revoke-self");
-		await here.ok("peer:keep", { answer: joined, cert: readTlsCert(path.join(far.dataDir, "local"))!, host: "127.0.0.1", port: far.port });
-		await waitFor("the two to know each other", async () => (await here.ok("peer:list")).peers.some((p: { state: string }) => p.state === "paired"));
-	}
 });
