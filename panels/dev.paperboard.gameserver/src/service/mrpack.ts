@@ -1,8 +1,9 @@
 import { errorMessage } from "@mileniumhq/paperapi";
 import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
-import type { UnzipFile } from "fflate";
-import { loadZip } from "../core/lazy";
+import { createWriteStream } from "node:fs";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
     INDEX_ENTRY,
     MAX_INDEX_BYTES,
@@ -13,14 +14,12 @@ import {
     overrideTarget,
     packPathKey,
 } from "../core/modpack";
+import { forEachZipEntry } from "./zipEntries";
 import { t } from "../lang";
 
-// Reads a downloaded .mrpack without trusting its sizes: the archive is
-// streamed through the unzipper, and only the index and the override
-// folders are inflated, each counted as it decompresses. A pack that
-// claims a small file and inflates to gigabytes is stopped at the cap.
-
-const READ_CHUNK = 16 * 1024;
+// Reads a downloaded .mrpack by its zip directory: only the index and the
+// override folders are inflated, each counted as it decompresses. A pack
+// that claims a small file and inflates to gigabytes is stopped at the cap.
 
 export interface ExtractedPack {
     /** the parsed modrinth.index.json, not yet validated */
@@ -43,127 +42,70 @@ export async function extractMrpack(opts: {
     layersDir: string;
     levelName: string;
 }): Promise<ExtractedPack> {
-    const { Unzip, UnzipInflate } = await loadZip();
     const layers: Map<string, string>[] = OVERRIDE_DIRS.map(() => new Map());
     const kept: string[] = [];
-    const indexChunks: Uint8Array[] = [];
-    let indexBytes = 0;
-    let indexSeen = false;
-    let indexDone = false;
+    let index: Buffer | null = null;
     let fileCount = 0;
     let overrideBytes = 0;
-    let failure: unknown = null;
-    const inflight: Promise<void>[] = [];
-    const openHandles = new Set<nodeFs.FileHandle>();
-
-    const stop = (file: UnzipFile, err: Error) => {
-        failure ??= err;
-        file.terminate();
-    };
-
-    const unzip = new Unzip((file) => {
-        if (failure) return;
-        if (file.name === INDEX_ENTRY) {
-            if (indexSeen) return stop(file, fail(t("service.mrpack.twoIndexes", { entry: INDEX_ENTRY })));
-            indexSeen = true;
-            file.ondata = (err, data, final) => {
-                if (err) return stop(file, err);
-                indexBytes += data.byteLength;
-                if (indexBytes > MAX_INDEX_BYTES) return stop(file, fail(t("service.mrpack.indexTooLarge")));
-                indexChunks.push(data);
-                if (final) indexDone = true;
-            };
-            file.start();
-            return;
-        }
-        const target = overrideTarget(file.name, opts.levelName);
-        if (target.kind === "unsafe") return stop(file, new Error(target.reason));
-        if (target.kind === "skip") return;
-        if (target.kind === "kept") {
-            kept.push(target.path);
-            return;
-        }
-        const layer = OVERRIDE_DIRS.findIndex((prefix) => file.name.startsWith(prefix));
-        const key = packPathKey(target.path);
-        if (layers[layer]!.has(key)) return stop(file, fail(t("service.mrpack.carriesTwice", { path: target.path })));
-        fileCount += 1;
-        if (fileCount > MAX_PACK_FILES) return stop(file, fail(t("service.mrpack.tooManyOverrides", { max: String(MAX_PACK_FILES) })));
-        layers[layer]!.set(key, target.path);
-        if (file.compression !== 0 && file.compression !== 8) {
-            return stop(file, fail(t("service.mrpack.unsupportedCompression", { path: target.path })));
-        }
-
-        const out = nodePath.join(opts.layersDir, String(layer), ...target.path.split("/"));
-        let handle: nodeFs.FileHandle | null = null;
-        let written = 0;
-        let chain: Promise<void> = (async () => {
-            await nodeFs.mkdir(nodePath.dirname(out), { recursive: true });
-            // "wx": a path the archive repeats under another spelling fails here
-            handle = await nodeFs.open(out, "wx");
-            openHandles.add(handle);
-        })();
-        inflight.push(chain);
-        file.ondata = (err, data, final) => {
-            if (err) return stop(file, err);
-            written += data.byteLength;
-            overrideBytes += data.byteLength;
-            if (written > MAX_OVERRIDE_FILE_BYTES) return stop(file, fail(t("service.mrpack.fileOverLimit", { path: target.path })));
-            if (overrideBytes > MAX_OVERRIDE_BYTES) return stop(file, fail(t("service.mrpack.overridesOverLimit")));
-            chain = chain.then(async () => {
-                await handle!.write(data);
-                if (final) {
-                    await handle!.close();
-                    openHandles.delete(handle!);
-                }
-            });
-            inflight.push(chain);
-        };
-        file.start();
+    /** passes chunks through, failing with the error `room` returns once there's none */
+    const counting = (room: (bytes: number) => Error | null) => new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+            done(room(chunk.length), chunk);
+        },
     });
-    unzip.register(UnzipInflate);
 
-    const settle = async () => {
-        const results = await Promise.allSettled(inflight.splice(0));
-        const rejected = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-        if (rejected) failure ??= rejected.reason;
-    };
-
-    const archive = await nodeFs.open(opts.archive, "r");
     try {
-        const buffer = new Uint8Array(READ_CHUNK);
-        for (;;) {
-            const { bytesRead } = await archive.read(buffer, 0, READ_CHUNK, null);
-            const final = bytesRead === 0;
-            try {
-                unzip.push(buffer.slice(0, bytesRead), final);
-            } catch (err) {
-                failure ??= fail(t("service.mrpack.archiveDamaged", { error: errorMessage(err) }));
+        await forEachZipEntry(opts.archive, t("service.mrpack.theModpack"), async (entry, open) => {
+            if (entry.name === INDEX_ENTRY) {
+                if (index) throw fail(t("service.mrpack.twoIndexes", { entry: INDEX_ENTRY }));
+                const chunks: Buffer[] = [];
+                let size = 0;
+                await pipeline(open(), counting((bytes) => ((size += bytes) > MAX_INDEX_BYTES ? fail(t("service.mrpack.indexTooLarge")) : null)), async function* (source: AsyncIterable<Buffer>) {
+                    for await (const chunk of source) chunks.push(chunk);
+                });
+                index = Buffer.concat(chunks);
+                return;
             }
-            // the writes this chunk produced finish before the next is read:
-            // memory holds one chunk's worth of inflated data at most
-            await settle();
-            if (failure) throw failure;
-            if (final) break;
-        }
-    } finally {
-        await settle();
-        await archive.close();
-        for (const handle of openHandles) await handle.close();
+            const target = overrideTarget(entry.name, opts.levelName);
+            if (target.kind === "unsafe") throw new Error(target.reason);
+            if (target.kind === "skip") return;
+            if (target.kind === "kept") {
+                kept.push(target.path);
+                return;
+            }
+            const layer = OVERRIDE_DIRS.findIndex((prefix) => entry.name.startsWith(prefix));
+            const key = packPathKey(target.path);
+            if (layers[layer]!.has(key)) throw fail(t("service.mrpack.carriesTwice", { path: target.path }));
+            fileCount += 1;
+            if (fileCount > MAX_PACK_FILES) throw fail(t("service.mrpack.tooManyOverrides", { max: String(MAX_PACK_FILES) }));
+            layers[layer]!.set(key, target.path);
+            if (entry.method !== 0 && entry.method !== 8) throw fail(t("service.mrpack.unsupportedCompression", { path: target.path }));
+            const out = nodePath.join(opts.layersDir, String(layer), ...target.path.split("/"));
+            await nodeFs.mkdir(nodePath.dirname(out), { recursive: true });
+            let written = 0;
+            const room = (bytes: number) => {
+                written += bytes;
+                overrideBytes += bytes;
+                if (written > MAX_OVERRIDE_FILE_BYTES) return fail(t("service.mrpack.fileOverLimit", { path: target.path }));
+                if (overrideBytes > MAX_OVERRIDE_BYTES) return fail(t("service.mrpack.overridesOverLimit"));
+                return null;
+            };
+            // "wx": a path the archive repeats under another spelling fails here
+            await pipeline(open(), counting(room), createWriteStream(out, { flags: "wx" }));
+        });
+    } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (typeof code === "string" && code.startsWith("Z_")) throw fail(t("service.mrpack.archiveDamaged", { error: errorMessage(err) }));
+        throw err;
     }
 
-    if (!indexSeen || !indexDone) throw fail(t("service.mrpack.noIndex", { entry: INDEX_ENTRY }));
-    const bytes = new Uint8Array(indexBytes);
-    let offset = 0;
-    for (const chunk of indexChunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    const text = new TextDecoder().decode(bytes);
-    let index: unknown;
+    if (!index) throw fail(t("service.mrpack.noIndex", { entry: INDEX_ENTRY }));
+    const text = new TextDecoder().decode(index);
+    let parsed: unknown;
     try {
-        index = JSON.parse(text);
+        parsed = JSON.parse(text);
     } catch (err) {
         throw fail(t("service.mrpack.indexNotJson", { error: errorMessage(err) }));
     }
-    return { index, layers, kept };
+    return { index: parsed, layers, kept };
 }

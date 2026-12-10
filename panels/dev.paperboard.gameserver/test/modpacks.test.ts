@@ -56,6 +56,20 @@ describe("modpack transactions", () => {
         expect(fs.readdirSync(mc.dir).filter((e) => e.startsWith(".modpack-"))).toEqual([]);
     });
 
+    test("a streamed pack whose override bytes look like zip headers installs byte for byte", async () => {
+        const mc = neoServer();
+        const cdn = packCdn();
+        // each zip signature, as a stored file's bytes can hold by chance
+        const tricky = Buffer.concat([0x04034b50, 0x08074b50, 0x02014b50].map((sig) => {
+            const chunk = Buffer.alloc(64, 7);
+            chunk.writeUInt32LE(sig, 16);
+            return chunk;
+        }));
+        await upload(mc, mrpack(packIndex([]), { overrides: { "config/blob.bin": tricky, "config/after.toml": "after" }, streamed: true }), packDeps(mc, cdn));
+        expect(fs.readFileSync(path.join(mc.dir, "config/blob.bin")).equals(tricky)).toBe(true);
+        expect(live(mc)["config/after.toml"]).toBe("after");
+    });
+
     test("an update removes what the old version placed and keeps the user's files; removal trashes only the pack's files", async () => {
         const mc = neoServer();
         const cdn = packCdn();

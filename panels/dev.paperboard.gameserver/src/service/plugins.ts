@@ -4,7 +4,7 @@ import * as nodePath from "node:path";
 import { minecraftSoftware } from "../games/minecraft/index";
 import { MOD_DESCRIPTORS, PLUGIN_DESCRIPTORS, modVersionFrom, pluginDescription } from "./addonConfig";
 import * as nodeFs from "node:fs/promises";
-import { readJarClassVersion, readJarEntries } from "./jarEntries";
+import { readJarClassVersion, readJarEntries } from "./zipEntries";
 import { javaPackageFor } from "../lib/versionProfile";
 
 import { sanitizeFileName, tryListDirectory, listDirectory } from "./filesystem";

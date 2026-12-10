@@ -14,7 +14,7 @@ import {
     type CrossplayPlatform,
 } from "../software/crossplay";
 import { MOD_DESCRIPTORS, modIdFrom, PLUGIN_DESCRIPTORS, pluginNameFrom } from "./addonConfig";
-import { readJarEntries } from "./jarEntries";
+import { readJarEntries } from "./zipEntries";
 import { readSchemaSettings, writeSchemaSetting, type LoaderDeps, type LoaderGroupView } from "./loaderSettings";
 import { serializedFileTask } from "./fileWrites";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
