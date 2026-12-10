@@ -154,3 +154,10 @@ export function buildWorldInfos(
         return a.name.localeCompare(b.name);
     });
 }
+
+/** `base`, or the first of `base 2`, `base 3`, … that no taken name has, whatever its case. */
+export function freeName(base: string, taken: readonly string[]): string {
+    const lower = new Set(taken.map((t) => t.toLowerCase()));
+    if (!lower.has(base.toLowerCase())) return base;
+    for (let n = 2; ; n++) if (!lower.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}

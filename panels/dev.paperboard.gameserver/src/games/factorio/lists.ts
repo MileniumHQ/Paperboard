@@ -3,6 +3,7 @@ import path from "node:path";
 import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
 
 // The server's three lists, JSON files beside its saves (given to it with
 // --server-adminlist, --server-banlist and --server-whitelist). A running
@@ -43,10 +44,13 @@ export interface FactorioSeen { name: string; lastSeen: number }
 export class FactorioLists {
     // the files' read-modify-writes, one at a time
     private readonly serial = new SerialQueue().run;
-    constructor(private readonly root: string, private readonly dataDir: string) {}
+    private readonly players: SeenPlayers<FactorioSeen>;
+    constructor(root: string, private readonly dataDir: string) {
+        // the game matches names whatever their case
+        this.players = new SeenPlayers(path.join(root, "factorio-players.json"), (p) => p.name.toLowerCase());
+    }
 
     file(list: FactorioList) { return path.join(this.dataDir, LIST_FILES[list]); }
-    private get seenFile() { return path.join(this.root, "factorio-players.json"); }
 
     private async entries(list: FactorioList): Promise<unknown[]> {
         const text = await unlessMissing(fs.readFile(this.file(list), "utf8"), null);
@@ -78,22 +82,11 @@ export class FactorioLists {
         });
     }
 
-    async seen(): Promise<FactorioSeen[]> {
-        const text = await unlessMissing(fs.readFile(this.seenFile, "utf8"), null);
-        if (text === null) return [];
-        const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error("factorio-players.json is not a list");
-        return parsed as FactorioSeen[];
-    }
+    seen(): Promise<FactorioSeen[]> { return this.players.list(); }
 
     /** Records players who are on. */
     remember(names: readonly string[], now = Date.now()): Promise<void> {
-        if (names.length === 0) return Promise.resolve();
-        return this.serial(async () => {
-            const byName = new Map((await this.seen()).map((p) => [p.name.toLowerCase(), p]));
-            for (const name of names) byName.set(name.toLowerCase(), { name, lastSeen: now });
-            await writeFileAtomic(this.seenFile, JSON.stringify([...byName.values()], null, 2));
-        });
+        return this.players.remember(names.map((name) => ({ name })), now);
     }
 }
 

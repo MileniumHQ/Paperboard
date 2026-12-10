@@ -3,6 +3,8 @@ import path from "node:path";
 import { readZipNames } from "../../service/jarEntries";
 import { trashDirName } from "../../service/trash";
 import { unlessMissing } from "../../service/failures";
+import { fileWorldUploads } from "../../service/worldUploads";
+import { freeName } from "../../core/worlds";
 import { saveName } from "./settings";
 
 // Factorio's maps are its saves: one zip each in the saves folder, holding
@@ -48,48 +50,21 @@ export async function assertSave(file: string): Promise<void> {
 }
 
 /** Uploads land here first and become worlds only once they read as a save. */
-export const UPLOAD_DIR = ".factorio-upload";
-const UPLOAD_NAME = /^upload-[0-9a-f-]{36}\.zip$/;
-function uploadPath(root: string, file: unknown): string {
-    if (typeof file !== "string" || !UPLOAD_NAME.test(file)) throw new Error("Choose a save to upload");
-    return path.join(root, UPLOAD_DIR, file);
-}
+export const uploads = fileWorldUploads({ dir: ".factorio-upload", extension: ".zip", what: "a save", check: assertSave });
 
 /** A free name for an upload, from the folder the save holds. */
-export async function inspectUpload(root: string, dataDir: string, file: unknown): Promise<{ suggestedName: string }> {
-    const source = uploadPath(root, file);
-    try {
+export function inspectUpload(root: string, dataDir: string, file: unknown): Promise<{ suggestedName: string }> {
+    return uploads.inspect(root, file, async (source) => {
         await assertSave(source);
         const top = (await readZipNames(source, "The save"))[0]!.split("/")[0]!;
         const base = top.replace(/[^A-Za-z0-9 _.-]/g, "").replace(/^[^A-Za-z0-9]+/, "").replace(/\.zip$/i, "").slice(0, 55) || "World";
-        const taken = new Set((await listWorlds(dataDir, null)).map((w) => w.name.toLowerCase()));
-        if (!taken.has(base.toLowerCase())) return { suggestedName: base };
-        for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return { suggestedName: `${base} ${n}` };
-    } catch (err) {
-        await fs.rm(source, { force: true });
-        throw err;
-    }
+        return { suggestedName: freeName(base, (await listWorlds(dataDir, null)).map((w) => w.name)) };
+    });
 }
 
 /** Moves a checked upload into the saves folder; never replaces a save. */
-export async function importUpload(root: string, dataDir: string, file: unknown, name: unknown): Promise<void> {
-    const source = uploadPath(root, file);
-    try {
-        const target = saveFile(dataDir, saveName(name));
-        await assertSave(source);
-        await fs.mkdir(savesDir(dataDir), { recursive: true });
-        const taken = (await fs.readdir(savesDir(dataDir))).some((f) => f.toLowerCase() === path.basename(target).toLowerCase());
-        if (taken) throw new Error(`A world named "${String(name)}" already exists`);
-        // COPYFILE_EXCL: a save written meanwhile under this name is kept, not replaced
-        await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
-    } finally {
-        await fs.rm(source, { force: true });
-    }
-}
-
-export async function discardUpload(root: string, file: unknown): Promise<void> {
-    await fs.rm(uploadPath(root, file), { force: true });
-}
+export const importUpload = (root: string, dataDir: string, file: unknown, name: unknown): Promise<void> =>
+    uploads.add(root, file, () => ({ file: saveFile(dataDir, saveName(name)), name: String(name) }));
 
 /** Moves a save into a `.trash-<ts>-<random>/saves` folder in the server folder: recoverable, never deleted. */
 export async function trashWorld(root: string, dataDir: string, name: unknown): Promise<void> {

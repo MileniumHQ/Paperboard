@@ -21,7 +21,6 @@ import { startServerInstance, stopServerInstance } from "../src/service/lifecycl
 import { waitUntil } from "../src/games/serviceKit";
 import { toolRunner, unpackRelease } from "../src/games/factorio/install";
 import { parseOnline } from "../src/games/factorio/lists";
-import { parseEvolution } from "../src/games/factorio/service";
 import { modListFor, publicProblem, saveName, seedValue, serverSettings, spaceAgeOn } from "../src/games/factorio/settings";
 import type { FactorioRelease } from "../src/games/factorio/catalog";
 import type { InstallProgress } from "../src/core/state";
@@ -94,21 +93,23 @@ describe("Factorio", () => {
         };
 
         const good = archive("good", server_);
-        const staging = path.join(work, "staging");
+        // installDownload hands unpacking an empty folder
+        const empty_ = (name: string) => { const dir = path.join(work, name); fs.mkdirSync(dir); return dir; };
+        const staging = empty_("staging");
         await unpackRelease(good.file, staging, good.release, run, "factorio-tool-test");
         expect(fs.statSync(path.join(staging, "factorio", "bin", "x64", "factorio")).mode & 0o111).not.toBe(0);
         expect(fs.readdirSync(staging)).toEqual(["factorio"]);
 
         // a download that isn't the one the publisher lists is never unpacked
-        await expect(unpackRelease(good.file, path.join(work, "other"), { ...good.release, sha256: "0".repeat(64) }, run, "factorio-tool-test")).rejects.toThrow("doesn't match the size and SHA-256");
-        expect(fs.existsSync(path.join(work, "other"))).toBe(false);
+        await expect(unpackRelease(good.file, empty_("other"), { ...good.release, sha256: "0".repeat(64) }, run, "factorio-tool-test")).rejects.toThrow("doesn't match the size and SHA-256");
+        expect(fs.readdirSync(path.join(work, "other"))).toEqual([]);
         // a link, a second folder, or no server: not the release
         const linked = archive("linked", (root) => { server_(root); fs.symlinkSync("/etc/passwd", path.join(root, "factorio", "data", "passwd")); });
-        await expect(unpackRelease(linked.file, path.join(work, "l"), linked.release, run, "factorio-tool-test")).rejects.toThrow("not a file: passwd");
+        await expect(unpackRelease(linked.file, empty_("l"), linked.release, run, "factorio-tool-test")).rejects.toThrow("not a file: passwd");
         const extra = archive("extra", (root) => { server_(root); fs.mkdirSync(path.join(root, "other")); });
-        await expect(unpackRelease(extra.file, path.join(work, "e"), extra.release, run, "factorio-tool-test")).rejects.toThrow("one factorio folder");
+        await expect(unpackRelease(extra.file, empty_("e"), extra.release, run, "factorio-tool-test")).rejects.toThrow("one factorio folder");
         const empty = archive("empty", (root) => { fs.mkdirSync(path.join(root, "factorio", "data"), { recursive: true }); fs.writeFileSync(path.join(root, "factorio", "data", "x"), ""); });
-        await expect(unpackRelease(empty.file, path.join(work, "n"), empty.release, run, "factorio-tool-test")).rejects.toThrow("no server in it");
+        await expect(unpackRelease(empty.file, empty_("n"), empty.release, run, "factorio-tool-test")).rejects.toThrow("no server in it");
     });
 
     test("the first start makes a world with New World's options and matches mods to it; options are server-settings.json while it runs, its secrets from the vault and never on the console", async () => {
@@ -142,11 +143,11 @@ describe("Factorio", () => {
         expect([settings.name, settings.game_password, settings.token, settings.username, settings.visibility, settings.max_players, settings.allow_commands])
             .toEqual(["Nauvis Prime", "gearsandbelts", "tok-4f1c9e", "engineer", { public: true, lan: true }, 8, false]);
         expect([server.server.state.serverVersion, server.server.settings.version]).toEqual(["2.1.25", "2.1.25"]);
-        expect(await call(server, "factorioStatus")).toEqual({ world: "World", spaceAge: false, evolution: 0.1234 });
+        expect(await call(server, "factorioStatus")).toEqual({ world: "World", spaceAge: false });
 
         // what the server prints, and what RCON answers, never shows the secrets
-        await call(server, "runCommand", { command: "/evolution" });
-        await server.server.waitFor((s) => s.serverEntries.some((e) => String(e.content).includes("Evolution factor: 0.1234")), "the command's answer");
+        await call(server, "runCommand", { command: "/version" });
+        await server.server.waitFor((s) => s.serverEntries.some((e) => String(e.content) === "2.1.25"), "the command's answer");
         const rcon = (await secretsApi.get(`${server.server.id}-factorio-rcon-password`, PANEL_ID)).value!;
         expect(started!.args).toContain(rcon);
         serverSays(server.dir, `   9.000 Info echo ${rcon} gearsandbelts tok-4f1c9e`);
@@ -176,7 +177,7 @@ describe("Factorio", () => {
         expect(fs.existsSync(data(server, ".server-settings.json"))).toBe(false);
         expect(fs.readFileSync(data(server, "player-data.json"), "utf8")).not.toMatch(/tok-4f1c9e|gearsandbelts/);
         await server.server.waitFor((s) => s.serverEntries.some((e) => String(e.content).endsWith("Saving progress: 100.000000%")), "the save as it quit");
-        expect(await call(server, "factorioStatus")).toEqual({ world: "World", spaceAge: false, evolution: null });
+        expect(await call(server, "factorioStatus")).toEqual({ world: "World", spaceAge: false });
     });
 
     test("worlds are the saves: made now with or without Space Age, switched, uploaded only as saves, and deleted to the trash", async () => {
@@ -229,7 +230,7 @@ describe("Factorio", () => {
         await expect(startServerInstance(server.server)).rejects.toThrow("Choose the world to play in Worlds");
     });
 
-    test("Blocks make, switch, list and delete worlds as Worlds does, read the evolution while it runs, and say whether an update is out", async () => {
+    test("Blocks make, switch, list and delete worlds as Worlds does, and say whether an update is out", async () => {
         const server = await factorioServer();
         const blocks = mergeBlocks(await server.server.game.blocks!(), updateBlocks(server.server));
         const run = (id: string, inputs: unknown = {}) => blocks.commands!.find((c) => c.id === id)!.run(inputs as never, undefined as never);
@@ -269,9 +270,7 @@ describe("Factorio", () => {
 
         // the release it has is the newest Paperboard installs
         expect(await read("update")).toEqual({ installed: newestRelease.version, latest: newestRelease.version, available: false });
-        expect(await read("evolution")).toBeNull();
         await online(server);
-        expect(await read("evolution")).toBe(0.1234);
         // a running server is neither updated nor given another world
         await expect(run("update-server")).rejects.toThrow("Stop Factorio");
         await expect(run("create-world", { world: "Third" })).rejects.toThrow("Stop Factorio");
@@ -438,8 +437,6 @@ describe("Factorio", () => {
         expect(parseOnline("Online players (2):\n  Alice (online)\n  bob.the-builder (online)\n")).toEqual(["Alice", "bob.the-builder"]);
         expect(parseOnline("Online players (0):\n")).toEqual([]);
         expect(() => parseOnline("Unknown command")).toThrow("something else");
-        expect(parseEvolution("[planet=nauvis] Nauvis - Evolution factor: 0.0000. (Time 0%) (Pollution 0%) (Spawner kills 0%)\n")).toBe(0);
-        expect(parseEvolution("[planet=gleba] Gleba - Evolution factor: 0.5000.\n[planet=nauvis] Nauvis - Evolution factor: 0.2500.\n")).toBe(0.25);
         expect([seedValue(""), seedValue("4294967295")]).toEqual([null, 4294967295]);
         expect(() => seedValue("4294967296")).toThrow("Seed must be");
         expect(() => saveName("a/b")).toThrow();

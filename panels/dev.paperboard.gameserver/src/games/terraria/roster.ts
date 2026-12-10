@@ -3,9 +3,10 @@
 // keeps of everyone who has joined. Formats are Terraria 1.4.5.8's.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
+import { serial } from "../../service/serialFile";
 
 export type ConsoleEvent =
     | { kind: "join"; name: string }
@@ -78,43 +79,20 @@ export function formatBanlist(bans: readonly BanEntry[]): string {
 export interface SeenPlayer { name: string; lastSeen: number; address?: string }
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-// read-modify-write of one file at a time: two joins at once must not drop a sighting
-const queues = new Map<string, SerialQueue>();
-function serial<T>(file: string, work: () => Promise<T>): Promise<T> {
-    let queue = queues.get(file);
-    if (!queue) queues.set(file, (queue = new SerialQueue()));
-    return queue.run(work);
-}
 
 export class PlayerStore {
-    constructor(private readonly root: string) {}
-    private get seenFile() { return path.join(this.root, "players.json"); }
+    private readonly players: SeenPlayers<SeenPlayer>;
+    constructor(private readonly root: string) {
+        this.players = new SeenPlayers(path.join(root, "players.json"), (p) => p.name.toLowerCase());
+    }
     private get banFile() { return path.join(this.root, "banlist.txt"); }
 
     /** Waits for any sighting still being written. */
-    seen(): Promise<SeenPlayer[]> {
-        return serial(this.seenFile, () => this.readSeen());
-    }
-
-    private async readSeen(): Promise<SeenPlayer[]> {
-        const text = await unlessMissing(fs.readFile(this.seenFile, "utf8"), null);
-        if (text === null) return [];
-        const parsed: unknown = JSON.parse(text);
-        if (!Array.isArray(parsed) || parsed.some((p) => typeof p?.name !== "string" || typeof p?.lastSeen !== "number")) {
-            throw new Error("players.json is damaged; fix or remove it in Files");
-        }
-        return parsed as SeenPlayer[];
-    }
+    seen(): Promise<SeenPlayer[]> { return this.players.list(); }
 
     /** Records a sighting; an address is kept until a newer one is seen. */
     remember(name: string, address?: string): Promise<void> {
-        return serial(this.seenFile, async () => {
-            const players = await this.readSeen();
-            const previous = players.find((p) => sameName(p.name, name));
-            const next: SeenPlayer = { name, lastSeen: Date.now(), address: address ?? previous?.address };
-            const rest = players.filter((p) => p !== previous);
-            await writeFileAtomic(this.seenFile, `${JSON.stringify([...rest, next], null, 2)}\n`);
-        });
+        return this.players.remember([{ name, address }]);
     }
 
     bans(): Promise<BanEntry[]> {

@@ -24,6 +24,7 @@ import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import { fitsNumber, numberRule } from "../games/options";
+import { freeName } from "../core/worlds";
 
 /**
  * One option's control. Toggles and menus report a change at once; text,
@@ -176,6 +177,43 @@ export function GameOptionItem(props: {
             />
         </PaperSettingItem>
     );
+}
+
+/**
+ * New World for a game whose world-scoped options are what it generates a
+ * world with: the form starts on the saved options, and `submit` gets what
+ * was picked.
+ */
+export function createGenerationForm(
+    options: readonly GameOption[],
+    submit: (name: string, generation: Record<string, unknown>) => Promise<unknown>,
+    note: string,
+) {
+    const { calls } = useServer();
+    const fields = options.filter((field) => field.scope === "world");
+    const [generation, setGeneration] = createSignal<Record<string, unknown>>({});
+    return {
+        defaultName: (taken: readonly string[]) => freeName("World", taken),
+        load: async () => {
+            const saved = await calls.readGameOptions();
+            setGeneration(Object.fromEntries(fields.map((field) => [field.id, saved[field.id] ?? (field.kind === "secret" ? "" : field.default)])));
+        },
+        fields: () => (
+            <For each={fields}>
+                {(field) => (
+                    <GameOptionItem
+                        field={field}
+                        value={generation()[field.id]}
+                        onChange={(value) => setGeneration((prev) => ({ ...prev, [field.id]: value }))}
+                    />
+                )}
+            </For>
+        ),
+        note,
+        submit: async (name: string) => {
+            await submit(name, generation());
+        },
+    };
 }
 
 /** Enter in a field commits it, as leaving it does. */

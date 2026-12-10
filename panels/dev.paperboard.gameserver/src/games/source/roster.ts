@@ -3,6 +3,7 @@ import path from "node:path";
 import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
 
 /** What a player has done on the server, read from its game log. */
 export interface SourceStats {
@@ -51,9 +52,11 @@ export interface SourceBan {
 export class SourceRoster {
     // read-modify-writes of its files, one at a time
     private readonly serial = new SerialQueue().run;
-    constructor(private readonly root: string) {}
+    private readonly players: SeenPlayers<SourceSeen>;
+    constructor(private readonly root: string) {
+        this.players = new SeenPlayers(path.join(root, "players.json"), (p) => p.steamId);
+    }
 
-    private get seenFile() { return path.join(this.root, "players.json"); }
     private get banFile() { return path.join(this.root, "bans.json"); }
 
     private async read<T>(file: string): Promise<T[]> {
@@ -64,16 +67,14 @@ export class SourceRoster {
         return parsed as T[];
     }
 
-    seen(): Promise<SourceSeen[]> { return this.read<SourceSeen>(this.seenFile); }
+    seen(): Promise<SourceSeen[]> { return this.players.list(); }
     bans(): Promise<SourceBan[]> { return this.read<SourceBan>(this.banFile); }
 
     /** Records a player as seen now; bots have no Steam id and are not kept. */
     remember(steamId: string, name: string, now = Date.now()): Promise<void> {
-        return this.serial(async () => {
-            const byId = new Map((await this.seen()).map((p) => [p.steamId, p]));
+        return this.players.change((byId) => {
             const known = byId.get(steamId);
             byId.set(steamId, { ...known, steamId, name: name || known?.name || steamId, lastSeen: now });
-            await writeFileAtomic(this.seenFile, JSON.stringify([...byId.values()], null, 2));
         });
     }
 
@@ -83,15 +84,13 @@ export class SourceRoster {
      * one lost join keeps no one's stats out.
      */
     addStats(added: ReadonlyMap<string, SourceGathered>, now = Date.now()): Promise<void> {
-        return this.serial(async () => {
-            if (added.size === 0) return;
-            const byId = new Map((await this.seen()).map((p) => [p.steamId, p]));
+        if (added.size === 0) return Promise.resolve();
+        return this.players.change((byId) => {
             for (const [steamId, stats] of added) {
                 const player = byId.get(steamId) ?? { steamId, name: stats.name || steamId, lastSeen: now };
                 for (const key of STAT_KEYS) if (stats[key]) player[key] = (player[key] ?? 0) + stats[key]!;
                 byId.set(steamId, player);
             }
-            await writeFileAtomic(this.seenFile, JSON.stringify([...byId.values()], null, 2));
         });
     }
 

@@ -21,7 +21,7 @@ import { recoverRelease } from "../releaseSwap";
 import { consoleInput } from "./windows";
 import { XNA_4 } from "../windowsRuntime";
 import { provideWindowsRuntime } from "../windowsRuntimeInstall";
-import { discardUpload, importUpload, inspectUpload, listWorlds, trashWorld, UPLOAD_DIR } from "./worldStore";
+import { importUpload, inspectUpload, listWorlds, trashWorld, uploads } from "./worldStore";
 import { options, WORLD_GENERATION } from "./index";
 import { parseConsoleLine, playerName, PlayerStore, stripPrompt, type ConsoleEvent } from "./roster";
 import { TRIGGER_IDS } from "../../service/contract";
@@ -216,7 +216,7 @@ export function terrariaService(ctx: Server): GameService {
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
                 file: async (name) => path.join(await ctx.root(), "worlds", `${worldName(name)}.wld`),
                 upload: {
-                    dir: UPLOAD_DIR,
+                    dir: uploads.dir,
                     extension: ".wld",
                     inspect: (file) => runGameCall(ctx, "terrariaWorldInspect", { file }),
                     add: (file, name) => runGameCall(ctx, "terrariaWorldImport", { file, name }),
@@ -245,7 +245,7 @@ export function terrariaService(ctx: Server): GameService {
                 if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(patch.password, "Join password"));
                 await ctx.updateSettings((current) => validateOptions(patch, current)); await generate(""); await loadOptions(); return ctx.state.gameSettings;
             }),
-            terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], host: hostFor("vanilla"), hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
+            terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
             terrariaInstall: (ctx, { software: rawSoftware, version }) => exclusive(ctx, local, "Terraria", async () => {
                 const software = terrariaSoftware(rawSoftware ?? "vanilla");
                 // a host or release this computer can't install is refused before anything downloads
@@ -275,7 +275,7 @@ export function terrariaService(ctx: Server): GameService {
             terrariaWorldDelete: (ctx, { name }) => exclusive(ctx, local, "Terraria", async () => { await trashWorld(await ctx.root(), name); return true; }),
             terrariaWorldInspect: async (_ctx, { file }) => inspectUpload(await ctx.root(), file),
             terrariaWorldImport: async (_ctx, { file, name }) => { await importUpload(await ctx.root(), file, name); return true; },
-            terrariaWorldDiscard: async (_ctx, { file }) => { await discardUpload(await ctx.root(), file); return true; },
+            terrariaWorldDiscard: async (_ctx, { file }) => { await uploads.discard(await ctx.root(), file); return true; },
             terrariaMods: async ctx => ({ mods: await (await modStore()).list(), tmodloader: String(ctx.settings.version) }),
             terrariaModSearch: async (_ctx, { query, sort }) => {
                 if (typeof query !== "string") throw new Error("Search text is required");

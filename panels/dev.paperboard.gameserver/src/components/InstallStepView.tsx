@@ -39,7 +39,7 @@ export default function InstallStepView(props: {
     children?: JSX.Element;
 }) {
     return (
-        <PaperCenteredInterface>
+        <PaperCenteredInterface height="auto">
             <PaperFlex direction="column" gap="full" center fullWidth>
                 {props.children}
                 <Show when={props.error}>

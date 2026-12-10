@@ -3,6 +3,7 @@ import path from "node:path";
 import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
 import type { ValheimPlayer } from "./log";
 import { entryIs } from "./ids";
 
@@ -36,10 +37,12 @@ export interface ValheimSeen extends ValheimPlayer {
 export class ValheimLists {
     // the lists' read-modify-writes, one at a time
     private readonly serial = new SerialQueue().run;
-    constructor(private readonly root: string, private readonly saveDir: string) {}
+    private readonly players: SeenPlayers<ValheimSeen>;
+    constructor(root: string, private readonly saveDir: string) {
+        this.players = new SeenPlayers(path.join(root, "valheim-players.json"), (p) => p.id);
+    }
 
     private file(list: ValheimList) { return path.join(this.saveDir, LISTS[list].file); }
-    private get seenFile() { return path.join(this.root, "valheim-players.json"); }
 
     /** The entries of a list; a list the server hasn't made yet is empty. */
     async read(list: ValheimList): Promise<string[]> {
@@ -67,20 +70,10 @@ export class ValheimLists {
         });
     }
 
-    async seen(): Promise<ValheimSeen[]> {
-        const text = await unlessMissing(fs.readFile(this.seenFile, "utf8"), null);
-        if (text === null) return [];
-        const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error("valheim-players.json is not a list");
-        return parsed as ValheimSeen[];
-    }
+    seen(): Promise<ValheimSeen[]> { return this.players.list(); }
 
     /** Records a player who joined, by their platform id. */
     remember(player: ValheimPlayer, now = Date.now()): Promise<void> {
-        return this.serial(async () => {
-            const byId = new Map((await this.seen()).map((p) => [p.id, p]));
-            byId.set(player.id, { ...player, lastSeen: now });
-            await writeFileAtomic(this.seenFile, JSON.stringify([...byId.values()], null, 2));
-        });
+        return this.players.remember([player], now);
     }
 }
