@@ -61,7 +61,8 @@ describe("Paperboard's own blocks", () => {
         expect(await call("value.computers")).toEqual([computer]);
         expect(await call("type.computer", { field: "this", value: computer })).toBe(true);
         expect(await call("type.computer", { field: "online", value: computer })).toBe(true);
-        expect(typeof (await call("type.computer", { field: "version", value: computer }))).toBe("string");
+        expect(await call("value.paperboard-version")).toMatch(/^\d+\.\d+\.\d+/);
+        expect(typeof (await call("value.operating-system"))).toBe("string");
 
         const usage = await call("value.system-usage");
         expect(usage["memory-total"]).toBeGreaterThan(0);

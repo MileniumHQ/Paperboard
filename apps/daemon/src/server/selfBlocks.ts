@@ -7,11 +7,10 @@ import { CORE_BLOCKS_PANEL } from "@mileniumhq/paperapi/blocksSchema";
 import { hostedBlocks, type BlockSet, type BlocksHandle, type BlocksHost } from "@mileniumhq/paperapi/blocks";
 import { fetchRegistryJson } from "@mileniumhq/paperapi/registryFetch";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
-import { semverGt } from "@mileniumhq/release";
 import { logger } from "../core/logger";
 import type { PaperCraneEngine } from "../engine/index";
-import { fetchRegistryRecord } from "../packages/registryRecord";
-import { installPanelHere, uninstallPanelHere } from "../panels/panelOps";
+import { newerPanelRelease, type PanelRelease } from "../packages/panelRelease";
+import { installPanelHere, uninstallPanelHere, updatePanelHere } from "../panels/panelOps";
 import type { PanelKeeper } from "../peers/panelKeeper";
 import type { Peers } from "../peers/peers";
 import { problemsFor } from "../rpc/problems";
@@ -67,24 +66,34 @@ function storeReader(engine: PaperCraneEngine) {
         }
         return kept.panels;
     };
-    /** the store's newest release of an installed panel; an unlisted one still has its own record */
-    const newest = async (id: string): Promise<string | null> => {
-        const listed = (await store()).get(id);
-        if (listed) return listed.version;
-        const record = await fetchRegistryRecord(`${engine.releaseSource().url}/panel/${encodeURIComponent(id)}.json`).catch((err: unknown) => {
-            // a panel the registry never had (one made on this computer) has no updates
-            if (err instanceof Error && err.message.startsWith("registry answered HTTP 404")) return null;
-            throw err;
+    return store;
+}
+
+/** What each installed panel can update to, asked of the registry once in a while. */
+function releaseReader(engine: PaperCraneEngine) {
+    const kept = new Map<string, { at: number; release: Promise<PanelRelease | null> }>();
+    return (id: string, version: string): Promise<PanelRelease | null> => {
+        const now = Date.now();
+        for (const [key, { at }] of kept) if (now - at > STORE_KEPT_MS) kept.delete(key);
+        const url = engine.releaseSource().url;
+        // an update, or another registry, asks again
+        const key = `${url} ${id}@${version}`;
+        const found = kept.get(key);
+        if (found) return found.release;
+        const release = newerPanelRelease(url, id, version);
+        kept.set(key, { at: now, release });
+        // quiet: the block that asked fails with why; a record that couldn't be read is asked again next time
+        release.catch(() => {
+            if (kept.get(key)?.release === release) kept.delete(key);
         });
-        const version = (record as { version?: unknown } | null)?.version;
-        return typeof version === "string" && version ? version : null;
+        return release;
     };
-    return { store, newest };
 }
 
 export function selfBlocks(parts: SelfBlocksParts): BlockSet {
     const { engine, peers } = parts;
-    const { store, newest } = storeReader(engine);
+    const store = storeReader(engine);
+    const newer = releaseReader(engine);
 
     const installed = async (): Promise<PanelManifest[]> => (await engine.listPanels()).panels;
     const panelOf = async (id: string): Promise<PanelManifest> => {
@@ -92,11 +101,13 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
         if (!panel) throw new Error(`${id} isn't installed on this computer`);
         return panel;
     };
+    /** the registry's newer release of an installed panel, waiting or not; a linked one runs from its source folder, so nothing installs over it */
+    const releaseOf = (panel: PanelManifest): Promise<PanelRelease | null> =>
+        panel.isLinked || panel.isDevLink || !panel.version ? Promise.resolve(null) : newer(panel.id, panel.version);
+    /** the version it can update to now, as the updater would */
     const updateOf = async (panel: PanelManifest): Promise<string | null> => {
-        // a linked panel runs from its source folder: nothing installs over it
-        if (panel.isLinked || panel.isDevLink || !panel.version) return null;
-        const latest = await newest(panel.id);
-        return latest && semverGt(latest, panel.version) ? latest : null;
+        const release = await releaseOf(panel);
+        return release && !release.waits ? release.version : null;
     };
     const storePanelOf = async (id: string): Promise<StorePanel> => {
         const panel = (await store()).get(id);
@@ -107,11 +118,6 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
         const computer = peers.computers().find((one) => one.id === id);
         if (!computer) throw new Error("That computer isn't paired with this one");
         return computer;
-    };
-    // what only a computer itself knows: another one's is read there
-    const ownInfo = async (id: string) => {
-        if (!computerOf(id).isThis) throw new Error("Only a computer knows this about itself: pick that computer in the Library and read its This Computer");
-        return getDetailedOsInfo();
     };
 
     return {
@@ -137,24 +143,6 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                         resolve: (id: string) => computerOf(id).isThis || !peers.isDown(id),
                     },
                     this: { type: "boolean", name: "Is This Computer", resolve: (id: string) => computerOf(id).isThis },
-                    os: {
-                        type: "text",
-                        name: "Operating System",
-                        description: "Read on the computer itself",
-                        resolve: async (id: string) => {
-                            const info = await ownInfo(id);
-                            return info.osVersion ? `${info.distroName ?? info.os} ${info.osVersion}` : (info.distroName ?? info.os);
-                        },
-                    },
-                    version: {
-                        type: "text",
-                        name: "Paperboard Version",
-                        description: "Read on the computer itself",
-                        resolve: async (id: string) => {
-                            await ownInfo(id);
-                            return PAPERCRANE_VERSION;
-                        },
-                    },
                 },
             },
             {
@@ -263,6 +251,30 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 type: "list<computer>",
                 read: () => peers.computers().map(({ id }) => id),
             },
+            // what only a computer knows about itself: another one's are read there, through the Library's computer picker
+            {
+                id: "operating-system",
+                name: "Operating System",
+                category: SYSTEM,
+                icon: "computer",
+                description: "The operating system this computer runs, and its version",
+                text: "operating system",
+                type: "text",
+                read: async () => {
+                    const info = await getDetailedOsInfo();
+                    return info.osVersion ? `${info.distroName ?? info.os} ${info.osVersion}` : (info.distroName ?? info.os);
+                },
+            },
+            {
+                id: "paperboard-version",
+                name: "Paperboard Version",
+                category: SYSTEM,
+                icon: "info",
+                description: "The version of Paperboard this computer runs",
+                text: "Paperboard version",
+                type: "text",
+                read: () => PAPERCRANE_VERSION,
+            },
             {
                 id: "system-usage",
                 name: "System Usage",
@@ -367,13 +379,15 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 name: "Update Panel",
                 category: PANELS,
                 icon: "update",
-                description: "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date",
+                description: "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while something important it runs holds its updates",
                 text: "Update {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 output: "panel",
                 run: async ({ panel }: { panel: string }) => {
-                    const version = await updateOf(await panelOf(panel));
-                    if (version !== null) await installPanelHere(parts, panel, { version });
+                    const release = await releaseOf(await panelOf(panel));
+                    if (!release) return panel;
+                    if (release.waits) throw new Error(release.waits);
+                    await updatePanelHere(parts, panel, { version: release.version, sha256: release.sha256 });
                     return panel;
                 },
             },

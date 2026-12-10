@@ -362,9 +362,9 @@ export interface BlockCommandDefinition<I = any, O = any> extends BlockDefinitio
      */
     outputOptional?: boolean;
     /**
-     * It removes or stops something that isn't easily brought back (a
-     * panel, a file): whoever runs it for someone (an agent, an MCP client)
-     * can ask them first, and its tooltip in Blocks says so.
+     * It's a dangerous command: it deletes something for good (a panel, a
+     * file) or runs a shell command. Its tooltip in Blocks says so; a flow
+     * still runs it without asking.
      */
     dangerous?: boolean;
     run: (inputs: I, ctx: BlockRunContext) => O | Promise<O>;
