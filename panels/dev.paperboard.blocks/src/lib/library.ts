@@ -287,10 +287,13 @@ export const MAX_PAD = 10_000;
 /** Text made `length` long by adding `with` (a space when empty) at its start or end; longer text stays as it is. */
 export function pad(text: string, length: number, side: string, with_: string): string {
     if (!Number.isInteger(length) || length < 0 || length > MAX_PAD) throw new Error(`Pad to a whole number of characters, 0 to ${MAX_PAD}`);
-    const fill = with_ || " ";
-    if (side === "START") return text.padStart(length, fill);
-    if (side === "END") return text.padEnd(length, fill);
-    throw new Error(`Unknown side ${side}`);
+    if (side !== "START" && side !== "END") throw new Error(`Unknown side ${side}`);
+    // characters, as Length counts them: an emoji is one, in the text and in the fill
+    const fill = [...(with_ || " ")];
+    const missing = length - [...text].length;
+    if (missing <= 0) return text;
+    const padding = Array.from({ length: missing }, (_, i) => fill[i % fill.length]).join("");
+    return side === "START" ? padding + text : text + padding;
 }
 
 /** The most decimals a number is written with. */

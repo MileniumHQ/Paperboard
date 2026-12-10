@@ -90,6 +90,8 @@ describe("text and list blocks real flows need", () => {
     test("pad fills one end to a length, with spaces when given nothing, and leaves longer text be", async () => {
         const pad = (t: string, length: number, side: string, with_: string) => v(BUILTIN.textPad, { fields: { SIDE: side }, inputs: { TEXT: text(t), LENGTH: num(length), WITH: text(with_) } });
         expect(await values(pad("7", 3, "START", "0"), pad("ab", 4, "END", ""), pad("12345", 3, "START", "0"))).toEqual(["007", "ab  ", "12345"]);
+        // characters, as Length counts them, in the text and in the fill
+        expect(await values(pad("👋", 3, "START", "0"), pad("a", 4, "END", "🙂-"), pad("👋👋", 2, "START", "0"))).toEqual(["00👋", "a🙂-🙂", "👋👋"]);
         await expect(values(pad("7", 2.5, "START", "0"))).rejects.toThrow("Pad to a whole number of characters");
     });
 
