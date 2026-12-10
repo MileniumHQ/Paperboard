@@ -7,13 +7,14 @@
 // open window lists them again. Uploads a stop cut short leave their parts
 // behind, which a later list of their folder removes (Drive.list). Copies and
 // moves between places, of this computer or another, run here too, and so go
-// on when the window that began them closes (transfers.ts).
+// on when the window that began them closes (transfers.ts). Files added,
+// changed and removed in any place are told to the flows that listen.
 import fs from "node:fs";
 import path from "node:path";
 import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
-import { driveBlocks } from "./blocks";
+import { driveBlocks, fileEvent } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
@@ -161,12 +162,16 @@ async function protect(place: string, folder: string, everyHours: number, keep: 
 
 /** Drive's blocks are registered: before then there's no flow to tell */
 let blocksReady = false;
-/** A flow hears a disk come or go; one it couldn't be told of is a problem until the next is told. */
-function tellBlocks(event: "disk-plugged-in" | "disk-unplugged", payload: { name: string; folder: string }) {
+/** what is told to Blocks, in turn: a file removed is heard before one added in its place */
+let toBlocks: Promise<void> = Promise.resolve();
+/** A flow hears a disk come or go, or a file change; one it couldn't be told of is a problem until the next is told. */
+function tellBlocks(event: string, payload: Record<string, string>) {
     if (!blocksReady) return;
-    blocksApi.panel(PANEL_ID).fire(event, payload).then(
-        () => problemsApi.clear(PANEL_ID, "blocks"),
-        (err: unknown) => problemsApi.report(PANEL_ID, { key: "blocks", title: "Blocks didn't hear a disk come or go", message: errorMessage(err) }),
+    toBlocks = toBlocks.then(() =>
+        blocksApi.panel(PANEL_ID).fire(event, payload).then(
+            () => problemsApi.clear(PANEL_ID, "blocks"),
+            (err: unknown) => problemsApi.report(PANEL_ID, { key: "blocks", title: "Blocks didn't hear something change in Drive", message: errorMessage(err) }),
+        ),
     );
 }
 
@@ -465,6 +470,15 @@ export default definePanelService({
             onProblem: (key, title, error) => {
                 if (error === null) problemsApi.clear(PANEL_ID, key);
                 else problemsApi.report(PANEL_ID, { key, title, message: errorMessage(error) });
+            },
+            onFiles: (id, changes) => {
+                // a place that left meanwhile has nothing more to tell
+                const place = opened.list().find((one) => one.id === id);
+                if (!place) return;
+                for (const change of changes) {
+                    const { event, payload } = fileEvent(place, change);
+                    tellBlocks(event, payload);
+                }
             },
         });
         await opened.open();
