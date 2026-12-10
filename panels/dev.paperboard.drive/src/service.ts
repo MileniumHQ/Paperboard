@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
-import { backupApi, blockFile, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
@@ -276,8 +276,8 @@ const calls: CallHandlers<typeof driveContract> = {
     },
     bring: async ({ place, folder, from, effect, exists }) => {
         const other = (await isThisComputer(from.computer)) ? { drive: await drive(from.place), place: from.place } : { remote: remoteDrive(from.computer, from.place) };
-        const { taken, id } = await transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
-        return { taken, id };
+        const started = await transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
+        return { taken: started.taken, id: "id" in started ? started.id : null };
     },
     bringBackups: ({ place, folder, backups }) => transfers!.bringBackups(place, folder, backups),
     packBackup: async ({ backup }) => {
@@ -501,38 +501,14 @@ export default definePanelService({
                     star: (paths, starred) => starsChanged(stars!.set(OWN_PLACE, paths, starred)),
                     starred: async () => (await stars!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
                     computers: () => computersApi.list(),
-                    copy: async (item, folder, computer) => {
-                        const from = computer === null || (await isThisComputer(computer)) ? { drive: opened.own, place: OWN_PLACE } : { remote: remoteDrive(computer, OWN_PLACE) };
-                        const { landed } = await transfers!.bring({ place: OWN_PLACE, folder, effect: "copy", exists: "both", paths: [item], from });
-                        return (await landed!)[0]!;
-                    },
-                    versions: async (target) =>
-                        (await backupApi.everywhere(PANEL_ID)).flatMap(({ location, backups }) =>
-                            backups.filter((record) => record.target === target).map((record) => ({ version: { target, backupId: record.id, locationId: location.id }, at: Date.parse(record.createdAt) })),
-                        ),
+                    source: async (computer) => (computer === null || (await isThisComputer(computer)) ? { drive: opened.own, place: OWN_PLACE } : { remote: remoteDrive(computer, OWN_PLACE) }),
+                    transfers: transfers!,
+                    everywhere: () => backupApi.everywhere(PANEL_ID),
                     namesIn: async ({ target, backupId, locationId }, folder) => (await backupApi.contents(PANEL_ID, backupId, folder, { target, locationId })).entries.map(({ name }) => name),
-                    bringVersion: async (folder, version, paths) => (await transfers!.bringVersion(OWN_PLACE, folder, version, paths, "replace")).landed,
-                    zip: async (item) => {
-                        const [file] = await (await transfers!.zip(OWN_PLACE, [item])).landed;
-                        try {
-                            return await blockFile(path.basename(file!), "application/zip", { path: file! });
-                        } finally {
-                            await fs.promises.rm(path.dirname(file!), { recursive: true, force: true });
-                        }
-                    },
-                    link: async (folder) => void (await opened.link(folder)),
-                    unlink: async (folder) => {
-                        // quiet: a linked folder that isn't there now is known by its path alone
-                        const real = await fs.promises.realpath(folder).catch(() => folder);
-                        const linked = opened.list().find((place) => place.kind === "folder" && (place.location === folder || place.location === real));
-                        if (!linked) throw new Error(`“${folder}” isn't linked.`);
-                        await unlink(linked.id);
-                    },
-                    eject: async (folder) => {
-                        const disk = opened.list().find((place) => place.kind === "disk" && place.location === folder);
-                        if (!disk) throw new Error(`No disk is plugged in at “${folder}”.`);
-                        await opened.eject(disk.id);
-                    },
+                    places: () => opened.list(),
+                    link: (folder) => opened.link(folder),
+                    unlink,
+                    eject: (id) => opened.eject(id),
                     recents: async () => (await recents!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
                 },
                 (folders) => changed(OWN_PLACE, folders),

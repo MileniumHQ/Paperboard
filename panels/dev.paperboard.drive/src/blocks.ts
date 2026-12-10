@@ -2,10 +2,13 @@
 // copies, restores and rearranges what is in the drive, through the same Drive
 // the page uses, links folders and ejects disks, and hears disks being plugged
 // into and out of this computer.
-import { blockFile, blockFileStream, mediaTypeOf, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
-import { ancestorsOf, baseOf, OWN_PLACE, parentOf, type DriveEntry, type Version } from "./lib/contract";
+import fs from "node:fs";
+import path from "node:path";
+import { blockFile, blockFileStream, mediaTypeOf, type BackupsAtLocation, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
+import { ancestorsOf, baseOf, OWN_PLACE, parentOf, type DriveEntry, type Place, type Version } from "./lib/contract";
 import type { Drive } from "./lib/drive";
 import type { Protection } from "./lib/protection";
+import type { Bring, Transfers } from "./lib/transfers";
 import { FOUND_MAX, search } from "./lib/search";
 
 const CATEGORY = "Drive";
@@ -27,28 +30,37 @@ export interface DriveBlockHooks {
     starred: () => Promise<string[]>;
     /** the paired computers, this one first */
     computers: () => Promise<{ id: string; name: string }[]>;
-    /** copies a file or folder of a computer's drive (this one's when null) into a folder of this one; where the copy is */
-    copy: (item: string, folder: string, computer: string | null) => Promise<string>;
-    /** the backups of a backed-up folder, wherever they are kept, and when each was made */
-    versions: (target: string) => Promise<{ version: Version; at: number }[]>;
+    /** where a copy from a computer's drive comes from: this one's when null */
+    source: (computer: string | null) => Promise<Bring["from"]>;
+    /** copies, restores and zips into the drive */
+    transfers: Pick<Transfers, "bring" | "bringVersion" | "zip">;
+    /** the backups at every location, or why a location can't be read */
+    everywhere: () => Promise<BackupsAtLocation[]>;
     /** the names in a folder of a backup */
     namesIn: (version: Version, folder: string) => Promise<string[]>;
-    /** puts files and folders of a backup in a folder of the drive, replacing what is there; where they are */
-    bringVersion: (folder: string, version: Version, paths: string[]) => Promise<string[]>;
-    /** packs a file or folder into one zip, handed on as a file */
-    zip: (item: string) => Promise<BlockFile>;
+    /** the places Drive shows, the linked folders and disks among them */
+    places: () => Place[];
     /** shows a folder of this computer in Drive */
-    link: (folder: string) => Promise<void>;
-    /** stops showing a linked folder; its files stay */
-    unlink: (folder: string) => Promise<void>;
-    /** lets the disk mounted at a folder go, so it can be pulled out */
-    eject: (folder: string) => Promise<void>;
+    link: (folder: string) => Promise<unknown>;
+    /** stops showing a linked folder, by its place's id; its files stay */
+    unlink: (id: string) => Promise<void>;
+    /** lets a disk go, by its place's id, so it can be pulled out */
+    eject: (id: string) => Promise<void>;
     /** the drive's files opened or brought in lately, the last first */
     recents: () => Promise<string[]>;
 }
 
 /** What the blocks change goes through `changed`, so open windows list those folders again. */
 export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBlockHooks, changed: (folders: string[]) => void): BlockSet {
+    /** The backups of a backed-up folder and when each was made; a location that can't be read fails it, so an older backup never stands in. */
+    const versionsOf = async (target: string) => {
+        const everywhere = await hooks.everywhere();
+        const unread = everywhere.filter(({ error }) => error !== null);
+        if (unread.length > 0) throw new Error(unread.map(({ location, error }) => `${location.label} can't be read right now: ${error}`).join(" "));
+        return everywhere.flatMap(({ location, backups }) =>
+            backups.filter((record) => record.target === target).map((record) => ({ version: { target, backupId: record.id, locationId: location.id }, at: Date.parse(record.createdAt) })),
+        );
+    };
     const protectedAt = (folder: string) => {
         const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
         if (!one) throw new Error(`“${folder === "" ? "Drive" : folder}” isn't backed up.`);
@@ -200,7 +212,14 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 text: "{item} as a zip",
                 inputs: { item: { type: "item", name: "Item" } },
                 type: "file",
-                read: ({ item }: { item: string }) => hooks.zip(item),
+                read: async ({ item }: { item: string }) => {
+                    const [file] = await (await hooks.transfers.zip(OWN_PLACE, [item], true)).landed;
+                    try {
+                        return await blockFile(path.basename(file!), "application/zip", { path: file! });
+                    } finally {
+                        await fs.promises.rm(path.dirname(file!), { recursive: true, force: true });
+                    }
+                },
             },
             {
                 id: "file",
@@ -280,7 +299,13 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 },
                 output: "item",
                 outputName: "Copy",
-                run: ({ item, computer, folder }: { item: string; computer?: string; folder?: string }) => hooks.copy(item, folder ?? "", computer ?? null),
+                run: async ({ item, computer, folder }: { item: string; computer?: string; folder?: string }) => {
+                    const from = await hooks.source(computer ?? null);
+                    const started = await hooks.transfers.bring({ place: OWN_PLACE, folder: folder ?? "", effect: "copy", exists: "both", paths: [item], from }, true);
+                    // one of the same name stays, so nothing is ever taken
+                    if (!("landed" in started)) throw new Error(`“${baseOf(item)}” is already there.`);
+                    return (await started.landed)[0]!;
+                },
             },
             {
                 id: "restore",
@@ -303,12 +328,13 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                         .sort((a, b) => b.path.length - a.path.length)[0];
                     if (!folder) throw new Error(`“${item}” isn't in a backed-up folder.`);
                     const named = folder.path === "" ? "Drive" : baseOf(folder.path);
-                    const newest = (await hooks.versions(folder.id)).filter(({ at }) => time === undefined || at <= time).sort((a, b) => b.at - a.at)[0];
+                    const newest = (await versionsOf(folder.id)).filter(({ at }) => time === undefined || at <= time).sort((a, b) => b.at - a.at)[0];
                     if (!newest) throw new Error(time === undefined ? `“${named}” has no backups yet.` : `“${named}” has no backup from then.`);
                     const inBackup = folder.path === "" ? item : item.slice(folder.path.length + 1);
-                    if (inBackup !== "") return (await hooks.bringVersion(parentOf(item), newest.version, [inBackup]))[0]!;
+                    const restore = async (into: string, paths: string[]) => (await hooks.transfers.bringVersion(OWN_PLACE, into, newest.version, paths, "replace", true)).landed;
+                    if (inBackup !== "") return (await restore(parentOf(item), [inBackup]))[0]!;
                     // the backed-up folder itself: everything in it comes back
-                    await hooks.bringVersion(item, newest.version, await hooks.namesIn(newest.version, ""));
+                    await restore(item, await hooks.namesIn(newest.version, ""));
                     return item;
                 },
             },
@@ -402,17 +428,18 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 },
             },
             {
-                id: "delete-forever",
-                name: "Delete Forever",
+                id: "delete-immediately",
+                name: "Delete Immediately",
                 category: CATEGORY,
                 icon: "delete_forever",
                 description: "Deletes something in the trash for good; the newest, when the trash has several from there",
-                text: "delete {item} forever",
+                text: "delete {item} immediately",
                 inputs: { item: { type: "text", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
                     if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
                     await hooks.removeFromTrash([trashed.id]);
+                    changed([]);
                 },
             },
             {
@@ -485,7 +512,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are",
                 text: "link the folder {folder}",
                 inputs: { folder: { type: "text", name: "Folder" } },
-                run: ({ folder }: { folder: string }) => hooks.link(folder),
+                run: async ({ folder }: { folder: string }) => void (await hooks.link(folder)),
             },
             {
                 id: "unlink-folder",
@@ -495,7 +522,13 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Stops showing a linked folder in Drive, by its full path; its files stay where they are",
                 text: "unlink the folder {folder}",
                 inputs: { folder: { type: "text", name: "Folder" } },
-                run: ({ folder }: { folder: string }) => hooks.unlink(folder),
+                run: async ({ folder }: { folder: string }) => {
+                    // quiet: a linked folder that isn't there now is known by its path alone
+                    const real = await fs.promises.realpath(folder).catch(() => folder);
+                    const linked = hooks.places().find((place) => place.kind === "folder" && (place.location === folder || place.location === real));
+                    if (!linked) throw new Error(`“${folder}” isn't linked.`);
+                    await hooks.unlink(linked.id);
+                },
             },
             {
                 id: "eject-disk",
@@ -505,7 +538,11 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it",
                 text: "eject the disk at {folder}",
                 inputs: { folder: { type: "text", name: "Folder" } },
-                run: ({ folder }: { folder: string }) => hooks.eject(folder),
+                run: async ({ folder }: { folder: string }) => {
+                    const disk = hooks.places().find((place) => place.kind === "disk" && place.location === folder);
+                    if (!disk) throw new Error(`No disk is plugged in at “${folder}”.`);
+                    await hooks.eject(disk.id);
+                },
             },
             {
                 id: "write-text-file",
