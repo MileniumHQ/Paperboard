@@ -1,8 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SerialQueue } from "@mileniumhq/paperapi";
-import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
 import type { PalworldPlayer } from "./rest";
 
 /** A player Paperboard has seen on the server, keyed by Palworld's user id. */
@@ -26,29 +25,18 @@ export function userId(value: unknown): string {
  * go through the running server.
  */
 export class PalworldRoster {
-    // read-modify-writes of its files, one at a time
-    private readonly serial = new SerialQueue().run;
-    constructor(private readonly root: string, private readonly saved: string) {}
+    private readonly players: SeenPlayers<PalworldSeen>;
+    constructor(root: string, private readonly saved: string) {
+        this.players = new SeenPlayers(path.join(root, "palworld-players.json"), (p) => p.userId);
+    }
 
-    private get file() { return path.join(this.root, "palworld-players.json"); }
     private get banFile() { return path.join(this.saved, "SaveGames", "banlist.txt"); }
 
-    async seen(): Promise<PalworldSeen[]> {
-        const text = await unlessMissing(fs.readFile(this.file, "utf8"), null);
-        if (text === null) return [];
-        const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error("palworld-players.json is not a list");
-        return parsed as PalworldSeen[];
-    }
+    seen(): Promise<PalworldSeen[]> { return this.players.list(); }
 
     /** Records who is online now. */
     remember(players: readonly PalworldPlayer[], now = Date.now()): Promise<void> {
-        if (players.length === 0) return Promise.resolve();
-        return this.serial(async () => {
-            const byId = new Map((await this.seen()).map((p) => [p.userId, p]));
-            for (const p of players) byId.set(p.userId, { userId: p.userId, name: p.name, accountName: p.accountName, level: p.level, lastSeen: now });
-            await writeFileAtomic(this.file, JSON.stringify([...byId.values()], null, 2));
-        });
+        return this.players.remember(players.map((p) => ({ userId: p.userId, name: p.name, accountName: p.accountName, level: p.level })), now);
     }
 
     /** The banned user ids. Palworld writes each ban as "<user id>,<its own player uid>". */

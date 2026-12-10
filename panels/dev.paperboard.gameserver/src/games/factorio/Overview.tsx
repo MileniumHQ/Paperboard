@@ -1,23 +1,18 @@
-import { createMemo, Show } from "solid-js";
-import { createPolling, createRead, PaperAvatar, PaperError, PaperText } from "@mileniumhq/paperui";
+import { Show } from "solid-js";
+import { createRead, PaperAvatar, PaperError, PaperText } from "@mileniumhq/paperui";
 import ServerOverview from "../../components/ServerOverview";
 import { useServer } from "../../lib/server";
 import { errorMessage } from "../../lib/failure";
 import { factorio } from "./index";
-import { createUptime, METRICS_MS, overviewStats } from "../../components/overviewStats";
+import { createUptime, overviewStats } from "../../components/overviewStats";
 
 export default function FactorioOverview() {
     const { calls, gameSettings, serverStatus, onChanged } = useServer();
-    // one reader: the world and its mods change as the server starts and stops, and evolution is asked again while it runs
+    // the world and its mods change as the server starts and stops
     const status = createRead(() => calls.factorioStatus(), { source: serverStatus, changed: onChanged, message: errorMessage });
-    createPolling(() => (serverStatus() === "online" ? status.reload() : undefined), METRICS_MS);
     const uptime = createUptime();
     const name = () => String(gameSettings().name ?? "");
     const world = () => status.value()?.world ?? null;
-    const evolution = createMemo(() => {
-        const value = status.value()?.evolution;
-        return value === null || value === undefined ? "…" : `${(value * 100).toFixed(1)}%`;
-    });
     const failure = () => status.error() ?? "";
 
     return (
@@ -30,7 +25,7 @@ export default function FactorioOverview() {
             stats={overviewStats(
                 uptime(),
                 { icon: "public", label: "World", value: world() ?? "…" },
-                { icon: "bug_report", label: "Evolution", value: evolution() },
+                { icon: gameSettings().password ? "lock" : "lock_open", label: "Join password", value: gameSettings().password ? "On" : "Off" },
             )}
         >
             <Show when={failure()}>

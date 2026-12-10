@@ -5,6 +5,8 @@ import { readWorldHeader, type TerrariaWorldHeader } from "./worldFile";
 import { worldName } from "./config";
 import { trashDirName } from "../../service/trash";
 import { unlessMissing } from "../../service/failures";
+import { fileWorldUploads } from "../../service/worldUploads";
+import { freeName } from "../../core/worlds";
 
 /** One .wld file in a server's worlds folder, as the Worlds tab shows it. */
 export interface TerrariaWorld {
@@ -21,9 +23,6 @@ export interface TerrariaWorld {
     error?: string;
 }
 
-/** Uploads land here first and become worlds only once they read as one. */
-export const UPLOAD_DIR = ".terraria-upload";
-const UPLOAD_NAME = /^upload-[0-9a-f-]{36}\.wld$/;
 // the header sits after a section table and a short bit array: well inside this
 const HEADER_BYTES = 64 * 1024;
 
@@ -59,52 +58,29 @@ export async function listWorlds(directory: string, active: string): Promise<Ter
     return worlds;
 }
 
-function uploadPath(root: string, file: unknown): string {
-    if (typeof file !== "string" || !UPLOAD_NAME.test(file)) throw new Error("Choose a world to upload");
-    return path.join(root, UPLOAD_DIR, file);
-}
+/** Uploads land here first and become worlds only once they read as one. */
+export const uploads = fileWorldUploads({ dir: ".terraria-upload", extension: ".wld", what: "a world", check: readHeader });
 
 /** A file name for an uploaded world: its own name, minus what file names can't hold */
 export function suggestedWorldName(title: string, taken: readonly string[]): string {
-    const base = title.replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 70) || "World";
-    const lower = new Set(taken.map((t) => t.toLowerCase()));
-    if (!lower.has(base.toLowerCase())) return base;
-    for (let n = 2; ; n++) if (!lower.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+    return freeName(title.replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 70) || "World", taken);
 }
 
 /** Reads an upload's header so the page can name it; a non-world is removed and refused. */
-export async function inspectUpload(root: string, file: unknown): Promise<{ header: TerrariaWorldHeader; suggestedName: string }> {
-    const source = uploadPath(root, file);
-    try {
+export function inspectUpload(root: string, file: unknown): Promise<{ header: TerrariaWorldHeader; suggestedName: string }> {
+    return uploads.inspect(root, file, async (source) => {
         const header = await readHeader(source);
         const taken = (await listWorlds(path.join(root, "worlds"), "")).map((w) => w.name);
         return { header, suggestedName: suggestedWorldName(header.name, taken) };
-    } catch (err) {
-        await fs.rm(source, { force: true });
-        throw err;
-    }
+    });
 }
 
 /** Moves a checked upload into the worlds folder; never replaces a world. */
-export async function importUpload(root: string, file: unknown, name: unknown): Promise<void> {
-    const source = uploadPath(root, file);
-    try {
+export const importUpload = (root: string, file: unknown, name: unknown): Promise<void> =>
+    uploads.add(root, file, () => {
         const checked = worldName(name);
-        await readHeader(source);
-        const directory = path.join(root, "worlds");
-        await fs.mkdir(directory, { recursive: true });
-        const taken = (await fs.readdir(directory)).some((f) => f.toLowerCase() === `${checked}.wld`.toLowerCase());
-        if (taken) throw new Error(`A world named "${checked}" already exists`);
-        // COPYFILE_EXCL: a world written meanwhile under this name is kept, not replaced
-        await fs.copyFile(source, path.join(directory, `${checked}.wld`), fs.constants.COPYFILE_EXCL);
-    } finally {
-        await fs.rm(source, { force: true });
-    }
-}
-
-export async function discardUpload(root: string, file: unknown): Promise<void> {
-    await fs.rm(uploadPath(root, file), { force: true });
-}
+        return { file: path.join(root, "worlds", `${checked}.wld`), name: checked };
+    });
 
 /**
  * Moves a world, its tModLoader `.twld` and their backups (`.bak`, `.bak2`)

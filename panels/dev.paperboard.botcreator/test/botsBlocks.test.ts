@@ -1,15 +1,15 @@
 // Bot Creator run from Blocks: the panel's own blocks turn bots on and off,
 // and delete them and their slash commands, through the real service, its
-// vault and a loopback Discord, the way the Blocks panel runs them. A bot is
-// added the way Bot Creator adds one: its token straight to the vault.
+// vault and a loopback Discord, the way the Blocks panel runs them. A bot's
+// token is handed to its block as a secret, and lands in the vault.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { blocksApi, secretsApi } from "@mileniumhq/paperapi";
-import { createBotId, tokenName, type BotsServiceState } from "../src/bots";
+import { blockSecret, blocksApi, releaseBlockSecrets, secretsApi } from "@mileniumhq/paperapi";
+import { newTokenName, tokenName, type BotsServiceState } from "../src/bots";
 import { testDaemon } from "./helpers/daemon";
 import { guild, startFakeDiscord, type FakeBot, type FakeDiscord, type FakeGuild } from "./helpers/discord";
-import { call, PANEL_ID, savedBots, startService, stopServices } from "./helpers/service";
+import { PANEL_ID, savedBots, startService, stopServices } from "./helpers/service";
 import { heard as heardOn, stateWhere } from "./helpers/wait";
 
 // each wait below has its own bound; a test as a whole may take longer than bun's 5 s default
@@ -47,15 +47,11 @@ describe("Bot Creator is run from Blocks by the panel's own blocks", () => {
         const offline = await heard("bot-offline");
         const deleted = await heard("bot-deleted");
         try {
-            // no block takes a token: a flow would keep it as plain text
-            const entries = (await blocksApi.list(PANEL_ID)).map((b) => b.entry);
-            expect(entries).not.toContain("command.add-bot");
-            expect(entries).not.toContain("command.replace-bot-token");
-
-            // as Bot Creator adds one: the token to the vault, then the bot by its id
-            const bot = createBotId();
-            await secretsApi.set(tokenName(bot), fake.token, PANEL_ID);
-            expect((await call.addBot({ bot, platform: "discord" })).id).toBe(bot);
+            // a flow hands the token on as a secret: only its handle travels, and it lands in the vault as the Add Bot dialog puts it
+            const token = await blockSecret(fake.token);
+            await expect(run("add-bot", { platform: "slack", token })).rejects.toThrow("A Slack bot needs its app-level token");
+            const bot = await run<string>("add-bot", { platform: "discord", token });
+            await releaseBlockSecrets([token]);
             expect(await added.next()).toEqual({ bot });
             expect(await online.next()).toEqual({ bot });
             expect(await read("bots")).toEqual([bot]);
@@ -67,6 +63,16 @@ describe("Bot Creator is run from Blocks by the panel's own blocks", () => {
             const saved = fs.readFileSync(path.join((await testDaemon()).dataDir, "configs", `${PANEL_ID}.json`), "utf8");
             expect(saved).toContain(bot);
             expect(saved).not.toContain(fake.token);
+
+            // a token for another bot is refused, and the saved one is kept; text works where a secret goes
+            await expect(run("replace-bot-token", { bot, token: other.token })).rejects.toThrow("That token is for a different bot");
+            expect((await secretsApi.get(tokenName(bot), PANEL_ID)).value).toBe(fake.token);
+            expect((await secretsApi.get(newTokenName(bot), PANEL_ID)).found).toBe(false);
+            const again = await blockSecret(fake.token);
+            await run("replace-bot-token", { bot, token: again });
+            await releaseBlockSecrets([again]);
+            expect((await secretsApi.get(tokenName(bot), PANEL_ID)).value).toBe(fake.token);
+            await online.next();
 
             expect(await field(bot, "name")).toBe("Blocky");
             expect(await field(bot, "online")).toBe(true);

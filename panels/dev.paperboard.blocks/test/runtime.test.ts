@@ -6,6 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_LOG, PANEL_ID } from "../src/panel";
 import { FLOW_FAILED_EVENT } from "../src/blocks";
+import { SECRET_UNUSED_KEPT_MS } from "../src/runtime";
+import { testClock } from "./helpers/clock";
 import { FLOW_FAILED, GAME, WAIT, flows, joined, onRun, say, setup, until } from "./helpers/runtime";
 import { BUILTIN, panelOn, propertyBlockType, registryBlockType, typeRefOn } from "../src/lib/names";
 
@@ -288,7 +290,19 @@ describe("the Projects blocks", () => {
         expect(await s.registry.property("project", "name", kept)).toBe("Server tools");
         expect(await s.registry.property("project", "flows", kept)).toBe(1);
         expect(s.registry.list().map((b) => b.entry).sort()).toEqual(
-            ["command.run-project", "command.stop-project", "command.turn-off-project", "command.turn-on-project", "event.flow-failed", "type.project", "value.projects"].sort(),
+            [
+                "command.create-project",
+                "command.delete-project",
+                "command.duplicate-project",
+                "command.rename-project",
+                "command.run-project",
+                "command.stop-project",
+                "command.turn-off-project",
+                "command.turn-on-project",
+                "event.flow-failed",
+                "type.project",
+                "value.projects",
+            ].sort(),
         );
     });
 
@@ -314,10 +328,86 @@ describe("the Projects blocks", () => {
         expect(await s.registry.property("project", "running", id)).toBe(false);
     });
 
+    test("create, rename, duplicate and delete a project, its runs stopping with it", async () => {
+        const s = setup();
+        await s.ready;
+        const made = await s.registry.run<string>("create-project", { name: "Tools" });
+        expect(s.state().projects.find((p) => p.id === made)!.name).toBe("Tools");
+        // left without a name, it's named as the New button names one
+        const unnamed = await s.registry.run<string>("create-project", {});
+        expect(await s.registry.property("project", "name", unnamed)).not.toBe("");
+        await s.registry.run("rename-project", { project: made, name: "Server tools" });
+        expect(await s.registry.property("project", "name", made)).toBe("Server tools");
+        const id = await s.make("Waiter", flows(onRun({ type: WAIT })));
+        const copy = await s.registry.run<string>("duplicate-project", { project: id });
+        expect(await s.registry.property("project", "name", copy)).toBe("Copy of Waiter");
+        expect(await s.registry.property("project", "flows", copy)).toBe(1);
+        await s.call.runFlows({ project: id });
+        await until("the run to start", () => s.state().running[id] === 1);
+        await s.registry.run("delete-project", { project: id });
+        await until("the run to end", () => !s.state().running[id]);
+        expect(s.state().projects.map((p) => p.id)).not.toContain(id);
+        await expect(s.registry.run("delete-project", { project: id })).rejects.toThrow("no project");
+        await expect(s.registry.run("rename-project", { project: made, name: "" })).rejects.toThrow();
+    });
+
     test("a project that doesn't exist fails the block and says so", async () => {
         const s = setup();
         await s.ready;
         await expect(s.registry.run("run-project", { project: "p-gone" })).rejects.toThrow("no project");
         await expect(s.registry.property("project", "name", "p-gone")).rejects.toThrow("no project");
+    });
+});
+
+describe("the Secret blocks' secrets", () => {
+    const A = "secret.0a0a0a0a-0000-4000-8000-00000000000a";
+    const B = "secret.0b0b0b0b-0000-4000-8000-00000000000b";
+    const C = "secret.0c0c0c0c-0000-4000-8000-00000000000c";
+    const logSecret = (name: string) => onRun({ type: BUILTIN.log, inputs: { TEXT: { block: { type: BUILTIN.secret, fields: { SECRET: name } } } } });
+
+    test("a run logs one as •••••, and the daemon is let go of it once the run ends", async () => {
+        const s = setup({ vault: new Map([[A, "tok-4242"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(A)));
+        await s.call.runFlows({ project: id });
+        await until("the run to log", () => s.said(id).length === 1);
+        expect(s.said(id)).toEqual(["info: •••••"]);
+        await until("the run to let go of it", () => s.kept.size === 0 && !s.state().running[id]);
+    });
+
+    test("one no flow names is forgotten a day on, so an open editor's Undo can bring it back, and the vault's other names stay", async () => {
+        const time = testClock(Date.UTC(2026, 11, 9));
+        const s = setup({ clock: time.clock, vault: new Map([[A, "one"], ["token.bot", "not a Secret block's"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(A)));
+        // an editor replaced A with B; another editor set C, which its next save names
+        s.vault.set(B, "two");
+        s.vault.set(C, "three");
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([A, B, C, "token.bot"].sort());
+        time.sleep(SECRET_UNUSED_KEPT_MS - 1);
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B), logSecret(C)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([A, B, C, "token.bot"].sort());
+        time.sleep(1);
+        await s.call.saveFlows({ project: id, flows: flows(logSecret(B), logSecret(C)), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([B, C, "token.bot"].sort());
+        await s.call.deleteProject({ project: id });
+        expect([...s.vault.keys()].sort()).toEqual([B, C, "token.bot"].sort());
+        time.sleep(SECRET_UNUSED_KEPT_MS);
+        await s.call.saveFlows({ project: await s.make("Other", flows(say("no secret"))), flows: flows(say("no secret")), preview: null, by: "a window" });
+        expect([...s.vault.keys()]).toEqual(["token.bot"]);
+    });
+
+    test("nothing is forgotten while a project can't be read: its flows may name any", async () => {
+        const files = new Map<string, unknown>([
+            ["projects.json", { version: 1, projects: [{ id: "p-bad", name: "Bad", enabled: false, createdAt: 1, editedAt: 1 }] }],
+            ["projects/p-bad.json", { workspace: {}, schemas: "broken" }],
+        ]);
+        const s = setup({ files, vault: new Map([[A, "one"], [B, "two"]]) });
+        await s.ready;
+        const id = await s.make("Bot", flows(logSecret(B)));
+        expect(s.state().projects.find((p) => p.id === "p-bad")!.loadError).toBeTruthy();
+        await s.call.saveFlows({ project: id, flows: flows(say("no secret")), preview: null, by: "a window" });
+        expect([...s.vault.keys()].sort()).toEqual([A, B].sort());
     });
 });

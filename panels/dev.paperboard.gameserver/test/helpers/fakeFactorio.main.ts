@@ -130,7 +130,6 @@ function command(text: string): string {
         case "/players":
             return rest[0] === "online" ? `Online players (${online().length}):\n${online().map((n) => `  ${n} (online)\n`).join("")}` : `Players (${online().length}):\n`;
         case "/server-save": setTimeout(() => save("command"), 20); return "Saving the map\n";
-        case "/evolution": return "[planet=nauvis] Nauvis - Evolution factor: 0.1234. (Time 3%) (Pollution 90%) (Spawner kills 7%)\n";
         case "/promote": write(lists.admins, [...without(read(lists.admins), name), lower(name)]); event(`[PROMOTE] ${name} was added to the admin list by <server>.`); return "";
         case "/demote": write(lists.admins, without(read(lists.admins), name)); return "";
         case "/ban": write(lists.bans, [...without(read(lists.bans), name), { username: lower(name), reason: rest.slice(1).join(" ") }]); return `Added ${name} to the banlist.\n`;

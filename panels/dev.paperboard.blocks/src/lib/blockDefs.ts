@@ -6,6 +6,7 @@ import { blockEntry, parseTypeRef } from "@mileniumhq/paperapi";
 import { CHOICES_FIELD, choiceValue, type ChoicesSource, type EmptyChoice } from "./choicesField";
 import { panelStyle, type BlockStyleName } from "./blockStyles";
 import { TEXT_BLOCK } from "./textField";
+import { SECRET_BLOCK } from "./secretField";
 import { RESULT_SOURCE, RESULTS_GEAR } from "./results";
 import { BUILTIN, choiceBlockType, panelOn, parseEntry, propertyBlockType, registryBlockType, splitTypeRef, typeRefOn } from "./names";
 import { NEXT_RUN_FIELD, NEXT_RUN_ROW, SCHEDULE_EXTENSION } from "./scheduleFields";
@@ -32,6 +33,8 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
         if (t.name === "boolean") return ["Boolean"];
         // an image is a file, and a file may be an image: the panel that takes one checks which
         if (t.name === "file" || t.name === "image") return ["File"];
+        // a secret gives its text where text goes; its own socket takes only a secret (socketChecksFor)
+        if (t.name === "secret") return ["Secret", "String"];
         return ["String"];
     }
     const base = bases.get(typeRef);
@@ -39,6 +42,15 @@ export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
     if (base === "number") return [typeRef, "Number"];
     if (base === "boolean") return [typeRef, "Boolean"];
     return [typeRef];
+}
+
+/**
+ * What a block's socket for this type takes: a secret's takes only a Secret
+ * block (or a variable), so a Text block doesn't put a token on the canvas.
+ */
+function socketChecksFor(typeRef: string, bases: TypeBases): string[] | null {
+    const checks = checksFor(typeRef, bases);
+    return checks?.includes("Secret") ? ["Secret"] : checks;
 }
 
 /**
@@ -58,6 +70,7 @@ function shadowFor(input: BlockInputSchema, bases: TypeBases, listed: Set<string
     }
     if (checks.includes("Number")) return { shadow: { type: "math_number", fields: { NUM: typeof given === "number" ? given : 0 } } };
     if (checks.includes("Boolean")) return { shadow: { type: "logic_boolean", fields: { BOOL: given === false ? "FALSE" : "TRUE" } } };
+    if (checks.includes("Secret")) return { shadow: { type: BUILTIN.secret, fields: { SECRET: "" } } };
     if (checks.includes("String")) return { shadow: { type: "text", fields: { TEXT: given === undefined ? "" : String(given) } } };
     return undefined;
 }
@@ -117,7 +130,7 @@ function message(
 ): { message0: string; args0: Json[]; inputsInline?: false } {
     const args: Json[] = [];
     // every input is a socket, so a variable or any block fits it; one with choices holds their dropdown (inputChoiceBlocks)
-    const arg = (key: string): Json => ({ type: "input_value", name: key, check: checksFor(inputs[key]!.type, bases) });
+    const arg = (key: string): Json => ({ type: "input_value", name: key, check: socketChecksFor(inputs[key]!.type, bases) });
     const keys = Object.keys(inputs);
     const message0 = text
         ? text.replace(/\{([^}]+)\}/g, (_m, key: string) => {
@@ -484,6 +497,7 @@ const scheduleHat = (type: string, message0: string, args0: Json[], tooltip: str
 /** This panel's own blocks, beside Blockly's. */
 export const BUILTIN_BLOCKS: Json[] = [
     TEXT_BLOCK,
+    SECRET_BLOCK,
     hat(BUILTIN.onRun, { message0: "When Run is clicked", args0: [] }, "Runs when you click Run", "event_blocks"),
     scheduleHat(
         BUILTIN.every,
@@ -626,6 +640,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         icon: "format_quote",
         contents: [
             b("text"),
+            b(BUILTIN.secret),
             b("text_join"),
             b("text_length", { VALUE: txt("") }),
             b("text_isEmpty", { VALUE: txt("") }),

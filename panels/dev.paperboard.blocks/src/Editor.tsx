@@ -38,18 +38,20 @@ import { setTextPlaceholders } from "./lib/textField";
 import type { TrashState } from "./lib/trashZone";
 import { createCanvas, type Canvas } from "./lib/canvas";
 import "./lib/undrawnFields";
-import { parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
+import { BUILTIN, parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
 import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { showProgress } from "./lib/progress";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
-import { PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
+import { PANEL_ID, PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
 import { AUTO_START, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
-import { askNamed, BlocklyDialogs } from "./BlocklyDialogs";
+import { askNamed, askSecret, BlocklyDialogs } from "./BlocklyDialogs";
+import { setSecretEditor } from "./lib/secretField";
+import { newSecretName } from "./lib/secretNames";
 import { LibraryHeader, LibraryRail } from "./Library";
 import { createLibraryModel } from "./libraryModel";
 import { createEditorFlows, define } from "./editorFlows";
@@ -70,7 +72,7 @@ export default function Editor(props: {
     // the project and its computer stay the same for as long as this editor is open
     const { id: projectId, computer } = untrack(props.project);
     const service = blocksOn(computer);
-    const { blocks } = onComputer(computer);
+    const { blocks, secrets: vault } = onComputer(computer);
     /** the registry a block's panel (as blocks name it) is asked on: its own computer's */
     const registryOf = (named: string | undefined) => (named ? onComputer(named).blocks : blocks);
     const place = createMemo(() => props.projects.computer(computer));
@@ -255,15 +257,51 @@ export default function Editor(props: {
             return found && { name: found.name, icon: found.icon };
         });
         // an empty socket says what goes in it: the panel's name for the input, or a built-in's
-        setTextPlaceholders((parent, input) => {
-            if (!parent || !input) return builtinPlaceholder(null);
+        setTextPlaceholders((parent, input, own) => {
+            if (!parent || !input) return own ?? builtinPlaceholder(null);
             const schema = flows.schemaOf(parent.type);
-            if (!schema) return builtinPlaceholder(input);
+            if (!schema) return own ?? builtinPlaceholder(input);
             if (schema.kind === "type") return schema.name;
             const named = "inputs" in schema ? schema.inputs?.[input]?.name : undefined;
             if (!named) throw new Error(`${schema.name} has no input ${input}`);
             return named;
         });
+        // a Secret block shows ••••• once this computer's vault holds its secret
+        let vaulted = new Set<string>();
+        const showSecrets = () => {
+            for (const block of workspace?.getAllBlocks(false) ?? []) if (block.type === BUILTIN.secret) block.getField("SECRET")?.forceRerender();
+        };
+        setSecretEditor({
+            holds: (name) => vaulted.has(name),
+            ask: async (_field, placeholder, set) => {
+                let answer: Awaited<ReturnType<typeof askSecret>>;
+                try {
+                    answer = await askSecret(placeholder, set);
+                } catch (err) {
+                    showError("Couldn't ask for the secret", err);
+                    return null;
+                }
+                if (answer === null) return null;
+                if (answer === "clear") return "";
+                // a new name each time, so a copy of this block keeps the secret it had
+                const name = newSecretName();
+                try {
+                    await vault.set(name, answer.value, PANEL_ID);
+                } catch (err) {
+                    showError("Couldn't keep the secret", err);
+                    return null;
+                }
+                vaulted = new Set([...vaulted, name]);
+                return name;
+            },
+        });
+        vault.list(PANEL_ID).then(
+            (names) => {
+                vaulted = new Set(names);
+                showSecrets();
+            },
+            (err) => showError("Couldn't read which secrets are set", err),
+        );
         let closed = false;
         let canvas: Canvas | undefined;
         let offRegistry: (() => void) | undefined;
@@ -302,6 +340,7 @@ export default function Editor(props: {
 
         onCleanup(() => {
             closed = true;
+            setSecretEditor(null);
             flows.dispose();
             offSaved();
             offRegistry?.();

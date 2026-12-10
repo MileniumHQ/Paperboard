@@ -1,9 +1,6 @@
-import fs from "node:fs/promises";
 import path from "node:path";
-import { SerialQueue } from "@mileniumhq/paperapi";
-import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import type { RustPlayer } from "./webrcon";
-import { unlessMissing } from "../../service/failures";
+import { SeenPlayers } from "../../service/seenPlayers";
 
 /** A player Paperboard has seen on the server, keyed by Steam id. */
 export interface RustSeen {
@@ -47,26 +44,15 @@ export function parseBansCfg(text: string): RustBan[] {
 
 /** The players file Paperboard keeps in the server folder, so backups carry it. */
 export class RustRoster {
-    private readonly queue = new SerialQueue();
-    constructor(private readonly root: string) {}
-
-    private get file() { return path.join(this.root, "rust-players.json"); }
-
-    async seen(): Promise<RustSeen[]> {
-        const text = await unlessMissing(fs.readFile(this.file, "utf8"), null);
-        if (text === null) return [];
-        const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error("rust-players.json is not a list");
-        return parsed as RustSeen[];
+    private readonly players: SeenPlayers<RustSeen>;
+    constructor(root: string) {
+        this.players = new SeenPlayers(path.join(root, "rust-players.json"), (p) => p.steamId);
     }
+
+    seen(): Promise<RustSeen[]> { return this.players.list(); }
 
     /** Records who is online now. */
     remember(players: readonly RustPlayer[], now = Date.now()): Promise<void> {
-        if (players.length === 0) return Promise.resolve();
-        return this.queue.run(async () => {
-            const byId = new Map((await this.seen()).map((p) => [p.steamId, p]));
-            for (const p of players) byId.set(p.steamId, { steamId: p.steamId, name: p.name, lastSeen: now });
-            await writeFileAtomic(this.file, JSON.stringify([...byId.values()], null, 2));
-        });
+        return this.players.remember(players.map((p) => ({ steamId: p.steamId, name: p.name })), now);
     }
 }

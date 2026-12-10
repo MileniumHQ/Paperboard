@@ -25,7 +25,7 @@ const TYPES = [
     "telegram-button", "telegram-chat", "telegram-message", "telegram-press", "telegram-user",
 ];
 // the panel's own: the blocks that run Bot Creator itself (botsBlocks.test.ts)
-const PANEL_COMMANDS = ["create-slash-command", "delete-bot", "delete-slash-command", "restart-bot", "turn-off-bot", "turn-on-bot"];
+const PANEL_COMMANDS = ["add-bot", "create-slash-command", "delete-bot", "delete-slash-command", "replace-bot-token", "restart-bot", "turn-off-bot", "turn-on-bot"];
 const PANEL_VALUES = ["bot", "bots", "create-command-option", "invite-link"];
 const PANEL_EVENTS = ["bot-added", "bot-connection-failed", "bot-deleted", "bot-offline", "bot-online"];
 const COMMANDS = [

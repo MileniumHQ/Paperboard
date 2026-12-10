@@ -9,13 +9,17 @@
 //   files    "Files Panel" offering Big File, a file bigger than one message
 //            can carry, made as it's read, and Measure, the size and SHA-256
 //            of a file it's handed, read as it comes
+//   secrets  "Secrets Panel" offering Secret Length, the length of a secret
+//            it's handed, and Refuse, which fails saying the text it's given
 //   window   another Blocks window: it makes the service's calls
-//            ({ do: "call", name, input }) and reads its state ({ do: "state" })
+//            ({ do: "call", name, input }), reads its state ({ do: "state" })
+//            and keeps a Secret block's secret in Blocks' vault
+//            ({ do: "vault", name, value })
 //
 // It says it is ready once its blocks are registered, and answers each
 // request the test sends over IPC.
 import { bigFile, measure } from "./bigFile";
-import { blockFile, blockFileStream, blocksApi, errorMessage, serviceClient, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
+import { blockFile, blockFileStream, blocksApi, errorMessage, readBlockSecret, secretsApi, serviceClient, type BlockFile, type BlockSecret, type BlockSet } from "@mileniumhq/paperapi";
 import { blocksContract } from "../../src/panel";
 
 const role = process.argv[2];
@@ -52,6 +56,29 @@ const SETS: Record<string, BlockSet> = {
             { id: "measure", name: "Measure", text: "measure {file}", inputs: { file: { type: "file", name: "File" } }, type: "text", read: async ({ file }: { file: BlockFile }) => measure(await blockFileStream(file)) },
         ],
     },
+    secrets: {
+        values: [
+            {
+                id: "secret-length",
+                name: "Secret Length",
+                text: "length of {token}",
+                inputs: { token: { type: "secret", name: "Token" } },
+                type: "number",
+                read: async ({ token }: { token: BlockSecret }) => (await readBlockSecret(token)).length,
+            },
+        ],
+        commands: [
+            {
+                id: "refuse",
+                name: "Refuse",
+                text: "Refuse {said}",
+                inputs: { said: { type: "text", name: "Text" } },
+                run: ({ said }: { said: string }) => {
+                    throw new Error(`the server refused ${said}`);
+                },
+            },
+        ],
+    },
     late: {
         commands: [
             {
@@ -72,6 +99,7 @@ async function answer(request: Record<string, any>): Promise<unknown> {
     if (request.do === "register" && SETS[role ?? ""]) return blocksApi.panel(panelId).register(SETS[role!]!);
     if (request.do === "call" && window) return (window.calls as Record<string, (input: unknown) => Promise<unknown>>)[request.name]!(request.input);
     if (request.do === "state" && window) return window.state.refresh();
+    if (request.do === "vault" && window) return secretsApi.set(request.name, request.value, panelId);
     if (request.do === "list") return blocksApi.list();
     throw new Error(`the ${role} panel does not do ${JSON.stringify(request)}`);
 }

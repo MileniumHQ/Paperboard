@@ -3,7 +3,7 @@
 // events the switched-on projects start from, keeps their schedules, and runs
 // them. service.ts hands it the daemon's; the tests hand it a registry,
 // storage in memory and a clock they turn.
-import { blockEntry, releaseBlockFiles, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
+import { blockEntry, releaseBlockFiles, type BackupContents, type BlockSecret, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
 import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
@@ -11,11 +11,15 @@ import { RUN_STOPPED } from "./lib/failure";
 import { isScheduleHat } from "./lib/schedule";
 import { ProjectStore, readPreview, type ProjectStorage } from "./lib/projects";
 import { DataStore } from "./lib/data";
+import { SECRET_NAME_PREFIX } from "./lib/secretNames";
 import { Scheduler, systemClock, type Clock } from "./lib/scheduler";
 import { MAX_LOG, PANEL_ID, blocksContract, type LogEntry, type PanelState, type SavedFlows } from "./panel";
 
 /** The most runs one project has at once, so a flow that starts its own project can't run away. */
 export const MAX_RUNS_PER_PROJECT = 50;
+
+/** How long a Secret block's secret no flow names stays in the vault, for an open editor's Undo. */
+export const SECRET_UNUSED_KEPT_MS = 24 * 60 * 60 * 1000;
 
 export interface RuntimeDeps {
     storage: ProjectStorage;
@@ -25,6 +29,21 @@ export interface RuntimeDeps {
     handle: BlocksHandle;
     /** the time the schedules keep; the computer's unless a test turns it */
     clock?: Clock;
+    /** Secret blocks' vault, and the secrets runs hand on */
+    secrets: RuntimeSecrets;
+}
+
+/** What the Secret blocks keep (Blocks' vault, by name), and the secrets a run hands on (the daemon's). */
+export interface RuntimeSecrets {
+    /** a Secret block's text; null when this computer's vault doesn't hold it */
+    get(name: string): Promise<string | null>;
+    /** every name in the vault */
+    names(): Promise<string[]>;
+    forget(name: string): Promise<void>;
+    /** a secret a run hands on, kept by the daemon */
+    keep(value: string): Promise<BlockSecret>;
+    read(secret: BlockSecret): Promise<string>;
+    release(secrets: BlockSecret[]): Promise<void>;
 }
 
 type SetState = ServiceContext<PanelState>["setState"];
@@ -38,7 +57,7 @@ const enabledStacks = (flows: SavedFlows) => (flows.workspace.blocks?.blocks ?? 
 // the hat of this panel's own "When a Flow Fails": a flow it starts that fails doesn't fire it again
 const FLOW_FAILED_HAT = registryBlockType({ kind: "event", panelId: PANEL_ID, entry: blockEntry("event", FLOW_FAILED_EVENT) });
 
-export function createRuntime({ storage, blocks, handle, clock = systemClock }: RuntimeDeps) {
+export function createRuntime({ storage, blocks, handle, secrets, clock = systemClock }: RuntimeDeps) {
     const store = new ProjectStore(storage);
     const data = new DataStore(storage);
     const announcer = new BlocksAnnouncer(handle);
@@ -54,6 +73,8 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
     // how far each running block that says so has come, by project and block, with the call that said
     // it: when two runs of one block overlap, the newer call's progress shows, and only its end clears it
     const progress = new Map<string, Map<string, { done: number; call: symbol }>>();
+    // when each vault name was first seen named by no flow, to forget it a day on
+    const unusedSince = new Map<string, number>();
 
     /** A block's progress, or (null) that its call ended: every window of the project hears it. */
     function blockProgress(project: string, blockId: string, call: symbol, done: number | null): void {
@@ -164,11 +185,51 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
                 return untilStopped(signal, blocks.property(typeRef, field, value, at(target, computer)));
             },
             log: (text, blockId) => log(project, "info", text, blockId),
-            // a file no flow lets go of is deleted a day after it was last used, so one that wasn't only waits longer
-            release: (files) =>
-                releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
+            // a file or a secret no flow lets go of is forgotten a day after it was last used, so one that wasn't only waits longer
+            release: async (files, given) => {
+                await Promise.all([
+                    releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
+                    secrets.release(given).catch((err: unknown) => log(project, "error", `The secrets this flow was given are kept a day longer: ${errorMessage(err)}`)),
+                ]);
+            },
+            secret: async (name) => {
+                const text = await secrets.get(name);
+                if (!text) throw new Error("This secret isn't set on this computer. Click it to set it");
+                return secrets.keep(text);
+            },
+            readSecret: (secret) => secrets.read(secret),
             data: projectData(project),
         };
+    }
+
+    /**
+     * Forgets the Secret blocks' secrets no project's flows have named for a
+     * day. Not at once: any open editor, on this computer or another, may
+     * have just set one its next save names, or have one its Undo brings back.
+     * Nothing goes while a project couldn't be read: its flows may name any.
+     */
+    async function forgetUnusedSecrets(): Promise<void> {
+        const named = store.secretNames();
+        if (!named) return;
+        const now = clock.now();
+        try {
+            const names = new Set(await secrets.names());
+            for (const name of unusedSince.keys()) if (!names.has(name)) unusedSince.delete(name);
+            for (const name of names) {
+                if (!name.startsWith(SECRET_NAME_PREFIX)) continue;
+                if (named.has(name)) {
+                    unusedSince.delete(name);
+                    continue;
+                }
+                const since = unusedSince.get(name) ?? now;
+                unusedSince.set(name, since);
+                if (now - since < SECRET_UNUSED_KEPT_MS) continue;
+                await secrets.forget(name);
+                unusedSince.delete(name);
+            }
+        } catch (err) {
+            throw new Error(`The secrets no flow uses anymore weren't removed: ${errorMessage(err)}`);
+        }
     }
 
     /** A project's Data, as its flows use it; a project deleted while its flow ran has none. */
@@ -329,11 +390,30 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         }
     };
 
+    /** Deletes a project with its flows' runs, its log and its Data; the secrets only it named go a day on. */
+    async function deleteProject(project: string): Promise<void> {
+        try {
+            await changing(store.remove(project));
+        } finally {
+            // a deleted project's flows stop with it, also when its file couldn't be removed after
+            if (!store.has(project)) {
+                stop(project);
+                setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
+            }
+        }
+        // its Data goes with it; the project is deleted by now, so Data that stays says only that
+        await data.remove(project).catch((why: unknown) => {
+            throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
+        });
+        await forgetUnusedSecrets();
+    }
+
     const calls = {
         loadFlows: call(({ project }) => store.flows(project)),
         saveFlows: call(async ({ project, flows, preview, by }) => {
             const saved = await changing(store.save(project, flows, readPreview(preview)));
             onSaved({ project, by });
+            await forgetUnusedSecrets();
             return saved;
         }),
         runFlows: call(({ project }) => runProject(project)),
@@ -344,21 +424,7 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
         createProject: call(({ name, flows }) => changing(store.create(name, flows))),
         updateProject: call(({ project, name, enabled }) => changing(store.update(project, { name, enabled }))),
         duplicateProject: call(({ project }) => changing(store.duplicate(project))),
-        deleteProject: call(async ({ project }) => {
-            try {
-                await changing(store.remove(project));
-            } finally {
-                // a deleted project's flows stop with it, also when its file couldn't be removed after
-                if (!store.has(project)) {
-                    stop(project);
-                    setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
-                }
-            }
-            // its Data goes with it; the project is deleted by now, so Data that stays says only that
-            await data.remove(project).catch((why: unknown) => {
-                throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
-            });
-        }),
+        deleteProject: call(({ project }) => deleteProject(project)),
         readProjects: async () => {
             if ((await read) === null) return;
             read = open();
@@ -405,6 +471,10 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
                     setEnabled: async (id, enabled) => void (await changing(store.update(id, { enabled }))),
                     run: runProject,
                     stop: (id) => stop(store.summaryOf(id).id),
+                    create: async (name) => (await changing(store.create(name))).id,
+                    rename: async (id, name) => void (await changing(store.update(id, { name }))),
+                    duplicate: async (id) => (await changing(store.duplicate(id))).id,
+                    delete: (id) => deleteProject(store.summaryOf(id).id),
                 }),
                 projectIds(),
             );

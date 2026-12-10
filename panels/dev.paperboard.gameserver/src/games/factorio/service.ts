@@ -17,7 +17,7 @@ import { newestRelease } from "./catalog";
 import { dataIn, executableIn, installedRelease, installRelease, toolProcessId, toolRunner, type ToolRunner } from "./install";
 import { FactorioLists, LIST_FILES, parseOnline, playerName, type FactorioList } from "./lists";
 import { modListFor, optionValue, playerDataWithoutSecrets, publicProblem, saveName, seedValue, serverSettings, setting, spaceAgeOn } from "./settings";
-import { discardUpload, importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, UPLOAD_DIR } from "./saves";
+import { importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, uploads } from "./saves";
 
 const GAME = "factorio";
 const PROC = "factorio-server";
@@ -41,13 +41,6 @@ const SAVED = /\bSaving finished$|\bSaving progress: 100(?:\.0+)?%$/;
 const VERSION = /^\s*[\d.]+ \d{4}-\d\d-\d\d [\d:]+; Factorio (\d+\.\d+\.\d+) \(build/;
 /** "2026-11-27 03:08:39 [CHAT] <server>: hello", or a player's name before the colon */
 const CHAT = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[CHAT\] (.+?): (.*)$/;
-
-/** Nauvis's evolution factor in /evolution's answer, as a fraction. */
-export function parseEvolution(reply: string): number | null {
-    const line = reply.split(/\r?\n/).find((l) => l.includes("[planet=nauvis]")) ?? reply.split(/\r?\n/)[0] ?? "";
-    const m = /Evolution factor: (\d+(?:\.\d+)?)/.exec(line);
-    return m ? Number(m[1]) : null;
-}
 
 /** One server's part of the game: its process, console, saves and lists are its own. */
 export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)): GameService {
@@ -281,16 +274,6 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 values: [
                     listValue("admins", "Admins", "shield_person", "The players on Factorio's admin list", "admins"),
                     listValue("whitelisted-players", "Whitelisted Players", "how_to_reg", "The players on Factorio's whitelist", "whitelist"),
-                    {
-                        id: "evolution",
-                        name: "Evolution",
-                        category: "Worlds",
-                        icon: "bug_report",
-                        description: "How far Nauvis's enemies have evolved, from 0 to 1, as the running server says; none while it's offline",
-                        type: "number",
-                        optional: true,
-                        read: async () => (await runGameCall(ctx, "factorioStatus", undefined)).evolution,
-                    },
                 ],
             }, worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "factorioWorlds", undefined),
@@ -301,7 +284,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 remove: (name) => runGameCall(ctx, "factorioWorldDelete", { name }),
                 file: async (name) => saveFile(await dataDir(), name),
                 upload: {
-                    dir: UPLOAD_DIR,
+                    dir: uploads.dir,
                     extension: ".zip",
                     inspect: (file) => runGameCall(ctx, "factorioWorldInspect", { file }),
                     add: (file, name) => runGameCall(ctx, "factorioWorldImport", { file, name }),
@@ -328,16 +311,14 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 await loadOptions();
                 return ctx.state.gameSettings;
             }),
-            factorioRelease: async () => ({ host: hostSupportHere(factorio), ...(await releaseStatus()), size: newestRelease.size }),
+            factorioRelease: async () => ({ host: hostSupportHere(factorio), installed: (await releaseStatus()).installed }),
             factorioInstall: async () => { await install(); return true; },
             factorioStatus: async () => {
-                const online = ctx.state.serverStatus === "online";
                 const mods = await unlessMissing(fs.readFile(await modList(), "utf8"), null);
                 return {
                     world: activeName(),
                     // a start matches the mods to its map; before the first, the next map's choice
                     spaceAge: mods === null ? setting("spaceAge", saved()) !== false : spaceAgeOn(mods),
-                    evolution: online ? parseEvolution(await rcon().exec("/evolution")) : null,
                 };
             },
             factorioWorlds: async () => listWorlds(await dataDir(), activeName()),
@@ -368,7 +349,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 if (activeName() === null) await ctx.updateSettings({ save: saveName(name) });
                 return true;
             }),
-            factorioWorldDiscard: async (ctx, { file }) => { await discardUpload(await ctx.root(), file); return true; },
+            factorioWorldDiscard: async (ctx, { file }) => { await uploads.discard(await ctx.root(), file); return true; },
             factorioPlayers: async () => ({
                 seen: await lists().seen(),
                 online: players.online().map((p) => p.name),

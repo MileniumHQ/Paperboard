@@ -38,6 +38,7 @@ import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
 import { BlockFiles, blockFilesFor } from "./blockFiles";
+import { BlockSecrets, blockSecretsFor } from "./blockSecrets";
 import { portRegistryFor } from "../rpc/ports";
 import { problemsFor } from "../rpc/problems";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
@@ -281,6 +282,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
     backupServiceFor(engine).usePeers(peers);
     blockFilesFor(engine, () => new BlockFiles(path.join(getLocalDir(), "block-files"), () => peers.ownId())).open(peers);
+    blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
@@ -350,6 +352,7 @@ function daemonLifecycle(parts: DaemonParts) {
         selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
+        blockSecretsFor(engine).stop();
         // one a transfer still holds open is gone at the next start (open wipes the folder)
         try { blockFilesFor(engine).stop(); }
         catch (err) { logger.warn("[Paperboard Server] the files blocks were handing on weren't all deleted:", err); }
@@ -410,6 +413,7 @@ function daemonLifecycle(parts: DaemonParts) {
             step("sweeping remaining workloads", () => engine.killAllClients());
             // once nothing can still be writing one
             step("deleting the files blocks were handing on", () => blockFilesFor(engine).stop());
+            step("forgetting the secrets blocks were handing on", () => blockSecretsFor(engine).stop());
             process.off("exit", onExit);
             if (!config.noAuth && !config.headless) {
                 process.exit(0);
@@ -525,6 +529,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 server.close();
             } catch (closeErr) { logger.warn("[Paperboard Server] the servers that failed to listen did not close:", closeErr); }
             engine.releaseAllClients();
+            blockSecretsFor(engine).stop();
             try { blockFilesFor(engine).stop(); }
             catch (stopErr) { logger.warn("[Paperboard Server] the failed attempt's block files did not close:", stopErr); }
             try { auth.dispose(); }

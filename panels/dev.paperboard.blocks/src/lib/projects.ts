@@ -8,6 +8,7 @@ import { readFlows } from "./flows";
 import { isHat } from "./interpreter";
 import { errorMessage, isRecord } from "@mileniumhq/paperapi";
 import { HeldQueue } from "./heldQueue";
+import { secretNamesIn } from "./secretNames";
 
 /** the project index, in the panel's files */
 export const PROJECTS_FILE = "projects.json";
@@ -189,6 +190,16 @@ export class ProjectStore {
         const project = this.require(id);
         if (project.loadError) throw new Error(`"${project.meta.name}" couldn't be read: ${project.loadError}`);
         return project.flows;
+    }
+
+    /** Every vault name the projects' Secret blocks name; null while a project couldn't be read, since its flows may name any. */
+    secretNames(): Set<string> | null {
+        const named = new Set<string>();
+        for (const project of this.projects.values()) {
+            if (project.loadError) return null;
+            secretNamesIn(project.flows.workspace, named);
+        }
+        return named;
     }
 
     has(id: unknown): boolean {

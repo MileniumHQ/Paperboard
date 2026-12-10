@@ -7,7 +7,7 @@ import { gameServer } from "./helpers/game";
 import { readTree, tempDir, writeTree } from "./helpers/tmp";
 import { keptFile, linkFolder } from "../src/games/serviceKit";
 import { PlayerStore, formatBanlist, parseBanlist } from "../src/games/terraria/roster";
-import { importUpload, inspectUpload, trashWorld, UPLOAD_DIR } from "../src/games/terraria/worldStore";
+import { importUpload, inspectUpload, trashWorld, uploads } from "../src/games/terraria/worldStore";
 import { terrariaWorld } from "./helpers/terrariaWorld";
 
 let daemon: TestDaemon;
@@ -165,18 +165,18 @@ describe("other games' files", () => {
 
     test("an uploaded Terraria world never replaces one already there, and a non-world is refused and removed", async () => {
         const root = tempDir();
-        fs.mkdirSync(path.join(root, UPLOAD_DIR), { recursive: true });
+        fs.mkdirSync(path.join(root, uploads.dir), { recursive: true });
         writeTree(root, { "worlds/Island.wld": "the user's island" });
         const upload = (name: string, bytes: Uint8Array) => {
             const file = `upload-${name.padStart(8, "0")}-0000-4000-8000-000000000000.wld`;
-            fs.writeFileSync(path.join(root, UPLOAD_DIR, file), bytes);
+            fs.writeFileSync(path.join(root, uploads.dir, file), bytes);
             return file;
         };
         const island = upload("1", terrariaWorld("Island"));
         expect(await inspectUpload(root, island)).toMatchObject({ header: { name: "Island", width: 4200, height: 1200 }, suggestedName: "Island 2" });
         await expect(importUpload(root, island, "island")).rejects.toThrow('A world named "island" already exists');
         expect(fs.readFileSync(path.join(root, "worlds", "Island.wld"), "utf8")).toBe("the user's island");
-        expect(fs.existsSync(path.join(root, UPLOAD_DIR, island))).toBe(false);
+        expect(fs.existsSync(path.join(root, uploads.dir, island))).toBe(false);
 
         const second = upload("2", terrariaWorld("Island"));
         await importUpload(root, second, "Island 2");
@@ -184,7 +184,7 @@ describe("other games' files", () => {
 
         const notWorld = upload("3", new TextEncoder().encode("PK\u0003\u0004 a zip"));
         await expect(inspectUpload(root, notWorld)).rejects.toThrow("This is not a Terraria world");
-        expect(fs.readdirSync(path.join(root, UPLOAD_DIR))).toEqual([]);
+        expect(fs.readdirSync(path.join(root, uploads.dir))).toEqual([]);
         await expect(importUpload(root, "../worlds/Island.wld", "x")).rejects.toThrow("Choose a world to upload");
     });
 });

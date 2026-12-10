@@ -3,10 +3,9 @@ import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { Server } from "../../service/server";
-import { PANEL_ID } from "../../service/contract";
 import { unlessMissing } from "../../service/failures";
 import { runInstallerProcess, type InstallerResult, type InstallerRun } from "../../service/installerProcess";
-import { activateRelease } from "../releaseSwap";
+import { installDownload } from "../download/install";
 import { ARCHIVE_ROOT, EXECUTABLE, releaseFor, type FactorioRelease } from "./catalog";
 import { endpoint } from "../../lib/endpoints";
 
@@ -63,8 +62,6 @@ async function onlyFilesAndFolders(dir: string): Promise<void> {
 export async function unpackRelease(archive: string, staging: string, release: FactorioRelease, run: ToolRunner, id: string): Promise<void> {
     const { size } = await fs.stat(archive);
     if (size !== release.size || (await sha256Of(archive)) !== release.sha256) throw new Error("Factorio's download doesn't match the size and SHA-256 its publisher lists; nothing was installed");
-    await fs.rm(staging, { recursive: true, force: true });
-    await fs.mkdir(staging, { recursive: true });
     let result: InstallerResult;
     try {
         result = await run({ id, command: "tar", args: ["-xJf", archive, "-C", staging, "--no-same-owner"], cwd: staging, timeoutMs: 10 * 60_000 });
@@ -93,36 +90,11 @@ export async function unpackRelease(archive: string, staging: string, release: F
 export async function installRelease(ctx: Server, version: string, run: ToolRunner, signal?: AbortSignal): Promise<void> {
     const release = releaseFor(version);
     const url = `${await endpoint("factorio")}${release.path}`;
-    const root = await ctx.root();
-    const archive = ".factorio-download.tar.xz";
-    const staging = path.join(root, ".factorio-install");
-    const target = path.join(root, "install");
-    ctx.setState({ installProgress: { stage: "downloading", percent: 0 } });
-    let lastProgress = -1;
-    let lastStage = "";
-    try {
-        await ctx.files.download({
-            appId: PANEL_ID, targetPath: archive, url, sha256: release.sha256, signal,
-            onProgress: (p) => {
-                const percent = Math.floor(p.percent);
-                if (percent === lastProgress && p.stage === lastStage) return;
-                lastProgress = percent;
-                lastStage = p.stage;
-                const bytes = p.bytesLoaded !== undefined && p.bytesTotal ? { bytes: { done: p.bytesLoaded, total: p.bytesTotal } } : {};
-                ctx.setState({ installProgress: { stage: p.stage === "starting" ? "downloading" : p.stage, percent, ...bytes } });
-            },
-        });
-        ctx.setState({ installProgress: { stage: "installing", percent: 0 } });
-        await unpackRelease(path.join(root, archive), staging, release, run, toolProcessId(ctx));
-        const record: InstalledRelease = { version: release.version, sha256: release.sha256, source: url };
-        await fs.writeFile(path.join(staging, RECORD), JSON.stringify(record, null, 2));
-        await activateRelease(staging, target, "Factorio");
-        ctx.setState({ installProgress: { stage: "completed", percent: 100 } });
-    } catch (err) {
-        ctx.setState({ installProgress: { stage: "error", percent: 0 } });
-        throw err;
-    } finally {
-        await fs.rm(path.join(root, archive), { force: true });
-        await fs.rm(staging, { recursive: true, force: true });
-    }
+    const record: InstalledRelease = { version: release.version, sha256: release.sha256, source: url };
+    await installDownload(ctx, {
+        id: "factorio", name: "Factorio", url, sha256: release.sha256, extension: ".tar.xz",
+        target: path.join(await ctx.root(), "install"),
+        unpack: (archive, staging) => unpackRelease(archive, staging, release, run, toolProcessId(ctx)),
+        record: { file: RECORD, data: record },
+    }, signal);
 }

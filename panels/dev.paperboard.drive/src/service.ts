@@ -249,12 +249,15 @@ async function copyVersion({ target, backupId, locationId }: Version, paths: str
     }
 }
 
+/** Stops showing a linked folder, and backing it up. */
+async function unlink(id: string): Promise<void> {
+    await ready().unlink(id);
+    await protection!.unprotectPlace(id);
+}
+
 const calls: CallHandlers<typeof driveContract> = {
     link: ({ folder }) => ready().link(folder),
-    unlink: async ({ id }) => {
-        await ready().unlink(id);
-        await protection!.unprotectPlace(id);
-    },
+    unlink: ({ id }) => unlink(id),
     eject: ({ id }) => ready().eject(id),
     browse: ({ folder }) => ready().browse(folder),
     list: async ({ place, folder }) => (await drive(place)).list(folder),
@@ -273,7 +276,8 @@ const calls: CallHandlers<typeof driveContract> = {
     },
     bring: async ({ place, folder, from, effect, exists }) => {
         const other = (await isThisComputer(from.computer)) ? { drive: await drive(from.place), place: from.place } : { remote: remoteDrive(from.computer, from.place) };
-        return transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
+        const started = await transfers!.bring({ place, folder, effect, exists, paths: from.paths, from: other });
+        return { taken: started.taken, id: "id" in started ? started.id : null };
     },
     bringBackups: ({ place, folder, backups }) => transfers!.bringBackups(place, folder, backups),
     packBackup: async ({ backup }) => {
@@ -303,7 +307,7 @@ const calls: CallHandlers<typeof driveContract> = {
     // quiet: a place that isn't here has no starred files to show
     starred: () => stars!.list((place) => drive(place).catch(() => null)),
     star: ({ place, paths, starred }) => starsChanged(stars!.set(place, paths, starred)),
-    zip: ({ place, paths }) => transfers!.zip(place, paths),
+    zip: async ({ place, paths }) => ({ id: (await transfers!.zip(place, paths)).id }),
     makeFolders: async ({ place, folder, paths }) => {
         const made = await (await drive(place)).makeTree(folder, paths);
         changed(place, [folder]);
@@ -313,7 +317,7 @@ const calls: CallHandlers<typeof driveContract> = {
     protectChange: ({ id, ...change }) => protection!.change(id, change),
     unprotect: ({ id }) => protection!.unprotect(id),
     backUp: ({ id }) => protection!.backUp(id),
-    bringVersion: ({ place, folder, version, paths, exists }) => transfers!.bringVersion(place, folder, version, paths, exists),
+    bringVersion: async ({ place, folder, version, paths, exists }) => ({ id: (await transfers!.bringVersion(place, folder, version, paths, exists)).id }),
     oldFile: ({ version, path: file }) => oneAtATime(PANEL_ID, version.target, async () => {
         const { dir, drop } = await packInto();
         try {
@@ -496,6 +500,16 @@ export default definePanelService({
                     removeFromTrash: (ids) => follows!.removeFromTrash(OWN_PLACE, opened.own.trash, ids),
                     star: (paths, starred) => starsChanged(stars!.set(OWN_PLACE, paths, starred)),
                     starred: async () => (await stars!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
+                    computers: () => computersApi.list(),
+                    source: async (computer) => (computer === null || (await isThisComputer(computer)) ? { drive: opened.own, place: OWN_PLACE } : { remote: remoteDrive(computer, OWN_PLACE) }),
+                    transfers: transfers!,
+                    everywhere: () => backupApi.everywhere(PANEL_ID),
+                    namesIn: async ({ target, backupId, locationId }, folder) => (await backupApi.contents(PANEL_ID, backupId, folder, { target, locationId })).entries.map(({ name }) => name),
+                    places: () => opened.list(),
+                    link: (folder) => opened.link(folder),
+                    unlink,
+                    eject: (id) => opened.eject(id),
+                    recents: async () => (await recents!.list(async (place) => (place === OWN_PLACE ? opened.own : null))).map(({ entry }) => entry.path),
                 },
                 (folders) => changed(OWN_PLACE, folders),
             ),

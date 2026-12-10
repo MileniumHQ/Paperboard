@@ -143,6 +143,7 @@ interface BlockSet {
                     <tr><td><PaperCode>color</PaperCode></td><td>A hex color, such as <PaperCode>#3366ff</PaperCode>.</td></tr>
                     <tr><td><PaperCode>url</PaperCode></td><td>A web address.</td></tr>
                     <tr><td><PaperCode>file</PaperCode>, <PaperCode>image</PaperCode></td><td>A <PaperLink href="#files">file</PaperLink>, as big as the disk lets it be. An image is a file of an <PaperCode>image/*</PaperCode> type.</td></tr>
+                    <tr><td><PaperCode>secret</PaperCode></td><td>A <PaperLink href="#secrets">key, token or password</PaperLink>, never shown.</td></tr>
                     <tr><td><PaperCode>any</PaperCode></td><td>Anything.</td></tr>
                     <tr><td><PaperCode>list&lt;type&gt;</PaperCode></td><td>A list of that type, four deep at most.</td></tr>
                     <tr><td><PaperCode>player</PaperCode></td><td>One of the panel's own types.</td></tr>
@@ -235,6 +236,35 @@ values: [{
                 <li>A file lasts until the flow that got it ends, or a day after it was last used. Don't keep one: save what you need from it during the call. A flow can't put one in Data, and an event can't carry one.</li>
                 <li>A socket of either type takes a file or an image. A block that takes an image refuses a file of another type when it runs: <PaperCode>{`expected an image, got world.zip, which is application/zip`}</PaperCode>.</li>
                 <li>Check what's inside when it matters. The media type is what the file says it is. <PaperCode>mediaTypeOf(name)</PaperCode> gives a common file's type by its extension, for a file you make.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="secrets">Secrets</PaperText>
+            <PaperText preset="body" as="p">
+                A secret is a key, a token or a password a flow hands on without showing it. Like a file, it's a small handle, and its text stays with the daemon of the computer that made it.
+                A person sets one in a Secret block, and the flow keeps only its name. Blocks shows it as <PaperCode>•••••</PaperCode> in its log, its errors and to agents.
+                Read the one a block was given with <PaperCode>readBlockSecret</PaperCode>, and give one with <PaperCode>blockSecret</PaperCode>. These work in a panel's service, never in its page.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { blockSecret, readBlockSecret, type BlockSecret } from "@mileniumhq/paperapi";
+
+commands: [{
+    id: "add-bot",
+    name: "Add Bot",
+    text: "Add a bot with {token}",
+    inputs: { token: { type: "secret", name: "Token" } },
+    run: async ({ token }: { token: BlockSecret | string }) => addBot(await readBlockSecret(token)),
+}],
+values: [{
+    id: "api-key",
+    name: "API Key",
+    type: "secret",
+    read: () => blockSecret(apiKey),
+}],`}
+            </PaperCode>
+            <PaperTextList>
+                <li>A <PaperCode>secret</PaperCode> input's socket takes a Secret block, but a variable or an agent can still give it text, so <PaperCode>readBlockSecret</PaperCode> takes either. A <PaperCode>text</PaperCode> or <PaperCode>url</PaperCode> input given a secret gets its text.</li>
+                <li>Never log, show or give back a secret's text. Keep it in <PaperLink href="/docs/developers/settings-and-secrets/">secretsApi</PaperLink> if it has to last.</li>
+                <li>A panel can read only a secret it made or was handed. Like a file, it lasts until the flow that got it ends, or a day after it was last used. A flow can't put one in Data, and an event can't carry one.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="blocks">Commands, values and events</PaperText>

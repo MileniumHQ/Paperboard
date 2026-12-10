@@ -205,9 +205,6 @@ const terrariaWorldHeader = shape.object({
     width: shape.number(),
     height: shape.number(),
     gameMode: shape.number(),
-    evil: shape.oneOf("corruption", "crimson"),
-    hardmode: shape.boolean(),
-    bosses: shape.list(shape.text()),
 });
 const terrariaRelease = shape.object({ version: shape.text(), directory: shape.text(), path: shape.text(), size: shape.number(), sha256: shape.text() });
 
@@ -659,7 +656,6 @@ const terrariaCalls = {
         output: shape.object({
             releases: shape.list(terrariaRelease),
             tmodloaderReleases: shape.list(shape.object({ ...terrariaRelease.fields, terraria: shape.text(), runtime: shape.text() })),
-            host: hostSupport,
             hosts: shape.object({ vanilla: hostSupport, tmodloader: hostSupport }),
         }),
     },
@@ -817,14 +813,14 @@ const valheimCalls = {
 
 const factorioName = shape.object({ name: shape.text() });
 const factorioCalls = {
-    /** the release installed and the newest Paperboard installs, and whether this computer runs it */
+    /** the release installed, and whether this computer runs Factorio */
     factorioRelease: {
-        output: shape.object({ host: hostSupport, installed: shape.nullable(text), latest: text, updateAvailable: shape.boolean(), size: shape.number() }),
+        output: shape.object({ host: hostSupport, installed: shape.nullable(text) }),
     },
     // the download is about 60 MB, then unpacking: minutes on a slow line
     factorioInstall: { output: done, timeoutMs: null, changes: true },
-    /** the world a start plays, whether it is a Space Age one, and, while it runs, Nauvis's evolution */
-    factorioStatus: { output: shape.object({ world: shape.nullable(text), spaceAge: shape.boolean(), evolution: shape.nullable(shape.number()) }) },
+    /** the world a start plays, and whether it is a Space Age one */
+    factorioStatus: { output: shape.object({ world: shape.nullable(text), spaceAge: shape.boolean() }) },
     factorioWorlds: {
         output: shape.list(shape.object({ name: text, active: shape.boolean(), generated: shape.boolean(), modified: shape.number(), bytes: shape.number() })),
     },

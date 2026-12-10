@@ -485,6 +485,14 @@ export const RPC = {
     // another computer's daemon takes a file a block gave here to the block it's handed to there, for the panel that
     // was given it: the answer says what it is, and the file comes over HTTP (blockFiles.ts in the daemon)
     "blocks:file-lend": { params: object({ ref: text(32), panelId: shape.nullable(panelId()) }), host: true },
+    // a secret a block gives: this daemon keeps its text and answers with a BlockSecret, which only the panels a
+    // call hands it to may read (blockSecrets.ts in the daemon)
+    "blocks:secret-keep": { params: object({ value: anyText() }) },
+    "blocks:secret-read": { params: object({ secret: object({ secret: text(32), computer: text(128) }) }) },
+    // as blocks:file-release, for secrets
+    "blocks:secret-release": { params: object({ secrets: list(object({ secret: text(32), computer: text(128) })), as: opt(panelId()) }) },
+    // as blocks:file-lend: another computer's daemon takes a secret kept here to the panel it's handed to there
+    "blocks:secret-lend": { params: object({ secret: text(32), panelId: shape.nullable(panelId()) }), host: true },
 } as const satisfies Record<string, RpcDefinition>;
 
 type Ack = { success?: boolean };
@@ -641,6 +649,10 @@ export interface RpcResults {
     "blocks:emit": Ack;
     "blocks:file-release": { released: number };
     "blocks:file-lend": { name: string; type: string; size: number };
+    "blocks:secret-keep": { secret: string; computer: string };
+    "blocks:secret-read": { value: string };
+    "blocks:secret-release": { released: number };
+    "blocks:secret-lend": { value: string };
 }
 
 export type RpcAction = keyof typeof RPC;

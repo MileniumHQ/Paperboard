@@ -11,8 +11,9 @@ import { InvalidParamsError } from "@mileniumhq/paperapi/protocol";
 import { rpcErrorCode } from "./errors";
 import { resourcePanelId } from "../security/principal";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
-import { blockFilesIn } from "@mileniumhq/paperapi/blocksSchema";
+import { blockFilesIn, blockSecretsIn } from "@mileniumhq/paperapi/blocksSchema";
 import { blockFilesFor } from "../server/blockFiles";
+import { blockSecretsFor } from "../server/blockSecrets";
 
 export function ownNamespace(panelId: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), panelId)!;
@@ -127,28 +128,36 @@ export const blocksRpc = rpcModule({
             const onProgress = progress ? (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) : undefined;
             const calls = waitingOn(ctx.ws);
             if (callId !== undefined && calls.named.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
-            // the files it hands on become the called panel's to read, and those it gives back its caller's
+            // the files and secrets it hands on become the called panel's to read, and those it gives back its caller's
             const files = blockFilesFor(ctx.engine);
+            const secrets = blockSecretsFor(ctx.engine);
             const caller = ctx.callerPanelId();
             const cancel = new AbortController();
             calls.all.add(cancel);
             if (callId !== undefined) calls.named.set(callId, cancel);
             if (ctx.ws.readyState !== WebSocket.OPEN) cancel.abort(new Error(STOPPED_WAITING));
             let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
+            let handedSecrets: Awaited<ReturnType<typeof secrets.handOn>> | undefined;
             let answer: unknown;
             try {
-                handed = await files.handOn(request ?? null, caller, panelId, cancel.signal);
+                handedSecrets = await secrets.handOn(request ?? null, caller, panelId, cancel.signal);
+                handed = await files.handOn(handedSecrets.request, caller, panelId, cancel.signal);
                 answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, cancel.signal);
                 return answer;
             } finally {
                 calls.all.delete(cancel);
                 if (callId !== undefined) calls.named.delete(callId);
+                if (handedSecrets) secrets.settle(handedSecrets.brought, answer, panelId, caller);
                 if (handed) await files.settle(handed.brought, answer, panelId, caller);
             }
         }),
     // a panel lets go as itself; only a host (another computer's daemon) lets go for a panel it names
     "blocks:file-release": async ({ files, as }, ctx) => ({ released: await blockFilesFor(ctx.engine).release(files, ctx.callerPanelId() ?? as ?? null) }),
     "blocks:file-lend": ({ ref, panelId }, ctx) => blockFilesFor(ctx.engine).lend(ref, panelId),
+    "blocks:secret-keep": ({ value }, ctx) => blockSecretsFor(ctx.engine).keep(value, ctx.callerPanelId()),
+    "blocks:secret-read": ({ secret }, ctx) => ({ value: blockSecretsFor(ctx.engine).read(secret, ctx.callerPanelId()) }),
+    "blocks:secret-release": async ({ secrets, as }, ctx) => ({ released: await blockSecretsFor(ctx.engine).release(secrets, ctx.callerPanelId() ?? as ?? null) }),
+    "blocks:secret-lend": ({ secret, panelId }, ctx) => blockSecretsFor(ctx.engine).lend(secret, panelId),
     "blocks:cancel": ({ callId }, ctx) => {
         const cancel = waiting.get(ctx.ws)?.named.get(callId);
         cancel?.abort(new Error(STOPPED_WAITING));
@@ -162,8 +171,9 @@ export const blocksRpc = rpcModule({
         if (kind !== "event" && kind !== "value") {
             throw new InvalidParamsError(`Only events fire and only values change; "${entry}" is neither`);
         }
-        // a file is given to whom a call hands it, and an event has no one to give it to
+        // a file or a secret is given to whom a call hands it, and an event has no one to give it to
         if (blockFilesIn(payload).length) throw new InvalidParamsError("An event can't carry a file; give it from a command or a value");
+        if (blockSecretsIn(payload).length) throw new InvalidParamsError("An event can't carry a secret; give it from a command or a value");
         ctx.broadcastEvent(`blocks:${owner}:${entry}`, payload ?? null);
         return { success: true };
     },

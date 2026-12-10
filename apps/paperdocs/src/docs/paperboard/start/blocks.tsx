@@ -38,6 +38,9 @@ export default function BlocksDoc() {
                 When it is off, the project's flows don't start on their events. <b>Run</b> still works.
                 Blocks saves your changes as you make them.
             </PaperText>
+            <PaperText preset="body" as="p">
+                Flows can manage projects too. The <b>Projects</b> section of the Library can create, rename, copy, delete, turn on, run and stop them, and start a flow when another one fails.
+            </PaperText>
 
             <PaperText preset="subheader" as="h2" id="build-a-flow">Build a flow</PaperText>
             <PaperTextList ordered>
@@ -123,6 +126,15 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 A project keeps up to 1000 keys and 512 KB of data. Data is in Blocks' backups, and loading a backup brings back its data.
                 Deleting a project deletes its data; <b>Make a copy</b> starts with none.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="secrets">Keys, tokens and passwords</PaperText>
+            <PaperText preset="body" as="p">
+                Put a key, a token or a password in a <b>Secret</b> block, in <b>Text</b>. Select it to type the secret; select it again to replace or clear it.
+                It shows as <PaperCode>•••••</PaperCode> everywhere: on the canvas, in the log and in errors. It goes into any hole that takes text.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                A secret stays on the computer it was typed on. An exported project, a backup or another computer has the block but not the secret, so set it again there.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="variables">Variables</PaperText>
