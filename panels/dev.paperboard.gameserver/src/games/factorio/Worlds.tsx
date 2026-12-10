@@ -1,7 +1,6 @@
-import { createSignal, For } from "solid-js";
 import { PaperTable, formatBytes } from "@mileniumhq/paperui";
 import { PANEL_ID } from "../../service/contract";
-import { GameOptionItem } from "../../components/GameOptions";
+import { createGenerationForm } from "../../components/GameOptions";
 import WorldsPage from "../../components/WorldsPage";
 import { useServer } from "../../lib/server";
 import { options } from "./index";
@@ -10,13 +9,10 @@ import type { FactorioWorld } from "./saves";
 
 const SAVE_FILTERS = [{ name: "Factorio saves", extensions: ["zip"] }];
 const UPLOAD_DIR = ".factorio-upload";
-const GENERATION = options.filter((field) => field.scope === "world");
 
 /** Factorio's worlds: its saves, one zip each in the server's saves folder. */
 export default function FactorioWorlds() {
     const { calls, files } = useServer();
-    // New World: the preset, seed and expansion the game makes it with
-    const [generation, setGeneration] = createSignal<Record<string, unknown>>({});
 
     return (
         <WorldsPage
@@ -45,32 +41,7 @@ export default function FactorioWorlds() {
                 takenNames: (worlds) => worlds.map((w) => w.name),
                 namePattern: SAVE_NAME,
                 nameHint: "Letters, numbers, spaces, _, . and - only, starting with a letter or number.",
-                create: {
-                    defaultName: (taken) => {
-                        const free = (name: string) => !taken.some((t) => t.toLowerCase() === name.toLowerCase());
-                        if (free("World")) return "World";
-                        for (let n = 2; ; n++) if (free(`World ${n}`)) return `World ${n}`;
-                    },
-                    load: async () => {
-                        const saved = await calls.readGameOptions();
-                        setGeneration(Object.fromEntries(GENERATION.map((field) => [field.id, saved[field.id] ?? (field.kind === "secret" ? "" : field.default)])));
-                    },
-                    fields: () => (
-                        <For each={GENERATION}>
-                            {(field) => (
-                                <GameOptionItem
-                                    field={field}
-                                    value={generation()[field.id]}
-                                    onChange={(value) => setGeneration((prev) => ({ ...prev, [field.id]: value }))}
-                                />
-                            )}
-                        </For>
-                    ),
-                    note: "Factorio makes the world now, and the server plays it from its next start.",
-                    submit: async (name) => {
-                        await calls.factorioWorld({ name, create: true, generation: generation() });
-                    },
-                },
+                create: createGenerationForm(options, (name, generation) => calls.factorioWorld({ name, create: true, generation }), "Factorio makes the world now, and the server plays it from its next start."),
                 // the page brings the zip in and the service checks it is a save
                 upload: {
                     choose: async () => {
