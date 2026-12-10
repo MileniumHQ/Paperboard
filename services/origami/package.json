@@ -20,17 +20,12 @@
         "test:library": "bun run --cwd ../library test",
         "update:java": "bun scripts/update-java.ts",
         "update:ollama": "bun scripts/update-ollama.ts",
-        "update:helium": "bun scripts/update-helium.ts",
         "update:steamcmd": "bun scripts/update-steamcmd.ts",
         "update:libcurl-gnutls": "bun scripts/update-libcurl-gnutls.ts",
         "update:sourcemod": "bun scripts/update-sourcemod.ts",
         "update:windows-runtimes": "bun scripts/update-windows-runtimes.ts",
         "update:dotnet": "bun scripts/update-dotnet.ts",
-        "update:proton": "bun scripts/update-proton.ts",
-        "update:codex": "bun scripts/update-codex.ts",
-        "update:claude-code": "bun scripts/update-claude-code.ts",
-        "update:antigravity": "bun scripts/update-antigravity.ts",
-        "update:opencode": "bun scripts/update-opencode.ts"
+        "update:proton": "bun scripts/update-proton.ts"
     },
     "devDependencies": {
         "@cloudflare/workers-types": "^5.20261117.1",

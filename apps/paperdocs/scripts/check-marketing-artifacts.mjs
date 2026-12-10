@@ -32,7 +32,6 @@ const NOTICES = {
     },
     "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
     "bot-creator": { owners: ["Discord Inc.", "Slack Technologies", "Telegram Group Inc."], absent: ["Mojang Studios", "Valve"] },
-    agents: { owners: ["OpenAI", "Anthropic", "Anomaly"], absent: ["Valve", "Discord Inc."] },
     blocks: { owners: [] },
     drive: { owners: ["Google LLC", "Dropbox, Inc."], absent: ["Amazon.com, Inc.", "Valve", "Discord Inc."] },
 };
@@ -115,11 +114,11 @@ await assertImages("the landing", await read("index.html"));
 
 // A learn page that moved leaves a redirect behind, out of the sitemap, so
 // old links still land on the panel.
-{
-    const moved = await read("ai/index.html");
-    assert.ok(moved.includes('content="0; url=/agents/"'), "/ai/ redirects to /agents/");
-    assert.ok(!moved.includes('class="learn-page"'), "/ai/ is no longer a page of its own");
-    assert.ok(!sitemap.includes("https://paperboard.dev/ai/"), "/ai/ is not in the sitemap");
+for (const slug of ["ai", "agents", "actions"]) {
+    const moved = await read(`${slug}/index.html`);
+    assert.ok(moved.includes('content="0; url=/blocks/"'), `/${slug}/ redirects to /blocks/`);
+    assert.ok(!moved.includes('class="learn-page"'), `/${slug}/ is no longer a page of its own`);
+    assert.ok(!sitemap.includes(`https://paperboard.dev/${slug}/`), `/${slug}/ is not in the sitemap`);
 }
 
 // An intro's glyph is its branding icon's own layer-3, cropped by
@@ -141,7 +140,7 @@ for (const name of GLYPHS) {
     for (const path of offered) await readFile(new URL(`.${path}`, dist));
 }
 
-for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
+for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);
     await assertImages(slug, raw);

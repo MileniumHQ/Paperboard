@@ -1,7 +1,0 @@
-/* the picture of the page the agent wants signed in to */
-.shot {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: var(--paper-border-radius);
-}

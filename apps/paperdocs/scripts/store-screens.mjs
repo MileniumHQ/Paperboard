@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 
 const PANELS = {
     "dev.paperboard.botcreator": "botcreator",
-    "dev.paperboard.agents": "agents",
     "dev.paperboard.blocks": "blocks",
     "dev.paperboard.drive": "drive",
 };

@@ -5,7 +5,7 @@
 // the archive's sha256 has been checked, and the release signature covers
 // the recipe as well as the archive, so a registry cannot swap the steps.
 //
-//   { "unpack": "dmg", "take": { "bin/Helium.app": "Helium.app" } }
+//   { "unpack": "dmg", "take": { "bin/App.app": "App.app" } }
 //
 // Origami writes recipes (services/origami/scripts/lib/records.ts validates
 // them with parsePackageRecipe); the daemon's apps/daemon/src/engine/archives.ts

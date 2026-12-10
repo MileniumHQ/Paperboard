@@ -1,6 +1,6 @@
 // Refreshes standalone GE-Proton (Valve Proton is distributed via Steam).
 // bun run update:proton -- --dry-run prints without writing.
-// Trust: GitHub's asset sha256 digest is the authority, like Helium.
+// Trust: GitHub's asset sha256 digest is the authority.
 // Require and parse each release's matching .sha512sum, but do not claim
 // cross-verification: comparing sha512 with sha256 is impossible without
 // downloading and hashing the ~600 MB archive. The updater only downloads

@@ -280,7 +280,6 @@ export function Example() {
             <PaperText preset="subheader" as="h3" id="streamed-reply">Streamed reply</PaperText>
             <PaperText preset="body" as="p">
                 Pass a signal's value as <PaperCode>text</PaperCode> and append to the signal as chunks arrive.
-                The Agent panel renders every message this way.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { createSignal } from "solid-js";

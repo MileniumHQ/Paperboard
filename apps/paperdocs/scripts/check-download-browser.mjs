@@ -131,7 +131,7 @@ export async function checkDownloads(browser, origin) {
         await page.keyboard.press('Escape');
         await page.locator('.download-warning').waitFor({ state: 'detached' });
 
-        for (const path of ['/', '/blocks/', '/bot-creator/', '/agents/', '/game-server/']) {
+        for (const path of ['/', '/blocks/', '/bot-creator/', '/game-server/']) {
             await page.goto(`${origin}${path}`);
             const trigger = page.locator('.site-topbar__download').getByRole('link', { name: 'Download', exact: true });
             await trigger.waitFor();
@@ -165,7 +165,7 @@ export async function checkDownloads(browser, origin) {
         await page.locator('.download-warning').waitFor({ state: 'detached' });
         assert.equal(await page.getByRole('dialog').count(), 0, 'Reduced motion dismissal stays immediate');
         assert.deepEqual(errors, []);
-        console.log('verified unsigned download warnings for both apps, all seven Windows/macOS releases, five marketing pages, keyboard/focus/backdrop, exact downloads, Linux and mobile/reduced motion');
+        console.log('verified unsigned download warnings for both apps, all seven Windows/macOS releases, four marketing pages, keyboard/focus/backdrop, exact downloads, Linux and mobile/reduced motion');
     } finally { await context.close(); }
 }
 

@@ -70,14 +70,14 @@ try {
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
     // (a story page has none, and no outro)
-    const FEATURES = { "game-server": 0, "bot-creator": 5, agents: 6, blocks: 5, drive: 5 };
+    const FEATURES = { "game-server": 0, "bot-creator": 5, blocks: 5, drive: 5 };
     // the learn pages that tell a story (StoryPanel): they open on an intro
     const INTROS = ["game-server"];
     // and close on a finale
     const FINALES = ["game-server"];
     const logoColors = new Set();
     const buttonShadows = new Set();
-    for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
+    for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
         assert.equal((await page.goto(`${origin}/${slug}/`)).status(), 200);
         assert.equal(await page.locator("h1").count(), 1);
         assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/paperboard.png');
@@ -89,7 +89,7 @@ try {
         assert.ok(!(await page.locator("main").innerText()).includes("—"));
         if (!FINALES.includes(slug)) {
             assert.ok(await page.locator(".learn-outro h2").evaluate(element => element.classList.contains("marketing-heading")));
-            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${{ agents: "Agent", "bot-creator": "Bot Creator", blocks: "Blocks", drive: "Drive" }[slug]}`);
+            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${{ "bot-creator": "Bot Creator", blocks: "Blocks", drive: "Drive" }[slug]}`);
         }
         assert.ok(await page.locator(".learn-feature-copy").evaluateAll(elements => elements.every(element => getComputedStyle(element).textAlign === "center")));
         assert.ok(await page.locator(".site-topbar__trigger, .site-topbar__link").evaluateAll(elements => elements.every(element => {
@@ -219,7 +219,7 @@ try {
         });
         assert.equal(field.blended, slug === "blocks", `Only Blocks blends several panel colours (${slug})`);
         if (slug === "blocks") {
-            assert.equal(field.pools, 4, "The Blocks field must show a distinct pool for each of its four panel colours");
+            assert.equal(field.pools, 3, "The Blocks field must show a distinct pool for each of its three panel colours");
             assert.equal(field.accent, field.primary, "Blocks keeps the landing blue for its buttons");
         }
         assert.equal(await page.locator(".learn-feature").count(), FEATURES[slug]);
@@ -305,8 +305,8 @@ try {
         ["A panel for every job.", "Connect your computers together", "All this and more."],
         "After the cover, the landing shows its panels, connects your computers, and closes on its icons",
     );
-    // The panels' cards: one for each panel with a page, Agent left out,
-    // each leading to its page.
+    // The panels' cards: Game Server, Bot Creator and Blocks, each leading
+    // to its page.
     assert.deepEqual(
         await page.locator(".panel-card a").evaluateAll(links => links.map(link => new URL(link.href).pathname)),
         ["/game-server/", "/bot-creator/", "/blocks/"],
@@ -613,7 +613,7 @@ try {
     console.log("verified reduced motion keeps the outro icons still");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const slug of ["blocks", "game-server", "bot-creator", "agents", "drive"]) {
+    for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
         await page.goto(`${origin}/${slug}/`);
         assert.equal(
             await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
@@ -880,7 +880,7 @@ try {
     }
     console.log("verified the Game Server closes wide under its sunset, with every game checked off");
     await page.setViewportSize({ width: 1440, height: 1080 });
-    await page.goto(`${origin}/agents/`);
+    await page.goto(`${origin}/blocks/`);
     const shot = page.locator(".learn-feature-shot").first();
     await shot.scrollIntoViewIfNeeded();
     const restingTilt = await shot.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m13);
@@ -893,7 +893,7 @@ try {
     await shotLink.click();
     const lightbox = page.getByRole("dialog", { name: shotAlt });
     await lightbox.waitFor();
-    assert.equal(page.url(), `${origin}/agents/`, "Clicking a screenshot opens it in place instead of navigating");
+    assert.equal(page.url(), `${origin}/blocks/`, "Clicking a screenshot opens it in place instead of navigating");
     await page.waitForFunction(() => document.querySelector(".learn-lightbox-image").complete);
     const opened = await page.locator(".learn-lightbox-image").evaluate(element => {
         const box = element.getBoundingClientRect();
@@ -1011,13 +1011,13 @@ try {
         "none",
     );
     const staticPage = await browser.newPage({ javaScriptEnabled: false });
-    await staticPage.goto(`${origin}/agents/`);
+    await staticPage.goto(`${origin}/blocks/`);
     assert.equal(
         await staticPage.locator(".learn-hero-shot .learn-shot-link").getAttribute("href"),
         await staticPage.locator(".learn-hero-shot img").getAttribute("src"),
         "Without JavaScript a screenshot still links to its full-size image",
     );
-    assert.equal(await staticPage.locator("h1").innerText(), "An agent you text");
+    assert.equal(await staticPage.locator("h1").innerText(), "Connect your panels");
     assert.equal(
         (await staticPage.locator(".site-topbar__name").innerText()).trim(),
         "Paperboard",
