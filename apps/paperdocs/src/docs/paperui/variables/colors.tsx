@@ -312,8 +312,6 @@ export default function ColorsDoc() {
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>--paper-panel-gameserver</PaperCode></td><td><PaperCode>#ee3865</PaperCode></td></tr>
-                    <tr><td><PaperCode>--paper-panel-ai</PaperCode></td><td><PaperCode>#00f5d4</PaperCode></td></tr>
-                    <tr><td><PaperCode>--paper-panel-actions</PaperCode></td><td><PaperCode>#2454bd</PaperCode></td></tr>
                     <tr><td><PaperCode>--paper-panel-botcreator</PaperCode></td><td><PaperCode>#2b44c8</PaperCode></td></tr>
                     <tr><td><PaperCode>--paper-panel-blocks</PaperCode></td><td><PaperCode>#f6c748</PaperCode></td></tr>
                     <tr><td><PaperCode>--paper-panel-drive</PaperCode></td><td><PaperCode>#1b76ff</PaperCode></td></tr>
