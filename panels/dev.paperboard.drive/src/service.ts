@@ -14,7 +14,7 @@ import path from "node:path";
 import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
-import { driveBlocks, fileEvent } from "./blocks";
+import { driveBlocks, fileEvent, FILE_EVENTS } from "./blocks";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
 import { Places } from "./lib/places";
@@ -25,6 +25,7 @@ import { Stars } from "./lib/starred";
 import { following, type Following } from "./lib/following";
 import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
+import type { FileChangeKind } from "./lib/watch";
 
 type Ctx = ContractContext<typeof driveContract>;
 
@@ -165,7 +166,7 @@ let blocksReady = false;
 /** what is told to Blocks, in turn: a file removed is heard before one added in its place */
 let toBlocks: Promise<void> = Promise.resolve();
 /** A flow hears a disk come or go, or a file change; one it couldn't be told of is a problem until the next is told. */
-function tellBlocks(event: string, payload: Record<string, string>) {
+function tellBlocks(event: "disk-plugged-in" | "disk-unplugged" | (typeof FILE_EVENTS)[FileChangeKind], payload: Record<string, string>) {
     if (!blocksReady) return;
     toBlocks = toBlocks.then(() =>
         blocksApi.panel(PANEL_ID).fire(event, payload).then(
@@ -529,6 +530,20 @@ export default definePanelService({
             ),
         );
         blocksReady = true;
+        // the places are watched only while a switched-on flow starts from a file event
+        const listened = new Set<string>();
+        for (const event of Object.values(FILE_EVENTS)) {
+            blocksApi.panel(PANEL_ID).onListening(
+                event,
+                (listening) => {
+                    if (listening) listened.add(event);
+                    else listened.delete(event);
+                    problemsApi.clear(PANEL_ID, "listening");
+                    opened.watchFiles(listened.size > 0);
+                },
+                (err) => problemsApi.report(PANEL_ID, { key: "listening", title: "Drive can't tell whether a flow listens for files", message: errorMessage(err) }),
+            );
+        }
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });

@@ -6,8 +6,9 @@
 // they're looked at again then. A linked folder stays linked while it's
 // missing (a disk it's on unplugged) and says so: the folders are looked at
 // every couple of seconds. Which folders are linked is kept in the panel's data.
-// While a place is here, its files are watched (watch.ts); a disk's watch is
-// let go before it's ejected, so it never holds the disk.
+// While a flow listens for files changing (watchFiles), each place that's
+// here is watched (watch.ts); a disk's watch is let go before it's ejected,
+// so it never holds the disk.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -110,7 +111,7 @@ export interface PlacesOptions {
      * problem until then.
      */
     onProblem: (key: string, title: string, error: unknown | null) => void;
-    /** hears the files added, changed and removed in a place, by its id; no place is watched without it */
+    /** hears the files added, changed and removed in a place, by its id, while watchFiles is on */
     onFiles?: (place: string, changes: FileChange[]) => void;
     /** how quickly a watch reads a folder again: a test's own */
     watchTiming?: Partial<WatchTiming>;
@@ -157,6 +158,8 @@ export class Places {
     /** the watches whose failure the panel shows */
     private watchFailing = new Set<string>();
     private closed = false;
+    /** a flow listens for files changing: the places are watched */
+    private filesWanted = false;
 
     constructor(private readonly options: PlacesOptions) {
         this.own = new Drive(options.root, options.onTrash);
@@ -350,6 +353,12 @@ export class Places {
         return look;
     }
 
+    /** Watches each place while on, for onFiles, and lets go of every watch when off. */
+    watchFiles(on: boolean): void {
+        this.filesWanted = on;
+        this.watchAll();
+    }
+
     /** Waits for each place's watch to have read what's there: what changes from then on is heard. */
     async watching(): Promise<void> {
         await Promise.all([...this.watches.values()].map((watch) => watch.ready()));
@@ -456,12 +465,11 @@ export class Places {
         await Promise.all([drive?.close(), unwatched]);
     }
 
-    /** Watches each place that's here and isn't yet, and lets go of the watch of each that left. */
+    /** Watches each place that's here and isn't yet, and lets go of the watch of each that left, or of all when no flow listens. */
     private watchAll(): void {
         if (!this.options.onFiles || this.closed) return;
-        const list = this.list();
         // a disk being ejected, and the folders on it, aren't watched: a watch would hold it
-        const here = list.filter((p) => p.available && !this.ejecting.has(p.id) && !(p.disk !== undefined && this.ejecting.has(p.disk)));
+        const here = !this.filesWanted ? [] : this.list().filter((p) => p.available && !this.ejecting.has(p.id) && !(p.disk !== undefined && this.ejecting.has(p.disk)));
         for (const id of this.watches.keys()) if (!here.some((p) => p.id === id)) void this.unwatch(id);
         for (const place of here) if (!this.watches.has(place.id)) this.watch(place);
     }
