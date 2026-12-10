@@ -1,16 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "./failures";
-
-// read-modify-write of one file at a time: two joins at once must not drop a sighting
-const queues = new Map<string, SerialQueue>();
-function serial<T>(file: string, work: () => Promise<T>): Promise<T> {
-    let queue = queues.get(file);
-    if (!queue) queues.set(file, (queue = new SerialQueue()));
-    return queue.run(work);
-}
+import { serial } from "./serialFile";
 
 /**
  * The players Paperboard has seen on a server, a JSON list in the server's

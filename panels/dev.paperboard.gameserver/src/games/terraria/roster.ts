@@ -3,10 +3,10 @@
 // keeps of everyone who has joined. Formats are Terraria 1.4.5.8's.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
+import { serial } from "../../service/serialFile";
 
 export type ConsoleEvent =
     | { kind: "join"; name: string }
@@ -79,13 +79,6 @@ export function formatBanlist(bans: readonly BanEntry[]): string {
 export interface SeenPlayer { name: string; lastSeen: number; address?: string }
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-// read-modify-write of one file at a time: two joins at once must not drop a sighting
-const queues = new Map<string, SerialQueue>();
-function serial<T>(file: string, work: () => Promise<T>): Promise<T> {
-    let queue = queues.get(file);
-    if (!queue) queues.set(file, (queue = new SerialQueue()));
-    return queue.run(work);
-}
 
 export class PlayerStore {
     private readonly players: SeenPlayers<SeenPlayer>;

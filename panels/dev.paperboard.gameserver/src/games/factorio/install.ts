@@ -62,8 +62,6 @@ async function onlyFilesAndFolders(dir: string): Promise<void> {
 export async function unpackRelease(archive: string, staging: string, release: FactorioRelease, run: ToolRunner, id: string): Promise<void> {
     const { size } = await fs.stat(archive);
     if (size !== release.size || (await sha256Of(archive)) !== release.sha256) throw new Error("Factorio's download doesn't match the size and SHA-256 its publisher lists; nothing was installed");
-    await fs.rm(staging, { recursive: true, force: true });
-    await fs.mkdir(staging, { recursive: true });
     let result: InstallerResult;
     try {
         result = await run({ id, command: "tar", args: ["-xJf", archive, "-C", staging, "--no-same-owner"], cwd: staging, timeoutMs: 10 * 60_000 });

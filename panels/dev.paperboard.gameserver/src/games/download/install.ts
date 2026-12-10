@@ -16,7 +16,7 @@ export interface DownloadInstall {
     extension: string;
     /** the folder the release ends up in */
     target: string;
-    /** unpacks the downloaded archive into `staging`, checking it as it goes */
+    /** unpacks the downloaded archive into `staging`, an empty folder, checking it as it goes */
     unpack(archive: string, staging: string): Promise<void>;
     /** what the install records beside the release, in `staging` before the swap */
     record: { file: string; data: unknown };

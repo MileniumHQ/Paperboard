@@ -93,21 +93,23 @@ describe("Factorio", () => {
         };
 
         const good = archive("good", server_);
-        const staging = path.join(work, "staging");
+        // installDownload hands unpacking an empty folder
+        const empty_ = (name: string) => { const dir = path.join(work, name); fs.mkdirSync(dir); return dir; };
+        const staging = empty_("staging");
         await unpackRelease(good.file, staging, good.release, run, "factorio-tool-test");
         expect(fs.statSync(path.join(staging, "factorio", "bin", "x64", "factorio")).mode & 0o111).not.toBe(0);
         expect(fs.readdirSync(staging)).toEqual(["factorio"]);
 
         // a download that isn't the one the publisher lists is never unpacked
-        await expect(unpackRelease(good.file, path.join(work, "other"), { ...good.release, sha256: "0".repeat(64) }, run, "factorio-tool-test")).rejects.toThrow("doesn't match the size and SHA-256");
-        expect(fs.existsSync(path.join(work, "other"))).toBe(false);
+        await expect(unpackRelease(good.file, empty_("other"), { ...good.release, sha256: "0".repeat(64) }, run, "factorio-tool-test")).rejects.toThrow("doesn't match the size and SHA-256");
+        expect(fs.readdirSync(path.join(work, "other"))).toEqual([]);
         // a link, a second folder, or no server: not the release
         const linked = archive("linked", (root) => { server_(root); fs.symlinkSync("/etc/passwd", path.join(root, "factorio", "data", "passwd")); });
-        await expect(unpackRelease(linked.file, path.join(work, "l"), linked.release, run, "factorio-tool-test")).rejects.toThrow("not a file: passwd");
+        await expect(unpackRelease(linked.file, empty_("l"), linked.release, run, "factorio-tool-test")).rejects.toThrow("not a file: passwd");
         const extra = archive("extra", (root) => { server_(root); fs.mkdirSync(path.join(root, "other")); });
-        await expect(unpackRelease(extra.file, path.join(work, "e"), extra.release, run, "factorio-tool-test")).rejects.toThrow("one factorio folder");
+        await expect(unpackRelease(extra.file, empty_("e"), extra.release, run, "factorio-tool-test")).rejects.toThrow("one factorio folder");
         const empty = archive("empty", (root) => { fs.mkdirSync(path.join(root, "factorio", "data"), { recursive: true }); fs.writeFileSync(path.join(root, "factorio", "data", "x"), ""); });
-        await expect(unpackRelease(empty.file, path.join(work, "n"), empty.release, run, "factorio-tool-test")).rejects.toThrow("no server in it");
+        await expect(unpackRelease(empty.file, empty_("n"), empty.release, run, "factorio-tool-test")).rejects.toThrow("no server in it");
     });
 
     test("the first start makes a world with New World's options and matches mods to it; options are server-settings.json while it runs, its secrets from the vault and never on the console", async () => {
