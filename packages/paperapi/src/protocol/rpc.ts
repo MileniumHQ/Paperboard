@@ -479,6 +479,8 @@ export const RPC = {
     // the caller stopped waiting for a call it made on this connection: the daemon drops it and tells its block
     "blocks:cancel": { params: object({ callId: text(128) }) },
     "blocks:emit": { params: object({ panelId: panelId(), entry: entry(), payload: shape.optional(shape.json()) }) },
+    // which of the panel's events a flow listens for now: "blocks:listened:<panel>" says when that changes
+    "blocks:listened": { params: object({ panelId: panelId() }) },
     // a block's files its caller is done with: each computer's daemon deletes those it keeps now, instead of when they
     // expire. One computer asks another for a panel there, `as`, which only a host credential names
     "blocks:file-release": { params: object({ files: list(object({ ref: text(32), computer: text(128) })), as: opt(panelId()) }) },
@@ -647,6 +649,7 @@ export interface RpcResults {
     "blocks:call": { result: unknown };
     "blocks:cancel": { cancelled: boolean };
     "blocks:emit": Ack;
+    "blocks:listened": { entries: string[] };
     "blocks:file-release": { released: number };
     "blocks:file-lend": { name: string; type: string; size: number };
     "blocks:secret-keep": { secret: string; computer: string };

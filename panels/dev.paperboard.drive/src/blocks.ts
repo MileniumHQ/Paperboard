@@ -1,7 +1,8 @@
 // Drive's blocks for the Blocks panel: a flow lists, reads, writes, stars,
 // copies, restores and rearranges what is in the drive, through the same Drive
 // the page uses, links folders and ejects disks, and hears disks being plugged
-// into and out of this computer.
+// into and out of this computer, and files being added, changed and removed
+// in any place Drive shows.
 import fs from "node:fs";
 import path from "node:path";
 import { blockFile, blockFileStream, mediaTypeOf, type BackupsAtLocation, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
@@ -10,8 +11,28 @@ import type { Drive } from "./lib/drive";
 import type { Protection } from "./lib/protection";
 import type { Bring, Transfers } from "./lib/transfers";
 import { FOUND_MAX, search } from "./lib/search";
+import type { FileChange, FileChangeKind } from "./lib/watch";
 
 const CATEGORY = "Drive";
+
+/** The event each kind of file change fires. */
+export const FILE_EVENTS = { added: "file-added", changed: "file-changed", removed: "file-removed" } as const satisfies Record<FileChangeKind, string>;
+
+/** What a file's change in a place fires: the event, and its values. */
+export function fileEvent(place: Place, { kind, path: rel }: FileChange): { event: (typeof FILE_EVENTS)[FileChangeKind]; payload: Record<string, string> } {
+    const payload: Record<string, string> = { file: path.join(place.location, ...rel.split("/")), name: baseOf(rel), place: place.location };
+    // one still in Drive's own files is a Drive Item the other blocks take
+    if (place.kind === "own" && kind !== "removed") payload.item = rel;
+    return { event: FILE_EVENTS[kind], payload };
+}
+
+/** What a file event fires with; a removed file is no longer a Drive Item. */
+const fileValues = (kind: FileChangeKind) => ({
+    file: { type: "text", name: "File", description: kind === "removed" ? "Where it was on this computer" : "Where it is on this computer" },
+    name: { type: "text", name: "Name" },
+    place: { type: "place", name: "Place" },
+    ...(kind === "removed" ? {} : { item: { type: "item", name: "Drive Item", optional: true, description: "The file, when it's in Drive's own files" } }),
+});
 
 /** What the service does for the blocks beyond the drive itself. */
 export interface DriveBlockHooks {
@@ -104,6 +125,25 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                     },
                     modified: { type: "timestamp", name: "Modified", resolve: async (path: string) => (await drive.stat(path)).modified },
                     parent: { type: "text", name: "Folder", description: "The folder it's in; empty at the drive's top", resolve: (path: string) => parentOf(path) },
+                },
+            },
+            {
+                id: "place",
+                name: "Place",
+                icon: "folder_special",
+                description: "A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder",
+                base: "text",
+                choices: () => hooks.places().map(({ name, location }) => ({ label: name, value: location })),
+                fields: {
+                    name: {
+                        type: "text",
+                        name: "Name",
+                        resolve: (folder: string) => {
+                            const one = hooks.places().find(({ location }) => location === folder);
+                            if (!one) throw new Error(`“${folder}” isn't a place in Drive.`);
+                            return one.name;
+                        },
+                    },
                 },
             },
             {
@@ -268,6 +308,39 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                     name: { type: "text", name: "Name" },
                     folder: { type: "text", name: "Folder", description: "Where its files were on this computer" },
                 },
+            },
+            {
+                id: FILE_EVENTS.added,
+                name: "When a File Is Added",
+                category: CATEGORY,
+                icon: "note_add",
+                description: "Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires",
+                text: "when a file is added to {place}",
+                inputs: { place: { type: "place", name: "Place", optional: true } },
+                filters: { place: "place" },
+                values: fileValues("added"),
+            },
+            {
+                id: FILE_EVENTS.changed,
+                name: "When a File Changes",
+                category: CATEGORY,
+                icon: "edit_document",
+                description: "Fires when a file in Drive's own files, a disk or a linked folder is saved again",
+                text: "when a file changes in {place}",
+                inputs: { place: { type: "place", name: "Place", optional: true } },
+                filters: { place: "place" },
+                values: fileValues("changed"),
+            },
+            {
+                id: FILE_EVENTS.removed,
+                name: "When a File Is Removed",
+                category: CATEGORY,
+                icon: "scan_delete",
+                description: "Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires",
+                text: "when a file is removed from {place}",
+                inputs: { place: { type: "place", name: "Place", optional: true } },
+                filters: { place: "place" },
+                values: fileValues("removed"),
             },
         ],
         commands: [

@@ -177,4 +177,6 @@ export const blocksRpc = rpcModule({
         ctx.broadcastEvent(`blocks:${owner}:${entry}`, payload ?? null);
         return { success: true };
     },
+    // which of its events a flow listens for: a panel can leave undone what no one would hear
+    "blocks:listened": ({ panelId }, ctx) => ({ entries: ctx.listened(ownNamespace(panelId, ctx)) }),
 });

@@ -34,5 +34,7 @@ export interface RpcContext {
     // an event the contract declares carries its payload (PaperAPI's protocol/events.ts)
     sendEvent: <E extends string>(event: E, payload: EventPayload<E>) => void;
     broadcastEvent: <E extends string>(event: E, payload: EventPayload<E>) => void;
+    /** the panel's Blocks events a flow listens for now, as "event.<id>" or "<project>/event.<id>" */
+    listened: (panelId: string) => string[];
     reply: (id: unknown, result: unknown, error?: string, code?: string) => void;
 }

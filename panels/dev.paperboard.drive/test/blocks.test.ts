@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { blockFileBytes, closeTransport, memoryBlocks, releaseBlockFiles, type BackupRecord, type BackupsAtLocation, type BlockFile } from "@mileniumhq/paperapi";
 import os from "node:os";
 import { buildCrane, startCrane } from "testkit/craneBinary";
-import { driveBlocks } from "../src/blocks";
+import { driveBlocks, fileEvent } from "../src/blocks";
 import { OWN_PLACE, PANEL_ID } from "../src/lib/contract";
 import { Protection } from "../src/lib/protection";
 import { FOUND_MAX } from "../src/lib/search";
@@ -189,8 +189,12 @@ describe("Drive's blocks", () => {
             "command.write-text-file",
             "event.disk-plugged-in",
             "event.disk-unplugged",
+            "event.file-added",
+            "event.file-changed",
+            "event.file-removed",
             "type.computer",
             "type.item",
+            "type.place",
             "value.backed-up-folders",
             "value.file",
             "value.files-in-folder",
@@ -208,6 +212,23 @@ describe("Drive's blocks", () => {
         await registry.panel.fire("disk-plugged-in", { name: "Samsung T7", folder: "/run/media/pxl/Samsung T7" });
         await registry.panel.fire("disk-unplugged", { name: "Samsung T7", folder: "/run/media/pxl/Samsung T7" });
         await expect(registry.panel.fire("disk-plugged-in", { name: "Samsung T7" })).rejects.toThrow();
+    });
+
+    test("a file added, changed or removed in any place fires with what the events declare, and a place is picked by name", async () => {
+        const { registry, places, put } = await blocks();
+        const [own] = places.list();
+        put("Photos/beach.jpg", "jpg");
+        for (const kind of ["added", "changed", "removed"] as const) {
+            const { event, payload } = fileEvent(own!, { kind, path: "Photos/beach.jpg" });
+            await registry.panel.fire(event, payload);
+        }
+        const disk = { id: "disk:cam", kind: "disk" as const, name: "Camera", location: "/run/media/pxl/Camera", available: true };
+        const { event, payload } = fileEvent(disk, { kind: "added", path: "DCIM/1.jpg" });
+        await registry.panel.fire(event, payload);
+        // a removed file is no longer a Drive Item
+        await expect(registry.panel.fire("file-removed", { ...payload, item: "DCIM/1.jpg" })).rejects.toThrow();
+        expect(await registry.typeChoices("place")).toEqual([{ label: "Drive", value: own!.location }]);
+        expect(await registry.property("place", "name", own!.location)).toBe("Drive");
     });
 
     test("a flow makes a folder, writes a file into it, reads it, and lists it", async () => {

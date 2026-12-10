@@ -16,7 +16,8 @@ if (!panelId) throw new Error("the panel service booted without a panel id");
 // the panel looks up, a template, and a project with a command, a value that says when
 // it changes, and an event. "join" fires the event and the change, so the
 // test drives both from outside; "misfire" tries payloads the event never
-// declared and answers what the SDK refused.
+// declared and answers what the SDK refused; "heard-listening" is what the
+// panel heard of a flow listening for "joined".
 async function blocks(): Promise<void> {
     const online: string[] = [];
     const worlds = ["world"];
@@ -147,6 +148,10 @@ async function blocks(): Promise<void> {
             },
         ],
     });
+    // what the panel heard of a flow listening for "joined", read back as a value
+    const heard: string[] = [];
+    server.onListening("joined", (listening) => heard.push(listening ? "listening" : "not listening"), (err) => heard.push(`failed: ${(err as Error).message}`));
+    await server.register({ values: [{ id: "heard-listening", name: "Heard Listening", type: "list<text>", read: () => heard }] });
 }
 
 // a panel service as panels write one: calls its page makes, events it

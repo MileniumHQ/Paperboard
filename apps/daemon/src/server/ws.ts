@@ -36,7 +36,7 @@ import { MONITOR_PROTOCOL, MONITOR_SUBSCRIBE, MONITOR_UNSUBSCRIBE } from "@milen
 import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "@mileniumhq/paperapi/channels";
 import { PROBLEMS_EVENT } from "@mileniumhq/paperapi/problemShape";
 import { HANDSHAKE_TIMEOUT_MS, MAX_WS_PAYLOAD, sendBounded } from "./wsFrames";
-import { EventSubscriptions } from "./wsEvents";
+import { EventSubscriptions, LISTENED_PREFIX, listenedEvents } from "./wsEvents";
 import { SocketIdentities, SocketIdentity } from "./wsIdentity";
 import { getLocalDir } from "../core/paths";
 import { readTlsCert } from "../security/tlsIdentity";
@@ -135,7 +135,18 @@ export function setupWebSocketServer(
             offDevices = null;
         }
     };
-    const events: EventSubscriptions = new EventSubscriptions(monitor, () => followDevices());
+    // which of each panel's Blocks events a flow listens for: the panel hears when its own change
+    let listened = new Map<string, string[]>();
+    const tellListened = () => {
+        const now = listenedEvents(events.names());
+        const changed = [...new Set([...listened.keys(), ...now.keys()])].filter((panel) => (listened.get(panel) ?? []).join("\n") !== (now.get(panel) ?? []).join("\n"));
+        listened = now;
+        for (const panel of changed) events.deliver(`${LISTENED_PREFIX}${panel}`, { entries: now.get(panel) ?? [] }, null);
+    };
+    const events: EventSubscriptions = new EventSubscriptions(monitor, () => {
+        followDevices();
+        tellListened();
+    });
     // a running backup's steps reach its panel and the shell
     const offBackupProgress = backupServiceFor(engine).onProgress((change) => events.deliver(BACKUP_PROGRESS_EVENT, change, null));
     const offBackups = backupServiceFor(engine).onChanged((panelId, target) => events.deliver(BACKUPS_EVENT, { panelId, target }, null));
@@ -329,6 +340,7 @@ export function setupWebSocketServer(
                     exitForUpdate: options.exitForUpdate ?? null,
                     sendEvent,
                     broadcastEvent,
+                    listened: (panelId) => listened.get(panelId) ?? [],
                     reply: send,
                 };
 

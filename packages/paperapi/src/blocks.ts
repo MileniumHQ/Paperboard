@@ -88,6 +88,15 @@ export interface BlocksHandle {
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
     /** says a value changed, for the "when it changes" blocks */
     changed(value: string): Promise<void>;
+    /**
+     * Hears whether a switched-on flow starts from the event: once it's
+     * known, and each time that changes. An event costly to watch for (a
+     * folder's files) is watched only while one does. A failure to find out
+     * goes to onError, and is tried again when the connection comes back;
+     * the listener hears the answer then, even when it's unchanged.
+     * Returns the stop.
+     */
+    onListening(event: string, listener: (listening: boolean) => void, onError: (err: unknown) => void): () => void;
 }
 
 export interface BlocksProjectHandle extends BlocksHandle {
@@ -154,6 +163,8 @@ interface Backend {
     register(panelId: string, blocks: BackendBlock[]): Promise<void>;
     unregister(panelId: string, entry: string): Promise<void>;
     emit(panelId: string, entry: string, payload: Record<string, unknown> | null): Promise<void>;
+    /** hears which of the panel's events a flow listens for, each time that may have changed; returns the stop */
+    listened(panelId: string, heard: (entries: readonly string[]) => void, onError: (err: unknown) => void): () => void;
 }
 
 interface BackendBlock {
@@ -191,6 +202,41 @@ const daemon: Backend = {
         const transport = getTransport();
         await transport.ensureConnected();
         await transport.call("blocks:emit", { panelId, entry, payload });
+    },
+    listened: (panelId, heard, onError) => {
+        const transport = getTransport();
+        let live = true;
+        let request = 0;
+        // the daemon answers a read and sends its events in the order they
+        // happen, on this one connection: what arrives last is newest
+        const read = async () => {
+            const mine = ++request;
+            try {
+                await transport.ensureConnected();
+                await transport.subscriptionsSettled();
+                const { entries } = await transport.call("blocks:listened", { panelId });
+                if (live && mine === request) heard(entries);
+            } catch (err) {
+                if (live && mine === request) onError(err);
+            }
+        };
+        const off = transport.subscribeEvent(`blocks:listened:${panelId}`, (payload) => {
+            if (!live) return;
+            const entries = (payload as { entries?: unknown } | null)?.entries;
+            if (Array.isArray(entries) && entries.every((e) => typeof e === "string")) heard(entries);
+            else onError(new Error(`blocks:listened:${panelId} came without its entries: ${JSON.stringify(payload)}`));
+        });
+        const status = (s: { connected: boolean }) => {
+            if (s.connected) void read();
+        };
+        transport.onStatus(status);
+        transport.keepConnected();
+        void read();
+        return () => {
+            live = false;
+            off();
+            transport.offStatus(status);
+        };
     },
 };
 
@@ -424,6 +470,25 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             if (!value.changes) throw new Error(`${value.name} does not declare changes: true, so nothing listens for its changes`);
             await backend.emit(panelId, blockEntry("value", valueId, project), null);
         },
+        onListening: (eventId, listener, onError) => {
+            if (!registered.events.has(own("event", eventId))) throw new Error(`Event "${eventId}" is not registered${project ? ` in project "${project}"` : ""}`);
+            const entry = blockEntry("event", eventId, project);
+            let was: boolean | null = null;
+            return backend.listened(
+                panelId,
+                (entries) => {
+                    const now = entries.includes(entry);
+                    if (now === was) return;
+                    was = now;
+                    listener(now);
+                },
+                (err) => {
+                    // the next answer is heard even when it's the same: it says finding out works again
+                    was = null;
+                    onError(err);
+                },
+            );
+        },
     };
 }
 
@@ -585,6 +650,8 @@ export interface MemoryBlocks {
     choices(entry: string, input: string, inputs?: Record<string, unknown>): Promise<BlockChoice[]>;
     /** `type` is the type's id in this panel */
     typeChoices(type: string, options?: { project?: string }): Promise<BlockChoice[]>;
+    /** a switched-on flow starts listening for the event, as the Blocks panel's would, until the stop it returns */
+    listen(event: string, options?: { project?: string }): () => void;
 }
 
 
@@ -610,6 +677,18 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
             if (kind === "event") listeners.fired?.(id.join("."), overTheWire(payload ?? {}), project);
             else listeners.changed?.(id.join("."), project);
         },
+        listened: (_panel, heard) => {
+            hearers.add(heard);
+            heard(listenedNow());
+            return () => void hearers.delete(heard);
+        },
+    };
+    // the flows listening, by the entry they start from: as many as listen for one entry, as the daemon counts sockets
+    const flows = new Map<string, number>();
+    const hearers = new Set<(entries: readonly string[]) => void>();
+    const listenedNow = () => [...flows.keys()].sort();
+    const tellListened = () => {
+        for (const heard of [...hearers]) heard(listenedNow());
     };
     // every progress a block says is heard at once, so a test sees each one in order
     // a block's signal aborts with the caller's, as a cancel reaches it through the daemon
@@ -644,5 +723,19 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
         property: (type, field, value, options) => call(blockEntry("type", type), { field, value, ...(options?.project ? { project: options.project } : {}) }),
         choices: (entry, input, inputs) => call(entry, { choices: input, ...(inputs ? { inputs } : {}) }),
         typeChoices: (type, options) => call(blockEntry("type", type), { choices: true, ...(options?.project ? { project: options.project } : {}) }),
+        listen: (event, options) => {
+            const entry = blockEntry("event", event, options?.project);
+            flows.set(entry, (flows.get(entry) ?? 0) + 1);
+            tellListened();
+            let stopped = false;
+            return () => {
+                if (stopped) return;
+                stopped = true;
+                const left = flows.get(entry)! - 1;
+                if (left === 0) flows.delete(entry);
+                else flows.set(entry, left);
+                tellListened();
+            };
+        },
     };
 }
