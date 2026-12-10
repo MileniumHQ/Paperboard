@@ -413,8 +413,9 @@ export function setupWebSocketServer(
                 const reason = logText(errorMessage(err) || String(err));
                 // a socket that hasn't signed in may be anyone who reaches the
                 // port: its junk is answered, never written to this computer's log
-                // a request its caller stopped failed because it was asked to
-                if (identity.authenticated && !cancel.signal.aborted) logger.error(failed, reason);
+                // a request its caller stopped failed because it was asked to; any other failure after the stop is still logged
+                const stopped = cancel.signal.aborted && (err === cancel.signal.reason || (err instanceof Error && err.cause === cancel.signal.reason));
+                if (identity.authenticated && !stopped) logger.error(failed, reason);
                 else logger.debug(failed, reason);
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {

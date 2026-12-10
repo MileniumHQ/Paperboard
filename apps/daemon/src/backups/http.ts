@@ -74,13 +74,13 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
     const headers: Record<string, string> = { "User-Agent": PAPERBOARD_USER_AGENT, ...init.headers };
     if (init.bodyFile) headers["Content-Length"] = String(init.bodyFile.size);
     else if (init.body !== undefined) headers["Content-Length"] = String(Buffer.byteLength(init.body));
+    init.signal?.throwIfAborted();
     const controller = new AbortController();
     // the lifetime scales with what moves: the file sent, or at most the file received
     const fileCap = Math.min(init.maxFileBytes ?? BACKUP_FILE_MAX_BYTES, BACKUP_FILE_MAX_BYTES);
     const bytes = init.bodyFile?.size ?? (init.toFile ? fileCap : 0);
     const timer = setTimeout(() => controller.abort(new Error("Backup transfer deadline exceeded")), backupTransferDeadlineMs(bytes));
     const stop = () => controller.abort(init.signal!.reason);
-    init.signal?.throwIfAborted();
     init.signal?.addEventListener("abort", stop, { once: true });
     let response: http.IncomingMessage | undefined;
     let upload: Readable | undefined;

@@ -21,7 +21,12 @@ async function copy(from: FileSlice, to: string, onProgress?: BytesProgress, sig
             done(null, chunk);
         },
     });
-    await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }), ...(signal ? [{ signal }] : []));
+    try {
+        await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }), ...(signal ? [{ signal }] : []));
+    } catch (err) {
+        // a stop fails with why it stopped, as the other stores' do, not the stream's AbortError
+        throw signal?.aborted ? signal.reason : err;
+    }
 }
 
 /** waits until the file's bytes are on its disk; opened to write, which Windows needs to flush it */
