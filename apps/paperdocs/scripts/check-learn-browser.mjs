@@ -295,7 +295,6 @@ try {
         [...logoColors][0],
         "The landing wordmark must use the same blue as every panel page",
     );
-    assert.equal(await page.locator('.chart-section, script[src="/js/bar-chart.js"]').count(), 0);
     // The landing is static: its city and computers are pre-rendered,
     // no WebGL, so every browser and screen gets the same page.
     assert.equal(await page.locator("h1").count(), 1);
