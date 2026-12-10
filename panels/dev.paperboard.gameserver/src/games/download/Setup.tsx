@@ -99,7 +99,7 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
             <PaperWizard showProgress={false} hideBack={true} finishLabel="Finish Setup" finishVariant="success" onComplete={props.onComplete}>
                 {choosesSoftware && (
                     <PaperWizardStep name="Server Software" index={0}>
-                        <PaperCenteredInterface size="large" height="100%">
+                        <PaperCenteredInterface size="large" height="auto">
                             <PaperFlex direction="column" gap="half">
                                 <PaperText preset="title">Server Software</PaperText>
                                 <Show when={game.pickSoftware}>{(text) => <PaperText preset="body">{text()}</PaperText>}</Show>
@@ -127,7 +127,7 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
 
                 {chooses && (
                     <PaperWizardStep name="Choose Version" index={versionIndex} canProceed={host()?.supported === true}>
-                        <PaperCenteredInterface size="large" height="100%">
+                        <PaperCenteredInterface size="large" height="auto">
                             <PaperFlex direction="column" gap="half">
                                 <PaperText preset="title">Choose Version</PaperText>
                                 <PaperText preset="body">

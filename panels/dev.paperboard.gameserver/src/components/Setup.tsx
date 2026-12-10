@@ -146,7 +146,7 @@ export default function Setup(props: SetupProps) {
             onComplete={handleFinishSetup}
         >
             <PaperWizardStep name="Server Software" index={0}>
-                <PaperCenteredInterface size="large" height="100%">
+                <PaperCenteredInterface size="large" height="auto">
                     <PaperFlex direction="column" gap="half">
                         <PaperText preset="title">Server Software</PaperText>
                         <PaperText preset="body">

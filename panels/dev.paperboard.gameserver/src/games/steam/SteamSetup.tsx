@@ -72,7 +72,7 @@ function InstallStep(props: { name: string }) {
         <Show
             when={!blocked()}
             fallback={
-                <PaperCenteredInterface>
+                <PaperCenteredInterface height="auto">
                     <UnsupportedHost game={props.name} host={blocked()!.host ?? null} />
                     <Show when={blocked()?.failure}>
                         {(failure) => <PaperError fill title={failure().title} error={failure().message} action={{ label: "Try again", onClick: () => void check() }} />}
@@ -83,7 +83,7 @@ function InstallStep(props: { name: string }) {
             <Show
                 when={started()}
                 fallback={
-                    <PaperCenteredInterface>
+                    <PaperCenteredInterface height="auto">
                         <Show
                             when={size()}
                             fallback={<InstallLoaders items={[{ label: `Checking ${props.name}'s download size`, done: "", percent: () => 0, status: () => "indeterminate" }]} />}
