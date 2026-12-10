@@ -103,6 +103,12 @@ export class Rpc {
 		return answer;
 	}
 
+	// A call its caller can stop waiting for, as PaperAPI does when a call's signal aborts.
+	cancellable(action: string, params: Record<string, unknown> = {}, timeoutMs = 15_000): { answer: Promise<Answer>; cancel: () => void } {
+		const id = `t${this.nextId}`;
+		return { answer: this.call(action, params, timeoutMs), cancel: () => this.send({ type: "cancel", id }) };
+	}
+
 	// The result of a call that must succeed.
 	async ok(action: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<any> {
 		const answer = await this.call(action, params, timeoutMs);

@@ -35,6 +35,8 @@ export interface HttpRequestInit {
     timeoutMs?: number;
     /** hears the bodyFile bytes sent, or the toFile bytes received, so far */
     onProgress?: (done: number) => void;
+    /** stops the request when it aborts */
+    signal?: AbortSignal;
 }
 
 export class HttpStatusError extends Error {
@@ -77,6 +79,9 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
     const fileCap = Math.min(init.maxFileBytes ?? BACKUP_FILE_MAX_BYTES, BACKUP_FILE_MAX_BYTES);
     const bytes = init.bodyFile?.size ?? (init.toFile ? fileCap : 0);
     const timer = setTimeout(() => controller.abort(new Error("Backup transfer deadline exceeded")), backupTransferDeadlineMs(bytes));
+    const stop = () => controller.abort(init.signal!.reason);
+    init.signal?.throwIfAborted();
+    init.signal?.addEventListener("abort", stop, { once: true });
     let response: http.IncomingMessage | undefined;
     let upload: Readable | undefined;
     let download: Promise<void> | undefined;
@@ -151,7 +156,10 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
         if (download) await download.catch((streamError) => { error = controller.signal.aborted ? controller.signal.reason : streamError; });
         if (created && init.toFile) await fs.promises.rm(init.toFile, { force: true });
         throw controller.signal.aborted ? controller.signal.reason : error;
-    } finally { clearTimeout(timer); }
+    } finally {
+        clearTimeout(timer);
+        init.signal?.removeEventListener("abort", stop);
+    }
 }
 
 /** the result unchanged, throwing HttpStatusError outside 2xx */

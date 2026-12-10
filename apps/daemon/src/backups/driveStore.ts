@@ -154,7 +154,7 @@ export class DriveBackupStore implements BackupStore {
         return [...found.values()];
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         const session = expectOk(
             await this.api(
                 "/files?uploadType=resumable",
@@ -181,6 +181,7 @@ export class DriveBackupStore implements BackupStore {
                 bodyFile: from,
                 timeoutMs: 120_000,
                 onProgress,
+                signal,
             }),
             "Uploading to Google Drive",
         );

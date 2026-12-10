@@ -160,7 +160,7 @@ export class S3BackupStore implements BackupStore {
         return null;
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         expectOk(
             await this.send("PUT", this.objectUrl(`${this.prefix}${name}`), {
                 payloadHash: "UNSIGNED-PAYLOAD",
@@ -168,6 +168,7 @@ export class S3BackupStore implements BackupStore {
                 bodyFile: from,
                 timeoutMs: 120_000,
                 onProgress,
+                signal,
             }),
             "Uploading to the bucket",
         );

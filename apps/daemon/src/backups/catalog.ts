@@ -172,7 +172,7 @@ export async function previousList(shelf: Shelf, panelId: string, target: string
     return { list, kept: new Set(list.archives.filter((archive) => isWhole(archive, folder, files)).map((archive) => archive.id)) };
 }
 
-/** Copies what changed under root into an archive, while the panel waits. */
+/** Copies what changed under root into an archive, while the panel waits; a `signal` that aborts stops it. */
 export async function copyChanged(
     root: string,
     id: string,
@@ -181,17 +181,20 @@ export async function copyChanged(
     archiveFile: string,
     onProgress?: (done: number, total: number) => void,
     partBytes = PART_BYTES,
+    signal?: AbortSignal,
 ): Promise<Copied> {
     const scannedAt = Date.now();
     const { files, folders } = await scan(root, contents);
+    signal?.throwIfAborted();
     const same = previous ? await unchanged(root, files, previous.list, previous.kept) : [];
+    signal?.throwIfAborted();
     const held = new Set(same.map((file) => file.path));
     const fresh = files.filter((file) => !held.has(file.path));
     const total = fresh.reduce((sum, file) => sum + file.size, 0);
     onProgress?.(0, total);
     // a file that grew since the scan: never past the end
     const packed = fresh.length
-        ? await pack(fresh.map((file) => ({ path: file.path, file: under(root, file.path) })), archiveFile, (done) => onProgress?.(Math.min(done, total), total))
+        ? await pack(fresh.map((file) => ({ path: file.path, file: under(root, file.path) })), archiveFile, (done) => onProgress?.(Math.min(done, total), total), undefined, signal)
         : { files: new Map<string, never>(), sections: [] };
     const parts = packed.files.size ? await cut(archiveFile, partBytes) : [];
     const own = [...packed.files.values()].map((file) => ({ ...file, archive: id }));
@@ -205,9 +208,9 @@ export async function copyChanged(
 
 /**
  * Puts a copied backup at the location: its archive, its list, and last its
- * record. One that fails takes what it put with it.
+ * record. One that fails, or whose `signal` aborts, takes what it put with it.
  */
-export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copied, listFile: string, onProgress?: BytesProgress): Promise<void> {
+export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copied, listFile: string, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
     const { store } = shelf;
     const folder = folderOf(record.panelId, record.target);
     const put: string[] = [];
@@ -216,8 +219,9 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
     // one that can't be read back would hide every backup beside it
     if (Buffer.byteLength(text) > RECORD_MAX_BYTES) throw new Error("The panel names more for the backup than its record can hold");
     const send = async (name: string, from: { path: string; start: number; size: number }) => {
+        signal?.throwIfAborted();
         put.push(name);
-        await store.put(name, from, (done) => onProgress?.(sent + done));
+        await store.put(name, from, (done) => onProgress?.(sent + done), signal);
         sent += from.size;
     };
     try {

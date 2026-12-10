@@ -216,7 +216,12 @@ export class BackupService {
 
     // ─── A panel's backups ──────────────────────────────────────────────
 
-    async create(panelId: string, target: string | null, label: string | null): Promise<BackupRecord> {
+    /**
+     * Backs a panel's target up. A `signal` that aborts stops it wherever it
+     * is: the panel hears the copy failed (its afterBackup lets the target
+     * carry on as it was), and nothing of it stays at the location.
+     */
+    async create(panelId: string, target: string | null, label: string | null, signal?: AbortSignal): Promise<BackupRecord> {
         if (label !== null && (typeof label !== "string" || label.length > BACKUP_LABEL_MAX)) {
             throw invalidParams(`label must be at most ${BACKUP_LABEL_MAX} characters`);
         }
@@ -233,6 +238,8 @@ export class BackupService {
                 // read before the panel waits: the location may be slow
                 const previous = await previousList(shelf, panelId, target, computer.id);
                 const made = await this.turn(panelId, async () => {
+                    // stopped while it waited its turn: the panel is never asked
+                    signal?.throwIfAborted();
                     const panelVersion = this.engine.installedPanelVersion(panelId);
                     const answer = await this.engine.askBackupHook(panelId, "before-backup", { target });
                     // from here the panel is ready for a copy: it hears how the copy went, whatever happens
@@ -240,9 +247,10 @@ export class BackupService {
                     let copied: Copied | null = null;
                     let failure: unknown = null;
                     try {
+                        signal?.throwIfAborted();
                         contents = backupContents(answer);
                         report("packing");
-                        copied = await copyChanged(this.folderOf(panelId, contents.root), id, contents, previous, archive, (done, total) => report("packing", done, total));
+                        copied = await copyChanged(this.folderOf(panelId, contents.root), id, contents, previous, archive, (done, total) => report("packing", done, total), undefined, signal);
                     } catch (err) {
                         failure = err;
                     }
@@ -280,7 +288,7 @@ export class BackupService {
                 };
                 const total = list.size + copied.parts.reduce((sum, part) => sum + part.size, 0);
                 report("saving", 0, total);
-                await putBackup(shelf, record, copied, listFile, (done) => report("saving", Math.min(done, total), total));
+                await putBackup(shelf, record, copied, listFile, (done) => report("saving", Math.min(done, total), total), signal);
                 this.changed(panelId, target);
                 return record;
             } finally {

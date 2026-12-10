@@ -55,8 +55,8 @@ export interface BackupStore {
     available(): Promise<number | null>;
     /** every whole file whose name starts with the prefix; "" for all of them */
     list(prefix: string): Promise<StoredFile[]>;
-    /** onProgress hears the bytes sent so far. A put that failed leaves no file under the name */
-    put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void>;
+    /** onProgress hears the bytes sent so far; a `signal` that aborts stops it. A put that failed leaves no file under the name */
+    put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void>;
     /** writes the file to destPath, which must not exist; onProgress hears the bytes received so far */
     get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void>;
     /** a file that isn't there is removed already */

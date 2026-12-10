@@ -339,6 +339,7 @@ export class PaperCraneEngine {
             checksum?: { algorithm: string; value: string };
         } = {},
         onProgress?: ProgressCallback,
+        signal?: AbortSignal,
     ): Promise<string> {
         // a checksum the daemon cannot check is refused before any network:
         // ignoring it would install bytes nobody verified
@@ -366,6 +367,7 @@ export class PaperCraneEngine {
                 onProgress,
                 options.sha1 || (algorithm === "sha1" ? checksum!.value : undefined),
                 options.sha256 || (algorithm === "sha256" ? checksum!.value : undefined),
+                { signal },
             );
             if (algorithm === "sha512" && (await hashFile(tempPath, "sha512")) !== checksum!.value.toLowerCase()) {
                 throw new Error("SHA512 mismatch");
