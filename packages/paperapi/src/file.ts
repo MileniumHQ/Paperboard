@@ -41,6 +41,8 @@ export interface FileDownloadOptions {
         value: string;
     };
     onProgress?: (progress: FileDownloadProgress) => void;
+    /** stops the download when it aborts; nothing of it is kept */
+    signal?: AbortSignal;
 }
 
 // panel file storage and downloads, on one computer (the page's own when none is named)
@@ -53,7 +55,7 @@ export const createFileApi = (scope?: string) => ({
         const off = opts.onProgress ? followProgress(`file-progress:${downloadId}`, opts.onProgress, scope) : undefined;
 
         try {
-            return await RPC_ROUTES["file-download"].call(scope, fileDownloadParams({ ...opts, appId, downloadId }));
+            return await RPC_ROUTES["file-download"].call(scope, fileDownloadParams({ ...opts, appId, downloadId }), opts.signal);
         } catch (err) {
             off?.();
             throw err;
