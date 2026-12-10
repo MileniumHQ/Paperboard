@@ -3,7 +3,7 @@
 // events the switched-on projects start from, keeps their schedules, and runs
 // them. service.ts hands it the daemon's; the tests hand it a registry,
 // storage in memory and a clock they turn.
-import { blockEntry, releaseBlockFiles, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
+import { blockEntry, releaseBlockFiles, type BackupContents, type BlockSecret, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
 import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
@@ -11,6 +11,7 @@ import { RUN_STOPPED } from "./lib/failure";
 import { isScheduleHat } from "./lib/schedule";
 import { ProjectStore, readPreview, type ProjectStorage } from "./lib/projects";
 import { DataStore } from "./lib/data";
+import { SECRET_NAME_PREFIX } from "./lib/secretNames";
 import { Scheduler, systemClock, type Clock } from "./lib/scheduler";
 import { MAX_LOG, PANEL_ID, blocksContract, type LogEntry, type PanelState, type SavedFlows } from "./panel";
 
@@ -25,6 +26,21 @@ export interface RuntimeDeps {
     handle: BlocksHandle;
     /** the time the schedules keep; the computer's unless a test turns it */
     clock?: Clock;
+    /** Secret blocks' vault, and the secrets runs hand on */
+    secrets: RuntimeSecrets;
+}
+
+/** What the Secret blocks keep (Blocks' vault, by name), and the secrets a run hands on (the daemon's). */
+export interface RuntimeSecrets {
+    /** a Secret block's text; null when this computer's vault doesn't hold it */
+    get(name: string): Promise<string | null>;
+    /** every name in the vault */
+    names(): Promise<string[]>;
+    forget(name: string): Promise<void>;
+    /** a secret a run hands on, kept by the daemon */
+    keep(value: string): Promise<BlockSecret>;
+    read(secret: BlockSecret): Promise<string>;
+    release(secrets: BlockSecret[]): Promise<void>;
 }
 
 type SetState = ServiceContext<PanelState>["setState"];
@@ -38,7 +54,7 @@ const enabledStacks = (flows: SavedFlows) => (flows.workspace.blocks?.blocks ?? 
 // the hat of this panel's own "When a Flow Fails": a flow it starts that fails doesn't fire it again
 const FLOW_FAILED_HAT = registryBlockType({ kind: "event", panelId: PANEL_ID, entry: blockEntry("event", FLOW_FAILED_EVENT) });
 
-export function createRuntime({ storage, blocks, handle, clock = systemClock }: RuntimeDeps) {
+export function createRuntime({ storage, blocks, handle, secrets, clock = systemClock }: RuntimeDeps) {
     const store = new ProjectStore(storage);
     const data = new DataStore(storage);
     const announcer = new BlocksAnnouncer(handle);
@@ -164,11 +180,38 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
                 return untilStopped(signal, blocks.property(typeRef, field, value, at(target, computer)));
             },
             log: (text, blockId) => log(project, "info", text, blockId),
-            // a file no flow lets go of is deleted a day after it was last used, so one that wasn't only waits longer
-            release: (files) =>
-                releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
+            // a file or a secret no flow lets go of is forgotten a day after it was last used, so one that wasn't only waits longer
+            release: async (files, given) => {
+                await Promise.all([
+                    releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
+                    secrets.release(given).catch((err: unknown) => log(project, "error", `The secrets this flow was given are kept a day longer: ${errorMessage(err)}`)),
+                ]);
+            },
+            secret: async (name) => {
+                const text = await secrets.get(name);
+                if (!text) throw new Error("This secret isn't set on this computer. Click it to set it");
+                return secrets.keep(text);
+            },
+            readSecret: (secret) => secrets.read(secret),
             data: projectData(project),
         };
+    }
+
+    /**
+     * Forgets the Secret blocks' secrets no project's flows name anymore,
+     * but those `held` (an open editor's Undo can bring them back). Nothing
+     * goes while a project couldn't be read: its flows may name any.
+     */
+    async function forgetUnusedSecrets(held: readonly string[]): Promise<void> {
+        const named = store.secretNames();
+        if (!named) return;
+        try {
+            for (const name of await secrets.names()) {
+                if (name.startsWith(SECRET_NAME_PREFIX) && !named.has(name) && !held.includes(name)) await secrets.forget(name);
+            }
+        } catch (err) {
+            throw new Error(`The secrets no flow uses anymore weren't removed: ${errorMessage(err)}`);
+        }
     }
 
     /** A project's Data, as its flows use it; a project deleted while its flow ran has none. */
@@ -331,9 +374,10 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
 
     const calls = {
         loadFlows: call(({ project }) => store.flows(project)),
-        saveFlows: call(async ({ project, flows, preview, by }) => {
+        saveFlows: call(async ({ project, flows, preview, by, held }) => {
             const saved = await changing(store.save(project, flows, readPreview(preview)));
             onSaved({ project, by });
+            await forgetUnusedSecrets(held ?? []);
             return saved;
         }),
         runFlows: call(({ project }) => runProject(project)),
@@ -358,6 +402,7 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
             await data.remove(project).catch((why: unknown) => {
                 throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
             });
+            await forgetUnusedSecrets([]);
         }),
         readProjects: async () => {
             if ((await read) === null) return;

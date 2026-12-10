@@ -9,6 +9,7 @@ import { token, tokenPixels } from "./tokens";
 import { getVarCss } from "@mileniumhq/paperui";
 import { blockComputer, blockIcon, blockStyles, type BlockIcon } from "./blockStyles";
 import { PaperTextField, PLACEHOLDER_CLASS } from "./textField";
+import { PaperSecretField } from "./secretField";
 import { RESULTS_ICON } from "./results";
 import { PROGRESS_CSS, drawProgress } from "./progress";
 
@@ -317,7 +318,7 @@ class PaperRenderer extends Blockly.zelos.Renderer {
 
     override render(block: Blockly.BlockSvg): void {
         placeIcon(block);
-        for (const input of block.inputList) for (const field of input.fieldRow) if (field instanceof PaperTextField) field.refreshPlaceholder();
+        for (const input of block.inputList) for (const field of input.fieldRow) if (field instanceof PaperTextField || field instanceof PaperSecretField) field.refreshPlaceholder();
         super.render(block);
         paperGear(block);
         // a running block's fill follows its outline and colour

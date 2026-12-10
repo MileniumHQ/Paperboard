@@ -6,7 +6,7 @@ import { RUN_STOPPED } from "./failure";
 import { base64, formatNumber, formatTime, isPrime, median, modes, pad, position, regex, standardDeviation, timePart, unitMs, web, type WebAnswer } from "./library";
 import { isScheduleHat } from "./schedule";
 import { BUILTIN, parseChoiceBlockType, parseEntry, parsePropertyBlockType, parseRegistryBlockType } from "./names";
-import { blockFilesIn, errorMessage, isBlockFile, type BlockFile } from "@mileniumhq/paperapi";
+import { SECRET_MASK, blockFilesIn, blockSecretsIn, errorMessage, isBlockFile, isBlockSecret, type BlockFile, type BlockSecret } from "@mileniumhq/paperapi";
 
 export interface SavedInput {
     block?: SavedBlock;
@@ -52,8 +52,12 @@ export interface Host {
     /** a per-project field is read in its project */
     property(typeRef: string, field: string, value: unknown, project?: string): Promise<unknown>;
     log(message: string, blockId: string): void;
-    /** lets go of the files a run was given, once it ends: their daemons delete them */
-    release(files: BlockFile[]): Promise<void>;
+    /** lets go of the files and secrets a run was given, once it ends: their daemons forget them */
+    release(files: BlockFile[], secrets: BlockSecret[]): Promise<void>;
+    /** the secret a Secret block keeps, by its name in Blocks' vault */
+    secret(name: string): Promise<BlockSecret>;
+    /** a secret's text */
+    readSecret(secret: BlockSecret): Promise<string>;
     data: ProjectData;
     /** aborted when the run is stopped */
     signal: AbortSignal;
@@ -109,6 +113,10 @@ interface Run {
     results: Map<string, unknown>;
     /** every file the run was given, let go of when it ends */
     files: BlockFile[];
+    /** every secret the run was given, let go of when it ends */
+    secrets: BlockSecret[];
+    /** the text of each secret the run read, by ref, which nothing it says shows */
+    revealed: Map<string, string>;
 }
 
 const FUNCTION_DEFINITIONS = new Set(["procedures_defnoreturn", "procedures_defreturn"]);
@@ -136,22 +144,69 @@ function newRun(hat: SavedBlock, payload: Record<string, unknown> | null, worksp
         depth: 0,
         results: new Map(),
         files: [],
+        secrets: [],
+        revealed: new Map(),
     };
 }
 
-/** A value the run was given from outside it: its files are let go of when the run ends. */
+/** A value the run was given from outside it: its files and secrets are let go of when the run ends. */
 function got<T>(run: Run, value: T): T {
     run.files.push(...blockFilesIn(value));
+    run.secrets.push(...blockSecretsIn(value));
     return value;
 }
 
-/** Runs `work` in `run`, then lets go of the files it was given. */
+/** Runs `work` in `run`, then lets go of the files and secrets it was given. A failure never says a secret it was given. */
 async function releasing<T>(run: Run, work: () => Promise<T>): Promise<T> {
     try {
         return await work();
+    } catch (err) {
+        if (err instanceof Error) err.message = await masked(run, err.message);
+        throw err;
     } finally {
-        if (run.files.length) await run.host.release(run.files.splice(0));
+        if (run.files.length || run.secrets.length) await run.host.release(run.files.splice(0), run.secrets.splice(0));
     }
+}
+
+/**
+ * Text with every secret the run was given shown as •••••, as JSON writes it
+ * too: one it handed on unread may be in what a panel said.
+ */
+async function masked(run: Run, text: string): Promise<string> {
+    await Promise.all(
+        run.secrets.map((secret) =>
+            // quiet: one no longer kept can't be read to mask, and nothing this run says came from it since
+            revealed(run, secret).catch(() => undefined),
+        ),
+    );
+    let out = text;
+    for (const secret of run.revealed.values()) {
+        out = out.split(secret).join(SECRET_MASK);
+        const quoted = JSON.stringify(secret).slice(1, -1);
+        if (quoted !== secret) out = out.split(quoted).join(SECRET_MASK);
+    }
+    return out;
+}
+
+/** A value with each secret in it as its text, for a block that uses the text: the run remembers it, so it never shows. */
+async function revealed(run: Run, v: unknown, depth = 0): Promise<unknown> {
+    if (isBlockSecret(v)) {
+        const known = run.revealed.get(v.secret);
+        if (known !== undefined) return known;
+        const text = await run.host.readSecret(v);
+        run.revealed.set(v.secret, text);
+        return text;
+    }
+    if (depth > 64 || !v || typeof v !== "object" || isBlockFile(v)) return v;
+    if (Array.isArray(v)) return Promise.all(v.map((item) => revealed(run, item, depth + 1)));
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(v)) out[key] = await revealed(run, item, depth + 1);
+    return out;
+}
+
+/** Text for a block that uses it: a secret as its text. */
+async function textFrom(run: Run, v: unknown): Promise<string> {
+    return asText(await revealed(run, v));
 }
 
 /** Runs a hat's steps, with what its event fired. Rejects with a BlockError. */
@@ -232,7 +287,7 @@ async function listOf(run: Run, block: SavedBlock, name: string, what: string): 
 }
 
 async function textOf(run: Run, block: SavedBlock, name: string): Promise<string> {
-    return asText(await value(run, block, name));
+    return textFrom(run, await value(run, block, name));
 }
 
 function numbersIn(block: SavedBlock, list: unknown[]): number[] {
@@ -288,19 +343,21 @@ function pause(run: Run, block: SavedBlock, ms: number): Promise<void> {
     });
 }
 
-/** Text as a person reads it: a file by its name, lists and objects as JSON. */
+/** Text as a person reads it: a file by its name, a secret as •••••, lists and objects as JSON. */
 export function asText(v: unknown): string {
     if (v === undefined || v === null) return "";
     if (typeof v === "string") return v;
     if (typeof v === "number" || typeof v === "boolean") return String(v);
     if (isBlockFile(v)) return v.name;
-    return JSON.stringify(v);
+    if (isBlockSecret(v)) return SECRET_MASK;
+    return JSON.stringify(v, (_key, item: unknown) => (isBlockSecret(item) ? SECRET_MASK : item));
 }
 
 function describe(v: unknown): string {
     if (v === undefined || v === null) return "nothing";
     if (Array.isArray(v)) return "a list";
     if (isBlockFile(v)) return `the file ${v.name}`;
+    if (isBlockSecret(v)) return "a secret";
     if (typeof v === "string") return `the text "${v.length > 40 ? `${v.slice(0, 40)}…` : v}"`;
     if (typeof v === "object") return "an object";
     return String(v);
@@ -531,12 +588,13 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
             return;
         }
         case BUILTIN.log:
-            run.host.log(asText(await value(run, block, "TEXT")), block.id);
+            run.host.log(await masked(run, asText(await value(run, block, "TEXT"))), block.id);
             return;
         case BUILTIN.dataSet: {
             const key = await keyOf(run, block);
             const kept = await required(run, block, "VALUE", "The value");
             if (blockFilesIn(kept).length) throw new BlockError("Data can't keep a file: it lasts only while its flow runs. Save it with Drive's Save File block instead", block.id);
+            if (blockSecretsIn(kept).length) throw new BlockError("Data can't keep a secret: it lasts only while its flow runs. Keep it in a Secret block instead", block.id);
             await run.host.data.set(key, kept);
             return;
         }
@@ -762,13 +820,13 @@ async function textValue(run: Run, block: SavedBlock): Promise<unknown> {
         case "text_join": {
             const count = ((block.extraState ?? {}) as { itemCount?: number }).itemCount ?? 0;
             let out = "";
-            for (let i = 0; i < count; i++) out += asText(await value(run, block, `ADD${i}`));
+            for (let i = 0; i < count; i++) out += await textOf(run, block, `ADD${i}`);
             return out;
         }
         case "text_length":
-            return asText(await value(run, block, "VALUE")).length;
+            return (await textOf(run, block, "VALUE")).length;
         case "text_isEmpty":
-            return asText(await value(run, block, "VALUE")).length === 0;
+            return (await textOf(run, block, "VALUE")).length === 0;
         case BUILTIN.textPad: {
             const t = await textOf(run, block, "TEXT");
             const length = await numberOf(run, block, "LENGTH", "The length");
@@ -808,6 +866,11 @@ async function dataValue(run: Run, block: SavedBlock): Promise<unknown> {
             return base64(String(field(block, "MODE")), await textOf(run, block, "TEXT"));
         case BUILTIN.randomId:
             return crypto.randomUUID();
+        case BUILTIN.secret: {
+            const name = field(block, "SECRET");
+            if (typeof name !== "string" || !name) throw new BlockError("This secret is empty", block.id);
+            return got(run, await run.host.secret(name));
+        }
         case BUILTIN.jsonParse: {
             const t = await textOf(run, block, "TEXT");
             if (!t.trim()) throw new BlockError("There's no text to read as JSON", block.id);
@@ -820,7 +883,7 @@ async function dataValue(run: Run, block: SavedBlock): Promise<unknown> {
             }
         }
         case BUILTIN.jsonText:
-            return JSON.stringify((await value(run, block, "VALUE")) ?? null);
+            return JSON.stringify((await revealed(run, await value(run, block, "VALUE"))) ?? null);
         case BUILTIN.getKey: {
             const key = await textOf(run, block, "KEY");
             const obj = await required(run, block, "OBJECT", "The object");
@@ -847,7 +910,7 @@ async function dataValue(run: Run, block: SavedBlock): Promise<unknown> {
         case BUILTIN.webGet:
             return got(run, await web("GET", await textOf(run, block, "URL"), undefined, field(block, "AS") as WebAnswer, run.host.signal));
         case BUILTIN.webPost:
-            return got(run, await web("POST", await textOf(run, block, "URL"), await value(run, block, "BODY"), field(block, "AS") as WebAnswer, run.host.signal));
+            return got(run, await web("POST", await textOf(run, block, "URL"), await revealed(run, await value(run, block, "BODY")), field(block, "AS") as WebAnswer, run.host.signal));
         case BUILTIN.dataGet: {
             const key = await keyOf(run, block);
             const kept = await run.host.data.get(key);
@@ -914,7 +977,7 @@ async function listValue(run: Run, block: SavedBlock): Promise<unknown> {
             return [...(await listOf(run, block, "LIST", "The list"))].reverse();
         case "lists_split": {
             const delimiter = await textOf(run, block, "DELIM");
-            if (field(block, "MODE") === "JOIN") return (await listOf(run, block, "INPUT", "The list")).map(asText).join(delimiter);
+            if (field(block, "MODE") === "JOIN") return ((await revealed(run, await listOf(run, block, "INPUT", "The list"))) as unknown[]).map(asText).join(delimiter);
             const t = await textOf(run, block, "INPUT");
             return delimiter ? t.split(delimiter) : [...t];
         }

@@ -206,4 +206,5 @@ export const BUILTIN = {
     textPad: "pb_text_pad",
     numberFormat: "pb_number_format",
     forEachAt: "pb_for_each_at",
+    secret: "pb_secret",
 } as const;

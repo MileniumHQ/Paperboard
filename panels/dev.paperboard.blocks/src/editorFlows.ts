@@ -19,6 +19,7 @@ import { uiGap } from "./lib/libraryFlyout";
 import type { SavedWorkspace } from "./lib/interpreter";
 import { MAX_PREVIEW_BLOCKS, MAX_PREVIEW_PATH, type CanvasPreview, type SavedFlows } from "./panel";
 import type { blocksOn, Notice } from "./bridge";
+import { heldSecrets } from "./lib/secretField";
 
 type Json = Record<string, unknown>;
 type Schemas = SavedFlows["schemas"];
@@ -372,7 +373,7 @@ export function createEditorFlows(options: {
             saving = saving
                 // quiet: the earlier save's failure was shown by its own handler; this only orders the next one
                 .catch(() => undefined)
-                .then(() => service.saveFlows({ project: options.project, flows, preview, by: editor }))
+                .then(() => service.saveFlows({ project: options.project, flows, preview, by: editor, held: [...heldSecrets] }))
                 .then(saved, (err: unknown) => {
                     stored = null;
                     throw err;
