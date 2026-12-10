@@ -31,6 +31,10 @@
                 "browser": {
                     "name": "Use Paperboard in a browser",
                     "index": 6
+                },
+                "ai-agents": {
+                    "name": "Use Paperboard from an AI agent",
+                    "index": 7
                 }
             }
         },

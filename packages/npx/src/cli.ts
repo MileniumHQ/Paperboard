@@ -22,8 +22,8 @@ const HELP = `Usage: npx @mileniumhq/paperboard [command]
   install        install Paperboard, or update it to the latest release
   serve          run the Paperboard server daemon in this terminal
 
-Other commands go to the server daemon: pair, status, install-service, and
-more. See them with: npx @mileniumhq/paperboard serve --help
+Other commands go to the server daemon: pair, status, mcp, install-service,
+and more. See them with: npx @mileniumhq/paperboard serve --help
 `;
 
 async function openPaperboard(args: string[]): Promise<number> {
