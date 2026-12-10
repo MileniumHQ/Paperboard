@@ -239,6 +239,8 @@ interface EntryContext {
     project: string | undefined;
     /** the toolbox section its blocks go in */
     contents: Json[];
+    /** the section's hats, in declared order, which go above its other blocks */
+    hats: Json[];
     /** keeps the schema a block type was defined from */
     record(type: string): void;
     /** defines the dropdowns its inputs with choices start as, saved with `owner` */
@@ -358,12 +360,12 @@ function defineValue(c: EntryContext, s: Schema<"value">): void {
         const changes = registryBlockType({ kind: "changes", panelId, entry });
         record(changes);
         out.blocks.push(hat(changes, { message0: `When ${s.name} changes`, args0: [] }, `Runs each time ${s.name} changes`, panelStyle(panelId)));
-        contents.unshift({ kind: "block", type: changes });
+        c.hats.push({ kind: "block", type: changes });
     }
 }
 
 function defineEvent(c: EntryContext, s: Schema<"event">): void {
-    const { out, bases, panelId, entry, contents, record } = c;
+    const { out, bases, panelId, entry, record } = c;
         const type = registryBlockType({ kind: "event", panelId, entry });
     record(type);
     out.blocks.push(hat(type, message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases), s.description ?? s.name, panelStyle(panelId)));
@@ -380,7 +382,7 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
         });
         valueBlocks.push({ kind: "block", type: valueType });
     }
-    contents.unshift(c.toolboxBlock(type, s.inputs as Inputs, "any"), ...valueBlocks);
+    c.hats.push(c.toolboxBlock(type, s.inputs as Inputs, "any"), ...valueBlocks);
     c.choiceBlocks(type, s.inputs as Inputs);
 }
 
@@ -404,6 +406,7 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
         for (const p of projects.filter((p) => p.panelId === e.panelId)) entries.push({ ...e, entry: blockEntry("type", e.schema.id, p.id), project: p.id });
     }
     const out: Definitions = { blocks: [], schemas: {}, sections: [], results: {}, uses: {} };
+    const hats = new Map<string, Json[]>();
     const section = (panelId: string, project?: string, category?: string, categoryIcon?: string) => {
         const key = [panelId, project ?? "", category ?? ""].join("\u0000");
         let found = out.sections.find((s) => s.key === key);
@@ -413,7 +416,8 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
         }
         // the symbol the panel declared for the category, from any of its blocks
         if (categoryIcon && !found.categoryIcon) found.categoryIcon = categoryIcon;
-        return found.contents;
+        if (!hats.has(key)) hats.set(key, []);
+        return { contents: found.contents, hats: hats.get(key)! };
     };
 
     for (const { panelId, entry, schema } of entries) {
@@ -426,7 +430,7 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
             entry,
             project,
             // a type's property block sits under Properties, after the panel's own categories, unless the type names its category
-            contents: section(panelId, project, schema.kind === "type" ? (schema.category ?? PROPERTIES_CATEGORY) : schema.category, schema.categoryIcon),
+            ...section(panelId, project, schema.kind === "type" ? (schema.category ?? PROPERTIES_CATEGORY) : schema.category, schema.categoryIcon),
             record: (type) => {
                 out.schemas[type] = { panelId, entry, schema };
             },
@@ -456,6 +460,7 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
         else if (schema.kind === "value") defineValue(c, schema);
         else defineEvent(c, schema);
     }
+    for (const s of out.sections) s.contents.unshift(...hats.get(s.key)!);
     return out;
 }
 

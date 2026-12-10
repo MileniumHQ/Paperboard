@@ -259,3 +259,23 @@ describe("a dropdown that follows the block's other inputs, or only suggests", (
         }
     });
 });
+
+describe("toolbox order", () => {
+    test("hats sit above a section's other blocks, in the order the panel declares them", () => {
+        const DISK = "dev.test.disks";
+        const entries = [
+            { panelId: DISK, entry: "command.eject", schema: { kind: "command", id: "eject", name: "Eject" } },
+            { panelId: DISK, entry: "event.plugged", schema: { kind: "event", id: "plugged", name: "Disk Plugged In" } },
+            { panelId: DISK, entry: "value.space", schema: { kind: "value", id: "space", name: "Free Space", type: "number", changes: true } },
+            { panelId: DISK, entry: "event.unplugged", schema: { kind: "event", id: "unplugged", name: "Disk Unplugged" } },
+        ] as BlockInfo[];
+        const order = registryDefinitions(entries).sections[0]!.contents.map((b) => b.type);
+        expect(order).toEqual([
+            registryBlockType({ kind: "event", panelId: DISK, entry: "event.plugged" }),
+            registryBlockType({ kind: "changes", panelId: DISK, entry: "value.space" }),
+            registryBlockType({ kind: "event", panelId: DISK, entry: "event.unplugged" }),
+            registryBlockType({ kind: "command", panelId: DISK, entry: "command.eject" }),
+            registryBlockType({ kind: "value", panelId: DISK, entry: "value.space" }),
+        ]);
+    });
+});
