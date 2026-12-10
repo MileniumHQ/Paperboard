@@ -117,6 +117,8 @@ interface Run {
     secrets: BlockSecret[];
     /** the text of each secret the run read, by ref, which nothing it says shows */
     revealed: Map<string, string>;
+    /** the secret each Secret block's vault name became, once per run: a loop asks the daemon once */
+    vaulted: Map<string, Promise<BlockSecret>>;
 }
 
 const FUNCTION_DEFINITIONS = new Set(["procedures_defnoreturn", "procedures_defreturn"]);
@@ -146,6 +148,7 @@ function newRun(hat: SavedBlock, payload: Record<string, unknown> | null, worksp
         files: [],
         secrets: [],
         revealed: new Map(),
+        vaulted: new Map(),
     };
 }
 
@@ -869,7 +872,14 @@ async function dataValue(run: Run, block: SavedBlock): Promise<unknown> {
         case BUILTIN.secret: {
             const name = field(block, "SECRET");
             if (typeof name !== "string" || !name) throw new BlockError("This secret is empty", block.id);
-            return got(run, await run.host.secret(name));
+            let secret = run.vaulted.get(name);
+            if (!secret) {
+                secret = run.host.secret(name).then((made) => got(run, made));
+                run.vaulted.set(name, secret);
+                // quiet: the block that asked gets the failure; one that failed is asked again next time
+                secret.catch(() => run.vaulted.delete(name));
+            }
+            return secret;
         }
         case BUILTIN.jsonParse: {
             const t = await textOf(run, block, "TEXT");

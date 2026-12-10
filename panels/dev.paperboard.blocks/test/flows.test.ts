@@ -172,9 +172,9 @@ describe("a secret is never said", () => {
         await runHat(top(ws, BUILTIN.onRun), null, ws, r.host);
         expect(r.logs).toEqual(["•••••", "token: •••••", '["•••••"]']);
         expect(r.logs.join()).not.toContain("4242");
-        // each Secret block gave the run its own, and each was let go of
+        // the three Secret blocks name one secret, so the run took one handle for it and let go of it
         expect(r.releasedSecrets).toHaveLength(1);
-        expect(r.releasedSecrets[0]).toHaveLength(3);
+        expect(r.releasedSecrets[0]).toHaveLength(1);
     });
 
     test("a command is handed the secret, not its text, and a failure that says it shows •••••", async () => {
