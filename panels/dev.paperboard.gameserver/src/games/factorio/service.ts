@@ -314,7 +314,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 await loadOptions();
                 return ctx.state.gameSettings;
             }),
-            factorioRelease: async () => ({ host: hostSupportHere(factorio), ...(await releaseStatus()), size: newestRelease.size }),
+            factorioRelease: async () => ({ host: hostSupportHere(factorio), installed: (await releaseStatus()).installed }),
             factorioInstall: async () => { await install(); return true; },
             factorioStatus: async () => {
                 const mods = await unlessMissing(fs.readFile(await modList(), "utf8"), null);

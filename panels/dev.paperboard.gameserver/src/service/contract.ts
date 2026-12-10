@@ -659,7 +659,6 @@ const terrariaCalls = {
         output: shape.object({
             releases: shape.list(terrariaRelease),
             tmodloaderReleases: shape.list(shape.object({ ...terrariaRelease.fields, terraria: shape.text(), runtime: shape.text() })),
-            host: hostSupport,
             hosts: shape.object({ vanilla: hostSupport, tmodloader: hostSupport }),
         }),
     },
@@ -817,9 +816,9 @@ const valheimCalls = {
 
 const factorioName = shape.object({ name: shape.text() });
 const factorioCalls = {
-    /** the release installed and the newest Paperboard installs, and whether this computer runs it */
+    /** the release installed, and whether this computer runs Factorio */
     factorioRelease: {
-        output: shape.object({ host: hostSupport, installed: shape.nullable(text), latest: text, updateAvailable: shape.boolean(), size: shape.number() }),
+        output: shape.object({ host: hostSupport, installed: shape.nullable(text) }),
     },
     // the download is about 60 MB, then unpacking: minutes on a slow line
     factorioInstall: { output: done, timeoutMs: null, changes: true },

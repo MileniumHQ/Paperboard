@@ -1,11 +1,15 @@
 import type { GameUI } from "../uiTypes";
-import FactorioSetup from "./Setup";
+import { downloadSetup } from "../download/Setup";
+import { downloadVersions } from "../download/Versions";
+import { factorioDownload } from "./download";
 import FactorioOverview from "./Overview";
 import FactorioPlayers from "./Players";
 import FactorioWorlds from "./Worlds";
-import FactorioVersions from "./Versions";
 import Chat from "../../components/Chat";
 import PlayerAvatar from "../../components/PlayerAvatar";
+
+const FactorioSetup = downloadSetup(factorioDownload);
+const FactorioVersions = downloadVersions(factorioDownload);
 
 export const factorioUI: GameUI = {
     create() {

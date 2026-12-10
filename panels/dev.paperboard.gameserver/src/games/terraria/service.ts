@@ -245,7 +245,7 @@ export function terrariaService(ctx: Server): GameService {
                 if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(patch.password, "Join password"));
                 await ctx.updateSettings((current) => validateOptions(patch, current)); await generate(""); await loadOptions(); return ctx.state.gameSettings;
             }),
-            terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], host: hostFor("vanilla"), hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
+            terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
             terrariaInstall: (ctx, { software: rawSoftware, version }) => exclusive(ctx, local, "Terraria", async () => {
                 const software = terrariaSoftware(rawSoftware ?? "vanilla");
                 // a host or release this computer can't install is refused before anything downloads

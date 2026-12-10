@@ -1,3 +1,5 @@
+import { pinnedRelease } from "../download/release";
+
 /** Publisher API /api/get/dedicated-servers-names checked 2026-10-30.
  * No publisher checksum is supplied: hashes are pinned from operator downloads,
  * never learned from the same download being installed. Add releases explicitly.
@@ -30,16 +32,8 @@ export function terrariaSoftware(value: unknown): TerrariaSoftware {
 }
 export const softwareName = (software: TerrariaSoftware) => (software === "tmodloader" ? "tModLoader" : "Vanilla");
 
-export function releaseFor(version: string) {
-    const release = releases.find(r => r.version === version);
-    if (!release) throw new Error(`Terraria ${version} is not in the verified release catalog`);
-    return release;
-}
-export function tmodloaderReleaseFor(version: string) {
-    const release = tmodloaderReleases.find(r => r.version === version);
-    if (!release) throw new Error(`tModLoader ${version} is not in the verified release catalog`);
-    return release;
-}
+export const releaseFor = (version: string) => pinnedRelease(releases, version, "Terraria");
+export const tmodloaderReleaseFor = (version: string) => pinnedRelease(tmodloaderReleases, version, "tModLoader");
 /** The pinned archive a server of this software and version installs: its `path` is on the endpoint named. */
 export function archiveFor(software: TerrariaSoftware, version: string): { version: string; directory: string; path: string; size: number; sha256: string; endpoint: "terraria" | "github" } {
     return software === "tmodloader" ? { ...tmodloaderReleaseFor(version), endpoint: "github" } : { ...releaseFor(version), endpoint: "terraria" };

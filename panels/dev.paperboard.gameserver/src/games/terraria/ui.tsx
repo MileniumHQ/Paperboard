@@ -1,12 +1,16 @@
 import type { GameUI } from "../uiTypes";
-import TerrariaSetup from "./Setup";
+import { downloadSetup } from "../download/Setup";
+import { downloadVersions } from "../download/Versions";
+import { terrariaDownload } from "./download";
 import TerrariaOverview from "./Overview";
 import TerrariaWorlds from "./Worlds";
-import TerrariaVersions from "./Versions";
 import TerrariaMods from "./Mods";
 import TerrariaPlayers from "./Players";
 import Chat from "../../components/Chat";
 import PlayerAvatar from "../../components/PlayerAvatar";
+
+const TerrariaSetup = downloadSetup(terrariaDownload);
+const TerrariaVersions = downloadVersions(terrariaDownload);
 
 export const terrariaUI: GameUI = {
     create(ctx) {
