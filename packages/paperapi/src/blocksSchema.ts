@@ -18,9 +18,10 @@
 
 /**
  * The types every panel shares. A timestamp and a duration are milliseconds;
- * a file and an image are a BlockFile, an image's of an image/* type.
+ * a file and an image are a BlockFile, an image's of an image/* type; a
+ * secret is a BlockSecret.
  */
-export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "any"] as const;
+export const CORE_TYPES = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "secret", "any"] as const;
 export type CoreType = (typeof CORE_TYPES)[number];
 
 // ─── Files ──────────────────────────────────────────────────────────────────
@@ -94,6 +95,50 @@ function fileProblem(value: unknown, image: boolean): string | null {
     if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) return `expected ${kind} with its size`;
     if (typeof ref !== "string" || !BLOCK_FILE_REF.test(ref) || typeof computer !== "string" || !computer || computer.length > 128) return `expected ${kind} a block gave, got one made by hand`;
     if (Object.keys(value).sort().join() !== BLOCK_FILE_KEYS) return `expected ${kind} as a block gives one, got one with other fields`;
+    return null;
+}
+
+// ─── Secrets ────────────────────────────────────────────────────────────────
+
+/**
+ * A secret (a key, a token, a password), as a block takes and gives one: a
+ * handle to text the daemon of the computer that made it keeps, never the
+ * text. Make one with blockSecret and read one with readBlockSecret. An
+ * input typed "secret" also takes the text itself, as an agent or a script
+ * gives it; a block only ever gives a handle.
+ */
+export interface BlockSecret {
+    /** what its daemon keeps it by */
+    secret: string;
+    /** the computer whose daemon keeps it, by the id every paired computer knows it by */
+    computer: string;
+}
+
+/** How a secret shows, wherever a value is shown. */
+export const SECRET_MASK = "•••••";
+/** How many secrets one release names. */
+export const MAX_BLOCK_SECRET_RELEASE = 1024;
+const BLOCK_SECRET_KEYS = ["computer", "secret"].join();
+
+/** Whether a value is a secret, as a block gives one. */
+export function isBlockSecret(value: unknown): value is BlockSecret {
+    return coreProblem("secret", value) === null;
+}
+
+/** Every secret in a value, however deep in its lists and objects. */
+export function blockSecretsIn(value: unknown, depth = 0): BlockSecret[] {
+    if (depth > 64 || !value || typeof value !== "object") return [];
+    if (isBlockSecret(value)) return [value];
+    return (Array.isArray(value) ? value : Object.values(value)).flatMap((v) => blockSecretsIn(v, depth + 1));
+}
+
+function secretProblem(value: unknown): string | null {
+    // never the text it got: that may be the secret itself
+    if (typeof value === "string") return "expected a secret a block gave, got text";
+    if (!value || typeof value !== "object" || Array.isArray(value)) return `expected a secret, got ${describeValue(value)}`;
+    const { secret, computer } = value as Record<string, unknown>;
+    if (typeof secret !== "string" || !BLOCK_FILE_REF.test(secret) || typeof computer !== "string" || !computer || computer.length > 128) return "expected a secret a block gave, got one made by hand";
+    if (Object.keys(value).sort().join() !== BLOCK_SECRET_KEYS) return "expected a secret as a block gives one, got one with other fields";
     return null;
 }
 
@@ -609,16 +654,16 @@ export function validateBlockDefinitions(set: {
         if (value.changes !== undefined && typeof value.changes !== "boolean") throw new Error(`${label} changes must be true or false`);
         if (value.optional !== undefined && typeof value.optional !== "boolean") throw new Error(`${label} optional must be true or false`);
     }
-    // a type of this set holds a file when a field of it does; another panel's is checked when its event fires
-    const holdsFile = (ref: TypeRef, seen = new Set<string>()): boolean => {
+    // a type of this set holds a file or a secret when a field of it does; another panel's is checked when its event fires
+    const holdsHandle = (ref: TypeRef, seen = new Set<string>()): boolean => {
         const walk = (t: ParsedType): boolean => {
             if (t.kind === "list") return walk(t.item);
-            if (t.kind === "core") return t.name === "file" || t.name === "image";
+            if (t.kind === "core") return t.name === "file" || t.name === "image" || t.name === "secret";
             const qualified = `${t.panelId ?? panelId}:${t.id}`;
             const type = defined.get(qualified);
             if (!type || seen.has(qualified)) return false;
             seen.add(qualified);
-            return Object.values(type.fields ?? {}).some((field) => holdsFile(field.type, seen));
+            return Object.values(type.fields ?? {}).some((field) => holdsHandle(field.type, seen));
         };
         return walk(parseTypeRef(ref));
     };
@@ -632,8 +677,8 @@ export function validateBlockDefinitions(set: {
             if (!ID.test(key)) throw new Error(`${what} must be named with lowercase letters, digits and dashes`);
             assertLabel(v.name, what);
             assertType(v.type, what, known);
-            // a file is given to whom a call hands it, and an event has no one to give it to
-            if (holdsFile(v.type)) throw new Error(`${what}: an event can't carry a file; give it from a command or a value`);
+            // a file or a secret is given to whom a call hands it, and an event has no one to give it to
+            if (holdsHandle(v.type)) throw new Error(`${what}: an event can't carry a file or a secret; give it from a command or a value`);
             if (v.optional !== undefined && typeof v.optional !== "boolean") throw new Error(`${what} optional must be true or false`);
         }
         for (const [input, valueKey] of Object.entries(event.filters ?? {})) {
@@ -832,6 +877,8 @@ function coreProblem(name: CoreType | "any", value: unknown): string | null {
         case "file":
         case "image":
             return fileProblem(value, name === "image");
+        case "secret":
+            return secretProblem(value);
     }
 }
 
@@ -841,10 +888,13 @@ export function describeValue(value: unknown): string {
     if (value === undefined) return "nothing";
     if (Array.isArray(value)) return "a list";
     if (fileShaped(value)) return `the file ${value.name}`;
+    if (secretShaped(value)) return "a secret";
     if (typeof value === "string") return `the text ${JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}…` : value)}`;
     if (typeof value === "object") return "an object";
     return `${typeof value} ${String(value)}`;
 }
+
+const secretShaped = (value: unknown): boolean => !!value && typeof value === "object" && typeof (value as { secret?: unknown }).secret === "string";
 
 const fileShaped = (value: unknown): value is { name: string } =>
     !!value && typeof value === "object" && typeof (value as { name?: unknown }).name === "string" && typeof (value as { ref?: unknown }).ref === "string";
@@ -861,6 +911,8 @@ export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSch
 
 /** Why one input's value doesn't fit it, or null. The value is there: absence is inputsProblem's to judge. */
 export function inputProblem(def: BlockInputSchema, value: unknown, lookup: TypeLookup): string | null {
+    // a secret input takes the text itself too, as an agent or a script gives it
+    if (def.type === "secret" && typeof value === "string") return null;
     const problem = valueProblem(def.type, value, lookup);
     if (problem) return `"${def.name}": ${problem}`;
     if (def.choices && !def.anyValue && !def.choices.some((c) => c.value === value)) return `"${def.name}" must be one of ${def.choices.map((c) => c.label).join(", ")}`;

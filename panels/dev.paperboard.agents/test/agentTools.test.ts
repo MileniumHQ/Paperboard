@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { PANEL_ID } from "../src/contract";
-import { memoryBlocks, type BlockFile, type BlockProjectInfo, type MemoryBlocks } from "@mileniumhq/paperapi";
+import { memoryBlocks, type BlockFile, type BlockSecret, type BlockProjectInfo, type MemoryBlocks } from "@mileniumhq/paperapi";
 import { blocksToolset, type BlocksRegistry } from "../src/service/blocksToolset";
 import { MCP_TOKEN_ENV, startComputerMcp, type ComputerMcp } from "../src/service/computerMcp";
 import { MAX_IMAGES, toToolResult } from "../src/service/mcpClient";
@@ -60,7 +60,15 @@ async function registry() {
     await guild.register({ commands: [{ id: "announce", name: "Announce", inputs: { server: { type: `${SERVERS}:server`, name: "Server" } }, run: () => void ran.push("announce") }] });
     // a picture of 3,000 bytes, as the handle a block gives: its ref and computer mean nothing to an agent
     const picture: BlockFile = { name: "map.png", type: "image/png", size: 3000, ref: "0123456789abcdef0123456789abcdef", computer: "c-0123456789abcdef" };
-    await panel(MAPS).panel.register({ values: [{ id: "picture", name: "Map Picture", type: "list<image>", read: () => [picture] }] });
+    // a key, as the handle a block gives: an agent never sees it, nor can hand it on
+    const key: BlockSecret = { secret: "fedcba9876543210fedcba9876543210", computer: "c-0123456789abcdef" };
+    await panel(MAPS).panel.register({
+        values: [
+            { id: "picture", name: "Map Picture", type: "list<image>", read: () => [picture] },
+            { id: "key", name: "Map Key", type: "secret", read: () => key },
+            { id: "keys", name: "Map Keys", type: "any", read: () => ({ keys: [key] }) },
+        ],
+    });
     await panel(TERMINAL).panel.register({ commands: [{ id: "run-command", name: "Run Command", inputs: { command: { type: "text", name: "Command" } }, run: () => void ran.push("terminal") }] });
     await panel(PANEL_ID).panel.register({ commands: [{ id: "send-message", name: "Send Message", run: () => void ran.push("agent") }] });
 
@@ -138,6 +146,9 @@ describe("Paperboard's blocks as the agent's tools", () => {
         expect(await call("run_block", { panel: SERVERS, block: "value.count" })).toEqual({ text: "1" });
         // a file is named with its type and size, wherever it sits in the answer, never as its bytes or its handle
         expect(JSON.parse((await call("run_block", { panel: MAPS, block: "value.picture" })).text)).toEqual([{ file: "map.png", type: "image/png", bytes: 3000 }]);
+        // a secret is •••••, wherever it sits in the answer
+        expect(await call("run_block", { panel: MAPS, block: "value.key" })).toEqual({ text: "•••••" });
+        expect(JSON.parse((await call("run_block", { panel: MAPS, block: "value.keys" })).text)).toEqual({ keys: ["•••••"] });
         expect(await call("run_block", { panel: SERVERS, block: "command.say", project: "survival", inputs: { text: "hi" } })).toEqual({ text: "Done (the block gives nothing back)." });
         expect(await call("block_field", { type: server, field: "status", value: "survival" })).toEqual({ text: "online" });
         expect(ran).toEqual(["start survival", "count", "say hi", "status survival"]);

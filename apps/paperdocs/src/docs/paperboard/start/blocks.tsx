@@ -125,6 +125,15 @@ export default function BlocksDoc() {
                 Deleting a project deletes its data; <b>Make a copy</b> starts with none.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="secrets">Keys, tokens and passwords</PaperText>
+            <PaperText preset="body" as="p">
+                Put a key, a token or a password in a <b>Secret</b> block, in <b>Text</b>. Select it to type the secret; select it again to replace or clear it.
+                It shows as <PaperCode>•••••</PaperCode> everywhere: on the canvas, in the log and in errors. It goes into any hole that takes text.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                A secret stays on the computer it was typed on. An exported project, a backup or another computer has the block but not the secret, so set it again there.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="variables">Variables</PaperText>
             <PaperText preset="body" as="p">
                 In <b>Variables</b>, select <b>Create variable</b> and name it.

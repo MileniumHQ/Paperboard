@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { block, find, num, saved, steps, text, top, type Json } from "./helpers/workspace";
-import type { BlockFile, BlockInfo } from "@mileniumhq/paperapi";
+import type { BlockFile, BlockInfo, BlockSecret } from "@mileniumhq/paperapi";
 import { BUILTIN_BLOCKS, registryDefinitions } from "../src/lib/blockDefs";
 import { readFlows } from "../src/lib/flows";
 import { registerChoicesField } from "../src/lib/choicesField";
@@ -68,18 +68,26 @@ interface Recorded {
     logs: string[];
     /** each time the run let go of files, which */
     released: BlockFile[][];
+    /** each time the run let go of secrets, which */
+    releasedSecrets: BlockSecret[][];
     stop(): void;
 }
 
-function recorder(answers: { read?: Record<string, unknown>; run?: (entry: string, inputs: Record<string, unknown>) => unknown } = {}): Recorded {
+function recorder(
+    answers: { read?: Record<string, unknown>; run?: (entry: string, inputs: Record<string, unknown>) => unknown; vault?: Record<string, string> } = {},
+): Recorded {
     const controller = new AbortController();
     const calls: Recorded["calls"] = [];
     const logs: string[] = [];
     const released: BlockFile[][] = [];
+    const releasedSecrets: BlockSecret[][] = [];
+    // the secrets the run was given, as the daemon keeps them, by ref
+    const kept = new Map<string, string>();
     return {
         calls,
         logs,
         released,
+        releasedSecrets,
         stop: () => controller.abort(),
         host: {
             signal: controller.signal,
@@ -100,7 +108,22 @@ function recorder(answers: { read?: Record<string, unknown>; run?: (entry: strin
             log: (message) => {
                 logs.push(message);
             },
-            release: async (files) => void released.push(files),
+            release: async (files, secrets) => {
+                if (files.length) released.push(files);
+                if (secrets.length) releasedSecrets.push(secrets);
+            },
+            secret: async (name) => {
+                const value = answers.vault?.[name];
+                if (value === undefined) throw new Error("This secret isn't set on this computer. Click it to set it");
+                const secret = crypto.randomUUID().replaceAll("-", "");
+                kept.set(secret, value);
+                return { secret, computer: "c-test" };
+            },
+            readSecret: async ({ secret }) => {
+                const value = kept.get(secret);
+                if (value === undefined) throw new Error("That secret is no longer kept");
+                return value;
+            },
             data: memoryData(),
         },
     };
@@ -126,6 +149,65 @@ describe("a run lets go of the files it was given", () => {
         // a run that failed lets go of them too
         expect(failed.released).toEqual([[icon]]);
         expect(await failed.host.data.has("icon")).toBe(false);
+    });
+});
+
+describe("a secret is never said", () => {
+    const NAME = "secret.0b6f1c2e-5d4a-4f7e-9c3b-2a1d0e9f8c7b";
+    const TOKEN = "tok-\"live\"-4242";
+    const secret = (name = NAME) => block(BUILTIN.secret, { fields: { SECRET: name } });
+    const join = (...items: Json[]) => block("text_join", { extraState: { itemCount: items.length }, inputs: Object.fromEntries(items.map((item, i) => [`ADD${i}`, item])) });
+    const log = (what: Json) => ({ type: BUILTIN.log, inputs: { TEXT: what } });
+
+    test("Log shows it as •••••, even joined into text or as JSON writes it, and the run lets go of it once it ends", async () => {
+        const ws = saved([
+            {
+                type: BUILTIN.onRun,
+                inputs: {
+                    DO: steps(log(secret()), log(join(text("token: "), secret())), log(block(BUILTIN.jsonText, { inputs: { VALUE: block("lists_create_with", { extraState: { itemCount: 1 }, inputs: { ADD0: join(secret()) } }) } }))),
+                },
+            },
+        ]);
+        const r = recorder({ vault: { [NAME]: TOKEN } });
+        await runHat(top(ws, BUILTIN.onRun), null, ws, r.host);
+        expect(r.logs).toEqual(["•••••", "token: •••••", '["•••••"]']);
+        expect(r.logs.join()).not.toContain("4242");
+        // the three Secret blocks name one secret, so the run took one handle for it and let go of it
+        expect(r.releasedSecrets).toHaveLength(1);
+        expect(r.releasedSecrets[0]).toHaveLength(1);
+    });
+
+    test("a command is handed the secret, not its text, and a failure that says it shows •••••", async () => {
+        const ws = saved([{ type: BUILTIN.onRun, inputs: { DO: steps({ type: KICK, inputs: { player: text("alice"), reason: secret() } }) } }]);
+        const r = recorder({
+            vault: { [NAME]: TOKEN },
+            run: (_entry, inputs) => {
+                throw new Error(`the server refused ${JSON.stringify(inputs.reason)}: ${TOKEN} isn't a reason`);
+            },
+        });
+        const run = runHat(top(ws, BUILTIN.onRun), null, ws, r.host);
+        await expect(run).rejects.toBeInstanceOf(BlockError);
+        const message = await run.then(
+            () => "",
+            (err: Error) => err.message,
+        );
+        expect(message).not.toContain("4242");
+        expect(message).toContain("••••• isn't a reason");
+        expect(r.calls[0]!.inputs.reason).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{32}$/), computer: "c-test" });
+        expect(r.releasedSecrets).toHaveLength(1);
+    });
+
+    test("Data can't keep one, and one this computer doesn't hold says so", async () => {
+        const keeping = saved([{ type: BUILTIN.onRun, inputs: { DO: steps({ type: BUILTIN.dataSet, inputs: { KEY: text("token"), VALUE: secret() } }) } }]);
+        const r = recorder({ vault: { [NAME]: TOKEN } });
+        await expect(runHat(top(keeping, BUILTIN.onRun), null, keeping, r.host)).rejects.toThrow("Data can't keep a secret");
+        expect(await r.host.data.has("token")).toBe(false);
+        expect(r.releasedSecrets).toHaveLength(1);
+
+        const elsewhere = saved([{ type: BUILTIN.onRun, inputs: { DO: steps(log(secret())) } }]);
+        await expect(runHat(top(elsewhere, BUILTIN.onRun), null, elsewhere, recorder().host)).rejects.toThrow("isn't set on this computer");
+        const empty = saved([{ type: BUILTIN.onRun, inputs: { DO: steps(log(secret(""))) } }]);
+        await expect(runHat(top(empty, BUILTIN.onRun), null, empty, recorder().host)).rejects.toThrow("This secret is empty");
     });
 });
 

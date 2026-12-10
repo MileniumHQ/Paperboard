@@ -74,6 +74,12 @@ function host(calls: unknown[][], logs: string[]): Host {
         },
         log: (message) => void logs.push(message),
         release: async () => undefined,
+        secret: async () => {
+            throw new Error("no secrets here");
+        },
+        readSecret: async () => {
+            throw new Error("no secrets here");
+        },
         data: memoryData(),
     };
 }

@@ -4,17 +4,17 @@
 import { loadDiscord } from "./discord";
 import { permissionNames, searchMembers } from "./discordOps";
 import { DiscordSession } from "./discordSession";
-import { PLATFORM_INFO } from "./platforms";
-import type { BotsBlocksHost } from "./blocks/bots";
+import { PLATFORM_INFO, isPlatform, isSlackBotToken, slackAppId, slackCredential, type Platform } from "./platforms";
+import type { BotTokens, BotsBlocksHost } from "./blocks/bots";
 import { MEMBER_SEARCH_LIMIT } from "./types";
 import { DEFAULT_SELECTED_PERMISSIONS } from "./permissions";
-import { byCreation, type BotSummary } from "./bots";
+import { PANEL_ID, byCreation, createBotId, newTokenName, tokenName, type BotSummary } from "./bots";
 import { buildGuildDetail, buildMemberSummaries } from "./explorer";
 import { botPicture } from "./pictures";
 import { appIdOf, bots, requireBot, requireReadable, summary, type BotEntry } from "./registry";
 import { createCommand, deleteCommand } from "./commands";
 import { addBot, deleteBot, replaceToken, restart, setEnabled } from "./lifecycle";
-import type { CallHandlers } from "@mileniumhq/paperapi";
+import { secretsApi, type CallHandlers } from "@mileniumhq/paperapi";
 import type { botCreatorContract } from "./contract";
 
 async function buildInviteUrl(appId: string, permissions: string[]): Promise<string> {
@@ -116,9 +116,33 @@ function blocksBot(id: unknown): BotEntry {
     throw new Error(`There's no bot "${id}" in Bot Creator: it was deleted, or that isn't a bot. Pick one with the Bot block.`);
 }
 
+/** The credential the vault keeps for a bot of `platform`, as Bot Creator's token dialogs make it. */
+function credentialOf(platform: Platform, tokens: BotTokens): string {
+    if (platform !== "slack") {
+        if (tokens.app !== null) throw new Error(`A ${PLATFORM_INFO[platform].name} bot has no app token. Leave App Token empty.`);
+        return tokens.token.trim();
+    }
+    if (tokens.app === null || !slackAppId(tokens.app)) throw new Error("A Slack bot needs its app-level token as its App Token. It starts with xapp-.");
+    if (!isSlackBotToken(tokens.token)) throw new Error("That isn't a Slack bot token. It starts with xoxb-.");
+    return slackCredential({ app: tokens.app, bot: tokens.token });
+}
+
 /** What the panel's own bot blocks run: the same code as Bot Creator's home screen. */
 export const blocksBots: BotsBlocksHost = {
     ids: () => byCreation([...bots.values()].map(summary)).map((bot) => bot.id),
+    // as Bot Creator's Add Bot dialog: the token to the vault under the new bot's id, then the bot
+    add: async (platform, tokens) => {
+        if (!isPlatform(platform)) throw new Error(`"${String(platform)}" isn't a platform Bot Creator makes bots for.`);
+        const id = createBotId();
+        await secretsApi.set(tokenName(id), credentialOf(platform, tokens), PANEL_ID);
+        return (await addBot(id, platform)).id;
+    },
+    // as its Replace Token dialog: the new token beside the saved one, which goes only once the platform takes it
+    replaceToken: async (id, tokens) => {
+        const entry = blocksBot(id);
+        await secretsApi.set(newTokenName(entry.stored.id), credentialOf(entry.stored.platform, tokens), PANEL_ID);
+        await replaceToken(entry);
+    },
     bot: (id) => {
         const entry = blocksBot(id);
         return {

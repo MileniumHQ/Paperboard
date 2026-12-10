@@ -193,7 +193,7 @@ export default function BlocksGuideDoc() {
                 <li>An empty input shows its type as the placeholder, so there is none to write.</li>
                 <li>Set a limit on every input: <PaperCode>maxLength</PaperCode> on text, <PaperCode>min</PaperCode>, <PaperCode>max</PaperCode> and <PaperCode>integer</PaperCode> on numbers. Paperboard checks the limits before <PaperCode>run</PaperCode>, and the person is told which one broke.</li>
                 <li>An input is required unless it is <PaperCode>optional</PaperCode>. The value can still be empty text, so check it in <PaperCode>run</PaperCode>, as <PaperCode>cityName</PaperCode> does.</li>
-                <li>Never take a key, token or password as an input. Read it from <PaperLink href="/docs/developers/settings-and-secrets/">secretsApi</PaperLink> in the service.</li>
+                <li>Take a key, token or password as a <PaperLink href="/docs/paperapi/runtime/blocks/#secrets"><PaperCode>secret</PaperCode></PaperLink> input, and never log or show it.</li>
             </PaperTextList>
             <PaperCode block language="sh">
 {`$ bunx paperapi call dev.example.weather command.get-forecast '{"city":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'

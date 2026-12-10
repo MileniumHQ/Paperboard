@@ -1,7 +1,22 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { blockFile, blockFileBytes, blockFileStream, blocksApi, memoryBlocks, releaseBlockFiles, validateBlockDefinitions, valueProblem, writeBlockFile, type BlockFile } from "../src/blocks";
+import {
+    blockFile,
+    blockFileBytes,
+    blockFileStream,
+    blockSecret,
+    blocksApi,
+    inputProblem,
+    memoryBlocks,
+    readBlockSecret,
+    releaseBlockFiles,
+    releaseBlockSecrets,
+    validateBlockDefinitions,
+    valueProblem,
+    writeBlockFile,
+    type BlockFile,
+} from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
 
@@ -497,6 +512,31 @@ describe("a file is a handle to bytes its daemon keeps, moved over HTTP", () => 
     });
 });
 
+describe("a secret is a handle to text its daemon keeps in memory", () => {
+    const lookup = () => undefined;
+
+    test("it's given and read back through the daemon, and once let go of it's gone", async () => {
+        const secret = await blockSecret("tok-live-4242");
+        expect(Object.keys(secret).sort()).toEqual(["computer", "secret"]);
+        expect(JSON.stringify(secret)).not.toContain("4242");
+        expect(valueProblem("secret", secret, lookup)).toBeNull();
+        expect(await readBlockSecret(secret)).toBe("tok-live-4242");
+        // a secret input takes the text itself too, and reads it as it is
+        expect(await readBlockSecret("typed")).toBe("typed");
+        await releaseBlockSecrets([secret]);
+        await expect(readBlockSecret(secret)).rejects.toThrow("no longer kept");
+    });
+
+    test("what isn't a secret a block gave is refused without saying it, and a secret input takes text", () => {
+        const secret = { secret: "0123456789abcdef0123456789abcdef", computer: "c-0123456789abcdef" };
+        expect(valueProblem("secret", "tok-live-4242", lookup)).toBe("expected a secret a block gave, got text");
+        expect(valueProblem("secret", { ...secret, secret: "../x" }, lookup)).toBe("expected a secret a block gave, got one made by hand");
+        expect(valueProblem("secret", { ...secret, value: "tok" }, lookup)).toContain("other fields");
+        expect(inputProblem({ type: "secret", name: "Token" }, "tok-live-4242", lookup)).toBeNull();
+        expect(valueProblem("text", secret, lookup)).toBe("expected text, got a secret");
+    });
+});
+
 describe("an event never carries a file", () => {
     test("one whose values hold a file, in a list or a field of its own type, is refused when it's defined", () => {
         const defined = (type: string) => () =>
@@ -507,7 +547,7 @@ describe("an event never carries a file", () => {
                 },
                 "dev.test.events",
             );
-        for (const type of ["file", "image", "list<file>", "shot", "list<shot>"]) expect(defined(type)).toThrow("an event can't carry a file");
+        for (const type of ["file", "image", "list<file>", "shot", "list<shot>", "secret", "list<secret>"]) expect(defined(type)).toThrow("an event can't carry a file or a secret");
         expect(defined("text")).not.toThrow();
     });
 });

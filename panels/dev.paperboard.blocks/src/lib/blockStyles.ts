@@ -186,6 +186,7 @@ const BLOCK_SYMBOLS: Record<string, string> = {
     math_random_float: "casino",
     [BUILTIN.randomId]: "fingerprint",
     text: "notes",
+    [BUILTIN.secret]: "key",
     text_join: "join",
     text_length: "straighten",
     text_isEmpty: "check_box_outline_blank",

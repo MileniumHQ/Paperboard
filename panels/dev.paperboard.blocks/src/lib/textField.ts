@@ -8,14 +8,21 @@ export const TEXT_FIELD = "pb_field_text";
 /** the class of a field showing its placeholder */
 export const PLACEHOLDER_CLASS = "paperFieldPlaceholder";
 
-/** What fills a text field's socket, by the block the field's block plugs into and that block's input. */
-let placeholderOf: (parent: Blockly.Block | null, input: string | null) => string = () => {
+/** What fills a field's socket, by the block the field's block plugs into and that block's input; `own` when nothing names it. */
+type Placeholders = (parent: Blockly.Block | null, input: string | null, own: string | null) => string;
+
+let placeholderOf: Placeholders = () => {
     throw new Error("The text field was drawn before setTextPlaceholders");
 };
 
 /** Says what each socket's text field shows when empty; the page knows each panel's input names. */
-export function setTextPlaceholders(resolve: (parent: Blockly.Block | null, input: string | null) => string): void {
+export function setTextPlaceholders(resolve: Placeholders): void {
     placeholderOf = resolve;
+}
+
+/** What an empty field shows: its socket's name, or `own` (a Secret's "Secret") where a built-in socket names none of its own. */
+export function placeholderFor(parent: Blockly.Block | null, input: string | null, own: string | null = null): string {
+    return placeholderOf(parent, input, own);
 }
 
 export class PaperTextField extends Blockly.FieldTextInput {
@@ -29,7 +36,7 @@ export class PaperTextField extends Blockly.FieldTextInput {
     refreshPlaceholder(): void {
         const block = this.getSourceBlock();
         const parent = block?.getParent() ?? null;
-        const next = placeholderOf(parent, parent && block ? (parent.getInputWithBlock(block)?.name ?? null) : null);
+        const next = placeholderFor(parent, parent && block ? (parent.getInputWithBlock(block)?.name ?? null) : null);
         if (next === this.placeholder) return;
         this.placeholder = next;
         if (!this.getValue()) this.isDirty_ = true;
