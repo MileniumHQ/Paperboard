@@ -23,6 +23,8 @@ export interface InstallerRun {
     /** how long a signalled installer gets to exit before the next signal */
     exitGraceMs?: number;
     onLine?: (line: string) => void;
+    /** stops the installer as a timeout does, then throws its reason */
+    signal?: AbortSignal;
 }
 
 export interface InstallerResult {
@@ -76,7 +78,10 @@ export async function runInstallerProcess(
         resolveExit(typeof code === "number" ? code : -1);
     });
 
+    let onStop = () => {};
+    const stopped = new Promise<"stopped">((resolve) => { onStop = () => resolve("stopped"); });
     try {
+        run.signal?.throwIfAborted();
         await proc.start({
             id,
             command: run.command,
@@ -86,29 +91,33 @@ export async function runInstallerProcess(
         });
 
         const timeout = delay(run.timeoutMs ?? INSTALLER_TIMEOUT_MS, null);
-        const exitCode = await Promise.race([exited, timeout.promise]);
+        run.signal?.addEventListener("abort", onStop, { once: true });
+        if (run.signal?.aborted) onStop();
+        const exitCode = await Promise.race([exited, timeout.promise, stopped]);
         timeout.cancel();
-        if (exitCode !== null) {
+        if (typeof exitCode === "number") {
             if (partial) pushLine(partial);
             return { exitCode, tail };
         }
 
-        // timed out: signal, then observe the exit before reporting
+        // timed out or stopped: signal, then observe the exit before reporting
         for (const signal of ["SIGTERM", "SIGKILL"]) {
             await proc.kill(id, signal);
             const grace = delay(run.exitGraceMs ?? EXIT_GRACE_MS, null);
             const code = await Promise.race([exited, grace.promise]);
             grace.cancel();
             if (code !== null) {
+                if (exitCode === "stopped") throw run.signal!.reason;
                 throw new Error(
                     `The installer did not finish within ${Math.round((run.timeoutMs ?? INSTALLER_TIMEOUT_MS) / 60_000)} minutes and was stopped`,
                 );
             }
         }
         throw new InstallerStillRunningError(
-            "The installer did not finish in time and did not exit when stopped",
+            exitCode === "stopped" ? "The installer did not exit when stopped" : "The installer did not finish in time and did not exit when stopped",
         );
     } finally {
+        run.signal?.removeEventListener("abort", onStop);
         offData();
         offExit();
     }

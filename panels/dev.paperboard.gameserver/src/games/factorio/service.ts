@@ -7,7 +7,7 @@ import { stopLeftoverInstaller } from "../../service/installerProcess";
 import { validateOptions } from "../options";
 import type { GameService } from "../serviceTypes";
 import {
-    assertHost, exclusive, exists, hostSupportHere, offlineBackup, playerPoller, pushChat, redact, report,
+    assertHost, exclusive, exists, hostSupportHere, joinable, offlineBackup, playerPoller, pushChat, redact, report,
     serverSecret, settingPort, settled, singleLine, unlessMissing, waitUntil, writePrivate,
 } from "../serviceKit";
 import { recoverRelease } from "../releaseSwap";
@@ -185,16 +185,12 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         if (players.online().length > 0) await players.poll();
     }
 
-    const install = (() => {
-        let running: Promise<void> | null = null;
-        // the caller that starts it can stop it; one that comes while it runs waits for it
-        return (signal?: AbortSignal) => running ??= exclusive(ctx, local, "Factorio", async () => {
-            assertHost(factorio);
-            await installRelease(ctx, newestRelease.version, run, signal);
-            await ctx.updateSettings({ configured: true, version: newestRelease.version });
-            await loadOptions();
-        }).finally(() => { running = null; });
-    })();
+    const install = joinable((signal) => exclusive(ctx, local, "Factorio", async () => {
+        assertHost(factorio);
+        await installRelease(ctx, newestRelease.version, run, signal);
+        await ctx.updateSettings({ configured: true, version: newestRelease.version });
+        await loadOptions();
+    }));
 
     async function releaseStatus() {
         const installed = (await installedRelease(await installDir()))?.version ?? null;

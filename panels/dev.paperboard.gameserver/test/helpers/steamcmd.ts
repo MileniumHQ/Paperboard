@@ -11,7 +11,7 @@ export const STEAM_FIXTURES = path.join(import.meta.dir, "..", "fixtures", "stea
 export interface FakeSteamcmdPlan {
     appInfo?: Record<string, string>;
     truncateInfo?: boolean;
-    install?: Record<string, { build?: string; mode: "ok" | "missing-config-once" | "fail" | "silent" | "other-app"; reason?: string; files?: Record<string, string> }>;
+    install?: Record<string, { build?: string; mode: "ok" | "missing-config-once" | "fail" | "silent" | "other-app"; reason?: string; files?: Record<string, string>; hold?: "download" | "commit" }>;
     selfUpdateOnce?: boolean;
     /** a Workshop item's id, and the folder whose files SteamCMD downloads as that item */
     workshop?: Record<string, string>;
@@ -22,7 +22,7 @@ export function steamcmdDir(dataDir = process.env.PAPERBOARD_DIR!): string {
 }
 
 /** places the stand-in (once) and sets what it answers; returns a reader for the runs it saw */
-export function fakeSteamcmd(plan: FakeSteamcmdPlan): { runs: () => string[][] } {
+export function fakeSteamcmd(plan: FakeSteamcmdPlan): { runs: () => string[][]; release: (appId: number) => void } {
     const dir = steamcmdDir();
     const bootstrap = path.join(dir, process.platform === "win32" ? "steamcmd.exe" : "steamcmd.sh");
     if (!fs.existsSync(bootstrap)) placeStandIn("fakeSteamcmd", bootstrap);
@@ -33,9 +33,11 @@ export function fakeSteamcmd(plan: FakeSteamcmdPlan): { runs: () => string[][] }
         fs.symlinkSync(bootstrap, program);
     }
     fs.writeFileSync(path.join(dir, "fake-steamcmd.json"), JSON.stringify(plan));
-    for (const marker of fs.readdirSync(dir).filter((f) => f.startsWith("."))) fs.rmSync(path.join(dir, marker));
+    for (const marker of fs.readdirSync(dir).filter((f) => f.startsWith(".") || f.startsWith("release-"))) fs.rmSync(path.join(dir, marker));
     fs.rmSync(path.join(dir, "runs.log"), { force: true });
     return {
+        /** lets an install held at its `hold` go on */
+        release: (appId) => fs.writeFileSync(path.join(dir, `release-${appId}`), ""),
         runs: () => {
             const file = path.join(dir, "runs.log");
             return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];

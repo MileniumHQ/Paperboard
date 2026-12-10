@@ -1,6 +1,6 @@
 import type { Server } from "../../service/server";
 import { appSize, installApp, installedBuild, latestBuild } from "./steamcmd";
-import { assertHost, exclusive, hostSupportHere, type BusyFlag } from "../serviceKit";
+import { assertHost, exclusive, hostSupportHere, joinable, type BusyFlag } from "../serviceKit";
 import type { ServerCalls } from "../../service/calls";
 import type { GameDefinition } from "../types";
 
@@ -22,14 +22,18 @@ export interface SteamInstallSpec {
     setupAfterInstall?: boolean;
 }
 
-/** Downloads one Steam app with the install's progress in state; any failure shows as an error stage, then throws. */
-export async function installWithProgress(ctx: Server, appId: number, dir: string, after: () => Promise<void>, branch?: string): Promise<string> {
+/**
+ * Downloads one Steam app with the install's progress in state; any failure shows as an error stage, then throws.
+ * A `signal` that aborts stops the download; once Steam is putting it in place, it finishes and says so.
+ */
+export async function installWithProgress(ctx: Server, appId: number, dir: string, after: () => Promise<void>, branch?: string, signal?: AbortSignal): Promise<string> {
     // SteamCMD updates itself and signs in before it says anything about the app
     ctx.setState({ installProgress: { stage: "preparing", percent: 0 } });
     let last = "";
     try {
         const build = await installApp(appId, dir, {
             branch,
+            signal,
             onProgress: ({ stage, percent, bytes }) => {
                 const next = { stage, percent: Math.floor(percent), bytes };
                 // a big game moves a percent in minutes; its bytes, a tenth of a megabyte at a time, show it moving
@@ -39,6 +43,7 @@ export async function installWithProgress(ctx: Server, appId: number, dir: strin
                 ctx.setState({ installProgress: next });
             },
         });
+        if (signal?.aborted) ctx.console.say("info", "[Paperboard] The download finished after it was stopped: Steam was already putting it in place.");
         ctx.setState({ installProgress: { stage: "installing", percent: 100 } });
         await after();
         ctx.setState({ installProgress: { stage: "completed", percent: 100 } });
@@ -67,19 +72,17 @@ export async function steamUpdateStatus(spec: Pick<SteamInstallSpec, "appId" | "
 }
 
 /**
- * Installs the newest build, or the first one; the Updates tab's install and
- * an automatic update both run it. An install already running is followed
- * instead of refused, so setup opened again shows it.
+ * Installs the newest build, or the first one; the Updates tab's install,
+ * Update the Server and an automatic update all run it. An install already
+ * running is followed instead of refused (see joinable).
  */
-export function steamInstall(ctx: Server, spec: SteamInstallSpec): () => Promise<void> {
-    const name = spec.game.name;
-    let running: Promise<void> | null = null;
-    return () => running ??= exclusive(ctx, spec.flag(), name, async () => {
+export function steamInstall(ctx: Server, spec: SteamInstallSpec): (signal?: AbortSignal) => Promise<void> {
+    return joinable((signal) => exclusive(ctx, spec.flag(), spec.game.name, async () => {
         assertHost(spec.game);
-        const build = await installWithProgress(ctx, spec.appId, await spec.installDir(), spec.afterInstall, spec.branch);
+        const build = await installWithProgress(ctx, spec.appId, await spec.installDir(), spec.afterInstall, spec.branch, signal);
         await ctx.updateSettings(spec.setupAfterInstall ? { build } : { configured: true, build });
         await spec.loadOptions();
-    }).finally(() => { running = null; });
+    }));
 }
 
 /** The calls for a game downloaded from Steam: setup's and the Updates tab's. */

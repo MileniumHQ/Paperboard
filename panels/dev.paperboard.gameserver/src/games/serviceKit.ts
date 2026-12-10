@@ -182,6 +182,39 @@ export async function writePrivate(file: string, text: string) {
     await fs.chmod(file, 0o600);
 }
 
+/**
+ * One run of `work` at a time: a call while it runs follows it instead of
+ * starting another, so setup opened again shows an install already going.
+ * A caller's `signal` ends only its own wait; the run is stopped once every
+ * caller following it has stopped, and one without a signal keeps it going.
+ */
+export function joinable<T>(work: (signal: AbortSignal) => Promise<T>): (signal?: AbortSignal) => Promise<T> {
+    let current: { done: Promise<T>; stop: AbortController; waiting: number } | null = null;
+    return (signal) => {
+        signal?.throwIfAborted();
+        if (!current) {
+            const stop = new AbortController();
+            const run = { done: work(stop.signal).finally(() => { if (current === run) current = null; }), stop, waiting: 0 };
+            current = run;
+        }
+        const run = current;
+        run.waiting++;
+        if (!signal) return run.done;
+        return new Promise<T>((resolve, reject) => {
+            const leave = () => {
+                if (--run.waiting === 0) {
+                    // a call that comes while it winds down is a new one, not a follower of a stopped run
+                    if (current === run) current = null;
+                    run.stop.abort(signal.reason);
+                }
+                reject(signal.reason);
+            };
+            signal.addEventListener("abort", leave, { once: true });
+            run.done.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+        });
+    };
+}
+
 /** The per-server flag that keeps a game's long operations from overlapping. */
 export interface BusyFlag { busy: boolean }
 /** Runs work while the server is stopped and nothing else of the game's is running. */
