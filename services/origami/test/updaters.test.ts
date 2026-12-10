@@ -109,7 +109,6 @@ describe("updaters publish only bytes that match a trusted digest", () => {
                 await expect(buildLatestOllamaRecord(upstreamFetch)).rejects.toThrow(reason);
             }
         });
-
     });
 
     describe(".NET must match Microsoft's SHA-512 from Microsoft's host", () => {
