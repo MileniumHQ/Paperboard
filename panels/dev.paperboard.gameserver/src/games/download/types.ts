@@ -5,8 +5,6 @@ import type { ServerPage } from "../../lib/server";
 /** A release as setup and Versions offer it. */
 export interface OfferedRelease {
     version: string;
-    /** the download's size in bytes */
-    size: number;
     /** what the release picker says of it: "Vanilla dedicated server from terraria.org." */
     description: string;
 }
@@ -48,8 +46,8 @@ export interface DownloadStatus<S extends string = string> {
 export interface DownloadGame<S extends string = string> {
     name: string;
     software: readonly DownloadSoftware<S>[];
-    /** what setup says of the download: where it comes from, and what happens next */
-    about(software: S, size: string): string;
+    /** what setup adds under Choose Version, when there is a choice */
+    versionNote?: string;
     /** what setup says over the software picker, when there is one */
     pickSoftware?: string;
     /** what an install keeps, as Versions says it: "Worlds, mods and options" */

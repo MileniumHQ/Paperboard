@@ -12,7 +12,7 @@ export const terrariaDownload: DownloadGame<TerrariaSoftware> = {
             label: "Vanilla",
             description: "The official dedicated server from terraria.org.",
             icon: SOFTWARE_ICON.vanilla,
-            releases: releases.map((r) => ({ version: r.version, size: r.size, description: "Vanilla dedicated server from terraria.org." })),
+            releases: releases.map((r) => ({ version: r.version, description: "Vanilla dedicated server from terraria.org." })),
         },
         {
             id: "tmodloader",
@@ -20,11 +20,11 @@ export const terrariaDownload: DownloadGame<TerrariaSoftware> = {
             label: "tModLoader",
             description: "Mods from the Steam Workshop. Everyone who joins plays with tModLoader too.",
             icon: SOFTWARE_ICON.tmodloader,
-            releases: tmodloaderReleases.map((r) => ({ version: r.version, size: r.size, description: `tModLoader from GitHub, made from Terraria ${r.terraria}.` })),
+            releases: tmodloaderReleases.map((r) => ({ version: r.version, description: `tModLoader from GitHub, made from Terraria ${r.terraria}.` })),
         },
     ],
     pickSoftware: "Pick vanilla Terraria, or tModLoader to play with mods. A server keeps the software it is made with.",
-    about: () => "A world is created on the first start; to choose its size, difficulty and seed, make one in Worlds first.",
+    versionNote: "A world is created on the first start; to choose its size, difficulty and seed, make one in Worlds first.",
     keeps: "Worlds and options",
     backUp: "A newer Terraria can upgrade a world so older releases can't open it. Back up your worlds first.",
     status: async ({ calls, serverSoftware, serverVersion }) => ({

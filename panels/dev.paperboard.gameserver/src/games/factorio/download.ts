@@ -10,9 +10,8 @@ export const factorioDownload: DownloadGame<"factorio"> = {
         label: "Factorio",
         description: "The headless server from factorio.com.",
         // the service installs only the newest release, so it is the one offered
-        releases: [{ version: newestRelease.version, size: newestRelease.size, description: "Headless server from factorio.com." }],
+        releases: [{ version: newestRelease.version, description: "Headless server from factorio.com." }],
     }],
-    about: (_software, size) => `Its free headless server is ${size} from factorio.com. Players join with their own copy of the game.`,
     keeps: "Worlds, mods and options",
     backUp: "A world saved by a newer Factorio can't be opened by an older one. Back up your worlds first.",
     status: async ({ calls }) => {
