@@ -20,6 +20,12 @@ export default function AiAgentsDoc() {
 {`codex mcp add paperboard -- npx -y @mileniumhq/paperboard mcp`}
             </PaperCode>
             <PaperText preset="body" as="p">
+                On Windows, put <PaperCode>cmd /c</PaperCode> before <PaperCode>npx</PaperCode>, for example:
+            </PaperText>
+            <PaperCode block language="sh">
+{`claude mcp add paperboard -- cmd /c npx -y @mileniumhq/paperboard mcp`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
                 Other agents take the command <PaperCode>npx -y @mileniumhq/paperboard mcp</PaperCode> in their MCP settings.
             </PaperText>
             <PaperText preset="body" as="p">
