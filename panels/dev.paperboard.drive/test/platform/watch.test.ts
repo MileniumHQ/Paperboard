@@ -5,13 +5,14 @@
 // editor's temporary file) and Drive's trash are never heard, and a watch
 // is let go when its place leaves and when Drive stops.
 import { describe, expect, onTestFinished, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileEvent } from "../../src/blocks";
 import { OWN_PLACE, type Place } from "../../src/lib/contract";
 import { diskId, Places, type DiskSource } from "../../src/lib/places";
-import { unwatched, type FileChange } from "../../src/lib/watch";
+import { FolderWatch, unwatched, type FileChange } from "../../src/lib/watch";
 
 /** quick enough for a test, slow enough that a save's steps are read as one */
 const TIMING = { quietMs: 60, longestMs: 2_000, retryMs: 100 };
@@ -161,6 +162,29 @@ describe("Drive hears files change", () => {
         await places.own.toTrash(["Trip"]);
         expect((await until(removed(OWN_PLACE, "Trip/beach.jpg"), removed(OWN_PLACE, "Trip/Day 2/dunes.jpg"))).length).toBe(2);
         expect(heard.some(({ path: p }) => p.startsWith(".paperboard-"))).toBe(false);
+    });
+
+    test("a file the system names in a new folder, without naming the folder, is heard", async () => {
+        // FSEvents can merge a new folder's events into its file's: only "DCIM/1.jpg" is named
+        const real = fs.watch;
+        let tell: (event: string, name: string) => void = () => {};
+        (fs as { watch: unknown }).watch = (_root: string, _options: unknown, listener: typeof tell) => {
+            tell = listener;
+            return Object.assign(new EventEmitter(), { close: () => {} });
+        };
+        onTestFinished(() => void ((fs as { watch: unknown }).watch = real));
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "drive-watch-")));
+        onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+        const heard: FileChange[] = [];
+        const watch = new FolderWatch({ root, skip: null, onChanges: (changes) => heard.push(...changes), onProblem: (err) => { throw err; }, timing: TIMING });
+        onTestFinished(() => watch.close());
+        await watch.start();
+        fs.mkdirSync(path.join(root, "DCIM/2026"), { recursive: true });
+        fs.writeFileSync(path.join(root, "DCIM/2026/1.jpg"), "jpg");
+        tell("rename", ["DCIM", "2026", "1.jpg"].join(path.sep));
+        while (heard.length === 0) await Bun.sleep(10); // quiet: a step of the wait for the read after the quiet time
+        await watch.ready();
+        expect(heard).toEqual([{ kind: "added", path: "DCIM/2026/1.jpg" }]);
     });
 
     test("what isn't finished is never heard: downloads, an editor's swap and lock files", () => {

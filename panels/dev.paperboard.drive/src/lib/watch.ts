@@ -196,7 +196,8 @@ export class FolderWatch {
             if (!(await fs.promises.stat(this.options.root).then((st) => st.isDirectory(), () => false))) return; // quiet: it isn't there
             const changes: FileChange[] = [];
             // the shallowest first: a folder that went takes the ones in it along
-            const folders = everything ? [...this.folders.keys()] : dirty.filter((rel) => this.folders.has(rel));
+            // a path in a folder not read yet (the system named only a file in a new folder) is read from the nearest one that was
+            const folders = everything ? [...this.folders.keys()] : [...new Set(dirty.map((rel) => this.known(rel)))];
             for (const rel of folders.sort((a, b) => depth(a) - depth(b))) {
                 if (this.folders.has(rel)) await this.read(rel, changes);
             }
@@ -205,6 +206,12 @@ export class FolderWatch {
                 this.options.onChanges(changes.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)));
             }
         });
+    }
+
+    /** The path itself when it's a folder read already, else the nearest folder above it that was ("" is the top). */
+    private known(rel: string): string {
+        while (rel !== "" && !this.folders.has(rel)) rel = parentOf(rel);
+        return rel;
     }
 
     /** Reads a folder again, noting how each file in it changed; a new folder is read whole, and one that went removes all it held. */
