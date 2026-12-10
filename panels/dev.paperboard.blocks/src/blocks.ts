@@ -103,6 +103,7 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
                 icon: "delete",
                 description: "Deletes the project, its flows and its Data, and stops its runs",
                 text: "delete {project}",
+                dangerous: true,
                 inputs: { project: { type: "project", name: "Project" } },
                 run: ({ project }: { project: string }) => host.delete(project),
             },

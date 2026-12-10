@@ -505,6 +505,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 icon: "delete_forever",
                 description: "Deletes something in the trash for good; the newest, when the trash has several from there",
                 text: "delete {item} immediately",
+                dangerous: true,
                 inputs: { item: { type: "text", name: "Item" } },
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
@@ -520,6 +521,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 icon: "delete_forever",
                 description: "Deletes everything in the drive's trash for good",
                 text: "empty the trash",
+                dangerous: true,
                 run: async () => {
                     await hooks.removeFromTrash((await drive.trash.list()).map(({ id }) => id));
                     changed([]);

@@ -324,6 +324,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Channels",
             icon: "delete_forever",
             text: "Delete {channel}",
+            dangerous: true,
             inputs: { channel },
             run: (i) => deleteChannel(bot.client(), idOf(i.channel, "Channel")),
         },
@@ -492,6 +493,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Members",
             icon: "block",
             text: "Ban {user} from {server}, deleting {days} days of their messages, because {reason}",
+            dangerous: true,
             inputs: { user, server, days: { type: "number", name: "Days", integer: true, min: 0, max: 7 }, reason },
             run: (i) => banUser(bot.client(), idOf(i.user, "User"), { deleteDays: i.days, reason: i.reason, guildId: optionalId(i.server, "Server") }),
         },
@@ -596,6 +598,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Roles",
             icon: "remove_moderator",
             text: "Delete {role}",
+            dangerous: true,
             inputs: { role },
             run: (i) => {
                 const id = idOf(i.role, "Role");
@@ -681,6 +684,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             icon: "domain_disabled",
             description: "The bot leaves the server. It can only come back through an invite link",
             text: "Leave {server}",
+            dangerous: true,
             inputs: { server: { type: "server", name: "Server" } },
             run: (i) => leaveServer(bot.client(), idOf(i.server, "Server")),
         },

@@ -396,7 +396,6 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "block",
                 description: "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
-                dangerous: true,
                 text: "Disable {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 run: async ({ panel }: { panel: string }) => {

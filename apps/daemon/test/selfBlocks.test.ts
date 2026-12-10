@@ -44,7 +44,7 @@ describe("Paperboard's own blocks", () => {
             expect(byEntry.has(entry)).toBe(true);
         }
         expect(byEntry.get("command.remove-panel")).toMatchObject({ dangerous: true, category: "Panels", categoryIcon: "widgets" });
-        expect(byEntry.get("command.disable-panel")).toMatchObject({ dangerous: true });
+        expect(byEntry.get("command.disable-panel")).not.toHaveProperty("dangerous");
         expect(byEntry.get("command.add-panel")).not.toHaveProperty("dangerous");
         expect(byEntry.get("value.system-usage")).toMatchObject({ category: "System", categoryIcon: "computer" });
     });

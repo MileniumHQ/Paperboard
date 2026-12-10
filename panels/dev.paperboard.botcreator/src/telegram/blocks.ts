@@ -537,6 +537,7 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
             category: "Chats",
             icon: "logout",
             text: "Leave {chat}",
+            dangerous: true,
             inputs: { chat },
             run: async (i) => {
                 await call((a) => a.leaveChat(chatId(i.chat)));
