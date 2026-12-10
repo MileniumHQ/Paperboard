@@ -179,6 +179,19 @@ describe("Steam and Terraria installs", () => {
         // SteamCMD's staging folder is where the check looks, and the download's part is gone from it
         expect(left.some((file) => file.endsWith(path.join("steamapps", "downloading")))).toBe(true);
         expect(left.filter((file) => file.includes(path.join("steamapps", "downloading", String(PALWORLD_APP_ID))))).toEqual([]);
+
+        // stopped while Steam commits, it still finishes: an install asked for meanwhile waits for it and takes its build
+        const committing = fakeSteamcmd({ install: { [PALWORLD_APP_ID]: { mode: "ok", build: "25247049", hold: "commit", files } } });
+        const late = new AbortController();
+        const stoppedLate = install(late.signal);
+        await waitUntil(() => server.server.state.installProgress?.bytes?.total === 10 && server.server.state.installProgress.bytes.done === 1, 20_000, "Steam to commit", 20);
+        late.abort(new Error("STOPPED"));
+        await expect(stoppedLate).rejects.toThrow("STOPPED");
+        const again = install();
+        committing.release(PALWORLD_APP_ID);
+        await again;
+        expect(appUpdates(committing.runs())).toHaveLength(1);
+        expect(server.server.settings).toMatchObject({ build: "25247049" });
     });
 
     test("a Terraria archive with the wrong size or SHA-256 is refused before anything is written", async () => {

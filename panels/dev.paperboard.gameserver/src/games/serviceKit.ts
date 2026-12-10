@@ -187,11 +187,14 @@ export async function writePrivate(file: string, text: string) {
  * starting another, so setup opened again shows an install already going.
  * A caller's `signal` ends only its own wait; the run is stopped once every
  * caller following it has stopped, and one without a signal keeps it going.
+ * A call while a stopped run winds down waits for it: it takes what the run
+ * gave if it finished anyway, or starts a new one.
  */
 export function joinable<T>(work: (signal: AbortSignal) => Promise<T>): (signal?: AbortSignal) => Promise<T> {
     let current: { done: Promise<T>; stop: AbortController; waiting: number } | null = null;
-    return (signal) => {
+    const call = (signal?: AbortSignal): Promise<T> => {
         signal?.throwIfAborted();
+        if (current?.stop.signal.aborted) return waitFor(current.done.catch(() => call(signal)), signal, () => undefined);
         if (!current) {
             const stop = new AbortController();
             const run = { done: work(stop.signal).finally(() => { if (current === run) current = null; }), stop, waiting: 0 };
@@ -199,20 +202,24 @@ export function joinable<T>(work: (signal: AbortSignal) => Promise<T>): (signal?
         }
         const run = current;
         run.waiting++;
-        if (!signal) return run.done;
-        return new Promise<T>((resolve, reject) => {
-            const leave = () => {
-                if (--run.waiting === 0) {
-                    // a call that comes while it winds down is a new one, not a follower of a stopped run
-                    if (current === run) current = null;
-                    run.stop.abort(signal.reason);
-                }
-                reject(signal.reason);
-            };
-            signal.addEventListener("abort", leave, { once: true });
-            run.done.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+        return waitFor(run.done, signal, () => {
+            if (--run.waiting === 0) run.stop.abort(signal!.reason);
         });
     };
+    return call;
+}
+
+/** `done`, or the `signal`'s reason as soon as it aborts, after `left` hears it */
+function waitFor<T>(done: Promise<T>, signal: AbortSignal | undefined, left: () => void): Promise<T> {
+    if (!signal) return done;
+    return new Promise<T>((resolve, reject) => {
+        const leave = () => {
+            left();
+            reject(signal.reason);
+        };
+        signal.addEventListener("abort", leave, { once: true });
+        done.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+    });
 }
 
 /** The per-server flag that keeps a game's long operations from overlapping. */
