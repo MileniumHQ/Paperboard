@@ -48,8 +48,8 @@ export function terrariaBlocks(ctx: Server): BlockSet {
                         follows: ["software"],
                     },
                 },
-                run: async ({ software, version }: { software: "vanilla" | "tmodloader"; version: string }) => {
-                    await runGameCall(ctx, "terrariaInstall", { software, version });
+                run: async ({ software, version }: { software: "vanilla" | "tmodloader"; version: string }, run) => {
+                    await runGameCall(ctx, "terrariaInstall", { software, version }, run.signal);
                 },
             },
             needsCall(ctx, "terrariaModInstall", {

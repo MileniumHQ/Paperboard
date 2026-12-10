@@ -232,7 +232,8 @@ describe("Factorio", () => {
     test("Blocks make, switch, list and delete worlds as Worlds does, read the evolution while it runs, and say whether an update is out", async () => {
         const server = await factorioServer();
         const blocks = mergeBlocks(await server.server.game.blocks!(), updateBlocks(server.server));
-        const run = (id: string, inputs: unknown = {}) => blocks.commands!.find((c) => c.id === id)!.run(inputs as never, undefined as never);
+        const runCtx = { panelId: PANEL_ID, project: "s", progress: () => {}, signal: new AbortController().signal };
+        const run = (id: string, inputs: unknown = {}) => blocks.commands!.find((c) => c.id === id)!.run(inputs as never, runCtx);
         const read = (id: string) => blocks.values!.find((v) => v.id === id)!.read(undefined as never, undefined as never);
         expect(await read("worlds")).toEqual([]);
         expect(await read("active-world")).toBeNull();

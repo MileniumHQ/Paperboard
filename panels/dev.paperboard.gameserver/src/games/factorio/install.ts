@@ -88,9 +88,9 @@ export async function unpackRelease(archive: string, staging: string, release: F
 /**
  * Downloads, checks and unpacks a release, then swaps it in for the one
  * installed. The saves, mods and lists live outside the install, so they
- * are never touched.
+ * are never touched. A `signal` that aborts stops the download, and the old install stays.
  */
-export async function installRelease(ctx: Server, version: string, run: ToolRunner): Promise<void> {
+export async function installRelease(ctx: Server, version: string, run: ToolRunner, signal?: AbortSignal): Promise<void> {
     const release = releaseFor(version);
     const url = `${await endpoint("factorio")}${release.path}`;
     const root = await ctx.root();
@@ -102,7 +102,7 @@ export async function installRelease(ctx: Server, version: string, run: ToolRunn
     let lastStage = "";
     try {
         await ctx.files.download({
-            appId: PANEL_ID, targetPath: archive, url, sha256: release.sha256,
+            appId: PANEL_ID, targetPath: archive, url, sha256: release.sha256, signal,
             onProgress: (p) => {
                 const percent = Math.floor(p.percent);
                 if (percent === lastProgress && p.stage === lastStage) return;

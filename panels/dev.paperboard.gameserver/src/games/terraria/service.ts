@@ -246,7 +246,7 @@ export function terrariaService(ctx: Server): GameService {
                 await ctx.updateSettings((current) => validateOptions(patch, current)); await generate(""); await loadOptions(); return ctx.state.gameSettings;
             }),
             terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], host: hostFor("vanilla"), hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
-            terrariaInstall: (ctx, { software: rawSoftware, version }) => exclusive(ctx, local, "Terraria", async () => {
+            terrariaInstall: (ctx, { software: rawSoftware, version }, signal) => exclusive(ctx, local, "Terraria", async () => {
                 const software = terrariaSoftware(rawSoftware ?? "vanilla");
                 // a host or release this computer can't install is refused before anything downloads
                 host(software); archiveFor(software, version);
@@ -256,7 +256,7 @@ export function terrariaService(ctx: Server): GameService {
                 if (previous.version && previous.version !== version) throw new Error("Back up and retain the old server before changing Terraria world formats");
                 // the page has usually fetched it already, to show its download; Blocks hasn't
                 if (software === "tmodloader") await ensureRuntime(version);
-                await install(ctx, software, version);
+                await install(ctx, software, version, signal);
                 await ctx.updateSettings({ software, version, configured: true });
                 await generate(""); await loadOptions(); return true;
             }),

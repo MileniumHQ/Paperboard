@@ -187,9 +187,10 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
 
     const install = (() => {
         let running: Promise<void> | null = null;
-        return () => running ??= exclusive(ctx, local, "Factorio", async () => {
+        // the caller that starts it can stop it; one that comes while it runs waits for it
+        return (signal?: AbortSignal) => running ??= exclusive(ctx, local, "Factorio", async () => {
             assertHost(factorio);
-            await installRelease(ctx, newestRelease.version, run);
+            await installRelease(ctx, newestRelease.version, run, signal);
             await ctx.updateSettings({ configured: true, version: newestRelease.version });
             await loadOptions();
         }).finally(() => { running = null; });

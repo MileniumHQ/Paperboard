@@ -209,28 +209,32 @@ export function backupHooks(host: BackupsHost) {
     };
 }
 
-async function makeBackup(server: Server, label: string | null): Promise<BackupRecord> {
+async function makeBackup(server: Server, label: string | null, signal?: AbortSignal): Promise<BackupRecord> {
     let record: BackupRecord;
     const failed = (what: string, err: unknown) => report(server, what, err);
     try {
-        record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}) });
+        record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}), signal });
     } catch (err) {
-        // a routine one whose drive isn't plugged in waits for it: it never started, so it didn't end
-        if (!(label === ROUTINE_BACKUP_LABEL && isLocationAway(err))) fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
+        // a routine one whose drive isn't plugged in waits for it: it never started, so it didn't end;
+        // one its caller stopped didn't fail
+        if (!(label === ROUTINE_BACKUP_LABEL && isLocationAway(err)) && !signal?.aborted) fireBackupEnded(server.blocks, { ok: false, error: errorMessage(err) }, failed);
         throw err;
     }
     fireBackupEnded(server.blocks, { ok: true, backup: record }, failed);
     return record;
 }
 
-/** Backs the server up now, as Back Up Now and Back Up the Server do; its Blocks events fire either way. */
-export function backUp(server: Server, label: string | null | undefined): Promise<BackupRecord> {
+/**
+ * Backs the server up now, as Back Up Now and Back Up the Server do; its Blocks events fire whether it works or fails.
+ * A `signal` that aborts stops it: nothing of it is kept, no event fires, and the server carries on as it was.
+ */
+export function backUp(server: Server, label: string | null | undefined, signal?: AbortSignal): Promise<BackupRecord> {
     const name = label?.trim() || null;
     if (isRoutineLabel(name)) throw new Error(`"${ROUTINE_BACKUP_LABEL}" is kept for routine backups; choose another name`);
-    return makeBackup(server, name);
+    return makeBackup(server, name, signal);
 }
 
-/** Puts one of the server's backups back: its files, and its settings. */
+/** Puts one of the server's backups back: its files, and its settings. It is never stopped halfway. */
 export function restoreBackup(server: Server, backupId: string): Promise<BackupRecord> {
     return backupApi.restore(PANEL_ID, backupId, { target: server.id });
 }
