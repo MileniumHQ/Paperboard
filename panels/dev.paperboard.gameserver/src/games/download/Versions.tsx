@@ -72,7 +72,7 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
                     <PaperFlex direction="column" gap="half" padding="full">
                         <PaperFlex direction="row" justify="space-between" align="center" fullWidth wrap>
                             <PaperText size={3} weight={700}>{name()} version</PaperText>
-                            <PaperText size={2} color="text-subtle">Installed: {installed() ? `${software().label} ${installed()}` : "none"}</PaperText>
+                            <PaperText size={2} color="text-subtle">Installed: {installed() ? `${name()} ${installed()}` : "none"}</PaperText>
                         </PaperFlex>
                         <ReleaseSelector software={software()} value={selected()} onChange={setPicked} />
                     </PaperFlex>

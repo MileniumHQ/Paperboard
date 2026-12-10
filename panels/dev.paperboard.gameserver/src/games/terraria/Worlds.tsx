@@ -26,6 +26,8 @@ function summary(header: TerrariaWorldHeader | null, generated = true): string {
 /** Terraria's worlds: each one .wld file in the server's worlds folder. */
 export default function TerrariaWorlds() {
     const { calls, files } = useServer();
+    // made once here: the page reads its game prop again on each use
+    const create = createGenerationForm(options, (name, generation) => calls.terrariaWorld({ name, create: true, generation }), "The world is generated the next time the server starts.");
 
     return (
         <WorldsPage
@@ -102,7 +104,7 @@ export default function TerrariaWorlds() {
                 takenNames: (worlds) => worlds.map((w) => w.name),
                 namePattern: NAME_PATTERN,
                 nameHint: "Letters, numbers, spaces, _ and - only.",
-                create: createGenerationForm(options, (name, generation) => calls.terrariaWorld({ name, create: true, generation }), "The world is generated the next time the server starts."),
+                create,
                 // the page brings the .wld in and the service checks it is a world
                 upload: {
                     choose: async () => {

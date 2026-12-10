@@ -13,6 +13,8 @@ const UPLOAD_DIR = ".factorio-upload";
 /** Factorio's worlds: its saves, one zip each in the server's saves folder. */
 export default function FactorioWorlds() {
     const { calls, files } = useServer();
+    // made once here: the page reads its game prop again on each use
+    const create = createGenerationForm(options, (name, generation) => calls.factorioWorld({ name, create: true, generation }), "Factorio makes the world now, and the server plays it from its next start.");
 
     return (
         <WorldsPage
@@ -41,7 +43,7 @@ export default function FactorioWorlds() {
                 takenNames: (worlds) => worlds.map((w) => w.name),
                 namePattern: SAVE_NAME,
                 nameHint: "Letters, numbers, spaces, _, . and - only, starting with a letter or number.",
-                create: createGenerationForm(options, (name, generation) => calls.factorioWorld({ name, create: true, generation }), "Factorio makes the world now, and the server plays it from its next start."),
+                create,
                 // the page brings the zip in and the service checks it is a save
                 upload: {
                     choose: async () => {
