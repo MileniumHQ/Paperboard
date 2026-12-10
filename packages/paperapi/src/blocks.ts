@@ -6,12 +6,14 @@ import { getTransport, getPanelId } from "./ipc";
 import type { EventPayload } from "./protocol";
 import { checkedProgress } from "./transport/actionCalls";
 import { callEntry } from "./blockCalls";
+import { readBlockSecret } from "./blockSecrets";
 import type { ActionCall } from "./transport/registry";
 import {
     blockEntry,
     blockSchema,
     inputProblem,
     inputsProblem,
+    isBlockSecret,
     withDefaults,
     qualifyTypeRef,
     validateBlockDefinitions,
@@ -36,6 +38,7 @@ import {
 
 export * from "./blocksSchema";
 export { blockFile, blockFileBytes, blockFileStream, releaseBlockFiles, writeBlockFile, type BlockFileSource } from "./blockFiles";
+export { blockSecret, readBlockSecret, releaseBlockSecrets } from "./blockSecrets";
 
 /** What one panel (or one of its projects) registers in one call. */
 export interface BlockSet {
@@ -266,8 +269,18 @@ function splitTypeRef(typeRef: string, call: string): { panelId: string; entry: 
  * Fills defaults and checks the inputs, asking for any choices worked out
  * on demand so a value that's gone (a deleted world) is refused by name.
  */
+/** Inputs with a secret given for text (or a web address) as its text: the panel called may read it. */
+async function secretsAsText(inputs: unknown, schemas: Record<string, BlockInputSchema> | undefined): Promise<unknown> {
+    if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) return inputs;
+    const given = { ...(inputs as Record<string, unknown>) };
+    for (const [key, def] of Object.entries(schemas ?? {})) {
+        if ((def.type === "text" || def.type === "url") && isBlockSecret(given[key])) given[key] = await readBlockSecret(given[key]);
+    }
+    return given;
+}
+
 async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | undefined, schemas: Record<string, BlockInputSchema> | undefined, lookup: TypeLookup, ctx: BlockContext, what: string): Promise<Record<string, unknown>> {
-    const inputs = withDefaults(raw, schemas);
+    const inputs = await secretsAsText(withDefaults(raw, schemas), schemas);
     check(inputsProblem(inputs, schemas, lookup), what);
     const given = (inputs ?? {}) as Record<string, unknown>;
     for (const [key, def] of Object.entries(defs ?? {})) {
