@@ -23,7 +23,8 @@ interface Heard extends FileChange {
     place: string;
 }
 
-async function openPlaces() {
+/** Drive's places, with a flow listening for files unless told otherwise. */
+async function openPlaces({ listening = true } = {}) {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "drive-watch-")));
     fs.mkdirSync(path.join(dir, "data"));
     const plugged: { mount: string; name: string }[] = [];
@@ -56,6 +57,7 @@ async function openPlaces() {
         watchTiming: TIMING,
     });
     await places.open();
+    places.watchFiles(listening);
     await places.watching();
     onTestFinished(async () => {
         await places.close();
@@ -187,6 +189,25 @@ describe("Drive hears files change", () => {
         expect(heard).toEqual([{ kind: "added", path: "DCIM/2026/1.jpg" }]);
     });
 
+    test("what changed before the system's watch started hearing is heard once it has had a while to start", async () => {
+        // FSEvents starts its stream on its own thread: a file written at once can go unnamed
+        const real = fs.watch;
+        (fs as { watch: unknown }).watch = () => Object.assign(new EventEmitter(), { close: () => {} });
+        onTestFinished(() => void ((fs as { watch: unknown }).watch = real));
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "drive-watch-")));
+        onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+        fs.writeFileSync(path.join(root, "old.txt"), "old");
+        const heard: FileChange[] = [];
+        const watch = new FolderWatch({ root, skip: null, onChanges: (changes) => heard.push(...changes), onProblem: (err) => { throw err; }, timing: TIMING });
+        onTestFinished(() => watch.close());
+        await watch.start();
+        fs.writeFileSync(path.join(root, "new.txt"), "new");
+        const until = Date.now() + TIMING.longestMs + HEARD_MS;
+        while (heard.length === 0 && Date.now() < until) await Bun.sleep(20); // quiet: a step of the wait for the read once the watch started
+        await watch.ready();
+        expect(heard).toEqual([{ kind: "added", path: "new.txt" }]);
+    });
+
     test("what isn't finished is never heard: downloads, an editor's swap and lock files", () => {
         for (const name of ["movie.mkv.part", "movie.mkv.crdownload", ".notes.md.swp", "~$Budget.xlsx", ".~lock.Budget.ods#", "notes.md~", ".paperboard-trash"]) expect(unwatched(name)).toBe(true);
         for (const name of ["movie.mkv", "notes.md", "partial results.txt", "temp.md"]) expect(unwatched(name)).toBe(false);
@@ -236,6 +257,27 @@ describe("Drive hears files change", () => {
         await places.watching();
         expect(watches.open().length).toBe(3);
         await places.close();
+        expect(watches.open()).toEqual([]);
+    });
+
+    test("nothing is watched until a flow listens for files, and every watch is let go once none does", async () => {
+        const watches = countWatches();
+        const { dir, own, places, plug, folder, write, until, heard } = await openPlaces({ listening: false });
+        await places.link(folder("Music"));
+        await plug("Camera");
+        await places.watching();
+        write(path.join(own, "Before.txt"));
+        await Bun.sleep(TIMING.quietMs * 5); // quiet: time for a change no one listens for to be heard, which it must not
+        expect(watches.open()).toEqual([]);
+        expect(heard).toEqual([]);
+        places.watchFiles(true);
+        await places.watching();
+        expect(watches.open().length).toBe(3);
+        write(path.join(dir, "media/Camera/1.jpg"), "jpg");
+        // what was there before is there, not added
+        expect(await until(added(diskId({ id: "Camera" }), "1.jpg"))).toEqual([added(diskId({ id: "Camera" }), "1.jpg")]);
+        places.watchFiles(false);
+        await places.watching();
         expect(watches.open()).toEqual([]);
     });
 

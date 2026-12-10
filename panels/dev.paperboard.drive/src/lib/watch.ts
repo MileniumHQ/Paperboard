@@ -11,9 +11,12 @@
 // a download's part, an editor's swap or lock file) is never heard, and
 // neither is Drive's trash nor Paperboard's own data folder.
 //
-// A watch that fails (too many folders for the system's limit, a folder that
-// can't be read) says so, and starts again a while later, reading the whole
-// place again: what changed meanwhile is heard then.
+// The system's watch can start hearing a moment after it's asked to (FSEvents
+// starts its stream on its own thread), so the whole place is read again once
+// the watch has had a while to start: what changed in that moment is heard
+// then. A watch that fails (too many folders for the system's limit, a folder
+// that can't be read) says so, and starts again a while later, reading the
+// whole place again: what changed meanwhile is heard then.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -87,6 +90,8 @@ export class FolderWatch {
     private quiet: ReturnType<typeof setTimeout> | null = null;
     private longest: ReturnType<typeof setTimeout> | null = null;
     private retry: ReturnType<typeof setTimeout> | null = null;
+    /** the read of the whole place once the system's watch has surely started */
+    private settle: ReturnType<typeof setTimeout> | null = null;
     /** one read at a time: what's heard meanwhile is read after it */
     private work: Promise<void> = Promise.resolve();
     /** what was there when it started has been read whole: what is read after is heard */
@@ -113,7 +118,8 @@ export class FolderWatch {
         this.closed = true;
         this.stopTimers();
         if (this.retry) clearTimeout(this.retry);
-        this.retry = null;
+        if (this.settle) clearTimeout(this.settle);
+        this.retry = this.settle = null;
         this.watcher?.close();
         this.watcher = null;
         await this.work;
@@ -137,6 +143,12 @@ export class FolderWatch {
             this.fail(err);
         });
         this.watcher = watcher;
+        if (this.settle) clearTimeout(this.settle);
+        this.settle = setTimeout(() => {
+            this.settle = null;
+            this.dirtyAll();
+        }, this.timing.longestMs);
+        this.settle.unref?.();
         if (this.started) this.dirtyAll();
         else {
             // a first read a failure cut short starts over
