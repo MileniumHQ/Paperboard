@@ -18,6 +18,9 @@ import { MAX_LOG, PANEL_ID, blocksContract, type LogEntry, type PanelState, type
 /** The most runs one project has at once, so a flow that starts its own project can't run away. */
 export const MAX_RUNS_PER_PROJECT = 50;
 
+/** How long a Secret block's secret no flow names stays in the vault, for an open editor's Undo. */
+export const SECRET_UNUSED_KEPT_MS = 24 * 60 * 60 * 1000;
+
 export interface RuntimeDeps {
     storage: ProjectStorage;
     /** the registry the flows run and listen through */
@@ -70,6 +73,8 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     // how far each running block that says so has come, by project and block, with the call that said
     // it: when two runs of one block overlap, the newer call's progress shows, and only its end clears it
     const progress = new Map<string, Map<string, { done: number; call: symbol }>>();
+    // when each vault name was first seen named by no flow, to forget it a day on
+    const unusedSince = new Map<string, number>();
 
     /** A block's progress, or (null) that its call ended: every window of the project hears it. */
     function blockProgress(project: string, blockId: string, call: symbol, done: number | null): void {
@@ -198,16 +203,29 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     }
 
     /**
-     * Forgets the Secret blocks' secrets no project's flows name anymore,
-     * but those `held` (an open editor's Undo can bring them back). Nothing
-     * goes while a project couldn't be read: its flows may name any.
+     * Forgets the Secret blocks' secrets no project's flows have named for a
+     * day. Not at once: any open editor, on this computer or another, may
+     * have just set one its next save names, or have one its Undo brings back.
+     * Nothing goes while a project couldn't be read: its flows may name any.
      */
-    async function forgetUnusedSecrets(held: readonly string[]): Promise<void> {
+    async function forgetUnusedSecrets(): Promise<void> {
         const named = store.secretNames();
         if (!named) return;
+        const now = clock.now();
         try {
-            for (const name of await secrets.names()) {
-                if (name.startsWith(SECRET_NAME_PREFIX) && !named.has(name) && !held.includes(name)) await secrets.forget(name);
+            const names = new Set(await secrets.names());
+            for (const name of unusedSince.keys()) if (!names.has(name)) unusedSince.delete(name);
+            for (const name of names) {
+                if (!name.startsWith(SECRET_NAME_PREFIX)) continue;
+                if (named.has(name)) {
+                    unusedSince.delete(name);
+                    continue;
+                }
+                const since = unusedSince.get(name) ?? now;
+                unusedSince.set(name, since);
+                if (now - since < SECRET_UNUSED_KEPT_MS) continue;
+                await secrets.forget(name);
+                unusedSince.delete(name);
             }
         } catch (err) {
             throw new Error(`The secrets no flow uses anymore weren't removed: ${errorMessage(err)}`);
@@ -372,7 +390,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         }
     };
 
-    /** Deletes a project with its flows' runs, its log, its Data and the secrets only it named. */
+    /** Deletes a project with its flows' runs, its log and its Data; the secrets only it named go a day on. */
     async function deleteProject(project: string): Promise<void> {
         try {
             await changing(store.remove(project));
@@ -387,15 +405,15 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         await data.remove(project).catch((why: unknown) => {
             throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
         });
-        await forgetUnusedSecrets([]);
+        await forgetUnusedSecrets();
     }
 
     const calls = {
         loadFlows: call(({ project }) => store.flows(project)),
-        saveFlows: call(async ({ project, flows, preview, by, held }) => {
+        saveFlows: call(async ({ project, flows, preview, by }) => {
             const saved = await changing(store.save(project, flows, readPreview(preview)));
             onSaved({ project, by });
-            await forgetUnusedSecrets(held ?? []);
+            await forgetUnusedSecrets();
             return saved;
         }),
         runFlows: call(({ project }) => runProject(project)),

@@ -108,8 +108,7 @@ export const blocksContract = defineContract(PANEL_ID, {
     calls: {
         loadFlows: { input: inProject, output: savedFlows },
         saveFlows: {
-            /** `held`: the Secret blocks' vault names the window's Undo can bring back, which the save keeps */
-            input: shape.object({ project: shape.text(), flows: savedFlows, preview: shape.nullable(canvasPreview), by: shape.text(), held: shape.optional(shape.list(shape.text())) }),
+            input: shape.object({ project: shape.text(), flows: savedFlows, preview: shape.nullable(canvasPreview), by: shape.text() }),
             output: projectSummary,
         },
         /** starts the project's "When Run is clicked" flows; how many started */
