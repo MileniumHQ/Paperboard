@@ -129,13 +129,14 @@ export interface Packed {
  * sha256. A file that went meanwhile is left out, and one that got shorter
  * while it was read fails the archive: half of a file is no backup of it.
  * `head` is a member of its own before them. onProgress hears the file bytes
- * read so far.
+ * read so far; a `signal` that aborts stops it.
  */
 export async function pack(
     files: readonly Packing[],
     outFile: string,
     onProgress?: (done: number) => void,
     head?: { member: string; body: Buffer },
+    signal?: AbortSignal,
 ): Promise<Packed> {
     const packed: Packed["files"] = new Map();
     let done = 0;
@@ -169,6 +170,7 @@ export async function pack(
                 yield header(`${FILES}/${relative}`, stat.size, stat.mtime, stat.mode & 0o777);
                 const hash = crypto.createHash("sha256");
                 for (let left = stat.size; left > 0;) {
+                    signal?.throwIfAborted();
                     const chunk = Buffer.allocUnsafe(Math.min(READ_BYTES, left));
                     const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
                     if (bytesRead === 0) throw new Error(`${relative} got shorter while it was copied`);

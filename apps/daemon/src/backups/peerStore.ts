@@ -59,9 +59,9 @@ export class PeerBackupStore implements BackupStore {
         return (await this.stored(prefix)).files;
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         const where = await this.ask("backup:stored-folder", { name });
-        expectOk(await this.transfer(where, name, { method: "PUT", bodyFile: from, onProgress }), `Sending the backup to ${this.name}`);
+        expectOk(await this.transfer(where, name, { method: "PUT", bodyFile: from, onProgress, signal }), `Sending the backup to ${this.name}`);
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {

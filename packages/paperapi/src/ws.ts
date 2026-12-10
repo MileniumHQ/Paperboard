@@ -633,26 +633,44 @@ export class CraneTransport {
     // refuses with a typed error.
     private static readonly MAX_PENDING_CALLS = 1000;
 
-    /** Asks the daemon; params and answer types come from protocol/rpc.ts. */
-    public call<A extends RpcAction>(action: A, params: RpcParams<A>, timeoutMs?: number | null): Promise<RpcResult<A>>;
+    /**
+     * Asks the daemon; params and answer types come from protocol/rpc.ts. A
+     * `signal` that aborts rejects the call with its reason at once, and
+     * tells the daemon to stop what it can of it: an action that can stop
+     * (a backup, a download) cleans up after itself, and one that can't
+     * carries on.
+     */
+    public call<A extends RpcAction>(action: A, params: RpcParams<A>, timeoutMs?: number | null, signal?: AbortSignal): Promise<RpcResult<A>>;
     /**
      * @deprecated Name no type: the action's own answer type is the one above.
      */
     public call<T = never>(action: RpcAction, params: [T] extends [never] ? never : Record<string, unknown>, timeoutMs?: number | null): Promise<T>;
-    public call(action: RpcAction, params: Record<string, unknown>, timeoutMs: number | null = 30_000): Promise<unknown> {
-        return this.callAsGiven(action, params, timeoutMs);
+    public call(action: RpcAction, params: Record<string, unknown>, timeoutMs: number | null = 30_000, signal?: AbortSignal): Promise<unknown> {
+        return this.callAsGiven(action, params, timeoutMs, signal);
     }
 
     /**
      * Asks the daemon with params as a caller of invoke() gave them, which
      * the daemon checks.
      */
-    public async callAsGiven<A extends RpcAction>(action: A, params: Record<string, unknown>, timeoutMs: number | null = 30_000): Promise<RpcResult<A>> {
-        await this.ensureConnected();
-        return (await this.request(action, params, timeoutMs)) as RpcResult<A>;
+    public async callAsGiven<A extends RpcAction>(action: A, params: Record<string, unknown>, timeoutMs: number | null = 30_000, signal?: AbortSignal): Promise<RpcResult<A>> {
+        signal?.throwIfAborted();
+        if (!signal) await this.ensureConnected();
+        else {
+            // a stop while it connects rejects at once; the connection is still made for the calls after
+            let stop!: () => void;
+            const stopped = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); });
+            signal.addEventListener("abort", stop, { once: true });
+            try {
+                await Promise.race([this.ensureConnected(), stopped]);
+            } finally {
+                signal.removeEventListener("abort", stop);
+            }
+        }
+        return (await this.request(action, params, timeoutMs, true, signal)) as RpcResult<A>;
     }
 
-    private request(action: string, params: Record<string, unknown> = {}, timeoutMs: number | null = 30_000, routed = true): Promise<unknown> {
+    private request(action: string, params: Record<string, unknown> = {}, timeoutMs: number | null = 30_000, routed = true, signal?: AbortSignal): Promise<unknown> {
         if (this.pending.size >= CraneTransport.MAX_PENDING_CALLS) {
             throw new Error(
                 `PaperCrane transport has ${this.pending.size} outstanding calls (cap ${CraneTransport.MAX_PENDING_CALLS}); refusing to queue '${action}'`,
@@ -665,6 +683,12 @@ export class CraneTransport {
         // v marks the wire protocol version — the daemon refuses unknown
         // versions with a typed BAD_PROTOCOL error instead of guessing
         const finalParams = { ...params, token: this.token, v: PROTOCOL_VERSION };
+        const direct = !routed || this.isLocalOnlyChannel(action, finalParams);
+        const send = (payload: Record<string, unknown>) => {
+            if (!direct) return this.frame(payload);
+            if (!this.ws) throw new Error("PaperCrane connection closed");
+            this.ws.send(JSON.stringify(payload));
+        };
         return new Promise<unknown>((resolve, reject) => {
             // null timeoutMs waits indefinitely (long-running operations)
             const timer =
@@ -672,23 +696,39 @@ export class CraneTransport {
                     ? undefined
                     : setTimeout(() => {
                           this.pending.delete(id);
+                          signal?.removeEventListener("abort", stop);
                           // it may be on its way still: the call is let go, not taken back
                           debug(`target=${this.computerId} '${action}' timed out`);
                           reject(new Error(`${this.computerId === "local" ? "Paperboard Server" : "The other computer"} didn't answer in time. What was asked may still happen`));
                       }, timeoutMs);
-            this.pending.set(id, { resolve, reject, timer });
-            try {
-                if (!routed || this.isLocalOnlyChannel(action, finalParams)) {
-                    if (!this.ws) throw new Error("PaperCrane connection closed");
-                    this.ws.send(JSON.stringify({ id, action, params: finalParams }));
-                } else {
-                    this.frame({ id, action, params: finalParams });
+            // the caller stopped waiting: the daemon is told, and its answer, whenever it comes, is let go
+            const stop = () => {
+                if (!this.pending.delete(id)) return;
+                clearTimeout(timer);
+                try {
+                    send({ type: "cancel", id });
+                } catch (err) {
+                    // quiet: a connection that is gone took the request with it
+                    debugErr(`cancelling '${action}'`, err);
                 }
+                reject(signal!.reason);
+            };
+            const settled = <T>(settle: (value: T) => void) => (value: T) => {
+                signal?.removeEventListener("abort", stop);
+                settle(value);
+            };
+            this.pending.set(id, { resolve: settled(resolve), reject: settled(reject), timer });
+            try {
+                send({ id, action, params: finalParams });
             } catch (err) {
                 this.pending.delete(id);
                 clearTimeout(timer);
                 reject(err as Error);
+                return;
             }
+            signal?.addEventListener("abort", stop, { once: true });
+            // it may have aborted while the connection was made
+            if (signal?.aborted) stop();
         });
     }
 

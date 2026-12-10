@@ -12,7 +12,7 @@ import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types"
 
 const PART = ".part";
 
-async function copy(from: FileSlice, to: string, onProgress?: BytesProgress): Promise<void> {
+async function copy(from: FileSlice, to: string, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
     let copied = 0;
     const counter = new Transform({
         transform(chunk: Buffer, _enc, done) {
@@ -21,7 +21,12 @@ async function copy(from: FileSlice, to: string, onProgress?: BytesProgress): Pr
             done(null, chunk);
         },
     });
-    await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }));
+    try {
+        await pipeline(readSlice(from), counter, fs.createWriteStream(to, { flags: "wx", mode: 0o600 }), ...(signal ? [{ signal }] : []));
+    } catch (err) {
+        // a stop fails with why it stopped, as the other stores' do, not the stream's AbortError
+        throw signal?.aborted ? signal.reason : err;
+    }
 }
 
 /** waits until the file's bytes are on its disk; opened to write, which Windows needs to flush it */
@@ -93,13 +98,13 @@ export class LocalBackupStore implements BackupStore {
         fs.mkdirSync(path.dirname(this.at(name)), { recursive: true });
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         const target = this.at(name);
         this.ready(name);
         const part = `${target}${PART}`;
         try {
             await fs.promises.rm(part, { force: true });
-            await copy(from, part, onProgress);
+            await copy(from, part, onProgress, signal);
             await syncFile(part);
             await fs.promises.rename(part, target);
             await syncFolder(path.dirname(target));

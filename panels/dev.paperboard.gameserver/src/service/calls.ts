@@ -20,9 +20,10 @@ type Calls = (typeof gameServerContract)["calls"];
 /**
  * One of the contract's calls, as a server's game answers it and its blocks
  * run it: handed the server and the call's input, which the contract checked
- * when a page made the call, and giving the contract's answer.
+ * when a page made the call, and giving the contract's answer. A block hands
+ * its flow's `signal` too: a long call stops when it aborts.
  */
-export type ServerCall<K extends CallName> = (ctx: Server, input: CallInput<Calls[K]>) => CallOutput<Calls[K]> | Promise<CallOutput<Calls[K]>>;
+export type ServerCall<K extends CallName> = (ctx: Server, input: CallInput<Calls[K]>, signal?: AbortSignal) => CallOutput<Calls[K]> | Promise<CallOutput<Calls[K]>>;
 /** The calls a server's game answers; a call it leaves out is refused for its servers. */
 export type ServerCalls = { [K in CallName]?: ServerCall<K> };
 

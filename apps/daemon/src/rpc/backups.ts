@@ -66,12 +66,13 @@ export const backupsRpc = rpcModule({
     },
     "backup:status": ({ panelId, target }, ctx) => backups(ctx).status(panelOf(panelId, ctx), target ?? null),
     "backup:progress": ({ panelId }, ctx) => ({ progress: backups(ctx).progressFor(panelOf(panelId, ctx)) }),
-    "backup:create": ({ panelId, target, label }, ctx) => backups(ctx).create(panelOf(panelId, ctx), target ?? null, label ?? null),
+    "backup:create": ({ panelId, target, label }, ctx) => backups(ctx).create(panelOf(panelId, ctx), target ?? null, label ?? null, ctx.signal),
     "backup:list": async ({ panelId, target }, ctx) => ({ backups: await backups(ctx).list(panelOf(panelId, ctx), target ?? null) }),
     "backup:everywhere": async ({ panelId }, ctx) => ({ locations: await backups(ctx).everywhere(panelId ?? null) }),
     "backup:contents": (params, ctx) => backups(ctx).contents(which(params, ctx), params.folder),
     "backup:copy": (params, ctx) =>
         backups(ctx).copyOut(which(params, ctx), { into: params.into, paths: params.paths ?? null, as: params.as, exists: params.exists, name: params.name ?? null }),
+    // never stopped halfway: a cancel isn't heard, and it finishes or puts everything back
     "backup:restore": ({ panelId, target, backupId, from }, ctx) =>
         backups(ctx).restore(panelOf(panelId, ctx), target ?? null, backupId, from ? { target: from.target ?? null, locationId: from.locationId } : null),
     "backup:delete": async (params, ctx) => {

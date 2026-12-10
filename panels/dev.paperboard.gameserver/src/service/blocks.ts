@@ -378,7 +378,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 text: "Back up the server as {name}",
                 inputs: { name: { type: "text", name: "Name", optional: true, maxLength: 128 } },
                 output: "backup",
-                run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name?.trim() || BLOCKS_BACKUP_LABEL)),
+                run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name?.trim() || BLOCKS_BACKUP_LABEL, run.signal)),
             },
             {
                 id: "restore-backup",
@@ -390,7 +390,12 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 dangerous: true,
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 output: "backup",
-                run: ({ backup }: { backup: unknown }, run) => showingBackupProgress(ctx, run, () => restoreBackup(ctx, backupId(backup))),
+                run: async ({ backup }: { backup: unknown }, run) => {
+                    const restored = await showingBackupProgress(ctx, run, () => restoreBackup(ctx, backupId(backup)));
+                    // its flow stopped meanwhile: no one is waiting for it, so the console says why it went on
+                    if (run.signal.aborted) ctx.console.say("info", "[Paperboard] The restore finished after its flow stopped. A restore is never stopped halfway.");
+                    return restored;
+                },
             },
             {
                 id: "delete-backup",
@@ -562,7 +567,7 @@ export function updateBlocks(ctx: Server): BlockSet {
                 category: "Server",
                 icon: "system_update_alt",
                 description: "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped",
-                run: () => ctx.game.installUpdate!(),
+                run: (_inputs, run) => ctx.game.installUpdate!(run.signal),
             },
         ],
     };
@@ -762,10 +767,10 @@ export function playerEvents(): BlockEventDefinition[] {
 }
 
 /** Runs one of the game's calls the way its tab does, so a block is checked as the tab's edit is. */
-export async function runGameCall<K extends CallName>(ctx: Server, id: K, input: CallInput<CallsOf<typeof gameServerContract>[K]>) {
+export async function runGameCall<K extends CallName>(ctx: Server, id: K, input: CallInput<CallsOf<typeof gameServerContract>[K]>, signal?: AbortSignal) {
     const call = (await ctx.game.calls())[id];
     if (!call) throw new Error(`${ctx.definition.name} has no "${id}" call`);
-    return call(ctx, input);
+    return call(ctx, input, signal);
 }
 
 /** How a game kicks, bans and unbans a player by the name Blocks knows them by, and who it has banned. */

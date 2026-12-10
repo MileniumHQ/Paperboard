@@ -29,13 +29,13 @@ function write(root: string, name: string, content: string | Buffer): void {
 
 let clock = Date.now();
 /** backs root up the way the service does; partBytes cuts small enough to see */
-async function backUp(shelf: Shelf, root: string, options: { contents?: ArchiveContents; computer?: { id: string; name: string }; partBytes?: number; meanwhile?: () => Promise<void> } = {}): Promise<BackupRecord> {
+async function backUp(shelf: Shelf, root: string, options: { contents?: ArchiveContents; computer?: { id: string; name: string }; partBytes?: number; meanwhile?: () => Promise<void>; signal?: AbortSignal; packing?: (done: number) => void; saving?: (done: number) => void } = {}): Promise<BackupRecord> {
 	const { contents = ALL, computer = HERE } = options;
 	// a second apart, so they sort
 	const id = newBackupId(new Date((clock += 1000)));
 	const work = tempDir();
 	const previous = await previousList(shelf, "test.panel", "w1", computer.id);
-	const copied = await copyChanged(root, id, contents, previous, path.join(work, "archive"), undefined, options.partBytes);
+	const copied = await copyChanged(root, id, contents, previous, path.join(work, "archive"), options.packing, options.partBytes, options.signal);
 	const listFile = path.join(work, "list");
 	const list = await writeList(copied.list, listFile);
 	const record: BackupRecord = {
@@ -43,7 +43,7 @@ async function backUp(shelf: Shelf, root: string, options: { contents?: ArchiveC
 		paths: contents.paths, exclude: contents.exclude, added: copied.added, needs: copied.list.archives.map((a) => a.id).filter((a) => a !== id), computer, name: contents.name,
 	};
 	await options.meanwhile?.();
-	await putBackup(shelf, record, copied, listFile);
+	await putBackup(shelf, record, copied, listFile, options.saving, options.signal);
 	return record;
 }
 
@@ -250,6 +250,44 @@ describe("a backup that fails leaves nothing that looks like one", () => {
 		try {
 			await expect(backUp(shelf, root)).rejects.toThrow("Uploading to the bucket");
 			expect([...s3.objects.keys()]).toEqual([]);
+		} finally {
+			await s3.close();
+		}
+	});
+
+	test("one stopped while it packs stops reading, and nothing reaches the location", async () => {
+		const { root: location, shelf } = local();
+		const root = tempDir();
+		write(root, "big.dat", Buffer.alloc(8 * 1024 * 1024, 7));
+		const stop = new AbortController();
+		const reason = new Error("stopped");
+		let read = 0;
+		await expect(backUp(shelf, root, { signal: stop.signal, packing: (done) => { read = done; if (done > 0) stop.abort(reason); } })).rejects.toBe(reason);
+		expect(read).toBeLessThan(8 * 1024 * 1024);
+		expect(listTree(location)).toEqual([]);
+	});
+
+	test("one stopped while it is saved takes the parts it put, here and in a bucket, and leaves no part file", async () => {
+		const s3 = fakeS3("bucket");
+		const bucket = shelfOf(new S3BackupStore({ endpoint: s3.url, region: "us-east-1", bucket: "bucket", prefix: "pb", accessKeyId: "AKID", pathStyle: true }, { secretAccessKey: "k" }));
+		const { root: location, shelf: here } = local();
+		const root = tempDir();
+		// random, so it packs to several parts
+		write(root, "big.dat", Buffer.from(crypto.getRandomValues(new Uint8Array(600_000))));
+		try {
+			for (const [shelf, left] of [[here, () => listTree(location).filter((name) => fs.statSync(path.join(location, name)).isFile())], [bucket, () => [...s3.objects.keys()]]] as const) {
+				const stop = new AbortController();
+				const reason = new Error("stopped");
+				const puts = s3.requests.length;
+				// the second part is cut off while it is sent, after the first was kept
+				let sent = 0;
+				await expect(backUp(shelf, root, { partBytes: 200_000, signal: stop.signal, saving: (done) => { sent = done; if (done > 200_000) stop.abort(reason); } })).rejects.toBe(reason);
+				// it stopped within the second part, not at its end
+				expect(sent).toBeLessThan(400_000);
+				expect(left()).toEqual([]);
+				// the first part was kept, then taken back
+				if (shelf === bucket) expect(s3.requests.slice(puts).filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path.replace(/^.*\//, "")}`)).toEqual(expect.arrayContaining([expect.stringMatching(/^PUT .*\.pbbackup$/), expect.stringMatching(/^DELETE .*\.pbbackup$/)]));
+			}
 		} finally {
 			await s3.close();
 		}

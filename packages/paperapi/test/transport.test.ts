@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
+import * as net from "node:net";
 import { defineContract, serviceClient } from "../src/contract";
 import { blocksApi } from "../src/blocks";
+import { backupApi } from "../src/backups";
 import { shape } from "../src/shape";
 import { closeTransport, getTransport, initPaperApi, invoke, on } from "../src/ipc";
 import { processApi } from "../src/process";
@@ -684,6 +686,43 @@ describe("long operations are not cut off by the default deadline", () => {
         const cancel = await server.next("the run's cancel", (f) => f.msg?.action === "blocks:cancel" && f.msg.params.callId === runFrame.msg.params.callId);
         expect(cancel).toBeTruthy();
         expect(await stopped).toBe("The run was stopped");
+    });
+
+    test("a daemon call whose signal aborts is refused at once and cancelled by its id; its late answer is let go", async () => {
+        await initPaperApi({ port: server.port, token: server.token });
+        const held = Promise.withResolvers<unknown>();
+        server.answer = (action) => (action === "backup:create" ? held.promise : {});
+        const stop = new AbortController();
+        const made = backupApi.create("dev.a", { target: "w1", signal: stop.signal });
+        const stopped = made.then(() => null, (err: Error) => err.message);
+        const frame = await server.next("the backup", (f) => f.msg?.action === "backup:create");
+        stop.abort(new Error("The flow was stopped"));
+        const cancel = await server.next("its cancel", (f) => f.msg?.type === "cancel");
+        expect(cancel.msg.id).toBe(frame.msg.id);
+        expect(await stopped).toBe("The flow was stopped");
+        held.resolve({ id: "late" });
+        // a signal aborted before the call never sends it
+        const before = server.frames.length;
+        await expect(backupApi.create("dev.a", { target: "w1", signal: stop.signal })).rejects.toThrow("The flow was stopped");
+        expect(server.frames.length).toBe(before);
+    });
+
+    test("a call stopped while its connection is still being made is refused at once", async () => {
+        // takes the connection and never answers it
+        const silent = net.createServer(() => undefined);
+        await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+        try {
+            // it waits for the connection, which closing the transport ends
+            const connecting = initPaperApi({ port: (silent.address() as net.AddressInfo).port, token: "t" });
+            const stop = new AbortController();
+            const made = backupApi.create("dev.a", { target: "w1", signal: stop.signal });
+            stop.abort(new Error("The flow was stopped"));
+            await expect(made).rejects.toThrow("The flow was stopped");
+            closeTransport();
+            await expect(connecting).rejects.toThrow();
+        } finally {
+            await new Promise((resolve) => silent.close(resolve));
+        }
     });
 
     test("a page's read of its own service's state waits 30 s, then cancels; a call's id fits any panel's; a wait a timer can't hold is refused", async () => {

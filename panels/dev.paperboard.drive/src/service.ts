@@ -494,7 +494,7 @@ export default definePanelService({
                 else problemsApi.report(PANEL_ID, { key: `backup:${id}`, title, message: errorMessage(error) });
             },
             backups: {
-                create: (target, label) => backupApi.create(PANEL_ID, { target, ...(label === null ? {} : { label }) }),
+                create: (target, label, signal) => backupApi.create(PANEL_ID, { target, ...(label === null ? {} : { label }), signal }),
                 list: (target) => backupApi.list(PANEL_ID, { target }),
                 delete: (target, id) => backupApi.delete(PANEL_ID, id, { target }),
             },

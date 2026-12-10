@@ -163,8 +163,8 @@ export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayV
     return readCrossplay(software, loaderDeps(ctx));
 }
 
-/** Installs a server software for a Minecraft version over the stopped server. */
-export async function installVersion(ctx: Server, rawSoftware: unknown, rawVersion: unknown) {
+/** Installs a server software for a Minecraft version over the stopped server; a `signal` that aborts stops its download. */
+export async function installVersion(ctx: Server, rawSoftware: unknown, rawVersion: unknown, signal?: AbortSignal) {
     if (!isServerSoftware(rawSoftware)) {
         throw new Error(`Unknown server software: ${JSON.stringify(rawSoftware)}`);
     }
@@ -178,7 +178,7 @@ export async function installVersion(ctx: Server, rawSoftware: unknown, rawVersi
     if (ctx.state.serverStatus !== "offline") {
         throw new Error("Stop the server before switching versions");
     }
-    const outcome = await installServerSoftware(ctx, rawSoftware, version, liveInstallDeps(ctx));
+    const outcome = await installServerSoftware(ctx, rawSoftware, version, liveInstallDeps(ctx, signal));
     return outcome;
 }
 

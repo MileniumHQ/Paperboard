@@ -275,8 +275,8 @@ function coreBlocks(ctx: Server): BlockSet {
                         follows: ["software"],
                     },
                 },
-                run: async ({ software, version }: { software: string; version: string }) => {
-                    await installVersion(ctx, software, version);
+                run: async ({ software, version }: { software: string; version: string }, run) => {
+                    await installVersion(ctx, software, version, run.signal);
                 },
             },
             needsCall(ctx, "deletePlugin", {

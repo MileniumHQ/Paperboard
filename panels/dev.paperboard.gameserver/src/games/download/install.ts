@@ -27,9 +27,9 @@ export interface DownloadInstall {
  * in for the one installed, so a failed install leaves the old one. The
  * download reports its progress as `installProgress`, and unpacking is the
  * "installing" stage. The download and the staging folder are always gone
- * after.
+ * after. A `signal` that aborts stops the download, and the old install stays.
  */
-export async function installDownload(ctx: Server, install: DownloadInstall): Promise<void> {
+export async function installDownload(ctx: Server, install: DownloadInstall, signal?: AbortSignal): Promise<void> {
     const root = await ctx.root();
     const archive = `.${install.id}-download${install.extension}`;
     const staging = path.join(root, `.${install.id}-install`);
@@ -38,7 +38,7 @@ export async function installDownload(ctx: Server, install: DownloadInstall): Pr
     let lastStage = "";
     try {
         await ctx.files.download({
-            appId: PANEL_ID, targetPath: archive, url: install.url, sha256: install.sha256,
+            appId: PANEL_ID, targetPath: archive, url: install.url, sha256: install.sha256, signal,
             onProgress: (p) => {
                 const percent = Math.floor(p.percent);
                 if (percent === lastProgress && p.stage === lastStage) return;

@@ -7,6 +7,9 @@ import type { EventPayload } from "@mileniumhq/paperapi/protocol";
 
 // per-connection context for all RPC handlers
 export interface RpcContext {
+    /** aborts when the caller stops waiting for this request; a handler
+     *  that can stop partway (a backup, a download) cleans up and stops */
+    signal: AbortSignal;
     wss: WebSocketServer;
     ws: WebSocket;
     engine: PaperCraneEngine;

@@ -42,8 +42,11 @@ export interface GameService {
     beforeRemove(): Promise<void>;
     /** Asks the game's download source whether a newer build than the installed one is out; Steam games have it. Throws when the source cannot be asked. */
     updateStatus?(): Promise<import("./steam/installAction").SteamUpdateStatus>;
-    /** Installs the newest build over a stopped server; with updateStatus, the server can update itself. */
-    installUpdate?(): Promise<void>;
+    /**
+     * Installs the newest build over a stopped server; with updateStatus, the server can update itself.
+     * A `signal` that aborts stops a download it started; one already going is waited for.
+     */
+    installUpdate?(signal?: AbortSignal): Promise<void>;
     /** The server's own icon, for games that have one. */
     readIcon?(): Promise<string | null>;
     primaryProcessId: string;

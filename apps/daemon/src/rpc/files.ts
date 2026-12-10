@@ -18,6 +18,6 @@ export const filesRpc = rpcModule({
     "file:download": async ({ downloadId, url, targetPath, appId, options }, ctx) => ({
         path: await ctx.engine.downloadFile(url, targetPath, space(appId, ctx), options ?? {}, (progress) =>
             ctx.sendEvent("progress", { ...progress, downloadId }),
-        ),
+        ctx.signal),
     }),
 });

@@ -232,6 +232,8 @@ export function setupWebSocketServer(
         }
 
         let inFlight = 0;
+        // the requests running for this socket, by their id: a "cancel" frame aborts one
+        const requests = new Map<unknown, AbortController>();
         let releasePreAuth: (() => void) | null = null;
         if (!auth.noAuth) {
             releasePreAuth = identities.admitPreAuth(String(req?.socket?.remoteAddress ?? ""));
@@ -301,6 +303,9 @@ export function setupWebSocketServer(
             // records this request's answer for the monitor, once; null
             // while nobody watches, so an unwatched daemon builds nothing
             let tapAnswer: ((error?: string, code?: string) => void) | null = null;
+            // this request's id while it can be cancelled, and what cancels it
+            let cancelled: unknown = undefined;
+            const cancel = new AbortController();
             try {
                 const maybe: unknown = JSON.parse(raw.toString("utf8"));
 
@@ -315,6 +320,11 @@ export function setupWebSocketServer(
                     if (typeof maybe.callId === "string") {
                         blocksRegistry.handleReply(maybe.callId, maybe.result, maybe.error != null ? String(maybe.error) : undefined, ws);
                     }
+                    return;
+                }
+                // the caller stopped waiting for one of its requests: what can stop of it does
+                if (isRecord(maybe) && maybe.type === "cancel") {
+                    requests.get(maybe.id)?.abort(new Error("The caller stopped waiting for it"));
                     return;
                 }
                 if (isRecord(maybe) && maybe.type === "action_progress") {
@@ -349,7 +359,12 @@ export function setupWebSocketServer(
                 };
                 const reply = (result: unknown, error?: string, code?: string) => send(id, result, error, code);
 
+                if (id !== undefined && id !== null) {
+                    requests.set(id, cancel);
+                    cancelled = id;
+                }
                 const rpcCtx: RpcContext = {
+                    signal: cancel.signal,
                     wss,
                     ws,
                     engine,
@@ -434,10 +449,13 @@ export function setupWebSocketServer(
                 const reason = logText(errorMessage(err) || String(err));
                 // a socket that hasn't signed in may be anyone who reaches the
                 // port: its junk is answered, never written to this computer's log
-                if (identity.authenticated) logger.error(failed, reason);
+                // a request its caller stopped failed because it was asked to; any other failure after the stop is still logged
+                const stopped = cancel.signal.aborted && (err === cancel.signal.reason || (err instanceof Error && err.cause === cancel.signal.reason));
+                if (identity.authenticated && !stopped) logger.error(failed, reason);
                 else logger.debug(failed, reason);
                 if (err instanceof SyntaxError) ws.close(1007, "Malformed RPC frame");
             } finally {
+                if (cancelled !== undefined) requests.delete(cancelled);
                 inFlight--;
                 inFlightTotal--;
             }

@@ -293,9 +293,11 @@ export const createBackupApi = (scope?: string) => ({
     list: (appId: string, options?: BackupTarget): Promise<BackupRecord[]> =>
         RPC_ROUTES["backup-list"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options) }),
 
-    /** backs the target up now, as the panel's beforeBackup names it */
-    create: (appId: string, options: BackupTarget & { label?: string } = {}): Promise<BackupRecord> =>
-        RPC_ROUTES["backup-create"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), label: options.label }),
+    /** backs the target up now, as the panel's beforeBackup names it. A
+     * `signal` that aborts stops it: nothing of it is kept, and the panel's
+     * afterBackup lets the target carry on as it was. */
+    create: (appId: string, options: BackupTarget & { label?: string; signal?: AbortSignal } = {}): Promise<BackupRecord> =>
+        RPC_ROUTES["backup-create"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), label: options.label }, options.signal),
 
     /** every backup at every location, whichever computer made it: a
      * panel's, or with null every panel's. A location that can't be read
@@ -314,7 +316,8 @@ export const createBackupApi = (scope?: string) => ({
 
     /** Puts the target's files back as the backup has them. `from` names a
      * backup that isn't in the target's own history, such as one another
-     * computer made: its files go where the panel's beforeRestore says. */
+     * computer made: its files go where the panel's beforeRestore says. It
+     * takes no signal: a restore is never stopped halfway. */
     restore: (appId: string, backupId: string, options?: BackupTarget & { from?: { target?: string; locationId: string } }): Promise<BackupRecord> =>
         RPC_ROUTES["backup-restore"].call(scope, { panelId: requirePanelId(appId), ...targetOf(options), backupId, from: options?.from }),
 

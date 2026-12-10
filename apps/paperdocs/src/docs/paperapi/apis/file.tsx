@@ -89,6 +89,8 @@ interface FileDownloadOptions {
     /** a hex digest by algorithm; any other algorithm is refused */
     checksum?: { algorithm: "sha1" | "sha256" | "sha512"; value: string };
     onProgress?: (progress: FileDownloadProgress) => void;
+    /** stops the download when it aborts */
+    signal?: AbortSignal;
 }
 
 interface FileDownloadProgress {
@@ -105,6 +107,7 @@ interface FileDownloadProgress {
                 <li>The daemon downloads the file, and the call has no timeout.</li>
                 <li>Only <PaperCode>http:</PaperCode> and <PaperCode>https:</PaperCode> URLs are fetched. Give a checksum for anything the panel will run.</li>
                 <li>The file arrives under a temporary name and replaces <PaperCode>targetPath</PaperCode> only once it is complete and its checksum matches. A failed download leaves the old file alone.</li>
+                <li>When <PaperCode>signal</PaperCode> aborts, the call rejects at once, the daemon stops the download, and nothing of it is kept. Hand it a block's <PaperCode>ctx.signal</PaperCode>, and Stop on a flow stops the download.</li>
                 <li><PaperCode>checksum</PaperCode> checks <PaperCode>sha1</PaperCode>, <PaperCode>sha256</PaperCode> or <PaperCode>sha512</PaperCode>. Any other <PaperCode>algorithm</PaperCode> rejects the call before anything is fetched.</li>
                 <li>Limits: 2 GiB per file, 8 downloads at once on the computer, 45 seconds without data, 30 minutes in all.</li>
                 <li>Resolves with the absolute path of the downloaded file.</li>

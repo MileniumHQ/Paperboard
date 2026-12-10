@@ -34,8 +34,8 @@ export async function streamToFileWithProgress(
     onProgress?: ProgressCallback,
     expectedSha1?: string,
     expectedSha256?: string,
-    // tests lower these; every caller in the daemon takes the defaults
-    limits: { maxBytes?: number; idleMs?: number; totalMs?: number } = {},
+    // tests lower the limits; a `signal` that aborts stops the download, and nothing of it is kept
+    limits: { maxBytes?: number; idleMs?: number; totalMs?: number; signal?: AbortSignal } = {},
 ): Promise<{ sha1: string; sha256: string }> {
     // network downloads only: under Bun (the compiled daemon) fetch also
     // reads file:// URLs, which would let file:download copy any local file
@@ -56,7 +56,11 @@ export async function streamToFileWithProgress(
     const idleMs = limits.idleMs ?? 45_000;
     let idle = setTimeout(() => controller.abort(new Error("Download connection timed out")), idleMs);
     const lifetime = setTimeout(() => controller.abort(new Error("Download exceeded lifetime deadline")), limits.totalMs ?? 30 * 60_000);
+    const { signal } = limits;
+    const stop = () => controller.abort(signal!.reason);
+    signal?.addEventListener("abort", stop, { once: true });
     try {
+        signal?.throwIfAborted();
         const res = await fetch(url, {
             signal: controller.signal,
             headers: { "User-Agent": PAPERBOARD_USER_AGENT },
@@ -95,11 +99,14 @@ export async function streamToFileWithProgress(
     } catch (err) {
         controller.abort();
         await fs.promises.rm(tempFilePath, { force: true });
+        // fetch reports a stop as its own abort error; the caller's reason says why
+        if (signal?.aborted) throw signal.reason;
         if (errorCode(err) === "ENOSPC") throw new Error("This computer's disk is full. Free some space and try again.", { cause: err });
         // a body cut off midway: Bun's fetch gives the code, Electron's says "terminated"
         if (errorCode(err) === "ECONNRESET" || (err instanceof TypeError && err.message === "terminated")) throw new Error("The download was cut off. Check this computer's internet connection and try again.", { cause: err });
         throw err;
     } finally {
         clearTimeout(idle); clearTimeout(lifetime);
+        signal?.removeEventListener("abort", stop);
     }
 }

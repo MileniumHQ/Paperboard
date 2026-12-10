@@ -124,9 +124,9 @@ export class DeviceBackupStore implements BackupStore {
         return this.files.list(prefix);
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         await this.here();
-        await this.files.put(name, from, onProgress);
+        await this.files.put(name, from, onProgress, signal);
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {

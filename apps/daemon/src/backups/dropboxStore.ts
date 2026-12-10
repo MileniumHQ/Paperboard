@@ -103,11 +103,11 @@ export class DropboxBackupStore implements BackupStore {
         }
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         const commit = { path: at(name), mode: "overwrite", mute: true };
         const piece = (sent: number) => ({ path: from.path, start: from.start + sent, size: Math.min(this.pieceBytes, from.size - sent) });
         const send = async (path: string, arg: unknown, sent: number) => expectOk(
-            await this.content(path, arg, { bodyFile: piece(sent), timeoutMs: 120_000, onProgress: onProgress && ((done) => onProgress(sent + done)) }),
+            await this.content(path, arg, { bodyFile: piece(sent), timeoutMs: 120_000, onProgress: onProgress && ((done) => onProgress(sent + done)), signal }),
             "Uploading to Dropbox",
         );
         if (from.size <= this.pieceBytes) {

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileApi as rawFiles, processApi, SerialQueue } from "@mileniumhq/paperapi";
 import { packages as packageApi } from "../../service/api";
 import { PANEL_ID } from "../../service/types";
-import { runInstallerProcess, stopLeftoverInstaller, type InstallerRun } from "../../service/installerProcess";
+import { InstallerStillRunningError, runInstallerProcess, stopLeftoverInstaller, type InstallerRun } from "../../service/installerProcess";
 import { unlessMissing } from "../../service/failures";
 import { assertSteamcmdRuns } from "./runnable";
 
@@ -336,17 +336,43 @@ export function appSize(appId: number, options: { runner?: Runner; workspace?: s
     return readAppInfo(appId, options, `Could not read the download size of app ${appId}`, (lines) => parseAppSize(lines, appId, branch));
 }
 
+/** SteamCMD putting a downloaded update in place: from here the install is being changed. */
+const COMMITTING = /Update state \(0x[0-9a-f]+\) committing/i;
+
 /**
  * Installs or updates a Steam dedicated server anonymously into `dir` and
  * returns the build installed: the public branch's, or the named branch's
  * (`-beta`). Only SteamCMD's own success line counts; a download it does not
- * confirm fails, quoting its last lines.
+ * confirm fails, quoting its last lines. A `signal` that aborts stops SteamCMD
+ * and removes what it downloaded, leaving the install as it was; once SteamCMD
+ * is committing the update into the install, it is never stopped halfway.
  */
-export function installApp(appId: number, dir: string, options: { onProgress?: (progress: AppProgress) => void; onLine?: (line: string) => void; runner?: Runner; workspace?: string; branch?: string } = {}): Promise<string> {
+export function installApp(appId: number, dir: string, options: { onProgress?: (progress: AppProgress) => void; onLine?: (line: string) => void; runner?: Runner; workspace?: string; branch?: string; signal?: AbortSignal } = {}): Promise<string> {
     if (!Number.isInteger(appId) || appId <= 0) throw new Error(`Not a Steam app id: ${appId}`);
     const branch = branchName(options.branch);
     if (!path.isAbsolute(dir)) throw new Error("A Steam app installs into an absolute folder");
+    const { signal } = options;
     return serialized(async () => {
+        signal?.throwIfAborted();
+        // the caller's stop reaches SteamCMD only until it commits
+        const stop = new AbortController();
+        let committing = false;
+        const onStop = () => { if (!committing) stop.abort(signal!.reason); };
+        signal?.addEventListener("abort", onStop, { once: true });
+        try {
+            return await install(stop.signal, () => { committing = true; });
+        } catch (err) {
+            if (stop.signal.aborted && !(err instanceof InstallerStillRunningError)) {
+                // SteamCMD stages a download before it commits it: the staged part goes, the install stays as it was
+                for (const part of ["downloading", "temp"]) await fs.rm(path.join(dir, "steamapps", part, String(appId)), { recursive: true, force: true });
+            }
+            throw err;
+        } finally {
+            signal?.removeEventListener("abort", onStop);
+        }
+    });
+
+    async function install(stop: AbortSignal, onCommit: () => void): Promise<string> {
         const { command, home } = await prepare(options.workspace);
         await fs.mkdir(dir, { recursive: true });
         if (!options.runner) await stopLeftoverInstaller(processApi, undefined, undefined, STEAMCMD_PROC_ID);
@@ -361,8 +387,10 @@ export function installApp(appId: number, dir: string, options: { onProgress?: (
                 cwd: path.dirname(command),
                 env: { HOME: home },
                 timeoutMs: APP_TIMEOUT_MS,
+                signal: stop,
                 onLine: line => {
                     lines.push(line);
+                    if (COMMITTING.test(line)) onCommit();
                     const progress = parseAppProgress(line);
                     if (progress) options.onProgress?.(progress);
                     options.onLine?.(line.replace(ANSI, ""));
@@ -382,7 +410,7 @@ export function installApp(appId: number, dir: string, options: { onProgress?: (
         const build = await installedBuild(appId, dir);
         if (!build) throw new Error(`SteamCMD reported app ${appId} installed but left no app manifest`);
         return build;
-    });
+    }
 }
 
 /** Removes downloaded items from the workspace once their files are copied out. */

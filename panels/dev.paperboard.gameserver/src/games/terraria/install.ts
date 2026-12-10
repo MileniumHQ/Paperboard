@@ -52,8 +52,8 @@ export async function unpackTmodloader(archive: Uint8Array, target: string, vers
     }
     if (!(await fs.stat(path.join(target, TMODLOADER_ENTRYPOINT))).isFile()) throw new Error("tModLoader archive has no tModLoader.dll");
 }
-/** Downloads a release of the software, checks it and swaps it in for the one installed; worlds and options are outside it. */
-export async function install(ctx: Server, software: TerrariaSoftware, version: string): Promise<void> {
+/** Downloads a release of the software, checks it and swaps it in for the one installed; worlds and options are outside it. A `signal` that aborts stops the download, and the old install stays. */
+export async function install(ctx: Server, software: TerrariaSoftware, version: string, signal?: AbortSignal): Promise<void> {
     const release = archiveFor(software, version);
     const url = `${await endpoint(release.endpoint)}${release.path}`;
     await installDownload(ctx, {
@@ -65,5 +65,5 @@ export async function install(ctx: Server, software: TerrariaSoftware, version: 
             else await unpackArchive(bytes, staging, version, process.platform);
         },
         record: { file: "manifest.json", data: { software, version, source: url, sha256: release.sha256, os: process.platform, arch: process.arch } },
-    });
+    }, signal);
 }

@@ -111,7 +111,7 @@ export class OneDriveBackupStore implements BackupStore {
         return found;
     }
 
-    async put(name: string, from: FileSlice, onProgress?: BytesProgress): Promise<void> {
+    async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         // an upload session can't be of nothing
         if (from.size === 0) {
             expectOk(await this.api(`${at(name)}/content`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: "" }), "Uploading to OneDrive");
@@ -139,6 +139,7 @@ export class OneDriveBackupStore implements BackupStore {
                         bodyFile: { path: from.path, start: from.start + sent, size },
                         timeoutMs: 120_000,
                         onProgress: onProgress && ((done) => onProgress(sent + done)),
+                        signal,
                     }),
                     "Uploading to OneDrive",
                 );

@@ -5,7 +5,8 @@
 // fake-steamcmd.json in its folder:
 //   appInfo: { "<appId>": "<file of real app_info_print output>" }
 //   truncateInfo: true   prints only the first half of that output
-//   install: { "<appId>": { build, mode: "ok" | "missing-config-once" | "fail" | "silent" | "other-app", reason?, files? } }
+//   install: { "<appId>": { build, mode: "ok" | "missing-config-once" | "fail" | "silent" | "other-app", reason?, files?, hold? } }
+//     hold: "download" | "commit" stops there, with a part staged in steamapps/downloading, until the test writes release-<appId> here
 //   selfUpdateOnce: true exits 7 once, as SteamCMD on Windows does after updating itself
 //   workshop: { "<itemId>": "<folder>" } downloads that folder's files as the item; any other item fails
 // Every run's arguments are appended to runs.log there.
@@ -70,8 +71,21 @@ for (const [command, ...rest] of commands) {
                 code = 8;
                 break;
             }
+            const staged = path.join(dir, "steamapps", "downloading", appId);
+            fs.mkdirSync(staged, { recursive: true });
+            fs.writeFileSync(path.join(staged, "part"), "half a download");
+            const wait = (stage: string) => {
+                if (install.hold !== stage) return;
+                say(`[fake] holding at ${stage}`);
+                // quiet: polls for the release file the test writes; no timing rides on it
+                while (!fs.existsSync(path.join(here, `release-${appId}`))) Bun.sleepSync(20);
+            };
             say(` Update state (0x61) downloading, progress: 50.00 (5 / 10)`);
+            wait("download");
             say(` Update state (0x81) verifying update, progress: 100.00 (10 / 10)`);
+            say(` Update state (0x101) committing, progress: 10.00 (1 / 10)`);
+            wait("commit");
+            fs.rmSync(staged, { recursive: true, force: true });
             fs.mkdirSync(path.join(dir, "steamapps"), { recursive: true });
             fs.writeFileSync(path.join(dir, "steamapps", `appmanifest_${appId}.acf`), `"AppState"\n{\n\t"appid"\t\t"${appId}"\n\t"buildid"\t\t"${install.build}"\n}\n`);
             for (const [file, content] of Object.entries(install.files ?? {})) {

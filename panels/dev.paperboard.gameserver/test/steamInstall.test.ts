@@ -8,6 +8,7 @@ import { fakeSteamcmd, STEAM_FIXTURES } from "./helpers/steamcmd";
 import { readTree, tempDir, writeTree } from "./helpers/tmp";
 import { installApp, installedBuild, latestBuild, parseAppSize, parseLatestBuild } from "../src/games/steam/steamcmd";
 import { steamUpdateStatus } from "../src/games/steam/installAction";
+import { waitUntil } from "../src/games/serviceKit";
 import { palworldService } from "../src/games/palworld/service";
 import { PALWORLD_APP_ID } from "../src/games/palworld";
 import { unpackArchive, unpackTmodloader } from "../src/games/terraria/install";
@@ -122,6 +123,75 @@ describe("Steam and Terraria installs", () => {
         expect(server.server.state.installProgress).toEqual({ stage: "completed", percent: 100 });
         // the game's own setup ran after the download: its settings file exists, with no password in it
         expect(readTree(path.join(server.dir, "saved"))["Config/LinuxServer/PalWorldSettings.ini"]).toContain('AdminPassword=""');
+    });
+
+    test("a stopped Steam download ends SteamCMD and takes its staged part away; one stopped while it commits finishes", async () => {
+        const dir = tempDir();
+        const holding = (onHold: () => void) => (line: string) => { if (line.includes("[fake] holding")) onHold(); };
+        fakeSteamcmd({ install: { [TF2]: { mode: "ok", build: "1", hold: "download" } } });
+        const stop = new AbortController();
+        let held = false;
+        const stopped = installApp(TF2, dir, { signal: stop.signal, onLine: holding(() => { held = true; }) });
+        await waitUntil(() => held, 20_000, "SteamCMD to hold its download", 20);
+        stop.abort(new Error("STOPPED"));
+        // it answers once SteamCMD has exited, never while it still writes
+        await expect(stopped).rejects.toThrow("STOPPED");
+        expect(fs.existsSync(path.join(dir, "steamapps", "downloading", String(TF2)))).toBe(false);
+        expect(await installedBuild(TF2, dir)).toBeNull();
+
+        // committing changes the install: a stop there is too late, and it finishes
+        const steam = fakeSteamcmd({ install: { [TF2]: { mode: "ok", build: "2", hold: "commit" } } });
+        const late = new AbortController();
+        let committing = false;
+        const finishing = installApp(TF2, dir, { signal: late.signal, onLine: holding(() => { committing = true; }) });
+        await waitUntil(() => committing, 20_000, "SteamCMD to hold its commit", 20);
+        late.abort(new Error("STOPPED"));
+        steam.release(TF2);
+        expect(await finishing).toBe("2");
+    });
+
+    test("callers following one install each stop only their own wait; the download stops once all have", async () => {
+        const files = { "DefaultPalWorldSettings.ini": DEFAULT_INI, "PalServer.sh": "#!/bin/sh\n" };
+        const steam = fakeSteamcmd({ install: { [PALWORLD_APP_ID]: { mode: "ok", build: "25247047", hold: "download", files } } });
+        const server = gameServer("palworld", { settings: { configured: false } });
+        await server.server.game.initialize(false);
+        const install = server.server.game.installUpdate!;
+        const [a, b] = [new AbortController(), new AbortController()];
+        const [first, second] = [install(a.signal), install(b.signal)];
+        await waitUntil(() => server.server.state.installProgress?.stage === "downloading", 20_000, "the download to start", 20);
+        a.abort(new Error("FIRST STOPPED"));
+        await expect(first).rejects.toThrow("FIRST STOPPED");
+        steam.release(PALWORLD_APP_ID);
+        await second;
+        expect(appUpdates(steam.runs())).toHaveLength(1);
+        expect(server.server.settings).toMatchObject({ configured: true, build: "25247047" });
+
+        fakeSteamcmd({ install: { [PALWORLD_APP_ID]: { mode: "ok", build: "25247048", hold: "download", files } } });
+        const alone = new AbortController();
+        const update = install(alone.signal);
+        await waitUntil(() => server.server.state.installProgress?.stage === "downloading", 20_000, "the update to start", 20);
+        alone.abort(new Error("STOPPED"));
+        await expect(update).rejects.toThrow("STOPPED");
+        await waitUntil(() => server.server.state.installProgress?.stage === "error", 20_000, "the download to stop", 20);
+        // the build it had is the build it has, with nothing half-downloaded beside it
+        expect(server.server.settings).toMatchObject({ build: "25247047" });
+        const left = fs.readdirSync(server.dir, { recursive: true, encoding: "utf8" });
+        // SteamCMD's staging folder is where the check looks, and the download's part is gone from it
+        expect(left.some((file) => file.endsWith(path.join("steamapps", "downloading")))).toBe(true);
+        expect(left.filter((file) => file.includes(path.join("steamapps", "downloading", String(PALWORLD_APP_ID))))).toEqual([]);
+
+        // stopped while Steam commits, it still finishes: an install asked for meanwhile waits for it and takes its build
+        const committing = fakeSteamcmd({ install: { [PALWORLD_APP_ID]: { mode: "ok", build: "25247049", hold: "commit", files } } });
+        const late = new AbortController();
+        const stoppedLate = install(late.signal);
+        await waitUntil(() => server.server.state.installProgress?.bytes?.total === 10 && server.server.state.installProgress.bytes.done === 1, 20_000, "Steam to commit", 20);
+        late.abort(new Error("STOPPED"));
+        await expect(stoppedLate).rejects.toThrow("STOPPED");
+        const again = install();
+        committing.release(PALWORLD_APP_ID);
+        await again;
+        expect(appUpdates(committing.runs())).toHaveLength(1);
+        expect(server.server.settings).toMatchObject({ build: "25247049" });
     });
 
     test("a Terraria archive with the wrong size or SHA-256 is refused before anything is written", async () => {

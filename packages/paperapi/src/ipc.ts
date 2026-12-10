@@ -150,16 +150,17 @@ interface RouteOptions<A extends RpcAction> {
  */
 function route<A extends RpcAction, U>(action: A, unwrap: (result: RpcResult<A>) => U, options: RouteOptions<A> = {}) {
     const wait = options.timeoutMs === undefined ? DEFAULT_ROUTE_TIMEOUT_MS : options.timeoutMs;
-    const ask = async (scope: string | undefined, params: Record<string, unknown>): Promise<U> => {
+    const ask = async (scope: string | undefined, params: Record<string, unknown>, signal?: AbortSignal): Promise<U> => {
         const transport = getTransport(scope);
-        const result = await transport.callAsGiven(action, params, wait);
+        const result = await transport.callAsGiven(action, params, wait, signal);
         options.after?.(transport, params, result);
         return unwrap(result);
     };
     return {
         action,
         timeoutMs: options.timeoutMs,
-        call: (scope: string | undefined, params: RpcParams<A>): Promise<U> => ask(scope, params),
+        /** a `signal` that aborts cancels the call (CraneTransport.call) */
+        call: (scope: string | undefined, params: RpcParams<A>, signal?: AbortSignal): Promise<U> => ask(scope, params, signal),
         invoke: async (scope: string | undefined, args: unknown[]): Promise<U> => ask(scope, options.args ? await options.args(args, scope) : given(args[0])),
     };
 }
