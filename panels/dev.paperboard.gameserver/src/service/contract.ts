@@ -205,9 +205,6 @@ const terrariaWorldHeader = shape.object({
     width: shape.number(),
     height: shape.number(),
     gameMode: shape.number(),
-    evil: shape.oneOf("corruption", "crimson"),
-    hardmode: shape.boolean(),
-    bosses: shape.list(shape.text()),
 });
 const terrariaRelease = shape.object({ version: shape.text(), directory: shape.text(), path: shape.text(), size: shape.number(), sha256: shape.text() });
 

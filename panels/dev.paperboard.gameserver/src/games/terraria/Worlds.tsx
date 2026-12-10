@@ -1,7 +1,7 @@
-import { createSignal, For, Show } from "solid-js";
-import { PaperBadge, PaperCopyButton, PaperFlex, PaperQuote, PaperTable, formatBytes } from "@mileniumhq/paperui";
+import { Show } from "solid-js";
+import { PaperCopyButton, PaperFlex, PaperQuote, PaperTable, formatBytes } from "@mileniumhq/paperui";
 import { PANEL_ID } from "../../service/contract";
-import { GameOptionItem } from "../../components/GameOptions";
+import { createGenerationForm } from "../../components/GameOptions";
 import WorldsPage from "../../components/WorldsPage";
 import { options } from "./index";
 import { gameModeLabel, worldSizeLabel, type TerrariaWorldHeader } from "./worldFile";
@@ -11,7 +11,6 @@ import { useServer } from "../../lib/server";
 const WLD_FILTERS = [{ name: "Terraria worlds", extensions: ["wld"] }];
 const UPLOAD_DIR = ".terraria-upload";
 const NAME_PATTERN = /^[\p{L}\p{N} _-]{1,80}$/u;
-const GENERATION = options.filter((field) => field.scope === "world");
 
 /** 1.4.5 stores special-seed flags before the number: "pumpkinseason|345702611" */
 function seedParts(seed: string): { number: string; flags: string[] } {
@@ -27,8 +26,6 @@ function summary(header: TerrariaWorldHeader | null, generated = true): string {
 /** Terraria's worlds: each one .wld file in the server's worlds folder. */
 export default function TerrariaWorlds() {
     const { calls, files } = useServer();
-    // New World: the size, difficulty and seed Terraria generates it with
-    const [generation, setGeneration] = createSignal<Record<string, unknown>>({});
 
     return (
         <WorldsPage
@@ -36,20 +33,6 @@ export default function TerrariaWorlds() {
             game={{
                 title: (world) => world.header?.name ?? world.name,
                 summary: (world) => summary(world.header, world.generated),
-                badges: (world) => (
-                    <Show when={world().header}>
-                        {(header) => (
-                            <PaperFlex direction="row" gap="onefourth" wrap>
-                                <PaperBadge variant={header().evil === "crimson" ? "danger" : "primary"}>
-                                    {header().evil === "crimson" ? "Crimson" : "Corruption"}
-                                </PaperBadge>
-                                <PaperBadge variant={header().hardmode ? "warning" : "monochrome"}>
-                                    {header().hardmode ? "Hardmode" : "Pre-Hardmode"}
-                                </PaperBadge>
-                            </PaperFlex>
-                        )}
-                    </Show>
-                ),
                 details: (world) => (
                     <>
                         <Show when={world().error}>
@@ -78,10 +61,6 @@ export default function TerrariaWorlds() {
                                                         <PaperCopyButton text={seedParts(header().seed).number} />
                                                     </PaperFlex>
                                                 </td>
-                                            </tr>
-                                            <tr>
-                                                <th>Bosses defeated</th>
-                                                <td>{header().bosses.length ? header().bosses.join(", ") : "None yet"}</td>
                                             </tr>
                                             <Show when={seedParts(header().seed).flags.length > 0}>
                                                 <tr>
@@ -123,32 +102,7 @@ export default function TerrariaWorlds() {
                 takenNames: (worlds) => worlds.map((w) => w.name),
                 namePattern: NAME_PATTERN,
                 nameHint: "Letters, numbers, spaces, _ and - only.",
-                create: {
-                    defaultName: (taken) => {
-                        const free = (name: string) => !taken.some((t) => t.toLowerCase() === name.toLowerCase());
-                        if (free("World")) return "World";
-                        for (let n = 2; ; n++) if (free(`World ${n}`)) return `World ${n}`;
-                    },
-                    load: async () => {
-                        const saved = await calls.readGameOptions();
-                        setGeneration(Object.fromEntries(GENERATION.map((field) => [field.id, saved[field.id] ?? (field.kind === "secret" ? "" : field.default)])));
-                    },
-                    fields: () => (
-                        <For each={GENERATION}>
-                            {(field) => (
-                                <GameOptionItem
-                                    field={field}
-                                    value={generation()[field.id]}
-                                    onChange={(value) => setGeneration((prev) => ({ ...prev, [field.id]: value }))}
-                                />
-                            )}
-                        </For>
-                    ),
-                    note: "The world is generated the next time the server starts.",
-                    submit: async (name) => {
-                        await calls.terrariaWorld({ name, create: true, generation: generation() });
-                    },
-                },
+                create: createGenerationForm(options, (name, generation) => calls.terrariaWorld({ name, create: true, generation }), "The world is generated the next time the server starts."),
                 // the page brings the .wld in and the service checks it is a world
                 upload: {
                     choose: async () => {
