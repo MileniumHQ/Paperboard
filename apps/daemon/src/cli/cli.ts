@@ -22,7 +22,7 @@ export const EXIT = {
     FAILURE: 1,
     // the command line was wrong; nothing ran
     USAGE: 2,
-    // `status`: no daemon is running for this data directory
+    // `status`, `mcp`: no daemon is running for this data directory
     NOT_RUNNING: 3,
     // the daemon stopped for its service manager to start the binary an
     // update put in place: a failure, so systemd and launchd start it again
@@ -55,6 +55,7 @@ export type CliCommand =
     | { kind: "identify"; json: boolean }
     | { kind: "pair"; json: boolean }
     | { kind: "closeall"; json: boolean }
+    | { kind: "mcp" }
     | { kind: "install-service"; target: ServiceTarget; serve: { port?: number; host?: string; dataDir?: string }; runAs?: string }
     | { kind: "uninstall-service"; target: ServiceTarget };
 
@@ -181,7 +182,7 @@ Exit codes:
   0  success
   1  the command failed (the reason is printed)
   2  the command line was wrong
-  3  status: no daemon is running`;
+  3  status, mcp: no daemon is running`;
 
 // a command-line mistake found inside an action: printed like commander's
 // own errors (message, then the command's usage), then thrown to parseCli
@@ -288,6 +289,16 @@ ${ENVIRONMENT_HELP}`);
             run({ kind: "closeall", json: opts.json === true });
         });
 
+    program
+        .command("mcp")
+        .summary("give an AI agent this computer's blocks, as an MCP server on stdio")
+        .description("Serve Paperboard's blocks to an MCP client (Claude Code, Codex, ...) that runs its servers as programs. It talks to the daemon already running for the data directory, so Paperboard or papercrane must be running; it can reach every computer that one is paired with.")
+        .addOption(dataDirOption())
+        .action((opts: Record<string, unknown>) => {
+            applyDataDir(opts, env);
+            run({ kind: "mcp" });
+        });
+
     const install = addServiceTargetOptions(addListenOptions(
         program
             .command("install-service")
@@ -336,6 +347,7 @@ Examples:
   papercrane pair                         pair Paperboard on another computer
   papercrane status                       check that it is running
   papercrane closeall                     stop all panel services and workloads
+  papercrane mcp                          serve blocks to an AI agent over MCP
 ${ENVIRONMENT_HELP}
 ${EXIT_HELP}
 

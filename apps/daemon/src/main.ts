@@ -100,6 +100,10 @@ async function main(): Promise<void> {
             const { runCloseAll } = await import("./cli/localControl");
             return finish(() => runCloseAll(command.json));
         }
+        case "mcp": {
+            const { runMcp } = await import("./cli/mcp");
+            return finish(() => runMcp());
+        }
         case "install-service": {
             const { installService } = await import("./cli/serviceInstall");
             return finish(() => installService(command));
