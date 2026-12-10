@@ -142,7 +142,7 @@ interface BlockSet {
                     <tr><td><PaperCode>timestamp</PaperCode>, <PaperCode>duration</PaperCode></td><td>Milliseconds: since 1970, or long.</td></tr>
                     <tr><td><PaperCode>color</PaperCode></td><td>A hex color, such as <PaperCode>#3366ff</PaperCode>.</td></tr>
                     <tr><td><PaperCode>url</PaperCode></td><td>A web address.</td></tr>
-                    <tr><td><PaperCode>file</PaperCode>, <PaperCode>image</PaperCode></td><td>A <PaperLink href="#files">file</PaperLink> with its bytes, at most 10 MB. An image is a file of an <PaperCode>image/*</PaperCode> type.</td></tr>
+                    <tr><td><PaperCode>file</PaperCode>, <PaperCode>image</PaperCode></td><td>A <PaperLink href="#files">file</PaperLink>, as big as the disk lets it be. An image is a file of an <PaperCode>image/*</PaperCode> type.</td></tr>
                     <tr><td><PaperCode>any</PaperCode></td><td>Anything.</td></tr>
                     <tr><td><PaperCode>list&lt;type&gt;</PaperCode></td><td>A list of that type, four deep at most.</td></tr>
                     <tr><td><PaperCode>player</PaperCode></td><td>One of the panel's own types.</td></tr>
@@ -186,39 +186,53 @@ interface BlockSet {
 
             <PaperText preset="subheader" as="h3" id="files">Files and images</PaperText>
             <PaperText preset="body" as="p">
-                A file travels with its bytes, so it reaches any panel on any computer the way text does: a server's icon, a player's skin, a plugin to install.
-                Make one from bytes with <PaperCode>blockFile</PaperCode>, and read the bytes of one a block was given with <PaperCode>blockFileBytes</PaperCode>.
+                A file is a small handle, and its bytes stay with the daemon of the computer that made it, so a file is as big as the disk lets it be: a server's icon, a world's export, a plugin to install.
+                Give one with <PaperCode>blockFile</PaperCode>, from bytes, a stream of them or a file on the computer.
+                Read one a block was given with <PaperCode>writeBlockFile</PaperCode>, <PaperCode>blockFileStream</PaperCode> or, for a small one, <PaperCode>blockFileBytes</PaperCode>.
+                These work in a panel's service, never in its page.
                 A flow gets one from another panel's block, or from the web with "get [address] as a file".
             </PaperText>
             <PaperCode block language="tsx">
-{`import { blockFile, blockFileBytes, type BlockFile } from "@mileniumhq/paperapi";
+{`import { blockFile, blockFileBytes, writeBlockFile, type BlockFile } from "@mileniumhq/paperapi";
 
 interface BlockFile {
-    /** its file name, such as "icon.png" */
+    /** its file name, such as "world.zip" */
     name: string;
-    /** its media type, such as "image/png" */
+    /** its media type, such as "application/zip" */
     type: string;
-    /** its bytes, in base64 */
-    data: string;
+    /** how many bytes it holds */
+    size: number;
+    /** what its daemon keeps it by */
+    ref: string;
+    /** the computer whose daemon keeps it */
+    computer: string;
 }
 
 commands: [{
+    id: "import-world",
+    name: "Import World",
+    text: "Import world {file}",
+    inputs: { file: { type: "file", name: "File" } },
+    run: ({ file }: { file: BlockFile }) => writeBlockFile(file, path.join(uploads, "world.zip")),
+}, {
     id: "set-icon",
     name: "Set Server Icon",
     text: "Set the server icon to {icon}",
     inputs: { icon: { type: "image", name: "Icon" } },
-    run: ({ icon }: { icon: BlockFile }) => writeIcon(blockFileBytes(icon)),
+    run: async ({ icon }: { icon: BlockFile }) => writeIcon(await blockFileBytes(icon, 1024 * 1024)),
 }],
 values: [{
-    id: "icon",
-    name: "Server Icon",
-    type: "image",
-    optional: true,
-    read: async () => blockFile("server-icon.png", "image/png", await readIcon()),
+    id: "world",
+    name: "World File",
+    type: "file",
+    read: () => blockFile("world.zip", "application/zip", { path: worldZip }),
 }],`}
             </PaperCode>
             <PaperTextList>
-                <li>A file is at most 10 MB (<PaperCode>MAX_BLOCK_FILE_BYTES</PaperCode>). <PaperCode>blockFile</PaperCode> throws for a bigger one, naming its size, and so does a block given one. Say where the person can move a bigger file instead.</li>
+                <li><PaperCode>writeBlockFile(file, target)</PaperCode> replaces what was at the target only once the whole file arrived. Its folder must be there.</li>
+                <li><PaperCode>blockFileBytes(file, most)</PaperCode> refuses a file bigger than <PaperCode>most</PaperCode> before reading it, naming its size. Use it only for what you have to hold in memory, as a picture you decode.</li>
+                <li>A file reaches the panel it's handed to on any computer: the daemon brings it over first. A panel can read only a file it made or was handed, and none other by guessing its ref.</li>
+                <li>A file lasts until the flow that got it ends, or a day after it was last used. Don't keep one: save what you need from it during the call. A flow can't put one in Data, and an event can't carry one.</li>
                 <li>A socket of either type takes a file or an image. A block that takes an image refuses a file of another type when it runs: <PaperCode>{`expected an image, got world.zip, which is application/zip`}</PaperCode>.</li>
                 <li>Check what's inside when it matters. The media type is what the file says it is. <PaperCode>mediaTypeOf(name)</PaperCode> gives a common file's type by its extension, for a file you make.</li>
             </PaperTextList>

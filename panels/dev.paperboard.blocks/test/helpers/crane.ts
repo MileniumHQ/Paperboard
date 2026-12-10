@@ -9,8 +9,8 @@
 // suite starts has its proxies pointed at a port nothing listens on.
 //
 // The service reaches the daemon through a relay in this process, which
-// passes every frame as it is, until the test has it refuse some: the
-// registry away, as the service meets it (refuse()).
+// passes every frame and HTTP request as it is, until the test has it refuse
+// some frames: the registry away, as the service meets it (refuse()).
 //
 // A daemon per page, so pages that each need their own Blocks service run
 // side by side.
@@ -156,7 +156,7 @@ interface Leg {
     waiting: string[];
 }
 
-/** A socket relay to the daemon, for the service: it passes every frame both ways, and answers the refused ones itself. */
+/** A relay to the daemon, for the service: it passes every frame both ways, and answers the refused ones itself, and passes each HTTP request on. */
 function relay(daemonPort: number) {
     let refusal: Refusal | null = null;
     allowedPorts.add(daemonPort);
@@ -168,7 +168,8 @@ function relay(daemonPort: number) {
             const headers: Record<string, string> = {};
             for (const [name, value] of req.headers) if (!HOP_BY_HOP.has(name) && !name.startsWith("sec-websocket-")) headers[name] = value;
             if (srv.upgrade(req, { data: { path: url.pathname + url.search, headers, waiting: [] } })) return undefined;
-            return new Response("the relay carries sockets only", { status: 400 });
+            // what a socket can't carry (a block's file) goes over HTTP, passed as it is
+            return fetch(`http://127.0.0.1:${daemonPort}${url.pathname}${url.search}`, { method: req.method, headers, body: req.body, duplex: "half" } as RequestInit);
         },
         websocket: {
             open(ws) {

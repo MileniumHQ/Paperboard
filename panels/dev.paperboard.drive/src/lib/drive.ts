@@ -17,6 +17,9 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
 import { CannotTrash, eachInTurn, Trash, TRASH_NAME } from "./trash";
@@ -133,9 +136,11 @@ export function sizeText(bytes: number): string {
     return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[0]}`;
 }
 
-/** A disk that has no room for what is coming. */
-export function noRoom(needed: number, free: number): Error {
-    return new Error(`There isn't room: it needs ${sizeText(needed)}, and the disk has ${sizeText(free)} free.`);
+/** Refuses what wouldn't fit on the disk `dir` is on, before any of it is written. */
+export async function needRoom(dir: string, bytes: number): Promise<void> {
+    const space = await fs.promises.statfs(dir);
+    const room = space.bavail * space.bsize;
+    if (bytes > room) throw new Error(`There isn't room: it needs ${sizeText(bytes)}, and the disk has ${sizeText(room)} free.`);
 }
 
 /** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */
@@ -737,18 +742,15 @@ export class Drive {
         }
     }
 
-    /** A file's bytes, when it holds at most `most` of them. */
-    async readBytes(rel: unknown, most: number): Promise<Buffer> {
+    /** Where a file of the drive is on this computer, for a block to hand it on. */
+    async fileAt(rel: unknown): Promise<string> {
         const { full } = await this.item(rel);
-        const st = await fs.promises.stat(full);
-        if (!st.isFile()) throw new Error(`“${rel}” isn't a file.`);
-        if (st.size > most) throw new Error(`“${rel}” is ${sizeText(st.size)}, more than a block can hand on (${sizeText(most)}).`);
-        return fs.promises.readFile(full);
+        if (!(await fs.promises.stat(full)).isFile()) throw new Error(`“${rel}” isn't a file.`);
+        return full;
     }
 
-    /** Writes text or bytes to a file, replacing what it held, and makes the folders on its path. */
-    async writeFile(rel: unknown, data: unknown): Promise<DriveEntry> {
-        if (typeof data !== "string" && !(data instanceof Uint8Array)) throw new Error("What a file holds is text or bytes.");
+    /** Where a file written to `rel` goes, its folders made: never a folder, or out of the drive. */
+    private async writable(rel: unknown): Promise<{ parent: string; full: string }> {
         const parts = pathParts(rel);
         if (parts.length === 0) throw new Error("A file needs a name.");
         const parent = await this.folder(await this.makeFolders(parts.slice(0, -1).join("/")));
@@ -758,8 +760,42 @@ export class Drive {
             if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
             if ((await fs.promises.stat(full)).isDirectory()) throw new Error(`“${rel}” is a folder.`);
         }
+        return { parent, full };
+    }
+
+    /** Writes text or bytes to a file, replacing what it held, and makes the folders on its path. */
+    async writeFile(rel: unknown, data: unknown): Promise<DriveEntry> {
+        if (typeof data !== "string" && !(data instanceof Uint8Array)) throw new Error("What a file holds is text or bytes.");
+        const { full } = await this.writable(rel);
         await writeFileAtomic(full, data);
         return this.entry(rel as string, full);
+    }
+
+    /**
+     * Writes a file from bytes as they come, once it's clear where they go
+     * (`open` starts them), which must be `size` of them,
+     * replacing what it held only once all of them landed, and makes the
+     * folders on its path. Until then it's a hidden part, as an upload is.
+     */
+    async writeStream(rel: unknown, open: () => Promise<ReadableStream<Uint8Array>>, size: number): Promise<DriveEntry> {
+        const { parent, full } = await this.writable(rel);
+        await needRoom(parent, size);
+        const name = `${PART_PREFIX}${randomBytes(PART_ID_BYTES).toString("hex")}${PART_SUFFIX}`;
+        const part = path.join(parent, name);
+        const at = path.join(await fs.promises.realpath(parent), name);
+        uploading.add(at);
+        try {
+            await pipeline(Readable.fromWeb((await open()) as unknown as NodeReadableStream<Uint8Array>), fs.createWriteStream(part, { flags: "wx" }));
+            const written = (await fs.promises.stat(part)).size;
+            if (written !== size) throw new Error(`“${rel}” got ${sizeText(written)} of its ${sizeText(size)}.`);
+            await fs.promises.rename(part, full);
+            return await this.entry(rel as string, full);
+        } catch (err) {
+            await fs.promises.rm(part, { force: true });
+            throw uploadError(err);
+        } finally {
+            uploading.delete(at);
+        }
     }
 
     // ---------------------------------------------------------------- uploads
@@ -769,9 +805,7 @@ export class Drive {
         if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw new Error("That's not a file's size.");
         if (this.uploads.size >= UPLOADS_AT_ONCE) throw new Error("That's a lot of files at once: wait for these to finish.");
         const into = await this.folder(folder);
-        const free = await fs.promises.statfs(into);
-        const room = free.bavail * free.bsize;
-        if (size > room) throw noRoom(size, room);
+        await needRoom(into, size);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
         const namePart = `${PART_PREFIX}${id}${PART_SUFFIX}`;
         const part = path.join(into, namePart);

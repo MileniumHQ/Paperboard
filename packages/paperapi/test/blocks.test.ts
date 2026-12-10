@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { blockFile, blockFileBytes, blocksApi, MAX_BLOCK_FILE_BYTES, memoryBlocks, validateBlockDefinitions, valueProblem } from "../src/blocks";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { blockFile, blockFileBytes, blockFileStream, blocksApi, memoryBlocks, releaseBlockFiles, validateBlockDefinitions, valueProblem, writeBlockFile, type BlockFile } from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
 
@@ -414,36 +416,98 @@ describe("a handle's blocks can be replaced, so one that can't work isn't offere
     });
 });
 
-describe("a file or an image travels with its bytes", () => {
+describe("a file is a handle to bytes its daemon keeps, moved over HTTP", () => {
+    const MAKER = "dev.test.maker";
+    const OTHER = "dev.test.other";
+    let maker: PanelProcess;
+    let other: PanelProcess;
+    beforeAll(async () => {
+        maker = await daemon.startPanel(MAKER, "files");
+        other = await daemon.startPanel(OTHER, "files");
+    });
+    afterAll(async () => {
+        await maker.stop();
+        await other.stop();
+    });
     const lookup = () => undefined;
-    test("a file is made from bytes and read back, and an image is a file of an image type", () => {
-        const icon = blockFile("icon.png", "image/png", new Uint8Array([137, 80, 78, 71, 0, 255]));
-        expect(icon).toEqual({ name: "icon.png", type: "image/png", data: "iVBORwD/" });
-        expect([...blockFileBytes(icon)]).toEqual([137, 80, 78, 71, 0, 255]);
+    const kept = () => fs.readdirSync(path.join(process.env.PAPERBOARD_DIR!, "local", "block-files"));
+
+    test("a file is given from bytes, a stream or a path, read back whole, and an image is a file of an image type", async () => {
+        const icon = await blockFile("icon.png", "image/png", new Uint8Array([137, 80, 78, 71, 0, 255]));
+        expect(icon).toMatchObject({ name: "icon.png", type: "image/png", size: 6 });
+        expect([...(await blockFileBytes(icon, 6))]).toEqual([137, 80, 78, 71, 0, 255]);
         expect(valueProblem("image", icon, lookup)).toBeNull();
         expect(valueProblem("file", icon, lookup)).toBeNull();
-        const world = blockFile("world.zip", "application/zip", new Uint8Array(3));
-        expect(valueProblem("file", world, lookup)).toBeNull();
-        expect(valueProblem("image", world, lookup)).toBe("expected an image, got world.zip, which is application/zip");
+        const streamed = await blockFile("world.zip", "application/zip", new Blob(["a", "bc"]).stream());
+        expect(valueProblem("image", streamed, lookup)).toBe("expected an image, got world.zip, which is application/zip");
+        expect(new TextDecoder().decode(await blockFileBytes(streamed, 3))).toBe("abc");
+
+        const dir = fs.mkdtempSync(path.join(process.env.PAPERBOARD_DIR!, "files-"));
+        fs.writeFileSync(path.join(dir, "notes.txt"), "from disk");
+        const fromDisk = await blockFile("notes.txt", "text/plain", { path: path.join(dir, "notes.txt") });
+        await writeBlockFile(fromDisk, path.join(dir, "copy.txt"));
+        expect(fs.readFileSync(path.join(dir, "copy.txt"), "utf8")).toBe("from disk");
+        // what lands is only the file: no temp file is left beside it
+        expect(fs.readdirSync(dir).sort()).toEqual(["copy.txt", "notes.txt"]);
+        await releaseBlockFiles([icon, streamed, fromDisk]);
     });
 
-    test("anything else is refused, saying why, and so is a file bigger than a block hands on", () => {
+    test("a file bigger than a reader holds is refused before it's read, and what isn't a file a block gave is refused, saying why", async () => {
+        const file = await blockFile("big.bin", "application/octet-stream", new Uint8Array(2048));
+        await expect(blockFileBytes(file, 1024)).rejects.toThrow("big.bin is 2 KB, more than the 1 KB this takes");
+        await expect(blockFile("a.txt", "plain", new Uint8Array(1))).rejects.toThrow("a file's media type is written as image/png");
         expect(valueProblem("file", "icon.png", lookup)).toBe('expected a file, got the text "icon.png"');
-        expect(valueProblem("file", { name: "a", type: "text/plain", data: "not base64!" }, lookup)).toBe("expected a file whose data is base64");
-        expect(valueProblem("file", { name: "", type: "text/plain", data: "" }, lookup)).toBe("expected a file with a name");
-        expect(valueProblem("file", { name: "a", type: "plain", data: "" }, lookup)).toContain("with a media type");
-        expect(() => blockFile("world.zip", "application/zip", new Uint8Array(MAX_BLOCK_FILE_BYTES + 1))).toThrow("world.zip is 10 MB, more than a block can hand on (10 MB)");
-        const big = { name: "big.bin", type: "application/octet-stream", data: "A".repeat(Math.ceil((MAX_BLOCK_FILE_BYTES + 1) / 3) * 4) };
-        expect(valueProblem("file", big, lookup)).toContain("more than a block can hand on");
+        expect(valueProblem("file", { ...file, name: "" }, lookup)).toBe("expected a file with a name");
+        expect(valueProblem("file", { ...file, type: "plain" }, lookup)).toContain("with a media type");
+        expect(valueProblem("file", { ...file, ref: "../../crane.json" }, lookup)).toBe("expected a file a block gave, got one made by hand");
+        expect(valueProblem("file", { ...file, data: "aGk=" }, lookup)).toBe("expected a file as a block gives one, got one with other fields");
+        await releaseBlockFiles([file]);
     });
 
-    test("a block takes and gives a file, checked as any other value", async () => {
-        const memory = memoryBlocks("dev.test.files");
-        await memory.panel.register({
-            commands: [{ id: "flip", name: "Flip", inputs: { picture: { type: "image", name: "Picture" } }, output: "image", outputName: "Flipped", run: ({ picture }) => blockFile(picture.name, picture.type, blockFileBytes(picture).reverse()) }],
-        });
-        const flipped = await memory.run("flip", { picture: blockFile("a.png", "image/png", new Uint8Array([1, 2])) });
-        expect([...blockFileBytes(flipped as never)]).toEqual([2, 1]);
-        await expect(memory.run("flip", { picture: blockFile("a.txt", "text/plain", new Uint8Array([1])) })).rejects.toThrow('Flip: "Picture": expected an image, got a.txt, which is text/plain');
+    test("a block takes and gives a file through the daemon, checked as any other value", async () => {
+        const picture = await blockFile("a.png", "image/png", new Uint8Array([1, 2]));
+        const flipped = (await blocksApi.run(MAKER, "flip", { picture })) as BlockFile;
+        expect([...(await blockFileBytes(flipped, 2))]).toEqual([2, 1]);
+        const text = await blockFile("a.txt", "text/plain", new Uint8Array([1]));
+        await expect(blocksApi.run(MAKER, "flip", { picture: text })).rejects.toThrow('Flip: "Picture": expected an image, got a.txt, which is text/plain');
+        await releaseBlockFiles([picture, flipped, text]);
+    });
+
+    test("a panel reads only a file it made or was handed: another's, named by its ref, is refused as gone", async () => {
+        const made = (await blocksApi.read(MAKER, "made")) as BlockFile;
+        // handed to the other panel as text, it isn't handed on: its ref alone reads nothing
+        await expect(blocksApi.run(OTHER, "peek", { handle: JSON.stringify(made) })).rejects.toThrow("Reading made.txt failed: That file is no longer kept");
+        await expect(blocksApi.run(OTHER, "peek", { handle: JSON.stringify(made).replace(made.ref, made.ref.replace(/^./, (c) => (c === "0" ? "1" : "0"))) })).rejects.toThrow("is no longer kept");
+        // handed as a file, it is
+        const size = `made by ${MAKER}`.length;
+        expect(await blocksApi.run(OTHER, "measure", { file: made })).toMatch(new RegExp(`^${size}:`));
+        // and once read there, as text it reads too: the other panel was given it
+        expect(await blocksApi.run(OTHER, "peek", { handle: JSON.stringify(made) })).toMatch(new RegExp(`^${size}:`));
+        // a panel it was handed to may let go of it, and then it's gone for every panel
+        await blocksApi.run(OTHER, "drop", { file: made });
+        await expect(blocksApi.run(MAKER, "measure", { file: made })).rejects.toThrow("made.txt is no longer kept");
+        await expect(blockFileStream(made)).rejects.toThrow("Reading made.txt failed: That file is no longer kept");
+    });
+
+    test("an event can't carry a file, and nothing is left kept once each is let go of", async () => {
+        const file = await blockFile("a.txt", "text/plain", new Uint8Array([1]));
+        await expect(getTransport().call("blocks:emit", { panelId: MAKER, entry: "event.joined", payload: { file } })).rejects.toThrow("An event can't carry a file");
+        await releaseBlockFiles([file]);
+        expect(kept()).toEqual([]);
+    });
+});
+
+describe("an event never carries a file", () => {
+    test("one whose values hold a file, in a list or a field of its own type, is refused when it's defined", () => {
+        const defined = (type: string) => () =>
+            validateBlockDefinitions(
+                {
+                    types: [{ id: "shot", name: "Screenshot", base: "object", fields: { picture: { type: "image", name: "Picture" } } }],
+                    events: [{ id: "taken", name: "Taken", values: { what: { type, name: "What" } } }],
+                },
+                "dev.test.events",
+            );
+        for (const type of ["file", "image", "list<file>", "shot", "list<shot>"]) expect(defined(type)).toThrow("an event can't carry a file");
+        expect(defined("text")).not.toThrow();
     });
 });

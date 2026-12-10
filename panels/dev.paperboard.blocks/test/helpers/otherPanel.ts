@@ -6,12 +6,16 @@
 //            test queued, one per read ({ do: "lines", lines })
 //   late     "Late Panel" offering Wave, whose To dropdown fails as a panel
 //            not set up yet does
+//   files    "Files Panel" offering Big File, a file bigger than one message
+//            can carry, made as it's read, and Measure, the size and SHA-256
+//            of a file it's handed, read as it comes
 //   window   another Blocks window: it makes the service's calls
 //            ({ do: "call", name, input }) and reads its state ({ do: "state" })
 //
 // It says it is ready once its blocks are registered, and answers each
 // request the test sends over IPC.
-import { blocksApi, errorMessage, serviceClient, type BlockSet } from "@mileniumhq/paperapi";
+import { bigFile, measure } from "./bigFile";
+import { blockFile, blockFileStream, blocksApi, errorMessage, serviceClient, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
 import { blocksContract } from "../../src/panel";
 
 const role = process.argv[2];
@@ -41,6 +45,12 @@ const SETS: Record<string, BlockSet> = {
             },
         ],
         events: [{ id: "joined", name: "Someone Joined", values: { who: { type: "text", name: "Who" } } }],
+    },
+    files: {
+        values: [
+            { id: "big", name: "Big File", type: "file", read: () => blockFile("world.zip", "application/zip", bigFile()) },
+            { id: "measure", name: "Measure", text: "measure {file}", inputs: { file: { type: "file", name: "File" } }, type: "text", read: async ({ file }: { file: BlockFile }) => measure(await blockFileStream(file)) },
+        ],
     },
     late: {
         commands: [

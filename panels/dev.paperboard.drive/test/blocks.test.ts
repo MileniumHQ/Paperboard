@@ -4,7 +4,10 @@
 import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { memoryBlocks, type BackupRecord } from "@mileniumhq/paperapi";
+import { randomBytes } from "node:crypto";
+import { closeTransport, memoryBlocks, releaseBlockFiles, type BackupRecord, type BlockFile } from "@mileniumhq/paperapi";
+import os from "node:os";
+import { buildCrane, startCrane } from "testkit/craneBinary";
 import { driveBlocks } from "../src/blocks";
 import { OWN_PLACE, PANEL_ID } from "../src/lib/contract";
 import { Protection } from "../src/lib/protection";
@@ -12,6 +15,8 @@ import { FOUND_MAX } from "../src/lib/search";
 import { following } from "../src/lib/following";
 import { Stars } from "../src/lib/starred";
 import { openDrive } from "./helpers/drive";
+
+const allowedPorts: Set<number> = (globalThis as any)[Symbol.for("paperboard.drive.test.daemonPorts")];
 
 async function blocks() {
     const t = await openDrive();
@@ -109,16 +114,36 @@ describe("Drive's blocks", () => {
         expect(changes).toEqual([[""], ["Notes", ""]]);
     });
 
-    test("a flow hands a file of the drive on, and saves one it was given", async () => {
+    test("a flow hands a file of the drive on, bigger than one message, and saves one it was given, leaving nothing half written", async () => {
         const { registry, root, put } = await blocks();
+        // a real daemon over this process's throwaway data folder, which the SDK finds as a service's would
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), "drive-crane-"));
+        onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
+        const daemon = await startCrane(buildCrane(bin), process.env.PAPERBOARD_DIR!);
+        allowedPorts.add(daemon.port);
+        onTestFinished(async () => {
+            closeTransport();
+            allowedPorts.delete(daemon.port);
+            await daemon.stop();
+        });
+        // past the 20 MB one daemon message carries, so only HTTP moves it
+        const world = randomBytes(21 * 1024 * 1024);
+        fs.mkdirSync(path.join(root, "Worlds"));
+        fs.writeFileSync(path.join(root, "Worlds/Survival.zip"), world);
+        const file = await registry.read<BlockFile>("file", { file: "Worlds/Survival.zip" });
+        expect(file).toMatchObject({ name: "Survival.zip", type: "application/zip", size: world.length });
+        expect(await registry.run("save-file", { file, path: "Backups/Survival/world.zip" })).toBe("Backups/Survival/world.zip");
+        expect(fs.readFileSync(path.join(root, "Backups/Survival/world.zip")).equals(world)).toBe(true);
+        // left without a path, it goes to the top under its own name, and nothing but it lands
+        expect(await registry.run("save-file", { file })).toBe("Survival.zip");
+        expect(fs.readdirSync(root).sort()).toEqual(["Backups", "Survival.zip", "Worlds"]);
         put("Pictures/icon.png", "\x89PNG");
-        const icon = await registry.read<{ name: string; type: string; data: string }>("file", { file: "Pictures/icon.png" });
-        expect(icon).toMatchObject({ name: "icon.png", type: "image/png" });
-        expect(await registry.run("save-file", { file: icon, path: "Servers/Survival/icon.png" })).toBe("Servers/Survival/icon.png");
-        expect(fs.readFileSync(path.join(root, "Servers/Survival/icon.png"))).toEqual(fs.readFileSync(path.join(root, "Pictures/icon.png")));
-        // left without a path, it goes to the top under its own name
-        expect(await registry.run("save-file", { file: icon })).toBe("icon.png");
+        expect(await registry.read("file", { file: "Pictures/icon.png" })).toMatchObject({ name: "icon.png", type: "image/png", size: Buffer.byteLength("\x89PNG") });
         await expect(registry.read("file", { file: "Pictures" })).rejects.toThrow("isn't a file");
+        // one that is no longer kept saves nothing, and leaves nothing behind
+        await releaseBlockFiles([file]);
+        await expect(registry.run("save-file", { file, path: "Gone.zip" })).rejects.toThrow("Reading Survival.zip failed: That file is no longer kept");
+        expect(fs.readdirSync(root).sort()).toEqual(["Backups", "Pictures", "Survival.zip", "Worlds"]);
     });
 
     test("a flow renames, moves and deletes", async () => {

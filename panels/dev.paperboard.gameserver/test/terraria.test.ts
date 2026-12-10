@@ -55,8 +55,8 @@ describe("Terraria's blocks", () => {
     test("a world comes in from a file, named as it names itself or as given, and goes out as its file; what is no world is refused and not kept", async () => {
         const server = await terrariaServer();
         const { run, read } = await gameBlocks(server.server);
-        await run("import-world", { file: wld("Shiny Place") });
-        await run("import-world", { file: wld("Other"), world: "Named" });
+        await run("import-world", { file: await wld("Shiny Place") });
+        await run("import-world", { file: await wld("Other"), world: "Named" });
         const names = (await read("worlds")).map((w: { name: string }) => w.name);
         expect(names).toContain("Shiny Place");
         expect(names).toContain("Named");
@@ -64,13 +64,13 @@ describe("Terraria's blocks", () => {
 
         const out: BlockFile = await read("world-file", { world: "Shiny Place" });
         expect(out.name).toBe("Shiny Place.wld");
-        expect(Buffer.from(blockFileBytes(out))).toEqual(fs.readFileSync(path.join(server.dir, "worlds", "Shiny Place.wld")));
+        expect(Buffer.from(await blockFileBytes(out, out.size))).toEqual(fs.readFileSync(path.join(server.dir, "worlds", "Shiny Place.wld")));
         // the active world before its first start has no file
         await expect(read("world-file", { world: "World" })).rejects.toThrow("is made on the server's next start");
         await expect(read("world-file", { world: "Nowhere" })).rejects.toThrow('This server has no world named "Nowhere"');
 
-        await expect(run("import-world", { file: blockFile("notes.wld", "text/plain", new TextEncoder().encode("not a world")) })).rejects.toThrow();
-        await expect(run("import-world", { file: wld("Again"), world: "Named" })).rejects.toThrow('A world named "Named" already exists');
+        await expect(run("import-world", { file: await blockFile("notes.wld", "text/plain", new TextEncoder().encode("not a world")) })).rejects.toThrow();
+        await expect(run("import-world", { file: await wld("Again"), world: "Named" })).rejects.toThrow('A world named "Named" already exists');
         expect(uploads(server)).toEqual([]);
     });
 
@@ -97,7 +97,7 @@ describe("Terraria's blocks", () => {
         expect(ids().filter((id) => modBlocks.includes(id))).toEqual(modBlocks);
         expect(await read("mods")).toEqual([]);
         expect(await run("update-mods")).toEqual([]);
-        await expect(run("add-mod-file", { file: blockFile("notes.txt", "text/plain", new TextEncoder().encode("hi")) })).rejects.toThrow("Nothing was added. notes.txt: is not a .tmod file");
+        await expect(run("add-mod-file", { file: await blockFile("notes.txt", "text/plain", new TextEncoder().encode("hi")) })).rejects.toThrow("Nothing was added. notes.txt: is not a .tmod file");
         expect(fs.readdirSync(path.join(modded.dir, ".paperboard-transfer"))).toEqual([]);
         // a mod is one the server has
         await expect(run("remove-mod", { mod: "Gone.tmod" })).rejects.toThrow('"Mod" must be one of');

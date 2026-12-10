@@ -88,11 +88,11 @@ describe("Team Fortress 2's blocks", () => {
         const { run, read, choices } = await gameBlocks(server);
         expect(await read("sourcemod")).toBe(false);
         await expect(read("admins")).rejects.toThrow("Turn SourceMod on in Mods first");
-        await expect(run("add-plugin-file", { file: blockFile("mine.smx", "application/octet-stream", SMX) })).rejects.toThrow("Turn SourceMod on before adding plugins");
+        await expect(run("add-plugin-file", { file: await blockFile("mine.smx", "application/octet-stream", SMX) })).rejects.toThrow("Turn SourceMod on before adding plugins");
 
         await run("set-sourcemod", { on: true });
         expect(await read("sourcemod")).toBe(true);
-        expect(await run("add-plugin-file", { file: blockFile("mine.smx", "application/octet-stream", SMX) })).toEqual(["mine.smx"]);
+        expect(await run("add-plugin-file", { file: await blockFile("mine.smx", "application/octet-stream", SMX) })).toEqual(["mine.smx"]);
         expect(fs.readdirSync(path.join(dir, ".paperboard-transfer"))).toEqual([]);
         expect((await read<string[]>("plugins")).sort()).toEqual(["basecommands.smx", "mine.smx"]);
         expect((await choices("command.set-plugin", "plugin")).map((c) => c.value).sort()).toEqual(["basecommands.smx", "mine.smx"]);
@@ -122,7 +122,7 @@ describe("Garry's Mod's blocks", () => {
         for (const id of ["value.map-rotation", "value.workshop-maps", "value.sourcemod", "command.make-admin"]) expect(ids()).not.toContain(id);
         const picture = await read<BlockFile>("map-picture", { map: "gm_flatgrass" });
         expect(picture).toMatchObject({ name: "gm_flatgrass.png", type: "image/png" });
-        expect(Buffer.from(blockFileBytes(picture))).toEqual(png);
+        expect(Buffer.from(await blockFileBytes(picture, picture.size))).toEqual(png);
         expect(await read("map-picture", { map: "workshop/3012345678" })).toBeNull();
     });
 });

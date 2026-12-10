@@ -112,8 +112,9 @@ function tunnelRefusal(reason: string | null | undefined): string {
 export class CraneTransport {
     public readonly computerId: string;
     private ws: TransportSocket | null = null;
-    // the credential every request carries, from the last resolve
+    // the credential every request carries, and where it was sent, from the last resolve
     private token: string | null = null;
+    private endpoint: string | null = null;
     private opts: TransportOptions = {};
     // supplies local daemon credentials
     public credentialProvider: (() => Promise<CraneCredentials>) | null = null;
@@ -194,6 +195,20 @@ export class CraneTransport {
         return this.computerId === "local" || !!this.tunnelId;
     }
 
+    /**
+     * Where this computer's daemon answers HTTP, and the credential a request
+     * to it carries: for what is too big for a message, as a block's file.
+     * Only a connection to a daemon on this computer has it.
+     */
+    public async httpAccess(): Promise<{ base: string; token: string }> {
+        await this.ensureConnected();
+        const endpoint = this.endpoint && new URL(this.endpoint);
+        if (this.computerId !== "local" || !endpoint || endpoint.protocol !== "ws:" || !this.token) {
+            throw new Error("Only a service reaches its own computer's daemon over HTTP");
+        }
+        return { base: `http://${endpoint.host}`, token: this.token };
+    }
+
     public async ensureConnected(): Promise<void> {
         if (this.closedByUser) throw new Error("PaperCrane transport is disposed");
         this.suspended = false;
@@ -223,6 +238,7 @@ export class CraneTransport {
         });
         this.stillWanted(session);
         this.token = creds.token;
+        this.endpoint = creds.endpoint;
 
         // Reuse a live socket when only the tunnel is missing
         if (!this.socketOpen()) await this.openSocket(creds, session);

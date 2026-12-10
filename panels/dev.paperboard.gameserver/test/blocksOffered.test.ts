@@ -45,7 +45,7 @@ describe("a server's blocks follow what its software can do", () => {
         expect(listed()).toEqual([`${server.id}/command.install-modpack`, `${server.id}/command.remove-modpack`, `${server.id}/command.upload-modpack`, `${server.id}/value.modpack`]);
         expect(await memory.read("modpack", {}, { project: server.id })).toBeNull();
         // an uploaded pack reaches the install under any name, is checked there, and leaves nothing staged
-        const upload = (name: string) => memory.run("upload-modpack", { file: blockFile(name, "application/octet-stream", strToU8("not a zip")) }, { project: server.id });
+        const upload = async (name: string) => memory.run("upload-modpack", { file: await blockFile(name, "application/octet-stream", strToU8("not a zip")) }, { project: server.id });
         await expect(upload("My Pack.mrpack")).rejects.toThrow("The uploaded modpack is not a zip file");
         await expect(upload("server.zip")).rejects.toThrow("Upload Modpack takes a .mrpack file, and server.zip isn't one");
         expect(fs.readdirSync(path.join(await server.root(), ".paperboard-transfer"))).toEqual([]);

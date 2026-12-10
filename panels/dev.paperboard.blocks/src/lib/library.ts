@@ -3,9 +3,9 @@
 // interpreter calls; each throws a plain Error the interpreter pins on the
 // block that asked.
 import { RUN_STOPPED } from "./failure";
-import { blockFile, errorMessage, MAX_BLOCK_FILE_BYTES } from "@mileniumhq/paperapi";
+import { blockFile, errorMessage, isMediaType } from "@mileniumhq/paperapi";
 
-/** The longest a web request may take, in milliseconds. */
+/** The longest a web request may take, in milliseconds; a file may take longer, for as long as its bytes keep coming. */
 export const WEB_TIMEOUT_MS = 30_000;
 /** The most a web request may answer with, in characters. */
 export const WEB_MAX_CHARS = 5_000_000;
@@ -29,31 +29,6 @@ export function webRefusal(raw: string): string | null {
 }
 
 export type WebAnswer = "TEXT" | "JSON" | "FILE";
-
-/** The answer's bytes, or null once they run past `max`: what is past that is not read. */
-async function bytesUpTo(response: Response, max: number): Promise<Uint8Array | null> {
-    if (!response.body) return new Uint8Array();
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > max) {
-            await reader.cancel();
-            return null;
-        }
-        chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);
-    let at = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, at);
-        at += chunk.length;
-    }
-    return bytes;
-}
 
 /** What a downloaded file is called: the name its answer gives, or the last part of its address. */
 function fileNameOf(url: string, response: Response): string {
@@ -87,46 +62,64 @@ async function textUpTo(response: Response, max: number): Promise<string | null>
 
 /**
  * Fetches a URL and reads the answer as text, JSON or a file; a non-2xx
- * answer fails, and so does text longer than WEB_MAX_CHARS or a file
- * bigger than a block can hand on.
+ * answer fails, and so does text longer than WEB_MAX_CHARS. A file goes
+ * to this computer's daemon as it arrives, however big it is.
  */
 export async function web(method: "GET" | "POST", url: string, body: unknown, answer: WebAnswer, signal: AbortSignal): Promise<unknown> {
     const refused = webRefusal(url);
     if (refused) throw new Error(refused);
-    const timeout = AbortSignal.timeout(WEB_TIMEOUT_MS);
+    // the time runs from the start; for a file, from the last bytes that came
+    const timeout = new AbortController();
+    let timer = setTimeout(() => timeout.abort(), WEB_TIMEOUT_MS);
+    const stillComing = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => timeout.abort(), WEB_TIMEOUT_MS);
+    };
+    let answered = false;
     // a stop or the time running out says so, whether it came while asking or while reading
     const failed = (err: unknown) => {
         if (signal.aborted) return new Error(RUN_STOPPED);
-        if (timeout.aborted) return new Error(`${url} didn't answer within ${WEB_TIMEOUT_MS / 1000} seconds`);
+        if (timeout.signal.aborted) return new Error(answered ? `${url} sent nothing for ${WEB_TIMEOUT_MS / 1000} seconds` : `${url} didn't answer within ${WEB_TIMEOUT_MS / 1000} seconds`);
         return new Error(`${method} ${url} failed: ${errorMessage(err)}`);
     };
-    let response: Response;
-    let text: string | null = "";
-    let bytes: Uint8Array | null = null;
     try {
-        response = await fetch(url, {
-            method,
-            signal: AbortSignal.any([signal, timeout]),
-            ...(method === "POST" ? { body: JSON.stringify(body ?? null), headers: { "content-type": "application/json" } } : {}),
-        });
-        if (!response.ok) await response.body?.cancel();
-        else if (answer === "FILE") bytes = await bytesUpTo(response, MAX_BLOCK_FILE_BYTES);
-        else text = await textUpTo(response, WEB_MAX_CHARS);
-    } catch (err) {
-        throw failed(err);
-    }
-    if (!response.ok) throw new Error(`${method} ${url} answered ${response.status} ${response.statusText}`.trim());
-    if (answer === "FILE") {
-        if (!bytes) throw new Error(`${url} answered with more than a block can hand on (${MAX_BLOCK_FILE_BYTES / (1024 * 1024)} MB)`);
-        const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
-        return blockFile(fileNameOf(url, response), type, bytes);
-    }
-    if (text === null) throw new Error(`${url} answered with more than ${WEB_MAX_CHARS} characters`);
-    if (answer === "TEXT") return text;
-    try {
-        return JSON.parse(text);
-    } catch (err) {
-        throw new Error(`${url} didn't answer with JSON (${errorMessage(err)})`);
+        let response: Response;
+        let text: string | null = "";
+        try {
+            response = await fetch(url, {
+                method,
+                signal: AbortSignal.any([signal, timeout.signal]),
+                ...(method === "POST" ? { body: JSON.stringify(body ?? null), headers: { "content-type": "application/json" } } : {}),
+            });
+            answered = true;
+            if (!response.ok) await response.body?.cancel();
+            else if (answer === "FILE") {
+                // from the answer on, the time runs from the last bytes that came
+                stillComing();
+                const given = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+                const bytes = (response.body ?? new Blob().stream()).pipeThrough(
+                    new TransformStream<Uint8Array, Uint8Array>({
+                        transform(chunk, out) {
+                            stillComing();
+                            out.enqueue(chunk);
+                        },
+                    }),
+                );
+                return await blockFile(fileNameOf(url, response), isMediaType(given) ? given : "application/octet-stream", bytes);
+            } else text = await textUpTo(response, WEB_MAX_CHARS);
+        } catch (err) {
+            throw failed(err);
+        }
+        if (!response.ok) throw new Error(`${method} ${url} answered ${response.status} ${response.statusText}`.trim());
+        if (text === null) throw new Error(`${url} answered with more than ${WEB_MAX_CHARS} characters`);
+        if (answer === "TEXT") return text;
+        try {
+            return JSON.parse(text);
+        } catch (err) {
+            throw new Error(`${url} didn't answer with JSON (${errorMessage(err)})`);
+        }
+    } finally {
+        clearTimeout(timer);
     }
 }
 

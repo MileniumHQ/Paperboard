@@ -6,7 +6,7 @@ import { RUN_STOPPED } from "./failure";
 import { base64, formatNumber, formatTime, isPrime, median, modes, pad, position, regex, standardDeviation, timePart, unitMs, web, type WebAnswer } from "./library";
 import { isScheduleHat } from "./schedule";
 import { BUILTIN, parseChoiceBlockType, parseEntry, parsePropertyBlockType, parseRegistryBlockType } from "./names";
-import { errorMessage, isBlockFile } from "@mileniumhq/paperapi";
+import { blockFilesIn, errorMessage, isBlockFile, type BlockFile } from "@mileniumhq/paperapi";
 
 export interface SavedInput {
     block?: SavedBlock;
@@ -52,6 +52,8 @@ export interface Host {
     /** a per-project field is read in its project */
     property(typeRef: string, field: string, value: unknown, project?: string): Promise<unknown>;
     log(message: string, blockId: string): void;
+    /** lets go of the files a run was given, once it ends: their daemons delete them */
+    release(files: BlockFile[]): Promise<void>;
     data: ProjectData;
     /** aborted when the run is stopped */
     signal: AbortSignal;
@@ -105,6 +107,8 @@ interface Run {
     depth: number;
     /** what each command block gave back, the last time it ran in this run */
     results: Map<string, unknown>;
+    /** every file the run was given, let go of when it ends */
+    files: BlockFile[];
 }
 
 const FUNCTION_DEFINITIONS = new Set(["procedures_defnoreturn", "procedures_defreturn"]);
@@ -131,26 +135,44 @@ function newRun(hat: SavedBlock, payload: Record<string, unknown> | null, worksp
         calling: null,
         depth: 0,
         results: new Map(),
+        files: [],
     };
+}
+
+/** A value the run was given from outside it: its files are let go of when the run ends. */
+function got<T>(run: Run, value: T): T {
+    run.files.push(...blockFilesIn(value));
+    return value;
+}
+
+/** Runs `work` in `run`, then lets go of the files it was given. */
+async function releasing<T>(run: Run, work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } finally {
+        if (run.files.length) await run.host.release(run.files.splice(0));
+    }
 }
 
 /** Runs a hat's steps, with what its event fired. Rejects with a BlockError. */
 export async function runHat(hat: SavedBlock, payload: Record<string, unknown> | null, workspace: SavedWorkspace, host: Host): Promise<void> {
     if (!isHat(hat.type)) throw new BlockError(`"${hat.type}" is not a block a flow starts from`, hat.id);
     const run = newRun(hat, payload, workspace, host);
-    try {
-        await chain(run, hat.inputs?.DO?.block);
-    } catch (err) {
-        if (err instanceof Stop) return;
-        if (err instanceof Break || err instanceof Continue) throw new BlockError("Break and Continue only work inside a loop", hat.id);
-        throw err;
-    }
+    await releasing(run, async () => {
+        try {
+            await chain(run, hat.inputs?.DO?.block);
+        } catch (err) {
+            if (err instanceof Stop) return;
+            if (err instanceof Break || err instanceof Continue) throw new BlockError("Break and Continue only work inside a loop", hat.id);
+            throw err;
+        }
+    });
 }
 
 /** The literal and computed values of a hat's own inputs (an event's filters), outside any run. */
 export async function hatInputs(hat: SavedBlock, workspace: SavedWorkspace, host: Host): Promise<Record<string, unknown>> {
     const run = newRun(hat, null, workspace, host);
-    return gatherInputs(run, hat, ["DO"]);
+    return releasing(run, () => gatherInputs(run, hat, ["DO"]));
 }
 
 const blockOf = (input: SavedInput | undefined) => input?.block ?? input?.shadow;
@@ -513,7 +535,9 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
             return;
         case BUILTIN.dataSet: {
             const key = await keyOf(run, block);
-            await run.host.data.set(key, await required(run, block, "VALUE", "The value"));
+            const kept = await required(run, block, "VALUE", "The value");
+            if (blockFilesIn(kept).length) throw new BlockError("Data can't keep a file: it lasts only while its flow runs. Save it with Drive's Save File block instead", block.id);
+            await run.host.data.set(key, kept);
             return;
         }
         case BUILTIN.dataDelete:
@@ -527,7 +551,7 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
     }
     const name = parseRegistryBlockType(block.type);
     if (name?.kind === "command") {
-        const result = await run.host.run(name.panelId, name.entry, await gatherInputs(run, block), block.id);
+        const result = got(run, await run.host.run(name.panelId, name.entry, await gatherInputs(run, block), block.id));
         run.results.set(block.id, result ?? null);
         return;
     }
@@ -821,9 +845,9 @@ async function dataValue(run: Run, block: SavedBlock): Promise<unknown> {
             return finite(block, time + amount * unitMs(String(field(block, "UNIT"))));
         }
         case BUILTIN.webGet:
-            return web("GET", await textOf(run, block, "URL"), undefined, field(block, "AS") as WebAnswer, run.host.signal);
+            return got(run, await web("GET", await textOf(run, block, "URL"), undefined, field(block, "AS") as WebAnswer, run.host.signal));
         case BUILTIN.webPost:
-            return web("POST", await textOf(run, block, "URL"), await value(run, block, "BODY"), field(block, "AS") as WebAnswer, run.host.signal);
+            return got(run, await web("POST", await textOf(run, block, "URL"), await value(run, block, "BODY"), field(block, "AS") as WebAnswer, run.host.signal));
         case BUILTIN.dataGet: {
             const key = await keyOf(run, block);
             const kept = await run.host.data.get(key);
@@ -934,10 +958,10 @@ async function evaluateOf(run: Run, block: SavedBlock): Promise<unknown> {
     if (property) {
         const fieldName = field(block, "FIELD");
         if (typeof fieldName !== "string") throw new BlockError("Pick a field", block.id);
-        return (await run.host.property(property.typeRef, fieldName, await required(run, block, "VALUE", "The value"), property.project)) ?? null;
+        return got(run, (await run.host.property(property.typeRef, fieldName, await required(run, block, "VALUE", "The value"), property.project)) ?? null);
     }
     const name = parseRegistryBlockType(block.type);
-    if (name?.kind === "value") return run.host.read(name.panelId, name.entry, await gatherInputs(run, block), block.id);
+    if (name?.kind === "value") return got(run, await run.host.read(name.panelId, name.entry, await gatherInputs(run, block), block.id));
     if (name?.kind === "result") {
         const from = (block.extraState as { from?: unknown } | undefined)?.from;
         if (typeof from !== "string" || !from) throw new BlockError("This value names no block to read", block.id);
@@ -946,7 +970,7 @@ async function evaluateOf(run: Run, block: SavedBlock): Promise<unknown> {
         const result = run.results.get(from);
         if (name.key === undefined) return result;
         if (result === null || result === undefined) throw new BlockError(`Its ${what} block gave back nothing`, block.id);
-        return (await run.host.property(name.typeRef!, name.key, result, parseEntry(name.entry).project)) ?? null;
+        return got(run, (await run.host.property(name.typeRef!, name.key, result, parseEntry(name.entry).project)) ?? null);
     }
     if (name?.kind === "event-value") {
         const running = parseRegistryBlockType(run.hat.type);

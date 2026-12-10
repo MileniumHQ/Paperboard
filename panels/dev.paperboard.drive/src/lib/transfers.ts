@@ -12,7 +12,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { baseOf, joinPath, outermost, parentOf, type BackupRef, type DrivePart, type DriveTransfer, type Version } from "./contract";
-import { noRoom, numberedName, within, type Arrival, type Drive } from "./drive";
+import { needRoom, numberedName, within, type Arrival, type Drive } from "./drive";
 import { ZipWriter } from "./zip";
 
 /** Byte counts reach the windows at most this often. */
@@ -469,12 +469,6 @@ export class Transfers {
         }
         return landed;
     }
-}
-
-async function needRoom(dir: string, bytes: number): Promise<void> {
-    const space = await fs.promises.statfs(dir);
-    const room = space.bavail * space.bsize;
-    if (bytes > room) throw noRoom(bytes, room);
 }
 
 /** What each is called beside the others: two of one name are numbered. */

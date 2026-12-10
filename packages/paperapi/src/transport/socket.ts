@@ -29,6 +29,7 @@ interface NodeBuiltins {
     fs: typeof import("node:fs");
     os: typeof import("node:os");
     path: typeof import("node:path");
+    stream: typeof import("node:stream");
 }
 
 // @vite-ignore keeps node builtins out of browser builds

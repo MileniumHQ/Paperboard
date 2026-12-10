@@ -37,6 +37,7 @@ import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
 import { PanelServicesManager } from "../panels/panelServices";
 import { backupServiceFor } from "../rpc/backups";
+import { BlockFiles, blockFilesFor } from "./blockFiles";
 import { portRegistryFor } from "../rpc/ports";
 import { problemsFor } from "../rpc/problems";
 import { clipProblemReport } from "@mileniumhq/paperapi/problemShape";
@@ -210,6 +211,9 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         ? https.createServer({ key: tlsIdentity.key, cert: tlsIdentity.cert })
         : http.createServer();
     const localServer = tlsIdentity ? http.createServer() : null;
+    // a service's block file comes over loopback as fast as it's made (a download a flow
+    // saves), which can take longer than Node's five minutes for a whole request
+    (localServer ?? server).requestTimeout = 0;
     // An upload that waits for a go-ahead (Expect: 100-continue) and
     // declares more than the upload cap is refused before its body
     // is sent. Refused while the body is still arriving, the
@@ -276,6 +280,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
     backupServiceFor(engine).usePeers(peers);
+    blockFilesFor(engine, () => new BlockFiles(path.join(getLocalDir(), "block-files"), () => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
@@ -345,6 +350,9 @@ function daemonLifecycle(parts: DaemonParts) {
         selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
+        // one a transfer still holds open is gone at the next start (open wipes the folder)
+        try { blockFilesFor(engine).stop(); }
+        catch (err) { logger.warn("[Paperboard Server] the files blocks were handing on weren't all deleted:", err); }
         removePidFile();
         process.exit(code);
     };
@@ -400,6 +408,8 @@ function daemonLifecycle(parts: DaemonParts) {
             // last-resort sync sweep for anything that survived the grace period
             step("sweeping remaining panel services", () => panelServices.stopAll());
             step("sweeping remaining workloads", () => engine.killAllClients());
+            // once nothing can still be writing one
+            step("deleting the files blocks were handing on", () => blockFilesFor(engine).stop());
             process.off("exit", onExit);
             if (!config.noAuth && !config.headless) {
                 process.exit(0);
@@ -515,6 +525,8 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 server.close();
             } catch (closeErr) { logger.warn("[Paperboard Server] the servers that failed to listen did not close:", closeErr); }
             engine.releaseAllClients();
+            try { blockFilesFor(engine).stop(); }
+            catch (stopErr) { logger.warn("[Paperboard Server] the failed attempt's block files did not close:", stopErr); }
             try { auth.dispose(); }
             catch (disposeErr) { logger.error("[Paperboard Server] the failed attempt's token store did not close:", disposeErr); }
             reject(err);

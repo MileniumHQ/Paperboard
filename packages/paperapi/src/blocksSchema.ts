@@ -25,43 +25,34 @@ export type CoreType = (typeof CORE_TYPES)[number];
 
 // ─── Files ──────────────────────────────────────────────────────────────────
 
-/** The most bytes a file value holds: it travels as JSON, in one message, to any panel on any computer. */
-export const MAX_BLOCK_FILE_BYTES = 10 * 1024 * 1024;
-
-/** A file or an image, as a block takes and gives one: its bytes travel with it. */
+/**
+ * A file or an image, as a block takes and gives one: a handle to bytes the
+ * daemon of the computer that made it keeps, never the bytes. Make one with
+ * blockFile and read one with blockFileStream, writeBlockFile or
+ * blockFileBytes.
+ */
 export interface BlockFile {
     /** its file name, as "world.zip" */
     name: string;
     /** its media type, as "application/zip" or "image/png" */
     type: string;
-    /** its bytes, in base64 */
-    data: string;
+    /** how many bytes it holds */
+    size: number;
+    /** what its daemon keeps it by */
+    ref: string;
+    /** the computer whose daemon keeps it, by the id every paired computer knows it by */
+    computer: string;
 }
 
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const CHUNK = 0x8000;
+/** Where a daemon takes and gives block files, over HTTP. */
+export const BLOCK_FILES_PATH = "/block-files";
+/** How many files one release names. */
+export const MAX_BLOCK_FILE_RELEASE = 1024;
 
-/** How many bytes a base64 text holds. */
-const base64Bytes = (data: string) => (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
-
-/** A file a block gives back, from its bytes. Throws for one bigger than MAX_BLOCK_FILE_BYTES, naming it. */
-export function blockFile(name: string, type: string, bytes: Uint8Array): BlockFile {
-    if (bytes.length > MAX_BLOCK_FILE_BYTES) throw new Error(`${name} is ${sizeText(bytes.length)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-    const file = { name, type, data: btoa(binary) };
-    const problem = coreProblem("file", file);
-    if (problem) throw new Error(`${name}: ${problem}`);
-    return file;
-}
-
-/** The bytes of a file a block was given, checked as its input was. */
-export function blockFileBytes(file: BlockFile): Uint8Array {
-    const binary = atob(file.data);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-}
+/** What a daemon keeps a block's file by: 128 random bits, so one is never guessed. */
+export const BLOCK_FILE_REF = /^[0-9a-f]{32}$/;
+const BLOCK_FILE_KEYS = ["computer", "name", "ref", "size", "type"].join();
+const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 
 const MEDIA_TYPES: Record<string, string> = {
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp",
@@ -76,28 +67,33 @@ export function mediaTypeOf(name: string): string {
     return (dot === -1 ? undefined : MEDIA_TYPES[name.slice(dot + 1).toLowerCase()]) ?? "application/octet-stream";
 }
 
+/** Whether a media type is written as one, "image/png". */
+export function isMediaType(type: unknown): type is string {
+    return typeof type === "string" && type.length <= 255 && MEDIA_TYPE.test(type);
+}
+
 /** Whether a value is a file, as a block gives one. */
 export function isBlockFile(value: unknown): value is BlockFile {
     return coreProblem("file", value) === null;
 }
 
-/** A size as a person reads it: "340 KB". */
-function sizeText(bytes: number): string {
-    if (bytes < 1024) return `${bytes} bytes`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+/** Every file in a value, however deep in its lists and objects; a value is walked at most this deep, as JSON nests. */
+export function blockFilesIn(value: unknown, depth = 0): BlockFile[] {
+    if (depth > 64 || !value || typeof value !== "object") return [];
+    if (isBlockFile(value)) return [value];
+    return (Array.isArray(value) ? value : Object.values(value)).flatMap((v) => blockFilesIn(v, depth + 1));
 }
 
 function fileProblem(value: unknown, image: boolean): string | null {
     const kind = image ? "an image" : "a file";
     if (!value || typeof value !== "object" || Array.isArray(value)) return `expected ${kind}, got ${describeValue(value)}`;
-    const { name, type, data } = value as Record<string, unknown>;
-    if (typeof name !== "string" || !name.trim()) return `expected ${kind} with a name`;
-    if (typeof type !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(type)) return `expected ${kind} with a media type as image/png, got ${describeValue(type)}`;
+    const { name, type, size, ref, computer } = value as Record<string, unknown>;
+    if (typeof name !== "string" || !name.trim() || name.length > 255) return `expected ${kind} with a name`;
+    if (!isMediaType(type)) return `expected ${kind} with a media type as image/png, got ${describeValue(type)}`;
     if (image && !type.startsWith("image/")) return `expected an image, got ${name}, which is ${type}`;
-    if (typeof data !== "string" || data.length % 4 !== 0 || !BASE64.test(data)) return `expected ${kind} whose data is base64`;
-    const bytes = base64Bytes(data);
-    if (bytes > MAX_BLOCK_FILE_BYTES) return `${name} is ${sizeText(bytes)}, more than a block can hand on (${sizeText(MAX_BLOCK_FILE_BYTES)})`;
+    if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) return `expected ${kind} with its size`;
+    if (typeof ref !== "string" || !BLOCK_FILE_REF.test(ref) || typeof computer !== "string" || !computer || computer.length > 128) return `expected ${kind} a block gave, got one made by hand`;
+    if (Object.keys(value).sort().join() !== BLOCK_FILE_KEYS) return `expected ${kind} as a block gives one, got one with other fields`;
     return null;
 }
 
@@ -613,6 +609,19 @@ export function validateBlockDefinitions(set: {
         if (value.changes !== undefined && typeof value.changes !== "boolean") throw new Error(`${label} changes must be true or false`);
         if (value.optional !== undefined && typeof value.optional !== "boolean") throw new Error(`${label} optional must be true or false`);
     }
+    // a type of this set holds a file when a field of it does; another panel's is checked when its event fires
+    const holdsFile = (ref: TypeRef, seen = new Set<string>()): boolean => {
+        const walk = (t: ParsedType): boolean => {
+            if (t.kind === "list") return walk(t.item);
+            if (t.kind === "core") return t.name === "file" || t.name === "image";
+            const qualified = `${t.panelId ?? panelId}:${t.id}`;
+            const type = defined.get(qualified);
+            if (!type || seen.has(qualified)) return false;
+            seen.add(qualified);
+            return Object.values(type.fields ?? {}).some((field) => holdsFile(field.type, seen));
+        };
+        return walk(parseTypeRef(ref));
+    };
     for (const event of set.events ?? []) {
         const label = assertBase(event, "event");
         assertInputsOf(event, label);
@@ -623,6 +632,8 @@ export function validateBlockDefinitions(set: {
             if (!ID.test(key)) throw new Error(`${what} must be named with lowercase letters, digits and dashes`);
             assertLabel(v.name, what);
             assertType(v.type, what, known);
+            // a file is given to whom a call hands it, and an event has no one to give it to
+            if (holdsFile(v.type)) throw new Error(`${what}: an event can't carry a file; give it from a command or a value`);
             if (v.optional !== undefined && typeof v.optional !== "boolean") throw new Error(`${what} optional must be true or false`);
         }
         for (const [input, valueKey] of Object.entries(event.filters ?? {})) {
@@ -836,7 +847,7 @@ export function describeValue(value: unknown): string {
 }
 
 const fileShaped = (value: unknown): value is { name: string } =>
-    !!value && typeof value === "object" && typeof (value as { name?: unknown }).name === "string" && typeof (value as { data?: unknown }).data === "string";
+    !!value && typeof value === "object" && typeof (value as { name?: unknown }).name === "string" && typeof (value as { ref?: unknown }).ref === "string";
 
 /** Inputs with each one left out given its default. */
 export function withDefaults(inputs: unknown, defs: Record<string, BlockInputSchema> | undefined): unknown {

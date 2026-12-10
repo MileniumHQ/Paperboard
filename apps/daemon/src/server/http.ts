@@ -15,6 +15,8 @@ import { DAV_PREFIX, handleDavRequest, handleDavSessionIssue, handleDavSessionRe
 import { type DavSessionStore, isMainBearer } from "./davAuth";
 import type { PaperCraneAuth } from "../security/auth";
 import { handlePanelFileRequest, PANEL_FILES_PREFIX } from "../panels/panelFiles";
+import { BLOCK_FILES_PATH } from "@mileniumhq/paperapi/blocksSchema";
+import { blockFilesFor, handleBlockFileRequest } from "./blockFiles";
 
 export interface HttpContext {
     auth: PaperCraneAuth;
@@ -24,7 +26,7 @@ export interface HttpContext {
 
 const allowsLoopbackHost = createHostAuthorityCheck();
 
-// HTTP router for health, WebDAV, panel files and panel assets
+// HTTP router for health, WebDAV, panel files, block files and panel assets
 export function handleHttpRequest(
     engine: PaperCraneEngine,
     req: http.IncomingMessage,
@@ -35,9 +37,10 @@ export function handleHttpRequest(
 
     // malformed Host (e.g. "Host: [") makes base-URL construction throw;
     // that must be a 400, never an uncaught exception that kills the daemon
+    let url: URL;
     let pathname: string;
     try {
-        const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+        url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
         pathname = url.pathname;
     } catch {
         res.writeHead(400, { "Content-Type": "text/plain" });
@@ -76,6 +79,11 @@ export function handleHttpRequest(
 
     if (pathname.startsWith(PANEL_FILES_PREFIX)) {
         void handlePanelFileRequest(engine, ctx.auth, req, res);
+        return;
+    }
+
+    if (pathname === BLOCK_FILES_PATH || pathname.startsWith(`${BLOCK_FILES_PATH}/`)) {
+        void handleBlockFileRequest(blockFilesFor(engine), ctx.auth, req, res, url);
         return;
     }
 
