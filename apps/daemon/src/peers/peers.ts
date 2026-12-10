@@ -26,7 +26,7 @@ import { PRE_AUTH_MAX_PAYLOAD } from "../server/wsFrames";
 import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
-import { askPeer, PeerRefusal } from "./askPeer";
+import { askPeer, PeerRefusal, PeerUnreachable, type AskOptions } from "./askPeer";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
@@ -549,11 +549,11 @@ export class Peers extends EventEmitter {
     }
 
     /** Asks a listed computer something; says where it answered. */
-    askComputer(id: string, action: string, params?: Record<string, unknown>): Promise<{ answer: unknown; host: string; port: number; cert: string; token: string }> {
+    askComputer(id: string, action: string, params?: Record<string, unknown>, options?: AskOptions): Promise<{ answer: unknown; host: string; port: number; cert: string; token: string }> {
         const line = this.others().find((other) => computerId(printIn(other)) === id);
         if (!line) throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
         const { cert } = factsIn(line);
-        return this.call(line, action, params).then((answered) => ({ ...answered, cert, token: this.tokensFor(cert).theirs }));
+        return this.call(line, action, params, options).then((answered) => ({ ...answered, cert, token: this.tokensFor(cert).theirs }));
     }
 
     // ── what panels share ──
@@ -888,7 +888,7 @@ export class Peers extends EventEmitter {
     }
 
     // where it answered last, then everywhere else it was ever reached
-    private async call(line: SharedLine, action: string, params?: Record<string, unknown>) {
+    private async call(line: SharedLine, action: string, params?: Record<string, unknown>, options?: AskOptions) {
         const { hosts, port, cert } = factsIn(line);
         const where = this.where(line);
         const peer = { cert, token: this.tokensFor(cert).theirs };
@@ -896,10 +896,11 @@ export class Peers extends EventEmitter {
         const rest = port === where.port ? hosts.filter((host) => !first.includes(host)) : hosts;
         if (first.length === 0) throw new Error("No address is known for it");
         try {
-            return await askPeer({ ...peer, hosts: first, port: where.port }, action, params);
+            return await askPeer({ ...peer, hosts: first, port: where.port }, action, params, options);
         } catch (err) {
-            if (err instanceof PeerRefusal || rest.length === 0) throw err;
-            return await askPeer({ ...peer, hosts: rest, port }, action, params);
+            // asked once already, it isn't asked again: a block it ran would run twice
+            if (!(err instanceof PeerUnreachable) || rest.length === 0) throw err;
+            return await askPeer({ ...peer, hosts: rest, port }, action, params, options);
         }
     }
 

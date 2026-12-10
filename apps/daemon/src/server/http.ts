@@ -17,11 +17,14 @@ import type { PaperCraneAuth } from "../security/auth";
 import { handlePanelFileRequest, PANEL_FILES_PREFIX } from "../panels/panelFiles";
 import { BLOCK_FILES_PATH } from "@mileniumhq/paperapi/blocksSchema";
 import { blockFilesFor, handleBlockFileRequest } from "./blockFiles";
+import { MCP_PATH, type BlocksMcp } from "../mcp/server";
 
 export interface HttpContext {
     auth: PaperCraneAuth;
     sessions: DavSessionStore;
     allowsHost?: (authority: string | undefined) => boolean;
+    /** the Blocks MCP, once the daemon's peers are up */
+    mcp?: BlocksMcp | null;
 }
 
 const allowsLoopbackHost = createHostAuthorityCheck();
@@ -84,6 +87,22 @@ export function handleHttpRequest(
 
     if (pathname === BLOCK_FILES_PATH || pathname.startsWith(`${BLOCK_FILES_PATH}/`)) {
         void handleBlockFileRequest(blockFilesFor(engine), ctx.auth, req, res, url);
+        return;
+    }
+
+    if (pathname === MCP_PATH) {
+        // the host credential, as panel assets take it: an MCP client drives everything blocks can do
+        if (!isMainBearer(ctx.auth, req)) {
+            res.writeHead(401, { "Content-Type": "text/plain", "WWW-Authenticate": 'Bearer realm="Paperboard Server"' });
+            res.end("Unauthorized");
+            return;
+        }
+        if (!ctx.mcp) {
+            res.writeHead(503, { "Content-Type": "text/plain" });
+            res.end("Paperboard is still starting");
+            return;
+        }
+        ctx.mcp.serveHttp(req, res);
         return;
     }
 
