@@ -36,7 +36,12 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
         const host = () => status.value()?.hosts[software().id] ?? null;
         const installed = () => status.value()?.installed ?? null;
         const [picked, setPicked] = createSignal<string | null>(null);
-        const selected = () => picked() ?? installed() ?? software().releases[0]!.version;
+        // the installed release while it's still offered; past it, the newest, as an update
+        const offered = () => {
+            const from = installed();
+            return from !== null && software().releases.some((r) => r.version === from) ? from : null;
+        };
+        const selected = () => picked() ?? offered() ?? software().releases[0]!.version;
         const change = (): Change => {
             const from = installed();
             if (from === null) return "install";

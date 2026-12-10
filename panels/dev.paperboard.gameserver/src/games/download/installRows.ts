@@ -45,8 +45,8 @@ export function createDownloadInstall<S extends string>(game: DownloadGame<S>) {
     const stage = () => installProgress()?.stage;
     const downloaded = () => installed() || stage() === "installing" || stage() === "completed";
     const needsStatus = (): LoaderStatus => (needsReady() ? "success" : error() ? "error" : running() ? "loading" : "waiting");
-    const downloadStatus = (waits: boolean) => (): LoaderStatus => {
-        if (waits) return "waiting";
+    const downloadStatus = (hasNeeds: boolean) => (): LoaderStatus => {
+        if (hasNeeds && !needsReady()) return "waiting";
         return error() && !downloaded() ? "error" : downloaded() ? "success" : stage() ? "loading" : "waiting";
     };
     const setupStatus = (): LoaderStatus => (error() && downloaded() ? "error" : installed() ? "success" : downloaded() ? "indeterminate" : "waiting");
@@ -54,7 +54,7 @@ export function createDownloadInstall<S extends string>(game: DownloadGame<S>) {
     const rows = (software: S, version: string): InstallLoaderItem[] => {
         const needs = game.prerequisite?.(server, software, version) ?? null;
         const name = softwareOf(game, software).name;
-        const download = downloadStatus(needs !== null && !needsReady());
+        const download = downloadStatus(needs !== null);
         return [
             ...(needs
                 ? [{ label: needs.label, done: needs.done, percent: () => (needsReady() ? 100 : needsPercent()), bytes: () => (needsStatus() === "loading" ? needsBytes() : undefined), status: needsStatus }]
