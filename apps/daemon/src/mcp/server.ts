@@ -3,9 +3,11 @@
 // no sessions and no stream the server opens. A client that stops waiting
 // (it closed the request) stops the block it ran.
 //
-// Signed in with the daemon's host credential, as the rest of its HTTP is:
-// `papercrane mcp` bridges a client's stdio here with the one in crane.json,
-// and a client on another computer can bring the same.
+// Signed in with the daemon's host credential, as the rest of its HTTP is. A
+// client on another computer brings it here; `papercrane mcp` brings a stdio
+// client's messages over the WebSocket it proved is this daemon's instead
+// (mcp:message, a session per connection), so a program that takes the port
+// after the daemon stops never gets one.
 import type * as http from "http";
 import { logger } from "../core/logger";
 import { PAPERCRANE_VERSION } from "../system/discovery";
@@ -26,6 +28,14 @@ class RpcFailure extends Error {
 export interface BlocksMcp {
     /** serves MCP_PATH, once the request is signed in */
     serveHttp(req: http.IncomingMessage, res: http.ServerResponse): void;
+    /** one connection's messages: it cancels its own requests by id, and they all stop when it closes */
+    session(): McpSession;
+}
+
+export interface McpSession {
+    /** answers one message; null for a notification, and for a request cancelled while it ran */
+    handle(message: unknown): Promise<Json | null>;
+    close(): void;
 }
 
 export function blocksMcp(tools: BlocksTools): BlocksMcp {
@@ -100,7 +110,50 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         });
     };
 
-    return { serveHttp };
+    const session = (): McpSession => {
+        const running = new Map<string | number, AbortController>();
+        // a notification runs nothing, so nothing stops it
+        const never = new AbortController().signal;
+        return {
+            async handle(message) {
+                if (isObject(message) && message.method === "notifications/cancelled") {
+                    const requestId = isObject(message.params) ? message.params.requestId : undefined;
+                    if (isId(requestId)) running.get(requestId)?.abort(new Error("The MCP client cancelled it"));
+                    return null;
+                }
+                const id = isObject(message) && isId(message.id) ? message.id : undefined;
+                if (id === undefined) return handle(message, never);
+                if (running.has(id)) return failure(id, -32600, `A request with the id ${JSON.stringify(id)} is still running`);
+                const stop = new AbortController();
+                running.set(id, stop);
+                try {
+                    const answered = await handle(message, stop.signal);
+                    // a cancelled request is answered by nobody, as MCP has it
+                    return stop.signal.aborted ? null : answered;
+                } finally {
+                    running.delete(id);
+                }
+            },
+            close() {
+                for (const stop of running.values()) stop.abort(new Error("The MCP client closed"));
+            },
+        };
+    };
+
+    return { serveHttp, session };
+}
+
+const daemons = new WeakMap<object, BlocksMcp>();
+
+/** The one Blocks MCP of a daemon, by its engine. */
+export function blocksMcpFor(engine: object, make?: () => BlocksMcp): BlocksMcp {
+    let mcp = daemons.get(engine);
+    if (!mcp) {
+        if (!make) throw new Error("Paperboard is still starting");
+        mcp = make();
+        daemons.set(engine, mcp);
+    }
+    return mcp;
 }
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);

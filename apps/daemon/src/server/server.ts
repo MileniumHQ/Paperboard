@@ -35,7 +35,7 @@ import { NetworkPort, NETWORK_HOST } from "../peers/networkPort";
 import { PanelSync } from "../peers/panelSync";
 import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
-import { blocksMcp, type BlocksMcp } from "../mcp/server";
+import { blocksMcp, blocksMcpFor, type BlocksMcp } from "../mcp/server";
 import { blocksTools } from "../mcp/tools";
 import { daemonComputers } from "../mcp/reach";
 import { PanelServicesManager } from "../panels/panelServices";
@@ -289,7 +289,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     blockFilesFor(engine, () => new BlockFiles(path.join(getLocalDir(), "block-files"), () => peers.ownId())).open(peers);
     blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
-    mcp = blocksMcp(blocksTools(daemonComputers(engine, peers)));
+    mcp = blocksMcpFor(engine, () => blocksMcp(blocksTools(daemonComputers(engine, peers))));
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,

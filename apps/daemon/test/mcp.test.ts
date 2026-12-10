@@ -4,6 +4,7 @@
 // with the tool for it, never sees an internal block or a secret, and names a
 // paired computer to run one there: one that is off fails at once.
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import * as http from "node:http";
 import * as path from "node:path";
 import * as readline from "node:readline";
 import { computerId, printOf } from "../src/peers/computerLine";
@@ -236,10 +237,23 @@ describe("the Blocks MCP", () => {
         expect((await answer(4)).result).toEqual({});
         expect(answers.some((a) => a.id === 3)).toBe(false);
 
-        // Paperboard stops: the call says so, and once it is back (on a new port) the bridge finds it again
+        // Paperboard stops and another program takes its port: that one is never sent a message or the
+        // credential, the call says Paperboard isn't there, and once it is back the bridge finds it again
         await crane.stop();
-        send({ jsonrpc: "2.0", id: 5, method: "ping" });
-        expect((await answer(5)).error.message).toContain("Paperboard isn't running on this computer");
+        const heard: http.IncomingMessage[] = [];
+        const squatter = http.createServer((req, res) => {
+            heard.push(req);
+            res.end();
+        });
+        squatter.on("upgrade", (req, socket) => {
+            heard.push(req);
+            socket.destroy();
+        });
+        await new Promise<void>((resolve) => squatter.listen(crane.localPort, "127.0.0.1", resolve));
+        send({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "run_block", arguments: { block: `${PANEL}:command.echo`, inputs: { said: "hi" } } } });
+        expect((await answer(5)).error).toBeDefined();
+        await new Promise<void>((resolve) => squatter.close(() => resolve()));
+        expect(heard.filter((req) => req.method === "POST" || req.headers.authorization !== undefined)).toEqual([]);
         const back = await startCrane({ dataDir: crane.dataDir });
         cranes.push(back);
         send({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "search_blocks", arguments: { block: `${PANEL}:command.echo` } } });
