@@ -1,7 +1,7 @@
 // Drive's blocks for the Blocks panel: a flow lists, reads, writes, stars and
 // rearranges what is in the drive, through the same Drive the page uses, and
 // hears disks being plugged into and out of this computer.
-import { blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
+import { blockFile, blockFileStream, mediaTypeOf, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
 import { ancestorsOf, baseOf, OWN_PLACE, parentOf, type DriveEntry } from "./lib/contract";
 import type { Drive } from "./lib/drive";
 import type { Protection } from "./lib/protection";
@@ -136,11 +136,11 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 name: "File",
                 category: CATEGORY,
                 icon: "draft",
-                description: "A file in the drive, to hand to another block: a picture for a server's icon, say. At most 10 MB",
+                description: "A file in the drive, to hand to another block: a picture for a server's icon, or a world to import",
                 text: "file {file}",
                 inputs: { file: { type: "item", name: "File" } },
                 type: "file",
-                read: async ({ file }: { file: string }) => blockFile(baseOf(file), mediaTypeOf(file), await drive.readBytes(file, MAX_BLOCK_FILE_BYTES)),
+                read: async ({ file }: { file: string }) => blockFile(baseOf(file), mediaTypeOf(file), { path: await drive.fileAt(file) }),
             },
             {
                 id: "text-of-file",
@@ -358,7 +358,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                     path: { type: "text", name: "Path", optional: true, description: "Where it goes, with its name; the drive's top, under the file's own name, when left out" },
                 },
                 output: "item",
-                run: async ({ file, path }: { file: BlockFile; path?: string }) => written(await drive.writeFile(path ?? file.name, blockFileBytes(file))),
+                run: async ({ file, path }: { file: BlockFile; path?: string }) => written(await drive.writeStream(path ?? file.name, () => blockFileStream(file), file.size)),
             },
         ],
     };

@@ -35,6 +35,7 @@ import {
 } from "./blocksSchema";
 
 export * from "./blocksSchema";
+export { blockFile, blockFileBytes, blockFileStream, releaseBlockFiles, writeBlockFile, type BlockFileSource } from "./blockFiles";
 
 /** What one panel (or one of its projects) registers in one call. */
 export interface BlockSet {

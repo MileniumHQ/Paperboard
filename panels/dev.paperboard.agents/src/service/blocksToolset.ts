@@ -330,7 +330,7 @@ function choiceList(list: BlockChoice[]): ToolResult {
 
 /** A file a block gave, as an agent reads it: its bytes would only fill the answer with cut-off base64. */
 const fileSummary = (_key: string, value: unknown) =>
-    isBlockFile(value) ? { file: value.name, type: value.type, bytes: (value.data.length / 4) * 3 - (value.data.match(/=*$/)?.[0].length ?? 0) } : value;
+    isBlockFile(value) ? { file: value.name, type: value.type, bytes: value.size } : value;
 
 function answer(result: unknown, nothing: string): ToolResult {
     const out = result === undefined || result === null ? nothing : typeof result === "string" ? result : JSON.stringify(result, fileSummary, 1);

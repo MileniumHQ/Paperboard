@@ -3,7 +3,7 @@
 // adds its own through its service's blocks().
 import type { Server } from "./server";
 import type { BlockCommandDefinition, BlockEventDefinition, BlockInputDefinition, BlockRunContext, BlockSet, BlockTypeDefinition, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
-import { backupApi, backupProgressFraction, blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, mediaTypeOf, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
+import { backupApi, backupProgressFraction, blockFile, mediaTypeOf, writeBlockFile, type BackupRecord, type BackupStep, type BlockFile, type CallInput, type CallsOf } from "@mileniumhq/paperapi";
 import { MAX_BUFFERED_ENTRIES, PANEL_ID, type ChatMessage, type GameServerState } from "./types";
 import { TRIGGER_IDS, type CallName, type TriggerId, type gameServerContract } from "./contract";
 import { assertSetUp, restartServerInstance, sendServerCommand, startServerInstance, stopToOffline } from "./lifecycle";
@@ -647,10 +647,8 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
                     if (!found) throw new Error(`This server has no world named "${world}"`);
                     if (!found.generated) throw new Error(`World "${world}" is made on the server's next start, so it has no file yet`);
                     const file = await shelf.file(world);
-                    const { size } = await nodeFs.stat(file);
-                    if (size > MAX_BLOCK_FILE_BYTES) throw new Error(`World "${world}" is ${Math.ceil(size / (1024 * 1024))} MB, more than the ${MAX_BLOCK_FILE_BYTES / (1024 * 1024)} MB a block can hand on; download it from Worlds`);
                     const name = nodePath.basename(file);
-                    return blockFile(name, mediaTypeOf(name), await nodeFs.readFile(file));
+                    return blockFile(name, mediaTypeOf(name), { path: file });
                 },
             },
         ],
@@ -708,7 +706,7 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
                     const dir = nodePath.join(await ctx.root(), shelf.upload.dir);
                     try {
                         await nodeFs.mkdir(dir, { recursive: true });
-                        await nodeFs.writeFile(nodePath.join(dir, upload), blockFileBytes(file));
+                        await writeBlockFile(file, nodePath.join(dir, upload));
                         await shelf.upload.add(upload, world ?? (await shelf.upload.inspect(upload)).suggestedName);
                     } finally {
                         // a call removes the upload once it has read it, but one refused before then
@@ -837,7 +835,7 @@ export async function withStagedFile<T>(ctx: Server, file: BlockFile, upload: (s
     const dir = nodePath.join(await ctx.root(), addonStageDir(stage));
     try {
         await nodeFs.mkdir(dir, { recursive: true });
-        await nodeFs.writeFile(nodePath.join(dir, as ?? blockFileName(file)), blockFileBytes(file));
+        await writeBlockFile(file, nodePath.join(dir, as ?? blockFileName(file)));
         return await upload(stage);
     } catch (err) {
         await nodeFs.rm(dir, { recursive: true, force: true });
@@ -846,7 +844,7 @@ export async function withStagedFile<T>(ctx: Server, file: BlockFile, upload: (s
 }
 
 /** A picture the panel keeps as a data: address (a map, a player's head) as an image a block gives, named `name` and its type's extension. */
-export function pictureFile(name: string, dataUrl: string): BlockFile {
+export async function pictureFile(name: string, dataUrl: string): Promise<BlockFile> {
     const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
     if (!match) throw new Error(`The picture of ${name} isn't a base64 data: address of an image`);
     const type = match[1]!;

@@ -3,7 +3,7 @@
 // events the switched-on projects start from, keeps their schedules, and runs
 // them. service.ts hands it the daemon's; the tests hand it a registry,
 // storage in memory and a clock they turn.
-import { blockEntry, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
+import { blockEntry, releaseBlockFiles, type BackupContents, type blocksApi, type BlocksHandle, type CallHandlers, type KeyedEntries, type ServiceContext, errorMessage } from "@mileniumhq/paperapi";
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
 import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
@@ -164,6 +164,9 @@ export function createRuntime({ storage, blocks, handle, clock = systemClock }: 
                 return untilStopped(signal, blocks.property(typeRef, field, value, at(target, computer)));
             },
             log: (text, blockId) => log(project, "info", text, blockId),
+            // a file no flow lets go of is deleted a day after it was last used, so one that wasn't only waits longer
+            release: (files) =>
+                releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
             data: projectData(project),
         };
     }

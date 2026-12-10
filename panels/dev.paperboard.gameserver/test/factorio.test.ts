@@ -258,13 +258,13 @@ describe("Factorio", () => {
         // a world goes out as its save and comes back in under the name it's given, or its own
         const file = await blocked.read<BlockFile>("world-file", { world: "Deadly" });
         expect(file.name).toBe("Deadly.zip");
-        expect(Buffer.from(blockFileBytes(file))).toEqual(fs.readFileSync(data(server, "saves", "Deadly.zip")));
+        expect(Buffer.from(await blockFileBytes(file, file.size))).toEqual(fs.readFileSync(data(server, "saves", "Deadly.zip")));
         await blocked.run("import-world", { file, world: "Copy" });
         expect(fs.readFileSync(data(server, "saves", "Copy.zip"))).toEqual(fs.readFileSync(data(server, "saves", "Deadly.zip")));
-        const own = blockFile("base.zip", "application/zip", zipSync({ "My Base/level.dat0": strToU8("map") }));
+        const own = await blockFile("base.zip", "application/zip", zipSync({ "My Base/level.dat0": strToU8("map") }));
         await blocked.run("import-world", { file: own });
         expect(fs.existsSync(data(server, "saves", "My Base.zip"))).toBe(true);
-        await expect(blocked.run("import-world", { file: blockFile("notes.zip", "application/zip", zipSync({ "readme.txt": strToU8("no") })) })).rejects.toThrow("isn't a Factorio save");
+        await expect(blocked.run("import-world", { file: await blockFile("notes.zip", "application/zip", zipSync({ "readme.txt": strToU8("no") })) })).rejects.toThrow("isn't a Factorio save");
         expect(fs.readdirSync(path.join(server.dir, ".factorio-upload"))).toEqual([]);
         await expect(blocked.read("world-file", { world: "Nowhere" })).rejects.toThrow('This server has no world named "Nowhere"');
 

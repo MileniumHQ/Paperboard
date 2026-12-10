@@ -1,6 +1,7 @@
 // The Blocks registry (PaperAPI's blocksApi): panels register types,
 // commands, values, events and templates here, each one entry named
 // "kind.id" (or "project/kind.id"), and the Blocks panel lists and calls them.
+import { WebSocket } from "ws";
 import { blocksRegistry } from "../server/actions";
 import { ErrorCode } from "../core/protocol";
 import type { RpcContext } from "./context";
@@ -10,6 +11,8 @@ import { InvalidParamsError } from "@mileniumhq/paperapi/protocol";
 import { rpcErrorCode } from "./errors";
 import { resourcePanelId } from "../security/principal";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { blockFilesIn } from "@mileniumhq/paperapi/blocksSchema";
+import { blockFilesFor } from "../server/blockFiles";
 
 export function ownNamespace(panelId: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), panelId)!;
@@ -31,8 +34,28 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
 
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
-// the calls each connection can still cancel, by the callId it gave them
-const cancellable = new WeakMap<RpcContext["ws"], Map<string, AbortController>>();
+const STOPPED_WAITING = "The caller stopped waiting for it";
+
+/** The calls a connection is still waiting on: each stops when it closes, and one it named can be cancelled by that callId. */
+interface Waiting {
+    all: Set<AbortController>;
+    named: Map<string, AbortController>;
+}
+const waiting = new WeakMap<RpcContext["ws"], Waiting>();
+
+// one close listener per connection, however many calls it waits on; a caller that goes
+// while a file is still being brought is never called for, since the registry only drops
+// the calls of a closed socket it already holds
+function waitingOn(ws: RpcContext["ws"]): Waiting {
+    const known = waiting.get(ws);
+    if (known) return known;
+    const made: Waiting = { all: new Set(), named: new Map() };
+    waiting.set(ws, made);
+    ws.once("close", () => {
+        for (const cancel of made.all) cancel.abort(new Error(STOPPED_WAITING));
+    });
+    return made;
+}
 
 /** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
 const thisComputer = (ctx: RpcContext) => {
@@ -102,21 +125,33 @@ export const blocksRpc = rpcModule({
             if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
             // how far it has come goes to this caller alone
             const onProgress = progress ? (done: number) => ctx.sendEvent("blocks:progress", { callId: callId!, progress: done }) : undefined;
-            if (callId === undefined) return blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress);
-            const calls = cancellable.get(ctx.ws) ?? new Map<string, AbortController>();
-            if (calls.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
+            const calls = waitingOn(ctx.ws);
+            if (callId !== undefined && calls.named.has(callId)) throw new InvalidParamsError(`A call named "${callId}" is still waiting on this connection`);
+            // the files it hands on become the called panel's to read, and those it gives back its caller's
+            const files = blockFilesFor(ctx.engine);
+            const caller = ctx.callerPanelId();
             const cancel = new AbortController();
-            calls.set(callId, cancel);
-            cancellable.set(ctx.ws, calls);
+            calls.all.add(cancel);
+            if (callId !== undefined) calls.named.set(callId, cancel);
+            if (ctx.ws.readyState !== WebSocket.OPEN) cancel.abort(new Error(STOPPED_WAITING));
+            let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;
+            let answer: unknown;
             try {
-                return await blocksRegistry.call(panelId, entry, [request ?? null], ctx.ws, ctx.callerPanelId(), onProgress, cancel.signal);
+                handed = await files.handOn(request ?? null, caller, panelId, cancel.signal);
+                answer = await blocksRegistry.call(panelId, entry, [handed.request], ctx.ws, caller, onProgress, cancel.signal);
+                return answer;
             } finally {
-                calls.delete(callId);
+                calls.all.delete(cancel);
+                if (callId !== undefined) calls.named.delete(callId);
+                if (handed) await files.settle(handed.brought, answer, panelId, caller);
             }
         }),
+    // a panel lets go as itself; only a host (another computer's daemon) lets go for a panel it names
+    "blocks:file-release": async ({ files, as }, ctx) => ({ released: await blockFilesFor(ctx.engine).release(files, ctx.callerPanelId() ?? as ?? null) }),
+    "blocks:file-lend": ({ ref, panelId }, ctx) => blockFilesFor(ctx.engine).lend(ref, panelId),
     "blocks:cancel": ({ callId }, ctx) => {
-        const cancel = cancellable.get(ctx.ws)?.get(callId);
-        cancel?.abort(new Error("The caller stopped waiting for it"));
+        const cancel = waiting.get(ctx.ws)?.named.get(callId);
+        cancel?.abort(new Error(STOPPED_WAITING));
         return { cancelled: cancel !== undefined };
     },
     // an event firing, or a value saying it changed: delivered to whoever
@@ -127,6 +162,8 @@ export const blocksRpc = rpcModule({
         if (kind !== "event" && kind !== "value") {
             throw new InvalidParamsError(`Only events fire and only values change; "${entry}" is neither`);
         }
+        // a file is given to whom a call hands it, and an event has no one to give it to
+        if (blockFilesIn(payload).length) throw new InvalidParamsError("An event can't carry a file; give it from a command or a value");
         ctx.broadcastEvent(`blocks:${owner}:${entry}`, payload ?? null);
         return { success: true };
     },

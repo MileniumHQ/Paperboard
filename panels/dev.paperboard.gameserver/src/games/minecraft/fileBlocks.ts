@@ -5,14 +5,15 @@ import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import type { Server } from "../../service/server";
-import { blockFile, blockFileBytes, MAX_BLOCK_FILE_BYTES, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
+import { blockFile, blockFileBytes, writeBlockFile, type BlockFile, type BlockSet } from "@mileniumhq/paperapi";
 import { needsCall, pictureFile, runGameCall, withStagedFile } from "../../service/blocks";
 import { iconFromPng } from "../../service/serverIcon";
 import { listWorlds } from "../../service/worlds";
 import { DIMENSION_LABELS, MAP_DIMENSIONS, REGION_BLOCKS, type MapDimension } from "../../core/map";
 import { WORLD_TRANSFER_DIR } from "../../core/worldArchive";
 
-const megabytes = (bytes: number) => `${Math.ceil(bytes / (1024 * 1024))} MB`;
+// the most of a PNG a server icon is made from: past the picture iconFromPng takes, held in memory to decode
+const MAX_ICON_BYTES = 16 * 1024 * 1024;
 
 /** A world of the server, picked from the ones it has. */
 const worldInput = (ctx: Server) => ({
@@ -103,7 +104,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                 inputs: { icon: { type: "image", name: "Icon" } },
                 run: async ({ icon }: { icon: BlockFile }) => {
                     if (icon.type !== "image/png") throw new Error(`A server icon is made from a PNG, and ${icon.name} is ${icon.type}`);
-                    const png = await iconFromPng(blockFileBytes(icon));
+                    const png = await iconFromPng(await blockFileBytes(icon, MAX_ICON_BYTES));
                     await runGameCall(ctx, "setServerIcon", { png: png.toString("base64") });
                 },
             }),
@@ -122,19 +123,15 @@ export function fileBlocks(ctx: Server): BlockSet {
                 name: "Export World",
                 category: "Worlds",
                 icon: "download",
-                description: `Zips a world with its Nether and End, as Worlds' Download does, to hand to another block. At most ${megabytes(MAX_BLOCK_FILE_BYTES)}; download a bigger one from the Worlds tab`,
+                description: "Zips a world with its Nether and End, as Worlds' Download does, to hand to another block",
                 text: "Export world {world}",
                 inputs: { world: worldInput(ctx) },
                 output: "file",
                 outputName: "World",
                 run: async ({ world }: { world: string }) => {
-                    const { file, bytes } = await runGameCall(ctx, "exportWorld", { levelName: world });
+                    const { file } = await runGameCall(ctx, "exportWorld", { levelName: world });
                     try {
-                        if (bytes > MAX_BLOCK_FILE_BYTES) {
-                            throw new Error(`${world} is ${megabytes(bytes)} zipped, more than a block can hand on (${megabytes(MAX_BLOCK_FILE_BYTES)}); download it from the Worlds tab`);
-                        }
-                        const zip = await nodeFs.readFile(nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR, file));
-                        return blockFile(`${world}.zip`, "application/zip", zip);
+                        return await blockFile(`${world}.zip`, "application/zip", { path: nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR, file) });
                     } finally {
                         await runGameCall(ctx, "discardWorldTransfer", { file });
                     }
@@ -153,7 +150,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                     const dir = nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR);
                     try {
                         await nodeFs.mkdir(dir, { recursive: true });
-                        await nodeFs.writeFile(nodePath.join(dir, name), blockFileBytes(file));
+                        await writeBlockFile(file, nodePath.join(dir, name));
                         // the import removes the zip once it has read it, whether it took or not
                         await runGameCall(ctx, "importWorld", { file: name, levelName: world });
                     } catch (err) {
