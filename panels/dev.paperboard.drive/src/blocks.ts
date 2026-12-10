@@ -330,7 +330,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Makes a backup now of a folder that is backed up on a schedule",
                 text: "back up {folder} now",
                 inputs: { folder: { type: "text", name: "Folder", optional: true } },
-                run: async ({ folder }: { folder?: string }) => protection.backUp(protectedAt(folder ?? "").id),
+                run: async ({ folder }: { folder?: string }, run) => protection.backUp(protectedAt(folder ?? "").id, run.signal),
             },
             {
                 id: "write-text-file",

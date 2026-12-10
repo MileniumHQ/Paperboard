@@ -32,7 +32,8 @@ export interface ProtectionOptions {
     /** hears why a scheduled backup failed, and null once one worked */
     onProblem(id: string, title: string, error: unknown | null): void;
     backups: {
-        create(target: string, label: string | null): Promise<BackupRecord>;
+        /** a `signal` that aborts stops it, and nothing of it is kept */
+        create(target: string, label: string | null, signal?: AbortSignal): Promise<BackupRecord>;
         list(target: string): Promise<BackupRecord[]>;
         delete(target: string, id: string): Promise<void>;
     };
@@ -148,10 +149,10 @@ export class Protection {
         await this.save(this.list.map((one) => (follows(one) ? { ...one, place: to.place, disk: this.options.where(to.place)?.disk ?? null, path: to.path + one.path.slice(from.path.length) } : one)));
     }
 
-    /** Backs a folder up now, because someone asked. */
-    async backUp(id: string): Promise<void> {
+    /** Backs a folder up now, because someone asked; a `signal` that aborts stops it. */
+    async backUp(id: string, signal?: AbortSignal): Promise<void> {
         this.find(id);
-        await this.options.backups.create(id, null);
+        await this.options.backups.create(id, null, signal);
         await this.set(id, (one) => ({ ...one, next: this.now() + one.everyHours * HOUR, last: { at: this.now(), error: null } }));
         this.options.onProblem(id, "", null);
     }
