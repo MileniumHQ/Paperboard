@@ -366,10 +366,19 @@ function describe(v: unknown): string {
     return String(v);
 }
 
-function equal(a: unknown, b: unknown): boolean {
+// the same value, whatever order an object's keys came in
+function equal(a: unknown, b: unknown, seen = new Set<object>()): boolean {
     if (a === b) return true;
     if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-    return JSON.stringify(a) === JSON.stringify(b);
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (seen.has(a)) throw new Error("A list or object that holds itself can't be compared");
+    seen.add(a);
+    try {
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], seen));
+    } finally {
+        seen.delete(a);
+    }
 }
 
 async function gatherInputs(run: Run, block: SavedBlock, skip: string[] = []): Promise<Record<string, unknown>> {
@@ -390,13 +399,17 @@ async function gatherInputs(run: Run, block: SavedBlock, skip: string[] = []): P
     return inputs;
 }
 
-async function loop(run: Run, block: SavedBlock, round: () => Promise<boolean>): Promise<void> {
+// Runs the block's steps once a round while `more` says to go round again;
+// only a round past the limit stops the run, so a loop may go round exactly
+// MAX_LOOP_ITERATIONS times.
+async function loop(run: Run, block: SavedBlock, more: () => Promise<boolean>): Promise<void> {
     for (let i = 0; ; i++) {
-        if (i >= MAX_LOOP_ITERATIONS) throw new BlockError(`This loop went round ${MAX_LOOP_ITERATIONS} times, so the run stopped it`, block.id);
         if (run.host.signal.aborted) throw new BlockError(RUN_STOPPED, block.id);
         // a long loop leaves room for the rest of the service between rounds
         if (i % 1000 === 999) await new Promise((resolve) => setTimeout(resolve, 0));
-        if (!(await round())) return;
+        if (!(await more())) return;
+        if (i >= MAX_LOOP_ITERATIONS) throw new BlockError(`This loop went round ${MAX_LOOP_ITERATIONS} times, so the run stopped it`, block.id);
+        if ((await body(run, block)) === "break") return;
     }
 }
 
@@ -487,11 +500,11 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
         case "controls_repeat_ext": {
             const times = await numberOf(run, block, "TIMES", "The number of times");
             let i = 0;
-            return loop(run, block, async () => i++ < times && (await body(run, block)) === "next");
+            return loop(run, block, async () => i++ < times);
         }
         case "controls_whileUntil": {
             const until = field(block, "MODE") === "UNTIL";
-            return loop(run, block, async () => (await booleanOf(run, block, "BOOL", "The condition")) !== until && (await body(run, block)) === "next");
+            return loop(run, block, async () => (await booleanOf(run, block, "BOOL", "The condition")) !== until);
         }
         case "controls_forEach": {
             const list = await listOf(run, block, "LIST", "The list");
@@ -500,7 +513,7 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
             return loop(run, block, async () => {
                 if (i >= list.length) return false;
                 run.variables.set(id, list[i++]);
-                return (await body(run, block)) === "next";
+                return true;
             });
         }
         case BUILTIN.forEachAt: {
@@ -512,7 +525,7 @@ async function statementOf(run: Run, block: SavedBlock): Promise<void> {
                 if (i >= list.length) return false;
                 run.variables.set(item, list[i]);
                 run.variables.set(at, ++i);
-                return (await body(run, block)) === "next";
+                return true;
             });
         }
         case "controls_flow_statements":
@@ -809,7 +822,9 @@ async function textValue(run: Run, block: SavedBlock): Promise<unknown> {
         case "text_indexOf": {
             const t = await textOf(run, block, "VALUE");
             const find = await textOf(run, block, "FIND");
-            return (field(block, "END") === "LAST" ? t.lastIndexOf(find) : t.indexOf(find)) + 1;
+            const at = field(block, "END") === "LAST" ? t.lastIndexOf(find) : t.indexOf(find);
+            // a position in characters, as Letter # counts them, not UTF-16 units
+            return at < 0 ? 0 : [...t.slice(0, at)].length + 1;
         }
         case "text_charAt": {
             const chars = [...(await textOf(run, block, "VALUE"))];
@@ -827,7 +842,7 @@ async function textValue(run: Run, block: SavedBlock): Promise<unknown> {
             return out;
         }
         case "text_length":
-            return (await textOf(run, block, "VALUE")).length;
+            return [...(await textOf(run, block, "VALUE"))].length;
         case "text_isEmpty":
             return (await textOf(run, block, "VALUE")).length === 0;
         case BUILTIN.textPad: {
