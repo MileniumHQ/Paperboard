@@ -37,7 +37,7 @@
 #     issues         issues.ariapis.com worker and its dashboard: typecheck,
 #                    tests, build
 #     scripts        root dev/publish scripts: typecheck, tests
-#     agents blocks botcreator drive gameserver terminal   first-party panels
+#     blocks botcreator drive gameserver terminal   first-party panels
 #     global         repo-wide checks (changelog-existence, todo-expiry)
 #     platform       the cross-platform suites only: each `tests/platform` or
 #                    `test/platform` directory below. CI runs this on every
@@ -94,7 +94,7 @@ supervisor_vet() {
 # Every selectable target. The *-build names are prerequisites, not
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
-KNOWN_TARGETS="global platform packages paperapi paperui create-panel release testkit npx paperapi-build paperui-build create-panel-build daemon paperboard paperdocs origami library arilink panelapis issues scripts agents blocks botcreator drive gameserver terminal"
+KNOWN_TARGETS="global platform packages paperapi paperui create-panel release testkit npx paperapi-build paperui-build create-panel-build daemon paperboard paperdocs origami library arilink panelapis issues scripts blocks botcreator drive gameserver terminal"
 
 # Prerequisites per target, expanded transitively. A panel (and any app that
 # bundles the SDK/design system) needs paperapi/paperui dist present; the
@@ -106,7 +106,7 @@ target_deps() {
         create-panel) echo "paperapi-build paperui-build create-panel-build" ;;
         packages) echo "paperapi-build paperui-build create-panel-build" ;;
         daemon | testkit | paperboard | paperdocs | library | issues | platform) echo "paperapi-build paperui-build" ;;
-        agents | blocks | botcreator | drive | gameserver | terminal) echo "paperapi-build paperui-build" ;;
+        blocks | botcreator | drive | gameserver | terminal) echo "paperapi-build paperui-build" ;;
         *) echo "" ;;
     esac
 }
@@ -282,7 +282,7 @@ gstep library "library styling" bash "$ROOT/scripts/gate/check-app-styling.sh" s
 # The daemon runs the built dist/service.js, not the TypeScript source, so the
 # gate rebuilds every panel: tests and typechecks prove the source, the build
 # proves the artifact that actually ships. ───────────────────────────────────
-for short in agents blocks botcreator drive gameserver terminal; do
+for short in blocks botcreator drive gameserver terminal; do
     panel="panels/dev.paperboard.$short"
     gstep "$short" "$panel tests" run_in "$ROOT/$panel" bun run test
     gstep "$short" "$panel typecheck" run_in "$ROOT/$panel" bunx tsc --noEmit
@@ -302,7 +302,6 @@ if [ "${#SELECTED[@]}" -gt 0 ]; then
     gstep platform "daemon platform tests" run_in "$ROOT/apps/daemon" bun test ./test/platform
     gstep platform "paperboard platform tests" run_in "$ROOT/apps/paperboard" bun test ./tests/platform
     gstep platform "gameserver platform tests" run_in "$ROOT/panels/dev.paperboard.gameserver" bun test --isolate --conditions browser ./test/platform
-    gstep platform "agents platform tests" run_in "$ROOT/panels/dev.paperboard.agents" bun test ./test/platform
     gstep platform "drive platform tests" run_in "$ROOT/panels/dev.paperboard.drive" bun test ./test/platform
     gstep platform "terminal platform tests" run_in "$ROOT/panels/dev.paperboard.terminal" bun test ./test/platform
     gstep platform "npx platform tests" run_in "$ROOT/packages/npx" bash -c "bun run build && bun test ./test/platform"

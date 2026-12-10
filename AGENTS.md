@@ -55,7 +55,7 @@ Paperboard has gates relevant to each individual part of the codebase. `bun run 
 - Apps: `paperboard` (desktop app), `daemon` (server daemon and its Go supervisor), `paperdocs` (docs site)
 - Services: `origami` (registry), `library` (panel store), `arilink` (pbd.lc short links), `panelapis` (panel APIs), `issues` (issue reports)
 - Packages: `paperapi`, `paperui`, `create-panel`, `npx` (the npx launcher), `release`, `testkit` (the shared test harness), `packages` (the packed libraries as a consumer gets them)
-- Panels: `agents`, `blocks`, `botcreator`, `drive`, `gameserver`, `terminal`
+- Panels: `blocks`, `botcreator`, `drive`, `gameserver`, `terminal`
 - Repo: `scripts` (root scripts), `global` (repo-wide checks), `platform` (the OS-dependent suites CI runs on every release target)
 
 Run them before pushing code. No need to run the full gate unless you're so inclined!
