@@ -823,8 +823,8 @@ const factorioCalls = {
     },
     // the download is about 60 MB, then unpacking: minutes on a slow line
     factorioInstall: { output: done, timeoutMs: null, changes: true },
-    /** the world a start plays, whether it is a Space Age one, and, while it runs, Nauvis's evolution */
-    factorioStatus: { output: shape.object({ world: shape.nullable(text), spaceAge: shape.boolean(), evolution: shape.nullable(shape.number()) }) },
+    /** the world a start plays, and whether it is a Space Age one */
+    factorioStatus: { output: shape.object({ world: shape.nullable(text), spaceAge: shape.boolean() }) },
     factorioWorlds: {
         output: shape.list(shape.object({ name: text, active: shape.boolean(), generated: shape.boolean(), modified: shape.number(), bytes: shape.number() })),
     },
