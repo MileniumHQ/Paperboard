@@ -5,6 +5,7 @@
 import { errorMessage } from "@mileniumhq/paperapi";
 import { endpoint } from "../lib/endpoints";
 import { apiFetch } from "../lib/userAgent";
+import { t } from "../lang";
 
 /** Where Mojang's session server keeps an account's profile, with its skin: append the bare uuid. */
 export const profileUrl = async () => `${await endpoint("mojang-sessions")}/session/minecraft/profile/`;
@@ -29,7 +30,7 @@ export async function fetchMojang(url: string): Promise<Response> {
     try {
         return await apiFetch(url, { signal: controller.signal });
     } catch (err) {
-        throw new Error(`Mojang could not be reached: ${errorMessage(err)}`, { cause: err });
+        throw new Error(t("service.mojang.unreachable", { error: errorMessage(err) }), { cause: err });
     } finally {
         clearTimeout(timer);
     }
@@ -38,7 +39,7 @@ export async function fetchMojang(url: string): Promise<Response> {
 /** an answer with no account in it is not "no such player": that is a 204 or 404 */
 function parseProfile(body: unknown): MojangProfile {
     const { id, name } = (body ?? {}) as { id?: unknown; name?: unknown };
-    if (typeof id !== "string" || !UUID_BARE_RE.test(id) || typeof name !== "string") throw new Error("Mojang answered with a profile Paperboard can't read");
+    if (typeof id !== "string" || !UUID_BARE_RE.test(id) || typeof name !== "string") throw new Error(t("service.mojang.unreadableProfile"));
     return { uuid: formatUuid(id), name };
 }
 
@@ -46,7 +47,7 @@ function parseProfile(body: unknown): MojangProfile {
 export async function profileForName(name: string): Promise<MojangProfile | null> {
     const res = await fetchMojang(`${await endpoint("mojang-accounts")}/users/profiles/minecraft/${encodeURIComponent(name)}`);
     if (res.status === 204 || res.status === 404) return null;
-    if (!res.ok) throw new Error(`Mojang's name lookup for "${name}" answered ${res.status}`);
+    if (!res.ok) throw new Error(t("service.mojang.nameLookup", { name, status: String(res.status) }));
     return parseProfile(await res.json());
 }
 
@@ -54,6 +55,6 @@ export async function profileForName(name: string): Promise<MojangProfile | null
 export async function profileForUuid(uuid: string): Promise<MojangProfile | null> {
     const res = await fetchMojang(`${await profileUrl()}${uuid.replace(/-/g, "")}`);
     if (res.status === 204 || res.status === 404) return null;
-    if (!res.ok) throw new Error(`Mojang's profile lookup for ${uuid} answered ${res.status}`);
+    if (!res.ok) throw new Error(t("service.mojang.profileLookup", { uuid, status: String(res.status) }));
     return parseProfile(await res.json());
 }

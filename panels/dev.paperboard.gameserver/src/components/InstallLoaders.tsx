@@ -6,6 +6,7 @@ import {
     type LoaderStatus,
 } from "@mileniumhq/paperui";
 import type { DownloadedBytes } from "../lib/ensureJava";
+import { t } from "../lang";
 
 export interface InstallLoaderItem {
     /** the step under way, without an ellipsis: "Downloading Java" */
@@ -34,7 +35,7 @@ export default function InstallLoaders(props: { items: InstallLoaderItem[] }) {
                     <PaperLoader
                         percent={item.percent()}
                         loaderStatus={item.status()}
-                        label={item.status() === "success" ? item.done : `${item.label}...`}
+                        label={item.status() === "success" ? item.done : t("installLoaders.running", { label: item.label })}
                         subtitle={amount(item)}
                     />
                 )}

@@ -1,4 +1,5 @@
 import type { ServerSoftwareType } from "../software/catalog";
+import { t } from "../lang";
 
 // Modrinth modpacks (.mrpack) as the Modpacks tab installs them: the
 // pack's index names files to download by hash, and `overrides/` plus
@@ -128,7 +129,7 @@ export interface PackIndex {
 }
 
 function fail(reason: string): never {
-    throw new Error(`This modpack cannot be installed: ${reason}`);
+    throw new Error(t("core.modpack.cannotInstall", { reason }));
 }
 
 function pickUrl(raw: unknown): string | null {
@@ -149,28 +150,28 @@ function pickUrl(raw: unknown): string | null {
  */
 export function parsePackIndex(raw: unknown, software: ServerSoftwareType, levelName: string): PackIndex {
     const loader = MODPACK_LOADER[software];
-    if (!loader) fail(`${software} does not run modpacks`);
-    if (typeof raw !== "object" || raw === null) fail("its index is not an object");
+    if (!loader) fail(t("core.modpack.noModpacks", { software }));
+    if (typeof raw !== "object" || raw === null) fail(t("core.modpack.indexNotObject"));
     const index = raw as Record<string, unknown>;
-    if (index.formatVersion !== 1) fail(`index format ${JSON.stringify(index.formatVersion)} is not supported`);
-    if (index.game !== "minecraft") fail("it is not a Minecraft pack");
+    if (index.formatVersion !== 1) fail(t("core.modpack.formatUnsupported", { format: JSON.stringify(index.formatVersion) }));
+    if (index.game !== "minecraft") fail(t("core.modpack.notMinecraft"));
     const deps = index.dependencies;
-    if (typeof deps !== "object" || deps === null) fail("it names no dependencies");
+    if (typeof deps !== "object" || deps === null) fail(t("core.modpack.noDependencies"));
     const dependencies = deps as Record<string, unknown>;
     const mcVersion = dependencies.minecraft;
     if (typeof mcVersion !== "string" || !/^[A-Za-z0-9._+-]{1,64}$/.test(mcVersion)) {
-        fail("it names no Minecraft version");
+        fail(t("core.modpack.noMinecraftVersion"));
     }
     const others = LOADER_DEPENDENCIES.filter((key) => key !== loader.dependency && dependencies[key] !== undefined);
-    if (others.length > 0) fail(`it is built for ${others.join(", ")}, not this server's loader`);
+    if (others.length > 0) fail(t("core.modpack.otherLoader", { loaders: others.join(", ") }));
     const loaderVersion = dependencies[loader.dependency];
     if (typeof loaderVersion !== "string" || !/^[A-Za-z0-9._+-]{1,64}$/.test(loaderVersion)) {
-        fail(`it names no ${loader.dependency} version`);
+        fail(t("core.modpack.noLoaderVersion", { loader: loader.dependency }));
     }
 
     const files = index.files;
-    if (!Array.isArray(files)) fail("its file list is missing");
-    if (files.length > MAX_PACK_FILES) fail(`it lists ${files.length} files, over the ${MAX_PACK_FILES} limit`);
+    if (!Array.isArray(files)) fail(t("core.modpack.noFileList"));
+    if (files.length > MAX_PACK_FILES) fail(t("core.modpack.tooManyFiles", { count: String(files.length), max: String(MAX_PACK_FILES) }));
 
     const downloads: PackDownload[] = [];
     const kept: string[] = [];
@@ -180,25 +181,25 @@ export function parsePackIndex(raw: unknown, software: ServerSoftwareType, level
         const env = entry?.env as Record<string, unknown> | undefined;
         if (env && env.server === "unsupported") continue;
         const path = safePackPath(entry?.path);
-        if (!path) fail(`it lists an unsafe file path ${JSON.stringify(entry?.path)}`);
+        if (!path) fail(t("core.modpack.unsafePath", { path: JSON.stringify(entry?.path) }));
         if (isKeptPath(path, levelName)) {
             kept.push(path);
             continue;
         }
         const key = packPathKey(path);
-        if (seen.has(key)) fail(`it lists ${path} twice`);
+        if (seen.has(key)) fail(t("core.modpack.twice", { path }));
         seen.add(key);
         const hashes = entry.hashes as Record<string, unknown> | undefined;
         const sha1 = hashes?.sha1;
         const sha512 = hashes?.sha512;
-        if (typeof sha1 !== "string" || !/^[0-9a-f]{40}$/i.test(sha1)) fail(`${path} has no sha1`);
-        if (typeof sha512 !== "string" || !/^[0-9a-f]{128}$/i.test(sha512)) fail(`${path} has no sha512`);
+        if (typeof sha1 !== "string" || !/^[0-9a-f]{40}$/i.test(sha1)) fail(t("core.modpack.noSha1", { path }));
+        if (typeof sha512 !== "string" || !/^[0-9a-f]{128}$/i.test(sha512)) fail(t("core.modpack.noSha512", { path }));
         const url = pickUrl(entry.downloads);
-        if (!url) fail(`${path} has no download from an allowed host`);
+        if (!url) fail(t("core.modpack.noDownload", { path }));
         const size = entry.fileSize;
-        if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) fail(`${path} has no file size`);
+        if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) fail(t("core.modpack.noSize", { path }));
         total += size;
-        if (total > MAX_PACK_DOWNLOAD_BYTES) fail("its downloads are over the 4 GiB limit");
+        if (total > MAX_PACK_DOWNLOAD_BYTES) fail(t("core.modpack.tooBig"));
         downloads.push({ path, url, sha1: sha1.toLowerCase(), sha512: sha512.toLowerCase(), size });
     }
 
@@ -229,7 +230,7 @@ export function overrideTarget(
     if (!dir || entryName.endsWith("/")) return { kind: "skip" };
     const path = safePackPath(entryName.slice(dir.length));
     if (!path) {
-        return { kind: "unsafe", reason: `This modpack cannot be installed: it carries an unsafe override path ${JSON.stringify(entryName)}` };
+        return { kind: "unsafe", reason: t("core.modpack.unsafeOverride", { path: JSON.stringify(entryName) }) };
     }
     return isKeptPath(path, levelName) ? { kind: "kept", path } : { kind: "file", path };
 }
@@ -264,7 +265,7 @@ export function parseModpackRecord(raw: unknown): ModpackRecord | null {
         !Array.isArray(rec.files) ||
         !rec.files.every((path) => safePackPath(path) !== null)
     ) {
-        throw new Error("The recorded modpack is unreadable; use Forget on the Modpacks tab (its files stay) before installing another");
+        throw new Error(t("core.modpack.unreadableRecord"));
     }
     return rec as unknown as ModpackRecord;
 }

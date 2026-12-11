@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { PaperButton, PaperError, PaperFlex, PaperModal } from "@mileniumhq/paperui";
 import InstallLoaders, { type InstallLoaderItem } from "./InstallLoaders";
 import type { Outcome } from "../lib/failure";
+import { t } from "../lang";
 
 /**
  * What an install in the Versions tab shows: its rows, which nothing closes
@@ -21,7 +22,7 @@ export default function InstallProgressModal(props: {
             noHeader
             closeOnBackdropClick={false}
             closeOnEsc={false}
-            footer={props.failure ? <PaperButton onClick={props.onDismiss}>Dismiss</PaperButton> : undefined}
+            footer={props.failure ? <PaperButton onClick={props.onDismiss}>{t("installProgressModal.dismiss")}</PaperButton> : undefined}
         >
             <PaperFlex fullWidth center>
                 <PaperFlex direction="column" gap="half" fullWidth maxWidth="panel-small">

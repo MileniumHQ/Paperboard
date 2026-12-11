@@ -3,6 +3,7 @@ import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "./failures";
 import { serial } from "./serialFile";
+import { t } from "../lang";
 
 /**
  * The players Paperboard has seen on a server, a JSON list in the server's
@@ -22,7 +23,7 @@ export class SeenPlayers<T extends { lastSeen: number }> {
         if (text === null) return [];
         const parsed: unknown = JSON.parse(text);
         if (!Array.isArray(parsed) || parsed.some((p) => typeof p?.lastSeen !== "number")) {
-            throw new Error(`${path.basename(this.file)} is damaged; fix or remove it in Files`);
+            throw new Error(t("service.seenPlayers.damaged", { file: path.basename(this.file) }));
         }
         return parsed as T[];
     }

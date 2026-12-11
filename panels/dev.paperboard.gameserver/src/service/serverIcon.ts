@@ -7,6 +7,7 @@ import { loadPng } from "../core/lazy";
 import { serializedFileTask } from "./fileWrites";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { SERVER_ICON_FILE, SERVER_ICON_SIZE } from "../core/serverIcon";
+import { t } from "../lang";
 
 // The server list icon: server-icon.png in the server folder. The game only
 // shows a 64×64 PNG and silently ignores anything else, so the page scales
@@ -31,21 +32,21 @@ export async function readServerIcon(deps: ServerIconDeps): Promise<string | nul
 
 /** replaces the icon with `png` (base64), once it proves to be a 64×64 PNG */
 export async function setServerIcon(png: unknown, deps: ServerIconDeps): Promise<string> {
-    if (typeof png !== "string" || png === "") throw new Error("No icon image was sent.");
+    if (typeof png !== "string" || png === "") throw new Error(t("service.serverIcon.noImage"));
     const bytes = Buffer.from(png, "base64");
     if (bytes.length > MAX_ICON_BYTES) {
-        throw new Error(`The icon is ${Math.ceil(bytes.length / 1024)} KB; a server icon is at most ${MAX_ICON_BYTES / 1024} KB.`);
+        throw new Error(t("service.serverIcon.tooLarge", { kb: String(Math.ceil(bytes.length / 1024)), max: String(MAX_ICON_BYTES / 1024) }));
     }
     const { PNG } = await loadPng();
     let image: Png;
     try {
         image = PNG.sync.read(bytes);
     } catch (err) {
-        throw new Error(`The icon isn't a readable PNG: ${errorMessage(err)}`);
+        throw new Error(t("service.serverIcon.notPng", { error: errorMessage(err) }));
     }
     if (image.width !== SERVER_ICON_SIZE || image.height !== SERVER_ICON_SIZE) {
         throw new Error(
-            `The icon is ${image.width}×${image.height}; Minecraft only shows a ${SERVER_ICON_SIZE}×${SERVER_ICON_SIZE} icon.`,
+            t("service.serverIcon.wrongSize", { width: String(image.width), height: String(image.height), size: String(SERVER_ICON_SIZE) }),
         );
     }
     const file = nodePath.join(await deps.serverDir(), SERVER_ICON_FILE);
@@ -68,7 +69,7 @@ export async function iconFromPng(bytes: Uint8Array): Promise<Buffer> {
         const width = header.readUInt32BE(16);
         const height = header.readUInt32BE(20);
         if (width > MAX_ICON_SOURCE_SIDE || height > MAX_ICON_SOURCE_SIDE) {
-            throw new Error(`The icon is ${width}×${height}; a server icon is made from a picture at most ${MAX_ICON_SOURCE_SIDE} pixels wide and high`);
+            throw new Error(t("service.serverIcon.sourceTooLarge", { width: String(width), height: String(height), max: String(MAX_ICON_SOURCE_SIDE) }));
         }
     }
     const { PNG } = await loadPng();
@@ -76,7 +77,7 @@ export async function iconFromPng(bytes: Uint8Array): Promise<Buffer> {
     try {
         source = PNG.sync.read(Buffer.from(bytes));
     } catch (err) {
-        throw new Error(`The icon isn't a readable PNG: ${errorMessage(err)}`);
+        throw new Error(t("service.serverIcon.notPng", { error: errorMessage(err) }));
     }
     if (source.width === SERVER_ICON_SIZE && source.height === SERVER_ICON_SIZE) return PNG.sync.write(source);
     const icon = new PNG({ width: SERVER_ICON_SIZE, height: SERVER_ICON_SIZE });

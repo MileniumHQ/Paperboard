@@ -1,4 +1,5 @@
 import type { ModrinthFile, ModrinthVersion } from "./modrinth";
+import { t } from "../lang";
 
 // The server resource pack: server.properties holds the pack's URL and
 // sha1; clients download it from there. The Resource Pack tab picks a
@@ -33,23 +34,23 @@ export type ResourcePackProperties = Record<"resource-pack" | "resource-pack-sha
 
 /** A pack URL a client can download from: http(s), one line, nothing odd. */
 export function assertResourcePackUrl(value: unknown): string {
-    if (typeof value !== "string") throw new Error("Enter the resource pack's direct download URL");
+    if (typeof value !== "string") throw new Error(t("core.resourcepack.enterUrl"));
     const url = value.trim();
-    if (!url) throw new Error("Enter the resource pack's direct download URL");
-    if (url.length > MAX_URL_LENGTH) throw new Error(`The URL is over ${MAX_URL_LENGTH} characters`);
+    if (!url) throw new Error(t("core.resourcepack.enterUrl"));
+    if (url.length > MAX_URL_LENGTH) throw new Error(t("core.resourcepack.urlTooLong", { max: String(MAX_URL_LENGTH) }));
     // a newline would end the line server.properties stores it on
-    if (/[\s\u0000-\u001f\u007f]/.test(url)) throw new Error("The URL contains spaces or control characters");
-    if (!URL.canParse(url)) throw new Error(`${url} is not a URL`);
+    if (/[\s\u0000-\u001f\u007f]/.test(url)) throw new Error(t("core.resourcepack.urlBadCharacters"));
+    if (!URL.canParse(url)) throw new Error(t("core.resourcepack.notUrl", { url }));
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        throw new Error(`Resource packs download over http or https, not ${parsed.protocol}`);
+        throw new Error(t("core.resourcepack.badProtocol", { protocol: parsed.protocol }));
     }
     return url;
 }
 
 export function assertSha1(value: unknown): string {
     const sha1 = typeof value === "string" ? value.trim().toLowerCase() : "";
-    if (!SHA1.test(sha1)) throw new Error(`${JSON.stringify(value)} is not a sha1 (40 hex digits)`);
+    if (!SHA1.test(sha1)) throw new Error(t("core.resourcepack.notSha1", { value: JSON.stringify(value) }));
     return sha1;
 }
 
@@ -76,7 +77,7 @@ export function pickResourcePackBuild(
 ): { version: ModrinthVersion; file: ModrinthFile } {
     const candidates = versionId ? versions.filter((v) => v.id === versionId) : versions;
     if (versionId && candidates.length === 0) {
-        throw new Error("That resource pack version is not available for this server");
+        throw new Error(t("core.resourcepack.versionUnavailable"));
     }
     for (const version of candidates) {
         if (!version.gameVersions.includes(mcVersion)) continue;
@@ -84,7 +85,7 @@ export function pickResourcePackBuild(
         if (!file || !file.filename.toLowerCase().endsWith(".zip")) continue;
         return { version, file };
     }
-    throw new Error(`This resource pack has no build for Minecraft ${mcVersion}`);
+    throw new Error(t("core.resourcepack.noBuild", { version: mcVersion }));
 }
 
 function isSelection(value: unknown): value is ResourcePackSelection {
@@ -124,7 +125,7 @@ export function promptToProperty(input: string): string {
         try {
             JSON.parse(text);
         } catch {
-            throw new Error("That looks like a JSON text component but is not valid JSON");
+            throw new Error(t("core.resourcepack.badPrompt"));
         }
         return text;
     }

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
+import { t } from "../lang";
 
 /**
  * A player's picture, when their game has one to fetch. A game that has none
@@ -47,11 +48,11 @@ export default function PlayerAvatar(props: { name: string; size: PaperAvatarSiz
     };
     const failed = () => {
         const current = picture();
-        return current?.state === "failed" ? `${props.name}'s picture couldn't be loaded: ${current.error}` : undefined;
+        return current?.state === "failed" ? t("playerAvatar.loadFailed", { player: props.name, reason: current.error }) : undefined;
     };
     const note = () => {
         const current = picture();
-        if (current?.state === "loading") return `Loading ${props.name}'s picture`;
+        if (current?.state === "loading") return t("playerAvatar.loading", { player: props.name });
         if (current?.state === "none") return current.why;
         return failed();
     };

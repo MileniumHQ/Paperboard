@@ -6,6 +6,7 @@ import { SOFTWARE_NAMES, getRequiredJavaVersion, type ServerSoftwareType } from 
 import { ensureJavaRuntime, type DownloadedBytes } from "./ensureJava";
 import { useServer } from "./server";
 import type { InstallLoaderItem } from "../components/InstallLoaders";
+import { t } from "../lang";
 
 type Row = { percent: () => number; setPercent: (v: number) => void; status: () => LoaderStatus; setStatus: (v: LoaderStatus) => void };
 
@@ -68,19 +69,19 @@ export function createInstallRun() {
     const rows = (software: ServerSoftwareType): InstallLoaderItem[] => {
         const name = SOFTWARE_NAMES[software];
         const items: InstallLoaderItem[] = [
-            { label: "Downloading Java", done: "Downloaded Java", bytes: () => (javaDownload.status() === "loading" ? javaBytes() : undefined), percent: javaDownload.percent, status: javaDownload.status },
-            { label: "Installing Java", done: "Installed Java", percent: javaExtract.percent, status: javaExtract.status },
-            { label: `Downloading ${name}`, done: `Downloaded ${name}`, bytes: () => (download.status() === "loading" ? jarBytes() : undefined), percent: download.percent, status: download.status },
+            { label: t("lib.installRun.downloadingJava"), done: t("lib.installRun.downloadedJava"), bytes: () => (javaDownload.status() === "loading" ? javaBytes() : undefined), percent: javaDownload.percent, status: javaDownload.status },
+            { label: t("lib.installRun.installingJava"), done: t("lib.installRun.installedJava"), percent: javaExtract.percent, status: javaExtract.status },
+            { label: t("lib.installRun.downloadingSoftware", { name }), done: t("lib.installRun.downloadedSoftware", { name }), bytes: () => (download.status() === "loading" ? jarBytes() : undefined), percent: download.percent, status: download.status },
         ];
         if (providerFor(software).install.type === "installer") {
-            items.push({ label: `Installing ${name}`, done: `Installed ${name}`, percent: installer.percent, status: installer.status });
+            items.push({ label: t("lib.installRun.installingSoftware", { name }), done: t("lib.installRun.installedSoftware", { name }), percent: installer.percent, status: installer.status });
         }
         return items;
     };
 
     const run = async (software: ServerSoftwareType, version: string): Promise<InstallOutcome> => {
         const javaPkg = getRequiredJavaVersion(version);
-        if (!javaPkg) throw new Error(`Could not determine the Java runtime for ${version}.`);
+        if (!javaPkg) throw new Error(t("lib.installRun.noJava", { version }));
         reset();
         // clear a previous run's terminal state before the effect reads it
         patch({ installProgress: null });

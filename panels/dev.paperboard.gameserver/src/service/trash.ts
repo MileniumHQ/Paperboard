@@ -3,6 +3,7 @@ import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import { randomBytes } from "node:crypto";
 import { isListableDirArg } from "../core/dirs";
+import { t } from "../lang";
 
 // Recoverable removal for worlds, world reset, plugins and player data.
 // Each source is renamed into a retained `.trash-<ts>-<random>` directory inside the
@@ -47,10 +48,10 @@ function describeMoveFailure(relative: string, err: unknown): string {
     // Windows refuses to move a file another process holds open, which is
     // what a running server does to its plugin jars and world files
     if (code === "EBUSY" || code === "EPERM" || code === "EACCES") {
-        return `"${relative}" is in use or not writable; stop the server and try again`;
+        return t("service.trash.inUse", { path: relative });
     }
     const message = errorMessage(err);
-    return `"${relative}" could not be moved: ${message}`;
+    return t("service.trash.couldNotMove", { path: relative, error: message });
 }
 
 export async function trashRemovePathsWith(
@@ -93,7 +94,7 @@ export async function trashRemovePathsWith(
             const reason = describeMoveFailure(relative, err);
             throw new Error(
                 moved.length > 0
-                    ? `${reason}. Already removed items are kept in "${trashDir}" in the server folder`
+                    ? t("service.trash.keptInTrash", { reason, folder: trashDir })
                     : reason,
             );
         }

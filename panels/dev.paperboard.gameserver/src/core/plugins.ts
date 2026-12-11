@@ -1,4 +1,5 @@
 import { SOFTWARE, type ServerSoftwareType } from "../software/catalog";
+import { t } from "../lang";
 
 /**
  * A jar published outside Modrinth, on GeyserMC's download API (Floodgate
@@ -176,7 +177,7 @@ export function pickVersionFile(
     if (exact) return { ...exact, exactMatch: true };
     const fallback = firstDownloadable(fallbackVersions);
     if (fallback) return { ...fallback, exactMatch: false };
-    throw new Error("No checksummed file on the latest version");
+    throw new Error(t("core.plugins.noChecksummedFile"));
 }
 
 export type PluginUpdateStatus =

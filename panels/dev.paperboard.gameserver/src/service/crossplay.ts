@@ -20,6 +20,7 @@ import { serializedFileTask } from "./fileWrites";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { listServerFiles, ServerFileMissingError } from "./serverFiles";
 import { unlessMissing } from "./failures";
+import { t } from "../lang";
 
 // The Crossplay tab's owner: which of Geyser and Floodgate are installed
 // (by the name inside each jar, so a renamed jar still counts) and their
@@ -35,7 +36,7 @@ export interface CrossplayView {
 
 function platformOf(software: ServerSoftwareType): CrossplayPlatform {
     const platform = CROSSPLAY[software];
-    if (!platform) throw new Error(`Crossplay needs Paper, Fabric or NeoForge. Geyser has no build for ${SOFTWARE[software].name}.`);
+    if (!platform) throw new Error(t("service.crossplay.noBuild", { software: SOFTWARE[software].name }));
     return platform;
 }
 
@@ -128,14 +129,14 @@ export async function writeCrossplaySetting(
         // Geyser's signaling listens on TCP at this port, as the Java server does
         const java = await javaPort(deps);
         if (Number(String(raw).trim()) === java) {
-            throw new Error(`Port ${java} is the Java server's port. Bedrock players need a port of their own.`);
+            throw new Error(t("service.crossplay.javaPort", { port: String(java) }));
         }
     }
     if (setting.id === BEDROCK_PORT_SETTING_ID || setting.id === NETHERNET_PORT_SETTING_ID) {
         const { bedrockPort, nethernetPort } = await readBedrockTransport(software, deps);
         const other = setting.id === BEDROCK_PORT_SETTING_ID ? nethernetPort : bedrockPort;
         if (other !== 0 && Number(String(raw).trim()) === other) {
-            throw new Error(`Port ${other} is already Geyser's other Bedrock port. NetherNet and RakNet each need a UDP port of their own.`);
+            throw new Error(t("service.crossplay.otherBedrockPort", { port: String(other) }));
         }
     }
     return writeSchemaSetting(platform.schema, setting, raw, deps);
@@ -155,7 +156,7 @@ export async function readBedrockTransport(software: ServerSoftwareType, deps: L
     const { groups } = await readSchemaSettings({ files: platform.schema.files, settings }, deps);
     const group = groups.find((g) => g.settings.some((s) => s.id === TRANSPORT_SETTING.id));
     if (!group) throw new Error("Geyser's settings are missing from the crossplay schema");
-    if (group.error) throw new Error(`Could not read how Bedrock players connect from ${group.path}: ${group.error}`);
+    if (group.error) throw new Error(t("service.crossplay.unreadableTransport", { path: group.path, error: group.error }));
     const value = (id: string) => {
         const setting = group.settings.find((s) => s.id === id);
         if (!setting) throw new Error(`Geyser's ${group.path} has no ${id} setting`);
@@ -164,7 +165,7 @@ export async function readBedrockTransport(software: ServerSoftwareType, deps: L
     const port = (id: string) => {
         const number = Number(value(id));
         if (!Number.isInteger(number) || number < 0 || number > 65535) {
-            throw new Error(`Geyser's ${group.path} has ${JSON.stringify(value(id))} for ${id}, which is not a port`);
+            throw new Error(t("service.crossplay.notAPort", { path: group.path, value: JSON.stringify(value(id)), setting: id }));
         }
         return number;
     };

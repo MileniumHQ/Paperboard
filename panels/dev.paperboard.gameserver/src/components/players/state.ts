@@ -8,6 +8,7 @@ import { useServer } from "../../lib/server";
 import type { BedrockNaming } from "../../core/bedrock";
 import type { RosterEntry } from "../../service/playerLists";
 import { errorMessage } from "../../lib/failure";
+import { t } from "../../lang";
 
 const ONLINE_POLL_MS = 15000;
 const ROSTER_POLL_MS = 30000;
@@ -41,7 +42,7 @@ export function createPlayers() {
         calls
             .readBedrockNaming()
             .then((naming) => setBedrock(naming ?? null))
-            .catch((err) => showError("Couldn't read the Bedrock names", errorMessage(err)));
+            .catch((err) => showError(t("players.state.bedrockNamesFailedTitle"), errorMessage(err)));
     });
 
     // the names players have now: the service asks Mojang once per uuid per
@@ -63,7 +64,7 @@ export function createPlayers() {
                 })
                 .catch((err) => {
                     for (const uuid of wanted) asked.delete(uuid);
-                    showError("Couldn't update the players' names", errorMessage(err));
+                    showError(t("players.state.namesFailedTitle"), errorMessage(err));
                 });
         }),
     );
@@ -77,12 +78,12 @@ export function createPlayers() {
     const setOpenName = (name: string | undefined) => setOpenKey(name === undefined ? undefined : (find(name)?.key ?? name.toLowerCase()));
 
     // a failed change is a toast whose title names what did not happen: "Couldn't ban pxlkt"
-    const attempt = async (failure: string, run: () => Promise<unknown>): Promise<boolean> => {
+    const attempt = async (failureTitle: string, run: () => Promise<unknown>): Promise<boolean> => {
         try {
             await run();
             return true;
         } catch (err) {
-            showError(`Couldn't ${failure}`, errorMessage(err));
+            showError(failureTitle, errorMessage(err));
             return false;
         }
     };
@@ -103,8 +104,8 @@ export function createPlayers() {
         const call = field === "op" ? (value ? "opPlayer" : "deopPlayer") : value ? "whitelistPlayer" : "unwhitelistPlayer";
         const failure =
             field === "op"
-                ? value ? `make ${name} an operator` : `remove ${name} as an operator`
-                : value ? `whitelist ${name}` : `remove ${name} from the whitelist`;
+                ? value ? t("players.state.failedTo.makeOperator", { name }) : t("players.state.failedTo.removeOperator", { name })
+                : value ? t("players.state.failedTo.whitelist", { name }) : t("players.state.failedTo.unwhitelist", { name });
         const uuid = find(name)?.uuid ?? undefined;
         if (!(await attempt(failure, () => calls[call]({ player: name, uuid })))) return false;
         // the service answers once the list is written: read it back. Floodgate
@@ -118,8 +119,8 @@ export function createPlayers() {
     /** bans or pardons; the service answers once the server has written its ban list, which is read back */
     const setBanned = async (name: string, banned: boolean, reason?: string): Promise<boolean> => {
         const done = banned
-            ? await attempt(`ban ${name}`, () => calls.banPlayer({ player: name, reason }))
-            : await attempt(`pardon ${name}`, () => calls.pardonPlayer({ player: name }));
+            ? await attempt(t("players.state.failedTo.ban", { name }), () => calls.banPlayer({ player: name, reason }))
+            : await attempt(t("players.state.failedTo.pardon", { name }), () => calls.pardonPlayer({ player: name }));
         if (done) await roster.reload();
         return done;
     };
@@ -141,9 +142,9 @@ export function createPlayers() {
         // service-owned: an online player is kicked and their files saved out
         // first, then trash-first delete under the actual level-name. Without
         // a uuid the service resolves one from the server's files
-        const done = await attempt(`delete ${player.name}'s data`, () => calls.deletePlayerData({ player: player.name, uuid: player.uuid ?? undefined }));
+        const done = await attempt(t("players.state.failedTo.deleteData", { name: player.name }), () => calls.deletePlayerData({ player: player.name, uuid: player.uuid ?? undefined }));
         if (!done) return;
-        await Promise.all([roster.reload(), server.refresh().catch((err) => showError("Couldn't refresh the server state", errorMessage(err)))]);
+        await Promise.all([roster.reload(), server.refresh().catch((err) => showError(t("players.state.refreshFailedTitle"), errorMessage(err)))]);
     };
 
     return {
@@ -163,8 +164,8 @@ export function createPlayers() {
         openPlayer,
         setFlag,
         setBanned,
-        kick: (name: string, reason?: string) => attempt(`kick ${name}`, () => calls.kickPlayer({ player: name, reason })),
-        kill: (name: string) => attempt(`kill ${name}`, () => calls.killPlayer({ player: name })),
+        kick: (name: string, reason?: string) => attempt(t("players.state.failedTo.kick", { name }), () => calls.kickPlayer({ player: name, reason })),
+        kill: (name: string) => attempt(t("players.state.failedTo.kill", { name }), () => calls.killPlayer({ player: name })),
         whitelistName,
         deleteOpenData,
     };

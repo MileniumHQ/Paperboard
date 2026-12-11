@@ -33,6 +33,7 @@ export interface RawModrinthProject {
 
 export type { ModrinthFile, ModrinthVersion } from "../service/contract";
 import type { ModrinthFile, ModrinthVersion } from "../service/contract";
+import { t } from "../lang";
 
 export interface ModrinthProjectMeta {
     projectId: string;
@@ -114,7 +115,7 @@ export function parseModrinthVersion(raw: RawModrinthVersion): ModrinthVersion |
 
 export function parseModrinthProject(raw: RawModrinthProject): ModrinthProjectMeta {
     if (typeof raw?.id !== "string" || typeof raw.slug !== "string" || typeof raw.title !== "string") {
-        throw new Error("Modrinth returned an incomplete project");
+        throw new Error(t("core.modrinth.incompleteProject"));
     }
     return {
         projectId: raw.id,

@@ -1,17 +1,18 @@
 import { getProject, type ModrinthHit } from "../modrinth";
 import { formatCount } from "./presentation";
 import type { AddonHit, AddonProject, AddonSource } from "./kind";
+import { t } from "../../lang";
 
 // Modrinth as an add-on source: the catalog the Minecraft tabs search.
 
 function formatDate(iso: string): string {
     const date = new Date(iso);
-    if (!iso || Number.isNaN(date.getTime())) return "Unknown";
+    if (!iso || Number.isNaN(date.getTime())) return t("common.unknown");
     return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 export const modrinthHits = (hits: ModrinthHit[]): AddonHit[] =>
-    hits.map((hit) => ({ ...hit, stat: `${formatCount(hit.downloads)} downloads` }));
+    hits.map((hit) => ({ ...hit, stat: t("lib.addons.sources.downloads", { count: formatCount(hit.downloads) }) }));
 
 /** `path` is Modrinth's address segment for the type: modrinth.com/<path>/<slug> */
 export function modrinthSource(path: string, browseUrl: string): AddonSource {
@@ -19,7 +20,7 @@ export function modrinthSource(path: string, browseUrl: string): AddonSource {
         name: "Modrinth",
         pictures: "modrinth",
         url: browseUrl,
-        pageLabel: "Open at Modrinth.com",
+        pageLabel: t("lib.addons.sources.openPage"),
         pageUrl: (target) => `https://modrinth.com/${path}/${target.slug}`,
         async project(target): Promise<AddonProject> {
             const project = await getProject(target.projectId);
@@ -32,13 +33,13 @@ export function modrinthSource(path: string, browseUrl: string): AddonSource {
                 // Modrinth pages are Markdown with HTML in it, which modrinth.com draws
                 allowHtml: true,
                 info: [
-                    { label: "Downloads", value: formatCount(project.downloads) },
-                    { label: "Follows", value: formatCount(project.follows) },
-                    { label: "Last Updated", value: formatDate(project.dateModified) },
-                    { label: "License", value: project.license },
+                    { label: t("lib.addons.info.downloads"), value: formatCount(project.downloads) },
+                    { label: t("lib.addons.info.follows"), value: formatCount(project.follows) },
+                    { label: t("lib.addons.info.lastUpdated"), value: formatDate(project.dateModified) },
+                    { label: t("lib.addons.info.license"), value: project.license },
                     {
-                        label: "Loaders",
-                        value: project.loaders.length ? project.loaders.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join(", ") : "Unknown",
+                        label: t("lib.addons.info.loaders"),
+                        value: project.loaders.length ? project.loaders.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join(", ") : t("common.unknown"),
                     },
                 ],
             };

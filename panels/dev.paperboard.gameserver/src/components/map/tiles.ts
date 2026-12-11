@@ -7,6 +7,7 @@ import type { ServerCalls } from "../../lib/api";
 import { headsFrom } from "../../lib/skins";
 import { errorMessage } from "../../lib/failure";
 import type { MapDimension } from "../../core/map";
+import { t } from "../../lang";
 
 // the service paints one region at a time; asking for a whole world at once
 // only queues work for tiles the view may have left by the time they paint
@@ -86,12 +87,12 @@ export function createTileStore(calls: ServerCalls, report: PictureReport) {
                     report.drawn();
                 };
                 image.onerror = () =>
-                    report.failed(key, "Couldn't draw a map tile", `The picture the service painted of region ${rx}, ${rz} could not be read.`);
+                    report.failed(key, t("map.tileFailedTitle"), t("map.tileUnreadable", { x: String(rx), z: String(rz) }));
                 image.src = dataUrl;
             })
             .catch((err) => {
                 settle();
-                report.failed(key, "Couldn't draw a map tile", errorMessage(err));
+                report.failed(key, t("map.tileFailedTitle"), errorMessage(err));
             });
     };
 
@@ -124,7 +125,7 @@ export function createHeads(calls: ServerCalls, report: PictureReport) {
         if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
         // the slot is taken at once, so a redraw does not start a second lookup
         images.set(key, new Image());
-        const failed = (message: string) => report.failed(`head:${key}`, `Couldn't load ${name}'s head`, message);
+        const failed = (message: string) => report.failed(`head:${key}`, t("map.headFailedTitle", { name }), message);
         loadHead({ name })
             .then((dataUrl) => {
                 if (!dataUrl) return;
@@ -133,7 +134,7 @@ export function createHeads(calls: ServerCalls, report: PictureReport) {
                     images.set(key, image);
                     report.drawn();
                 };
-                image.onerror = () => failed("The service's picture of it could not be read.");
+                image.onerror = () => failed(t("map.headUnreadable"));
                 image.src = dataUrl;
             })
             .catch((err) => {

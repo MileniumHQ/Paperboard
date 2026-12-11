@@ -9,6 +9,7 @@ import {
 import type { ServerIssue, ServerIssueAction } from "../core/diagnostics";
 import { useServer, type ServerStatus } from "../lib/server";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 /** Resolves true once the server is offline, or false if it turns out to run after all. */
 function whenOffline(serverStatus: () => ServerStatus): Promise<boolean> {
@@ -48,7 +49,7 @@ const ServerIssueModal: Component = () => {
             repaired = true;
         } catch (err) {
             // the issue stays open, and a toast over it says why
-            showError("Couldn't repair the server", errorMessage(err));
+            showError(t("serverIssueModal.repairFailed"), errorMessage(err));
         } finally {
             setRepairing(false);
         }
@@ -57,7 +58,7 @@ const ServerIssueModal: Component = () => {
 
     // a dismissal the service refused leaves the issue open, saying why
     const dismiss = () => {
-        calls.clearActiveIssue().catch((err) => showError("Couldn't dismiss the issue", errorMessage(err)));
+        calls.clearActiveIssue().catch((err) => showError(t("serverIssueModal.dismissFailed"), errorMessage(err)));
     };
 
     return (
@@ -69,7 +70,7 @@ const ServerIssueModal: Component = () => {
             footer={
                 <>
                     <PaperButton onClick={dismiss}>
-                        Dismiss
+                        {t("serverIssueModal.dismiss")}
                     </PaperButton>
                     <For each={shownIssue()?.actions}>
                         {(action) => (

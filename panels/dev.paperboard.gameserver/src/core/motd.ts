@@ -1,3 +1,4 @@
+import { t } from "../lang";
 // The server list message (server.properties `motd`) in Minecraft's legacy
 // "§" formatting: a color code resets the style, a format code adds to it,
 // and §r returns to the list's default gray. Every supported server reads
@@ -26,33 +27,33 @@ export const MAX_MOTD_CHARS = 256;
  * is a light gray on a light surface rather than invisible.
  */
 export const MOTD_COLORS = [
-    { code: "0", name: "Black", light: "oklch(0.2 0 0)", dark: "oklch(0.64 0 0)" },
-    { code: "1", name: "Dark Blue", light: "oklch(0.42 0.19 264)", dark: "oklch(0.66 0.16 264)" },
-    { code: "2", name: "Dark Green", light: "oklch(0.45 0.14 142)", dark: "oklch(0.68 0.17 142)" },
-    { code: "3", name: "Dark Aqua", light: "oklch(0.45 0.09 195)", dark: "oklch(0.68 0.11 195)" },
-    { code: "4", name: "Dark Red", light: "oklch(0.45 0.17 27)", dark: "oklch(0.67 0.18 27)" },
-    { code: "5", name: "Dark Purple", light: "oklch(0.42 0.18 328)", dark: "oklch(0.67 0.19 328)" },
-    { code: "6", name: "Gold", light: "oklch(0.55 0.14 70)", dark: "oklch(0.8 0.16 70)" },
-    { code: "7", name: "Gray", light: "oklch(0.48 0 0)", dark: "oklch(0.84 0 0)" },
-    { code: "8", name: "Dark Gray", light: "oklch(0.36 0 0)", dark: "oklch(0.74 0 0)" },
-    { code: "9", name: "Blue", light: "oklch(0.5 0.2 275)", dark: "oklch(0.74 0.15 275)" },
-    { code: "a", name: "Green", light: "oklch(0.53 0.17 142)", dark: "oklch(0.86 0.2 142)" },
-    { code: "b", name: "Aqua", light: "oklch(0.53 0.1 195)", dark: "oklch(0.86 0.12 195)" },
-    { code: "c", name: "Red", light: "oklch(0.53 0.2 25)", dark: "oklch(0.74 0.17 25)" },
-    { code: "d", name: "Light Purple", light: "oklch(0.52 0.22 328)", dark: "oklch(0.78 0.17 328)" },
-    { code: "e", name: "Yellow", light: "oklch(0.54 0.13 105)", dark: "oklch(0.92 0.17 105)" },
-    { code: "f", name: "White", light: "oklch(0.58 0 0)", dark: "oklch(1 0 0)" },
+    { code: "0", get name() { return t("core.motd.color.black"); }, light: "oklch(0.2 0 0)", dark: "oklch(0.64 0 0)" },
+    { code: "1", get name() { return t("core.motd.color.darkBlue"); }, light: "oklch(0.42 0.19 264)", dark: "oklch(0.66 0.16 264)" },
+    { code: "2", get name() { return t("core.motd.color.darkGreen"); }, light: "oklch(0.45 0.14 142)", dark: "oklch(0.68 0.17 142)" },
+    { code: "3", get name() { return t("core.motd.color.darkAqua"); }, light: "oklch(0.45 0.09 195)", dark: "oklch(0.68 0.11 195)" },
+    { code: "4", get name() { return t("core.motd.color.darkRed"); }, light: "oklch(0.45 0.17 27)", dark: "oklch(0.67 0.18 27)" },
+    { code: "5", get name() { return t("core.motd.color.darkPurple"); }, light: "oklch(0.42 0.18 328)", dark: "oklch(0.67 0.19 328)" },
+    { code: "6", get name() { return t("core.motd.color.gold"); }, light: "oklch(0.55 0.14 70)", dark: "oklch(0.8 0.16 70)" },
+    { code: "7", get name() { return t("core.motd.color.gray"); }, light: "oklch(0.48 0 0)", dark: "oklch(0.84 0 0)" },
+    { code: "8", get name() { return t("core.motd.color.darkGray"); }, light: "oklch(0.36 0 0)", dark: "oklch(0.74 0 0)" },
+    { code: "9", get name() { return t("core.motd.color.blue"); }, light: "oklch(0.5 0.2 275)", dark: "oklch(0.74 0.15 275)" },
+    { code: "a", get name() { return t("core.motd.color.green"); }, light: "oklch(0.53 0.17 142)", dark: "oklch(0.86 0.2 142)" },
+    { code: "b", get name() { return t("core.motd.color.aqua"); }, light: "oklch(0.53 0.1 195)", dark: "oklch(0.86 0.12 195)" },
+    { code: "c", get name() { return t("core.motd.color.red"); }, light: "oklch(0.53 0.2 25)", dark: "oklch(0.74 0.17 25)" },
+    { code: "d", get name() { return t("core.motd.color.lightPurple"); }, light: "oklch(0.52 0.22 328)", dark: "oklch(0.78 0.17 328)" },
+    { code: "e", get name() { return t("core.motd.color.yellow"); }, light: "oklch(0.54 0.13 105)", dark: "oklch(0.92 0.17 105)" },
+    { code: "f", get name() { return t("core.motd.color.white"); }, light: "oklch(0.58 0 0)", dark: "oklch(1 0 0)" },
 ] as const;
 
 /** a colour as one CSS value that follows the element's colour scheme */
 export const motdColorCss = (color: { light: string; dark: string }) => `light-dark(${color.light}, ${color.dark})`;
 
 export const MOTD_FORMATS = [
-    { code: "l", key: "bold", name: "Bold" },
-    { code: "o", key: "italic", name: "Italic" },
-    { code: "n", key: "underline", name: "Underline" },
-    { code: "m", key: "strikethrough", name: "Strikethrough" },
-    { code: "k", key: "obfuscated", name: "Obfuscated" },
+    { code: "l", key: "bold", get name() { return t("core.motd.format.bold"); } },
+    { code: "o", key: "italic", get name() { return t("core.motd.format.italic"); } },
+    { code: "n", key: "underline", get name() { return t("core.motd.format.underline"); } },
+    { code: "m", key: "strikethrough", get name() { return t("core.motd.format.strikethrough"); } },
+    { code: "k", key: "obfuscated", get name() { return t("core.motd.format.obfuscated"); } },
 ] as const;
 
 export const MOTD_COLOR_CODES = new Set<string>(MOTD_COLORS.map((c) => c.code));

@@ -6,6 +6,7 @@
 // on, checks the answer is a picture, and hands the page a data: address.
 import { createPictureFetch } from "@mileniumhq/paperapi/net";
 import type { PictureSource } from "./contract";
+import { t } from "../lang";
 
 /**
  * The hosts each source's pictures are on; null for any public host (an
@@ -18,7 +19,13 @@ export const PICTURE_HOSTS: Record<PictureSource, string[] | null> = {
     "steam-workshop": ["images.steamusercontent.com", "steamuserimages-a.akamaihd.net"],
     web: null,
 };
-const SOURCE_NAMES: Record<PictureSource, string> = { modrinth: "Modrinth", "steam-workshop": "the Steam Workshop", web: "the add-on's page" };
+const sourceName = (source: PictureSource): string => {
+    switch (source) {
+        case "modrinth": return t("service.pictures.sourceModrinth");
+        case "steam-workshop": return t("service.pictures.sourceSteamWorkshop");
+        case "web": return t("service.pictures.sourceWeb");
+    }
+};
 
 export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 // six at a time, as a browser asks a site: a page of a hundred maps asks no harder
@@ -34,16 +41,16 @@ export function servedPicture(raw: unknown, hosts: readonly string[] | null, fro
     try {
         url = new URL(typeof raw === "string" ? raw : "");
     } catch {
-        return Promise.reject(new Error(`"${String(raw).slice(0, 200)}" isn't a picture's address`));
+        return Promise.reject(new Error(t("service.pictures.badAddress", { address: String(raw).slice(0, 200) })));
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") return Promise.reject(new Error(`Pictures are fetched over the web, not ${url.protocol}`));
-    if (hosts && !hosts.includes(url.host)) return Promise.reject(new Error(`${from} keeps its pictures on ${hosts.join(" and ")}, not ${url.host}`));
+    if (url.protocol !== "https:" && url.protocol !== "http:") return Promise.reject(new Error(t("service.pictures.badProtocol", { protocol: url.protocol })));
+    if (hosts && !hosts.includes(url.host)) return Promise.reject(new Error(t("service.pictures.wrongHost", { from, hosts: hosts.join(" and "), host: url.host })));
     return pictures(url, { from });
 }
 
 /** The panel's picture call: `url` from `from`, one of PICTURE_HOSTS' sources. */
 export function pictureCall(input: { from?: unknown; url?: unknown } | undefined): Promise<string> {
     const from = input?.from;
-    if (typeof from !== "string" || !Object.hasOwn(PICTURE_HOSTS, from)) return Promise.reject(new Error(`There is no picture source "${String(from)}"`));
-    return servedPicture(input?.url, PICTURE_HOSTS[from as PictureSource], SOURCE_NAMES[from as PictureSource]);
+    if (typeof from !== "string" || !Object.hasOwn(PICTURE_HOSTS, from)) return Promise.reject(new Error(t("service.pictures.noSource", { from: String(from) })));
+    return servedPicture(input?.url, PICTURE_HOSTS[from as PictureSource], sourceName(from as PictureSource));
 }

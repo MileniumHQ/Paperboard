@@ -17,6 +17,7 @@ import type { InstalledPlugin, InstalledRecord } from "../core/plugins";
 import { resolveGeyserMCLatest } from "./geysermc";
 import type { RawVersionDependency } from "../service/plugins";
 import { SEARCH_LIMIT, getProject, modrinthFetch, parseSearchHits, type ModrinthHit, type ModrinthProject, type RawHit } from "./modrinth";
+import { t } from "../lang";
 
 /** the server a lookup picks builds for: its software and Minecraft version */
 type Target = Pick<ServerPage, "serverSoftware" | "serverVersion">;
@@ -90,7 +91,7 @@ export function getEcosystem(software: ServerSoftwareType): EcosystemInfo | null
 function currentModrinthLoader(server: Target): string {
     const software = minecraftSoftware(server.serverSoftware());
     const addons = SOFTWARE[software].addons;
-    if (!addons) throw new Error(`${SOFTWARE[software].name} has no plugin or mod system.`);
+    if (!addons) throw new Error(t("lib.plugins.noAddons", { name: SOFTWARE[software].name }));
     return addons.modrinthLoader;
 }
 
@@ -98,7 +99,7 @@ export async function searchModrinth(server: Target, query: string, signal?: Abo
     const eco = getEcosystem(minecraftSoftware(server.serverSoftware()));
     if (!eco) return [];
     const mcVersion = server.serverVersion();
-    if (eco.kind === "mod" && !mcVersion) throw new Error("Choose a server version before browsing Modrinth.");
+    if (eco.kind === "mod" && !mcVersion) throw new Error(t("lib.plugins.chooseVersion"));
 
     const facets = JSON.stringify([
         [`project_type:${eco.projectType}`],
@@ -214,13 +215,16 @@ export function pluginVersionWarning(
     serverVersionValue: string | null | undefined,
 ): string {
     const side = targetVersionSide(gameVersions, serverVersionValue);
-    const relative =
-        side === "mixed"
-            ? "older and newer"
-            : side === "unknown"
-              ? "other"
-              : side;
-    return `This build targets versions ${relative} than this one. Installing it has a chance of crashing the server on startup.`;
+    switch (side) {
+        case "older":
+            return t("lib.plugins.warningOlder");
+        case "newer":
+            return t("lib.plugins.warningNewer");
+        case "mixed":
+            return t("lib.plugins.warningMixed");
+        case "unknown":
+            return t("lib.plugins.warningOther");
+    }
 }
 
 // thrown instead of installing when the only available build targets a
@@ -233,11 +237,11 @@ export class PluginVersionMismatchError extends Error {
     readonly versionNumber: string;
 
     constructor(pick: ResolvedDownload, mcVersion: string) {
-        const targets = pick.gameVersions.length > 0 ? pick.gameVersions.join(", ") : "unknown versions";
+        const targets = pick.gameVersions.length > 0 ? pick.gameVersions.join(", ") : t("lib.plugins.unknownVersions");
         super(
             mcVersion
-                ? `Latest build targets Minecraft ${targets} but the server runs ${mcVersion} — install anyway?`
-                : `Latest build targets Minecraft ${targets} and no server version is set — install anyway?`,
+                ? t("lib.plugins.mismatch", { targets, version: mcVersion })
+                : t("lib.plugins.mismatchNoVersion", { targets }),
         );
         this.name = "PluginVersionMismatchError";
         this.mcVersion = mcVersion;
@@ -378,7 +382,7 @@ export async function updatePlugin(server: ServerPage, check: PluginUpdateCheck)
     const safe = sanitizeFileName(file.filename);
     if (!safe || !safe.toLowerCase().endsWith(".jar")) {
         throw new Error(
-            `Can't save Modrinth's file name "${file.filename}" — it contains characters that aren't allowed in a jar name.`,
+            t("lib.plugins.badFileName", { name: file.filename }),
         );
     }
 

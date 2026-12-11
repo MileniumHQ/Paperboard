@@ -11,6 +11,7 @@ import { report, waitUntil } from "../games/serviceKit";
 import { portMoveText } from "../core/portNames";
 import { assertEulaAccepted } from "./eula";
 import { afterCrash, cancelStopRequest, classifyExit, markStarting, markStopRequested, updateBeforeStart } from "./automation";
+import { t } from "../lang";
 
 export function cancelReadiness(ctx: Server): void {
     const local = ctx.lifecycle;
@@ -27,22 +28,22 @@ function monitorReadiness(ctx: Server): void {
     const generation = ctx.lifecycle.generation;
     const deadline = Date.now() + readiness.timeoutMs;
     // A separate deadline enforces the bound even if a probe hangs.
-    const expired = setTimeout(() => void fail(new Error(`Startup timed out after ${readiness.timeoutMs / 1000}s; inspect the preceding ${ctx.definition.name} logs`)), readiness.timeoutMs);
+    const expired = setTimeout(() => void fail(new Error(t("service.lifecycle.startupTimedOut", { seconds: readiness.timeoutMs / 1000, game: ctx.definition.name }))), readiness.timeoutMs);
     ctx.lifecycle.readinessDeadline = expired;
     expired.unref?.();
     const active = () => generation === ctx.lifecycle.generation && ctx.state.serverStatus === "starting";
     const fail = async (err: unknown) => {
         if (!active()) return;
         clearTimeout(expired); cancelReadiness(ctx);
-        ctx.console.say("error", `Startup failed: ${errorMessage(err)}`);
+        ctx.console.say("error", t("service.lifecycle.startupFailed", { error: errorMessage(err) }));
         markStopRequested(ctx);
         // nobody awaits this: a kill that fails is said, or the server would sit "starting" in silence
-        await ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL").catch((killErr) => report(ctx, "The server that failed to start could not be ended", killErr));
+        await ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL").catch((killErr) => report(ctx, t("service.lifecycle.failedStartNotEnded"), killErr));
     };
     const poll = async () => {
         if (!active()) { clearTimeout(expired); return; }
         try {
-            if (Date.now() >= deadline) throw new Error("Startup deadline exceeded");
+            if (Date.now() >= deadline) throw new Error(t("service.lifecycle.deadlineExceeded"));
             const ready = await readiness.probe();
             if (!active()) { clearTimeout(expired); return; }
             if (ready) { clearTimeout(expired); cancelReadiness(ctx); ctx.setState({ serverStatus: "online" }); ctx.trigger(TRIGGER_IDS.serverStarted, true); return; }
@@ -73,8 +74,8 @@ function scheduleStopForceKill(
     cancelStopForceKill(ctx);
     const timer = setTimeout(() => {
         ctx.lifecycle.stopTimeout = null;
-        if (ctx.game.stopTimeoutMs) ctx.console.say("error", "[Server] Graceful stop timed out; force-killing. World save not confirmed.");
-        void Promise.resolve(ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL")).catch((err) => ctx.console.say("error", `[Server] Force-kill failed: ${errorMessage(err)}`));
+        if (ctx.game.stopTimeoutMs) ctx.console.say("error", t("service.lifecycle.gracefulStopTimedOut"));
+        void Promise.resolve(ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL")).catch((err) => ctx.console.say("error", t("service.lifecycle.forceKillFailed", { error: errorMessage(err) })));
         const deadline = setTimeout(() => void confirmForceKill(ctx), confirmMs);
         deadline.unref?.();
         ctx.lifecycle.killDeadline = deadline;
@@ -101,7 +102,7 @@ async function confirmForceKill(ctx: Server): Promise<void> {
     }
     ctx.lifecycle.isRestarting = false;
     cancelStopRequest(ctx);
-    ctx.console.say("error", `[Server] Could not confirm the force-kill: ${reason}.`, { serverStatus: "online" });
+    ctx.console.say("error", t("service.lifecycle.forceKillUnconfirmed", { reason }), { serverStatus: "online" });
 }
 
 // test seam: the force-kill is time-based, so tests drive it with short
@@ -118,7 +119,7 @@ export const __lifecycleTest = {
  * ports moved off taken ones. A failure is shown in the console, never dropped.
  */
 export function releaseServer(ctx: Server, moves: GameServerState["portMoves"]): Promise<void> {
-    const game = ctx.game.afterStop?.(moves).catch(failedTo(ctx, "clean up after the server stopped"));
+    const game = ctx.game.afterStop?.(moves).catch(failedTo(ctx, "clean up after the server stopped", (error) => t("service.lifecycle.afterStopFailed", { error })));
     return (ctx.lifecycle.released = Promise.all([releasePorts(ctx), game]).then(() => undefined));
 }
 
@@ -127,13 +128,13 @@ export async function releasePorts(ctx: Server): Promise<void> {
     try {
         for (const name of ctx.game.portNames) await ctx.ports.release(name);
     } catch (err) {
-        failedTo(ctx, "give back the server's ports")(err);
+        failedTo(ctx, "give back the server's ports", (error) => t("service.lifecycle.portsNotReleased", { error }))(err);
     }
 }
 
-const failedTo = (ctx: Server, what: string) => (err: unknown): void => {
+const failedTo = (ctx: Server, what: string, message: (error: string) => string) => (err: unknown): void => {
     console.error(`[gameserver] ${what} failed:`, err);
-    ctx.console.say("error", `[Server] Could not ${what}: ${errorMessage(err)}`);
+    ctx.console.say("error", message(errorMessage(err)));
 };
 
 /** The system's count of programs it ended for memory, or null where it keeps none; a count it can't read is said. */
@@ -141,19 +142,19 @@ function readOomKills(ctx: Server): number | null {
     try {
         return oomKillCount();
     } catch (err) {
-        ctx.console.say("warn", `[Server] Could not read the system's memory events, so a crash from running out of memory is not told apart: ${errorMessage(err)}`);
+        ctx.console.say("warn", t("service.lifecycle.memoryEventsUnreadable", { error: errorMessage(err) }));
         return null;
     }
 }
 
 function refuseIfHeld(ctx: Server): void {
-    if (ctx.backupHold) throw new Error(ctx.backupHold === "backup" ? "The server's files are being backed up; start it once the copy is made" : "A backup is being restored; start the server once it is in place");
+    if (ctx.backupHold) throw new Error(ctx.backupHold === "backup" ? t("service.lifecycle.backingUp") : t("service.lifecycle.restoring"));
 }
 
 /** A server made from Blocks has no game until it's set up; its launch would only fail on what's missing. */
 export function assertSetUp(ctx: Server): void {
     if (ctx.settings.configured !== true) {
-        throw new Error(`${ctx.name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.`);
+        throw new Error(t("service.lifecycle.notSetUp", { name: ctx.name }));
     }
 }
 
@@ -173,10 +174,10 @@ export async function startServerInstance(
     // have none: a half-settled server folder is not a launch failure
     try {
         assertSetUp(ctx);
-        assertRecoverySettled(ctx, "starting the server");
+        assertRecoverySettled(ctx, t("service.recoveryState.startingTheServer"));
         refuseIfHeld(ctx);
     }
-    catch (err) { report(ctx, "The server was not started", err); throw err; }
+    catch (err) { report(ctx, t("service.lifecycle.notStarted"), err); throw err; }
     // from here, with no await before it, a backup or restore waits for this start
     const starting = launchServer(ctx, carry);
     ctx.lifecycle.starting = starting;
@@ -194,12 +195,12 @@ async function launchServer(ctx: Server, carry: GameServerState["serverEntries"]
 
         const game = ctx.game;
         const support = ctx.definition.hostSupport({ os: process.platform, arch: process.arch }, { software: ctx.state.serverSoftware, version: ctx.state.serverVersion, settings: ctx.state.gameSettings });
-        if (!support.supported) throw new Error(support.reason ?? "Unsupported host");
+        if (!support.supported) throw new Error(support.reason ?? t("service.lifecycle.unsupportedHost"));
         await assertEulaAccepted(ctx);
 
         // the port files are the install's while one runs
         if (ctx.game.isMutating()) {
-            throw new Error("A server install is running; start the server once it finishes.");
+            throw new Error(t("service.lifecycle.installRunning"));
         }
         // throws, with who has it, when a port is taken and the user's
         // setting refuses to move it
@@ -216,7 +217,7 @@ async function launchServer(ctx: Server, carry: GameServerState["serverEntries"]
         // action likewise checks "offline" and claims the folder in one
         // synchronous step, so the two can never both proceed.
         if (ctx.game.isMutating()) {
-            throw new Error("A server install is running; start the server once it finishes.");
+            throw new Error(t("service.lifecycle.installRunning"));
         }
         // a backup or restore that began while this start prepared has the folder now
         refuseIfHeld(ctx);
@@ -235,7 +236,7 @@ async function launchServer(ctx: Server, carry: GameServerState["serverEntries"]
                 },
                 ...moves.map((move) => ({
                     type: "warn" as const,
-                    content: `[Server] ${portMoveText(move, true)}.`,
+                    content: t("service.lifecycle.portMoved", { move: portMoveText(move, true) }),
                 })),
             ].slice(-MAX_BUFFERED_ENTRIES),
         });
@@ -258,7 +259,7 @@ async function launchServer(ctx: Server, carry: GameServerState["serverEntries"]
         console.error("[Service:Lifecycle] Failed to start server:", err);
         // the launch may have got as far as preparing the server's files
         void releaseServer(ctx, ctx.state.portMoves);
-        ctx.console.say("error", `[Server] Failed to launch: ${errorMessage(err)}`, { serverStatus: "offline" });
+        ctx.console.say("error", t("service.lifecycle.launchFailed", { error: errorMessage(err) }), { serverStatus: "offline" });
         throw err;
     }
 }
@@ -271,7 +272,7 @@ export async function stopServerInstance(
     if (curr === "starting") {
         markStopRequested(ctx);
         await ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL");
-        ctx.console.say("warn", "[Server] Process killed by user.", { serverStatus: "offline" });
+        ctx.console.say("warn", t("service.lifecycle.killedByUser"), { serverStatus: "offline" });
     } else if (curr === "online") {
         markStopRequested(ctx);
         ctx.console.say("command", ctx.game.stopEntry, { serverStatus: "stopping" });
@@ -290,7 +291,7 @@ export async function stopToOffline(ctx: Server, what = ctx.name): Promise<void>
         async () => ctx.state.serverStatus === "offline" && !(await ctx.process.exists(ctx.game.primaryProcessId)),
         // the game's own stop wait, then the force-kill and its confirmation
         (ctx.game.stopTimeoutMs ?? 15_000) + 15_000,
-        `${what} to stop`,
+        t("service.lifecycle.waitToStop", { what }),
     );
 }
 
@@ -302,7 +303,7 @@ export async function restartServerInstance(
     ctx.lifecycle.isRestarting = true;
     markStopRequested(ctx);
     ctx.console.say("command", ctx.game.stopEntry, { serverStatus: "restarting" });
-    ctx.console.say("info", "[Server] Stopping for restart...");
+    ctx.console.say("info", t("service.lifecycle.stoppingForRestart"));
     // pending before the stop is sent, as in stopServerInstance
     scheduleStopForceKill(ctx, ctx.game.stopTimeoutMs);
     try { await ctx.game.stop(); }
@@ -321,8 +322,8 @@ export async function sendServerCommand(
     const game = ctx.game;
     const control = ctx.definition.describe({ software: ctx.state.serverSoftware, version: ctx.state.serverVersion, settings: ctx.state.gameSettings }).control.kind;
     if (control !== "stdin" && control !== "rcon")
-        throw new Error("This game does not support console commands");
-    if (control === "rcon" && !game.sendCommand) throw new Error(`${ctx.definition.name} declares a remote console but has no way to send to it`);
+        throw new Error(t("service.lifecycle.noConsoleCommands"));
+    if (control === "rcon" && !game.sendCommand) throw new Error(t("service.lifecycle.noRemoteConsole", { game: ctx.definition.name }));
     const line = game.commandLine(cmd);
     const trimmed = cmd.trim();
     if (!trimmed) return;
@@ -343,10 +344,10 @@ export async function sendServerCommand(
         if (control === "rcon") await game.sendCommand!(line);
         else await ctx.process.write(ctx.game.primaryProcessId, line);
     } else {
-        ctx.console.say("error", "Cannot execute command: server is offline.");
+        ctx.console.say("error", t("service.lifecycle.commandOffline"));
         // the console line above is for the player; the caller (an action,
         // a flow) must still see that nothing ran
-        throw new Error("Cannot execute command: server is offline.");
+        throw new Error(t("service.lifecycle.commandOffline"));
     }
 }
 
@@ -359,7 +360,7 @@ export function handleProcessData(ctx: Server, chunk: string): void {
 }
 export function sendChatMessage(ctx: Server, msg: string): Promise<void> {
     const game = ctx.game;
-    if (!game.sendChat) throw new Error("This game does not support chat");
+    if (!game.sendChat) throw new Error(t("service.lifecycle.noChat"));
     return game.sendChat(msg);
 }
 
@@ -378,7 +379,7 @@ export function handleProcessExit(ctx: Server, exitCode?: number): void {
         ctx.lifecycle.isRestarting = false;
         // startServerInstance only proceeds from "offline" and owns the
         // transition to "starting"
-        ctx.console.say("info", "[Server] Restarting instance...", { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
+        ctx.console.say("info", t("service.lifecycle.restartingInstance"), { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
         // the game takes back what the last start set aside before the next one sets it again
         // quiet: startServerInstance puts its own failure in the console
         const restart = () => void startServerInstance(ctx).catch(err => console.error("[gameserver] restart failed:", err));
@@ -387,7 +388,7 @@ export function handleProcessExit(ctx: Server, exitCode?: number): void {
         const exit = classifyExit(ctx, exitCode);
         const released = releaseServer(ctx, moves);
         // one asked to stop, or that quit by itself and cleanly, is no warning; a crash is
-        ctx.console.say(exit.kind === "crashed" ? "warn" : "info", "[Server] Process stopped.", { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
+        ctx.console.say(exit.kind === "crashed" ? "warn" : "info", t("service.lifecycle.processStopped"), { serverStatus: "offline", onlinePlayers: [], maxPlayers: null, serverLevel: null });
         ctx.trigger(TRIGGER_IDS.serverStopped, true);
         if (exit.kind === "crashed") {
             ctx.trigger(TRIGGER_IDS.serverCrashed, exitCode ?? null);

@@ -3,6 +3,7 @@ import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import type { ChatMessage, GameServerState } from "./types";
 import { unlessMissing } from "./failures";
+import { t } from "../lang";
 
 /** How much of the console and the chat a server keeps across service restarts. */
 export const HISTORY_ENTRIES = 500;
@@ -64,7 +65,7 @@ export async function readHistory(file: string): Promise<ServerHistory> {
     if (text === null) return { serverEntries: [], chatMessages: [], running: false, onlineSince: null, portMoves: [] };
     const raw = JSON.parse(text) as { version?: unknown; serverEntries?: unknown; chatMessages?: unknown; running?: unknown; onlineSince?: unknown; portMoves?: unknown };
     if (raw?.version !== VERSION || !Array.isArray(raw.serverEntries) || !Array.isArray(raw.chatMessages) || typeof raw.running !== "boolean")
-        throw new Error("The saved console history is damaged");
+        throw new Error(t("service.history.damaged"));
     return {
         running: raw.running,
         // a history written before this was kept has none

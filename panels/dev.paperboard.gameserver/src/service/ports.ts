@@ -1,6 +1,7 @@
 import type { PortClaim, PortRequest } from "./api";
 import type { LoaderDeps } from "./loaderSettings";
 import type { PortSpec } from "../games/serviceTypes";
+import { t } from "../lang";
 export interface PortRegistryDeps {
     claim(request: PortRequest): Promise<PortClaim>;
     release(name: string): Promise<void>;
@@ -22,7 +23,7 @@ async function claimPort(request: PortRequest, deps: PortDeps): Promise<number> 
     const claimed = await deps.ports.claim(request);
     const count = request.count ?? 1;
     // TODO(remove after v0.6): a daemon from before ports in a row holds one, and the server would open the next unchecked
-    if ((claimed.count ?? 1) !== count) throw new Error(`${request.label} needs ${count} ports in a row, which the Paperboard on this computer can't hold; update it`);
+    if ((claimed.count ?? 1) !== count) throw new Error(t("service.ports.portsInARow", { label: request.label, count }));
     return claimed.port;
 }
 
@@ -47,7 +48,7 @@ export async function prepareGamePorts(specs: AsyncIterable<PortSpec> | Iterable
         const count = spec.count ?? 1;
         const port = await claimPort({ name: spec.name, label: spec.label, protocol: spec.protocol, preferred: spec.preferred, ...(count > 1 ? { count } : {}) }, deps);
         if (port !== spec.preferred) {
-            if (spec.pinned) throw new Error(`${spec.label} can't use port ${spec.preferred}: something else has it. ${spec.pinned}`);
+            if (spec.pinned) throw new Error(t("service.ports.pinnedTaken", { label: spec.label, port: String(spec.preferred), reason: spec.pinned }));
             moves.push({ label: spec.label, from: spec.preferred, to: port, primary, ...(count > 1 ? { count } : {}) });
         }
         ports.set(spec.name, port);

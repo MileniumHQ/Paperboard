@@ -1,5 +1,6 @@
 import { errorCode } from "@mileniumhq/paperapi";
 import * as nodeFs from "node:fs";
+import { t } from "../lang";
 
 const GB = 1024 ** 3;
 /** What a JVM takes beyond its heap (code, threads, buffers), as measured on a 2 GB Paper server: about 0.7 GB. */
@@ -18,9 +19,9 @@ const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
 export function heapFit(heapGb: number, totalBytes: number): { refuse: string } | { warn: string } | null {
     const total = totalBytes / GB;
     if (heapGb + JVM_OVERHEAD_GB > total)
-        return { refuse: `Memory Allocation is ${gb(heapGb)}, but the server's computer has ${gb(total)} of memory and Java needs about ${gb(JVM_OVERHEAD_GB)} more than it. Lower Memory Allocation in Options to ${gb(Math.max(0.5, Math.floor((total - JVM_OVERHEAD_GB - SYSTEM_RESERVE_GB) * 10) / 10))} or less.` };
+        return { refuse: t("service.memory.refuse", { heap: gb(heapGb), total: gb(total), overhead: gb(JVM_OVERHEAD_GB), limit: gb(Math.max(0.5, Math.floor((total - JVM_OVERHEAD_GB - SYSTEM_RESERVE_GB) * 10) / 10)) }) };
     if (heapGb + JVM_OVERHEAD_GB + SYSTEM_RESERVE_GB > total)
-        return { warn: `[Server] Memory Allocation is ${gb(heapGb)} of the ${gb(total)} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own.` };
+        return { warn: t("service.memory.warn", { heap: gb(heapGb), total: gb(total) }) };
     return null;
 }
 

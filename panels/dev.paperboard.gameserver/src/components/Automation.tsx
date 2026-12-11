@@ -15,6 +15,7 @@ import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import type { AutomationView } from "../service/automation";
 import { useServer } from "../lib/server";
+import { t } from "../lang";
 
 const OFF = "off";
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
@@ -26,7 +27,7 @@ export default function Automation() {
     const read = createRead(() => calls.readAutomation(), { changed: onChanged, message: errorMessage });
     const view = read.value;
 
-    const saves = createSaves({ failed: (err) => showError("Couldn't save the automation settings", errorMessage(err)) });
+    const saves = createSaves({ failed: (err) => showError(t("automation.saveFailed"), errorMessage(err)) });
     // each switch and menu saves its own field; the answer is the whole view
     const field = <K extends "restartAfterCrash" | "dailyRestart" | "autoUpdate">(key: K) =>
         saves.setting<AutomationView[K]>(key, () => view()![key], async (value) => {
@@ -35,17 +36,17 @@ export default function Automation() {
 
     return (
         <>
-            <PaperPageHeader icon="schedule" title="Automation" />
+            <PaperPageHeader icon="schedule" title={t("automation.title")} />
             <Show
                 when={view()}
                 fallback={
-                    <Show when={read.error()} fallback={<PaperText size={2} color="text-subtle">Loading settings…</PaperText>}>
+                    <Show when={read.error()} fallback={<PaperText size={2} color="text-subtle">{t("automation.loading")}</PaperText>}>
                         {(err) => (
                             <PaperError
                                 fill
-                                title="Couldn't load the automation settings"
+                                title={t("automation.loadFailed")}
                                 error={err()}
-                                action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                                action={{ label: t("automation.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }}
                             />
                         )}
                     </Show>
@@ -58,28 +59,28 @@ export default function Automation() {
                     return (
                         <PaperSettingList autoHeight>
                             <PaperSettingItem
-                                title="Restart after a crash"
-                                description="Starts the server again a few seconds after it crashes, or as Paperboard starts if the server stopped while Paperboard was not running. If it crashes 3 times in 10 minutes, it stays stopped until you start it."
+                                title={t("automation.restartAfterCrash.title")}
+                                description={t("automation.restartAfterCrash.description")}
                             >
                                 <PaperToggle checked={restartAfterCrash.value()} onChange={restartAfterCrash.set} />
                             </PaperSettingItem>
                             <PaperSettingItem
-                                title="Daily restart"
-                                description={`Restarts the running server once a day, on ${summary().computerName}'s clock (${current().timeZone}). Players are warned 5 minutes and 1 minute before.`}
+                                title={t("automation.dailyRestart.title")}
+                                description={t("automation.dailyRestart.description", { computer: summary().computerName, timeZone: current().timeZone })}
                             >
                                 <PaperSelectMenu
                                     name="dailyRestart"
                                     value={dailyRestart.value() ?? OFF}
                                     onValueChange={(value) => dailyRestart.set(value === OFF ? null : String(value))}
                                 >
-                                    <PaperSelectMenuItem value={OFF}>Off</PaperSelectMenuItem>
+                                    <PaperSelectMenuItem value={OFF}>{t("automation.dailyRestart.off")}</PaperSelectMenuItem>
                                     <For each={HOURS}>{(hour) => <PaperSelectMenuItem value={hour}>{hourLabel(hour)}</PaperSelectMenuItem>}</For>
                                 </PaperSelectMenu>
                             </PaperSettingItem>
                             <Show when={current().canUpdate}>
                                 <PaperSettingItem
-                                    title="Update automatically"
-                                    description="Installs a new release before the server starts. A running server checks every hour and restarts for one, with 5 minutes' warning when players are on."
+                                    title={t("automation.autoUpdate.title")}
+                                    description={t("automation.autoUpdate.description")}
                                 >
                                     <PaperToggle checked={autoUpdate.value()} onChange={autoUpdate.set} />
                                 </PaperSettingItem>

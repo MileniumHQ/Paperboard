@@ -13,6 +13,7 @@ import {
     PaperText,
     type PaperColor,
 } from "@mileniumhq/paperui";
+import { t } from "../lang";
 
 export interface RosterFilter {
     label: string;
@@ -81,7 +82,7 @@ export default function PlayerRoster<T extends { name: string }>(props: {
                             <PaperInput
                                 fullWidth
                                 icon="search"
-                                placeholder="Player"
+                                placeholder={t("playerRoster.search")}
                                 value={props.search}
                                 onInput={(e) => props.onSearch(e.currentTarget.value)}
                             />
@@ -101,7 +102,7 @@ export default function PlayerRoster<T extends { name: string }>(props: {
                                 when={any()}
                                 fallback={
                                     <PaperFlex padding="full" center>
-                                        <PaperText size={3}>{props.total > 0 ? "No players match these filters." : "No players yet. Players who join show up here."}</PaperText>
+                                        <PaperText size={3}>{props.total > 0 ? t("playerRoster.noMatches") : t("playerRoster.none")}</PaperText>
                                     </PaperFlex>
                                 }
                             >
@@ -118,7 +119,7 @@ export default function PlayerRoster<T extends { name: string }>(props: {
                                     <Index each={props.sections}>
                                         {(section) => (
                                             <Show when={section().players.length > 0}>
-                                                <PaperListLabel as="h3">{section().label} ({section().players.length})</PaperListLabel>
+                                                <PaperListLabel as="h3">{t("playerRoster.sectionHeading", { label: section().label, count: section().players.length })}</PaperListLabel>
                                                 <For each={section().players}>
                                                     {(player) => (
                                                         <PaperListItem

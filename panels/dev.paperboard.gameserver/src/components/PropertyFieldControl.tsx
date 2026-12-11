@@ -11,14 +11,24 @@ import {
 import { hasKnownMcVersion } from "../lib/capabilities";
 import { useServer } from "../lib/server";
 import type { PropertyField } from "../lib/properties";
+import { t } from "../lang";
 
 /** What a number field takes, as the sentence shown while a typed value doesn't fit it. */
 function numberRange(field: PropertyField): string {
-    const kind = field.step === "any" ? "a number" : "a whole number";
-    if (field.min !== undefined && field.max !== undefined) return `Must be ${kind} from ${field.min} to ${field.max}.`;
-    if (field.min !== undefined) return `Must be ${kind} of at least ${field.min}.`;
-    if (field.max !== undefined) return `Must be ${kind} of at most ${field.max}.`;
-    return `Must be ${kind}.`;
+    const whole = field.step !== "any";
+    if (field.min !== undefined && field.max !== undefined) {
+        const range = { min: String(field.min), max: String(field.max) };
+        return whole ? t("propertyField.wholeRange", range) : t("propertyField.numberRange", range);
+    }
+    if (field.min !== undefined) {
+        const least = { min: String(field.min) };
+        return whole ? t("propertyField.wholeAtLeast", least) : t("propertyField.numberAtLeast", least);
+    }
+    if (field.max !== undefined) {
+        const most = { max: String(field.max) };
+        return whole ? t("propertyField.wholeAtMost", most) : t("propertyField.numberAtMost", most);
+    }
+    return whole ? t("propertyField.mustBeWhole") : t("propertyField.mustBeNumber");
 }
 
 /** A field's setting row: its title and its description; the field says why a typed value can't be used. */
@@ -129,7 +139,7 @@ export function FieldControl(props: {
                         min={field.min}
                         max={field.max}
                         value={shown()}
-                        formatValue={(n) => (field.unit ? `${n} ${field.unit}` : String(n))}
+                        formatValue={(n) => (field.unit ? t("propertyField.withUnit", { value: String(n), unit: field.unit }) : String(n))}
                         disabled={!knownVersion()}
                         onInput={setDraft}
                         onChange={(next) => {

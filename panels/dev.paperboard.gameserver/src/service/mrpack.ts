@@ -13,6 +13,7 @@ import {
     overrideTarget,
     packPathKey,
 } from "../core/modpack";
+import { t } from "../lang";
 
 // Reads a downloaded .mrpack without trusting its sizes: the archive is
 // streamed through the unzipper, and only the index and the override
@@ -34,7 +35,7 @@ export interface ExtractedPack {
 }
 
 function fail(reason: string): Error {
-    return new Error(`This modpack cannot be installed: ${reason}`);
+    return new Error(t("service.mrpack.cannotInstall", { reason }));
 }
 
 export async function extractMrpack(opts: {
@@ -63,12 +64,12 @@ export async function extractMrpack(opts: {
     const unzip = new Unzip((file) => {
         if (failure) return;
         if (file.name === INDEX_ENTRY) {
-            if (indexSeen) return stop(file, fail(`it has two ${INDEX_ENTRY} entries`));
+            if (indexSeen) return stop(file, fail(t("service.mrpack.twoIndexes", { entry: INDEX_ENTRY })));
             indexSeen = true;
             file.ondata = (err, data, final) => {
                 if (err) return stop(file, err);
                 indexBytes += data.byteLength;
-                if (indexBytes > MAX_INDEX_BYTES) return stop(file, fail("its index is too large"));
+                if (indexBytes > MAX_INDEX_BYTES) return stop(file, fail(t("service.mrpack.indexTooLarge")));
                 indexChunks.push(data);
                 if (final) indexDone = true;
             };
@@ -84,12 +85,12 @@ export async function extractMrpack(opts: {
         }
         const layer = OVERRIDE_DIRS.findIndex((prefix) => file.name.startsWith(prefix));
         const key = packPathKey(target.path);
-        if (layers[layer]!.has(key)) return stop(file, fail(`it carries ${target.path} twice`));
+        if (layers[layer]!.has(key)) return stop(file, fail(t("service.mrpack.carriesTwice", { path: target.path })));
         fileCount += 1;
-        if (fileCount > MAX_PACK_FILES) return stop(file, fail(`it carries over ${MAX_PACK_FILES} override files`));
+        if (fileCount > MAX_PACK_FILES) return stop(file, fail(t("service.mrpack.tooManyOverrides", { max: String(MAX_PACK_FILES) })));
         layers[layer]!.set(key, target.path);
         if (file.compression !== 0 && file.compression !== 8) {
-            return stop(file, fail(`${target.path} uses an unsupported compression`));
+            return stop(file, fail(t("service.mrpack.unsupportedCompression", { path: target.path })));
         }
 
         const out = nodePath.join(opts.layersDir, String(layer), ...target.path.split("/"));
@@ -106,8 +107,8 @@ export async function extractMrpack(opts: {
             if (err) return stop(file, err);
             written += data.byteLength;
             overrideBytes += data.byteLength;
-            if (written > MAX_OVERRIDE_FILE_BYTES) return stop(file, fail(`${target.path} is over the 64 MiB override limit`));
-            if (overrideBytes > MAX_OVERRIDE_BYTES) return stop(file, fail("its overrides are over the 512 MiB limit"));
+            if (written > MAX_OVERRIDE_FILE_BYTES) return stop(file, fail(t("service.mrpack.fileOverLimit", { path: target.path })));
+            if (overrideBytes > MAX_OVERRIDE_BYTES) return stop(file, fail(t("service.mrpack.overridesOverLimit")));
             chain = chain.then(async () => {
                 await handle!.write(data);
                 if (final) {
@@ -136,7 +137,7 @@ export async function extractMrpack(opts: {
             try {
                 unzip.push(buffer.slice(0, bytesRead), final);
             } catch (err) {
-                failure ??= fail(`the archive is damaged (${errorMessage(err)})`);
+                failure ??= fail(t("service.mrpack.archiveDamaged", { error: errorMessage(err) }));
             }
             // the writes this chunk produced finish before the next is read:
             // memory holds one chunk's worth of inflated data at most
@@ -150,7 +151,7 @@ export async function extractMrpack(opts: {
         for (const handle of openHandles) await handle.close();
     }
 
-    if (!indexSeen || !indexDone) throw fail(`it has no ${INDEX_ENTRY}`);
+    if (!indexSeen || !indexDone) throw fail(t("service.mrpack.noIndex", { entry: INDEX_ENTRY }));
     const bytes = new Uint8Array(indexBytes);
     let offset = 0;
     for (const chunk of indexChunks) {
@@ -162,7 +163,7 @@ export async function extractMrpack(opts: {
     try {
         index = JSON.parse(text);
     } catch (err) {
-        throw fail(`its index is not JSON (${errorMessage(err)})`);
+        throw fail(t("service.mrpack.indexNotJson", { error: errorMessage(err) }));
     }
     return { index, layers, kept };
 }

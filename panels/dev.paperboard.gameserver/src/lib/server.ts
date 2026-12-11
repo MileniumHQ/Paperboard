@@ -12,6 +12,7 @@ import type { GameServerState } from "../service/types";
 import type { PlayerPosition, PlayerStatData } from "../core/players";
 import { serverFields, type Fields } from "../core/state";
 import type { ChatMessage as CoreChatMessage, ServerStatus as CoreServerStatus } from "../core/state";
+import { t } from "../lang";
 
 export type ServerStatus = CoreServerStatus;
 export interface ChatMessage extends CoreChatMessage {}
@@ -71,7 +72,7 @@ export function createServerPage(summary: Accessor<PlacedServer>): ServerPage {
     const [state, setState] = createStateSignal<GameServerState | null>(null);
     const read = async () => {
         const next = await serverStates.read(id);
-        if (!next) throw new Error("Choose a server that has not been removed");
+        if (!next) throw new Error(t("lib.server.removed"));
         setState(next);
     };
     // a push before the read is in: the read answers with it (the keyed state's read hears it)
@@ -81,8 +82,8 @@ export function createServerPage(summary: Accessor<PlacedServer>): ServerPage {
         }),
     );
     // a start, stop or restart that was refused says why
-    const lifecycle = (title: string, run: () => Promise<unknown>) => () => {
-        run().catch((err) => showError(title, errorMessage(err)));
+    const lifecycle = (title: () => string, run: () => Promise<unknown>) => () => {
+        run().catch((err) => showError(title(), errorMessage(err)));
     };
     const fields = serverFields(state);
     // what blocks the whole server stands where it is started (RecoveryNotice), with the way out
@@ -105,16 +106,16 @@ export function createServerPage(summary: Accessor<PlacedServer>): ServerPage {
                 await calls.loadConfig();
                 await read();
             } catch (err) {
-                showError("Couldn't load the server's settings", errorMessage(err));
+                showError(t("lib.server.loadFailed"), errorMessage(err));
             }
         },
         updatePanelConfig: async (patch) => {
             await calls.updatePanelConfig({ patch });
             await read();
         },
-        startServer: lifecycle("Couldn't start the server", () => calls.startServer()),
-        stopServer: lifecycle("Couldn't stop the server", () => calls.stopServer()),
-        restartServer: lifecycle("Couldn't restart the server", () => calls.restartServer()),
+        startServer: lifecycle(() => t("lib.server.startFailed"), () => calls.startServer()),
+        stopServer: lifecycle(() => t("lib.server.stopFailed"), () => calls.stopServer()),
+        restartServer: lifecycle(() => t("lib.server.restartFailed"), () => calls.restartServer()),
     };
 }
 
@@ -123,6 +124,6 @@ export const ServerContext = createContext<ServerPage>();
 /** The server the page is open on; only a server's own view has one. */
 export function useServer(): ServerPage {
     const server = useContext(ServerContext);
-    if (!server) throw new Error("This part of the page belongs to a server's page, and none is open");
+    if (!server) throw new Error(t("lib.server.noneOpen"));
     return server;
 }

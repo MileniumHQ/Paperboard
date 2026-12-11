@@ -1,3 +1,4 @@
+import { t } from "../lang";
 // The static facts about every server software the panel can run: what it
 // is called, how it looks in a picker, where its add-ons live and how its
 // worlds are laid out. Pure data with no network or SDK imports, so the UI,
@@ -56,8 +57,9 @@ export const SOFTWARE: Readonly<Record<ServerSoftwareType, SoftwareInfo>> = {
     vanilla: {
         id: "vanilla",
         name: "Vanilla",
-        description:
-            "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support.",
+        get description() {
+            return t("software.catalog.vanilla.description");
+        },
         icon: { symbol: "deployed_code" },
         addons: null,
         worldLayout: "vanilla-split",
@@ -65,8 +67,9 @@ export const SOFTWARE: Readonly<Record<ServerSoftwareType, SoftwareInfo>> = {
     paper: {
         id: "paper",
         name: "Paper",
-        description:
-            "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
+        get description() {
+            return t("software.catalog.paper.description");
+        },
         icon: { src: "assets/paper.png" },
         addons: { kind: "plugin", dir: "plugins", projectType: "plugin", modrinthLoader: "paper" },
         worldLayout: "bukkit-split",
@@ -75,8 +78,9 @@ export const SOFTWARE: Readonly<Record<ServerSoftwareType, SoftwareInfo>> = {
     fabric: {
         id: "fabric",
         name: "Fabric",
-        description:
-            "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
+        get description() {
+            return t("software.catalog.fabric.description");
+        },
         icon: { src: "assets/fabric.png" },
         addons: MODS("fabric"),
         worldLayout: "vanilla-split",
@@ -84,8 +88,9 @@ export const SOFTWARE: Readonly<Record<ServerSoftwareType, SoftwareInfo>> = {
     neoforge: {
         id: "neoforge",
         name: "NeoForge",
-        description:
-            "Mod loader for large content mods and most modern modpacks.",
+        get description() {
+            return t("software.catalog.neoforge.description");
+        },
         icon: { src: "assets/neoforge.png", pixelated: true },
         addons: MODS("neoforge"),
         worldLayout: "vanilla-split",
@@ -93,8 +98,9 @@ export const SOFTWARE: Readonly<Record<ServerSoftwareType, SoftwareInfo>> = {
     forge: {
         id: "forge",
         name: "Forge",
-        description:
-            "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge.",
+        get description() {
+            return t("software.catalog.forge.description");
+        },
         icon: { mask: "assets/forge.png" },
         addons: MODS("forge"),
         worldLayout: "vanilla-split",

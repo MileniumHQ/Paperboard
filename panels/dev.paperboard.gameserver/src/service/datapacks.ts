@@ -23,6 +23,7 @@ import { UPLOAD_RECORDS_KEY, parseUploadRecords } from "../core/addonUpload";
 import { forgetUploads } from "./uploadRecords";
 import { modrinthVersions } from "./modrinth";
 import { endpoint } from "../lib/endpoints";
+import { t } from "../lang";
 
 
 // The Datapacks tab's owner: lists the active world's datapacks/ folder,
@@ -76,7 +77,7 @@ export async function datapacksDir(deps: Pick<DatapackDeps, "levelName">): Promi
     const world = await deps.levelName();
     const relative = `${world}/datapacks`;
     if (!isListableDirArg(relative)) {
-        throw new Error(`level-name ${JSON.stringify(world)} is not a folder Paperboard can use`);
+        throw new Error(t("service.datapacks.badLevelName", { name: JSON.stringify(world) }));
     }
     return { world, relative };
 }
@@ -134,7 +135,7 @@ export async function listDatapackVersions(
     deps: Pick<DatapackDeps, "fetchJson">,
 ): Promise<ModrinthVersion[]> {
     const id = assertModrinthId(projectId, "Project");
-    if (!mcVersion) throw new Error("Choose a server version before installing datapacks.");
+    if (!mcVersion) throw new Error(t("service.datapacks.chooseVersion"));
     const raw = await modrinthVersions(deps.fetchJson, id, { loaders: [DATAPACK_LOADER], gameVersions: [mcVersion] });
     return raw.map(parseModrinthVersion).filter((v): v is ModrinthVersion => v !== null);
 }
@@ -153,19 +154,19 @@ export async function installDatapack(
     const project = parseModrinthProject(
         await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(requested)}`),
     );
-    if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error("Modrinth answered with a different project");
+    if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error(t("service.datapacks.differentProject"));
     const projectId = project.projectId;
     const versions = await listDatapackVersions(projectId, mcVersion, deps);
     const { version, file } = pickDatapackBuild(versions, mcVersion, versionId);
     if (version.projectId !== projectId) {
-        throw new Error("Modrinth answered with a different project's version");
+        throw new Error(t("service.datapacks.differentVersion"));
     }
 
     const root = await deps.serverDir();
     const { world, relative } = await datapacksDir(deps);
     const target = `${relative}/${file.filename}`;
     if (await exists(nodePath.join(root, ...target.split("/")), fs)) {
-        throw new Error(`${file.filename} is already in ${relative}/`);
+        throw new Error(t("service.datapacks.alreadyThere", { name: file.filename, folder: relative }));
     }
     await deps.download({ url: file.url, targetPath: target, sha1: file.sha1, sha512: file.sha512 });
     await updateRecords(deps, (records) => {

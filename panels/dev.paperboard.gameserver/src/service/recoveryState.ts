@@ -1,4 +1,5 @@
 import type { Server } from "./server";
+import { t } from "../lang";
 
 // Whether the last interrupted install or modpack change could be settled
 // (recovery.ts): while it could not, the server folder is in an unknown
@@ -9,5 +10,5 @@ import type { Server } from "./server";
 export function assertRecoverySettled(ctx: Server, doing: string): void {
     const blocked = ctx.state.recoveryBlock;
     if (blocked === null) return;
-    throw new Error(`${blocked}. Retry the recovery from the Overview tab before ${doing}.`);
+    throw new Error(t("service.recoveryState.retry", { blocked, doing }));
 }

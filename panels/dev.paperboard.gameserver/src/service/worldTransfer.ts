@@ -21,6 +21,7 @@ import {
 import { assertShellSafeLevelName } from "../core/worlds";
 import { withSavingPaused } from "../games/minecraft/saving";
 import { resolveLevelName } from "./worlds";
+import { t } from "../lang";
 
 // Worlds as zip files: a download zips a world's folders into the transfer
 // folder for the page to export; an upload is a zip the page imported
@@ -30,7 +31,7 @@ import { resolveLevelName } from "./worlds";
 const READ_CHUNK = 64 * 1024;
 
 async function exclusive<T>(ctx: Server, work: () => Promise<T>): Promise<T> {
-    if (minecraftOf(ctx).transferring) throw new Error("Another world upload or download is running");
+    if (minecraftOf(ctx).transferring) throw new Error(t("service.worldTransfer.busy"));
     minecraftOf(ctx).transferring = true;
     try {
         return await work();
@@ -45,7 +46,7 @@ const serverDir = (ctx: Server) => ctx.root();
 function transferFile(root: string, name: unknown): string {
     const clean = String(name ?? "");
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.zip$/.test(clean) || clean.includes("..")) {
-        throw new Error("That is not a world transfer file");
+        throw new Error(t("service.worldTransfer.notTransferFile"));
     }
     return nodePath.join(root, WORLD_TRANSFER_DIR, clean);
 }
@@ -60,7 +61,7 @@ async function listFiles(root: string, folder: string): Promise<string[]> {
             // links and devices are not world data; a link could point anywhere
             else if (entry.isFile() && !skipOnExport(path)) out.push(path);
             if (out.length > MAX_WORLD_EXPORT_ENTRIES) {
-                throw new Error(`This world has over ${MAX_WORLD_EXPORT_ENTRIES} files, more than one download can hold`);
+                throw new Error(t("service.worldTransfer.tooManyFiles", { max: String(MAX_WORLD_EXPORT_ENTRIES) }));
             }
         }
     };
@@ -82,7 +83,7 @@ export function exportWorld(ctx: Server, levelName: unknown): Promise<{ file: st
             const stat = await unlessMissing(nodeFs.lstat(nodePath.join(root, `${name}${suffix}`)), null);
             if (stat?.isDirectory()) folders.push(`${name}${suffix}`);
         }
-        if (!folders.includes(name)) throw new Error(`There is no world folder named "${name}"`);
+        if (!folders.includes(name)) throw new Error(t("service.worldTransfer.noFolder", { name }));
 
         await nodeFs.mkdir(nodePath.join(root, WORLD_TRANSFER_DIR), { recursive: true });
         const file = `${name.replace(/[^A-Za-z0-9_-]/g, "_")}.zip`;
@@ -103,7 +104,7 @@ export async function writeZip(root: string, folders: string[], target: string):
     const paths: string[] = [];
     for (const folder of folders) paths.push(...(await listFiles(root, folder)));
     if (paths.length > MAX_WORLD_EXPORT_ENTRIES) {
-        throw new Error(`This world has over ${MAX_WORLD_EXPORT_ENTRIES} files, more than one download can hold`);
+        throw new Error(t("service.worldTransfer.tooManyFiles", { max: String(MAX_WORLD_EXPORT_ENTRIES) }));
     }
 
     const { Zip, ZipDeflate, ZipPassThrough } = await loadZip();
@@ -116,7 +117,7 @@ export async function writeZip(root: string, folders: string[], target: string):
         if (failure || data.byteLength === 0) return;
         written += data.byteLength;
         if (written > MAX_WORLD_EXPORT_BYTES) {
-            failure ??= new Error("This world is over 2 GB zipped, more than one download can hold");
+            failure ??= new Error(t("service.worldTransfer.tooLargeZipped"));
             return;
         }
         pending = pending.then(() => out.write(data).then(() => undefined));
@@ -171,7 +172,7 @@ export function importWorld(ctx: Server, file: unknown, requestedName: unknown):
         try {
             const taken = new Set((await nodeFs.readdir(root)).map((entry) => entry.toLowerCase()));
             for (const suffix of DIMENSION_SUFFIXES) {
-                if (taken.has(`${name}${suffix}`.toLowerCase())) throw new Error(`A world or folder named "${name}${suffix}" already exists`);
+                if (taken.has(`${name}${suffix}`.toLowerCase())) throw new Error(t("service.worldTransfer.nameTaken", { name: `${name}${suffix}` }));
             }
             const plan = planWorldImport(await zipEntryNames(archive), name);
             const staging = nodePath.join(root, WORLD_TRANSFER_DIR, `import-${randomUUID()}`);
@@ -213,7 +214,7 @@ async function readZip(archive: string, onFile: (file: UnzipFile) => void, settl
             try {
                 unzip.push(buffer.slice(0, bytesRead), final);
             } catch (err) {
-                throw new Error(`This zip is damaged: ${errorMessage(err)}`);
+                throw new Error(t("service.worldTransfer.zipDamaged", { error: errorMessage(err) }));
             }
             await settle();
             if (final) break;
@@ -227,7 +228,7 @@ export async function zipEntryNames(archive: string): Promise<string[]> {
     const names: string[] = [];
     let failure: Error | null = null;
     await readZip(archive, (file) => {
-        if (names.length >= MAX_WORLD_IMPORT_ENTRIES) failure ??= new Error(`This zip holds over ${MAX_WORLD_IMPORT_ENTRIES} files`);
+        if (names.length >= MAX_WORLD_IMPORT_ENTRIES) failure ??= new Error(t("service.worldTransfer.zipTooManyFiles", { max: String(MAX_WORLD_IMPORT_ENTRIES) }));
         else names.push(file.name);
     }, async () => {
         if (failure) throw failure;
@@ -255,7 +256,7 @@ export async function unpack(archive: string, staging: string, targets: Map<stri
             if (failure) return;
             const target = targets.get(file.name);
             if (!target) return;
-            if (file.compression !== 0 && file.compression !== 8) return stop(file, new Error(`${file.name} uses a compression Paperboard cannot read`));
+            if (file.compression !== 0 && file.compression !== 8) return stop(file, new Error(t("service.worldTransfer.unsupportedCompression", { name: file.name })));
             const out = nodePath.join(staging, ...target.split("/"));
             let handle: nodeFs.FileHandle | null = null;
             let chain: Promise<void> = (async () => {
@@ -268,7 +269,7 @@ export async function unpack(archive: string, staging: string, targets: Map<stri
             file.ondata = (err, data, final) => {
                 if (err) return stop(file, err);
                 total += data.byteLength;
-                if (total > MAX_WORLD_IMPORT_BYTES) return stop(file, new Error("This world unpacks to over 16 GB"));
+                if (total > MAX_WORLD_IMPORT_BYTES) return stop(file, new Error(t("service.worldTransfer.unpacksTooLarge")));
                 chain = chain.then(async () => {
                     await handle!.write(data);
                     if (final) {

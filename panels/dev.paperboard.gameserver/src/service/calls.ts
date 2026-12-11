@@ -8,11 +8,12 @@ import { listServerFiles, readServerFile, writeServerFile } from "./serverFiles"
 import { listLogFiles, readLogFile } from "./logs";
 import { loadServerOptions } from "./options";
 import { automationView, readAutomation, writeAutomation } from "./automation";
+import { t } from "../lang";
 const loaderDeps = (ctx: Server) => ({ serverDir: () => ctx.root() });
 /** Says a message in the game's chat; one line here, and each game refuses what its console would read as a second command. */
 export async function sayInChat(ctx: Server, message: unknown): Promise<string> {
     const msg = assertSingleLine(String(message ?? "").trim(), "chat message", 500);
-    if (!msg) throw new Error("Message is required");
+    if (!msg) throw new Error(t("service.calls.messageRequired"));
     await sendChatMessage(ctx, msg);
     return msg;
 }
@@ -76,7 +77,7 @@ export const sharedCalls: ServerCalls = {
         inputs: { path?: string; text?: string; version?: string },
     ) => {
         if (ctx.game.isMutating()) {
-            throw new Error("A server install is running; save files once it finishes.");
+            throw new Error(t("service.calls.installRunning"));
         }
         await ctx.game.assertFileAccess?.(inputs?.path, true);
         const running = ctx.state.serverStatus !== "offline";

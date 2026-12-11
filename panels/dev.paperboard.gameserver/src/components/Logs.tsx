@@ -18,6 +18,7 @@ import { useServer } from "../lib/server";
 import type { ServerCalls } from "../lib/api";
 import { logLabel } from "../core/logs";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 // Historical server logs: pick an archive (or latest.log), filter, read.
 // Logs rotate on server start, so the list can change under us — a manual
@@ -86,12 +87,12 @@ export default function Logs() {
 
     return (
         <>
-            <PaperPageHeader icon="description" title="Logs">
+            <PaperPageHeader icon="description" title={t("logs.title")}>
                 <PaperButton
                     disabled={loading()}
                     onClick={() => void loadFiles(selected())}>
                     <PaperIcon>refresh</PaperIcon>
-                    Refresh
+                    {t("logs.refresh")}
                 </PaperButton>
             </PaperPageHeader>
 
@@ -117,7 +118,7 @@ export default function Logs() {
                         <PaperInput
                             fullWidth
                             icon="search"
-                            placeholder="Text"
+                            placeholder={t("logs.filter")}
                             value={filter()}
                             onInput={(e) => setFilter(e.currentTarget.value)}
                         />
@@ -129,9 +130,9 @@ export default function Logs() {
             <Show when={content() && listError()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't list the logs"
+                        title={t("logs.listFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: loading(), onClick: () => void loadFiles(selected()) }}
+                        action={{ label: t("logs.tryAgain"), disabled: loading(), onClick: () => void loadFiles(selected()) }}
                     />
                 )}
             </Show>
@@ -145,10 +146,10 @@ export default function Logs() {
                                     icon="description"
                                     title={
                                         files() === null
-                                            ? "Loading logs..."
+                                            ? t("logs.loading")
                                             : files()!.length === 0
-                                              ? "No log files yet."
-                                              : "Select a log file."
+                                              ? t("logs.none")
+                                              : t("logs.select")
                                     }
                                 />
                             }
@@ -157,9 +158,9 @@ export default function Logs() {
                                 {(err) => (
                                     <PaperError
                                         fill
-                                        title="Couldn't list the logs"
+                                        title={t("logs.listFailed")}
                                         error={err()}
-                                        action={{ label: "Try again", disabled: loading(), onClick: () => void loadFiles(selected()) }}
+                                        action={{ label: t("logs.tryAgain"), disabled: loading(), onClick: () => void loadFiles(selected()) }}
                                     />
                                 )}
                             </Match>
@@ -167,9 +168,9 @@ export default function Logs() {
                                 {(err) => (
                                     <PaperError
                                         fill
-                                        title="Couldn't read this log"
+                                        title={t("logs.readFailed")}
                                         error={err()}
-                                        action={{ label: "Try again", disabled: loading(), onClick: () => void loadFiles(selected()) }}
+                                        action={{ label: t("logs.tryAgain"), disabled: loading(), onClick: () => void loadFiles(selected()) }}
                                     />
                                 )}
                             </Match>

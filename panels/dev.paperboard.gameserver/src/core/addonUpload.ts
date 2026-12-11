@@ -1,4 +1,5 @@
 import { WORLD_TRANSFER_DIR } from "./worldArchive";
+import { t } from "../lang";
 
 // Add-ons the user uploads from disk. The page copies the picked files into
 // a staging folder of the server folder; the service checks every one and
@@ -45,8 +46,6 @@ export const ARCHIVE_MARKERS: Record<ArchiveKind, readonly string[]> = {
     datapack: ["pack.mcmeta"],
 };
 
-const NOUN: Record<ArchiveKind, string> = { plugin: "a plugin", mod: "a mod", datapack: "a datapack" };
-
 /** An entry name that would leave the folder it unpacks into, or that no OS accepts. */
 export function unsafeEntryName(name: string): boolean {
     return (
@@ -64,12 +63,19 @@ export function unsafeEntryName(name: string): boolean {
  */
 export function archiveProblem(entryNames: readonly string[], kind: ArchiveKind, label: string): string | null {
     const unsafe = entryNames.find(unsafeEntryName);
-    if (unsafe !== undefined) return `${label} holds a path that leaves its folder (${JSON.stringify(unsafe)}), so it was not added.`;
+    if (unsafe !== undefined) return t("core.addonUpload.unsafePath", { label, path: JSON.stringify(unsafe) });
     const markers = ARCHIVE_MARKERS[kind];
     if (entryNames.some((name) => markers.includes(name))) return null;
-    const list = markers.length === 1 ? markers[0]! : `${markers.slice(0, -1).join(", ")} or ${markers.at(-1)}`;
+    const list = markers.length === 1 ? markers[0]! : t("core.addonUpload.markerList", { rest: markers.slice(0, -1).join(", "), last: markers.at(-1)! });
     // a datapack zipped as its folder is the usual slip: the marker is one level down
     const nested = entryNames.find((name) => markers.some((marker) => name.split("/").length === 2 && name.endsWith(`/${marker}`)));
-    const hint = nested ? ` ${markers[0]} is inside "${nested.split("/")[0]}/"; zip the folder's contents, not the folder.` : "";
-    return `${label} is not ${NOUN[kind]}: it has no ${list} at its top.${hint}`;
+    const hint = nested ? ` ${t("core.addonUpload.nestedHint", { marker: markers[0]!, folder: nested.split("/")[0]! })}` : "";
+    switch (kind) {
+        case "plugin":
+            return `${t("core.addonUpload.notPlugin", { label, list })}${hint}`;
+        case "mod":
+            return `${t("core.addonUpload.notMod", { label, list })}${hint}`;
+        case "datapack":
+            return `${t("core.addonUpload.notDatapack", { label, list })}${hint}`;
+    }
 }

@@ -20,6 +20,7 @@ import type { DetailTarget } from "./state";
 import { errorMessage } from "../../lib/failure";
 import { createServedPicture } from "../../lib/pictures";
 import PictureAvatar from "../PictureAvatar";
+import { t } from "../../lang";
 
 /** What a kind adds to its project page: buttons beside Uninstall, and a notice under the header. */
 export type DetailExtras = (entry: InstalledAddon, close: () => void) => { actions: JSX.Element; notice: JSX.Element };
@@ -39,7 +40,7 @@ function BodyPicture(props: { image: MarkdownImage }) {
             when={picture.src()}
             fallback={
                 <Show when={picture.error()} fallback={<PaperText as="span" color="text-subtle">{props.image.alt}</PaperText>}>
-                    {(err) => <PaperError title="Couldn't load a picture in the description" error={err()} />}
+                    {(err) => <PaperError title={t("addons.detail.pictureFailedTitle")} error={err()} />}
                 </Show>
             }
         >
@@ -125,7 +126,7 @@ export function AddonDetail<Meta>(props: {
                                 <PaperEffect variant="success">
                                     <PaperButton variant="success" disabled={props.busy} onClick={() => props.onInstall(target)}>
                                         <PaperIcon>{props.busy ? "hourglass_top" : "download"}</PaperIcon>
-                                        Install
+                                        {t("common.install")}
                                     </PaperButton>
                                 </PaperEffect>
                             }
@@ -136,7 +137,7 @@ export function AddonDetail<Meta>(props: {
                                     <PaperEffect variant="danger">
                                         <PaperButton variant="danger" disabled={props.busy} onClick={() => props.onRemove(entry)}>
                                             <PaperIcon>delete</PaperIcon>
-                                            Uninstall
+                                            {t("common.uninstall")}
                                         </PaperButton>
                                     </PaperEffect>
                                 </PaperFlex>
@@ -151,37 +152,37 @@ export function AddonDetail<Meta>(props: {
                         fallback={
                             <PaperFlex direction="column" gap="onefourth">
                                 <PaperText size={3} weight={700}>
-                                    About
+                                    {t("addons.detail.about")}
                                 </PaperText>
                                 <PaperText size={2} color="text-subtle">
                                     {target.local?.uploaded
-                                        ? `You uploaded this file. ${props.kind.source.name} has no record of it, so there are no details or updates to show.`
-                                        : `This file was added outside Paperboard. ${props.kind.source.name} has no record of it, so there are no details or updates to show.`}
+                                        ? t("addons.detail.uploadedNote", { source: props.kind.source.name })
+                                        : t("addons.detail.outsideNote", { source: props.kind.source.name })}
                                 </PaperText>
                             </PaperFlex>
                         }
                     >
                         <PaperFlex direction="column" gap="onefourth">
                             <PaperText size={3} weight={700}>
-                                About
+                                {t("addons.detail.about")}
                             </PaperText>
                             <Show
                                 when={!loading()}
                                 fallback={
                                     <PaperText size={2} color="text-subtle">
-                                        Loading details from {props.kind.source.name}...
+                                        {t("addons.detail.loading", { source: props.kind.source.name })}
                                     </PaperText>
                                 }
                             >
                                 <Show
                                     when={project()?.body}
                                     fallback={
-                                        <Show when={loadError()} fallback={<PaperText size={2} color="text-subtle">No description provided.</PaperText>}>
+                                        <Show when={loadError()} fallback={<PaperText size={2} color="text-subtle">{t("addons.detail.noDescription")}</PaperText>}>
                                             {(err) => (
                                                 <PaperError
-                                                    title="Couldn't load the details"
+                                                    title={t("addons.detail.loadFailedTitle")}
                                                     error={err()}
-                                                    action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                                                    action={{ label: t("addons.detail.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }}
                                                 />
                                             )}
                                         </Show>
@@ -201,7 +202,7 @@ export function AddonDetail<Meta>(props: {
 
                         <PaperFlex direction="column" gap="onefourth">
                             <PaperText size={3} weight={700}>
-                                Information
+                                {t("addons.detail.information")}
                             </PaperText>
                             <PaperTable>
                                 <tbody>
@@ -214,13 +215,13 @@ export function AddonDetail<Meta>(props: {
                                         )}
                                     </For>
                                     <tr>
-                                        <th>Installed Version</th>
+                                        <th>{t("addons.detail.installedVersion")}</th>
                                         <td>
                                             {entry()?.version
-                                                ? `v${entry()!.version}`
+                                                ? t("addons.detail.version", { version: entry()!.version! })
                                                 : entry()
-                                                  ? "Unknown (installed outside Paperboard)"
-                                                  : "Not installed"}
+                                                  ? t("addons.detail.unknownVersion")
+                                                  : t("addons.detail.notInstalled")}
                                         </td>
                                     </tr>
                                 </tbody>

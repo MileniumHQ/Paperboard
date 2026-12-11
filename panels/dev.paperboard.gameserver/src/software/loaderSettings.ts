@@ -1,4 +1,5 @@
 import type { ServerSoftwareType } from "./catalog";
+import { t } from "../lang";
 
 // Settings each server software keeps in its own config files, shown on
 // the Loader tab. Every entry names a key the software itself writes:
@@ -64,9 +65,6 @@ export interface LoaderSettingsInfo {
     emptyMessage: string;
 }
 
-const CRASH_GUARD_WARNING =
-    "The software's own warning: this could break everything, use sparingly. It hides the crash instead of fixing the mod.";
-
 // ─── Paper ────────────────────────────────────────────────────────────
 
 const PAPER_FILES: LoaderFile[] = [
@@ -81,29 +79,29 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.anti-xray",
         file: "paper-world",
         path: ["anticheat", "anti-xray", "enabled"],
-        title: "Anti-Xray",
-        description: "Hides ores from x-ray clients and texture packs.",
+        get title() { return t("software.loaderSettings.paper.antiXray.title"); },
+        get description() { return t("software.loaderSettings.paper.antiXray.description"); },
         control: "toggle",
     },
     {
         id: "paper.anti-xray-mode",
         file: "paper-world",
         path: ["anticheat", "anti-xray", "engine-mode"],
-        title: "Anti-Xray mode",
-        description: "How hidden ores are disguised.",
+        get title() { return t("software.loaderSettings.paper.antiXrayMode.title"); },
+        get description() { return t("software.loaderSettings.paper.antiXrayMode.description"); },
         control: "select",
         options: [
-            { value: "1", label: "Hide ores behind stone" },
-            { value: "2", label: "Fill with fake ores" },
-            { value: "3", label: "Fake ores per chunk layer" },
+            { value: "1", get label() { return t("software.loaderSettings.paper.antiXrayMode.options.hideOresBehindStone"); } },
+            { value: "2", get label() { return t("software.loaderSettings.paper.antiXrayMode.options.fillWithFakeOres"); } },
+            { value: "3", get label() { return t("software.loaderSettings.paper.antiXrayMode.options.fakeOresPerChunkLayer"); } },
         ],
     },
     {
         id: "paper.redstone",
         file: "paper-world",
         path: ["misc", "redstone-implementation"],
-        title: "Redstone implementation",
-        description: "The redstone implementation the server uses. The alternatives are faster but can behave differently from vanilla.",
+        get title() { return t("software.loaderSettings.paper.redstone.title"); },
+        get description() { return t("software.loaderSettings.paper.redstone.description"); },
         control: "select",
         options: [
             { value: "VANILLA", label: "Vanilla" },
@@ -115,24 +113,24 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.per-player-mob-spawns",
         file: "paper-world",
         path: ["entities", "spawning", "per-player-mob-spawns"],
-        title: "Per-player mob spawns",
-        description: "Count the mob limit per player instead of for the whole server.",
+        get title() { return t("software.loaderSettings.paper.perPlayerMobSpawns.title"); },
+        get description() { return t("software.loaderSettings.paper.perPlayerMobSpawns.description"); },
         control: "toggle",
     },
     {
         id: "paper.optimize-explosions",
         file: "paper-world",
         path: ["environment", "optimize-explosions"],
-        title: "Optimize explosions",
-        description: "Cache entity lookups during an explosion instead of recalculating them throughout.",
+        get title() { return t("software.loaderSettings.paper.optimizeExplosions.title"); },
+        get description() { return t("software.loaderSettings.paper.optimizeExplosions.description"); },
         control: "toggle",
     },
     {
         id: "paper.max-entity-collisions",
         file: "paper-world",
         path: ["collisions", "max-entity-collisions"],
-        title: "Max entity collisions",
-        description: "Stop processing collisions for an entity after this many.",
+        get title() { return t("software.loaderSettings.paper.maxEntityCollisions.title"); },
+        get description() { return t("software.loaderSettings.paper.maxEntityCollisions.description"); },
         control: "number",
         min: 0,
         max: 1000,
@@ -141,8 +139,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.mob-spawner-tick-rate",
         file: "paper-world",
         path: ["tick-rates", "mob-spawner"],
-        title: "Mob spawner tick rate",
-        description: "How often mob spawners tick, in ticks. -1 disables all spawners.",
+        get title() { return t("software.loaderSettings.paper.mobSpawnerTickRate.title"); },
+        get description() { return t("software.loaderSettings.paper.mobSpawnerTickRate.description"); },
         control: "number",
         min: -1,
         max: 72000,
@@ -151,40 +149,40 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.loot-replenish",
         file: "paper-world",
         path: ["lootables", "auto-replenish"],
-        title: "Refill loot chests",
-        description: "Automatically replenish lootable containers.",
+        get title() { return t("software.loaderSettings.paper.lootReplenish.title"); },
+        get description() { return t("software.loaderSettings.paper.lootReplenish.description"); },
         control: "toggle",
     },
     {
         id: "paper.treasure-maps",
         file: "paper-world",
         path: ["environment", "treasure-maps", "enabled"],
-        title: "Treasure maps",
-        description: "Villagers trade treasure maps, and treasure maps from chests lead to a feature.",
+        get title() { return t("software.loaderSettings.paper.treasureMaps.title"); },
+        get description() { return t("software.loaderSettings.paper.treasureMaps.description"); },
         control: "toggle",
     },
     {
         id: "paper.enderpearl-exploit",
         file: "paper-world",
         path: ["fixes", "disable-unloaded-chunk-enderpearl-exploit"],
-        title: "Fix unloaded-chunk ender pearls",
-        description: "Ender pearls in unloaded chunks stop remembering who threw them.",
+        get title() { return t("software.loaderSettings.paper.enderpearlExploit.title"); },
+        get description() { return t("software.loaderSettings.paper.enderpearlExploit.description"); },
         control: "toggle",
     },
     {
         id: "paper.end-credits",
         file: "paper-world",
         path: ["misc", "disable-end-credits"],
-        title: "Skip end credits",
-        description: "Never show the end credits when leaving the End.",
+        get title() { return t("software.loaderSettings.paper.endCredits.title"); },
+        get description() { return t("software.loaderSettings.paper.endCredits.description"); },
         control: "toggle",
     },
     {
         id: "paper.max-joins-per-tick",
         file: "paper-global",
         path: ["misc", "max-joins-per-tick"],
-        title: "Max joins per tick",
-        description: "Players joining beyond this in one tick wait for the next tick; they are not kicked.",
+        get title() { return t("software.loaderSettings.paper.maxJoinsPerTick.title"); },
+        get description() { return t("software.loaderSettings.paper.maxJoinsPerTick.description"); },
         control: "number",
         min: 1,
         max: 1000,
@@ -193,8 +191,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.chunk-load-rate",
         file: "paper-global",
         path: ["chunk-loading-basic", "player-max-chunk-load-rate"],
-        title: "Chunk load rate per player",
-        description: "The most chunks per second loaded (or generated) for one player. -1 removes the limit.",
+        get title() { return t("software.loaderSettings.paper.chunkLoadRate.title"); },
+        get description() { return t("software.loaderSettings.paper.chunkLoadRate.description"); },
         control: "number",
         min: -1,
         max: 10000,
@@ -203,8 +201,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.chunk-send-rate",
         file: "paper-global",
         path: ["chunk-loading-basic", "player-max-chunk-send-rate"],
-        title: "Chunk send rate per player",
-        description: "The most chunks per second sent to one player. -1 removes the limit.",
+        get title() { return t("software.loaderSettings.paper.chunkSendRate.title"); },
+        get description() { return t("software.loaderSettings.paper.chunkSendRate.description"); },
         control: "number",
         min: -1,
         max: 10000,
@@ -213,35 +211,35 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "paper.piston-duplication",
         file: "paper-global",
         path: ["unsupported-settings", "allow-piston-duplication"],
-        title: "Allow piston duplication",
-        description: "Allow duplicating TNT, carpets and rails with pistons. Does not control sand duplication.",
+        get title() { return t("software.loaderSettings.paper.pistonDuplication.title"); },
+        get description() { return t("software.loaderSettings.paper.pistonDuplication.description"); },
         control: "toggle",
-        warning: "Unsupported by Paper: re-enables a vanilla exploit.",
+        get warning() { return t("software.loaderSettings.paper.exploitWarning"); },
     },
     {
         id: "paper.headless-pistons",
         file: "paper-global",
         path: ["unsupported-settings", "allow-headless-pistons"],
-        title: "Allow headless pistons",
-        description: "Allow creating headless pistons, often used to break permanent blocks.",
+        get title() { return t("software.loaderSettings.paper.headlessPistons.title"); },
+        get description() { return t("software.loaderSettings.paper.headlessPistons.description"); },
         control: "toggle",
-        warning: "Unsupported by Paper: re-enables a vanilla exploit.",
+        get warning() { return t("software.loaderSettings.paper.exploitWarning"); },
     },
     {
         id: "paper.permanent-block-break",
         file: "paper-global",
         path: ["unsupported-settings", "allow-permanent-block-break-exploits"],
-        title: "Allow breaking permanent blocks",
-        description: "Allow vanilla exploits that break bedrock, end portal frames and similar blocks.",
+        get title() { return t("software.loaderSettings.paper.permanentBlockBreak.title"); },
+        get description() { return t("software.loaderSettings.paper.permanentBlockBreak.description"); },
         control: "toggle",
-        warning: "Unsupported by Paper: re-enables a vanilla exploit.",
+        get warning() { return t("software.loaderSettings.paper.exploitWarning"); },
     },
     {
         id: "spigot.item-despawn-rate",
         file: "spigot",
         path: ["world-settings", "default", "item-despawn-rate"],
-        title: "Item despawn time",
-        description: "Ticks before a dropped item despawns (20 ticks = 1 second).",
+        get title() { return t("software.loaderSettings.spigot.itemDespawnRate.title"); },
+        get description() { return t("software.loaderSettings.spigot.itemDespawnRate.description"); },
         control: "number",
         min: 0,
         max: 72000,
@@ -250,8 +248,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "spigot.item-merge-radius",
         file: "spigot",
         path: ["world-settings", "default", "merge-radius", "item"],
-        title: "Item merge radius",
-        description: "Range in blocks within which dropped items combine.",
+        get title() { return t("software.loaderSettings.spigot.itemMergeRadius.title"); },
+        get description() { return t("software.loaderSettings.spigot.itemMergeRadius.description"); },
         control: "number",
         min: 0,
         max: 16,
@@ -261,8 +259,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "spigot.mob-spawn-range",
         file: "spigot",
         path: ["world-settings", "default", "mob-spawn-range"],
-        title: "Mob spawn range",
-        description: "Range in chunks from a player where mobs can spawn.",
+        get title() { return t("software.loaderSettings.spigot.mobSpawnRange.title"); },
+        get description() { return t("software.loaderSettings.spigot.mobSpawnRange.description"); },
         control: "number",
         min: 1,
         max: 32,
@@ -271,8 +269,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "spigot.max-tnt-per-tick",
         file: "spigot",
         path: ["world-settings", "default", "max-tnt-per-tick"],
-        title: "Max TNT per tick",
-        description: "How many TNT to process per tick. 0 or less disables the limit.",
+        get title() { return t("software.loaderSettings.spigot.maxTntPerTick.title"); },
+        get description() { return t("software.loaderSettings.spigot.maxTntPerTick.description"); },
         control: "number",
         min: -1,
         max: 100000,
@@ -281,16 +279,16 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "bukkit.allow-end",
         file: "bukkit",
         path: ["settings", "allow-end"],
-        title: "Allow the End",
-        description: "Load End dimensions.",
+        get title() { return t("software.loaderSettings.bukkit.allowEnd.title"); },
+        get description() { return t("software.loaderSettings.bukkit.allowEnd.description"); },
         control: "toggle",
     },
     {
         id: "bukkit.monster-limit",
         file: "bukkit",
         path: ["spawn-limits", "monsters"],
-        title: "Monster spawn limit",
-        description: "The mob cap for monsters.",
+        get title() { return t("software.loaderSettings.bukkit.monsterLimit.title"); },
+        get description() { return t("software.loaderSettings.bukkit.monsterLimit.description"); },
         control: "number",
         min: 0,
         max: 1000,
@@ -299,8 +297,8 @@ const PAPER_SETTINGS: LoaderSetting[] = [
         id: "bukkit.animal-limit",
         file: "bukkit",
         path: ["spawn-limits", "animals"],
-        title: "Animal spawn limit",
-        description: "The mob cap for animals.",
+        get title() { return t("software.loaderSettings.bukkit.animalLimit.title"); },
+        get description() { return t("software.loaderSettings.bukkit.animalLimit.description"); },
         control: "number",
         min: 0,
         max: 1000,
@@ -317,34 +315,34 @@ function forgeFamilyServerSettings(file: string, section: string, prefix: string
             id: `${prefix}.remove-erroring-block-entities`,
             file,
             path: at("removeErroringBlockEntities"),
-            title: "Remove crashing block entities",
-            description: "Remove a block entity that throws an error while ticking instead of crashing the server.",
+            get title() { return t("software.loaderSettings.forgeFamily.removeErroringBlockEntities.title"); },
+            get description() { return t("software.loaderSettings.forgeFamily.removeErroringBlockEntities.description"); },
             control: "toggle",
-            warning: CRASH_GUARD_WARNING,
+            get warning() { return t("software.loaderSettings.crashGuardWarning"); },
         },
         {
             id: `${prefix}.remove-erroring-entities`,
             file,
             path: at("removeErroringEntities"),
-            title: "Remove crashing entities",
-            description: "Remove an entity that throws an error while ticking instead of crashing the server.",
+            get title() { return t("software.loaderSettings.forgeFamily.removeErroringEntities.title"); },
+            get description() { return t("software.loaderSettings.forgeFamily.removeErroringEntities.description"); },
             control: "toggle",
-            warning: CRASH_GUARD_WARNING,
+            get warning() { return t("software.loaderSettings.crashGuardWarning"); },
         },
         {
             id: `${prefix}.full-bounding-box-ladders`,
             file,
             path: at("fullBoundingBoxLadders"),
-            title: "Full bounding box ladders",
-            description: "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla.",
+            get title() { return t("software.loaderSettings.forgeFamily.fullBoundingBoxLadders.title"); },
+            get description() { return t("software.loaderSettings.forgeFamily.fullBoundingBoxLadders.description"); },
             control: "toggle",
         },
         {
             id: `${prefix}.advertise-to-lan`,
             file,
             path: at("advertiseDedicatedServerToLan"),
-            title: "Show on local network",
-            description: "Advertise the server to players on the same network so it appears in their multiplayer list.",
+            get title() { return t("software.loaderSettings.forgeFamily.advertiseToLan.title"); },
+            get description() { return t("software.loaderSettings.forgeFamily.advertiseToLan.description"); },
             control: "toggle",
         },
     ];
@@ -355,7 +353,7 @@ const NEOFORGE: LoaderSettingsSchema = {
         {
             id: "neoforge-server",
             format: "toml",
-            label: "NeoForge server config",
+            get label() { return t("software.loaderSettings.neoforgeServerConfig"); },
             // 26.3 renamed neoforge-server.toml to neoforge-synced.toml; a
             // per-world copy overrides the global one when it exists
             locations: (world) => [
@@ -390,16 +388,16 @@ const FORGE: LoaderSettingsSchema = {
             id: "forge.use-item-duration-zero",
             file: "forge-server",
             path: ["server", "useItemWithDurationZero"],
-            title: "Use items with zero duration",
-            description: "Let living entities use items with a duration of 0. Stops Eyes of Ender being used repeatedly by holding the button.",
+            get title() { return t("software.loaderSettings.forge.useItemDurationZero.title"); },
+            get description() { return t("software.loaderSettings.forge.useItemDurationZero.description"); },
             control: "toggle",
         },
         {
             id: "forge.zombie-summon-chance",
             file: "forge-server",
             path: ["server", "zombieBaseSummonChance"],
-            title: "Zombie reinforcement chance",
-            description: "Base chance that a hurt zombie summons reinforcements (0 to 1).",
+            get title() { return t("software.loaderSettings.forge.zombieSummonChance.title"); },
+            get description() { return t("software.loaderSettings.forge.zombieSummonChance.description"); },
             control: "number",
             min: 0,
             max: 1,
@@ -409,8 +407,8 @@ const FORGE: LoaderSettingsSchema = {
             id: "forge.zombie-baby-chance",
             file: "forge-server",
             path: ["server", "zombieBabyChance"],
-            title: "Baby zombie chance",
-            description: "Chance that a zombie (or subclass) spawns as a baby (0 to 1).",
+            get title() { return t("software.loaderSettings.forge.zombieBabyChance.title"); },
+            get description() { return t("software.loaderSettings.forge.zombieBabyChance.description"); },
             control: "number",
             min: 0,
             max: 1,
@@ -421,34 +419,34 @@ const FORGE: LoaderSettingsSchema = {
             id: "forge-cfg.remove-erroring-entities",
             file: "forge-cfg",
             path: ["general", "removeErroringEntities"],
-            title: "Remove crashing entities",
-            description: "Remove an entity that throws an error while updating instead of crashing the server.",
+            get title() { return t("software.loaderSettings.forgeCfg.removeErroringEntities.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.removeErroringEntities.description"); },
             control: "toggle",
-            warning: CRASH_GUARD_WARNING,
+            get warning() { return t("software.loaderSettings.crashGuardWarning"); },
         },
         {
             id: "forge-cfg.remove-erroring-tile-entities",
             file: "forge-cfg",
             path: ["general", "removeErroringTileEntities"],
-            title: "Remove crashing block entities",
-            description: "Remove a tile entity that throws an error while updating instead of crashing the server.",
+            get title() { return t("software.loaderSettings.forgeCfg.removeErroringTileEntities.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.removeErroringTileEntities.description"); },
             control: "toggle",
-            warning: CRASH_GUARD_WARNING,
+            get warning() { return t("software.loaderSettings.crashGuardWarning"); },
         },
         {
             id: "forge-cfg.full-bounding-box-ladders",
             file: "forge-cfg",
             path: ["general", "fullBoundingBoxLadders"],
-            title: "Full bounding box ladders",
-            description: "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla.",
+            get title() { return t("software.loaderSettings.forgeCfg.fullBoundingBoxLadders.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.fullBoundingBoxLadders.description"); },
             control: "toggle",
         },
         {
             id: "forge-cfg.zombie-summon-chance",
             file: "forge-cfg",
             path: ["general", "zombieBaseSummonChance"],
-            title: "Zombie reinforcement chance",
-            description: "Base chance that a hurt zombie summons reinforcements (0 to 1).",
+            get title() { return t("software.loaderSettings.forgeCfg.zombieSummonChance.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.zombieSummonChance.description"); },
             control: "number",
             min: 0,
             max: 1,
@@ -458,8 +456,8 @@ const FORGE: LoaderSettingsSchema = {
             id: "forge-cfg.zombie-baby-chance",
             file: "forge-cfg",
             path: ["general", "zombieBabyChance"],
-            title: "Baby zombie chance",
-            description: "Chance that a zombie (or subclass) spawns as a baby (0 to 1).",
+            get title() { return t("software.loaderSettings.forgeCfg.zombieBabyChance.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.zombieBabyChance.description"); },
             control: "number",
             min: 0,
             max: 1,
@@ -469,8 +467,8 @@ const FORGE: LoaderSettingsSchema = {
             id: "forge-cfg.fix-vanilla-cascading",
             file: "forge-cfg",
             path: ["general", "fixVanillaCascading"],
-            title: "Fix vanilla cascading generation",
-            description: "Fix vanilla world generation issues that load extra chunks. This changes vanilla world generation.",
+            get title() { return t("software.loaderSettings.forgeCfg.fixVanillaCascading.title"); },
+            get description() { return t("software.loaderSettings.forgeCfg.fixVanillaCascading.description"); },
             control: "toggle",
         },
     ],
@@ -479,14 +477,14 @@ const FORGE: LoaderSettingsSchema = {
 export const LOADER_SETTINGS: Readonly<Record<ServerSoftwareType, LoaderSettingsInfo>> = {
     vanilla: {
         schema: null,
-        emptyMessage: "Vanilla has no loader. Its settings are on the Options and Advanced tabs.",
+        get emptyMessage() { return t("software.loaderSettings.emptyVanilla"); },
     },
     paper: { schema: { files: PAPER_FILES, settings: PAPER_SETTINGS }, emptyMessage: "" },
     fabric: {
         schema: null,
         // fabric-server-launcher.properties holds only the server jar path,
         // which Paperboard manages; everything else is a launch flag
-        emptyMessage: "Fabric's loader has no server settings of its own. Mods keep theirs in the config folder.",
+        get emptyMessage() { return t("software.loaderSettings.emptyFabric"); },
     },
     neoforge: { schema: NEOFORGE, emptyMessage: "" },
     forge: { schema: FORGE, emptyMessage: "" },
@@ -505,30 +503,30 @@ export function normalizeLoaderValue(setting: LoaderSetting, raw: unknown): stri
     switch (setting.control) {
         case "toggle":
             if (value !== "true" && value !== "false") {
-                throw new Error(`${setting.title} must be true or false`);
+                throw new Error(t("software.loaderSettings.errors.toggle", { title: setting.title }));
             }
             return value;
         case "select":
             if (!setting.options?.some((option) => option.value === value)) {
-                throw new Error(`${setting.title} must be one of ${setting.options?.map((o) => o.value).join(", ")}`);
+                throw new Error(t("software.loaderSettings.errors.select", { title: setting.title, options: setting.options?.map((o) => o.value).join(", ") ?? "" }));
             }
             return value;
         case "text": {
             // one line of printable text: a newline or control character
             // would end the YAML scalar and start a key of its own
-            if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error(`${setting.title} must be one line of text`);
+            if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error(t("software.loaderSettings.errors.oneLine", { title: setting.title }));
             const max = setting.maxLength ?? 64;
-            if (value.length > max) throw new Error(`${setting.title} must be at most ${max} characters`);
+            if (value.length > max) throw new Error(t("software.loaderSettings.errors.tooLong", { title: setting.title, max: String(max) }));
             return value;
         }
         case "number": {
             const pattern = setting.decimal ? /^-?\d+(\.\d+)?$/ : /^-?\d+$/;
             if (!pattern.test(value)) {
-                throw new Error(`${setting.title} must be ${setting.decimal ? "a number" : "a whole number"}`);
+                throw new Error(setting.decimal ? t("software.loaderSettings.errors.number", { title: setting.title }) : t("software.loaderSettings.errors.wholeNumber", { title: setting.title }));
             }
             const num = Number(value);
             if ((setting.min !== undefined && num < setting.min) || (setting.max !== undefined && num > setting.max)) {
-                throw new Error(`${setting.title} must be between ${setting.min} and ${setting.max}`);
+                throw new Error(t("software.loaderSettings.errors.between", { title: setting.title, min: String(setting.min), max: String(setting.max) }));
             }
             return String(num);
         }

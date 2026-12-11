@@ -1,5 +1,6 @@
 import { PaperFileBrowser, PaperFlex, PaperPageHeader, PaperText, type PaperFileReveal } from "@mileniumhq/paperui";
 import { useServer } from "../lib/server";
+import { t } from "../lang";
 
 // Files: the server folder as a tree with an editor. The Configure button on
 // a plugin or mod opens this tab at that add-on's settings via `reveal`.
@@ -10,14 +11,14 @@ export default function Files(props: { reveal: PaperFileReveal | null; guardLeav
     const { calls, onChanged } = useServer();
     return (
         <>
-            <PaperPageHeader icon="folder" title="Files">
+            <PaperPageHeader icon="folder" title={t("files.title")}>
                 <PaperText size={2} color="text-subtle">
-                    Most changes apply when the server or the plugin restarts.
+                    {t("files.note")}
                 </PaperText>
             </PaperPageHeader>
             <PaperFlex direction="row" flex minHeight={0}>
                 <PaperFileBrowser
-                    rootLabel="Server"
+                    rootLabel={t("files.root")}
                     list={(path) => calls.listServerFiles({ path })}
                     read={(path) => calls.readServerFile({ path })}
                     write={(path, text, version) => calls.writeServerFile({ path, text, version })}

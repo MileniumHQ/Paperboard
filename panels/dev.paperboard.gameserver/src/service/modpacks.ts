@@ -71,6 +71,7 @@ export interface ModpackDeps {
 
 export type { ModpackInstallOutcome } from "./contract";
 import type { ModpackInstallOutcome } from "./contract";
+import { t } from "../lang";
 
 function fsOf(deps: ModpackDeps): PackFs {
     return deps.fs ?? (nodeFs as unknown as PackFs);
@@ -83,7 +84,7 @@ const inDir = (dir: string, path: string) => nodePath.join(dir, ...path.split("/
 /** The loader's Modrinth name for a software, or a refusal for one without modpacks. */
 export function modpackLoaderFor(software: ServerSoftwareType): { dependency: string; modrinth: string } {
     const loader = MODPACK_LOADER[software];
-    if (!loader) throw new Error(`${SOFTWARE[software].name} servers do not run modpacks`);
+    if (!loader) throw new Error(t("service.modpacks.noModpacks", { software: SOFTWARE[software].name }));
     return loader;
 }
 
@@ -141,11 +142,11 @@ async function verifyDownload(
     if (expected.size !== null) {
         const stat = (await fs.lstat(absolute)) as { size?: number };
         if (stat.size !== expected.size) {
-            throw new Error(`${label} is ${stat.size} bytes, not the ${expected.size} the pack lists`);
+            throw new Error(t("service.modpacks.wrongSize", { label, size: String(stat.size), expected: String(expected.size) }));
         }
     }
     const digest = await deps.sha512(absolute);
-    if (digest !== expected.sha512) throw new Error(`${label} does not match its sha512; refusing it`);
+    if (digest !== expected.sha512) throw new Error(t("service.modpacks.wrongHash", { label }));
 }
 
 /** Whose pack it is, as the record keeps it. */
@@ -184,24 +185,24 @@ export async function installModpack(
         const project = parseModrinthProject(
             await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(requested)}`),
         );
-        if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error("Modrinth answered with a different project");
-        if (project.projectType !== "modpack") throw new Error(`${project.title} is not a modpack`);
+        if (project.projectId !== requested && project.slug.toLowerCase() !== requested.toLowerCase()) throw new Error(t("service.modpacks.differentProject"));
+        if (project.projectType !== "modpack") throw new Error(t("service.modpacks.notAModpack", { title: project.title }));
         const projectId = project.projectId;
         const version = parseModrinthVersion(
             await deps.fetchJson<RawModrinthVersion>(`${await endpoint("modrinth")}/version/${encodeURIComponent(versionId)}`),
         );
         if (!version || version.id !== versionId || version.projectId !== projectId) {
-            throw new Error("Modrinth answered with a different version than the one chosen");
+            throw new Error(t("service.modpacks.differentVersion"));
         }
         if (!version.loaders.includes(loader.modrinth)) {
-            throw new Error(`This modpack version is not for ${SOFTWARE[software].name}`);
+            throw new Error(t("service.modpacks.wrongSoftware", { software: SOFTWARE[software].name }));
         }
         const packFile = version.primary;
         if (!packFile || !packFile.filename.endsWith(".mrpack")) {
-            throw new Error("This modpack version has no verifiable .mrpack file");
+            throw new Error(t("service.modpacks.noMrpack"));
         }
         if (packFile.size !== null && packFile.size > MAX_MRPACK_BYTES) {
-            throw new Error("This modpack's archive is over the 256 MiB limit");
+            throw new Error(t("service.modpacks.archiveOverLimit"));
         }
 
         await fs.mkdir(stagingDir, { recursive: true });
@@ -209,8 +210,8 @@ export async function installModpack(
         await deps.download({ url: packFile.url, targetPath: archiveRel, sha1: packFile.sha1 });
         const archive = inDir(root, archiveRel);
         const archiveSize = ((await fs.lstat(archive)) as { size?: number }).size ?? 0;
-        if (archiveSize > MAX_MRPACK_BYTES) throw new Error("This modpack's archive is over the 256 MiB limit");
-        await verifyDownload(deps, fs, archive, { sha512: packFile.sha512, size: null }, "The modpack archive");
+        if (archiveSize > MAX_MRPACK_BYTES) throw new Error(t("service.modpacks.archiveOverLimit"));
+        await verifyDownload(deps, fs, archive, { sha512: packFile.sha512, size: null }, t("service.modpacks.theArchive"));
         return {
             archive,
             identity: () => ({
@@ -244,20 +245,20 @@ export async function installUploadedModpack(
         try {
             stat = (await fs.lstat(source)) as { size?: number; isFile(): boolean };
         } catch (err) {
-            if (errorCode(err) === "ENOENT") throw new Error("The uploaded modpack is gone; choose it again");
+            if (errorCode(err) === "ENOENT") throw new Error(t("service.modpacks.uploadGone"));
             throw err;
         }
-        if (!stat.isFile()) throw new Error("The uploaded modpack is not a file");
-        if ((stat.size ?? 0) > MAX_MRPACK_BYTES) throw new Error("This modpack's archive is over the 256 MiB limit");
-        await assertZipFile(source, "The uploaded modpack");
+        if (!stat.isFile()) throw new Error(t("service.modpacks.uploadNotFile"));
+        if ((stat.size ?? 0) > MAX_MRPACK_BYTES) throw new Error(t("service.modpacks.archiveOverLimit"));
+        await assertZipFile(source, t("service.modpacks.theUpload"));
         await fs.mkdir(stagingDir, { recursive: true });
         const archive = inDir(root, `${staging}/pack.mrpack`);
         await fs.rename(source, archive);
         return {
             archive,
             identity: (index) => {
-                if (!index.versionId && !index.name) throw new Error("This modpack cannot be installed: its index names neither the pack nor a version");
-                return { title: index.name || "Uploaded modpack", versionNumber: index.versionId || "uploaded", uploaded: true };
+                if (!index.versionId && !index.name) throw new Error(t("service.modpacks.indexNamesNothing"));
+                return { title: index.name || t("service.modpacks.uploadedTitle"), versionNumber: index.versionId || t("service.modpacks.uploadedVersion"), uploaded: true };
             },
         };
     });
@@ -295,12 +296,12 @@ async function installPack(software: ServerSoftwareType, deps: ModpackDeps, fetc
         extracted.layers.forEach((layer, i) => {
             for (const [key, path] of layer) placed.set(key, { path, layer: i });
         });
-        if (placed.size > MAX_PACK_FILES) throw new Error(`This modpack places over ${MAX_PACK_FILES} files`);
+        if (placed.size > MAX_PACK_FILES) throw new Error(t("service.modpacks.tooManyFiles", { max: String(MAX_PACK_FILES) }));
         for (const key of placed.keys()) {
             const segments = key.split("/");
             for (let i = 1; i < segments.length; i++) {
                 if (placed.has(segments.slice(0, i).join("/"))) {
-                    throw new Error(`This modpack cannot be installed: it uses ${segments.slice(0, i).join("/")} as both a file and a folder`);
+                    throw new Error(t("service.modpacks.fileAndFolder", { path: segments.slice(0, i).join("/") }));
                 }
             }
         }
@@ -370,7 +371,7 @@ async function installPack(software: ServerSoftwareType, deps: ModpackDeps, fetc
                     warning = (await deps.installSoftware(software, index.mcVersion, index.loaderVersion, configPatch)).warning;
                 } catch (err) {
                     throw new Error(
-                        `Installing ${SOFTWARE[software].name} ${index.loaderVersion} for Minecraft ${index.mcVersion} failed: ${errorMessage(err)}`,
+                        t("service.modpacks.softwareInstallFailed", { software: SOFTWARE[software].name, loaderVersion: String(index.loaderVersion), mcVersion: String(index.mcVersion), error: errorMessage(err) }),
                     );
                 }
             }
@@ -378,13 +379,13 @@ async function installPack(software: ServerSoftwareType, deps: ModpackDeps, fetc
         } catch (err) {
             await activation.rollback();
             throw new Error(
-                `${errorMessage(err)}. The previous mods were put back.`,
+                t("service.modpacks.previousPutBack", { error: errorMessage(err) }),
             );
         }
         try {
             await activation.commit();
         } catch (err) {
-            const cleanup = `${pack.title} is installed, but moving the replaced files to the trash failed (${errorMessage(err)}). Paperboard retries when the panel service restarts.`;
+            const cleanup = t("service.modpacks.trashFailed", { title: pack.title, error: errorMessage(err) });
             warning = warning ? `${warning} ${cleanup}` : cleanup;
             console.error("[Service:Modpacks] commit cleanup failed:", err);
         }
@@ -422,7 +423,7 @@ export async function removeModpack(deps: ModpackDeps): Promise<{ removed: numbe
         await deps.writeConfig({ [MODPACK_RECORD_KEY]: null });
         return { removed: 0, forgotten: true };
     }
-    if (!record) throw new Error("No modpack is installed");
+    if (!record) throw new Error(t("service.modpacks.noneInstalled"));
     const root = await deps.serverDir();
     const staging = newPackStagingName();
     const activation = await activatePack({ root, staging, staged: [], replace: record.files, fs });
@@ -430,7 +431,7 @@ export async function removeModpack(deps: ModpackDeps): Promise<{ removed: numbe
         await deps.writeConfig({ [MODPACK_RECORD_KEY]: null, [MODPACK_STAGING_KEY]: staging });
     } catch (err) {
         await activation.rollback();
-        throw new Error(`Could not record the removal, so the modpack was put back: ${errorMessage(err)}`);
+        throw new Error(t("service.modpacks.removalNotRecorded", { error: errorMessage(err) }));
     }
     await activation.commit();
     return { removed: record.files.length };

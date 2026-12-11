@@ -1,4 +1,5 @@
 import type { processApi } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 // Runs a software installer (Forge, NeoForge, SteamCMD) as a daemon-supervised
 // child under a fixed id the panel owns, so its exit is observed rather than
@@ -51,7 +52,7 @@ export async function runInstallerProcess(
 ): Promise<InstallerResult> {
     const id = run.id ?? INSTALLER_PROC_ID;
     if (await proc.exists(id)) {
-        throw new Error("Another server install is still running");
+        throw new Error(t("service.installerProcess.stillRunning"));
     }
 
     const tail: string[] = [];
@@ -109,12 +110,12 @@ export async function runInstallerProcess(
             if (code !== null) {
                 if (exitCode === "stopped") throw run.signal!.reason;
                 throw new Error(
-                    `The installer did not finish within ${Math.round((run.timeoutMs ?? INSTALLER_TIMEOUT_MS) / 60_000)} minutes and was stopped`,
+                    t("service.installerProcess.timedOut", { minutes: Math.round((run.timeoutMs ?? INSTALLER_TIMEOUT_MS) / 60_000) }),
                 );
             }
         }
         throw new InstallerStillRunningError(
-            exitCode === "stopped" ? "The installer did not exit when stopped" : "The installer did not finish in time and did not exit when stopped",
+            exitCode === "stopped" ? t("service.installerProcess.noExitWhenStopped") : t("service.installerProcess.noExitInTime"),
         );
     } finally {
         run.signal?.removeEventListener("abort", onStop);
@@ -141,5 +142,5 @@ export async function stopLeftoverInstaller(
         if (!(await proc.exists(id))) return true;
         await delay(pollMs, null).promise;
     }
-    throw new InstallerStillRunningError("A leftover server installer did not exit when stopped");
+    throw new InstallerStillRunningError(t("service.installerProcess.leftover"));
 }

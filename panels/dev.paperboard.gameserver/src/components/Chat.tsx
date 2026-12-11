@@ -12,18 +12,19 @@ import {
 } from "@mileniumhq/paperui";
 import { errorMessage } from "../lib/failure";
 import { useServer, type ChatMessage } from "../lib/server";
+import { t } from "../lang";
 
 function MessageContent(props: { message: ChatMessage; avatar: (name: string) => JSX.Element }) {
     const m = props.message;
     if (m.event === "server") {
-        return <PaperText size={3} breakWord><strong>[Server]</strong> {m.content}</PaperText>;
+        return <PaperText size={3} breakWord><strong>{t("chat.serverTag")}</strong> {m.content}</PaperText>;
     }
     if (m.sender && (m.event === "join" || m.event === "leave")) {
         return (
             <PaperFlex direction="row" gap="half" align="center">
                 {props.avatar(m.sender)}
                 <PaperText size={3} color={m.event === "join" ? "success-ink" : "danger-ink"} breakWord>
-                    <strong>{m.sender}</strong> {m.event === "join" ? "joined the game" : "left the game"}
+                    <strong>{m.sender}</strong> {m.event === "join" ? t("chat.joined") : t("chat.left")}
                 </PaperText>
             </PaperFlex>
         );
@@ -80,14 +81,14 @@ export default function Chat(props: { avatar: (name: string) => JSX.Element }) {
         // unless a newer one is being typed there
         calls.sayChat({ message: text }).catch((err) => {
             if (!inputVal()) setInputVal(text);
-            showError("Couldn't send the message", errorMessage(err));
+            showError(t("chat.sendFailed"), errorMessage(err));
         });
         setTimeout(scrollToBottom, 0);
     };
 
     return (
         <>
-            <PaperPageHeader icon="chat" title="Chat" />
+            <PaperPageHeader icon="chat" title={t("chat.title")} />
             <PaperCard grow minHeight={0}>
                 <PaperFlex
                     ref={(el) => (scrollRef = el)}
@@ -105,7 +106,7 @@ export default function Chat(props: { avatar: (name: string) => JSX.Element }) {
                         fallback={
                             <PaperEmptyState
                                 icon="chat"
-                                title="No in-game messages yet."
+                                title={t("chat.empty")}
                             />
                         }
                     >
@@ -125,7 +126,7 @@ export default function Chat(props: { avatar: (name: string) => JSX.Element }) {
                     <PaperFlex grow>
                         <PaperInput
                             fullWidth
-                            placeholder="Message"
+                            placeholder={t("chat.placeholder")}
                             value={inputVal()}
                             onInput={(e) => setInputVal(e.currentTarget.value)}
                             disabled={serverStatus() === "offline"}
@@ -133,7 +134,7 @@ export default function Chat(props: { avatar: (name: string) => JSX.Element }) {
                     </PaperFlex>
                     <PaperButton type="submit" disabled={!inputVal().trim() || serverStatus() === "offline"}>
                         <PaperIcon>send</PaperIcon>
-                        Say
+                        {t("chat.say")}
                     </PaperButton>
                 </PaperFlex>
             </form>

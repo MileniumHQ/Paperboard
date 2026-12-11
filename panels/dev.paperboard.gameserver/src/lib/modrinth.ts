@@ -1,5 +1,6 @@
 import { apiFetch } from "./userAgent";
 import { endpoint } from "./endpoints";
+import { t } from "../lang";
 
 // The page's side of Modrinth: search runs here (the service never needs it),
 // and every browser tab shares this one request and card parser.
@@ -47,7 +48,7 @@ export async function modrinthFetch<T>(
         data = JSON.parse(text);
     } catch {
         throw new Error(
-            `Modrinth returned a non-JSON response (HTTP ${res.status})`,
+            t("lib.modrinth.notJson", { status: String(res.status) }),
         );
     }
 
@@ -59,7 +60,7 @@ export async function modrinthFetch<T>(
             typeof (data as { description: unknown }).description === "string"
                 ? (data as { description: string }).description
                 : `HTTP ${res.status}`;
-        throw new Error(`Modrinth request failed: ${description}`);
+        throw new Error(t("lib.modrinth.requestFailed", { description }));
     }
 
     return data as T;
@@ -143,7 +144,7 @@ export async function getProject(projectIdOrSlug: string): Promise<ModrinthProje
         `/project/${encodeURIComponent(projectIdOrSlug)}`,
     );
     if (!data.id || !data.slug || !data.title) {
-        throw new Error("Modrinth returned an incomplete project");
+        throw new Error(t("lib.modrinth.incompleteProject"));
     }
     const licenseName =
         data.license?.name ||

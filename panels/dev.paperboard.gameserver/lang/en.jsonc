@@ -1,0 +1,2565 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "close": "Close",
+        "remove": "Remove",
+        "delete": "Delete",
+        "install": "Install",
+        "uninstall": "Uninstall",
+        "name": "Name",
+        "save": "Save",
+        "start": "Start",
+        "stop": "Stop",
+        "restart": "Restart",
+        "upload": "Upload",
+        "download": "Download",
+        "unknown": "Unknown"
+    },
+    "app": {
+        "allServers": "All servers",
+        "serverTitle": "Server",
+        "backToServers": "Back to Servers",
+        "serverRemoved": "It was removed.",
+        "computerUnpaired": "Its computer is no longer paired with this one.",
+        "loading": "Loading servers",
+        // {tab} is the tab's name
+        "tabFailed": "Couldn't open {tab}",
+        "tryAgain": "Try again",
+        "startFailed": "Couldn't start Game Server",
+        "openFailed": "Couldn't open the server",
+        "loadFailed": "Couldn't load the server",
+        "leaveTabFailed": "Couldn't leave the tab",
+        "slideFailed": "Couldn't slide the server's page"
+    },
+    "automation": {
+        "title": "Automation",
+        "restartAfterCrash": {
+            "title": "Restart after a crash",
+            "description": "Starts the server again a few seconds after it crashes, or as Paperboard starts if the server stopped while Paperboard was not running. If it crashes 3 times in 10 minutes, it stays stopped until you start it."
+        },
+        "dailyRestart": {
+            "title": "Daily restart",
+            // {computer} is the computer's name, {timeZone} its time zone
+            "description": "Restarts the running server once a day, on {computer}'s clock ({timeZone}). Players are warned 5 minutes and 1 minute before.",
+            "off": "Off"
+        },
+        "autoUpdate": {
+            "title": "Update automatically",
+            "description": "Installs a new release before the server starts. A running server checks every hour and restarts for one, with 5 minutes' warning when players are on."
+        },
+        "loading": "Loading settings…",
+        "loadFailed": "Couldn't load the automation settings",
+        "tryAgain": "Try again",
+        "saveFailed": "Couldn't save the automation settings"
+    },
+    "backups": {
+        "title": "Backups",
+        "backUpNow": "Back Up Now",
+        "backingUp": "Backing up...",
+        "progressLost": "Couldn't follow the backup's progress",
+        "keptIn": {
+            "title": "Kept in",
+            "location": "{label}: {detail}",
+            "choose": "Choose where this server's backups go.",
+            "change": "Change",
+            "chooseButton": "Choose"
+        },
+        "routine": {
+            "title": "Routine Backups",
+            "descriptionQuiesce": "Backs up the server on a schedule, even with Paperboard closed. A running server keeps going; saving pauses during the copy.",
+            "descriptionOffline": "Backs up the server on a schedule, even with Paperboard closed. A running server is saved, stopped for the copy and started again."
+        },
+        "howOften": "How Often",
+        "every": {
+            "hour": "Every hour",
+            "day": "Every day",
+            "week": "Every week",
+            "days": "Every {days} days",
+            "hours": "Every {hours} hours"
+        },
+        "keep": {
+            "title": "Keep",
+            "description": "Older routine backups are deleted. Backups made with Back Up Now are kept.",
+            "newest": {
+                "one": "The newest",
+                "other": "The newest {count}"
+            }
+        },
+        "next": {
+            "at": "Next routine backup: {date}",
+            "pluggedIn": "Next routine backup: once {location} is plugged in"
+        },
+        "last": {
+            "ok": "Last routine backup: {date}",
+            "failed": "The routine backup at {date} failed: {reason}",
+            "noReason": "no reason given"
+        },
+        "saved": "Saved Backups",
+        "loadFailed": "Couldn't load the backups",
+        "tryAgain": "Try again",
+        "loading": "Loading backups…",
+        "none": {
+            "here": "No backups here yet.",
+            "chooseFirst": "Choose where backups go, then back up the server."
+        },
+        "madeByHand": "Made by hand",
+        // {size} is how big it is, {added} how much of that earlier backups didn't have
+        "sizeWithNew": "{size}, {added} new",
+        "nothingNew": "nothing",
+        "restore": "Restore",
+        "deleteBackup": "Delete backup",
+        "confirmDelete": "Delete {name}?",
+        "confirmRestore": "Restore {name}?",
+        // a backup named in a sentence: by its label, or by when it was made
+        "namedByLabel": "“{label}”",
+        "namedByDate": "the backup from {date}",
+        "deleting": "Deleting...",
+        "restoring": "Restoring...",
+        "deleteBody": "It is deleted from {location}.",
+        "itsLocation": "its location",
+        "restoreBodyDated": "The server stops, and its whole folder (worlds, settings, plugins and mods) is replaced with this backup, made {date}. Anything since then is lost. A running server starts again on it.",
+        "restoreBody": "The server stops, and its whole folder (worlds, settings, plugins and mods) is replaced with this backup. Anything since then is lost. A running server starts again on it.",
+        "locationChosen": {
+            "title": "Location chosen",
+            "message": "Backups of this server go to {location}."
+        },
+        "locationChanged": {
+            "title": "Location changed",
+            "message": "New backups of this server go to {location}. Earlier ones stay where they are."
+        },
+        "backedUp": {
+            "title": "Backed up",
+            "message": "Backed up the server ({size})."
+        },
+        "restored": {
+            "title": "Restored",
+            "message": "Restored the backup from {date}."
+        },
+        "deleted": {
+            "title": "Deleted",
+            "message": "Deleted the backup."
+        },
+        "scheduleSaveFailed": "Couldn't save the backup schedule",
+        "changeLocationFailed": "Couldn't change the location",
+        "chooseLocationFailed": "Couldn't choose the location",
+        "backUpFailed": "Couldn't back up the server",
+        "restoreFailed": "Couldn't restore the backup",
+        "deleteFailed": "Couldn't delete the backup"
+    },
+    "chat": {
+        "title": "Chat",
+        "empty": "No in-game messages yet.",
+        "serverTag": "[Server]",
+        "joined": "joined the game",
+        "left": "left the game",
+        "placeholder": "Message",
+        "say": "Say",
+        "sendFailed": "Couldn't send the message"
+    },
+    "configSettings": {
+        "loadFailed": "Couldn't load {path}",
+        "tryAgain": "Try again",
+        "saveFailed": "Couldn't save the setting"
+    },
+    "crossplay": {
+        "title": "Crossplay",
+        "loadFailed": "Couldn't load crossplay",
+        "tryAgain": "Try again",
+        "turningOn": "Turning on…",
+        "turningOff": "Turning off…",
+        "status": "Bedrock players can join.",
+        "half": {
+            "title": "Half installed",
+            "message": "Crossplay is only partly installed. Turn crossplay on to finish, or off to remove it."
+        },
+        "restart": {
+            "title": "Applies after a restart",
+            "message": "Restart the server so Bedrock players can join and these settings take effect."
+        },
+        "address": {
+            "title": "Bedrock address",
+            "description": "What Bedrock players add under Servers.",
+            "copy": "Copy Bedrock address"
+        },
+        "credit": "Crossplay runs on Geyser and Floodgate by GeyserMC.",
+        "changeFailed": "Couldn't change crossplay"
+    },
+    "datapacks": {
+        "reload": "Reload datapacks",
+        "reloading": {
+            "title": "Reloading",
+            "message": "Reload sent. The console shows whether every datapack loaded."
+        },
+        "world": {
+            "title": "World: {world}",
+            "notCreated": "This world has not been created yet. Datapacks installed now load when the server creates it.",
+            "created": "New datapacks load after a reload or restart. Packs that change world generation only affect chunks generated after they load."
+        },
+        "installsInto": "Installs into {world}/datapacks/.",
+        "activeWorld": "the active world",
+        "reloadFailed": "Couldn't reload the datapacks"
+    },
+    "files": {
+        "title": "Files",
+        "note": "Most changes apply when the server or the plugin restarts.",
+        "root": "Server"
+    },
+    "gamePicker": {
+        // {game} is the game's name
+        "bannerAlt": "{game} art"
+    },
+    "gameOptions": {
+        "search": "Setting",
+        "whenTitle": "When changes apply",
+        "nextStart": "Changes apply the next time the server starts.",
+        // {name} is the one setting a running server takes at once
+        "liveOne": "{name} applies now. Other changes apply the next time the server starts.",
+        // {names} is those settings listed, as in "A, B and C"
+        "liveMany": "{names} apply now. Other changes apply the next time the server starts.",
+        "nameList": "{first} and {last}",
+        "running": {
+            "title": "Server running",
+            "message": "Stop the server to change its options."
+        },
+        "loading": "Loading settings…",
+        "loadFailed": "Couldn't load the options",
+        "tryAgain": "Try again",
+        "noMatch": "No settings match your search.",
+        "passwordNoun": "password",
+        // {noun} is what the secret is, such as password, with its first letter capital
+        "secretSet": "{noun} set",
+        // {noun} is what the secret is, such as password
+        "secretNone": "No {noun}",
+        "defaultWorldName": "World",
+        "saveFailed": "Couldn't save the options"
+    },
+    "gameRoster": {
+        "title": "Players",
+        "loadFailed": "Couldn't load the players",
+        "tryAgain": "Try again",
+        "online": "Online",
+        "offline": "Offline",
+        "banned": "Banned",
+        "lastSeenAt": "Last seen {date}",
+        "notSeen": "Not seen yet",
+        "select": "Select a player",
+        "kick": "Kick",
+        "ban": "Ban",
+        "unban": "Unban",
+        "details": "Details",
+        "lastSeen": "Last seen",
+        "onlineNow": "Online now",
+        // {player} is the player's name
+        "banTitle": "Ban {player}?",
+        "playerFallback": "player",
+        "removedAtOnce": "An online player is removed at once.",
+        "banFailed": "Couldn't ban {player}",
+        "kickFailed": "Couldn't kick {player}",
+        "unbanFailed": "Couldn't unban {player}"
+    },
+    "gameRules": {
+        "title": "Game Rules",
+        "search": "Game rule",
+        "offline": {
+            "title": "Server offline",
+            "message": "Edits are saved and applied the next time the server starts. Values load live once it is online."
+        },
+        "liveNote": "Values are read live from the running server.",
+        "credit": "Descriptions provided by {link}.",
+        "readFailed": "Couldn't read the game rules from the server",
+        // {rule} is the game rule's name
+        "changeFailed": "Couldn't change {rule}"
+    },
+    "headAvatar": {
+        // {player} is the player's name, {reason} why the lookup failed
+        "loadFailed": "{player}'s head could not be loaded: {reason}"
+    },
+    "installLoaders": {
+        // {label} is the step under way, such as "Downloading Java"
+        "running": "{label}..."
+    },
+    "installNotices": {
+        // {computer} is the computer's name, {game} the game's name
+        "unsupported": "{computer} can't run {game} yet",
+        "running": {
+            "title": "Server running",
+            // {action} is what stopping is for, such as "reinstall or change its version"
+            "message": "Stop the server to {action}."
+        },
+        "tryAgain": "Try again"
+    },
+    "installProgressModal": {
+        "dismiss": "Dismiss"
+    },
+    "installStepView": {
+        "failed": "Couldn't set up the server",
+        "retry": "Retry setup"
+    },
+    "loader": {
+        "title": "Loader",
+        "loadFailed": "Couldn't load the loader settings",
+        "tryAgain": "Try again",
+        // {software} is the server software's name, such as Paper
+        "none": "No {software} settings",
+        "restart": {
+            "title": "Applies after a restart",
+            "message": "These are {software}'s own settings files. Changes take effect the next time the server starts.",
+            "messageRunning": "These are {software}'s own settings files. Changes take effect the next time the server starts, so restart it to apply them."
+        },
+        "notCreated": {
+            "title": "Settings not created yet",
+            "message": "Start the server once so {software} creates its settings files, then come back here."
+        }
+    },
+    "logs": {
+        "title": "Logs",
+        "refresh": "Refresh",
+        "filter": "Text",
+        "listFailed": "Couldn't list the logs",
+        "tryAgain": "Try again",
+        "loading": "Loading logs...",
+        "none": "No log files yet.",
+        "select": "Select a log file.",
+        "readFailed": "Couldn't read this log"
+    },
+    "pictureAvatar": {
+        "loadFailed": "The picture couldn't be loaded: {reason}"
+    },
+    "playerAvatar": {
+        "loading": "Loading {player}'s picture",
+        "loadFailed": "{player}'s picture couldn't be loaded: {reason}"
+    },
+    "playerPicturesFailure": {
+        "title": "Profile pictures unavailable",
+        "missing": {
+            "one": "One picture is missing. Players still work without them.",
+            "other": "{count} pictures are missing. Players still work without them."
+        },
+        "tryAgain": "Try again"
+    },
+    "recoveryNotice": {
+        "init": {
+            "title": "Couldn't set up this server",
+            "action": "Try again",
+            "failed": "Couldn't retry the setup"
+        },
+        "cleanup": {
+            "title": "Couldn't clean up the server folder",
+            "action": "Retry cleanup",
+            "failed": "Couldn't retry the cleanup"
+        },
+        "retrying": "Retrying…"
+    },
+    "serverIssueModal": {
+        "dismiss": "Dismiss",
+        "repairFailed": "Couldn't repair the server",
+        "dismissFailed": "Couldn't dismiss the issue"
+    },
+    "overviewStats": {
+        "players": "Players",
+        "uptime": "Uptime"
+    },
+    "map": {
+        "xPlaceholder": "X",
+        "zPlaceholder": "Z",
+        "numbersOnly": "Numbers only",
+        "go": "Go",
+        "regionsFailedTitle": "Couldn't read the world's region files",
+        "tryAgain": "Try again",
+        "unexploredTitle": "Only the land around spawn so far",
+        "unexploredBody": "Nobody has played on this world yet, so the server has saved only the area where players start. The map fills in as players explore, each time the server saves the world.",
+        "noTerrain": "No generated terrain to map yet. Start the server once.",
+        "drawFailedTitle": "Couldn't draw the map",
+        "positionsFailedTitle": "Couldn't read the player positions",
+        "tileFailedTitle": "Couldn't draw a map tile",
+        "tileUnreadable": "The picture the service painted of region {x}, {z} could not be read.",
+        "headFailedTitle": "Couldn't load {name}'s head",
+        "headUnreadable": "The service's picture of it could not be read."
+    },
+    "modpacks": {
+        "stage": {
+            "preparing": "Reading the modpack…",
+            "downloading": "Downloading mods…",
+            "installingServer": "Installing the pack's loader…",
+            "placing": "Placing files…",
+            "completed": "Installed",
+            "error": "Failed"
+        },
+        "downloadProgress": "{done} of {total}",
+        "replacesTitle": "This replaces the server's mods",
+        "replacesBody": "Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash too). Worlds and server.properties are kept.",
+        "switchesVersion": "The server switches to Minecraft {versions}; a world opened by a newer version cannot go back.",
+        "uploadingTitle": "Installing the uploaded modpack",
+        "runningTitle": "The server is running",
+        "runningBody": "Stop the server to install, update or remove a modpack.",
+        "installedTitle": "{title} {version} installed",
+        "switchedServer": "The server now runs {loader} {loaderVersion} for Minecraft {mcVersion}.",
+        "replacedInTrash": "The replaced mods and configs are in the server folder's trash.",
+        "keptSome": "Kept your own {names} instead of the pack's copy.",
+        "keptMore": "Kept your own {names} and {more} more instead of the pack's copy."
+    },
+    "motd": {
+        "loadFailedTitle": "Couldn't load {source}",
+        "tryAgain": "Try again",
+        "clearFormatting": "Clear formatting",
+        "saveFailedTitle": "Couldn't save the message"
+    },
+    "newFromBackup": {
+        "title": "New server from a backup",
+        "restore": "Restore",
+        "restoring": "Restoring...",
+        "runsOn": "Runs on",
+        "lookFailedTitle": "Couldn't look for backups",
+        "tryAgain": "Try again",
+        "readFailedTitle": "Couldn't read {location}",
+        "unreachableTitle": "{location} can't be reached",
+        "unreachableBody": "Backups kept only there can be restored once it's back.",
+        "looking": "Looking for backups…",
+        "emptyTitle": "No backups yet",
+        "emptyDescription": "Back up a server from its Backups tab. It can then be restored here, even if its computer is gone.",
+        "serverDescription": "{computer} · {date}",
+        "backup": "Backup",
+        "serverName": "Server name",
+        "restoredNote": "Its files and settings come back. Passwords aren't in backups, so set those again.",
+        "restoreFailedTitle": "Couldn't restore {name}",
+        "restoredTitle": "{name} was restored",
+        "restoredMessage": "It's in the list of servers.",
+        "openFailedTitle": "The server was restored, but couldn't be opened"
+    },
+    "overview": {
+        "world": "World",
+        "memoryLimit": "Memory limit",
+        "memoryValue": "{gb} GB",
+        "serverIcon": "Server icon",
+        "changeIcon": "Change server icon",
+        "changeIconItem": "Change",
+        "removeIconItem": "Remove",
+        "editMotd": "Edit server list message",
+        "whitelistOnTitle": "Whitelist is on",
+        "whitelistOperatorsOnly": "Nobody is on the whitelist, so only operators can join.",
+        "whitelistNobody": "Nobody is on the whitelist, so no one can join.",
+        "whitelistAdvice": "Add players to the whitelist, or turn it off in Options.",
+        "addPlayers": "Add players",
+        "openOptions": "Open Options",
+        "whitelistFailedTitle": "Couldn't check the whitelist",
+        "tryAgain": "Try again",
+        "iconReadFailedTitle": "Couldn't read the server icon",
+        "motdTitle": "Server list message",
+        "iconChangeFailedTitle": "Couldn't change the server icon",
+        "iconRemoveFailedTitle": "Couldn't remove the server icon"
+    },
+    "players": {
+        "title": "Players",
+        "whitelist": "Whitelist",
+        "loadFailedTitle": "Couldn't load the players",
+        "statsFailedTitle": "Couldn't read the players' stats",
+        "onlineFailedTitle": "Couldn't read who is online",
+        "tryAgain": "Try again",
+        "filterOnline": "Online",
+        "filterWhitelisted": "Whitelisted",
+        "filterOp": "OP",
+        "badgeOp": "OP",
+        "badgeWhitelisted": "WL",
+        "badgeBanned": "Banned",
+        "sectionOnline": "Online",
+        "sectionOffline": "Offline",
+        "permissionFailedTitle": "Couldn't change the permission",
+        "playing": "Playing",
+        "playingFor": "Playing · {playtime}",
+        "notSeenYet": "Not seen yet",
+        "played": "Played {playtime}",
+        "banTitle": "Ban {name}?",
+        "kickTitle": "Kick {name}?",
+        "playerFallback": "player",
+        "ban": "Ban",
+        "kick": "Kick",
+        "leaderboard": {
+            "sort": {
+                "name": "Name",
+                "playtime": "Playtime",
+                "deaths": "Deaths",
+                "mobKills": "Mob kills",
+                "playerKills": "Player kills",
+                "blocksMined": "Blocks mined",
+                "distance": "Distance"
+            },
+            "unknown": "unknown",
+            "hoursMinutes": "{hours}h {minutes}m",
+            "minutes": "{minutes}m",
+            "kilometers": "{km} km",
+            "meters": "{m} m"
+        },
+        "state": {
+            "bedrockNamesFailedTitle": "Couldn't read the Bedrock names",
+            "namesFailedTitle": "Couldn't update the players' names",
+            "failedTo": {
+                "makeOperator": "Couldn't make {name} an operator",
+                "removeOperator": "Couldn't remove {name} as an operator",
+                "whitelist": "Couldn't whitelist {name}",
+                "unwhitelist": "Couldn't remove {name} from the whitelist",
+                "ban": "Couldn't ban {name}",
+                "pardon": "Couldn't pardon {name}",
+                "deleteData": "Couldn't delete {name}'s data",
+                "kick": "Couldn't kick {name}",
+                "kill": "Couldn't kill {name}"
+            },
+            "refreshFailedTitle": "Couldn't refresh the server state"
+        },
+        "inspector": {
+            "selectTitle": "Select a player",
+            "selectDescription": "Pick someone from the roster to see their status, stats, and controls.",
+            "banned": "Banned",
+            "online": "Online",
+            "offline": "Offline",
+            "op": "OP",
+            "whitelisted": "Whitelisted",
+            "banReason": "Ban reason: {reason}",
+            "headFailedTitle": "Couldn't look up the head",
+            "kick": "Kick",
+            "pardon": "Pardon",
+            "ban": "Ban",
+            "kill": "Kill",
+            "status": "Status",
+            "liveFailedTitle": "Couldn't read the live stats",
+            "health": "Health",
+            "food": "Food",
+            "experience": "Experience",
+            "level": "Level {level}",
+            "deaths": "Deaths",
+            "mobKills": "Mob kills",
+            "playerKills": "Player kills",
+            "distance": "Distance",
+            "blocksMined": "Blocks mined",
+            "totalPlaytime": "Total playtime",
+            "noValue": "–",
+            "permissions": "Permissions",
+            "operator": "Operator",
+            "operatorBedrockDescription": "Full command and administration access. While the server runs, only a Bedrock player who has joined once can be made an operator.",
+            "operatorDescription": "Full command and administration access.",
+            "whitelistedTitle": "Whitelisted",
+            "whitelistedDescription": "May join while the whitelist is enabled.",
+            "danger": "Danger",
+            "deleteTitle": "Delete player data",
+            "deleteDescription": "Inventory, position and progress, moved to trash."
+        },
+        "dialogs": {
+            "gamertagInvalid": "Gamertags are letters, numbers and spaces.",
+            "usernameInvalid": "Usernames are 1–16 letters, numbers or underscores.",
+            "whitelistFailedTitle": "Couldn't add to the whitelist",
+            "whitelistTitle": "Add to whitelist",
+            "add": "Add",
+            "gamertag": "Gamertag",
+            "username": "Username",
+            "gamertagHint": "Works once they have joined any Geyser server.",
+            "usernameHint": "Their Minecraft account's name. They don't need to have joined before.",
+            "deleteTitle": "Delete {player}'s data",
+            "playerFallback": "player",
+            "deleteData": "Delete Data",
+            "deleteBody": "This moves this player's inventory, position, and progress to a .trash folder inside the server folder. They will join as a fresh player. If they are online, they are kicked first. Whitelist, operator and ban settings stay.",
+            "reason": "Reason (optional)"
+        }
+    },
+    "playerRoster": {
+        "search": "Player",
+        "noMatches": "No players match these filters.",
+        "none": "No players yet. Players who join show up here.",
+        "sectionHeading": "{label} ({count})"
+    },
+    "plugins": {
+        "version": "v{version}",
+        "versionWithGames": "v{version} · {games}",
+        "unknownVersion": "?",
+        "couldNotResolve": "Could not resolve",
+        "resolving": "Resolving dependencies...",
+        "resolveFailedTitle": "Couldn't resolve its dependencies",
+        "tryAgain": "Try again",
+        "nothingTitle": "Nothing to install",
+        "nothingBody": "This version has no file Paperboard can verify, so it is not installed.",
+        "cantInstallTitle": "Can't install this version",
+        "differentVersionTitle": "Different Minecraft version",
+        "alsoInstalls": "Also installs (required)",
+        "optional": "Optional",
+        "alsoPullsIn": "Also pulls in: {names}",
+        "incompatibleTitle": "Incompatible with this version",
+        "incompatibleBody": "Do not install alongside: {names}",
+        "bundled": "Bundled: {names}",
+        "nothingToUpdateTitle": "Nothing to update",
+        "nothingToUpdateBody": "No {units} are installed.",
+        "upToDateTitle": "Up to date",
+        "upToDateBody": "Every {unit} is on its latest build.",
+        "updatedTitle": "Updated",
+        "updatedBody": {
+            "one": "{count} {unit} updated.",
+            "other": "{count} {units} updated."
+        },
+        "updateFailedTitle": "Couldn't update the {units}",
+        "uninstallFailedTitle": "Couldn't uninstall the {unit}",
+        "resultFailedTitle": "Couldn't update every {unit}",
+        "notChecked": {
+            "one": "{count} {unit} wasn't checked",
+            "other": "{count} {units} weren't checked"
+        },
+        "settingsNotFound": "Paperboard could not find where this keeps its settings.",
+        "settingsFailedTitle": "Couldn't open its settings",
+        "configure": "Configure",
+        "updateButton": "Update {units}",
+        "uninstallIncompatible": "Uninstall incompatible",
+        "noBuildTitle": "No compatible build",
+        "noBuildBody": "These {units} have no build for your server's software and Minecraft version. They may crash the server on startup. Uninstall the ones you no longer need.",
+        "latestTargets": "Latest targets {versions}",
+        "anotherVersion": "another version",
+        "notUpdatedTitle": "Not updated",
+        "updateFailedWithoutWhy": "The update failed without saying why.",
+        "notCheckedTitle": "Not checked",
+        "notCheckedBody": "Paperboard looks for updates on Modrinth, and these {units} weren't installed from there, so it can't tell if a newer build exists. They stay as they are."
+    },
+    "propertyField": {
+        "mustBeNumber": "Must be a number.",
+        "mustBeWhole": "Must be a whole number.",
+        "numberRange": "Must be a number from {min} to {max}.",
+        "wholeRange": "Must be a whole number from {min} to {max}.",
+        "numberAtLeast": "Must be a number of at least {min}.",
+        "wholeAtLeast": "Must be a whole number of at least {min}.",
+        "numberAtMost": "Must be a number of at most {max}.",
+        "wholeAtMost": "Must be a whole number of at most {max}.",
+        "withUnit": "{value} {unit}"
+    },
+    "resourcePack": {
+        "idInvalid": "The pack id must be a UUID, like 123e4567-e89b-12d3-a456-426614174000.",
+        "useFailedTitle": "Couldn't use this resource pack",
+        "saveFailedTitle": "Couldn't save the resource pack settings",
+        "installNote": "Players download it from Modrinth when they join.",
+        "restartTitle": "Applies after a restart",
+        "restartBody": "Players get the pack when they join. A change here reaches them the next time the server starts.",
+        "requireTitle": "Require Resource Pack",
+        "requireDescription": "Players must accept the pack to join.",
+        "promptTitle": "Prompt",
+        "promptDescription": "The message players see when asked to accept the pack. Leave empty for the default.",
+        "promptPlaceholder": "Text",
+        "idTitle": "Pack ID",
+        "idDescription": "A UUID clients use to tell this pack from others. Leave empty to let the game choose.",
+        "idPlaceholder": "UUID",
+        "directUrl": "Direct URL",
+        "urlPlaceholder": "URL",
+        "urlHint": "The link must be a direct download of a .zip.",
+        "downloading": "Downloading…",
+        "useUrl": "Use this URL"
+    },
+    "serverOverview": {
+        "saveFailedTitle": "Couldn't save the world",
+        "sendFailedTitle": "Couldn't send the message",
+        "commandFailedTitle": "Couldn't run the command",
+        "startFailedTitle": "Couldn't start the server",
+        "acceptFailedTitle": "Couldn't accept the agreement",
+        "unreachable": "Unreachable",
+        "copyAddress": "Copy address",
+        "stopping": "Stopping",
+        "saved": "Saved",
+        "playersJoinOn": "Players join on {port} until the server stops.",
+        "usesPort": "It uses {span} until the server stops.",
+        "nextStart": "The next start asks for {span} again.",
+        "messagePlaceholder": "Message",
+        "commandPlaceholder": "Command",
+        "stoppedTitle": "The server is stopped",
+        "stoppedDescription": "Start it and what it prints shows up here.",
+        "emptyTitle": "Nothing printed yet",
+        "emptyDescription": "What the server prints shows up here.",
+        "stopTitle": "Stop {name}?",
+        "playersOnline": {
+            "one": "{count} player is online. Stopping the server disconnects them.",
+            "other": "{count} players are online. Stopping the server disconnects them."
+        },
+        "acceptAndStart": "Accept & Start",
+        "agreementRequired": "{holder} requires accepting its agreement before the server can run.",
+        "readAgreement": "Read the agreement"
+    },
+    "serversHome": {
+        "what": "servers",
+        "title": "Servers",
+        "emptyTitle": "No servers yet",
+        "emptyDescription": "Choose a game, set up a server, and invite your friends.",
+        "newServer": "New server",
+        "bannerAlt": "{game} art",
+        "backupsCanBringBack": "Its backups can bring it back on another computer",
+        "finishSetup": "Finish setup",
+        "unreachable": "Unreachable",
+        "connecting": "Connecting",
+        "error": "Error",
+        "status": {
+            "offline": "offline",
+            "starting": "starting",
+            "online": "online",
+            "stopping": "stopping",
+            "restarting": "restarting"
+        },
+        "restore": "Restore",
+        "port": "Port {port}",
+        "portOnline": "Port {port} · {players}",
+        "playersOfMax": "{count}/{max} players",
+        "players": {
+            "one": "{count} player",
+            "other": "{count} players"
+        },
+        "more": "More",
+        "moreFor": "More for {name}",
+        "open": "Open",
+        "rename": "Rename",
+        "chooseGame": "Choose a game",
+        "fromBackup": "From a Backup",
+        "newGameServer": "New {game} server",
+        "renameTitle": "Rename server",
+        "removeTitle": "Remove {name}?",
+        "removeFallback": "server",
+        "continueToSetup": "Continue to setup",
+        "removeServer": "Remove server",
+        "saveName": "Save name",
+        "removeBody": "The server will stop and leave this list and Blocks. Its files and backups will be kept.",
+        "serverName": "Server name",
+        "runsOn": "Runs on",
+        "chooseGameFirst": "Choose a game for the server",
+        "noComputer": "No computer can run the server right now",
+        "addedNotOpenedTitle": "The server was added, but couldn't be opened",
+        "addFailedTitle": "Couldn't add the server",
+        "removeFailedTitle": "Couldn't remove the server",
+        "renameFailedTitle": "Couldn't rename the server"
+    },
+    "setup": {
+        "chooseVersion": "Choose Version",
+        "versionBody": "Select a Minecraft version for your {software} server.",
+        "changeSoftware": "Change software or version",
+        "finishFailedTitle": "Couldn't finish setup",
+        "finish": "Finish Setup",
+        "stepSoftware": "Server Software",
+        "softwareTitle": "Server Software",
+        "softwareBody": "Pick a server software depending on your needs. You can change this later.",
+        "recommended": "{label} {description}",
+        "recommendedLabel": "Recommended.",
+        "stepVersion": "Choose Version",
+        "stepInstall": "Install"
+    },
+    "versionPicker": {
+        "compatibilityTitle": "Compatibility",
+        "compatibilityBody": "Paperboard works best on the latest Minecraft version. Full feature support for older versions may vary.",
+        "search": "Version",
+        "releases": "Releases",
+        "snapshots": "Snapshots",
+        "loading": "Loading versions...",
+        "noMatches": "No versions matching your filters.",
+        "loadFailedTitle": "Couldn't load the versions",
+        "tryAgain": "Try again",
+        "snapshot": "snapshot"
+    },
+    "versions": {
+        "readFailedTitle": "Couldn't read the installed version",
+        "switchFailedTitle": "Couldn't switch versions",
+        "stopFirst": "Stop the server before switching versions.",
+        "noJava": "Could not determine the Java runtime for {version}.",
+        "countFailed": "The installed add-ons could not be counted before switching: {error}",
+        "uninstallFailedTitle": "Couldn't uninstall the add-ons",
+        "title": "Versions",
+        "serverSoftware": "Server software",
+        "minecraftVersion": "Minecraft version",
+        "installedLabel": "Installed: {value}",
+        "installedValue": "{software} {version}",
+        "none": "none",
+        "switching": "Switching…",
+        "installed": "Installed",
+        "switchTo": "Switch to {software} {version}",
+        "confirmTitle": "Switch version?",
+        "switchAnyway": "Switch anyway",
+        "confirmBody": "This replaces the installed server software with {software} {version}. If the install fails, the current server is kept as it was.",
+        "backUpTitle": "Back up first",
+        "backUpBody": "Worlds and plugins may not survive every update. Success varies by version, and there is no undo. Back up your world first.",
+        "switchedTitle": "Version switched",
+        "updateMods": "Update mods",
+        "updatePlugins": "Update plugins",
+        "removing": "Removing…",
+        "uninstallAll": "Uninstall all",
+        "done": "Done",
+        "installedBody": "{software} {version} is installed.",
+        "noAddonSystem": "{software} has no plugin or mod system. Existing plugins and mods stay on disk unused.",
+        "cleanupTitle": "Cleanup incomplete",
+        "existingJarsTitle": "Existing jars",
+        "existingJars": {
+            "one": "{count} plugin/mod jar from the previous software won't load here. Uninstall them?",
+            "other": "{count} plugin/mod jars from the previous software won't load here. Uninstall them?"
+        }
+    },
+    "worlds": {
+        "zipFilter": "World zips",
+        "notGenerated": "Not generated yet",
+        "overworld": "Overworld",
+        "nether": "Nether",
+        "end": "End",
+        "separator": " · ",
+        "generated": "Generated",
+        "cleanupTitle": "Cleanup incomplete",
+        "zipNotRemoved": "The world's temporary zip could not be removed: {error}",
+        "deleteNote": {
+            "overworld": "This moves the overworld directories of \"{name}\" to trash, including all builds and items in them.",
+            "overworldNether": "This moves the overworld, nether directories of \"{name}\" to trash, including all builds and items in them.",
+            "overworldEnd": "This moves the overworld and end directories of \"{name}\" to trash, including all builds and items in them.",
+            "all": "This moves the overworld, nether and end directories of \"{name}\" to trash, including all builds and items in them."
+        },
+        "deleteNoteActive": "This is the active world. The server will generate a fresh one on the next start.",
+        "nameHint": "Letters, numbers, _ and - only, starting with a letter or number.",
+        "uploadLabel": "World name"
+    },
+    "worldsPage": {
+        "tryAgain": "Try again",
+        "switchFailedTitle": "Couldn't switch the world",
+        "deleteFailedTitle": "Couldn't delete the world",
+        "downloadFailedTitle": "Couldn't download the world",
+        "settingsFailedTitle": "Couldn't load the new world's settings",
+        "createFailedTitle": "Couldn't create the world",
+        "uploadFailedTitle": "Couldn't upload the world",
+        "discardFailedTitle": "Couldn't remove the uploaded world",
+        "addFailedTitle": "Couldn't add the world",
+        "nameTaken": "There's already a world that's named this.",
+        "title": "Worlds",
+        "upload": "Upload World",
+        "newWorld": "New World",
+        "runningTitle": "Server running",
+        "runningBody": "Stop the server to switch, create, or delete worlds.",
+        "loadFailedTitle": "Couldn't load the worlds",
+        "loading": "Loading worlds",
+        "empty": "No worlds yet. Create one, or start the server to generate one.",
+        "active": "Active",
+        "downloading": "Downloading...",
+        "switchToThis": "Switch to this world",
+        "inactive": "Inactive. Switching takes effect after a restart.",
+        "activeWorld": "Active world",
+        "addUploadedTitle": "Add uploaded world",
+        "adding": "Adding...",
+        "addWorld": "Add world",
+        "uploadNote": "The world is added beside the others. Switch to it when the server is stopped.",
+        "create": "Create",
+        "worldName": "World name",
+        "checking": "Checking existing worlds...",
+        "deleteTitle": "Delete world \"{title}\""
+    },
+    "addons": {
+        "browser": {
+            "tryAgain": "Try again"
+        },
+        "cards": {
+            "provided": "{scope} provided by {source}.",
+            "searching": "Searching {source}",
+            "searchFailedTitle": "Couldn't search {source}",
+            "tryAgain": "Try again"
+        },
+        "detail": {
+            "pictureFailedTitle": "Couldn't load a picture in the description",
+            "about": "About",
+            "uploadedNote": "You uploaded this file. {source} has no record of it, so there are no details or updates to show.",
+            "outsideNote": "This file was added outside Paperboard. {source} has no record of it, so there are no details or updates to show.",
+            "loading": "Loading details from {source}...",
+            "noDescription": "No description provided.",
+            "loadFailedTitle": "Couldn't load the details",
+            "tryAgain": "Try again",
+            "information": "Information",
+            "installedVersion": "Installed Version",
+            "version": "v{version}",
+            "unknownVersion": "Unknown (installed outside Paperboard)",
+            "notInstalled": "Not installed"
+        },
+        "modals": {
+            "installTitle": "Install {noun}",
+            "versionsFailedTitle": "Couldn't load the versions of {title}",
+            "tryAgain": "Try again",
+            "loadingVersions": "Loading versions from {source}...",
+            "version": "Version",
+            "versionLabel": "{noun} version",
+            "uploadText": "{name}: {text}"
+        },
+        "state": {
+            "stageNotRemoved": "The files Paperboard staged could not be removed: {error}",
+            "thisFile": "this file",
+            "installedVersion": "Installed: {version}"
+        }
+    },
+    "widget": {
+        "connection": {
+            "notChosen": "No server is chosen, or it was removed. Choose a Server in the widget options.",
+            "unsupported": "{game} does not support the {widget} widget",
+            "chooseServer": "Choose a server in the widget options"
+        },
+        "view": {
+            "playersOnline": {
+                "one": "player online",
+                "other": "players online"
+            },
+            "short": "{online}/{max}"
+        },
+        "widgets": {
+            "connecting": "Connecting to Game Server…",
+            "notAnswering": "Game Server isn't answering",
+            "retry": "Retry",
+            "open": "Open",
+            "serverTitle": "Server",
+            "stopFailedTitle": "Couldn't stop the server",
+            "startFailedTitle": "Couldn't start the server",
+            "unavailable": "Unavailable",
+            "noCount": "—",
+            "startServer": "Start server",
+            "stopServer": "Stop server",
+            "notSetUp": "Not set up",
+            "stopTitle": "Stop {name}?",
+            "playersOnlineStop": {
+                "one": "{count} player is online, and stopping disconnects them.",
+                "other": "{count} players are online, and stopping disconnects them."
+            },
+            "dismiss": "Dismiss",
+            "nothingInstalled": "Nothing installed",
+            "pickVersion": "Pick a server version in Game Server.",
+            "setUp": "Set up",
+            "notText": "{path} is not text",
+            "notList": "{path} is not a list of players",
+            "players": "Players",
+            "more": "and {count} more",
+            "moreAria": "{count} more players: open Game Server",
+            "namesNotRead": "Names as typed not read: {error}",
+            "namesNotReadAria": "Names as typed not read: {error}. Open Game Server",
+            "playersOnlineList": "Players online",
+            "offlineTitle": "The server is offline",
+            "offlineBody": "Start it from the status widget or Game Server.",
+            "noOne": "No one is online",
+            "toneError": "Error",
+            "toneWarning": "Warning",
+            "openConsole": "Open the console",
+            "console": "Console",
+            "lineAria": "{text}. Open the console",
+            "lineAriaTone": "{tone}: {text}. Open the console",
+            "noOutput": "No server output yet",
+            "latestLog": "Latest server log",
+            "serverList": "Server list"
+        }
+    },
+    "lib": {
+        "worlds": {
+            "seed": {
+                "title": "Seed",
+                "description": "Seed used for world generation. Empty = random."
+            },
+            "worldType": {
+                "title": "World Type",
+                "description": "Terrain generator for the new world."
+            },
+            "structures": {
+                "title": "Generate Structures",
+                "description": "Villages, temples, strongholds and other generated structures."
+            },
+            "bonusChest": {
+                "title": "Bonus Chest",
+                "description": "Place a chest with a few starting items near spawn."
+            },
+            "hardcore": {
+                "title": "Hardcore",
+                "description": "Hard difficulty, spectator on death. Overrides difficulty."
+            },
+            "worldSize": {
+                "title": "World Size",
+                "description": "World radius limit in blocks."
+            }
+        },
+        "failure": {
+            "notAllowed": "Paperboard isn't allowed to {action} {target}",
+            "missing": "{target} doesn't exist",
+            "diskFull": "The disk is full, so {target} couldn't be written",
+            "readOnly": "{target} is on a disk that can't be written to",
+            "busy": "{target} is in use by another program",
+            "isFolder": "{target} is a folder, not a file",
+            "fileWhereFolderBelongs": "{target} is a file where a folder belongs",
+            "exists": "{target} already exists",
+            "notFolder": "A file stands where a folder of {target} belongs",
+            "connectionFailed": "The connection failed ({code}). Check the computer's internet connection, then try again."
+        },
+        "userAgent": {
+            "unreachable": "Couldn't reach {site}. Check the computer's internet connection, then try again.",
+            "unreachableCode": "Couldn't reach {site} ({code}). Check the computer's internet connection, then try again."
+        },
+        "geysermc": {
+            "badAnswer": "GeyserMC's download service answered HTTP {status}",
+            "noDownload": "GeyserMC's latest {project} build has no {platform} download"
+        },
+        "installRun": {
+            "downloadingJava": "Downloading Java",
+            "downloadedJava": "Downloaded Java",
+            "installingJava": "Installing Java",
+            "installedJava": "Installed Java",
+            "downloadingSoftware": "Downloading {name}",
+            "downloadedSoftware": "Downloaded {name}",
+            "installingSoftware": "Installing {name}",
+            "installedSoftware": "Installed {name}",
+            "noJava": "Could not determine the Java runtime for {version}."
+        },
+        "map": {
+            "unrecognizedListing": "The map service returned an unrecognized region listing"
+        },
+        "modrinth": {
+            "notJson": "Modrinth returned a non-JSON response (HTTP {status})",
+            "requestFailed": "Modrinth request failed: {description}",
+            "incompleteProject": "Modrinth returned an incomplete project"
+        },
+        "serverIcon": {
+            "unreadable": "\"{name}\" isn't an image Paperboard can read.",
+            "noCanvas": "The browser couldn't make a canvas to scale the icon."
+        },
+        "server": {
+            "removed": "Choose a server that has not been removed",
+            "loadFailed": "Couldn't load the server's settings",
+            "startFailed": "Couldn't start the server",
+            "stopFailed": "Couldn't stop the server",
+            "restartFailed": "Couldn't restart the server",
+            "noneOpen": "This part of the page belongs to a server's page, and none is open"
+        },
+        "plugins": {
+            "noAddons": "{name} has no plugin or mod system.",
+            "chooseVersion": "Choose a server version before browsing Modrinth.",
+            "warningOlder": "This build targets versions older than this one. Installing it has a chance of crashing the server on startup.",
+            "warningNewer": "This build targets versions newer than this one. Installing it has a chance of crashing the server on startup.",
+            "warningMixed": "This build targets versions older and newer than this one. Installing it has a chance of crashing the server on startup.",
+            "warningOther": "This build targets versions other than this one. Installing it has a chance of crashing the server on startup.",
+            "unknownVersions": "unknown versions",
+            "mismatch": "Latest build targets Minecraft {targets} but the server runs {version} — install anyway?",
+            "mismatchNoVersion": "Latest build targets Minecraft {targets} and no server version is set — install anyway?",
+            "badFileName": "Can't save Modrinth's file name \"{name}\" — it contains characters that aren't allowed in a jar name."
+        },
+        "steamAvatars": {
+            "none": "Steam has no picture for this account"
+        },
+        "versionProfile": {
+            "levelType": {
+                "normal": "Normal",
+                "superflat": "Superflat",
+                "largeBiomes": "Large Biomes",
+                "singleBiome": "Single Biome",
+                "default": "Default",
+                "amplified": "Amplified",
+                "buffet": "Buffet",
+                "default11": "Default 1.1",
+                "customized": "Customized"
+            }
+        },
+        "addons": {
+            "shared": {
+                "uploaded": "Uploaded",
+                "installed": "Installed",
+                "uploadedByYou": "Uploaded by you",
+                "added": "Added",
+                "installTitle": "Install {title}",
+                "installing": "Installing…",
+                "installFailed": "Couldn't install {title}",
+                "removing": "Removing…",
+                "removeFailed": "Couldn't remove {title}",
+                "uninstalling": "Uninstalling…",
+                "noCompatibleBuild": "No compatible build"
+            },
+            "info": {
+                "downloads": "Downloads",
+                "follows": "Follows",
+                "lastUpdated": "Last Updated",
+                "license": "License",
+                "loaders": "Loaders",
+                "subscribers": "Subscribers",
+                "favorites": "Favorites",
+                "size": "Size",
+                "tags": "Tags",
+                "none": "None"
+            },
+            "upload": {
+                "modpackFilter": "Modpacks",
+                "andMore": "{names} and {count} more"
+            },
+            "sources": {
+                "downloads": "{count} downloads",
+                "openPage": "Open at Modrinth.com"
+            },
+            "datapacks": {
+                "folder": "Folder",
+                "addedByHand": "Added by hand",
+                "title": "Datapacks",
+                "searchScope": "Datapacks for Minecraft {version}",
+                "emptySearch": "No datapacks for Minecraft {version} matched your search.",
+                "installedTitle": "Installed Datapacks",
+                "truncated": "Showing the first {count} entries of the folder.",
+                "listFailed": "Couldn't read the datapacks folder",
+                "chooseVersion": "Choose a server version before browsing datapacks.",
+                "uploadZips": "Upload zips",
+                "uploadFolder": "Upload folder",
+                "uploadFailed": "Couldn't add the datapacks",
+                "addedMessage": "{names} loads after a reload or restart.",
+                "noBuild": "This datapack has no build for Minecraft {version}.",
+                "removeTitle": "Remove datapack",
+                "removeDescribe": "Move {title} out of {world}/datapacks/ into the server folder's trash?",
+                "removeDescribeOnline": "Move {title} out of {world}/datapacks/ into the server folder's trash? It stays loaded until the next reload or restart."
+            },
+            "modpacks": {
+                "title": "Modpacks",
+                "searchScope": "{loader} modpacks that run on a server",
+                "emptySearch": "No {loader} modpacks matched your search.",
+                "installedTitle": "Installed Modpack",
+                "subtitle": "Minecraft {mcVersion} · {loader} {loaderVersion}",
+                "footer": {
+                    "one": "{version} · {count} file",
+                    "other": "{version} · {count} files"
+                },
+                "listFailed": "Couldn't read the installed modpack",
+                "forget": "Forget it (files stay)",
+                "forgetFailed": "Couldn't forget the modpack",
+                "versionLabel": "{version} · Minecraft {gameVersions}",
+                "uploadPack": "Upload .mrpack",
+                "uploadFailed": "Couldn't install the modpack",
+                "confirmTitle": "Install this modpack",
+                "confirmText": "Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash too). The server switches to the pack's Minecraft version and loader build if they differ; a world opened by a newer version cannot go back. Worlds and server.properties are kept.",
+                "changeVersion": "Change version",
+                "noVersionTitle": "No compatible version",
+                "noVersion": "This modpack has no {loader} version.",
+                "removeTitle": "Remove modpack",
+                "removeDescribe": {
+                    "one": "Move the {count} file {title} placed into the server folder's trash? {loader} {loaderVersion} stays installed, and so do mods and configs you added.",
+                    "other": "Move the {count} files {title} placed into the server folder's trash? {loader} {loaderVersion} stays installed, and so do mods and configs you added."
+                }
+            },
+            "plugins": {
+                "titleMods": "Mods",
+                "titlePlugins": "Plugins",
+                "nounMod": "mod",
+                "nounPlugin": "plugin",
+                "searchScope": "Projects",
+                "emptySearchMods": "No mods matched your search.",
+                "emptySearchPlugins": "No plugins matched your search.",
+                "installedMods": "Installed Mods",
+                "installedPlugins": "Installed Plugins",
+                "listWarning": "Couldn't list {dir}/",
+                "listFailed": "Couldn't read {dir}/",
+                "recommendedVersion": "v{version} · Recommended",
+                "uploadMods": "Upload mods",
+                "uploadPlugins": "Upload plugins",
+                "uploadModsFailed": "Couldn't add the mods",
+                "uploadPluginsFailed": "Couldn't add the plugins",
+                "addedMessage": "{names} will load the next time the server starts.",
+                "noBuildMod": "This mod has no build for Minecraft {version}.",
+                "noBuildPlugin": "This plugin has no build for Minecraft {version}.",
+                "uninstallTitle": "Uninstall {name}",
+                "uninstallFailed": "Couldn't uninstall {name}",
+                "uninstallDescribe": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart.",
+                "unreadableJar": "Couldn't read this jar: {error}",
+                "unknownVersion": "Unknown version"
+            },
+            "resourcePack": {
+                "title": "Resource Pack",
+                "noun": "resource pack",
+                "searchScope": "Resource packs for Minecraft {version}",
+                "emptySearch": "No resource packs for Minecraft {version} matched your search.",
+                "installedTitle": "Current Resource Pack",
+                "inUse": "In use",
+                "customTitle": "Custom resource pack",
+                "verified": "Verified",
+                "noSha1": "No sha1",
+                "directUrl": "Direct URL",
+                "setOutside": "Set outside Paperboard",
+                "listFailed": "Couldn't read the resource pack settings",
+                "chooseVersion": "Choose a server version before browsing resource packs.",
+                "useTitle": "Use {title}",
+                "useAction": "Use pack",
+                "useBusy": "Setting…",
+                "useFailed": "Couldn't use {title}",
+                "noBuild": "This resource pack has no build for Minecraft {version}.",
+                "removeTitle": "Remove resource pack",
+                "removeFailed": "Couldn't remove the resource pack",
+                "removeDescribe": "Stop offering {title} to players? server.properties no longer points at it. Players get the change the next time the server starts."
+            },
+            "workshop": {
+                "title": "Mods",
+                "searchScope": "tModLoader mods",
+                "openPage": "Open on Steam Workshop",
+                "subscribers": "{count} subscribers",
+                "updated": "Updated {date}",
+                "unreadable": "Unreadable",
+                "off": "Off",
+                "notAMod": "Not a tModLoader mod",
+                "disabled": "Not in enabled.json, so tModLoader skips it",
+                "listFailed": "Couldn't read tModLoader/Mods/",
+                "latest": "Latest · updated {date}",
+                "addedOn": {
+                    "one": "{names} is on.",
+                    "other": "{names} are on."
+                },
+                "changeRestart": "{did} Restart the server to load the change.",
+                "changeNextStart": "{did} It loads the next time the server starts.",
+                "nothingToInstall": "Nothing to install",
+                "noFile": "Steam Workshop has no file for tModLoader {version}.",
+                "noItem": "Steam Workshop has no public item {id}",
+                "noRequired": "Steam Workshop has no public item {ids}, which this mod requires.",
+                "uninstallDescribe": "This moves the mod out of tModLoader/Mods/ into a .trash folder inside the server folder, where it can be restored, and turns it off. The change takes effect after a restart."
+            }
+        }
+    },
+    "core": {
+        "addonUpload": {
+            "unsafePath": "{label} holds a path that leaves its folder ({path}), so it was not added.",
+            "notPlugin": "{label} is not a plugin: it has no {list} at its top.",
+            "notMod": "{label} is not a mod: it has no {list} at its top.",
+            "notDatapack": "{label} is not a datapack: it has no {list} at its top.",
+            "markerList": "{rest} or {last}",
+            "nestedHint": "{marker} is inside \"{folder}/\"; zip the folder's contents, not the folder."
+        },
+        "datapacks": {
+            "versionUnavailable": "That datapack version is not available for this server",
+            "noBuild": "This datapack has no build for Minecraft {version}"
+        },
+        "diagnostics": {
+            "portConflict": {
+                "title": "Port Conflict Detected",
+                "description": "A process is already using port {port}. You can kill the conflicting process or change ports in Options.",
+                "action": "Kill Process & Retry"
+            },
+            "worldLocked": {
+                "title": "World Already Locked",
+                "description": "Another Minecraft server instance is already running this world. Kill it to free the world.",
+                "action": "Kill Old Instance & Start"
+            }
+        },
+        "directoryListing": {
+            "couldNotList": "Could not list \"{dir}/\": {reason}",
+            "exitedSilently": "the lister exited with code {code} and said nothing"
+        },
+        "logs": {
+            "month": {
+                "jan": "Jan",
+                "feb": "Feb",
+                "mar": "Mar",
+                "apr": "Apr",
+                "may": "May",
+                "jun": "Jun",
+                "jul": "Jul",
+                "aug": "Aug",
+                "sep": "Sep",
+                "oct": "Oct",
+                "nov": "Nov",
+                "dec": "Dec"
+            },
+            "date": "{month} {day}, {year} · {time}",
+            "currentSession": "Current session"
+        },
+        "map": {
+            "overworld": "Overworld",
+            "nether": "Nether",
+            "end": "The End"
+        },
+        "statusBadge": {
+            "online": "Online",
+            "starting": "Starting...",
+            "stopping": "Stopping...",
+            "restarting": "Restarting...",
+            "offline": "Offline"
+        },
+        "modrinth": {
+            "incompleteProject": "Modrinth returned an incomplete project"
+        },
+        "plugins": {
+            "noChecksummedFile": "No checksummed file on the latest version"
+        },
+        "worlds": {
+            "nameRequired": "World name is required"
+        },
+        "format": {
+            "seconds": "{count}s",
+            "minutes": "{count}m",
+            "hoursMinutes": "{hours}h {minutes}m",
+            "daysHours": "{days}d {hours}h"
+        },
+        "portNames": {
+            "moved": "Port {from} was taken, so this run uses {to}",
+            "movedMany": "Ports {from} were taken, so this run uses {to}",
+            "movedNamed": "{label} port {from} was taken, so this run uses {to}",
+            "movedNamedMany": "{label} ports {from} were taken, so this run uses {to}"
+        },
+        "motd": {
+            "color": {
+                "black": "Black",
+                "darkBlue": "Dark Blue",
+                "darkGreen": "Dark Green",
+                "darkAqua": "Dark Aqua",
+                "darkRed": "Dark Red",
+                "darkPurple": "Dark Purple",
+                "gold": "Gold",
+                "gray": "Gray",
+                "darkGray": "Dark Gray",
+                "blue": "Blue",
+                "green": "Green",
+                "aqua": "Aqua",
+                "red": "Red",
+                "lightPurple": "Light Purple",
+                "yellow": "Yellow",
+                "white": "White"
+            },
+            "format": {
+                "bold": "Bold",
+                "italic": "Italic",
+                "underline": "Underline",
+                "strikethrough": "Strikethrough",
+                "obfuscated": "Obfuscated"
+            }
+        },
+        "configEdit": {
+            "parse": "Could not parse the file: {message}",
+            "noSetting": "The file has no {setting} setting",
+            "notSection": "{setting} is not a section in the file",
+            "notValue": "{setting} is not a single value in the file"
+        },
+        "resourcepack": {
+            "enterUrl": "Enter the resource pack's direct download URL",
+            "urlTooLong": "The URL is over {max} characters",
+            "urlBadCharacters": "The URL contains spaces or control characters",
+            "notUrl": "{url} is not a URL",
+            "badProtocol": "Resource packs download over http or https, not {protocol}",
+            "notSha1": "{value} is not a sha1 (40 hex digits)",
+            "versionUnavailable": "That resource pack version is not available for this server",
+            "noBuild": "This resource pack has no build for Minecraft {version}",
+            "badPrompt": "That looks like a JSON text component but is not valid JSON"
+        },
+        "worldArchive": {
+            "cannotAdd": "This zip cannot be added as a world: {reason}",
+            "badName": "\"{name}\" is not a usable world name",
+            "tooMany": "it holds over {max} files",
+            "noLevel": "it has no level.dat, so it is not a Minecraft world",
+            "manyWorlds": "it holds more than one world; add them one at a time",
+            "unsafePath": "it holds an unsafe file path {path}",
+            "twice": "it holds {path} twice"
+        },
+        "modpack": {
+            "cannotInstall": "This modpack cannot be installed: {reason}",
+            "noModpacks": "{software} does not run modpacks",
+            "indexNotObject": "its index is not an object",
+            "formatUnsupported": "index format {format} is not supported",
+            "notMinecraft": "it is not a Minecraft pack",
+            "noDependencies": "it names no dependencies",
+            "noMinecraftVersion": "it names no Minecraft version",
+            "otherLoader": "it is built for {loaders}, not this server's loader",
+            "noLoaderVersion": "it names no {loader} version",
+            "noFileList": "its file list is missing",
+            "tooManyFiles": "it lists {count} files, over the {max} limit",
+            "unsafePath": "it lists an unsafe file path {path}",
+            "twice": "it lists {path} twice",
+            "noSha1": "{path} has no sha1",
+            "noSha512": "{path} has no sha512",
+            "noDownload": "{path} has no download from an allowed host",
+            "noSize": "{path} has no file size",
+            "tooBig": "its downloads are over the 4 GiB limit",
+            "unsafeOverride": "This modpack cannot be installed: it carries an unsafe override path {path}",
+            "unreadableRecord": "The recorded modpack is unreadable; use Forget on the Modpacks tab (its files stay) before installing another"
+        }
+    },
+    "software": {
+        "loaderSettings": {
+            "paper": {
+                "antiXray": {
+                    "title": "Anti-Xray",
+                    "description": "Hides ores from x-ray clients and texture packs."
+                },
+                "antiXrayMode": {
+                    "title": "Anti-Xray mode",
+                    "description": "How hidden ores are disguised.",
+                    "options": {
+                        "hideOresBehindStone": "Hide ores behind stone",
+                        "fillWithFakeOres": "Fill with fake ores",
+                        "fakeOresPerChunkLayer": "Fake ores per chunk layer"
+                    }
+                },
+                "redstone": {
+                    "title": "Redstone implementation",
+                    "description": "The redstone implementation the server uses. The alternatives are faster but can behave differently from vanilla."
+                },
+                "perPlayerMobSpawns": {
+                    "title": "Per-player mob spawns",
+                    "description": "Count the mob limit per player instead of for the whole server."
+                },
+                "optimizeExplosions": {
+                    "title": "Optimize explosions",
+                    "description": "Cache entity lookups during an explosion instead of recalculating them throughout."
+                },
+                "maxEntityCollisions": {
+                    "title": "Max entity collisions",
+                    "description": "Stop processing collisions for an entity after this many."
+                },
+                "mobSpawnerTickRate": {
+                    "title": "Mob spawner tick rate",
+                    "description": "How often mob spawners tick, in ticks. -1 disables all spawners."
+                },
+                "lootReplenish": {
+                    "title": "Refill loot chests",
+                    "description": "Automatically replenish lootable containers."
+                },
+                "treasureMaps": {
+                    "title": "Treasure maps",
+                    "description": "Villagers trade treasure maps, and treasure maps from chests lead to a feature."
+                },
+                "enderpearlExploit": {
+                    "title": "Fix unloaded-chunk ender pearls",
+                    "description": "Ender pearls in unloaded chunks stop remembering who threw them."
+                },
+                "endCredits": {
+                    "title": "Skip end credits",
+                    "description": "Never show the end credits when leaving the End."
+                },
+                "maxJoinsPerTick": {
+                    "title": "Max joins per tick",
+                    "description": "Players joining beyond this in one tick wait for the next tick; they are not kicked."
+                },
+                "chunkLoadRate": {
+                    "title": "Chunk load rate per player",
+                    "description": "The most chunks per second loaded (or generated) for one player. -1 removes the limit."
+                },
+                "chunkSendRate": {
+                    "title": "Chunk send rate per player",
+                    "description": "The most chunks per second sent to one player. -1 removes the limit."
+                },
+                "pistonDuplication": {
+                    "title": "Allow piston duplication",
+                    "description": "Allow duplicating TNT, carpets and rails with pistons. Does not control sand duplication."
+                },
+                "exploitWarning": "Unsupported by Paper: re-enables a vanilla exploit.",
+                "headlessPistons": {
+                    "title": "Allow headless pistons",
+                    "description": "Allow creating headless pistons, often used to break permanent blocks."
+                },
+                "permanentBlockBreak": {
+                    "title": "Allow breaking permanent blocks",
+                    "description": "Allow vanilla exploits that break bedrock, end portal frames and similar blocks."
+                }
+            },
+            "spigot": {
+                "itemDespawnRate": {
+                    "title": "Item despawn time",
+                    "description": "Ticks before a dropped item despawns (20 ticks = 1 second)."
+                },
+                "itemMergeRadius": {
+                    "title": "Item merge radius",
+                    "description": "Range in blocks within which dropped items combine."
+                },
+                "mobSpawnRange": {
+                    "title": "Mob spawn range",
+                    "description": "Range in chunks from a player where mobs can spawn."
+                },
+                "maxTntPerTick": {
+                    "title": "Max TNT per tick",
+                    "description": "How many TNT to process per tick. 0 or less disables the limit."
+                }
+            },
+            "bukkit": {
+                "allowEnd": {
+                    "title": "Allow the End",
+                    "description": "Load End dimensions."
+                },
+                "monsterLimit": {
+                    "title": "Monster spawn limit",
+                    "description": "The mob cap for monsters."
+                },
+                "animalLimit": {
+                    "title": "Animal spawn limit",
+                    "description": "The mob cap for animals."
+                }
+            },
+            "forgeFamily": {
+                "removeErroringBlockEntities": {
+                    "title": "Remove crashing block entities",
+                    "description": "Remove a block entity that throws an error while ticking instead of crashing the server."
+                },
+                "removeErroringEntities": {
+                    "title": "Remove crashing entities",
+                    "description": "Remove an entity that throws an error while ticking instead of crashing the server."
+                },
+                "fullBoundingBoxLadders": {
+                    "title": "Full bounding box ladders",
+                    "description": "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla."
+                },
+                "advertiseToLan": {
+                    "title": "Show on local network",
+                    "description": "Advertise the server to players on the same network so it appears in their multiplayer list."
+                }
+            },
+            "forge": {
+                "useItemDurationZero": {
+                    "title": "Use items with zero duration",
+                    "description": "Let living entities use items with a duration of 0. Stops Eyes of Ender being used repeatedly by holding the button."
+                },
+                "zombieSummonChance": {
+                    "title": "Zombie reinforcement chance",
+                    "description": "Base chance that a hurt zombie summons reinforcements (0 to 1)."
+                },
+                "zombieBabyChance": {
+                    "title": "Baby zombie chance",
+                    "description": "Chance that a zombie (or subclass) spawns as a baby (0 to 1)."
+                }
+            },
+            "forgeCfg": {
+                "removeErroringEntities": {
+                    "title": "Remove crashing entities",
+                    "description": "Remove an entity that throws an error while updating instead of crashing the server."
+                },
+                "removeErroringTileEntities": {
+                    "title": "Remove crashing block entities",
+                    "description": "Remove a tile entity that throws an error while updating instead of crashing the server."
+                },
+                "fullBoundingBoxLadders": {
+                    "title": "Full bounding box ladders",
+                    "description": "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla."
+                },
+                "zombieSummonChance": {
+                    "title": "Zombie reinforcement chance",
+                    "description": "Base chance that a hurt zombie summons reinforcements (0 to 1)."
+                },
+                "zombieBabyChance": {
+                    "title": "Baby zombie chance",
+                    "description": "Chance that a zombie (or subclass) spawns as a baby (0 to 1)."
+                },
+                "fixVanillaCascading": {
+                    "title": "Fix vanilla cascading generation",
+                    "description": "Fix vanilla world generation issues that load extra chunks. This changes vanilla world generation."
+                }
+            },
+            "crashGuardWarning": "The software's own warning: this could break everything, use sparingly. It hides the crash instead of fixing the mod.",
+            "neoforgeServerConfig": "NeoForge server config",
+            "emptyVanilla": "Vanilla has no loader. Its settings are on the Options and Advanced tabs.",
+            "emptyFabric": "Fabric's loader has no server settings of its own. Mods keep theirs in the config folder.",
+            "errors": {
+                "toggle": "{title} must be true or false",
+                "select": "{title} must be one of {options}",
+                "oneLine": "{title} must be one line of text",
+                "tooLong": "{title} must be at most {max} characters",
+                "number": "{title} must be a number",
+                "wholeNumber": "{title} must be a whole number",
+                "between": "{title} must be between {min} and {max}"
+            }
+        },
+        "crossplay": {
+            "geyser": {
+                "port": {
+                    "title": "Bedrock port",
+                    "description": "Where Bedrock players connect. To play from outside your network, forward it over UDP and TCP."
+                },
+                "webrtcPort": {
+                    "title": "NetherNet port",
+                    "description": "Where newer Bedrock versions connect. To play from outside your network, forward it over UDP."
+                },
+                "serverName": {
+                    "title": "Server name",
+                    "description": "Shown to Bedrock players in the pause and settings menus."
+                },
+                "passthroughMotd": {
+                    "title": "Same MOTD as Java",
+                    "description": "Bedrock players see the server's own message in their server list."
+                },
+                "showCoordinates": {
+                    "title": "Show coordinates",
+                    "description": "Bedrock players see where they are, like Java's debug screen."
+                },
+                "cooldownType": {
+                    "title": "Attack cooldown",
+                    "description": "Where Bedrock players see the attack cooldown Java combat has.",
+                    "options": {
+                        "underTheCrosshair": "Under the crosshair",
+                        "aboveTheHotbar": "Above the hotbar",
+                        "hidden": "Hidden"
+                    }
+                },
+                "emotes": {
+                    "title": "Emotes",
+                    "description": "Bedrock players see each other's emotes."
+                },
+                "commandSuggestions": {
+                    "title": "Command suggestions",
+                    "description": "Turn this off if Bedrock players freeze the first time they open chat on a server with many commands."
+                },
+                "xboxAchievements": {
+                    "title": "Xbox achievements",
+                    "description": "Bedrock players can unlock achievements. Unknown commands then tell them cheats are off."
+                },
+                "authType": {
+                    "title": "Bedrock login"
+                },
+                "transport": {
+                    "title": "Bedrock transport",
+                    "options": {
+                        "nethernetAndRakNet": "NetherNet and RakNet"
+                    }
+                }
+            },
+            "floodgate": {
+                "usernamePrefix": {
+                    "title": "Username prefix",
+                    "description": "Put in front of Bedrock names so one never matches a Java player's."
+                },
+                "replaceSpaces": {
+                    "title": "Replace spaces in names",
+                    "description": "Bedrock names can have spaces and Java names can't, so spaces become underscores."
+                },
+                "globalLinking": {
+                    "title": "Linked accounts",
+                    "description": "Players who linked their Java and Bedrock accounts with GeyserMC play as their Java account."
+                },
+                "requireLink": {
+                    "title": "Require a linked account",
+                    "description": "Only Bedrock players who linked a Java account can join."
+                }
+            }
+        },
+        "catalog": {
+            "vanilla": {
+                "description": "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support."
+            },
+            "paper": {
+                "description": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics."
+            },
+            "fabric": {
+                "description": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box."
+            },
+            "neoforge": {
+                "description": "Mod loader for large content mods and most modern modpacks."
+            },
+            "forge": {
+                "description": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
+            }
+        },
+        "http": {
+            "badAnswer": "{host} answered HTTP {status} for {url}",
+            "declaredTooBig": "{url} is {bytes} bytes, over the {max}-byte limit",
+            "tooBig": "{url} exceeded the {max}-byte limit",
+            "notJson": "{url} did not return JSON",
+            "noChecksum": "No usable sha256 published for {url}; refusing to download unverified"
+        },
+        "installRecord": {
+            "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions"
+        }
+    },
+    "serversList": {
+        "nameLength": "Give the server a name of 1–{max} characters",
+        "damaged": "The saved servers are damaged",
+        "beforeV03": "The saved servers are from Game Server before v0.3, which this version can't read",
+        "unsupportedVersion": "The saved servers use an unsupported version; update Game Server before opening them",
+        "directoryDamaged": "The saved server directory is damaged",
+        "damagedBecause": "The saved servers are damaged: {reason}",
+        "legacyDamaged": "The legacy server reference is damaged",
+        "backupSchedule": {
+            "hours": "Routine backups run every {hours} hours",
+            "keep": "Keep from 1 to {max} routine backups",
+            "nextDamaged": "The routine backup schedule's next time is damaged",
+            "lastDamaged": "The routine backup schedule's last result is damaged",
+            "waitDamaged": "The routine backup schedule's wait is damaged",
+            "routine": "Routine",
+            "fromBlocks": "From Blocks"
+        }
+    },
+    "blocks": {
+        "categories": {
+            "server": "Server",
+            "players": "Players",
+            "chat": "Chat",
+            "backups": "Backups",
+            "logs": "Logs",
+            "automation": "Automation",
+            "worlds": "Worlds",
+            "servers": "Servers",
+            "options": "Options",
+            "files": "Files"
+        },
+        "player": "Player",
+        "types": {
+            "player": {
+                "isOnline": "Is Online",
+                "isOnlineDescription": "On this server, right now"
+            },
+            "backup": {
+                "id": "ID",
+                "nameDescription": "A backup nobody named has none",
+                "created": "Created"
+            },
+            "logFile": {
+                "name": "Log File",
+                "modified": "Modified"
+            },
+            "automation": {
+                "name": "Automation",
+                "description": "What a server does on its own",
+                "restartAfterCrash": "Restart After a Crash",
+                "dailyRestart": "Daily Restart",
+                "dailyRestartDescription": "The hour it restarts each day, as 04:00; none when it doesn't",
+                "automaticUpdates": "Update Automatically",
+                "automaticUpdatesDescription": "Always off for a game that can't update itself",
+                "timeZone": "Time Zone",
+                "timeZoneDescription": "The computer's, which the daily restart hour is on"
+            },
+            "routineBackups": {
+                "name": "Routine Backups",
+                "description": "The backups a server makes on its own, every so many hours",
+                "everyHours": "Hours Between Backups",
+                "keep": "Backups Kept",
+                "next": "Next Backup",
+                "nextDescription": "When the next one is due"
+            },
+            "update": {
+                "name": "Update Status",
+                "description": "Whether a newer build of a server's game is out",
+                "installed": "Installed Build",
+                "installedDescription": "The build the server has; none before its first install",
+                "latest": "Latest Build",
+                "latestDescription": "The newest build there is",
+                "available": "Update Available",
+                "availableDescription": "True when the server has an older build than the newest"
+            },
+            "world": {
+                "name": "World",
+                "active": "Is Active",
+                "activeDescription": "The world the server starts with",
+                "generated": "Is Generated",
+                "generatedDescription": "False until the server first starts with it",
+                "nether": "Has the Nether",
+                "netherDescription": "Only a Minecraft world has one",
+                "end": "Has the End",
+                "endDescription": "Only a Minecraft world has one"
+            }
+        },
+        "backup": "Backup",
+        "sizeBytes": "Size (bytes)",
+        "dailyRestart": {
+            "never": "never",
+            "at": "at {time}"
+        },
+        "errors": {
+            "stoppedBeforeOnline": "{server} stopped before it was online. Logs has what it printed.",
+            "restartingStop": "The server is restarting; stop it once it is online",
+            "notOnlineRestart": "The server is not online, so it can't restart",
+            "giveBackup": "Give a backup of this server",
+            "cannotUpdate": "This game can't update itself, so it has no automatic updates",
+            "routineTurnedOff": "The routine backups were turned off while they were set",
+            "noWorld": "This server has no world named \"{world}\"",
+            "worldNotGenerated": "World \"{world}\" is made on the server's next start, so it has no file yet",
+            "noWorldCreate": "This server has no world named \"{world}\"; Create World makes one",
+            "noPlayerNamed": "There's no player named {name} {where}",
+            "playersShareName": "{count} players are named {name}; use the Players tab to pick one",
+            "notFileName": "\"{name}\" isn't a file name",
+            "pictureNotImage": "The picture of {name} isn't a base64 data: address of an image",
+            "serverRemoved": "This server was removed or is being removed",
+            "eventLost": "{event} did not reach Blocks"
+        },
+        "sharedValues": {
+            "serverStatus": {
+                "name": "Server Status",
+                "description": "offline, starting, online, stopping or restarting"
+            },
+            "playerCount": "Player Count",
+            "onlinePlayers": "Online Players",
+            "backups": {
+                "name": "Backups",
+                "description": "The server's backups, newest first"
+            },
+            "logFiles": {
+                "name": "Log Files",
+                "description": "The server's log files, newest first"
+            },
+            "log": {
+                "name": "Log File Text",
+                "description": "What a log file says: the end of a long one, all of an archived one",
+                "text": "Text of log file {file}",
+                "file": "Log File"
+            },
+            "consoleOutput": {
+                "name": "Console Output",
+                "description": "The last lines the server's console showed, oldest first",
+                "text": "Last {lines} lines of the console",
+                "lines": "Lines"
+            },
+            "automation": {
+                "description": "Whether the server restarts after a crash, the hour it restarts each day, and whether it updates itself"
+            }
+        },
+        "commands": {
+            "start": {
+                "name": "Start the Server",
+                "description": "Launches the server; done once it is online, and fails when it stops before that"
+            },
+            "stop": {
+                "name": "Stop the Server",
+                "description": "Saves and stops the server; done once it is offline"
+            },
+            "restart": {
+                "name": "Restart the Server",
+                "description": "Stops the running server and starts it again"
+            },
+            "saveWorld": {
+                "name": "Save the World",
+                "description": "Writes the running world to disk, once the server confirms it"
+            },
+            "runCommand": {
+                "name": "Run Console Command",
+                "description": "Runs a console command on the server",
+                "text": "Run console command {command}",
+                "command": "Command"
+            },
+            "say": {
+                "name": "Say in Chat",
+                "description": "Says a message to everyone in the game",
+                "text": "Say {message} in chat"
+            },
+            "backUp": {
+                "name": "Back Up the Server",
+                "description": "Backs the server up to where its backups go",
+                "text": "Back up the server as {name}",
+                "backupName": "Backup Name"
+            },
+            "restoreBackup": {
+                "name": "Restore Backup",
+                "description": "Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it",
+                "text": "Restore backup {backup}",
+                "finishedAfterStop": "[Paperboard] The restore finished after its flow stopped. A restore is never stopped halfway."
+            },
+            "deleteBackup": {
+                "name": "Delete Backup",
+                "description": "Deletes one of the server's backups from where its backups go. It can't be brought back",
+                "text": "Delete backup {backup}"
+            },
+            "setRestartAfterCrash": {
+                "name": "Set Restart After a Crash",
+                "description": "Whether the server starts again on its own after it crashes",
+                "text": "{restart} after a crash",
+                "restart": "restart",
+                "stayOffline": "stay offline"
+            },
+            "setDailyRestart": {
+                "name": "Set Daily Restart",
+                "description": "The hour a running server restarts each day, on the computer's clock. Players are warned before it does",
+                "text": "Restart the server daily {hour}"
+            },
+            "setAutomaticUpdates": {
+                "name": "Set Automatic Updates",
+                "description": "Whether the server installs a newer build before each start, restarting a running server for one. Only for games that can update themselves",
+                "text": "{update} automatically",
+                "update": "update",
+                "dontUpdate": "don't update"
+            }
+        },
+        "message": "Message",
+        "events": {
+            "serverStarts": {
+                "name": "When the Server Starts",
+                "description": "Runs once the server has finished starting"
+            },
+            "serverStops": {
+                "name": "When the Server Stops",
+                "description": "Runs when the server's process ends, however it ended"
+            },
+            "serverCrashes": {
+                "name": "When the Server Crashes",
+                "description": "Runs when the server stops without being asked to"
+            },
+            "backupFinishes": {
+                "name": "When a Backup Finishes",
+                "description": "Runs once a backup of the server is saved where its backups go: one made with Back Up Now, Back Up the Server or the routine schedule",
+                "backup": "Finished Backup"
+            },
+            "backupFails": {
+                "name": "When a Backup Fails",
+                "description": "Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made",
+                "error": "Backup Error"
+            }
+        },
+        "routineBackups": {
+            "description": "How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't",
+            "set": {
+                "name": "Set Routine Backups",
+                "description": "Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first",
+                "text": "Back up the server every {hours} hours, keeping the newest {keep}",
+                "hours": "Hours",
+                "keep": "Backups to Keep"
+            },
+            "stop": {
+                "name": "Stop Routine Backups",
+                "description": "Stops the server's routine backups. The ones it made are kept"
+            }
+        },
+        "update": {
+            "status": {
+                "description": "The build the server has, the newest one, and whether it's behind"
+            },
+            "command": {
+                "name": "Update the Server",
+                "description": "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped"
+            }
+        },
+        "worlds": {
+            "worlds": "Worlds",
+            "active": {
+                "name": "Active World",
+                "description": "The name of the world the server starts with; none before it has one"
+            },
+            "file": {
+                "name": "World File",
+                "description": "A world's file, as Worlds downloads it",
+                "text": "File of world {world}"
+            },
+            "switch": {
+                "name": "Switch World",
+                "description": "Makes a world on this server the one it starts with; the server must be stopped",
+                "text": "Switch to world {world}"
+            },
+            "create": {
+                "name": "Create World",
+                "description": "Makes a new world the one the server starts with, with the settings New World asks for; {created}. The server must be stopped"
+            },
+            "delete": {
+                "name": "Delete World",
+                "description": "Moves a world to the trash; the server must be stopped",
+                "text": "Delete world {world}"
+            },
+            "import": {
+                "name": "Import World",
+                "description": "Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself",
+                "text": "Import world {file} as {world}",
+                "file": "World File"
+            }
+        },
+        "playerEvents": {
+            "joins": {
+                "name": "When a Player Joins",
+                "text": "When player {player} joins",
+                "player": "Player Who Joined"
+            },
+            "leaves": {
+                "name": "When a Player Leaves",
+                "text": "When player {player} leaves",
+                "player": "Player Who Left"
+            },
+            "chats": {
+                "name": "When a Player Chats",
+                "text": "When player {player} says {message}",
+                "player": "Player Who Chatted",
+                "message": "Chat Message"
+            }
+        },
+        "roster": {
+            "kick": {
+                "name": "Kick Player",
+                "description": "Disconnects a player from the server",
+                "text": "Kick player {player}"
+            },
+            "ban": {
+                "name": "Ban Player",
+                "description": "Bans a player from the server, and disconnects them if they're on it",
+                "text": "Ban player {player}"
+            },
+            "unban": {
+                "name": "Unban Player",
+                "description": "Lets a banned player join again",
+                "text": "Unban player {player}"
+            },
+            "banned": {
+                "name": "Banned Players",
+                "description": "The players banned from the server, as the Players tab lists them"
+            }
+        },
+        "server": "Server",
+        "servers": {
+            "type": {
+                "description": "One of the panel's game servers",
+                "game": "Game",
+                "gameDescription": "The game it runs, as Minecraft",
+                "status": "Status",
+                "statusDescription": "offline, starting, online, stopping or restarting"
+            },
+            "templates": {
+                "nightlyRestart": {
+                    "name": "Restart a game server every night",
+                    "description": "Every day at 04:00, restarts your first game server. Pick another on its block"
+                },
+                "backupFailed": {
+                    "name": "Log when a backup fails",
+                    "description": "Says in the Console which game server's backup failed, and why",
+                    "log": "{project}'s backup failed: {error}"
+                }
+            },
+            "events": {
+                "started": {
+                    "name": "When a Server Starts",
+                    "text": "When server {server} starts",
+                    "server": "Started Server",
+                    "description": "Runs once a server has finished starting"
+                },
+                "stopped": {
+                    "name": "When a Server Stops",
+                    "text": "When server {server} stops",
+                    "server": "Stopped Server",
+                    "description": "Runs when a server's process ends, however it ended"
+                },
+                "crashed": {
+                    "name": "When a Server Crashes",
+                    "text": "When server {server} crashes",
+                    "server": "Crashed Server",
+                    "description": "Runs when a server stops without being asked to"
+                }
+            },
+            "list": {
+                "name": "Servers",
+                "description": "Every server in the panel, in the order the panel lists them"
+            },
+            "value": {
+                "text": "Server {server}"
+            },
+            "create": {
+                "name": "Create Server",
+                "description": "Adds a server for the game. It's set up, with its software and version, in the panel or with its own blocks",
+                "text": "Create a {game} server named {name}"
+            },
+            "serverName": "Server Name",
+            "fromBackup": {
+                "name": "Create Server from Backup",
+                "description": "Adds a server with the files and settings of the newest backup of a server, which may have been on another computer",
+                "text": "Create a server named {name} from the newest backup of {server}",
+                "backedUp": "Backed-Up Server"
+            },
+            "rename": {
+                "name": "Rename Server",
+                "text": "Rename server {server} to {name}",
+                "newName": "New Name"
+            },
+            "remove": {
+                "name": "Remove Server",
+                "description": "Stops the server and removes it from the panel. Its files and backups are kept. Refused while something is still running on it",
+                "text": "Remove server {server}"
+            },
+            "start": {
+                "name": "Start Server",
+                "description": "Launches the server; done once it is online, and fails when it stops before that",
+                "text": "Start server {server}"
+            },
+            "stop": {
+                "name": "Stop Server",
+                "description": "Saves and stops the server; done once it is offline",
+                "text": "Stop server {server}"
+            },
+            "restart": {
+                "name": "Restart Server",
+                "description": "Stops the running server and starts it again",
+                "text": "Restart server {server}"
+            }
+        },
+        "settings": {
+            "errors": {
+                "noOption": "{game} has no option \"{option}\" that blocks can change",
+                "noValue": "{option} has no value yet",
+                "notReadable": "{path} can't be read as text",
+                "notTextFile": "{path} is not a text file",
+                "notWritable": "{path} can't be written as text"
+            },
+            "option": "Option",
+            "filePath": "File Path",
+            "optionValue": {
+                "name": "Option Value",
+                "description": "What one of the server's options is set to, as the Options tab shows it",
+                "text": "Value of option {option}"
+            },
+            "files": {
+                "name": "Files in Folder",
+                "description": "The paths of the files and folders in a folder of the server, folders first; an empty folder name is the server folder",
+                "text": "Files in folder {folder}",
+                "folder": "Folder"
+            },
+            "fileText": {
+                "name": "File Text",
+                "description": "The text of one of the server's files, such as server.properties; at most 2 MB",
+                "text": "Text of file {file}"
+            },
+            "set": {
+                "name": "Set Option",
+                "description": "Changes one of the server's options, as the Options tab does; some apply at once, the rest when the server next starts",
+                "text": "Set option {option} to {value}",
+                "value": "Value"
+            },
+            "write": {
+                "name": "Write File",
+                "description": "Replaces the text of one of the server's text files; the file must already be there",
+                "text": "Write {text} to file {file}",
+                "textInput": "Text"
+            }
+        }
+    },
+    "eula": {
+        "errors": {
+            "none": "A {game} server has no agreement to accept",
+            "installRunning": "A server install is running; accept the agreement once it finishes",
+            "restoreRunning": "A backup is being restored; accept the agreement once it is in place",
+            "notAcceptedBlocks": "{server} can't start until the {agreement} is accepted: run its \"{block}\" block first",
+            "notAcceptedPanel": "{server} can't start until the {agreement} is accepted: press Start on its Overview to read and accept it"
+        },
+        "acceptBlockName": "Accept the EULA",
+        "type": {
+            "name": "EULA",
+            "description": "The agreement a game's maker requires before its server runs",
+            "holder": "Holder",
+            "holderDescription": "Who it is with",
+            "address": "Address",
+            "addressDescription": "Where its text is",
+            "accepted": "Is Accepted"
+        },
+        "value": {
+            "description": "The {agreement}, and whether it is accepted; the server starts only once it is"
+        },
+        "accept": {
+            "description": "Agrees to the {agreement} ({url}) for this server. Running it is agreeing to {holder}'s terms"
+        }
+    },
+    "service": {
+        "activation": {
+            "noFiles": "The install produced no files",
+            "restoreFailed": "Activating the install failed ({error}) and restoring the previous files also failed ({rollbackError}). They are kept in {folder}; the panel retries the restore when its service restarts.",
+            "restored": "Activating the install failed; the previous files were restored: {error}"
+        },
+        "addonUploads": {
+            "notThere": "Nothing was uploaded. Choose the files again.",
+            "tooMany": "Add at most {max} at a time",
+            "neitherFileNorFolder": "{name} is neither a file nor a folder.",
+            "alreadyThere": "{name} is already in {folder}/. Remove it first if you want to replace it.",
+            "problems": "{problems} Nothing was added.",
+            "stuck": {
+                "one": "{error}. {files} could not be taken back out of {folder}/, so it stays there.",
+                "other": "{error}. {files} could not be taken back out of {folder}/, so they stay there."
+            },
+            "noAddons": "{software} servers have no plugins or mods",
+            "folderNotJar": "{name} is a folder; upload .jar files.",
+            "badJarName": "{name} cannot be used as a jar name: use letters, digits, spaces and . _ ( ) + - only, and end it in .jar.",
+            "folderNotFile": "{name} is a folder, not a file.",
+            "overLimit": "{name} is over the {mib} MiB limit.",
+            "sentence": "{text}.",
+            "unreadable": "{name} could not be read: {error}.",
+            "noMarker": "{name} is not a datapack: it has no {marker} at its top.",
+            "tooManyFiles": "{name} holds over {max} files.",
+            "notRegular": "{name} holds {child}, which is not a regular file.",
+            "badDatapackName": "{name} cannot be used as a datapack name ({error}).",
+            "notDatapack": "{name} is not a datapack: upload a .zip or a folder.",
+            "nothingAdded": "{error}. Nothing was added."
+        },
+        "logs": {
+            "notFound": "Log file not found: {name}",
+            "archiveTooLarge": "Log archive too large to open ({mb} MB compressed)"
+        },
+        "datapacks": {
+            "badLevelName": "level-name {name} is not a folder Paperboard can use",
+            "chooseVersion": "Choose a server version before installing datapacks.",
+            "differentProject": "Modrinth answered with a different project",
+            "differentVersion": "Modrinth answered with a different project's version",
+            "alreadyThere": "{name} is already in {folder}/"
+        },
+        "memory": {
+            "refuse": "Memory Allocation is {heap}, but the server's computer has {total} of memory and Java needs about {overhead} more than it. Lower Memory Allocation in Options to {limit} or less.",
+            "warn": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own."
+        },
+        "pictures": {
+            "sourceModrinth": "Modrinth",
+            "badAddress": "\"{address}\" isn't a picture's address",
+            "badProtocol": "Pictures are fetched over the web, not {protocol}",
+            "wrongHost": "{from} keeps its pictures on {hosts}, not {host}",
+            "noSource": "There is no picture source \"{from}\"",
+            "sourceSteamWorkshop": "the Steam Workshop",
+            "sourceWeb": "the add-on's page"
+        },
+        "installerProcess": {
+            "stillRunning": "Another server install is still running",
+            "timedOut": "The installer did not finish within {minutes} minutes and was stopped",
+            "noExitWhenStopped": "The installer did not exit when stopped",
+            "leftover": "A leftover server installer did not exit when stopped",
+            "noExitInTime": "The installer did not finish in time and did not exit when stopped"
+        },
+        "lifecycle": {
+            "startupTimedOut": "Startup timed out after {seconds}s; inspect the preceding {game} logs",
+            "startupFailed": "Startup failed: {error}",
+            "failedStartNotEnded": "The server that failed to start could not be ended",
+            "deadlineExceeded": "Startup deadline exceeded",
+            "gracefulStopTimedOut": "[Server] Graceful stop timed out; force-killing. World save not confirmed.",
+            "forceKillFailed": "[Server] Force-kill failed: {error}",
+            "forceKillUnconfirmed": "[Server] Could not confirm the force-kill: {reason}.",
+            "afterStopFailed": "[Server] Could not clean up after the server stopped: {error}",
+            "portsNotReleased": "[Server] Could not give back the server's ports: {error}",
+            "memoryEventsUnreadable": "[Server] Could not read the system's memory events, so a crash from running out of memory is not told apart: {error}",
+            "backingUp": "The server's files are being backed up; start it once the copy is made",
+            "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
+            "unsupportedHost": "Unsupported host",
+            "installRunning": "A server install is running; start the server once it finishes.",
+            "portMoved": "[Server] {move}.",
+            "launchFailed": "[Server] Failed to launch: {error}",
+            "killedByUser": "[Server] Process killed by user.",
+            "stoppingForRestart": "[Server] Stopping for restart...",
+            "restartingInstance": "[Server] Restarting instance...",
+            "processStopped": "[Server] Process stopped.",
+            "noConsoleCommands": "This game does not support console commands",
+            "noRemoteConsole": "{game} declares a remote console but has no way to send to it",
+            "commandOffline": "Cannot execute command: server is offline.",
+            "noChat": "This game does not support chat",
+            "restoring": "A backup is being restored; start the server once it is in place",
+            "notStarted": "The server was not started",
+            "waitToStop": "{what} to stop"
+        },
+        "recovery": {
+            "installNotCleanedUp": "An interrupted install could not be cleaned up: {reason}",
+            "modpackNotCleanedUp": "An interrupted modpack change could not be cleaned up: {reason}"
+        },
+        "map": {
+            "tooManyRegions": "Too many regions to map in {dimension} ({count}); the map is limited to {max}",
+            "regionTooLarge": "Region file too large to map ({mb} MB)",
+            "unsupportedCompression": "Region {region} uses unsupported chunk compression (type {types})",
+            "regionUnreadable": "Region {region} could not be read: {reason}"
+        },
+        "packActivation": {
+            "restoreFailed": "Placing the modpack failed ({error}) and restoring the previous files also failed ({rollbackError}). They are kept in {folder}; the panel retries the restore when its service restarts.",
+            "restored": "Placing the modpack failed; the previous files were restored: {error}"
+        },
+        "mojang": {
+            "unreachable": "Mojang could not be reached: {error}",
+            "unreadableProfile": "Mojang answered with a profile Paperboard can't read",
+            "nameLookup": "Mojang's name lookup for \"{name}\" answered {status}",
+            "profileLookup": "Mojang's profile lookup for {uuid} answered {status}"
+        },
+        "jarEntries": {
+            "endsEarly": "{what} ends early; it may be damaged.",
+            "tooSmall": "{what} is too small to be a zip.",
+            "noDirectory": "{what} has no zip directory; it may be damaged.",
+            "zip64": "{what} uses a zip format Paperboard does not read (zip64).",
+            "listTooLarge": "{what}'s file list is too large to read.",
+            "pointsPastEnd": "{what}'s zip directory points past its end.",
+            "directoryDamaged": "{what}'s zip directory is damaged.",
+            "theJar": "The jar",
+            "entryTooLarge": "{name} inside the jar is too large to read.",
+            "entriesDamaged": "The jar's zip entries are damaged.",
+            "unsupportedCompression": "{name} inside the jar uses a compression Paperboard does not read.",
+            "notAClass": "{name} inside the jar is not a Java class."
+        },
+        "backups": {
+            "noSettings": "The backup holds no settings for this server",
+            "chooseServer": "Game Server backs up one server at a time; choose a server",
+            "removed": "This server was removed or is being removed",
+            "alreadyBackingUp": "{name} is already being backed up",
+            "busyFiles": "{name} is installing or changing its files; try again once that finishes",
+            "startingOrStopping": "{name} is starting or stopping; try again once it has finished",
+            "couldNotCarryOn": "The server could not carry on after {what}",
+            "afterRefusedBackup": "the refused backup",
+            "afterRefusedRestore": "the refused restore",
+            "afterFailedRestore": "the restore that failed",
+            "afterRestore": "the restore",
+            "stoppingToRestore": "[Server] Stopping to restore a backup...",
+            "otherGame": "This is a backup of another game's server, and {name} is {game}",
+            "routineLabel": "\"{label}\" is kept for routine backups; choose another name",
+            "olderBackup": "This backup was made by an older Paperboard, and only its own server can be restored from it",
+            "notAnId": "This is not a server's id",
+            "alreadyArriving": "This server is already being restored",
+            "noReinstall": "{game} leaves its install out of backups, and can't install it again",
+            "downloading": "[Paperboard] Restored from a backup. Downloading {game}, which backups leave out...",
+            "downloaded": "[Paperboard] {game} is downloaded. Start the server when you're ready.",
+            "downloadFailed": "{game} could not be downloaded; install it from Versions",
+            "unreachable": "No backup of this server can be reached",
+            "routineFailed": "The routine backup failed",
+            "pruneFailed": "Backed up, but older routine backups were not removed: {error}",
+            "resultNotSaved": "The routine backup's result could not be saved",
+            "chooseLocation": "Choose where this server's backups go first",
+            "turnedOffElsewhere": "Routine backups were turned off in another window",
+            "alreadyRestoring": "{name} is already being restored"
+        },
+        "automation": {
+            "restartAfterCrashBoolean": "Restart after a crash must be on or off",
+            "dailyRestartHour": "The daily restart must be a whole hour, as 04:00",
+            "autoUpdateBoolean": "Update automatically must be on or off",
+            "outOfMemory": "[Server] The computer ran out of memory, so the system ended the server. Give the server less memory or close other programs.",
+            "crashLimit": "[Server] It crashed {count} times in {minutes} minutes, so it was not restarted. Start it once the cause is fixed.",
+            "restartingIn": "[Server] Restarting in {seconds} seconds.",
+            "restartedAfterCrash": "[Server] Restarted after a crash at {when}.",
+            "restartAfterCrashFailed": "[Server] Restart after the crash failed: {error}",
+            "dailyWarnFailed": "[Server] Could not warn players about the daily restart: {error}",
+            "dailyRestart": "[Server] Daily restart.",
+            "dailyRestartFailed": "[Server] The daily restart failed: {error}",
+            "updateCheckFailedStarting": "[Server] Could not check for an update, so the server starts as it is: {error}",
+            "updatingBeforeStart": "[Server] Updating to build {build} before starting.",
+            "updatedTo": "[Server] Updated to build {build}.",
+            "restartingForUpdate": "[Server] Restarting to install an update.",
+            "updateRestartFailed": "[Server] The restart for an update failed: {error}",
+            "updateCheckFailed": "[Server] Could not check for an update: {error}",
+            "buildIsOut": "[Server] Build {build} is out.",
+            "updateWarnFailed": "[Server] Could not warn players about the update: {error}",
+            "outOfMemoryStarting": "[Server] The computer ran out of memory, so the system ended the server while it was starting. Give the server less memory or close other programs.",
+            "outOfMemoryStartingCode": "[Server] The computer ran out of memory, so the system ended the server while it was starting (exit code {code}). Give the server less memory or close other programs.",
+            "outOfMemoryCode": "[Server] The computer ran out of memory, so the system ended the server (exit code {code}). Give the server less memory or close other programs.",
+            "crashed": "[Server] The server crashed. Logs has what it printed.",
+            "crashedStarting": "[Server] The server crashed while starting. Logs has what it printed.",
+            "crashedStartingCode": "[Server] The server crashed while starting (exit code {code}). Logs has what it printed.",
+            "crashedCode": "[Server] The server crashed (exit code {code}). Logs has what it printed.",
+            "restartedAfterCrashCode": "[Server] Restarted after a crash at {when} (exit code {code})."
+        },
+        "crossplay": {
+            "noBuild": "Crossplay needs Paper, Fabric or NeoForge. Geyser has no build for {software}.",
+            "javaPort": "Port {port} is the Java server's port. Bedrock players need a port of their own.",
+            "otherBedrockPort": "Port {port} is already Geyser's other Bedrock port. NetherNet and RakNet each need a UDP port of their own.",
+            "unreadableTransport": "Could not read how Bedrock players connect from {path}: {error}",
+            "notAPort": "Geyser's {path} has {value} for {setting}, which is not a port"
+        },
+        "ports": {
+            "portsInARow": "{label} needs {count} ports in a row, which the Paperboard on this computer can't hold; update it",
+            "pinnedTaken": "{label} can't use port {port}: something else has it. {reason}"
+        },
+        "history": {
+            "damaged": "The saved console history is damaged"
+        },
+        "addonConfig": {
+            "noAddons": "This server software has no plugins or mods.",
+            "notInstalledJar": "Not an installed jar: {name}",
+            "jarGone": "{name} is not in {folder}/ any more.",
+            "noFolderName": "{name} does not name itself, so Paperboard cannot tell which folder is its own.",
+            "noSettingsFolder": "{name} has no settings folder yet. Start the server once so it creates one.",
+            "noConfigName": "{name} does not name itself, so Paperboard cannot tell which config is its own.",
+            "noConfigFile": "{id} has no file in config/ yet. Start the server once so it creates one; some mods keep their settings in the world's serverconfig folder, and some have none."
+        },
+        "worldUploads": {
+            "choose": "Choose {what} to upload",
+            "exists": "A world named \"{name}\" already exists"
+        },
+        "mrpack": {
+            "cannotInstall": "This modpack cannot be installed: {reason}",
+            "twoIndexes": "it has two {entry} entries",
+            "indexTooLarge": "its index is too large",
+            "carriesTwice": "it carries {path} twice",
+            "tooManyOverrides": "it carries over {max} override files",
+            "unsupportedCompression": "{path} uses an unsupported compression",
+            "fileOverLimit": "{path} is over the 64 MiB override limit",
+            "overridesOverLimit": "its overrides are over the 512 MiB limit",
+            "archiveDamaged": "the archive is damaged ({error})",
+            "noIndex": "it has no {entry}",
+            "indexNotJson": "its index is not JSON ({error})"
+        },
+        "recoveryState": {
+            "retry": "{blocked}. Retry the recovery from the Overview tab before {doing}.",
+            "startingTheServer": "starting the server"
+        },
+        "zipFiles": {
+            "notZip": "{label} is not a zip file"
+        },
+        "modpacks": {
+            "noModpacks": "{software} servers do not run modpacks",
+            "wrongSize": "{label} is {size} bytes, not the {expected} the pack lists",
+            "wrongHash": "{label} does not match its sha512; refusing it",
+            "differentProject": "Modrinth answered with a different project",
+            "notAModpack": "{title} is not a modpack",
+            "differentVersion": "Modrinth answered with a different version than the one chosen",
+            "wrongSoftware": "This modpack version is not for {software}",
+            "noMrpack": "This modpack version has no verifiable .mrpack file",
+            "archiveOverLimit": "This modpack's archive is over the 256 MiB limit",
+            "theArchive": "The modpack archive",
+            "uploadGone": "The uploaded modpack is gone; choose it again",
+            "uploadNotFile": "The uploaded modpack is not a file",
+            "theUpload": "The uploaded modpack",
+            "indexNamesNothing": "This modpack cannot be installed: its index names neither the pack nor a version",
+            "uploadedTitle": "Uploaded modpack",
+            "tooManyFiles": "This modpack places over {max} files",
+            "fileAndFolder": "This modpack cannot be installed: it uses {path} as both a file and a folder",
+            "softwareInstallFailed": "Installing {software} {loaderVersion} for Minecraft {mcVersion} failed: {error}",
+            "previousPutBack": "{error}. The previous mods were put back.",
+            "trashFailed": "{title} is installed, but moving the replaced files to the trash failed ({error}). Paperboard retries when the panel service restarts.",
+            "noneInstalled": "No modpack is installed",
+            "removalNotRecorded": "Could not record the removal, so the modpack was put back: {error}",
+            "uploadedVersion": "uploaded"
+        },
+        "diagnostics": {
+            "lookupFailed": "Could not look up the process on port {port} ({command} exited {code})"
+        },
+        "xbox": {
+            "unreachable": "GeyserMC could not be reached: {error}",
+            "gamertagLookup": "GeyserMC's gamertag lookup for \"{gamertag}\" answered: {answer}",
+            "noAccountNumber": "GeyserMC answered the gamertag lookup for \"{gamertag}\" without an account number",
+            "accountLookup": "GeyserMC's account lookup for {xuid} answered: {answer}",
+            "noGamertag": "GeyserMC answered the account lookup for {xuid} without a gamertag",
+            "skinLookup": "GeyserMC's skin lookup for {xuid} answered: {answer}"
+        },
+        "loaderSettings": {
+            "tooLarge": "The file is larger than a config file should be",
+            "badLevelName": "level-name {name} is not a folder Paperboard can use",
+            "yamlOnly": "{file}: only YAML files can be seeded",
+            "notYet": "{file} does not exist yet. Start the server once so it creates it."
+        },
+        "modrinth": {
+            "noVersionList": "Modrinth returned no version list"
+        },
+        "seenPlayers": {
+            "damaged": "{file} is damaged; fix or remove it in Files"
+        },
+        "plugins": {
+            "needsNewerJava": "{what} needs Java {needs}, and this server runs Java {runs} (Minecraft {mcVersion}). Choose an older version of it.",
+            "noAddonSystem": "{software} has no plugin or mod system.",
+            "unknownDependency": "Unknown dependency",
+            "incompatible": "Must not be installed alongside this version.",
+            "embedded": "Bundled with the version; nothing to install.",
+            "pinnedUnreadable": "Could not read the pinned version: {error}",
+            "pinnedNoFile": "The pinned version has no verifiable file; refusing to install it.",
+            "noBuildForVersion": "No verifiable {loader} build for Minecraft {mcVersion}.",
+            "buildUnresolved": "Could not resolve a build: {error}",
+            "noReference": "No project or version reference.",
+            "depFailure": "{name}: {reason}",
+            "depsFailure": "{name}'s dependencies: {error}",
+            "versionNoFile": "Version {version} has no verifiable file; refusing to install it.",
+            "cannotInstall": "Cannot install: {reasons}",
+            "cannotInstallOptional": "Cannot install: {dependencies}.",
+            "badFileName": "Can't save Modrinth's file name \"{name}\" as a plugin",
+            "dependencyFailed": "Installed {installed} but failed on dependency {title}: {error}",
+            "chooseVersion": "Choose a server version before installing plugins.",
+            "differentVersion": "Modrinth answered with a different project's version",
+            "noNewestBuild": "{title} has no build for Minecraft {mcVersion} on {software}",
+            "noNumberedBuild": "{title} has no build {version} for Minecraft {mcVersion} on {software}",
+            "noBuild": "No verifiable build found.",
+            "couldNotResolve": "could not be resolved"
+        },
+        "resourcepack": {
+            "chooseVersion": "Choose a server version before picking a resource pack.",
+            "noVersionList": "Modrinth returned no version list",
+            "differentVersion": "Modrinth answered with a different project's version",
+            "differentProject": "Modrinth answered with a different project",
+            "wrongType": "{title} is a Modrinth {type}, not a resource pack",
+            "httpError": "{host} answered HTTP {status} for the resource pack",
+            "tooLarge": "The resource pack is {bytes} bytes; servers accept at most {max}",
+            "noBody": "The resource pack download had no body",
+            "overLimit": "The resource pack is over {max} bytes; servers accept at most that",
+            "notZip": "That URL did not return a zip file. Use the pack's direct download link.",
+            "project": "project"
+        },
+        "players": {
+            "noUuid": "No UUID on file for \"{name}\" — the player must have joined this server once.",
+            "waitToDelete": "Wait until the server has finished starting or stopping, then delete the player's data",
+            "thatLeft": "that {name} left",
+            "thatSaved": "that the world is saved"
+        },
+        "serverFiles": {
+            "missing": "{path} does not exist any more.",
+            "link": "{path} goes through a link, which the Files tab does not follow.",
+            "notFolder": "{path} is not a folder.",
+            "showing": "Showing {shown} of {total} items.",
+            "hidden": {
+                "one": "{count} item is not shown (links, hidden files, or names Paperboard cannot open).",
+                "other": "{count} items are not shown (links, hidden files, or names Paperboard cannot open)."
+            },
+            "notFile": "{path} is not a file.",
+            "mustBeText": "The file's contents must be text.",
+            "openAgain": "Open the file again before saving it.",
+            "wouldBeTooLarge": "The file would be larger than 2 MB, which is too big to save here.",
+            "tooLargeOnDisk": "The file on disk is larger than 2 MB.",
+            "changed": "This file changed on disk since you opened it. Reload it to see the new version.",
+            "notText": "The file on disk is not text, so it cannot be saved from here.",
+            "serverFolder": "The server folder"
+        },
+        "serverIcon": {
+            "noImage": "No icon image was sent.",
+            "tooLarge": "The icon is {kb} KB; a server icon is at most {max} KB.",
+            "notPng": "The icon isn't a readable PNG: {error}",
+            "wrongSize": "The icon is {width}×{height}; Minecraft only shows a {size}×{size} icon.",
+            "sourceTooLarge": "The icon is {width}×{height}; a server icon is made from a picture at most {max} pixels wide and high"
+        },
+        "worlds": {
+            "stopFirst": "Stop the server before managing worlds",
+            "listNotSaved": "Couldn't save the list of created worlds: {reason}",
+            "exists": "A world named \"{name}\" already exists",
+            "seedOnNew": "\"{name}\" already exists — a seed only applies to a new world",
+            "activeUnreadable": "Couldn't read server.properties to find the active world: {reason}"
+        },
+        "playerStats": {
+            "notJson": "{path} is not valid JSON: {error}"
+        },
+        "worldTransfer": {
+            "busy": "Another world upload or download is running",
+            "notTransferFile": "That is not a world transfer file",
+            "tooManyFiles": "This world has over {max} files, more than one download can hold",
+            "noFolder": "There is no world folder named \"{name}\"",
+            "tooLargeZipped": "This world is over 2 GB zipped, more than one download can hold",
+            "nameTaken": "A world or folder named \"{name}\" already exists",
+            "zipDamaged": "This zip is damaged: {error}",
+            "zipTooManyFiles": "This zip holds over {max} files",
+            "unsupportedCompression": "{name} uses a compression Paperboard cannot read",
+            "unpacksTooLarge": "This world unpacks to over 16 GB"
+        },
+        "calls": {
+            "messageRequired": "Message is required",
+            "installRunning": "A server install is running; save files once it finishes."
+        },
+        "steamAvatars": {
+            "said": "Steam Community said: {said}",
+            "wrongProfile": "Steam Community's answer isn't the profile of {account}",
+            "noPicture": "Steam Community's profile of {account} has no picture in it; its layout may have changed",
+            "limited": "Steam Community is limiting how often profile pictures are asked for; they will load again in a minute",
+            "unreachable": "Couldn't load profile pictures from Steam Community: {error}",
+            "httpError": "Steam Community answered HTTP {status} for a profile",
+            "tooLarge": "Steam Community's profile is larger than expected",
+            "unreadable": "Couldn't read Steam Community's profile of {account}: {error}"
+        },
+        "playerLists": {
+            "notJson": "{path} is not valid JSON: {error}",
+            "notAList": "{path} is not a list of players",
+            "theWhitelist": "the whitelist",
+            "lacksAfterError": "{error}, and {list} does not have {name}",
+            "refused": "The server refused: {reply}",
+            "noXboxAccount": "GeyserMC has no Xbox account named \"{gamertag}\" on record. It learns a gamertag when that player first joins any Geyser server, so ask them to join once and try again.",
+            "noAccount": "No Minecraft account is named \"{name}\"",
+            "notOperator": "{name} is not an operator",
+            "notJoinedMakeOp": "{name} has not joined this server yet, and a running server can only make Bedrock players it has seen operators. Stop the server to make them an operator now.",
+            "badNameCrossplay": "\"{name}\" is not a player name. Java names are letters, numbers and underscores, and Bedrock names start with \"{prefix}\".",
+            "waitStopping": "Wait until the server has finished stopping",
+            "lookupsFailed": "{count} player name lookup(s) failed",
+            "theOperatorList": "the operator list",
+            "theBanList": "the ban list",
+            "stillHasAfterError": "{error}, and {list} still has {name}",
+            "notWhitelisted": "{name} is not on the whitelist",
+            "notJoinedTakeOp": "{name} has not joined this server yet, so the running server cannot find them. Stop the server to take operator away now.",
+            "badName": "\"{name}\" is not a Java player name: those are letters, numbers and underscores. Turn crossplay on to add Bedrock players."
+        },
+        "trash": {
+            "inUse": "\"{path}\" is in use or not writable; stop the server and try again",
+            "couldNotMove": "\"{path}\" could not be moved: {error}",
+            "keptInTrash": "{reason}. Already removed items are kept in \"{folder}\" in the server folder"
+        },
+        "skins": {
+            "profileAnswered": "Mojang's profile for {uuid} answered {status}",
+            "recordUnreadable": "Mojang's skin record for {uuid} could not be read: {error}",
+            "noAddress": "Mojang's skin record for {uuid} has no skin address",
+            "downloadAnswered": "The skin download answered {status}",
+            "tooLarge": "The skin is {bytes} bytes, more than the {max} a skin can be",
+            "notASkin": "The skin is not a Minecraft skin picture"
+        }
+    },
+    "serviceMain": {
+        "serverMissing": "Server is missing: {id}",
+        "chooseServer": "Choose a server that has not been removed",
+        "setupFailed": "{name} could not be set up ({failure}). Try again from its Overview tab.",
+        "noCall": "{game} has no call \"{call}\"",
+        "removed": "This server was removed or is being removed",
+        "historyNotSaved": "The console history could not be saved",
+        "blocksCantOffer": "The Blocks Library can't offer what this server can do now",
+        "blocksCantShowIcon": "The Blocks Library can't show this server's icon",
+        "historyNotRead": "[Server] The saved console history could not be read: {error}",
+        "stoppedWhileAway": "[Server] The server stopped while Paperboard was not running.",
+        "couldNotSetUp": "[Server] The server could not be set up: {error}",
+        "alreadySetUp": "{name} is already set up",
+        "tooManyServers": "A computer can keep at most {max} servers",
+        "idTaken": "There is a server with this id already",
+        "removeBusy": "Wait for this server's current operation to finish before removing it",
+        "noServer": "There is no server \"{id}\"",
+        "restartingTryLater": "{name} is restarting; try again once it's back online",
+        "stopping": "[Server] Stopping...",
+        "updateCalledOff": "[Server] The update was called off: {error}. Starting again.",
+        "updated": "[Server] Updated. Starting again.",
+        "updateFailed": "[Server] The update failed, so nothing changed: {error}. Starting again.",
+        "stoppedWhileAwayRestarting": "[Server] The server stopped while Paperboard was not running. Starting it again.",
+        "noReasonGiven": "no reason given",
+        "categories": {
+            "maps": "Maps",
+            "gameRules": "Game Rules",
+            "plugins": "Plugins",
+            "datapacks": "Datapacks",
+            "modpack": "Modpack",
+            "resourcePack": "Resource Pack",
+            "loader": "Loader",
+            "crossplay": "Crossplay"
+        },
+        "removedServerLabel": "the server (its files and entry were kept)"
+    }
+}

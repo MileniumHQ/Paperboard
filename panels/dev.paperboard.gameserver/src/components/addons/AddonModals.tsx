@@ -14,6 +14,7 @@ import {
 } from "@mileniumhq/paperui";
 import type { AddonKind, AddonListing, AddonTarget, AddonVersion } from "../../lib/addons/kind";
 import type { AddonBrowserState, createAddonInstall, createAddonRemove } from "./state";
+import { t } from "../../lang";
 
 /** What a kind's own part of the install dialog is given. */
 export interface InstallExtrasProps {
@@ -35,12 +36,12 @@ export function AddonInstallModal<Meta>(props: {
         <PaperModal
             open={install().target() !== null}
             onClose={install().close}
-            title={install().target() ? props.kind.install.title(install().target()!) : `Install ${props.kind.noun}`}
+            title={install().target() ? props.kind.install.title(install().target()!) : t("addons.modals.installTitle", { noun: props.kind.noun })}
             size="medium"
             footer={
                 <>
                     <PaperButton variant="text" disabled={install().installing()} onClick={install().close}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="success" disabled={!install().canConfirm()} onClick={() => void install().confirm()}>
                         <PaperIcon aria-hidden="true">{install().installing() ? "hourglass_top" : props.kind.install.icon}</PaperIcon>
@@ -65,14 +66,14 @@ export function AddonInstallModal<Meta>(props: {
                                     when={!install().versionsError()}
                                     fallback={
                                         <PaperError
-                                            title={`Couldn't load the versions of ${target().title}`}
+                                            title={t("addons.modals.versionsFailedTitle", { title: target().title })}
                                             error={install().versionsError()}
-                                            action={{ label: "Try again", onClick: install().retryVersions }}
+                                            action={{ label: t("addons.modals.tryAgain"), onClick: install().retryVersions }}
                                         />
                                     }
                                 >
                                     <PaperText size={2} color="text-subtle">
-                                        Loading versions from {props.kind.source.name}...
+                                        {t("addons.modals.loadingVersions", { source: props.kind.source.name })}
                                     </PaperText>
                                 </Show>
                             }
@@ -88,7 +89,7 @@ export function AddonInstallModal<Meta>(props: {
                                 >
                                     <PaperFlex direction="column" gap="half">
                                         <PaperText size={3} weight={700}>
-                                            Version
+                                            {t("addons.modals.version")}
                                         </PaperText>
                                         {/* one build has nothing to choose between */}
                                         <Show
@@ -101,7 +102,7 @@ export function AddonInstallModal<Meta>(props: {
                                         >
                                             <PaperSelectMenu
                                                 name="addonVersion"
-                                                aria-label={`${props.kind.noun} version`}
+                                                aria-label={t("addons.modals.versionLabel", { noun: props.kind.noun })}
                                                 fullWidth
                                                 value={install().versionId()}
                                                 disabled={install().installing()}
@@ -141,12 +142,12 @@ export function AddonRemoveModal<Meta>(props: {
         <PaperModal
             open={remove().pending() !== null}
             onClose={remove().cancel}
-            title={remove().pending() ? props.kind.remove.title(remove().pending()!) : "Remove"}
+            title={remove().pending() ? props.kind.remove.title(remove().pending()!) : t("common.remove")}
             size="small"
             footer={
                 <>
                     <PaperButton disabled={remove().removing()} onClick={remove().cancel}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton
                         variant="danger"
@@ -175,11 +176,11 @@ export function AddonUploadConfirmModal<Meta>(props: { kind: AddonKind<Meta>; br
         <PaperModal
             open={props.browser.pendingUpload() !== null}
             onClose={() => void props.browser.cancelUpload()}
-            title={confirm()?.title ?? "Upload"}
+            title={confirm()?.title ?? t("common.upload")}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={() => void props.browser.cancelUpload()}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={() => void props.browser.cancelUpload()}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="success" onClick={() => void props.browser.confirmUpload()}>
                         <PaperIcon aria-hidden="true">{props.kind.install.icon}</PaperIcon>
                         {confirm()?.action}
@@ -189,7 +190,7 @@ export function AddonUploadConfirmModal<Meta>(props: { kind: AddonKind<Meta>; br
         >
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="body">
-                    {props.browser.pendingUpload()?.name}: {confirm()?.text}
+                    {t("addons.modals.uploadText", { name: props.browser.pendingUpload()?.name ?? "", text: confirm()?.text ?? "" })}
                 </PaperText>
             </PaperFlex>
         </PaperModal>

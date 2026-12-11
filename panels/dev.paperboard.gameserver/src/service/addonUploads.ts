@@ -17,6 +17,7 @@ import { installUploadedModpack, type ModpackDeps, type ModpackInstallOutcome } 
 import { zipEntryNames } from "./worldTransfer";
 import { assertZipFile } from "./zipFiles";
 import { updateUploadRecords, type UploadRecordDeps } from "./uploadRecords";
+import { t } from "../lang";
 
 // Add-ons the user uploaded from disk. The page copied them into a staging
 // folder (core/addonUpload addonStageDir); this checks every one, moves them
@@ -34,7 +35,7 @@ export interface UploadOutcome {
     added: string[];
 }
 
-const NOT_THERE = "Nothing was uploaded. Choose the files again.";
+const notThere = () => t("service.addonUploads.notThere");
 
 interface StagedEntry {
     name: string;
@@ -53,18 +54,18 @@ interface UploadPlan {
 
 /** the problem with a staged zip file as an add-on of `kind`, or null */
 async function zipProblem(entry: StagedEntry, kind: ArchiveKind): Promise<string | null> {
-    if (!entry.isFile) return `${entry.name} is a folder, not a file.`;
+    if (!entry.isFile) return t("service.addonUploads.folderNotFile", { name: entry.name });
     const size = (await nodeFs.lstat(entry.path)).size;
-    if (size > MAX_UPLOAD_ARCHIVE_BYTES) return `${entry.name} is over the ${MAX_UPLOAD_ARCHIVE_BYTES / 1024 / 1024} MiB limit.`;
+    if (size > MAX_UPLOAD_ARCHIVE_BYTES) return t("service.addonUploads.overLimit", { name: entry.name, mib: String(MAX_UPLOAD_ARCHIVE_BYTES / 1024 / 1024) });
     try {
         await assertZipFile(entry.path, entry.name);
     } catch (err) {
-        return `${errorMessage(err)}.`;
+        return t("service.addonUploads.sentence", { text: errorMessage(err) });
     }
     try {
         return archiveProblem(await zipEntryNames(entry.path), kind, entry.name);
     } catch (err) {
-        return `${entry.name} could not be read: ${errorMessage(err)}.`;
+        return t("service.addonUploads.unreadable", { name: entry.name, error: errorMessage(err) });
     }
 }
 
@@ -76,11 +77,11 @@ async function commit(deps: UploadDeps, stage: unknown, plan: UploadPlan): Promi
         try {
             listed = await nodeFs.readdir(stageDir, { withFileTypes: true });
         } catch (err) {
-            if (errorCode(err) === "ENOENT") throw new Error(NOT_THERE);
+            if (errorCode(err) === "ENOENT") throw new Error(notThere());
             throw err;
         }
-        if (listed.length === 0) throw new Error(NOT_THERE);
-        if (listed.length > MAX_UPLOAD_ITEMS) throw new Error(`Add at most ${MAX_UPLOAD_ITEMS} at a time`);
+        if (listed.length === 0) throw new Error(notThere());
+        if (listed.length > MAX_UPLOAD_ITEMS) throw new Error(t("service.addonUploads.tooMany", { max: String(MAX_UPLOAD_ITEMS) }));
 
         const entries: StagedEntry[] = listed
             .map((d) => ({ name: d.name, path: nodePath.join(stageDir, d.name), isFile: d.isFile(), isDirectory: d.isDirectory() }))
@@ -89,17 +90,17 @@ async function commit(deps: UploadDeps, stage: unknown, plan: UploadPlan): Promi
         const problems: string[] = [];
         for (const entry of entries) {
             if (!entry.isFile && !entry.isDirectory) {
-                problems.push(`${entry.name} is neither a file nor a folder.`);
+                problems.push(t("service.addonUploads.neitherFileNorFolder", { name: entry.name }));
                 continue;
             }
             const problem = await plan.problem(entry);
             if (problem) problems.push(problem);
             else if (await exists(nodePath.join(targetDir, entry.name))) {
-                problems.push(`${entry.name} is already in ${plan.targetDir}/. Remove it first if you want to replace it.`);
+                problems.push(t("service.addonUploads.alreadyThere", { name: entry.name, folder: plan.targetDir }));
             }
         }
         if (problems.length > 0) {
-            throw new Error(`${problems.join(" ")} Nothing was added.`);
+            throw new Error(t("service.addonUploads.problems", { problems: problems.join(" ") }));
         }
 
         await nodeFs.mkdir(targetDir, { recursive: true });
@@ -125,8 +126,8 @@ async function commit(deps: UploadDeps, stage: unknown, plan: UploadPlan): Promi
             }
             throw new Error(
                 stuck.length
-                    ? `${errorMessage(err)}. ${stuck.join(", ")} could not be taken back out of ${plan.targetDir}/, so ${stuck.length === 1 ? "it stays" : "they stay"} there.`
-                    : `${errorMessage(err)}. Nothing was added.`,
+                    ? t("service.addonUploads.stuck", { error: errorMessage(err), files: stuck.join(", "), folder: plan.targetDir, count: stuck.length })
+                    : t("service.addonUploads.nothingAdded", { error: errorMessage(err) }),
             );
         }
         return { added: entries.map((e) => e.name) };
@@ -138,13 +139,13 @@ async function commit(deps: UploadDeps, stage: unknown, plan: UploadPlan): Promi
 /** Adds uploaded .jar files to plugins/ or mods/, whichever this software loads. */
 export function uploadPlugins(stage: unknown, software: ServerSoftwareType, deps: UploadDeps): Promise<UploadOutcome> {
     const addons = SOFTWARE[software].addons;
-    if (!addons) throw new Error(`${SOFTWARE[software].name} servers have no plugins or mods`);
+    if (!addons) throw new Error(t("service.addonUploads.noAddons", { software: SOFTWARE[software].name }));
     return commit(deps, stage, {
         targetDir: addons.dir,
         problem: async (entry) => {
-            if (!entry.isFile) return `${entry.name} is a folder; upload .jar files.`;
+            if (!entry.isFile) return t("service.addonUploads.folderNotJar", { name: entry.name });
             if (!isPluginFilename(entry.name)) {
-                return `${entry.name} cannot be used as a jar name: use letters, digits, spaces and . _ ( ) + - only, and end it in .jar.`;
+                return t("service.addonUploads.badJarName", { name: entry.name });
             }
             return zipProblem(entry, addons.kind);
         },
@@ -157,16 +158,16 @@ const MAX_PACK_ENTRIES = 5000;
 /** a folder that is a datapack: pack.mcmeta at its top, and nothing but files and folders in it */
 async function folderProblem(entry: StagedEntry): Promise<string | null> {
     const marker = await unlessMissing(nodeFs.lstat(nodePath.join(entry.path, DATAPACK_MARKER)), null);
-    if (!marker?.isFile()) return `${entry.name} is not a datapack: it has no ${DATAPACK_MARKER} at its top.`;
+    if (!marker?.isFile()) return t("service.addonUploads.noMarker", { name: entry.name, marker: DATAPACK_MARKER });
     let seen = 0;
     const walk = async (dir: string): Promise<string | null> => {
         for (const child of await nodeFs.readdir(dir, { withFileTypes: true })) {
-            if (++seen > MAX_PACK_ENTRIES) return `${entry.name} holds over ${MAX_PACK_ENTRIES} files.`;
+            if (++seen > MAX_PACK_ENTRIES) return t("service.addonUploads.tooManyFiles", { name: entry.name, max: String(MAX_PACK_ENTRIES) });
             if (child.isDirectory()) {
                 const inner = await walk(nodePath.join(dir, child.name));
                 if (inner) return inner;
             } else if (!child.isFile()) {
-                return `${entry.name} holds ${child.name}, which is not a regular file.`;
+                return t("service.addonUploads.notRegular", { name: entry.name, child: child.name });
             }
         }
         return null;
@@ -183,10 +184,10 @@ export async function uploadDatapacks(stage: unknown, deps: UploadDeps): Promise
             try {
                 assertDatapackName(entry.name);
             } catch (err) {
-                return `${entry.name} cannot be used as a datapack name (${errorMessage(err)}).`;
+                return t("service.addonUploads.badDatapackName", { name: entry.name, error: errorMessage(err) });
             }
             if (entry.isDirectory) return folderProblem(entry);
-            if (!entry.name.toLowerCase().endsWith(".zip")) return `${entry.name} is not a datapack: upload a .zip or a folder.`;
+            if (!entry.name.toLowerCase().endsWith(".zip")) return t("service.addonUploads.notDatapack", { name: entry.name });
             return zipProblem(entry, "datapack");
         },
     });

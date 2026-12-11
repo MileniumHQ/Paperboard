@@ -1,4 +1,5 @@
 import { loadYaml } from "./lazy";
+import { t } from "../lang";
 
 // Reads and edits one scalar in a loader's config file without rewriting
 // the rest of it: comments, ordering and indentation stay as the software
@@ -13,7 +14,7 @@ export type ScalarText = string;
 export async function readYamlValue(text: string, path: string[]): Promise<ScalarText | null> {
     const { isScalar, parseDocument } = await loadYaml();
     const doc = parseDocument(text);
-    if (doc.errors.length > 0) throw new Error(`Could not parse the file: ${doc.errors[0]!.message}`);
+    if (doc.errors.length > 0) throw new Error(t("core.configEdit.parse", { message: doc.errors[0]!.message }));
     const node = doc.getIn(path, true);
     if (!isScalar(node)) return null;
     const value = node.value;
@@ -32,11 +33,11 @@ export async function readYamlValue(text: string, path: string[]): Promise<Scala
 export async function setYamlValue(text: string, path: string[], value: ScalarText): Promise<string> {
     const { isMap, isScalar, parseDocument } = await loadYaml();
     const doc = parseDocument(text);
-    if (doc.errors.length > 0) throw new Error(`Could not parse the file: ${doc.errors[0]!.message}`);
+    if (doc.errors.length > 0) throw new Error(t("core.configEdit.parse", { message: doc.errors[0]!.message }));
     const parent = doc.getIn(path.slice(0, -1), true);
     const node = doc.getIn(path, true);
     if (!isMap(parent) || !isScalar(node) || !node.range) {
-        throw new Error(`The file has no ${path.join(".")} setting`);
+        throw new Error(t("core.configEdit.noSetting", { setting: path.join(".") }));
     }
     let literal: string;
     if (typeof node.value === "boolean") literal = value === "true" ? "true" : "false";
@@ -60,13 +61,13 @@ export type YamlScalarType = "boolean" | "number" | "string";
 export async function upsertYamlValue(text: string, path: string[], value: ScalarText, type: YamlScalarType): Promise<string> {
     const { isMap, isScalar, parseDocument } = await loadYaml();
     const doc = parseDocument(text);
-    if (doc.errors.length > 0) throw new Error(`Could not parse the file: ${doc.errors[0]!.message}`);
+    if (doc.errors.length > 0) throw new Error(t("core.configEdit.parse", { message: doc.errors[0]!.message }));
     if (isScalar(doc.getIn(path, true))) return setYamlValue(text, path, value);
     for (let depth = 1; depth < path.length; depth++) {
         const node = doc.getIn(path.slice(0, depth), true);
-        if (node !== undefined && !isMap(node)) throw new Error(`${path.slice(0, depth).join(".")} is not a section in the file`);
+        if (node !== undefined && !isMap(node)) throw new Error(t("core.configEdit.notSection", { setting: path.slice(0, depth).join(".") }));
     }
-    if (doc.getIn(path, true) !== undefined) throw new Error(`${path.join(".")} is not a single value in the file`);
+    if (doc.getIn(path, true) !== undefined) throw new Error(t("core.configEdit.notValue", { setting: path.join(".") }));
     const typed = type === "boolean" ? value === "true" : type === "number" ? Number(value) : value;
     // an empty file (a seed being started) has no map to add into yet
     if (doc.contents === null) doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
@@ -105,7 +106,7 @@ export function readTomlValue(text: string, section: string, key: string): Scala
 export function setTomlValue(text: string, section: string, key: string, value: ScalarText): string {
     const lines = text.split("\n");
     const index = findTomlLine(lines, section, key);
-    if (index < 0) throw new Error(`The file has no ${section ? `${section}.` : ""}${key} setting`);
+    if (index < 0) throw new Error(t("core.configEdit.noSetting", { setting: `${section ? `${section}.` : ""}${key}` }));
     const [, indent, name, equals, raw] = lines[index]!.match(TOML_PAIR)!;
     // keep a string a string; booleans and numbers stay bare
     const literal = /^".*"$/.test(raw!) ? JSON.stringify(value) : value;
@@ -154,7 +155,7 @@ export function readCfgValue(text: string, category: string, key: string): Scala
 export function setCfgValue(text: string, category: string, key: string, value: ScalarText): string {
     const lines = text.split("\n");
     const index = findCfgLine(lines, category, key);
-    if (index < 0) throw new Error(`The file has no ${category}.${key} setting`);
+    if (index < 0) throw new Error(t("core.configEdit.noSetting", { setting: `${category}.${key}` }));
     const [, indent, type] = lines[index]!.match(CFG_PAIR)!;
     const eol = lines[index]!.endsWith("\r") ? "\r" : "";
     lines[index] = `${indent}${type}:${key}=${value}${eol}`;

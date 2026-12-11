@@ -28,6 +28,7 @@ import {
 } from "../core/map";
 import { PANEL_ID } from "./types";
 import { resolveLevelName } from "./worlds";
+import { t } from "../lang";
 
 // Minimum build height per dimension: heightmap values are stored relative
 // to it (overworld surface y=72 with a -64 floor is stored as 137; nether
@@ -158,7 +159,7 @@ export async function listMapRegions(
         }
         if (regions.length > MAX_REGIONS_PER_DIMENSION) {
             throw new Error(
-                `Too many regions to map in ${dimension} (${regions.length}); the map is limited to ${MAX_REGIONS_PER_DIMENSION}`,
+                t("service.map.tooManyRegions", { dimension, count: String(regions.length), max: String(MAX_REGIONS_PER_DIMENSION) }),
             );
         }
         if (regions.length === 0) continue;
@@ -330,7 +331,7 @@ export async function renderMapTile(
     const size = fs.statSync(absolute).size;
     if (size > MAX_REGION_BYTES) {
         throw new Error(
-            `Region file too large to map (${Math.round(size / 1024 / 1024)} MB)`,
+            t("service.map.regionTooLarge", { mb: Math.round(size / 1024 / 1024) }),
         );
     }
 
@@ -382,10 +383,10 @@ export async function paintRegion(buffer: Buffer, minY: number, name: string): P
     // tile that reads as "nothing generated here"
     if (paintedChunks === 0 && unsupportedCompression.size > 0) {
         throw new Error(
-            `Region ${name} uses unsupported chunk compression (type ${[...unsupportedCompression].join(", ")})`,
+            t("service.map.unsupportedCompression", { region: name, types: [...unsupportedCompression].join(", ") }),
         );
     }
-    if (paintedChunks === 0 && unreadable) throw new Error(`Region ${name} could not be read: ${unreadable}`);
+    if (paintedChunks === 0 && unreadable) throw new Error(t("service.map.regionUnreadable", { region: name, reason: String(unreadable) }));
     return `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
 }
 

@@ -5,6 +5,7 @@ import { pluginDirName } from "../core/plugins";
 import { SOFTWARE, type ServerSoftwareType } from "../software/catalog";
 import { readJarEntries } from "./jarEntries";
 import { listServerFiles, ServerFileMissingError, type ServerFilesDeps } from "./serverFiles";
+import { t } from "../lang";
 
 // Where an installed plugin or mod keeps its settings, for the Configure
 // button. A jar's filename is not its name ("EssentialsX-2.21.jar" writes
@@ -150,15 +151,15 @@ export async function locateAddonConfig(
     deps: ServerFilesDeps,
 ): Promise<AddonConfigLocation> {
     const addons = SOFTWARE[software].addons;
-    if (!addons) throw new Error("This server software has no plugins or mods.");
+    if (!addons) throw new Error(t("service.addonConfig.noAddons"));
     if (typeof filename !== "string" || !isValidEntryName(filename) || !filename.toLowerCase().endsWith(".jar")) {
-        throw new Error(`Not an installed jar: ${JSON.stringify(filename)}`);
+        throw new Error(t("service.addonConfig.notInstalledJar", { name: JSON.stringify(filename) }));
     }
     const jarDir = pluginDirName(software);
     // the jar's own path goes through the same symlink and file checks as the Files tab
     const jarEntries = await listOrEmpty(jarDir, deps);
     if (!jarEntries.some((entry) => entry.kind === "file" && entry.name === filename)) {
-        throw new Error(`${filename} is not in ${jarDir}/ any more.`);
+        throw new Error(t("service.addonConfig.jarGone", { name: filename, folder: jarDir }));
     }
     const root = await deps.serverDir();
     const jarPath = nodePath.join(root, jarDir, filename);
@@ -166,12 +167,12 @@ export async function locateAddonConfig(
     if (addons.kind === "plugin") {
         const name = await pluginNameFrom(await readJarEntries(jarPath, PLUGIN_DESCRIPTORS));
         if (!name) {
-            return { name, reveal: null, message: `${filename} does not name itself, so Paperboard cannot tell which folder is its own.` };
+            return { name, reveal: null, message: t("service.addonConfig.noFolderName", { name: filename }) };
         }
         const folders = (await listOrEmpty("plugins", deps)).filter((entry) => entry.kind === "folder").map((entry) => entry.name);
         const folder = matchPluginFolder(name, folders);
         if (!folder) {
-            return { name, reveal: null, message: `${name} has no settings folder yet. Start the server once so it creates one.` };
+            return { name, reveal: null, message: t("service.addonConfig.noSettingsFolder", { name }) };
         }
         const inside = await listServerFiles(`plugins/${folder}`, deps);
         const config =
@@ -184,14 +185,14 @@ export async function locateAddonConfig(
 
     const id = modIdFrom(await readJarEntries(jarPath, MOD_DESCRIPTORS));
     if (!id) {
-        return { name: id, reveal: null, message: `${filename} does not name itself, so Paperboard cannot tell which config is its own.` };
+        return { name: id, reveal: null, message: t("service.addonConfig.noConfigName", { name: filename }) };
     }
     const match = matchModConfig(id, await listOrEmpty("config", deps));
     if (!match) {
         return {
             name: id,
             reveal: null,
-            message: `${id} has no file in config/ yet. Start the server once so it creates one; some mods keep their settings in the world's serverconfig folder, and some have none.`,
+            message: t("service.addonConfig.noConfigFile", { id }),
         };
     }
     return { name: id, reveal: { path: `config/${match.name}`, kind: match.kind } };

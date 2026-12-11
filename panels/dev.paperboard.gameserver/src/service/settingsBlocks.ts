@@ -7,6 +7,7 @@ import type { BlockSet } from "@mileniumhq/paperapi";
 import { runGameCall } from "./blocks";
 import { livePortDeps } from "./portDeps";
 import type { GameOption } from "../games/types";
+import { t } from "../lang";
 
 /**
  * Refuses a change of the port players join on to a number that's taken now:
@@ -40,7 +41,7 @@ function editableOptions(ctx: Server): GameOption[] {
 
 function optionNamed(ctx: Server, id: string): GameOption {
     const option = editableOptions(ctx).find((o) => o.id === id);
-    if (!option) throw new Error(`${ctx.definition.name} has no option "${id}" that blocks can change`);
+    if (!option) throw new Error(t("blocks.settings.errors.noOption", { game: ctx.definition.name, option: id }));
     return option;
 }
 
@@ -67,36 +68,36 @@ export function optionValue(option: GameOption, value: unknown): unknown {
 export function settingsBlocks(ctx: Server): BlockSet {
     const option = {
         type: "text",
-        name: "Option",
+        name: t("blocks.settings.option"),
         choices: () => editableOptions(ctx).map((o) => ({ label: o.label, value: o.id })),
     } as const;
-    const file = { type: "text", name: "File Path" } as const;
+    const file = { type: "text", name: t("blocks.settings.filePath") } as const;
     return {
         values: [
             {
                 id: "option",
-                name: "Option Value",
-                category: "Options",
+                name: t("blocks.settings.optionValue.name"),
+                category: t("blocks.categories.options"),
                 icon: "tune",
-                description: "What one of the server's options is set to, as the Options tab shows it",
-                text: "Value of option {option}",
+                description: t("blocks.settings.optionValue.description"),
+                text: t("blocks.settings.optionValue.text"),
                 inputs: { option },
                 type: "any",
                 read: async ({ option: id }: { option: string }) => {
                     const checked = optionNamed(ctx, id);
                     const values = await runGameCall(ctx, "readGameOptions", undefined);
-                    if (!Object.hasOwn(values, checked.id)) throw new Error(`${checked.label} has no value yet`);
+                    if (!Object.hasOwn(values, checked.id)) throw new Error(t("blocks.settings.errors.noValue", { option: checked.label }));
                     return values[checked.id];
                 },
             },
             {
                 id: "files",
-                name: "Files in Folder",
-                category: "Files",
+                name: t("blocks.settings.files.name"),
+                category: t("blocks.categories.files"),
                 icon: "folder",
-                description: "The paths of the files and folders in a folder of the server, folders first; an empty folder name is the server folder",
-                text: "Files in folder {folder}",
-                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                description: t("blocks.settings.files.description"),
+                text: t("blocks.settings.files.text"),
+                inputs: { folder: { type: "text", name: t("blocks.settings.files.folder"), optional: true } },
                 type: "list<text>",
                 read: async ({ folder }: { folder?: string }) => {
                     const listing = await runGameCall(ctx, "listServerFiles", {
@@ -107,17 +108,17 @@ export function settingsBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "file-text",
-                name: "File Text",
-                category: "Files",
+                name: t("blocks.settings.fileText.name"),
+                category: t("blocks.categories.files"),
                 icon: "draft",
-                description: "The text of one of the server's files, such as server.properties; at most 2 MB",
-                text: "Text of file {file}",
+                description: t("blocks.settings.fileText.description"),
+                text: t("blocks.settings.fileText.text"),
                 inputs: { file },
                 type: "text",
                 read: async ({ file: path }: { file: string }) => {
                     const content = await runGameCall(ctx, "readServerFile", { path });
-                    if (content.kind === "unavailable") throw new Error(content.reason ?? `${path} can't be read as text`);
-                    if (content.kind !== "text" || content.text === undefined) throw new Error(`${path} is not a text file`);
+                    if (content.kind === "unavailable") throw new Error(content.reason ?? t("blocks.settings.errors.notReadable", { path }));
+                    if (content.kind !== "text" || content.text === undefined) throw new Error(t("blocks.settings.errors.notTextFile", { path }));
                     return content.text;
                 },
             },
@@ -125,12 +126,12 @@ export function settingsBlocks(ctx: Server): BlockSet {
         commands: [
             {
                 id: "set-option",
-                name: "Set Option",
-                category: "Options",
+                name: t("blocks.settings.set.name"),
+                category: t("blocks.categories.options"),
                 icon: "tune",
-                description: "Changes one of the server's options, as the Options tab does; some apply at once, the rest when the server next starts",
-                text: "Set option {option} to {value}",
-                inputs: { option, value: { type: "any", name: "Value" } },
+                description: t("blocks.settings.set.description"),
+                text: t("blocks.settings.set.text"),
+                inputs: { option, value: { type: "any", name: t("blocks.settings.set.value") } },
                 run: async ({ option: id, value }: { option: string; value: unknown }) => {
                     const checked = optionNamed(ctx, id);
                     const patch = { [checked.id]: optionValue(checked, value) };
@@ -140,16 +141,16 @@ export function settingsBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "write-file",
-                name: "Write File",
-                category: "Files",
+                name: t("blocks.settings.write.name"),
+                category: t("blocks.categories.files"),
                 icon: "save",
-                description: "Replaces the text of one of the server's text files; the file must already be there",
-                text: "Write {text} to file {file}",
-                inputs: { text: { type: "text", name: "Text" }, file },
+                description: t("blocks.settings.write.description"),
+                text: t("blocks.settings.write.text"),
+                inputs: { text: { type: "text", name: t("blocks.settings.write.textInput") }, file },
                 run: async ({ text, file: path }: { text: string; file: string }) => {
                     const content = await runGameCall(ctx, "readServerFile", { path });
-                    if (content.kind === "unavailable") throw new Error(content.reason ?? `${path} can't be written as text`);
-                    if (content.kind !== "text" || !content.version) throw new Error(`${path} is not a text file`);
+                    if (content.kind === "unavailable") throw new Error(content.reason ?? t("blocks.settings.errors.notWritable", { path }));
+                    if (content.kind !== "text" || !content.version) throw new Error(t("blocks.settings.errors.notTextFile", { path }));
                     await runGameCall(ctx, "writeServerFile", { path, text, version: content.version });
                 },
             },

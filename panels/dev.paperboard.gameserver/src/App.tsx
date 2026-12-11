@@ -19,6 +19,7 @@ import ServersHome from "./components/ServersHome";
 import RecoveryNotice from "./components/RecoveryNotice";
 import { gameFor } from "./games";
 import { errorMessage } from "./lib/failure";
+import { t } from "./lang";
 import { gameUIFor } from "./games/ui";
 import Files from "./components/Files";
 import Backups from "./components/Backups";
@@ -64,9 +65,9 @@ export default function App() {
             if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url.href);
         }),
     );
-    const fail = (what: string, err: unknown) => {
-        console.error(`[App] couldn't ${what}:`, err);
-        setFailed({ title: `Couldn't ${what}`, error: err });
+    const fail = (title: string, err: unknown) => {
+        console.error(`[App] ${title}:`, err);
+        setFailed({ title, error: err });
     };
 
     // A tab holding work that leaving would lose (the Files editor's unsaved
@@ -79,7 +80,7 @@ export default function App() {
     };
     const leaveTab = (go: () => void) => {
         if (!leaveGuard) return go();
-        leaveGuard().then((leave) => { if (leave) go(); }, (err) => fail("leave the tab", err));
+        leaveGuard().then((leave) => { if (leave) go(); }, (err) => fail(t("app.leaveTabFailed"), err));
     };
 
     // On a phone the server is a page that slides in over the list, and
@@ -103,7 +104,7 @@ export default function App() {
         });
     // a phone leaves with the page's own back button, and the app's bar has one
     const hostBars = createHostBars();
-    const leave = () => (compact() || hostBars() ? undefined : { label: "All servers", onClick: leaveServer });
+    const leave = () => (compact() || hostBars() ? undefined : { label: t("app.allServers"), onClick: leaveServer });
     const closeServerPage = () => {
         setPageOpen(false);
         const closed = shown();
@@ -118,7 +119,7 @@ export default function App() {
         try {
             return slideMs();
         } catch (err) {
-            fail("slide the server's page", err);
+            fail(t("app.slideFailed"), err);
             throw err;
         }
     };
@@ -133,7 +134,7 @@ export default function App() {
     createPlace({
         open: serverOpen,
         // one that is gone, or whose computer is away, has no name here
-        title: () => servers.find(compact() ? shown() : selected())?.name ?? "Server",
+        title: () => servers.find(compact() ? shown() : selected())?.name ?? t("app.serverTitle"),
         onBack: () => {
             if (failed()) backToServers();
             else if (compact()) leaveTab(closeServerPage);
@@ -154,9 +155,9 @@ export default function App() {
         if (open === null || servers.find(open) || !servers.loaded() || !servers.paired()) return null;
         const asked = open.computer === null ? servers.computers() : [selectedComputer()].filter((computer) => computer !== undefined);
         if (asked.some((computer) => computer.status !== "connected")) return null;
-        return asked[0]?.state?.serversError ?? (asked.length > 0 ? "It was removed." : "Its computer is no longer paired with this one.");
+        return asked[0]?.state?.serversError ?? (asked.length > 0 ? t("app.serverRemoved") : t("app.computerUnpaired"));
     });
-    createEffect(on(gone, (why) => { if (why !== null) fail("open the server", new Error(why)); }));
+    createEffect(on(gone, (why) => { if (why !== null) fail(t("app.openFailed"), new Error(why)); }));
 
     // The open server's page: made for one server, with its own state, tabs
     // and dialogs, and dropped with everything it owns when another opens.
@@ -175,7 +176,7 @@ export default function App() {
                 server.refresh().then(
                     () => server.loadServerConfig(),
                     // its computer going away meanwhile says so itself, and this is tried again once it's back
-                    (err) => { if (!gone && untrack(reachable)) fail("load the server", err); },
+                    (err) => { if (!gone && untrack(reachable)) fail(t("app.loadFailed"), err); },
                 );
             }),
         );
@@ -207,7 +208,7 @@ export default function App() {
         const game = gameFor(summary().game);
         const features = createMemo(() => game.describe({ software: server.serverSoftware(), version: server.serverVersion(), settings: server.gameSettings() }));
         const shownTabs = tabIds(() => features().tabs);
-        const hasTab = (tab: string) => features().tabs.some((t) => t.id === tab);
+        const hasTab = (tab: string) => features().tabs.some((entry) => entry.id === tab);
         const openTab = (tab: string) => {
             if (tab !== activeTab()) leaveTab(() => setActiveTab(tab));
         };
@@ -227,7 +228,7 @@ export default function App() {
                 default: {
                     // any other shared tab lists the game's options placed on it
                     if (!features().options.some((option) => (option.tab ?? "options") === tab)) throw new Error(`Shared tab has no renderer: ${tab}`);
-                    return <GameOptions tab={features().tabs.find((t) => t.id === tab)!} fields={features().options} whileRunning={features().optionsWhileRunning} />;
+                    return <GameOptions tab={features().tabs.find((entry) => entry.id === tab)!} fields={features().options} whileRunning={features().optionsWhileRunning} />;
                 }
             }
         };
@@ -246,7 +247,7 @@ export default function App() {
                     <PaperFlex direction="column" fullWidth fullHeight>
                         <Show when={!compact() && !hostBars()}>
                             <PaperFlex direction="row" align="center" gap="half" padding="half">
-                                <PaperButton icon variant="text" title="Back to Servers" aria-label="Back to Servers" onClick={leaveServer}>
+                                <PaperButton icon variant="text" title={t("app.backToServers")} aria-label={t("app.backToServers")} onClick={leaveServer}>
                                     <PaperIcon>arrow_back</PaperIcon>
                                 </PaperButton>
                                 <PaperText preset="title">{summary().name}</PaperText>
@@ -282,7 +283,7 @@ export default function App() {
                         {/* a phone leaves the server with the page's back button, under the server's name, and the app's bar has both */}
                         <Show when={!compact() && !hostBars()}>
                             <PaperListItem value={HOME_ENTRY} icon="arrow_back">
-                                All servers
+                                {t("app.allServers")}
                             </PaperListItem>
                             <PaperListLabel>{summary().name}</PaperListLabel>
                         </Show>
@@ -300,7 +301,7 @@ export default function App() {
                     <PaperInterfaceGroup value={activeTab()}>
                         <For each={shownTabs()}>
                             {(tabId) => {
-                                const tab = () => features().tabs.find((t) => t.id === tabId)!;
+                                const tab = () => features().tabs.find((entry) => entry.id === tabId)!;
                                 const owner = untrack(() => tab().owner);
                                 return <PaperInterfaceItem value={tabId} variant={(compact() && tab().compactVariant) || tab().variant} width={tab().width}>
                                     {/* a tab that can't be drawn says why, instead of standing blank */}
@@ -310,9 +311,9 @@ export default function App() {
                                             return (
                                                 <PaperError
                                                     fill
-                                                    title={`Couldn't open ${untrack(tab).label}`}
+                                                    title={t("app.tabFailed", { tab: untrack(tab).label })}
                                                     error={errorMessage(err)}
-                                                    action={{ label: "Try again", onClick: reset }}
+                                                    action={{ label: t("app.tryAgain"), onClick: reset }}
                                                 />
                                             );
                                         }}
@@ -356,7 +357,7 @@ export default function App() {
     const loading = () => (
         // centred, and only after a moment: most servers load at once
         <PaperFlex fullWidth fullHeight align="center" justify="center">
-            <PaperLoader loaderStatus="indeterminate" delay={400} label="Loading servers" />
+            <PaperLoader loaderStatus="indeterminate" delay={400} label={t("app.loading")} />
         </PaperFlex>
     );
 
@@ -365,7 +366,7 @@ export default function App() {
             when={!failed()}
             fallback={
                 <Show when={failed()}>
-                    {(failure) => <PaperError fill title={failure().title} error={failure().error} action={{ label: "All servers", onClick: backToServers }} />}
+                    {(failure) => <PaperError fill title={failure().title} error={failure().error} action={{ label: t("app.allServers"), onClick: backToServers }} />}
                 </Show>
             }
         >

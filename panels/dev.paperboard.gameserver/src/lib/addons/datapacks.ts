@@ -5,6 +5,7 @@ import type { DatapackListing } from "../../service/datapacks";
 import { discardUpload, listAdded, pickFiles, pickFolder, type UploadOutcome } from "./upload";
 import { modrinthHits, modrinthSource } from "./sources";
 import type { AddonKind, AddonListing, InstalledAddon } from "./kind";
+import { t } from "../../lang";
 
 // Datapacks: the active world's datapacks/ folder, plus Modrinth's datapack
 // builds for this Minecraft version. Modrinth search runs in the page like
@@ -17,11 +18,11 @@ export function installedDatapacks(listing: DatapackListing): InstalledAddon[] {
         subtitle: pack.name,
         iconUrl: pack.record?.iconUrl,
         badge: pack.uploaded
-            ? { label: "Uploaded", variant: "monochrome" }
+            ? { label: t("lib.addons.shared.uploaded"), variant: "monochrome" }
             : pack.kind === "folder"
-              ? { label: "Folder", variant: "monochrome" }
-              : { label: "Installed", variant: "success" },
-        footer: pack.record?.version ? versionLabel(pack.record.version) : pack.uploaded ? "Uploaded by you" : "Added by hand",
+              ? { label: t("lib.addons.datapacks.folder"), variant: "monochrome" }
+              : { label: t("lib.addons.shared.installed"), variant: "success" },
+        footer: pack.record?.version ? versionLabel(pack.record.version) : pack.uploaded ? t("lib.addons.shared.uploadedByYou") : t("lib.addons.datapacks.addedByHand"),
         project: pack.record ? { projectId: pack.record.projectId, slug: pack.record.slug } : undefined,
         version: pack.record?.version,
         uploaded: pack.uploaded === true,
@@ -29,30 +30,30 @@ export function installedDatapacks(listing: DatapackListing): InstalledAddon[] {
 }
 
 export const datapacksKind = ({ calls, files, serverStatus, serverVersion }: ServerPage): AddonKind<DatapackListing> => ({
-    title: "Datapacks",
+    title: t("lib.addons.datapacks.title"),
     icon: "dataset",
     glyph: "dataset",
     noun: "datapack",
     source: modrinthSource("datapack", "https://modrinth.com/datapacks"),
-    searchScope: () => `Datapacks for Minecraft ${serverVersion()}`,
-    emptySearch: () => `No datapacks for Minecraft ${serverVersion()} matched your search.`,
-    installedTitle: "Installed Datapacks",
-    resultBadge: "Installed",
+    searchScope: () => t("lib.addons.datapacks.searchScope", { version: serverVersion() }),
+    emptySearch: () => t("lib.addons.datapacks.emptySearch", { version: serverVersion() }),
+    installedTitle: t("lib.addons.datapacks.installedTitle"),
+    resultBadge: t("lib.addons.shared.installed"),
     watch: serverVersion,
 
     async list(): Promise<AddonListing<DatapackListing>> {
         const listing = await calls.listDatapacks();
         return {
             items: installedDatapacks(listing),
-            note: listing.truncated ? `Showing the first ${listing.packs.length} entries of the folder.` : undefined,
+            note: listing.truncated ? t("lib.addons.datapacks.truncated", { count: listing.packs.length }) : undefined,
             meta: listing,
         };
     },
-    listFailureTitle: () => "Couldn't read the datapacks folder",
+    listFailureTitle: () => t("lib.addons.datapacks.listFailed"),
 
     async search(query, signal) {
         const mcVersion = serverVersion();
-        if (!mcVersion) throw new Error("Choose a server version before browsing datapacks.");
+        if (!mcVersion) throw new Error(t("lib.addons.datapacks.chooseVersion"));
         return modrinthHits(await searchProjects({ query, signal, facets: [["project_type:datapack"], [`versions:${mcVersion}`]] }));
     },
     async versions(projectId) {
@@ -62,38 +63,38 @@ export const datapacksKind = ({ calls, files, serverStatus, serverVersion }: Ser
     itemClick: "remove",
 
     upload: {
-        sources: [pickFiles(files, "Upload zips", ["zip"]), pickFolder(files, "Upload folder")],
-        failureTitle: "Couldn't add the datapacks",
+        sources: [pickFiles(files, t("lib.addons.datapacks.uploadZips"), ["zip"]), pickFolder(files, t("lib.addons.datapacks.uploadFolder"))],
+        failureTitle: t("lib.addons.datapacks.uploadFailed"),
         commit: (stage) => calls.uploadDatapacks({ stage }),
         discard: discardUpload(calls),
         describe: (result) => ({
-            title: "Added",
-            message: `${listAdded((result as UploadOutcome).added)} loads after a reload or restart.`,
+            title: t("lib.addons.shared.added"),
+            message: t("lib.addons.datapacks.addedMessage", { names: listAdded((result as UploadOutcome).added) }),
         }),
     },
 
     install: {
-        title: (target) => `Install ${target.title}`,
-        action: "Install",
-        busyAction: "Installing…",
+        title: (target) => t("lib.addons.shared.installTitle", { title: target.title }),
+        action: t("common.install"),
+        busyAction: t("lib.addons.shared.installing"),
         icon: "download",
-        errorTitle: (target) => `Couldn't install ${target.title}`,
+        errorTitle: (target) => t("lib.addons.shared.installFailed", { title: target.title }),
         noVersions: () => ({
-            title: "No compatible build",
-            text: `This datapack has no build for Minecraft ${serverVersion()}.`,
+            title: t("lib.addons.shared.noCompatibleBuild"),
+            text: t("lib.addons.datapacks.noBuild", { version: serverVersion() }),
         }),
         run: (target, versionId) => calls.installDatapack({ projectId: target.projectId, versionId }),
     },
 
     remove: {
-        title: () => "Remove datapack",
-        action: "Remove",
-        busyAction: "Removing…",
-        errorTitle: (item) => `Couldn't remove ${item.title}`,
+        title: () => t("lib.addons.datapacks.removeTitle"),
+        action: t("common.remove"),
+        busyAction: t("lib.addons.shared.removing"),
+        errorTitle: (item) => t("lib.addons.shared.removeFailed", { title: item.title }),
         describe: (item, listing) =>
-            `Move ${item.title} out of ${listing?.meta.world}/datapacks/ into the server folder's trash?${
-                serverStatus() === "online" ? " It stays loaded until the next reload or restart." : ""
-            }`,
+            serverStatus() === "online"
+                ? t("lib.addons.datapacks.removeDescribeOnline", { title: item.title, world: listing?.meta.world ?? "" })
+                : t("lib.addons.datapacks.removeDescribe", { title: item.title, world: listing?.meta.world ?? "" }),
         run: (item) => calls.removeDatapack({ name: item.id }).then(() => undefined),
     },
 });

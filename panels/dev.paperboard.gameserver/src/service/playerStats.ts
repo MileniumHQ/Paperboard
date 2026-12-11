@@ -8,6 +8,7 @@ import {
 } from "../core/playerStats";
 import { PANEL_ID } from "./types";
 import { resolveLevelName } from "./worlds";
+import { t } from "../lang";
 
 // a name looked up from Mojang is trusted for an hour; renames are rare and
 // a roster of a thousand players must not ask again on every visit
@@ -33,7 +34,7 @@ async function readJson(ctx: Server, relative: string): Promise<unknown> {
     try {
         return JSON.parse(content);
     } catch (err) {
-        throw new Error(`${relative} is not valid JSON: ${errorMessage(err)}`);
+        throw new Error(t("service.playerStats.notJson", { path: relative, error: errorMessage(err) }));
     }
 }
 

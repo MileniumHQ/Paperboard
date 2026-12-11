@@ -1,5 +1,6 @@
 import semver from "semver";
 import { SOFTWARE, type ServerSoftwareType, type WorldLayout } from "../software/catalog";
+import { t } from "../lang";
 
 // One place that answers "what does this (software, version) actually look
 // like?" for every version-sensitive feature in the panel. Modules consult a
@@ -27,6 +28,14 @@ export interface LevelTypeOption {
     value: string;
     label: string;
 }
+
+/** a level type whose label is looked up when it is read, so the options are made once and still follow the language */
+const levelType = (value: string, label: () => string): LevelTypeOption => ({
+    value,
+    get label() {
+        return label();
+    },
+});
 
 export interface VersionProfile {
     version: string;
@@ -107,11 +116,11 @@ const PROPERTIES_MOVED_TO_GAMERULES = [
 // Java-properties `:` escaping question entirely and is the form Paper
 // documents.
 const PRESET_LEVEL_TYPES: LevelTypeOption[] = [
-    { value: "normal", label: "Normal" },
-    { value: "flat", label: "Superflat" },
-    { value: "large_biomes", label: "Large Biomes" },
-    { value: "amplified", label: "Amplified" },
-    { value: "single_biome_surface", label: "Single Biome" },
+    levelType("normal", () => t("lib.versionProfile.levelType.normal")),
+    levelType("flat", () => t("lib.versionProfile.levelType.superflat")),
+    levelType("large_biomes", () => t("lib.versionProfile.levelType.largeBiomes")),
+    levelType("amplified", () => t("lib.versionProfile.levelType.amplified")),
+    levelType("single_biome_surface", () => t("lib.versionProfile.levelType.singleBiome")),
 ];
 
 // Level-type value sets by era. The post-1.19 world-preset ids are
@@ -122,30 +131,30 @@ const PRESET_LEVEL_TYPES: LevelTypeOption[] = [
 //
 // 1.13–1.15: lowercase bare values; buffet/default_1_1/customized still exist
 const LEGACY_MID_LEVEL_TYPES: LevelTypeOption[] = [
-    { value: "default", label: "Default" },
-    { value: "flat", label: "Superflat" },
-    { value: "largeBiomes", label: "Large Biomes" },
-    { value: "amplified", label: "Amplified" },
-    { value: "buffet", label: "Buffet" },
-    { value: "default_1_1", label: "Default 1.1" },
-    { value: "customized", label: "Customized" },
+    levelType("default", () => t("lib.versionProfile.levelType.default")),
+    levelType("flat", () => t("lib.versionProfile.levelType.superflat")),
+    levelType("largeBiomes", () => t("lib.versionProfile.levelType.largeBiomes")),
+    levelType("amplified", () => t("lib.versionProfile.levelType.amplified")),
+    levelType("buffet", () => t("lib.versionProfile.levelType.buffet")),
+    levelType("default_1_1", () => t("lib.versionProfile.levelType.default11")),
+    levelType("customized", () => t("lib.versionProfile.levelType.customized")),
 ];
 
 // 1.16–1.18: the three removed options are gone
 const LEGACY_LEVEL_TYPES: LevelTypeOption[] = [
-    { value: "default", label: "Default" },
-    { value: "flat", label: "Superflat" },
-    { value: "largeBiomes", label: "Large Biomes" },
-    { value: "amplified", label: "Amplified" },
+    levelType("default", () => t("lib.versionProfile.levelType.default")),
+    levelType("flat", () => t("lib.versionProfile.levelType.superflat")),
+    levelType("largeBiomes", () => t("lib.versionProfile.levelType.largeBiomes")),
+    levelType("amplified", () => t("lib.versionProfile.levelType.amplified")),
 ];
 
 // 1.12 and older: uppercase values
 const ANCIENT_LEVEL_TYPES: LevelTypeOption[] = [
-    { value: "DEFAULT", label: "Default" },
-    { value: "FLAT", label: "Superflat" },
-    { value: "LARGEBIOMES", label: "Large Biomes" },
-    { value: "AMPLIFIED", label: "Amplified" },
-    { value: "CUSTOMIZED", label: "Customized" },
+    levelType("DEFAULT", () => t("lib.versionProfile.levelType.default")),
+    levelType("FLAT", () => t("lib.versionProfile.levelType.superflat")),
+    levelType("LARGEBIOMES", () => t("lib.versionProfile.levelType.largeBiomes")),
+    levelType("AMPLIFIED", () => t("lib.versionProfile.levelType.amplified")),
+    levelType("CUSTOMIZED", () => t("lib.versionProfile.levelType.customized")),
 ];
 
 // pre-1.21.11 gamerule names -> the canonical (1.21.11+) snake_case id.

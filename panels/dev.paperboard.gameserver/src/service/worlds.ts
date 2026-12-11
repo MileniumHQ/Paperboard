@@ -15,6 +15,7 @@ import { PANEL_ID } from "./types";
 import { writeServerProperties } from "./serverProperties";
 import { makeTrashRemoveDeps } from "./trashDeps";
 import { trashRemovePathsWith } from "./trash";
+import { t } from "../lang";
 
 export { WORLD_NAME_PATTERN };
 export type { WorldInfo };
@@ -73,7 +74,7 @@ export async function deleteActiveWorldDirs(
 // disables the buttons too, but a forged bridge call still refuses.
 export function assertServerOffline(ctx: Server): void {
     if (ctx.state.serverStatus !== "offline") {
-        throw new Error("Stop the server before managing worlds");
+        throw new Error(t("service.worlds.stopFirst"));
     }
 }
 
@@ -95,7 +96,7 @@ export async function listWorlds(ctx: Server): Promise<WorldInfo[]> {
             await changePendingWorlds(ctx, notGenerated);
         } catch (err) {
             const reason = errorMessage(err);
-            throw new Error(`Couldn't save the list of created worlds: ${reason}`);
+            throw new Error(t("service.worlds.listNotSaved", { reason }));
         }
     }
     // every generated directory and every not-yet-generated created world;
@@ -144,17 +145,17 @@ export async function setActiveWorld(
     const plan = planWorldActivation(levelName, existing, active);
     if (plan.kind === "noop-active") {
         if (createOnly) {
-            throw new Error(`A world named "${plan.name}" already exists`);
+            throw new Error(t("service.worlds.exists", { name: plan.name }));
         }
         return { activated: plan.name, created: false };
     }
     const cleanSeed = String(seed ?? "").trim();
     if (plan.kind === "switch") {
         if (createOnly) {
-            throw new Error(`A world named "${plan.name}" already exists`);
+            throw new Error(t("service.worlds.exists", { name: plan.name }));
         }
         if (cleanSeed) {
-            throw new Error(`"${plan.name}" already exists — a seed only applies to a new world`);
+            throw new Error(t("service.worlds.seedOnNew", { name: plan.name }));
         }
     }
     if (cleanSeed && /[\r\n]/.test(cleanSeed)) {
@@ -183,7 +184,7 @@ export async function resolveLevelName(ctx: Server): Promise<string> {
         content = await ctx.files.read("server.properties", PANEL_ID);
     } catch (err) {
         const reason = errorMessage(err);
-        throw new Error(`Couldn't read server.properties to find the active world: ${reason}`);
+        throw new Error(t("service.worlds.activeUnreadable", { reason }));
     }
     if (!content) return "world";
     const raw = extractLevelName(parseProperties(content));

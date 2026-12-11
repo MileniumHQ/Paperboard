@@ -14,6 +14,7 @@ import {
     type InstalledAddon,
 } from "../../lib/addons/kind";
 import { newStage, stageFolder } from "../../lib/addons/upload";
+import { t } from "../../lang";
 
 // The state every add-on tab shares: what is installed, the catalog search,
 // the install dialog and the remove confirmation. Each is a function of the
@@ -261,7 +262,7 @@ export function createAddonBrowser<Meta = undefined>(options: {
         try {
             await way.discard(stage);
         } catch (cleanup) {
-            message += ` The files Paperboard staged could not be removed: ${errorMessage(cleanup)}`;
+            message = `${message} ${t("addons.state.stageNotRemoved", { error: errorMessage(cleanup) })}`;
         }
         if (message) showError(way.failureTitle, message.trim());
     };
@@ -295,7 +296,7 @@ export function createAddonBrowser<Meta = undefined>(options: {
         try {
             const picked = await source.pick(stageFolder(stage));
             if (picked.status === "canceled") return;
-            if (way.confirm) setPendingUpload({ stage, name: picked.name ?? "this file" });
+            if (way.confirm) setPendingUpload({ stage, name: picked.name ?? t("addons.state.thisFile") });
             else commit = true;
         } catch (err) {
             // the tab's upload failure shows it
@@ -386,7 +387,7 @@ export function createAddonBrowser<Meta = undefined>(options: {
                     projectId: item.project.projectId,
                     slug: item.project.slug,
                     title: item.title,
-                    description: item.version ? `Installed: ${versionLabel(item.version)}` : "",
+                    description: item.version ? t("addons.state.installedVersion", { version: versionLabel(item.version) }) : "",
                     iconUrl: item.iconUrl,
                 });
             }

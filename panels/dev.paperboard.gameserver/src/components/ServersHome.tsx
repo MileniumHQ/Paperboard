@@ -35,6 +35,23 @@ import GamePicker from "./GamePicker";
 import NewFromBackup from "./NewFromBackup";
 import { PANEL_ID, SERVER_NAME_MAX } from "../servers";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
+
+/** what a server's status is called in its card's badge */
+function statusWord(status: "offline" | "starting" | "online" | "stopping" | "restarting"): string {
+    switch (status) {
+        case "offline":
+            return t("serversHome.status.offline");
+        case "starting":
+            return t("serversHome.status.starting");
+        case "online":
+            return t("serversHome.status.online");
+        case "stopping":
+            return t("serversHome.status.stopping");
+        case "restarting":
+            return t("serversHome.status.restarting");
+    }
+}
 
 export default function ServersHome(props: {
     servers: Servers;
@@ -75,7 +92,7 @@ export default function ServersHome(props: {
     const unlisted = (): PaperComputerNotesProps<ServersComputer> => ({
         computers: props.servers.computers(),
         panel: PANEL_NAME,
-        what: "servers",
+        what: t("serversHome.what"),
         problem: (computer) => computer.state?.serversError,
         listed: (computer) => Boolean(computer.state?.servers.length),
     });
@@ -102,9 +119,9 @@ export default function ServersHome(props: {
         try {
             if (kind === "add") {
                 const picked = game();
-                if (picked === null) throw new Error("Choose a game for the server");
+                if (picked === null) throw new Error(t("serversHome.chooseGameFirst"));
                 const computer = runsOn();
-                if (computer === undefined) throw new Error("No computer can run the server right now");
+                if (computer === undefined) throw new Error(t("serversHome.noComputer"));
                 const panel = panelOn(computer);
                 const added = await panel.calls.addServer({ name: name(), game: picked });
                 // asked for once: it is this one that is let go of
@@ -116,7 +133,7 @@ export default function ServersHome(props: {
                     // it's there: the dialog doesn't offer to add it again
                     setDialog(null);
                     setBusy(false);
-                    showError("The server was added, but couldn't be opened", errorMessage(err));
+                    showError(t("serversHome.addedNotOpenedTitle"), errorMessage(err));
                     return;
                 } finally {
                     state.dispose();
@@ -132,7 +149,7 @@ export default function ServersHome(props: {
             setDialog(null);
             setBusy(false);
         } catch (err) {
-            showError(kind === "add" ? "Couldn't add the server" : kind === "remove" ? "Couldn't remove the server" : "Couldn't rename the server", errorMessage(err));
+            showError(kind === "add" ? t("serversHome.addFailedTitle") : kind === "remove" ? t("serversHome.removeFailedTitle") : t("serversHome.renameFailedTitle"), errorMessage(err));
             setBusy(false);
         }
     };
@@ -140,7 +157,7 @@ export default function ServersHome(props: {
         <PaperEffect variant="success">
             <PaperButton variant="success" disabled={connected().length === 0} onClick={() => ask("add")}>
                 <PaperIcon>add</PaperIcon>
-                New server
+                {t("serversHome.newServer")}
             </PaperButton>
         </PaperEffect>
     );
@@ -148,7 +165,7 @@ export default function ServersHome(props: {
     return (
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
-                <PaperPageHeader icon="dns" title="Servers">
+                <PaperPageHeader icon="dns" title={t("serversHome.title")}>
                     {/* an empty page offers this in its empty state instead, once it is known to be empty */}
                     <Show when={list().length > 0 || (!asking() && !empty())}>{newServer()}</Show>
                 </PaperPageHeader>
@@ -159,8 +176,8 @@ export default function ServersHome(props: {
                         <Show when={empty()}>
                             <PaperEmptyState
                                 icon="dns"
-                                title="No servers yet"
-                                description="Choose a game, set up a server, and invite your friends."
+                                title={t("serversHome.emptyTitle")}
+                                description={t("serversHome.emptyDescription")}
                             >
                                 {newServer()}
                             </PaperEmptyState>
@@ -173,24 +190,24 @@ export default function ServersHome(props: {
                                 <PaperMediaCard
                                     effect={false}
                                     banner={gameFor(server.game).art.banner}
-                                    bannerAlt={`${gameFor(server.game).name} art`}
+                                    bannerAlt={t("serversHome.bannerAlt", { game: gameFor(server.game).name })}
                                     icon={<PaperAvatar size="large" shape="square" src={server.icon ?? gameFor(server.game).art.icon} alt="" fallbackIcon={gameFor(server.game).icon} />}
                                     // with one computer, nothing says which one anything is on
                                     overline={several() ? server.computerName : undefined}
                                     overlineIcon={server.computerIcon}
                                     subtitle={serverSubtitle(gameFor(server.game), { software: server.state.serverSoftware, version: server.state.serverVersion })}
                                     description={
-                                        (restorable(server) ? "Its backups can bring it back on another computer" : undefined) ??
+                                        (restorable(server) ? t("serversHome.backupsCanBringBack") : undefined) ??
                                         server.state.initFailure ??
                                         server.state.recoveryBlock ??
-                                        (!server.configured ? "Finish setup" : undefined)
+                                        (!server.configured ? t("serversHome.finishSetup") : undefined)
                                     }
                                     // as it was last seen: nothing can be asked of it until its computer is back
                                     disabled={held(server) && !restorable(server)}
                                     interactive={!held(server)}
                                     title={server.name}
                                     badge={
-                                        <Show when={!held(server)} fallback={<PaperBadge>{server.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
+                                        <Show when={!held(server)} fallback={<PaperBadge>{server.away ? t("serversHome.unreachable") : t("serversHome.connecting")}</PaperBadge>}>
                                             <PaperBadge
                                                 variant={
                                                     server.state.initFailure ?? server.state.recoveryBlock
@@ -201,8 +218,8 @@ export default function ServersHome(props: {
                                                 }
                                             >
                                                 {server.state.initFailure ?? server.state.recoveryBlock
-                                                    ? "Error"
-                                                    : server.state.serverStatus}
+                                                    ? t("serversHome.error")
+                                                    : statusWord(server.state.serverStatus)}
                                             </PaperBadge>
                                         </Show>
                                     }
@@ -210,16 +227,21 @@ export default function ServersHome(props: {
                                     footerLeft={restorable(server) ? (
                                         <PaperButton size="small" onClick={() => fromBackup(server.key)}>
                                             <PaperIcon>settings_backup_restore</PaperIcon>
-                                            Restore
+                                            {t("serversHome.restore")}
                                         </PaperButton>
                                     ) : (
                                         <Show when={!held(server) && server.configured && server.state.serverPort}>
                                             {(port) => (
                                                 <PaperText size={2} color="text-subtle">
-                                                    Port {port()}
-                                                    <Show when={server.state.serverStatus === "online"}>
-                                                        {` · ${server.state.playerCount}${server.state.maxPlayers === null ? "" : `/${server.state.maxPlayers}`} ${server.state.playerCount === 1 && server.state.maxPlayers === null ? "player" : "players"}`}
-                                                    </Show>
+                                                    {server.state.serverStatus === "online"
+                                                        ? t("serversHome.portOnline", {
+                                                              port: String(port()),
+                                                              players:
+                                                                  server.state.maxPlayers === null
+                                                                      ? t("serversHome.players", { count: server.state.playerCount })
+                                                                      : t("serversHome.playersOfMax", { count: server.state.playerCount, max: server.state.maxPlayers }),
+                                                          })
+                                                        : t("serversHome.port", { port: String(port()) })}
                                                 </PaperText>
                                             )}
                                         </Show>
@@ -228,8 +250,8 @@ export default function ServersHome(props: {
                                         <PaperButton
                                             icon
                                             variant="text"
-                                            title="More"
-                                            aria-label={`More for ${server.name}`}
+                                            title={t("serversHome.more")}
+                                            aria-label={t("serversHome.moreFor", { name: server.name })}
                                             disabled={held(server)}
                                             onClick={(e) => {
                                                 setTarget(server);
@@ -252,14 +274,14 @@ export default function ServersHome(props: {
                 onClose={menu.close}
             >
                 <PaperContextMenuItem icon="open_in_new" disabled={!target() || held(target()!)} onClick={() => props.onOpen(refOf(target()!))}>
-                    Open
+                    {t("serversHome.open")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem icon="edit" disabled={!target() || held(target()!)} onClick={() => ask("rename")}>
-                    Rename
+                    {t("serversHome.rename")}
                 </PaperContextMenuItem>
                 <PaperSeparator role="separator" />
                 <PaperContextMenuItem icon="delete" danger disabled={!target() || held(target()!)} onClick={() => ask("remove")}>
-                    Remove
+                    {t("common.remove")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
             <PaperModal
@@ -268,11 +290,11 @@ export default function ServersHome(props: {
                     if (!busy()) setDialog(null);
                 }}
                 size="full"
-                title="Choose a game"
+                title={t("serversHome.chooseGame")}
                 footer={
                     <PaperButton variant="text" onClick={() => fromBackup(null)}>
                         <PaperIcon>settings_backup_restore</PaperIcon>
-                        From a Backup
+                        {t("serversHome.fromBackup")}
                     </PaperButton>
                 }
             >
@@ -302,16 +324,16 @@ export default function ServersHome(props: {
                 }}
                 title={
                     dialog() === "add"
-                        ? `New ${gameFor(named()).name} server`
+                        ? t("serversHome.newGameServer", { game: gameFor(named()).name })
                         : dialog() === "rename"
-                          ? "Rename server"
-                          : `Remove ${target()?.name ?? "server"}?`
+                          ? t("serversHome.renameTitle")
+                          : t("serversHome.removeTitle", { name: target()?.name ?? t("serversHome.removeFallback") })
                 }
                 footer={
                     <>
                         <Show when={dialog() !== "add"}>
                             <PaperButton variant="text" disabled={busy()} onClick={() => setDialog(null)}>
-                                Cancel
+                                {t("common.cancel")}
                             </PaperButton>
                         </Show>
                         <PaperButton
@@ -319,10 +341,10 @@ export default function ServersHome(props: {
                             onClick={() => void submit()}
                         >
                             {dialog() === "add"
-                                ? "Continue to setup"
+                                ? t("serversHome.continueToSetup")
                                 : dialog() === "remove"
-                                  ? "Remove server"
-                                  : "Save name"}
+                                  ? t("serversHome.removeServer")
+                                  : t("serversHome.saveName")}
                         </PaperButton>
                     </>
                 }
@@ -331,15 +353,14 @@ export default function ServersHome(props: {
                     when={dialog() !== "remove"}
                     fallback={
                         <PaperText>
-                            The server will stop and leave this list and Blocks. Its files and
-                            backups will be kept.
+                            {t("serversHome.removeBody")}
                         </PaperText>
                     }
                 >
                     <PaperInput
                         fullWidth
                         autofocus
-                        label="Server name"
+                        label={t("serversHome.serverName")}
                         maxLength={SERVER_NAME_MAX}
                         value={name()}
                         onInput={(e) => setName(e.currentTarget.value)}
@@ -348,7 +369,7 @@ export default function ServersHome(props: {
                         }}
                     />
                     <Show when={dialog() === "add"}>
-                        <PaperComputerSelect fullWidth label="Runs on" disabled={busy()} computers={props.servers.computers()} value={chosen() ?? undefined} onValueChange={setChosen} />
+                        <PaperComputerSelect fullWidth label={t("serversHome.runsOn")} disabled={busy()} computers={props.servers.computers()} value={chosen() ?? undefined} onValueChange={setChosen} />
                     </Show>
                 </Show>
             </PaperModal>

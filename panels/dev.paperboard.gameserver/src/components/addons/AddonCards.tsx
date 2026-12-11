@@ -17,6 +17,7 @@ import type { AddonHit, AddonKind, AddonListing, InstalledAddon } from "../../li
 import type { createAddonSearch } from "./state";
 import { LoadingBar } from "../LoadingBar";
 import PictureAvatar from "../PictureAvatar";
+import { t } from "../../lang";
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
 
@@ -95,11 +96,14 @@ export function AddonSearchCard<Meta>(props: { kind: AddonKind<Meta>; search: Re
                     }}
                 />
                 <PaperText size={2} color="text-subtle">
-                    {props.kind.searchScope()} provided by{" "}
-                    <PaperLink href={props.kind.source.url} target="_blank">
-                        {props.kind.source.name}
-                    </PaperLink>
-                    .
+                    {t.parts("addons.cards.provided", {
+                        scope: props.kind.searchScope(),
+                        source: (
+                            <PaperLink href={props.kind.source.url} target="_blank">
+                                {props.kind.source.name}
+                            </PaperLink>
+                        ),
+                    })}
                 </PaperText>
                 <For each={props.kind.source.notices?.() ?? []}>
                     {(notice) => (
@@ -133,10 +137,10 @@ export function AddonResults<Meta>(props: {
     return (
         <>
             <Show when={props.search.searching()}>
-                <LoadingBar label={`Searching ${props.kind.source.name}`} />
+                <LoadingBar label={t("addons.cards.searching", { source: props.kind.source.name })} />
             </Show>
             <Show when={!props.search.searching() && props.search.error()}>
-                {(err) => <PaperError title={`Couldn't search ${props.kind.source.name}`} error={err()} action={{ label: "Try again", onClick: () => void props.search.run() }} />}
+                {(err) => <PaperError title={t("addons.cards.searchFailedTitle", { source: props.kind.source.name })} error={err()} action={{ label: t("addons.cards.tryAgain"), onClick: () => void props.search.run() }} />}
             </Show>
             <Show when={!props.search.searching() && !props.search.error() && props.search.results()}>
                 {(hits) => (

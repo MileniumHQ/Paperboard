@@ -1,5 +1,6 @@
 import type { RawModrinthVersion } from "../core/modrinth";
 import { endpoint } from "../lib/endpoints";
+import { t } from "../lang";
 
 /** A project's version records on Modrinth for these loaders (and Minecraft versions); an answer that is no list throws. */
 export async function modrinthVersions<T = RawModrinthVersion>(
@@ -13,6 +14,6 @@ export async function modrinthVersions<T = RawModrinthVersion>(
         include_changelog: "false",
     });
     const raw = await fetchJson<unknown>(`${await endpoint("modrinth")}/project/${encodeURIComponent(projectId)}/version?${query}`);
-    if (!Array.isArray(raw)) throw new Error("Modrinth returned no version list");
+    if (!Array.isArray(raw)) throw new Error(t("service.modrinth.noVersionList"));
     return raw as T[];
 }

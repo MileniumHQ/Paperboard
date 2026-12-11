@@ -1,3 +1,4 @@
+import { t } from "../lang";
 // Top-down map helpers. Pure and testable: the NBT bit-unpacking, the
 // heightmap offset rule and the block→color table are the parts most
 // likely to be wrong, so they live here with no IO attached.
@@ -26,10 +27,17 @@ export const MAP_DIMENSIONS: MapDimension[] = [
     "the_end",
 ];
 
+// read when shown, so the names follow the language
 export const DIMENSION_LABELS: Record<MapDimension, string> = {
-    overworld: "Overworld",
-    the_nether: "Nether",
-    the_end: "The End",
+    get overworld() {
+        return t("core.map.overworld");
+    },
+    get the_nether() {
+        return t("core.map.nether");
+    },
+    get the_end() {
+        return t("core.map.end");
+    },
 };
 
 // prismarine-nbt represents a TAG_Long as [high, low] signed 32-bit words

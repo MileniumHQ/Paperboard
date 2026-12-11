@@ -20,6 +20,7 @@ import { resourcePackKind, type PackSettings } from "../lib/addons/resourcepack"
 import { isResourcePackId, promptToProperty } from "../core/resourcepack";
 import AddonBrowser from "./addons/AddonBrowser";
 import { createAddonBrowser } from "./addons/state";
+import { t } from "../lang";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -35,7 +36,7 @@ const promptProblem = (prompt: string): string => {
     }
 };
 const idProblem = (id: string): string =>
-    isResourcePackId(id) ? "" : "The pack id must be a UUID, like 123e4567-e89b-12d3-a456-426614174000.";
+    isResourcePackId(id) ? "" : t("resourcePack.idInvalid");
 const savedId = (id: string): string => id.trim().toLowerCase();
 const draftError = (next: PackSettings): string => idProblem(next.id) || promptProblem(next.prompt);
 
@@ -84,13 +85,13 @@ export default function ResourcePack(props: { active: boolean }) {
             setCustomUrl("");
             await browser.reload();
         } catch (err) {
-            showError("Couldn't use this resource pack", errorMessage(err));
+            showError(t("resourcePack.useFailedTitle"), errorMessage(err));
         } finally {
             setHashing(false);
         }
     };
 
-    const saveFailed = (err: unknown) => showError("Couldn't save the resource pack settings", errorMessage(err));
+    const saveFailed = (err: unknown) => showError(t("resourcePack.saveFailedTitle"), errorMessage(err));
     const saves = createSaves({ failed: saveFailed });
 
     // the fields that were typed in, once typing pauses: the others may have changed in another window
@@ -140,13 +141,13 @@ export default function ResourcePack(props: { active: boolean }) {
             browser={browser}
             installExtras={() => (
                 <PaperText size={2} color="text-subtle">
-                    Players download it from Modrinth when they join.
+                    {t("resourcePack.installNote")}
                 </PaperText>
             )}
             notices={
                 <>
-                    <PaperQuote variant="warning" icon="info" title="Applies after a restart">
-                        Players get the pack when they join. A change here reaches them the next time the server starts.
+                    <PaperQuote variant="warning" icon="info" title={t("resourcePack.restartTitle")}>
+                        {t("resourcePack.restartBody")}
                     </PaperQuote>
                 </>
             }
@@ -163,19 +164,19 @@ export default function ResourcePack(props: { active: boolean }) {
                             return (
                                 <PaperSettingList autoHeight>
                                     <Show when={supports("requireResourcePack")}>
-                                        <PaperSettingItem title="Require Resource Pack" description="Players must accept the pack to join.">
+                                        <PaperSettingItem title={t("resourcePack.requireTitle")} description={t("resourcePack.requireDescription")}>
                                             <PaperToggle checked={required.value()} onChange={required.set} />
                                         </PaperSettingItem>
                                     </Show>
                                     <Show when={supports("resourcePackPrompt")}>
                                         <PaperSettingItem
-                                            title="Prompt"
-                                            description="The message players see when asked to accept the pack. Leave empty for the default."
+                                            title={t("resourcePack.promptTitle")}
+                                            description={t("resourcePack.promptDescription")}
                                         >
                                             <PaperFlex width="field-wide">
                                                 <PaperInput
                                                     fullWidth
-                                                    placeholder="Text"
+                                                    placeholder={t("resourcePack.promptPlaceholder")}
                                                     value={values().prompt}
                                                     error={promptProblem(values().prompt) || undefined}
                                                     onInput={(e) => change({ prompt: e.currentTarget.value })}
@@ -185,13 +186,13 @@ export default function ResourcePack(props: { active: boolean }) {
                                     </Show>
                                     <Show when={supports("resourcePackId")}>
                                         <PaperSettingItem
-                                            title="Pack ID"
-                                            description="A UUID clients use to tell this pack from others. Leave empty to let the game choose."
+                                            title={t("resourcePack.idTitle")}
+                                            description={t("resourcePack.idDescription")}
                                         >
                                             <PaperFlex width="field-wide">
                                                 <PaperInput
                                                     fullWidth
-                                                    placeholder="UUID"
+                                                    placeholder={t("resourcePack.idPlaceholder")}
                                                     value={values().id}
                                                     error={idProblem(values().id) || undefined}
                                                     onInput={(e) => change({ id: e.currentTarget.value })}
@@ -207,12 +208,12 @@ export default function ResourcePack(props: { active: boolean }) {
                     <PaperCard>
                         <PaperFlex direction="column" gap="half" padding="full">
                             <PaperText size={5} weight={700}>
-                                Direct URL
+                                {t("resourcePack.directUrl")}
                             </PaperText>
                             <PaperInput
                                 fullWidth
                                 icon="link"
-                                placeholder="URL"
+                                placeholder={t("resourcePack.urlPlaceholder")}
                                 value={customUrl()}
                                 onInput={(e) => setCustomUrl(e.currentTarget.value)}
                                 onKeyDown={(e) => {
@@ -220,12 +221,12 @@ export default function ResourcePack(props: { active: boolean }) {
                                 }}
                             />
                             <PaperText size={2} color="text-subtle">
-                                The link must be a direct download of a .zip.
+                                {t("resourcePack.urlHint")}
                             </PaperText>
                             <PaperFlex>
                                 <PaperButton variant="success" disabled={hashing() || !customUrl().trim()} onClick={() => void useCustomUrl()}>
                                     <PaperIcon aria-hidden="true">{hashing() ? "hourglass_top" : "check"}</PaperIcon>
-                                    {hashing() ? "Downloading…" : "Use this URL"}
+                                    {hashing() ? t("resourcePack.downloading") : t("resourcePack.useUrl")}
                                 </PaperButton>
                             </PaperFlex>
                         </PaperFlex>

@@ -23,6 +23,7 @@ import {
 } from "@mileniumhq/paperui";
 import { errorMessage, type Outcome } from "../lib/failure";
 import { LoadingBar } from "./LoadingBar";
+import { t } from "../lang";
 
 /** What every game's Worlds tab knows about a world. */
 export interface WorldEntry {
@@ -115,7 +116,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
         message: errorMessage,
     });
     const worlds = () => listing.value() ?? null;
-    const retryListing = () => ({ label: "Try again", disabled: listing.loading(), onClick: () => void listing.reload() });
+    const retryListing = () => ({ label: t("worldsPage.tryAgain"), disabled: listing.loading(), onClick: () => void listing.reload() });
     const [selected, setSelected] = createSignal<string | null>(null);
     const [mutating, setMutating] = createSignal(false);
     const [deleteOpen, setDeleteOpen] = createSignal(false);
@@ -123,7 +124,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
     const taken = () => props.game.takenNames(worlds() ?? []);
     const isTaken = (name: string) => {
         const clean = name.trim().toLowerCase();
-        return clean !== "" && taken().some((t) => t.toLowerCase() === clean);
+        return clean !== "" && taken().some((other) => other.toLowerCase() === clean);
     };
     const nameValid = (name: string) => props.game.namePattern.test(name.trim()) && !isTaken(name);
 
@@ -151,12 +152,12 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
     createEffect(on(detail, (world) => { if (world) setShown(() => world); }));
 
     const switchTo = async (world: W) => {
-        if (await run("Couldn't switch the world", () => props.game.switchTo(world))) setSelected(null);
+        if (await run(t("worldsPage.switchFailedTitle"), () => props.game.switchTo(world))) setSelected(null);
     };
     const confirmDelete = async () => {
         const world = detail();
         setDeleteOpen(false);
-        if (world && (await run("Couldn't delete the world", () => props.game.remove(world)))) setSelected(null);
+        if (world && (await run(t("worldsPage.deleteFailedTitle"), () => props.game.remove(world)))) setSelected(null);
     };
 
     const [downloading, setDownloading] = createSignal(false);
@@ -165,7 +166,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
         try {
             await props.game.download(world, (outcome) => showError(outcome.title, outcome.message));
         } catch (err) {
-            fail("Couldn't download the world", err);
+            fail(t("worldsPage.downloadFailedTitle"), err);
         } finally {
             setDownloading(false);
         }
@@ -184,7 +185,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             await props.game.create.load();
             setCreateReady(true);
         } catch (err) {
-            fail("Couldn't load the new world's settings", err);
+            fail(t("worldsPage.settingsFailedTitle"), err);
         }
     };
     const canCreate = () => createReady() && worlds() !== null && nameValid(newName()) && !mutating();
@@ -196,7 +197,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             setCreateOpen(false);
             await listing.reload();
         } catch (err) {
-            fail("Couldn't create the world", err);
+            fail(t("worldsPage.createFailedTitle"), err);
         } finally {
             setMutating(false);
         }
@@ -214,7 +215,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             setUploadName(chosen.name);
             setUpload(chosen);
         } catch (err) {
-            fail("Couldn't upload the world", err);
+            fail(t("worldsPage.uploadFailedTitle"), err);
         }
     };
     const cancelUpload = async () => {
@@ -224,7 +225,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
         try {
             await props.game.upload.discard(current.file);
         } catch (err) {
-            fail("Couldn't remove the uploaded world", err);
+            fail(t("worldsPage.discardFailedTitle"), err);
         }
     };
     const submitUpload = async () => {
@@ -238,7 +239,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
         } catch (err) {
             // the service removed the upload; choosing again starts over
             setUpload(null);
-            fail("Couldn't add the world", err);
+            fail(t("worldsPage.addFailedTitle"), err);
         } finally {
             setUploading(false);
         }
@@ -247,42 +248,42 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
     /** why `name` can't be used, or "" when it can or nothing is typed */
     const nameProblem = (name: string) => {
         if (!name.trim()) return "";
-        if (isTaken(name)) return "There's already a world that's named this.";
+        if (isTaken(name)) return t("worldsPage.nameTaken");
         return props.game.namePattern.test(name.trim()) ? "" : props.game.nameHint;
     };
 
     return (
         <>
-            <PaperPageHeader icon="public" title="Worlds">
+            <PaperPageHeader icon="public" title={t("worldsPage.title")}>
                 <PaperButton onClick={() => void chooseUpload()}>
                     <PaperIcon>upload</PaperIcon>
-                    Upload World
+                    {t("worldsPage.upload")}
                 </PaperButton>
                 <PaperEffect variant="success">
                     <PaperButton variant="success" disabled={online()} onClick={() => void openCreate()}>
                         <PaperIcon>add</PaperIcon>
-                        New World
+                        {t("worldsPage.newWorld")}
                     </PaperButton>
                 </PaperEffect>
             </PaperPageHeader>
             <Show when={online()}>
-                <PaperQuote variant="warning" icon="warning" title="Server running">
-                    Stop the server to switch, create, or delete worlds.
+                <PaperQuote variant="warning" icon="warning" title={t("worldsPage.runningTitle")}>
+                    {t("worldsPage.runningBody")}
                 </PaperQuote>
             </Show>
             {/* the worlds read before stay listed, under why they couldn't be read again */}
             <Show when={worlds() !== null && listing.error()}>
-                {(err) => <PaperError title="Couldn't load the worlds" error={err()} action={retryListing()} />}
+                {(err) => <PaperError title={t("worldsPage.loadFailedTitle")} error={err()} action={retryListing()} />}
             </Show>
             <Show
                 when={worlds() !== null}
                 fallback={
-                    <Show when={listing.error()} fallback={<LoadingBar label="Loading worlds" />}>
-                        {(err) => <PaperError fill title="Couldn't load the worlds" error={err()} action={retryListing()} />}
+                    <Show when={listing.error()} fallback={<LoadingBar label={t("worldsPage.loading")} />}>
+                        {(err) => <PaperError fill title={t("worldsPage.loadFailedTitle")} error={err()} action={retryListing()} />}
                     </Show>
                 }
             >
-                <Show when={(worlds() ?? []).length > 0} fallback={emptyCard("No worlds yet. Create one, or start the server to generate one.")}>
+                <Show when={(worlds() ?? []).length > 0} fallback={emptyCard(t("worldsPage.empty"))}>
                     <PaperStagger as={PaperMediaCardGroup} minCardWidth="card-min" delay={80}>
                         <For each={worlds() ?? []}>
                             {(world) => (
@@ -291,7 +292,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                                     icon={<WorldTile active={world.active} />}
                                     title={props.game.title(world)}
                                     subtitle={props.game.summary(world)}
-                                    badge={world.active ? <PaperBadge variant="success">Active</PaperBadge> : undefined}
+                                    badge={world.active ? <PaperBadge variant="success">{t("worldsPage.active")}</PaperBadge> : undefined}
                                     onClick={() => setSelected(world.name)}
                                 />
                             )}
@@ -309,17 +310,17 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                     <Show when={shown()}>
                         {(world) => (
                             <>
-                                <PaperButton onClick={() => setSelected(null)}>Close</PaperButton>
+                                <PaperButton onClick={() => setSelected(null)}>{t("common.close")}</PaperButton>
                                 <Show when={world().generated}>
                                     <PaperButton disabled={downloading() || mutating()} onClick={() => void download(world())}>
                                         <PaperIcon>download</PaperIcon>
-                                        {downloading() ? "Downloading..." : "Download"}
+                                        {downloading() ? t("worldsPage.downloading") : t("common.download")}
                                     </PaperButton>
                                 </Show>
                                 <Show when={props.game.canDelete?.(world()) ?? true}>
                                     <PaperButton variant="danger" disabled={online() || mutating()} onClick={() => setDeleteOpen(true)}>
                                         <PaperIcon>delete</PaperIcon>
-                                        Delete
+                                        {t("common.delete")}
                                     </PaperButton>
                                 </Show>
                                 <Show when={!world().active}>
@@ -328,7 +329,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                                         disabled={online() || mutating() || !(props.game.canSwitch?.(world()) ?? true)}
                                         onClick={() => void switchTo(world())}
                                     >
-                                        Switch to this world
+                                        {t("worldsPage.switchToThis")}
                                     </PaperButton>
                                 </Show>
                             </>
@@ -344,9 +345,9 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                                 <PaperFlex direction="column" gap="onefourth">
                                     <Show
                                         when={world().active}
-                                        fallback={<PaperText size={3} color="text-subtle">Inactive. Switching takes effect after a restart.</PaperText>}
+                                        fallback={<PaperText size={3} color="text-subtle">{t("worldsPage.inactive")}</PaperText>}
                                     >
-                                        <PaperBadge variant="success">Active world</PaperBadge>
+                                        <PaperBadge variant="success">{t("worldsPage.activeWorld")}</PaperBadge>
                                     </Show>
                                     <PaperText size={3}>{props.game.summary(world())}</PaperText>
                                     {untrack(() => props.game.badges?.(world))}
@@ -361,20 +362,20 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             <PaperModal
                 open={upload() !== null}
                 onClose={() => { if (!uploading()) void cancelUpload(); }}
-                title="Add uploaded world"
+                title={t("worldsPage.addUploadedTitle")}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" disabled={uploading()} onClick={() => void cancelUpload()}>Cancel</PaperButton>
+                        <PaperButton variant="text" disabled={uploading()} onClick={() => void cancelUpload()}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="success" disabled={!nameValid(uploadName()) || uploading()} onClick={() => void submitUpload()}>
-                            {uploading() ? "Adding..." : "Add world"}
+                            {uploading() ? t("worldsPage.adding") : t("worldsPage.addWorld")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperFlex direction="column" gap="half">
                     <PaperText size={3}>
-                        {upload()?.note ? `${upload()!.note} ` : ""}The world is added beside the others. Switch to it when the server is stopped.
+                        {upload()?.note ? `${upload()!.note} ` : ""}{t("worldsPage.uploadNote")}
                     </PaperText>
                     <PaperInput
                         fullWidth
@@ -390,13 +391,13 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             <PaperModal
                 open={createOpen()}
                 onClose={() => setCreateOpen(false)}
-                title="New World"
+                title={t("worldsPage.newWorld")}
                 size="medium"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setCreateOpen(false)}>Cancel</PaperButton>
+                        <PaperButton variant="text" onClick={() => setCreateOpen(false)}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="success" disabled={!canCreate()} onClick={() => void submitCreate()}>
-                            Create
+                            {t("worldsPage.create")}
                         </PaperButton>
                     </>
                 }
@@ -405,13 +406,13 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                     <PaperFlex direction="column" gap="half">
                         <PaperInput
                             fullWidth
-                            label="World name"
+                            label={t("worldsPage.worldName")}
                             value={newName()}
                             error={nameProblem(newName()) || undefined}
                             onInput={(e) => setNewName(e.currentTarget.value)}
                         />
                         <Show when={worlds() === null && listing.error() === null}>
-                            <PaperText size={2} color="text-subtle">Checking existing worlds...</PaperText>
+                            <PaperText size={2} color="text-subtle">{t("worldsPage.checking")}</PaperText>
                         </Show>
                         <Show when={props.game.create.note}>
                             <PaperText size={2} color="text-subtle">{props.game.create.note}</PaperText>
@@ -424,12 +425,12 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             <PaperModal
                 open={deleteOpen()}
                 onClose={() => setDeleteOpen(false)}
-                title={`Delete world "${shown() ? props.game.title(shown()!) : ""}"`}
+                title={t("worldsPage.deleteTitle", { title: shown() ? props.game.title(shown()!) : "" })}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setDeleteOpen(false)}>Cancel</PaperButton>
-                        <PaperButton variant="danger" onClick={() => void confirmDelete()}>Delete</PaperButton>
+                        <PaperButton variant="text" onClick={() => setDeleteOpen(false)}>{t("common.cancel")}</PaperButton>
+                        <PaperButton variant="danger" onClick={() => void confirmDelete()}>{t("common.delete")}</PaperButton>
                     </>
                 }
             >

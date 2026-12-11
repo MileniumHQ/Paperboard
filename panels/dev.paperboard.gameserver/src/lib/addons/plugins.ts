@@ -6,6 +6,7 @@ import { discardUpload, listAdded, pickFiles, type UploadOutcome } from "./uploa
 import { modrinthHits, modrinthSource } from "./sources";
 import type { AddonKind, AddonListing, InstalledAddon } from "./kind";
 import { versionLabel } from "./presentation";
+import { t } from "../../lang";
 
 // Plugins on a plugin server, mods on a mod loader: the same tab, the same
 // folder rules, a different word. Installing runs here in the page (lib/plugins);
@@ -19,8 +20,8 @@ export const pluginTitle = (filename: string) => filename.replace(/\.jar$/i, "")
 function pluginFooter(entry: Listed[number]): string {
     const version = entry.record?.version ?? entry.described?.version;
     if (version) return versionLabel(version);
-    if (entry.described?.error) return `Couldn't read this jar: ${entry.described.error}`;
-    return entry.uploaded ? "Uploaded by you" : "Unknown version";
+    if (entry.described?.error) return t("lib.addons.plugins.unreadableJar", { error: entry.described.error });
+    return entry.uploaded ? t("lib.addons.shared.uploadedByYou") : t("lib.addons.plugins.unknownVersion");
 }
 
 export function installedPlugins(plugins: Listed): InstalledAddon[] {
@@ -29,7 +30,7 @@ export function installedPlugins(plugins: Listed): InstalledAddon[] {
         title: entry.record?.title ?? entry.record?.slug ?? entry.described?.name ?? pluginTitle(entry.filename),
         subtitle: entry.filename,
         iconUrl: entry.record?.iconUrl,
-        badge: entry.uploaded ? { label: "Uploaded", variant: "monochrome" } : { label: "Installed", variant: "success" },
+        badge: entry.uploaded ? { label: t("lib.addons.shared.uploaded"), variant: "monochrome" } : { label: t("lib.addons.shared.installed"), variant: "success" },
         footer: pluginFooter(entry),
         // a GeyserMC build has no Modrinth page to open
         project: entry.record && !entry.record.source ? { projectId: entry.record.projectId, slug: entry.record.slug } : undefined,
@@ -43,20 +44,20 @@ export function pluginsKind(server: ServerPage): AddonKind {
     const isMods = () => getEcosystem(minecraftSoftware(serverSoftware()))?.kind === "mod";
     return {
     get title() {
-        return isMods() ? "Mods" : "Plugins";
+        return isMods() ? t("lib.addons.plugins.titleMods") : t("lib.addons.plugins.titlePlugins");
     },
     icon: "extension",
     glyph: "extension",
     get noun() {
-        return isMods() ? "mod" : "plugin";
+        return isMods() ? t("lib.addons.plugins.nounMod") : t("lib.addons.plugins.nounPlugin");
     },
     source: modrinthSource("project", "https://modrinth.com"),
-    searchScope: () => "Projects",
-    emptySearch: () => `No ${isMods() ? "mod" : "plugin"}s matched your search.`,
+    searchScope: () => t("lib.addons.plugins.searchScope"),
+    emptySearch: () => (isMods() ? t("lib.addons.plugins.emptySearchMods") : t("lib.addons.plugins.emptySearchPlugins")),
     get installedTitle() {
-        return isMods() ? "Installed Mods" : "Installed Plugins";
+        return isMods() ? t("lib.addons.plugins.installedMods") : t("lib.addons.plugins.installedPlugins");
     },
-    resultBadge: "Installed",
+    resultBadge: t("lib.addons.shared.installed"),
     watch: () => [minecraftSoftware(serverSoftware()), serverVersion()],
 
     async list(): Promise<AddonListing> {
@@ -65,17 +66,17 @@ export function pluginsKind(server: ServerPage): AddonKind {
         const dir = pluginDirName(minecraftSoftware(serverSoftware()));
         return {
             items: installedPlugins(plugins),
-            warning: warning ? { title: `Couldn't list ${dir}/`, message: warning } : undefined,
+            warning: warning ? { title: t("lib.addons.plugins.listWarning", { dir }), message: warning } : undefined,
             meta: undefined,
         };
     },
-    listFailureTitle: () => `Couldn't read ${pluginDirName(minecraftSoftware(serverSoftware()))}/`,
+    listFailureTitle: () => t("lib.addons.plugins.listFailed", { dir: pluginDirName(minecraftSoftware(serverSoftware())) }),
 
     search: async (query, signal) => modrinthHits(await searchModrinth(server, query, signal)),
     async versions(projectId) {
         return (await listProjectVersions(server, projectId)).map((option) => ({
             id: option.versionId,
-            label: `v${option.versionNumber || "?"}${option.recommended ? " · Recommended" : ""}`,
+            label: option.recommended ? t("lib.addons.plugins.recommendedVersion", { version: option.versionNumber || "?" }) : `v${option.versionNumber || "?"}`,
             recommended: option.recommended,
         }));
     },
@@ -85,28 +86,28 @@ export function pluginsKind(server: ServerPage): AddonKind {
 
     upload: {
         get sources() {
-            return [pickFiles(files, isMods() ? "Upload mods" : "Upload plugins", ["jar"])];
+            return [pickFiles(files, isMods() ? t("lib.addons.plugins.uploadMods") : t("lib.addons.plugins.uploadPlugins"), ["jar"])];
         },
         get failureTitle() {
-            return isMods() ? "Couldn't add the mods" : "Couldn't add the plugins";
+            return isMods() ? t("lib.addons.plugins.uploadModsFailed") : t("lib.addons.plugins.uploadPluginsFailed");
         },
         commit: (stage) => calls.uploadPlugins({ stage }),
         discard: discardUpload(calls),
         describe: (result) => ({
-            title: "Added",
-            message: `${listAdded((result as UploadOutcome).added)} will load the next time the server starts.`,
+            title: t("lib.addons.shared.added"),
+            message: t("lib.addons.plugins.addedMessage", { names: listAdded((result as UploadOutcome).added) }),
         }),
     },
 
     install: {
-        title: (target) => `Install ${target.title}`,
-        action: "Install",
-        busyAction: "Installing…",
+        title: (target) => t("lib.addons.shared.installTitle", { title: target.title }),
+        action: t("common.install"),
+        busyAction: t("lib.addons.shared.installing"),
         icon: "download",
-        errorTitle: (target) => `Couldn't install ${target.title}`,
+        errorTitle: (target) => t("lib.addons.shared.installFailed", { title: target.title }),
         noVersions: () => ({
-            title: "No compatible build",
-            text: `This ${isMods() ? "mod" : "plugin"} has no build for Minecraft ${serverVersion()}.`,
+            title: t("lib.addons.shared.noCompatibleBuild"),
+            text: isMods() ? t("lib.addons.plugins.noBuildMod", { version: serverVersion() }) : t("lib.addons.plugins.noBuildPlugin", { version: serverVersion() }),
         }),
         run: (target, versionId, payload) =>
             calls.installPluginVersion({
@@ -120,12 +121,12 @@ export function pluginsKind(server: ServerPage): AddonKind {
     },
 
     remove: {
-        title: (item) => `Uninstall ${item.id}`,
-        action: "Uninstall",
-        busyAction: "Uninstalling…",
-        errorTitle: (item) => `Couldn't uninstall ${item.id}`,
+        title: (item) => t("lib.addons.plugins.uninstallTitle", { name: item.id }),
+        action: t("common.uninstall"),
+        busyAction: t("lib.addons.shared.uninstalling"),
+        errorTitle: (item) => t("lib.addons.plugins.uninstallFailed", { name: item.id }),
         describe: () =>
-            `This moves the jar out of the server's ${pluginDirName(minecraftSoftware(serverSoftware()))}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart.`,
+            t("lib.addons.plugins.uninstallDescribe", { dir: pluginDirName(minecraftSoftware(serverSoftware())) }),
         // service-owned: trash-first delete, never a bare fileApi.delete
         run: (item) => calls.deletePlugin({ filename: item.id }).then(() => undefined),
     },
