@@ -22,7 +22,7 @@
     color: var(--paper-text-subtle);
 }
 .PaperText.section {
-    text-transform: uppercase;
+    text-transform: var(--paper-overline-case);
     letter-spacing: var(--paper-text-tracking);
     color: var(--paper-text-subtle);
 }
@@ -70,4 +70,12 @@
 
 .PaperText.code {
     font-family: var(--paper-font-family-code);
+}
+
+.PaperText.alignCenter {
+    text-align: center;
+}
+
+.PaperText.alignEnd {
+    text-align: end;
 }

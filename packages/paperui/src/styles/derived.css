@@ -27,6 +27,8 @@
     --paper-border-radius-half: calc(var(--paper-border-radius) / 2);
     /* buttons, fields and menus; a theme can make them pills while cards stay square */
     --paper-control-radius: var(--paper-border-radius);
+    /* a switch's track and knob; a pill radius makes them round */
+    --paper-toggle-radius: var(--paper-border-radius-half);
 
     /* one height per size for what you press or type in: a button, a field
        and a menu of one size are the same height, so a row of them lines up */
@@ -81,6 +83,7 @@
 @property --paper-inset-outside { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --paper-border-radius-half { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --paper-control-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-toggle-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --paper-field-size-small { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --paper-field-size-large { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --paper-effect-depth { syntax: "<length>"; inherits: true; initial-value: 0px; }

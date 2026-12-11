@@ -240,6 +240,12 @@ body[data-unselectable="true"],
     --paper-text-tracking: 0.05em;
     /* headings' letter spacing; a theme tightens or opens it */
     --paper-tracking-display: normal;
+    /* small caps-style labels: a badge, and a section overline over a group.
+       none keeps them as written */
+    --paper-badge-case: uppercase;
+    --paper-overline-case: uppercase;
+    /* a card's lift; none keeps cards flat on the page */
+    --paper-card-shadow: none;
     --paper-kbd-min-width: 1.6em;
     --paper-code-font-scale: 0.88em;
     --paper-code-padding-y: 0.15em;

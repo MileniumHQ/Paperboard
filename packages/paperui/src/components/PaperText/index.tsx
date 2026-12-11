@@ -23,6 +23,8 @@ export interface PaperTextProps extends JSX.HTMLAttributes<HTMLElement> {
     truncate?: boolean | number;
     /** indents by --paper-inset-outside so text outside a card lines up with the text inside it */
     inset?: boolean;
+    /** where the lines sit across the text's box; start by default */
+    align?: "start" | "center" | "end";
 }
 
 export function PaperText(props: PaperTextProps) {
@@ -37,6 +39,7 @@ export function PaperText(props: PaperTextProps) {
         "breakWord",
         "truncate",
         "inset",
+        "align",
         "class",
         "classList",
         "children",
@@ -70,6 +73,8 @@ export function PaperText(props: PaperTextProps) {
             local.breakWord ? styles.breakWord : "",
             local.truncate ? styles.truncate : "",
             local.inset ? styles.inset : "",
+            local.align === "center" ? styles.alignCenter : "",
+            local.align === "end" ? styles.alignEnd : "",
             local.class,
         );
 

@@ -7,7 +7,7 @@
     padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
     border-radius: var(--paper-border-radius-half);
     font-weight: var(--paper-weight-bold);
-    text-transform: uppercase;
+    text-transform: var(--paper-badge-case);
     width: fit-content;
     white-space: nowrap;
     margin: 0 var(--paper-uigap-onefourth);

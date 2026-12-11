@@ -19,6 +19,12 @@
     --effect-radius: var(--paper-control-radius);
 }
 
+/* its own depth is kept clear on the right, so a full one ends that far in */
+.PaperEffect.fullWidth {
+    display: flex;
+    width: calc(100% - var(--transform-size));
+}
+
 /* stretched by its layout (a row of actions sharing their width), the
    control it wraps stretches with it */
 .PaperEffect > * {

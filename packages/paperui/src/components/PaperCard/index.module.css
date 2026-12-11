@@ -6,6 +6,7 @@
     border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface);
+    box-shadow: var(--paper-card-shadow);
     overflow: hidden;
     /* overflow:hidden zeroes the auto min-size, so without this a card is
        crushed by its siblings in a column; `grow`/`shrink` opt back in */

@@ -80,3 +80,13 @@
 .borderless .PaperTable tr:is(:hover, :active) td {
     background: none;
 }
+
+/* comfortable: a page that is mostly the table. Body-size text, so a
+   PaperText in a cell matches the plain cells around it, in taller rows. */
+.PaperTable.comfortable {
+    font-size: var(--paper-text-size-3);
+}
+
+.PaperTable.comfortable :is(th, td) {
+    padding: var(--paper-uigap-threefourths) var(--paper-uigap);
+}

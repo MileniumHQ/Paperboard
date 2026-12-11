@@ -8,8 +8,11 @@
     min-width: var(--paper-size-field);
 }
 
+/* full width is its column's width, however narrow: a sidebar's menu
+   doesn't run past the sidebar's edge */
 .PaperSelectMenu.fullWidth {
     width: 100%;
+    min-width: 0;
 }
 
 .trigger {

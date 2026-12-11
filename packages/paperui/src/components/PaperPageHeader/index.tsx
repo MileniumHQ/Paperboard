@@ -23,11 +23,16 @@ export interface PaperPageHeaderProps
     subtitle?: JSX.Element | string;
     /** When the actions wrap under the title, center both rows. */
     centerWhenStacked?: boolean;
+    /**
+     * No card behind it: no surface, border or padding, so the title lines
+     * up with the page's own content, like a heading. Default false.
+     */
+    flat?: boolean;
 }
 
 // One header for a page/tab body: a leading icon, title, subtitle, and
-// trailing actions. Flat by design — a border and surface, no shadow — so
-// it sits at the same depth as the content it introduces.
+// trailing actions. A border and surface, no shadow, so it sits at the same
+// depth as the content it introduces; flat drops the card altogether.
 //
 // In a phone layout's page whose bar already names it (PaperPanel's page,
 // a PaperSlidePage) the header doesn't say the same title twice: it keeps
@@ -38,6 +43,7 @@ export function PaperPageHeader(props: ParentProps<PaperPageHeaderProps>) {
         "title",
         "subtitle",
         "centerWhenStacked",
+        "flat",
         "class",
         "classList",
         "children",
@@ -96,6 +102,7 @@ export function PaperPageHeader(props: ParentProps<PaperPageHeaderProps>) {
                 }}
                 class={cx(
                     styles.PaperPageHeader,
+                    local.flat ? styles.flat : "",
                     stacked() ? styles.stacked : "",
                     stacked() && local.centerWhenStacked ? styles.centered : "",
                     local.class,
