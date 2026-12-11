@@ -21,7 +21,7 @@ import { PaperCraneTui } from "../cli/tui";
 import { getDetailedOsInfo } from "../system/osInfo";
 import { advertisePaperCrane, isLoopbackHost, type AdvertisementHandle } from "../system/discovery";
 import { writeFileAtomicSync } from "../core/storage";
-import { getDisplayHost } from "../core/util";
+import { getDisplayHost, listenHost } from "../core/util";
 import { DEFAULT_LISTEN_PORT, EXIT } from "../cli/cli";
 import { getLocalDir, getPaperboardDir, ensurePrivateDir } from "../core/paths";
 import {
@@ -56,7 +56,8 @@ export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
 // bind all interfaces by default — running remotely is PaperCrane's job.
 // every RPC still requires a token, and a non-loopback bind is TLS only.
-export const DEFAULT_HOST = process.env.PAPERCRANE_HOST || "0.0.0.0";
+// "::" is every network, IPv4 and IPv6: a .local name often resolves to IPv6 only
+export const DEFAULT_HOST = process.env.PAPERCRANE_HOST || "::";
 
 export interface ServerOptions {
     port?: number;
@@ -681,7 +682,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         };
 
         try {
-            server.listen(port, host, onListening);
+            server.listen(port, listenHost(host), onListening);
         } catch (err) {
             onListenError(err);
         }

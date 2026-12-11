@@ -9,6 +9,7 @@ import * as https from "https";
 import * as path from "path";
 import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { logger } from "../core/logger";
+import { listenHost } from "../core/util";
 import { createHostAuthorityCheck } from "../server/hostAuthority";
 import { advertisePaperCrane, type AdvertisementHandle } from "../system/discovery";
 import { certFingerprint } from "../security/pinnedTls";
@@ -16,7 +17,7 @@ import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
 
-export const NETWORK_HOST = "0.0.0.0";
+export const NETWORK_HOST = "::";
 
 export interface NetworkAddress {
     port: number;
@@ -136,7 +137,7 @@ export class NetworkPort {
         this.options.serve(listener, (authority) => createHostAuthorityCheck(NETWORK_HOST)(authority));
         return new Promise((resolve, reject) => {
             listener.once("error", reject);
-            listener.listen(port, NETWORK_HOST, () => {
+            listener.listen(port, listenHost(NETWORK_HOST), () => {
                 listener.off("error", reject);
                 listener.on("error", (err) => logger.error("[Paperboard Server] the network port failed:", err));
                 if (this.stopped) {

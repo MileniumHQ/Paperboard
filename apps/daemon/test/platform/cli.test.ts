@@ -144,6 +144,21 @@ describe("the daemon command line works headless", () => {
 		await crane.stop();
 	});
 
+	// a .local name can resolve to IPv6 only: the default listens on both, or that name can't reach it
+	test("--host :: serves the same pinned port over IPv4 and IPv6", async () => {
+		const crane = await startCrane({ dataDir: dataDir(), host: "::" });
+		const fingerprint = (host: string) => new Promise<string>((resolve, reject) => {
+			const socket = tls.connect({ host, port: crane.port, rejectUnauthorized: false }, () => {
+				resolve(socket.getPeerX509Certificate()!.fingerprint256);
+				socket.end();
+			});
+			socket.on("error", reject);
+		});
+		const overIpv4 = await fingerprint("127.0.0.1");
+		expect(await fingerprint("::1")).toBe(overIpv4);
+		await crane.stop();
+	});
+
 	// Inventory: Security — a code opened over SSH closes when the channel does, so none is left open.
 	test("pair --json closes pairing when its stdin ends, as an SSH channel closing does", async () => {
 		const dir = dataDir();

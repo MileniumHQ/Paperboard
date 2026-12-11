@@ -57,7 +57,7 @@ export default function DaemonCliDoc() {
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>--port &lt;port&gt;</PaperCode></td><td><PaperCode>45464</PaperCode>, or <PaperCode>PAPERCRANE_PORT</PaperCode></td><td>The port to listen on, a whole number from 0 to 65535. <PaperCode>0</PaperCode> picks any free port.</td></tr>
-                    <tr><td><PaperCode>--host &lt;address&gt;</PaperCode></td><td><PaperCode>0.0.0.0</PaperCode>, or <PaperCode>PAPERCRANE_HOST</PaperCode></td><td>The address to listen on. <PaperCode>0.0.0.0</PaperCode> is every network. <PaperCode>127.0.0.1</PaperCode> keeps it to this computer.</td></tr>
+                    <tr><td><PaperCode>--host &lt;address&gt;</PaperCode></td><td><PaperCode>::</PaperCode>, or <PaperCode>PAPERCRANE_HOST</PaperCode></td><td>The address to listen on. <PaperCode>::</PaperCode> is every network, IPv4 and IPv6. <PaperCode>0.0.0.0</PaperCode> is IPv4 only. <PaperCode>127.0.0.1</PaperCode> keeps it to this computer.</td></tr>
                     <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>~/.paperboard</PaperCode>, or <PaperCode>PAPERBOARD_DIR</PaperCode></td><td>Where the daemon keeps its data. Sets <PaperCode>PAPERBOARD_DIR</PaperCode> for the daemon and every program it starts.</td></tr>
                     <tr><td><PaperCode>--headless</PaperCode></td><td>off</td><td>No screen. Prints log lines on standard output. Use it under a service manager.</td></tr>
                     <tr><td><PaperCode>--start-pairing</PaperCode></td><td>off</td><td>Shows a pairing code as soon as the screen opens. Cannot be combined with <PaperCode>--headless</PaperCode>: run <PaperCode>papercrane pair</PaperCode> instead.</td></tr>
@@ -128,7 +128,7 @@ papercrane --host 127.0.0.1             # only accept this computer`}
   "pid": 48211,
   "listen": {
     "url": "https://192.168.1.50:45464",
-    "host": "0.0.0.0",
+    "host": "::",
     "port": 45464,
     "secure": true
   },
@@ -237,7 +237,7 @@ Arch         x64`}
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>--port &lt;port&gt;</PaperCode></td><td><PaperCode>45464</PaperCode></td><td>The port the service's daemon listens on.</td></tr>
-                    <tr><td><PaperCode>--host &lt;address&gt;</PaperCode></td><td><PaperCode>0.0.0.0</PaperCode></td><td>The address the service's daemon listens on.</td></tr>
+                    <tr><td><PaperCode>--host &lt;address&gt;</PaperCode></td><td><PaperCode>::</PaperCode></td><td>The address the service's daemon listens on.</td></tr>
                     <tr><td><PaperCode>--data-dir &lt;path&gt;</PaperCode></td><td><PaperCode>PAPERBOARD_DIR</PaperCode> in your terminal, else <PaperCode>~/.paperboard</PaperCode> of the account it runs as</td><td>The service's data directory, written into the service. <PaperCode>--data-dir</PaperCode> wins over <PaperCode>PAPERBOARD_DIR</PaperCode>.</td></tr>
                     <tr><td><PaperCode>--system</PaperCode></td><td>off</td><td>A system service that starts at boot. Needs root, or an administrator terminal on Windows.</td></tr>
                     <tr><td><PaperCode>--run-as &lt;user&gt;</PaperCode></td><td>The account that ran <PaperCode>sudo</PaperCode>, or on Windows your own</td><td>With <PaperCode>--system</PaperCode> only: the account the daemon runs as.</td></tr>

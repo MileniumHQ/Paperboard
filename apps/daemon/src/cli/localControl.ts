@@ -224,7 +224,7 @@ function printPairingHelp(code: string, listen: { host: string; port: number } |
     // a daemon on loopback serves plain HTTP: Paperboard pairs only a daemon it reaches encrypted
     if (listen && isLoopbackHost(listen.host)) {
         console.log(`This daemon only listens on ${listen.host}, without encryption, so Paperboard can't pair with it.`);
-        console.log("Start it with --host 0.0.0.0 to pair it from Paperboard over your network.");
+        console.log("Start it with --host :: to pair it from Paperboard over your network.");
     } else {
         const address = listen ? `${getDisplayHost(listen.host)}:${listen.port}` : null;
         console.log("In Paperboard on the other computer, press Add Computer and pick this computer,");
@@ -249,7 +249,7 @@ export async function runPair(json = false): Promise<number> {
     const listen = daemon.handshake.listen;
     if (json && (!listen || isLoopbackHost(listen.host))) {
         daemon.close();
-        throw new Error(`This daemon only listens on ${listen?.host ?? "this computer"}, without encryption, so Paperboard can't pair with it. Start it with --host 0.0.0.0.`);
+        throw new Error(`This daemon only listens on ${listen?.host ?? "this computer"}, without encryption, so Paperboard can't pair with it. Start it with --host ::.`);
     }
     const cert = json ? readTlsCert(getLocalDir()) : null;
     if (json && !cert) {
