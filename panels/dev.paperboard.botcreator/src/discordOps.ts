@@ -3,6 +3,7 @@
 // lookups they need. The blocks in blocks/ stay thin: they parse inputs and
 // call these classes; channel resolution and the Discord not-text-based
 // errors live here once, not per action. What is sent is built in payloads.ts.
+import { t } from "./lang";
 import type {
     Client,
     MessageComponentInteraction,
@@ -100,7 +101,7 @@ export async function resolveGuild(
     const guilds = [...bot.guilds.cache.values()];
     if (guilds.length === 1) return guilds[0];
     throw new Error(
-        "This bot is in more than one server; say which one in Server",
+        t("discord.errors.thisBotIsInMore"),
     );
 }
 
@@ -119,7 +120,7 @@ interface RecentChannelMessage {
 function clampMessageLimit(limit: unknown): number {
     const n = Number(limit);
     if (limit === undefined || limit === null || limit === "") return 20;
-    if (!Number.isFinite(n) || n < 1) throw new Error(`Count is a number from 1 to ${MAX_RECENT_MESSAGES}`);
+    if (!Number.isFinite(n) || n < 1) throw new Error(t("discord.errors.countIsANumberFrom", { max: MAX_RECENT_MESSAGES }));
     return Math.min(Math.floor(n), MAX_RECENT_MESSAGES);
 }
 
@@ -140,9 +141,9 @@ export const MAX_FOUND_MEMBERS = 25;
 // shares is listed once, under the first.
 export async function findMembers(bot: Client, query: string, guildId?: string): Promise<FoundMember[]> {
     const q = query.trim().replace(/^@/, "");
-    if (!q) throw new Error("Say whose name to look for");
+    if (!q) throw new Error(t("discord.errors.sayWhoseNameToLook"));
     const guilds = guildId && guildId.trim() ? [await bot.guilds.fetch(guildId.trim())] : [...bot.guilds.cache.values()];
-    if (!guilds.length) throw new Error("This bot isn't in any server yet");
+    if (!guilds.length) throw new Error(t("discord.errors.thisBotIsntInAny"));
     const found = new Map<string, FoundMember>();
     for (const guild of guilds) {
         const members = await searchMembers(guild, q, MAX_FOUND_MEMBERS);
@@ -186,7 +187,7 @@ export async function resolveMember(
         }
     }
     throw new Error(
-        `User ${userId} is not a member of any server this bot is in`,
+        t("discord.errors.userIsNotAMember", { userId }),
     );
 }
 
@@ -201,7 +202,7 @@ export class MessageOps {
     async textChannel(channelId: string): Promise<any> {
         const channel = await this.bot.channels.fetch(channelId.trim());
         if (!channel || !("messages" in channel)) {
-            throw new Error(`Channel ${channelId} not found or not text-based`);
+            throw new Error(t("discord.errors.channelNotFoundOrNot", { channelId }));
         }
         return channel;
     }
@@ -249,7 +250,7 @@ export class MessageOps {
             payload.embeds === undefined &&
             payload.components === undefined
         ) {
-            throw new Error("Edit Message needs new content, embeds, or components");
+            throw new Error(t("discord.errors.editMessageNeedsNewContent"));
         }
         const message = await this.message(channelId, messageId);
         const lib = await loadDiscord();
@@ -317,7 +318,7 @@ export class MessageOps {
     async bulkDelete(channelId: string, count?: number): Promise<number> {
         const channel = await this.textChannel(channelId);
         if (!("bulkDelete" in channel)) {
-            throw new Error(`Channel ${channelId} cannot bulk-delete messages`);
+            throw new Error(t("discord.errors.channelCannotBulkDeleteMessages", { channelId }));
         }
         const capped = Math.max(1, Math.min(100, Math.floor(Number(count ?? 10))));
         const deleted = await channel.bulkDelete(capped);
@@ -344,7 +345,7 @@ export class MessageOps {
         const reaction =
             message.reactions.cache.get(emoji) ?? message.reactions.resolve(emoji);
         if (!reaction) {
-            throw new Error(`Reaction ${emoji} not found on that message`);
+            throw new Error(t("discord.errors.reactionNotFoundOnThat", { emoji }));
         }
         if (user && user.trim()) {
             await reaction.users.remove(user.trim());
@@ -371,7 +372,7 @@ export class MessageOps {
     async fetchChannel(channelId: string): Promise<any> {
         const channel = await this.bot.channels.fetch(channelId.trim());
         if (!channel) {
-            throw new Error(`Channel ${channelId} not found`);
+            throw new Error(t("discord.errors.channelNotFound", { channelId }));
         }
         return channel;
     }
@@ -525,7 +526,7 @@ export class InteractionOps {
         payload: { content?: string; embeds?: unknown; components?: unknown; ephemeral?: boolean },
     ): Promise<{ id: string; channelId: string }> {
         const channelId = this.take(interactionId.trim()).channelId;
-        if (!channelId) throw new Error(`Interaction ${interactionId} has no channel to follow up in`);
+        if (!channelId) throw new Error(t("discord.errors.interactionHasNoChannelTo", { interactionId }));
         return { id: await this.followUp(interactionId, payload), channelId };
     }
 
@@ -539,13 +540,13 @@ export class InteractionOps {
         };
         if (typeof interaction.showModal !== "function") {
             throw new Error(
-                "A modal can only answer a slash command, a button, or a select menu — not another modal",
+                t("discord.errors.aModalCanOnlyAnswer"),
             );
         }
         return serialize(interaction, async () => {
             if (interaction.deferred || interaction.replied) {
                 throw new Error(
-                    "Show Modal must be the first answer to an interaction, within 2.5 seconds. Move it before any Respond or slow step.",
+                    t("discord.errors.showModalMustBeThe"),
                 );
             }
             await interaction.showModal!(modal);
@@ -561,7 +562,7 @@ export async function permissionNames(value: unknown): Promise<(keyof typeof Per
     const names = listInput(value, true);
     const { PermissionsBitField } = await loadDiscord();
     const unknown = names.filter((n) => !(n in PermissionsBitField.Flags));
-    if (unknown.length) throw new Error(`Unknown Discord permission(s): ${unknown.join(", ")}`);
+    if (unknown.length) throw new Error(t("discord.errors.unknownDiscordPermissionS", { unknown: unknown.join(", ") }));
     return names as (keyof typeof PermissionsBitField.Flags)[];
 }
 
@@ -569,7 +570,7 @@ export async function permissionNames(value: unknown): Promise<(keyof typeof Per
 export function parseMoment(value: unknown, what: string): Date {
     const date = typeof value === "number" ? new Date(value) : new Date(String(value ?? "").trim());
     if (value === undefined || value === "" || Number.isNaN(date.getTime())) {
-        throw new Error(`${what} is a date and time like 2026-11-02T18:00:00Z, or a timestamp`);
+        throw new Error(t("discord.errors.isADateAndTime", { what }));
     }
     return date;
 }
@@ -590,6 +591,6 @@ export async function searchMembers(
     } catch (err) {
         // discord.js's code for a page that never came
         if ((err as { code?: unknown } | null)?.code !== "GuildMembersTimeout") throw err;
-        throw new Error(`Discord didn't send the members within ${Math.round(timeoutMs / 1000)} seconds. The bot may have lost its connection to Discord; try again.`);
+        throw new Error(t("discord.errors.discordDidntSendTheMembers", { seconds: Math.round(timeoutMs / 1000) }));
     }
 }

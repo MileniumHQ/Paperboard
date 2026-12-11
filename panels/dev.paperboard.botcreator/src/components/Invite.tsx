@@ -16,7 +16,8 @@ import {
 } from "@mileniumhq/paperui";
 import type { BotSummary } from "../bots";
 import { useBot } from "../client";
-import { PERMISSION_DEFINITIONS, DEFAULT_SELECTED_PERMISSIONS } from "../permissions";
+import { permissionDefinitions, DEFAULT_SELECTED_PERMISSIONS, type PermissionDefinition } from "../permissions";
+import { t } from "../lang";
 
 export default function Invite(props: { bot: () => BotSummary }) {
     const service = useBot();
@@ -53,7 +54,7 @@ export default function Invite(props: { bot: () => BotSummary }) {
 
     const permissionGroup = (
         title: string,
-        perms: typeof PERMISSION_DEFINITIONS,
+        perms: PermissionDefinition[],
     ) => (
         <PaperCard padding="full" gap="half">
             <PaperText preset="label">
@@ -75,10 +76,10 @@ export default function Invite(props: { bot: () => BotSummary }) {
     // what a link is for: copy it, or open it; the address itself is not shown
     const linkActions = (url: () => string, what: string): JSX.Element => (
         <PaperFlex direction="row" gap="half" wrap>
-            <PaperCopyButton variant="outline" label="Copy link" text={url()} title={`Copy the ${what} link`} disabled={!url()} />
+            <PaperCopyButton variant="outline" label={t("invite.copyLink")} text={url()} title={t("invite.copyTitle", { what })} disabled={!url()} />
             <PaperButton variant="primary" href={url() || undefined} target="_blank" rel="noopener noreferrer" disabled={!url()}>
                 <PaperIcon>open_in_new</PaperIcon>
-                Open
+                {t("common.open")}
             </PaperButton>
         </PaperFlex>
     );
@@ -87,45 +88,45 @@ export default function Invite(props: { bot: () => BotSummary }) {
         <>
             <PaperPageHeader
                 icon="person_add"
-                title="Invite"
-                subtitle="Add the bot to a server, or install it on your account"
+                title={t("invite.header.title")}
+                subtitle={t("invite.header.subtitle")}
             />
 
             <PaperCard>
                 <PaperFlex direction="column" padding="full" gap="full">
                     <PaperFlex direction="column" gap="onefourth">
-                        <PaperText preset="heading">Add to a server</PaperText>
+                        <PaperText preset="heading">{t("invite.server.title")}</PaperText>
                         <PaperText preset="hint">
-                            Pick what the bot can do. The link below follows your picks.
+                            {t("invite.server.hint")}
                         </PaperText>
                     </PaperFlex>
 
                     {/* three groups fill the row; an auto-filling grid would leave a column empty */}
                     <PaperGrid columns={compact() ? 1 : 3}>
                         {permissionGroup(
-                            "General",
-                            PERMISSION_DEFINITIONS.filter((p) => p.category === "general"),
+                            t("invite.groups.general"),
+                            permissionDefinitions().filter((p) => p.category === "general"),
                         )}
                         {permissionGroup(
-                            "Text",
-                            PERMISSION_DEFINITIONS.filter((p) => p.category === "text"),
+                            t("invite.groups.text"),
+                            permissionDefinitions().filter((p) => p.category === "text"),
                         )}
                         {permissionGroup(
-                            "Voice",
-                            PERMISSION_DEFINITIONS.filter((p) => p.category === "voice"),
+                            t("invite.groups.voice"),
+                            permissionDefinitions().filter((p) => p.category === "voice"),
                         )}
                     </PaperGrid>
 
                     {/* the actions stand where the link would be used, or why there is none */}
                     <Show
                         when={invite.error()}
-                        fallback={linkActions(inviteUrl, "server invite")}
+                        fallback={linkActions(inviteUrl, t("invite.whatServer"))}
                     >
                         {(err) => (
                             <PaperError
-                                title="Couldn't make the invite link"
+                                title={t("invite.serverFailed")}
                                 error={err()}
-                                action={{ label: "Try again", disabled: invite.loading(), onClick: () => void invite.reload() }}
+                                action={{ label: t("common.tryAgain"), disabled: invite.loading(), onClick: () => void invite.reload() }}
                             />
                         )}
                     </Show>
@@ -135,20 +136,20 @@ export default function Invite(props: { bot: () => BotSummary }) {
             <PaperCard>
                 <PaperFlex direction="column" padding="full" gap="full">
                     <PaperFlex direction="column" gap="onefourth">
-                        <PaperText preset="heading">Install on your account</PaperText>
+                        <PaperText preset="heading">{t("invite.account.title")}</PaperText>
                         <PaperText preset="hint">
-                            Use the bot's commands in DMs and group chats. Turn on User Install in the Discord developer portal first.
+                            {t("invite.account.hint")}
                         </PaperText>
                     </PaperFlex>
                     <Show
                         when={userInstall.error()}
-                        fallback={linkActions(userInstallUrl, "install")}
+                        fallback={linkActions(userInstallUrl, t("invite.whatInstall"))}
                     >
                         {(err) => (
                             <PaperError
-                                title="Couldn't make the install link"
+                                title={t("invite.installFailed")}
                                 error={err()}
-                                action={{ label: "Try again", disabled: userInstall.loading(), onClick: () => void userInstall.reload() }}
+                                action={{ label: t("common.tryAgain"), disabled: userInstall.loading(), onClick: () => void userInstall.reload() }}
                             />
                         )}
                     </Show>

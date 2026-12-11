@@ -1,16 +1,12 @@
 import { errorMessage } from "@mileniumhq/paperapi";
-import type { Platform } from "./platforms";
+import { PLATFORM_INFO, type Platform } from "./platforms";
+import { t } from "./lang";
 export type { CommandMutationResult, DiscordChannelKind, GuildChannel, GuildDetail, GuildSummary, Health, MemberSummary, SlashCommandDefinition, SlashCommandOption } from "./contract";
 import type { DiscordChannelKind, SlashCommandDefinition, SlashCommandOption } from "./contract";
 
 // shared with the service's ring buffer so the UI subscription caps
 // recent messages with the exact same bound (one invariant, one number)
 export const RECENT_MESSAGE_CAP = 10;
-
-/** "1 server", "1,200 servers" */
-export function count(n: number, noun: string): string {
-    return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
-}
 
 // chronological append that drops the oldest entry past the cap — the
 // same semantics as the service-side recent-message buffer
@@ -78,16 +74,26 @@ export const COMMAND_OPTION_TYPE_ICONS: Record<CommandOptionType, string> = {
     mentionable: "group",
 };
 
-export const COMMAND_OPTION_TYPE_LABELS: Record<CommandOptionType, string> = {
-    string: "Text",
-    integer: "Integer",
-    number: "Number",
-    boolean: "True / False",
-    user: "User",
-    channel: "Channel",
-    role: "Role",
-    mentionable: "User or Role",
-};
+export function commandOptionTypeLabel(type: CommandOptionType): string {
+    switch (type) {
+        case "string":
+            return t("optionTypes.string");
+        case "integer":
+            return t("optionTypes.integer");
+        case "number":
+            return t("optionTypes.number");
+        case "boolean":
+            return t("optionTypes.boolean");
+        case "user":
+            return t("optionTypes.user");
+        case "channel":
+            return t("optionTypes.channel");
+        case "role":
+            return t("optionTypes.role");
+        case "mentionable":
+            return t("optionTypes.mentionable");
+    }
+}
 
 // Discord's hard cap per command; enforced at the boundary so stored config
 // can never ask for more than the API accepts
@@ -141,19 +147,19 @@ export function isOptionOrderValid(
 
 /** null when valid, otherwise the sentence to show under the parameter's name. */
 export function describeOptionNameProblem(name: string, all: { name: string }[]): string | null {
-    if (!name.trim()) return "A parameter name is required.";
+    if (!name.trim()) return t("problems.optionNameRequired");
     if (!isCommandNameValid(name, "discord")) {
-        return "Parameter names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.";
+        return t("problems.optionNameShape");
     }
-    if (hasDuplicateOptionName(all, name)) return "Parameter names must be unique.";
+    if (hasDuplicateOptionName(all, name)) return t("problems.optionNameUnique");
     return null;
 }
 
 /** null when valid, otherwise the sentence to show under the parameter's description. */
 export function describeOptionDescriptionProblem(description: string): string | null {
-    if (!description.trim()) return "A parameter description is required.";
+    if (!description.trim()) return t("problems.optionDescriptionRequired");
     if (!isCommandDescriptionValid(description)) {
-        return `Descriptions are ${COMMAND_DESCRIPTION_MAX_LENGTH} characters or fewer.`;
+        return t("problems.descriptionTooLong", { max: COMMAND_DESCRIPTION_MAX_LENGTH });
     }
     return null;
 }
@@ -165,12 +171,12 @@ export function describeCommandOptionProblem(
     index: number,
 ): string | null {
     if (!isCommandOptionType(option.type)) {
-        return "Pick a parameter type.";
+        return t("problems.pickType");
     }
     const problem = describeOptionNameProblem(option.name, all) ?? describeOptionDescriptionProblem(option.description);
     if (problem) return problem;
     if (!isOptionOrderValid(all, index)) {
-        return "Required parameters must come before optional ones.";
+        return t("problems.requiredFirst");
     }
     return null;
 }
@@ -209,20 +215,20 @@ export function findCommandForInteraction(
 
 /** null when valid, otherwise the sentence to show under the command's name. */
 export function describeCommandNameProblem(name: string, platform: Platform): string | null {
-    if (!normalizeCommandName(name)) return "A command name is required.";
+    if (!normalizeCommandName(name)) return t("problems.nameRequired");
     if (!isCommandNameValid(name, platform)) {
         return platform === "telegram"
-            ? "Names are 1–32 lowercase characters: letters, numbers and underscores."
-            : "Names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.";
+            ? t("problems.nameShapeTelegram")
+            : t("problems.nameShape");
     }
     return null;
 }
 
 /** null when valid, otherwise the sentence to show under the command's description. */
 export function describeCommandDescriptionProblem(description: string): string | null {
-    if (!description.trim()) return "A description is required.";
+    if (!description.trim()) return t("problems.descriptionRequired");
     if (!isCommandDescriptionValid(description)) {
-        return `Descriptions are ${COMMAND_DESCRIPTION_MAX_LENGTH} characters or fewer.`;
+        return t("problems.descriptionTooLong", { max: COMMAND_DESCRIPTION_MAX_LENGTH });
     }
     return null;
 }
@@ -237,12 +243,12 @@ export function describeCommandProblem(input: {
 
 function readStoredOptions(raw: unknown): SlashCommandOption[] {
     if (raw === undefined || raw === null) return [];
-    if (!Array.isArray(raw)) throw new Error("its options are not a list");
-    if (raw.length > MAX_COMMAND_OPTIONS) throw new Error(`it has more than Discord's ${MAX_COMMAND_OPTIONS} options`);
+    if (!Array.isArray(raw)) throw new Error(t("stored.optionsNotList"));
+    if (raw.length > MAX_COMMAND_OPTIONS) throw new Error(t("stored.tooManyOptions", { max: MAX_COMMAND_OPTIONS }));
     const candidates = raw.map((entry: unknown, index): SlashCommandOption => {
         const option = (entry && typeof entry === "object" ? entry : {}) as Partial<SlashCommandOption>;
-        if (typeof option.id !== "string" || !option.id) throw new Error(`option ${index + 1} has no id`);
-        if (!isCommandOptionType(option.type)) throw new Error(`option ${index + 1} has the unknown type "${String(option.type)}"`);
+        if (typeof option.id !== "string" || !option.id) throw new Error(t("stored.optionNoId", { number: index + 1 }));
+        if (!isCommandOptionType(option.type)) throw new Error(t("stored.optionUnknownType", { number: index + 1, type: String(option.type) }));
         return {
             id: option.id,
             name: normalizeCommandName(typeof option.name === "string" ? option.name : ""),
@@ -253,7 +259,7 @@ function readStoredOptions(raw: unknown): SlashCommandOption[] {
     });
     candidates.forEach((candidate, index) => {
         const problem = describeCommandOptionProblem(candidate, candidates, index);
-        if (problem) throw new Error(`option ${index + 1} (${candidate.name || "unnamed"}): ${problem}`);
+        if (problem) throw new Error(t("stored.optionProblem", { number: index + 1, name: candidate.name || t("stored.optionUnnamed"), problem }));
     });
     return candidates;
 }
@@ -265,31 +271,31 @@ function readStoredOptions(raw: unknown): SlashCommandOption[] {
  */
 export function readStoredCommands(raw: unknown, platform: Platform): SlashCommandDefinition[] {
     if (raw === undefined || raw === null) return [];
-    if (!Array.isArray(raw)) throw new Error("its commands are not a list");
+    if (!Array.isArray(raw)) throw new Error(t("stored.commandsNotList"));
     const seen = new Set<string>();
     const perScope = new Map<string, number>();
     return raw.map((entry: unknown, index) => {
         const def = (entry && typeof entry === "object" ? entry : {}) as Partial<SlashCommandDefinition>;
-        const label = `saved command ${index + 1}${typeof def.name === "string" && def.name ? ` (/${def.name})` : ""}`;
-        const damaged = (why: string) => new Error(`${label} is damaged: ${why}`);
-        if (typeof def.id !== "string" || !def.id) throw damaged("it has no id");
-        if (typeof def.name !== "string" || typeof def.description !== "string") throw damaged("it has no name or description");
+        const label = typeof def.name === "string" && def.name ? t("stored.commandLabelNamed", { number: index + 1, name: def.name }) : t("stored.commandLabel", { number: index + 1 });
+        const damaged = (why: string) => new Error(t("stored.damaged", { label, why }));
+        if (typeof def.id !== "string" || !def.id) throw damaged(t("stored.noId"));
+        if (typeof def.name !== "string" || typeof def.description !== "string") throw damaged(t("stored.noNameOrDescription"));
         const scope = def.scope || GLOBAL_SCOPE;
-        if (scope !== GLOBAL_SCOPE && !SNOWFLAKE_PATTERN.test(scope)) throw damaged(`"${scope}" is not a server`);
+        if (scope !== GLOBAL_SCOPE && !SNOWFLAKE_PATTERN.test(scope)) throw damaged(t("stored.notServer", { scope }));
         const problem = describeCommandProblem({ name: def.name, description: def.description }, platform);
         if (problem) throw damaged(problem);
         // servers, parameters and user installs are Discord's
         if (platform !== "discord" && (scope !== GLOBAL_SCOPE || def.userInstall || (Array.isArray(def.options) && def.options.length > 0))) {
-            throw damaged(`${platform === "telegram" ? "Telegram" : "Slack"} commands have no server, parameters or user install`);
+            throw damaged(t("stored.noServerFeatures", { platform: PLATFORM_INFO[platform].name }));
         }
         const name = normalizeCommandName(def.name);
-        if (seen.has(`${scope}:${name}`)) throw damaged(`/${name} is saved twice for the same ${scope === GLOBAL_SCOPE ? "scope" : "server"}`);
+        if (seen.has(`${scope}:${name}`)) throw damaged(scope === GLOBAL_SCOPE ? t("stored.savedTwiceScope", { name }) : t("stored.savedTwiceServer", { name }));
         seen.add(`${scope}:${name}`);
         const count = (perScope.get(scope) ?? 0) + 1;
-        if (count > MAX_COMMANDS_PER_SCOPE) throw damaged(`it is past Discord's ${MAX_COMMANDS_PER_SCOPE}-command limit`);
+        if (count > MAX_COMMANDS_PER_SCOPE) throw damaged(t("stored.pastLimit", { max: MAX_COMMANDS_PER_SCOPE }));
         perScope.set(scope, count);
         // Discord honors installation contexts only on global commands
-        if (def.userInstall && scope !== GLOBAL_SCOPE) throw damaged("only global commands can be installed by users");
+        if (def.userInstall && scope !== GLOBAL_SCOPE) throw damaged(t("stored.userInstallGlobalOnly"));
         let options: SlashCommandOption[];
         try {
             options = readStoredOptions(def.options);
@@ -304,20 +310,30 @@ export function readStoredCommands(raw: unknown, platform: Platform): SlashComma
 // server explorer
 // ---------------------------------------------------------------------------
 
-export const CHANNEL_KIND_LABELS: Record<DiscordChannelKind, string> = {
-    text: "Text",
-    voice: "Voice",
-    category: "Category",
-    announcement: "Announcement",
-    stage: "Stage",
-    forum: "Forum",
-    media: "Media",
-    other: "Other",
-};
+export function channelKindLabel(kind: DiscordChannelKind): string {
+    switch (kind) {
+        case "text":
+            return t("channelKinds.text");
+        case "voice":
+            return t("channelKinds.voice");
+        case "category":
+            return t("channelKinds.category");
+        case "announcement":
+            return t("channelKinds.announcement");
+        case "stage":
+            return t("channelKinds.stage");
+        case "forum":
+            return t("channelKinds.forum");
+        case "media":
+            return t("channelKinds.media");
+        case "other":
+            return t("channelKinds.other");
+    }
+}
 
 /** a round trip to the platform, for a health tile; a dash before one is measured (-1) */
 export function latency(ms: number): string {
-    return ms < 0 ? "—" : `${Math.round(ms)} ms`;
+    return ms < 0 ? "—" : t("duration.milliseconds", { ms: Math.round(ms) });
 }
 
 /** A count only a connected bot knows (the servers it is in, who it has seen): unknown ("—") while it is offline. */
@@ -327,15 +343,15 @@ export function liveCount(connected: boolean, count: number): string {
 
 // compact, honest durations: "4d 3h", "12m 30s", "0s"
 export function formatDuration(ms: number): string {
-    if (!Number.isFinite(ms) || ms <= 0) return "0s";
+    if (!Number.isFinite(ms) || ms <= 0) return t("duration.zero");
     const seconds = Math.floor(ms / 1000);
     const days = Math.floor(seconds / 86400);
     const hours = Math.floor((seconds % 86400) / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
-    if (days > 0) return `${days}d ${hours}h`;
-    if (hours > 0) return `${hours}h ${minutes}m`;
-    if (minutes > 0) return `${minutes}m ${secs}s`;
-    return `${secs}s`;
+    if (days > 0) return t("duration.daysHours", { days, hours });
+    if (hours > 0) return t("duration.hoursMinutes", { hours, minutes });
+    if (minutes > 0) return t("duration.minutesSeconds", { minutes, seconds: secs });
+    return t("duration.seconds", { seconds: secs });
 }
 

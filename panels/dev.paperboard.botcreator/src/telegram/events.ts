@@ -1,161 +1,162 @@
 // The events a Telegram bot's project fires. The session fires each by its
 // id with its payload already in the event's shape; a command fires the
 // event its id names (commandEventId, the same on every platform).
+import { t } from "../lang";
 import type { BlockEventDefinition } from "@mileniumhq/paperapi";
 import { commandEventId } from "../blocks/events";
 import type { FiredEvent } from "../session";
 import type { SlashCommandDefinition } from "../types";
 
-const chat = { type: "telegram-chat", name: "Chat" } as const;
-const user = { type: "telegram-user", name: "User" } as const;
-const message = { type: "telegram-message", name: "Message" } as const;
-const chatFilter = { chat: { ...chat, optional: true } } as const;
-const messageValues = {
-    message,
-    text: { type: "text", name: "Message Text", description: "A photo's or file's caption; none for a message with neither", optional: true },
-    author: { type: "telegram-user", name: "Message Author" },
-    chat,
-    "replying-to": { type: "telegram-message", name: "Replying To", description: "None when it isn't a reply", optional: true },
-    topic: { type: "number", name: "Forum Topic", description: "The forum topic it's in; none outside a forum's topics", optional: true },
-} as const;
-const reactionValues = {
-    emoji: { type: "text", name: "Reaction Emoji" },
-    user,
-    message,
-    chat,
-} as const;
-const memberValues = { user, chat } as const;
+const chat = () => ({ type: "telegram-chat", name: t("names.chat") } as const);
+const user = () => ({ type: "telegram-user", name: t("names.user") } as const);
+const message = () => ({ type: "telegram-message", name: t("names.message") } as const);
+const chatFilter = { chat: { ...chat(), optional: true } } as const;
+const messageValues = () => ({
+    message: message(),
+    text: { type: "text", name: t("names.messageText"), description: t("telegram.shared.messageValues.text.description"), optional: true },
+    author: { type: "telegram-user", name: t("names.messageAuthor") },
+    chat: chat(),
+    "replying-to": { type: "telegram-message", name: t("telegram.shared.messageValues.replyingTo.name"), description: t("telegram.shared.messageValues.replyingTo.description"), optional: true },
+    topic: { type: "number", name: t("telegram.shared.messageValues.topic.name"), description: t("telegram.shared.messageValues.topic.description"), optional: true },
+} as const);
+const reactionValues = () => ({
+    emoji: { type: "text", name: t("names.reactionEmoji") },
+    user: user(),
+    message: message(),
+    chat: chat(),
+} as const);
+const memberValues = { user: user(), chat: chat() } as const;
 
-export const staticEvents: BlockEventDefinition[] = [
-    { id: "message-received", name: "When a Message Is Received", category: "Messages", icon: "chat", text: "When a message is received in {chat}", inputs: chatFilter, filters: { chat: "chat" }, values: messageValues },
-    { id: "message-edited", name: "When a Message Is Edited", category: "Messages", icon: "edit_note", text: "When a message is edited in {chat}", inputs: chatFilter, filters: { chat: "chat" }, values: messageValues },
+export const staticEvents = (): BlockEventDefinition[] => ([
+    { id: "message-received", name: t("telegram.messages.messageReceived.name"), category: t("categories.messages"), icon: "chat", text: t("telegram.messages.messageReceived.text"), inputs: chatFilter, filters: { chat: "chat" }, values: messageValues() },
+    { id: "message-edited", name: t("telegram.messages.messageEdited.name"), category: t("categories.messages"), icon: "edit_note", text: t("telegram.messages.messageEdited.text"), inputs: chatFilter, filters: { chat: "chat" }, values: messageValues() },
     {
         id: "bot-started",
-        name: "When Someone Starts the Bot",
-        category: "Bot",
+        name: t("telegram.bot.botStarted.name"),
+        category: t("categories.bot"),
         icon: "play_circle",
-        description: "Someone pressed Start, or opened the bot's start link. Payload is what the link carried",
+        description: t("telegram.bot.botStarted.description"),
         values: {
-            user,
-            chat,
-            payload: { type: "text", name: "Start Payload", description: "The text after /start; none when there was none", optional: true },
+            user: user(),
+            chat: chat(),
+            payload: { type: "text", name: t("telegram.bot.botStarted.values.payload.name"), description: t("telegram.bot.botStarted.values.payload.description"), optional: true },
         },
     },
     {
         id: "button-pressed",
-        name: "When a Button Is Pressed",
-        category: "Buttons & Menus",
+        name: t("telegram.buttonsMenus.buttonPressed.name"),
+        category: t("categories.buttonsMenus"),
         icon: "touch_app",
-        description: "A press on a button of a message this bot sent. Answer it with Answer Button Press; one no flow answers is answered for it",
-        text: "When {button-id} is pressed",
-        inputs: { "button-id": { type: "text", name: "Button ID", optional: true } },
+        description: t("telegram.buttonsMenus.buttonPressed.description"),
+        text: t("telegram.buttonsMenus.buttonPressed.text"),
+        inputs: { "button-id": { type: "text", name: t("names.buttonID"), optional: true } },
         filters: { "button-id": "button-id" },
         values: {
-            "button-id": { type: "text", name: "Button ID" },
-            press: { type: "telegram-press", name: "Button Press" },
-            user,
-            chat: { ...chat, description: "None for a button on an inline message", optional: true },
-            message: { ...message, description: "None for a button on an inline message", optional: true },
+            "button-id": { type: "text", name: t("names.buttonID") },
+            press: { type: "telegram-press", name: t("telegram.buttonsMenus.buttonPressed.values.press.name") },
+            user: user(),
+            chat: { ...chat(), description: t("telegram.shared.noneOnInlineMessage"), optional: true },
+            message: { ...message(), description: t("telegram.shared.noneOnInlineMessage"), optional: true },
         },
     },
     {
         id: "poll-answered",
-        name: "When a Poll Is Answered",
-        category: "Messages",
+        name: t("telegram.messages.pollAnswered.name"),
+        category: t("categories.messages"),
         icon: "how_to_vote",
-        description: "Telegram only tells the bot about polls that aren't anonymous. Chosen numbers count from 1; none when the answer was taken back",
+        description: t("telegram.messages.pollAnswered.description"),
         values: {
-            user,
-            poll: { type: "telegram-message", name: "Poll", description: "None for a poll the bot didn't send since Bot Creator started", optional: true },
-            choices: { type: "list<number>", name: "Chosen Numbers" },
-            answers: { type: "list<text>", name: "Chosen Answers", description: "The choices' text; none for a poll the bot didn't send since Bot Creator started" },
+            user: user(),
+            poll: { type: "telegram-message", name: t("names.poll"), description: t("telegram.messages.pollAnswered.values.poll.description"), optional: true },
+            choices: { type: "list<number>", name: t("telegram.messages.pollAnswered.values.choices.name") },
+            answers: { type: "list<text>", name: t("telegram.messages.pollAnswered.values.answers.name"), description: t("telegram.messages.pollAnswered.values.answers.description") },
         },
     },
     {
         id: "member-joined",
-        name: "When a Member Joins",
-        category: "Members",
+        name: t("telegram.members.memberJoined.name"),
+        category: t("categories.members"),
         icon: "person_add",
-        text: "When a member joins {chat}",
+        text: t("telegram.members.memberJoined.text"),
         inputs: chatFilter,
         filters: { chat: "chat" },
         values: memberValues,
     },
     {
         id: "member-left",
-        name: "When a Member Leaves",
-        category: "Members",
+        name: t("telegram.members.memberLeft.name"),
+        category: t("categories.members"),
         icon: "person_remove",
-        text: "When a member leaves {chat}",
+        text: t("telegram.members.memberLeft.text"),
         inputs: chatFilter,
         filters: { chat: "chat" },
         values: memberValues,
     },
     {
         id: "join-requested",
-        name: "When Someone Asks to Join",
-        category: "Members",
+        name: t("telegram.members.joinRequested.name"),
+        category: t("categories.members"),
         icon: "how_to_reg",
-        description: "For a chat whose invite link needs approval. Answer with Approve or Decline Join Request; the bot must be an admin",
-        text: "When someone asks to join {chat}",
+        description: t("telegram.members.joinRequested.description"),
+        text: t("telegram.members.joinRequested.text"),
         inputs: chatFilter,
         filters: { chat: "chat" },
-        values: { ...memberValues, bio: { type: "text", name: "Bio", description: "None when they have none", optional: true } },
+        values: { ...memberValues, bio: { type: "text", name: t("telegram.members.joinRequested.values.bio.name"), description: t("descriptions.noneWhenTheyHaveNone"), optional: true } },
     },
     {
         id: "reaction-added",
-        name: "When a Reaction Is Added",
-        category: "Reactions",
+        name: t("telegram.reactions.reactionAdded.name"),
+        category: t("categories.reactions"),
         icon: "add_reaction",
-        description: "Telegram only tells a bot that is an admin of the chat",
-        text: "When {emoji} is added to a message",
-        inputs: { emoji: { type: "text", name: "Emoji", optional: true } },
+        description: t("descriptions.telegramOnlyTellsABot"),
+        text: t("telegram.reactions.reactionAdded.text"),
+        inputs: { emoji: { type: "text", name: t("names.emoji"), optional: true } },
         filters: { emoji: "emoji" },
-        values: reactionValues,
+        values: reactionValues(),
     },
     {
         id: "reaction-removed",
-        name: "When a Reaction Is Removed",
-        category: "Reactions",
+        name: t("telegram.reactions.reactionRemoved.name"),
+        category: t("categories.reactions"),
         icon: "heart_broken",
-        description: "Telegram only tells a bot that is an admin of the chat",
-        text: "When {emoji} is removed from a message",
-        inputs: { emoji: { type: "text", name: "Emoji", optional: true } },
+        description: t("descriptions.telegramOnlyTellsABot"),
+        text: t("telegram.reactions.reactionRemoved.text"),
+        inputs: { emoji: { type: "text", name: t("names.emoji"), optional: true } },
         filters: { emoji: "emoji" },
-        values: reactionValues,
+        values: reactionValues(),
     },
     {
         id: "bot-added",
-        name: "When the Bot Is Added to a Chat",
-        category: "Bot",
+        name: t("telegram.bot.botAdded.name"),
+        category: t("categories.bot"),
         icon: "group_add",
-        values: { chat, by: { type: "telegram-user", name: "Added By" } },
+        values: { chat: chat(), by: { type: "telegram-user", name: t("names.addedBy") } },
     },
     {
         id: "bot-removed",
-        name: "When the Bot Is Removed from a Chat",
-        category: "Bot",
+        name: t("telegram.bot.botRemoved.name"),
+        category: t("categories.bot"),
         icon: "group_remove",
-        description: "It left, was removed, or was blocked in a private chat",
-        values: { chat, by: { type: "telegram-user", name: "Removed By" } },
+        description: t("telegram.bot.botRemoved.description"),
+        values: { chat: chat(), by: { type: "telegram-user", name: t("telegram.bot.botRemoved.values.by.name") } },
     },
-    { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot logs in to Telegram", values: { username: { type: "text", name: "Bot Username" } } },
-    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Connection Error" } } },
-];
+    { id: "bot-ready", name: t("telegram.bot.botReady.name"), category: t("categories.bot"), icon: "verified", description: t("telegram.bot.botReady.description"), values: { username: { type: "text", name: t("names.botUsername") } } },
+    { id: "connection-failed", name: t("telegram.bot.connectionFailed.name"), category: t("categories.bot"), icon: "error", values: { error: { type: "text", name: t("names.connectionError") } } },
+]);
 
 /** The event a saved command starts: whatever was typed after it is its arguments. */
 export function commandEvent(command: SlashCommandDefinition): BlockEventDefinition {
     return {
         id: commandEventId(command),
-        name: `When /${command.name} Is Used`,
-        category: "Slash Commands",
+        name: t("telegram.commandEvent.name", { name: command.name }),
+        category: t("categories.slashCommands"),
         icon: "terminal",
-        description: "In any chat with the bot. Arguments is the text typed after the command",
+        description: t("telegram.commandEvent.description"),
         values: {
-            user,
-            chat,
-            message,
-            arguments: { type: "text", name: "Command Arguments", description: "Empty when nothing followed the command" },
+            user: user(),
+            chat: chat(),
+            message: message(),
+            arguments: { type: "text", name: t("names.commandArguments"), description: t("descriptions.emptyWhenNothingFollowedThe") },
         },
     };
 }
@@ -165,10 +166,10 @@ export function blockEvent(trigger: string, output: unknown, commands: SlashComm
     const payload = (output ?? {}) as Record<string, unknown>;
     if (trigger === "on-connection-error") return { event: "connection-failed", payload: { error: String(payload.error ?? "") } };
     if (trigger === "on-bot-ready") return { event: "bot-ready", payload };
-    if (staticEvents.some((e) => e.id === trigger) || commands.some((c) => commandEventId(c) === trigger)) return { event: trigger, payload };
+    if (staticEvents().some((e) => e.id === trigger) || commands.some((c) => commandEventId(c) === trigger)) return { event: trigger, payload };
     throw new Error(`The trigger ${trigger} has no Blocks event`);
 }
 
 export function eventName(id: string, commands: SlashCommandDefinition[]): string {
-    return [...staticEvents, ...commands.map(commandEvent)].find((e) => e.id === id)?.name ?? id;
+    return [...staticEvents(), ...commands.map(commandEvent)].find((e) => e.id === id)?.name ?? id;
 }

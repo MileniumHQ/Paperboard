@@ -4,7 +4,8 @@
 // secret. Pure, so the service, the panel and their tests share one
 // implementation.
 import { readStoredCommands, type SlashCommandDefinition } from "./types";
-import { isPlatform, PLATFORM_INFO, type Platform } from "./platforms";
+import { defaultBotName, isPlatform, type Platform } from "./platforms";
+import { t } from "./lang";
 import { errorMessage } from "@mileniumhq/paperapi";
 import type { BotSummary } from "./contract";
 export type { BotSummary, BotsServiceState, DeleteBotResult } from "./contract";
@@ -78,26 +79,26 @@ function readCommands(raw: unknown, platform: Platform, whose: string): SlashCom
     try {
         return readStoredCommands(raw, platform);
     } catch (err) {
-        throw new Error(`${whose}: ${errorMessage(err)}`);
+        throw new Error(t("saved.whose", { whose, error: errorMessage(err) }));
     }
 }
 
 /** Reads one stored bot, refusing anything that is not one. */
 function readStoredBot(raw: any, index: number): StoredBot {
     if (!raw || typeof raw !== "object" || !isBotId(raw.id)) {
-        throw new Error(`bot ${index + 1} in the saved list is damaged`);
+        throw new Error(t("saved.damagedBot", { number: index + 1 }));
     }
     // every bot saved before Telegram and Slack is a Discord one
     const platform = raw.platform ?? "discord";
-    if (!isPlatform(platform)) throw new Error(`bot ${index + 1} in the saved list is for "${String(platform)}", which this Bot Creator doesn't know`);
+    if (!isPlatform(platform)) throw new Error(t("saved.unknownPlatform", { number: index + 1, platform: String(platform) }));
     return {
         id: raw.id,
         platform,
-        name: typeof raw.name === "string" && raw.name.trim() ? raw.name : PLATFORM_INFO[platform].botName,
+        name: typeof raw.name === "string" && raw.name.trim() ? raw.name : defaultBotName(platform),
         avatar: typeof raw.avatar === "string" ? raw.avatar : "",
         applicationId: typeof raw.applicationId === "string" ? raw.applicationId : "",
         enabled: raw.enabled !== false,
-        commands: readCommands(raw.commands, platform, `bot ${index + 1} in the saved list`),
+        commands: readCommands(raw.commands, platform, t("saved.whoseBot", { number: index + 1 })),
         createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : 0,
     };
 }
@@ -110,21 +111,21 @@ function readStoredBot(raw: any, index: number): StoredBot {
  */
 export function readBotsConfig(saved: unknown): BotsConfig {
     if (saved === null || saved === undefined) return { version: BOTS_VERSION, bots: [] };
-    if (typeof saved !== "object" || Array.isArray(saved)) throw new Error("the saved bots are damaged");
+    if (typeof saved !== "object" || Array.isArray(saved)) throw new Error(t("saved.listDamaged"));
     const config = saved as Record<string, any>;
     if (typeof config.version === "number" && config.version > BOTS_VERSION) {
-        throw new Error(`they were saved by a newer version of Bot Creator (bots version ${config.version}); update Bot Creator to open them`);
+        throw new Error(t("saved.newerVersion", { version: config.version }));
     }
     if (config.bots === undefined) {
         if (Object.keys(config).length === 0 || config.configured === false) return { version: BOTS_VERSION, bots: [] };
-        if (config.configured === true) throw new Error("they were saved by Bot Creator from before v0.3, which this version can't read");
-        throw new Error("the saved bots are damaged");
+        if (config.configured === true) throw new Error(t("saved.beforeV03"));
+        throw new Error(t("saved.listDamaged"));
     }
-    if (!Array.isArray(config.bots)) throw new Error("the saved bots are damaged");
+    if (!Array.isArray(config.bots)) throw new Error(t("saved.listDamaged"));
     const seen = new Set<string>();
     const bots = config.bots.map((raw: unknown, i: number) => {
         const bot = readStoredBot(raw, i);
-        if (seen.has(bot.id)) throw new Error(`bot ${i + 1} in the saved list is damaged`);
+        if (seen.has(bot.id)) throw new Error(t("saved.damagedBot", { number: i + 1 }));
         seen.add(bot.id);
         return bot;
     });

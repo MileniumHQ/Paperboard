@@ -1,6 +1,7 @@
 // What a bot does in Discord, once: each operation takes the bot's client
 // and plain inputs. Blocks (blocks/) calls these and only shapes what it
 // returns.
+import { t } from "./lang";
 import type {
     Client,
     ColorResolvable,
@@ -24,7 +25,7 @@ function validatePresenceStatus(status: unknown): PresenceStatus {
         return status as PresenceStatus;
     }
     throw new Error(
-        `Unknown status "${String(status)}": expected one of ${PRESENCE_STATUSES.join(", ")}`,
+        t("discord.errors.unknownStatusExpectedOneOf", { status: String(status), statuses: PRESENCE_STATUSES.join(", ") }),
     );
 }
 
@@ -43,7 +44,7 @@ export function memberRoles(member: GuildMember) {
 export async function roleMembers(bot: Client, roleId: string, guildId?: string) {
     const guild = await resolveGuild(bot, guildId);
     const role = await guild.roles.fetch(roleId.trim());
-    if (!role) throw new Error(`Role ${roleId} not found`);
+    if (!role) throw new Error(t("discord.errors.roleNotFound", { roleId }));
     // the whole member list once, so the role's members aren't only the cached ones
     await guild.members.fetch();
     const members = [...role.members.values()];
@@ -72,7 +73,7 @@ export async function messageReactions(bot: Client, channelId: string, messageId
 
 export async function pollResults(bot: Client, channelId: string, messageId: string) {
     const message = await new MessageOps(bot).fetchMessage(channelId, messageId);
-    if (!message.poll) throw new Error(`Message ${messageId} isn't a poll`);
+    if (!message.poll) throw new Error(t("discord.errors.messageIsntAPoll", { messageId }));
     const poll = message.poll;
     return {
         question: poll.question.text ?? "",
@@ -85,7 +86,7 @@ export async function pollResults(bot: Client, channelId: string, messageId: str
 
 async function sendableChannel(bot: Client, channelId: string) {
     const channel = await new MessageOps(bot).fetchChannel(channelId);
-    if (!("send" in channel)) throw new Error(`Channel ${channelId} can't take messages`);
+    if (!("send" in channel)) throw new Error(t("discord.errors.channelCantTakeMessages", { channelId }));
     return channel;
 }
 
@@ -111,14 +112,14 @@ export async function sendFile(bot: () => Client, inputs: { channel: string; url
     // a refused address is refused whether or not the bot is on: `bot` is asked for after
     const url = typeof inputs.url === "string" && URL.canParse(inputs.url.trim()) ? new URL(inputs.url.trim()) : null;
     if (url?.protocol !== "http:" && url?.protocol !== "https:") {
-        throw new Error(`"${String(inputs.url ?? "").slice(0, 200)}" isn't a web address Send File can fetch. Only http and https addresses are fetched.`);
+        throw new Error(t("discord.errors.isntAWebAddressSend", { url: String(inputs.url ?? "").slice(0, 200) }));
     }
     const channel = await sendableChannel(bot(), inputs.channel);
     let file: PublicFetchResponse;
     try {
         file = await fetchPublic(url.href, { maxBytes: uploadLimit(channel) });
     } catch (err) {
-        throw new Error(`Couldn't get the file to send: ${errorMessage(err)}`);
+        throw new Error(t("discord.errors.couldntGetTheFileTo", { error: errorMessage(err) }));
     }
     const named = typeof inputs.name === "string" ? inputs.name.trim() : "";
     const name = named || decodeURIComponent(new URL(file.url).pathname.split("/").pop() ?? "") || "file";
@@ -127,7 +128,7 @@ export async function sendFile(bot: () => Client, inputs: { channel: string; url
 
 export async function showTyping(bot: Client, channelId: string): Promise<void> {
     const channel = await new MessageOps(bot).fetchChannel(channelId);
-    if (!("sendTyping" in channel)) throw new Error(`Channel ${channelId} isn't one people type in`);
+    if (!("sendTyping" in channel)) throw new Error(t("discord.errors.channelIsntOnePeopleType", { channelId }));
     await channel.sendTyping();
 }
 
@@ -164,7 +165,7 @@ export async function createRole(bot: Client, inputs: { name: string; color?: st
 
 async function fetchRole(guild: Guild, roleId: string) {
     const role = await guild.roles.fetch(roleId.trim());
-    if (!role) throw new Error(`Role ${roleId} not found`);
+    if (!role) throw new Error(t("discord.errors.roleNotFound", { roleId }));
     return role;
 }
 
@@ -184,7 +185,7 @@ export async function editRole(
         ...(typeof inputs.hoist === "boolean" ? { hoist: inputs.hoist } : {}),
         ...(typeof inputs.mentionable === "boolean" ? { mentionable: inputs.mentionable } : {}),
     };
-    if (!Object.keys(changes).length) throw new Error("Edit Role needs a name, color, or setting to change");
+    if (!Object.keys(changes).length) throw new Error(t("discord.errors.editRoleNeedsAName"));
     const role = await fetchRole(await resolveGuild(bot, inputs.guildId), roleId);
     await role.edit(changes);
 }
@@ -208,8 +209,8 @@ export async function unbanUser(bot: Client, userId: string, guildId?: string): 
 /** The bot leaves a server it's in. Discord never lets a bot leave a server it owns. */
 export async function leaveServer(bot: Client, guildId: string): Promise<void> {
     const guild = bot.guilds.cache.get(guildId.trim());
-    if (!guild) throw new Error(`The bot isn't in server ${guildId.trim()}`);
-    if (guild.ownerId === bot.user?.id) throw new Error(`The bot owns ${guild.name}, and Discord doesn't let a server's owner leave it`);
+    if (!guild) throw new Error(t("discord.errors.theBotIsntInServer", { server: guildId.trim() }));
+    if (guild.ownerId === bot.user?.id) throw new Error(t("discord.errors.theBotOwnsAndDiscord", { name: guild.name }));
     await guild.leave();
 }
 
@@ -231,14 +232,14 @@ export async function removeTimeout(bot: Client, userId: string, reason?: string
 
 export async function setNickname(bot: Client, userId: string, inputs: { nickname?: string; reason?: string; guildId?: string }): Promise<void> {
     const nickname = (inputs.nickname ?? "").trim();
-    if (nickname.length > 32) throw new Error("A nickname is at most 32 characters");
+    if (nickname.length > 32) throw new Error(t("discord.errors.aNicknameIsAtMost"));
     const member = await resolveMember(bot, userId, inputs.guildId);
     await member.setNickname(nickname || null, inputs.reason || undefined);
 }
 
 async function memberInVoice(bot: Client, userId: string, guildId?: string): Promise<GuildMember> {
     const member = await resolveMember(bot, userId, guildId);
-    if (!member.voice.channel) throw new Error(`User ${userId} is not connected to a voice channel`);
+    if (!member.voice.channel) throw new Error(t("discord.errors.userIsNotConnectedTo", { userId }));
     return member;
 }
 
@@ -264,7 +265,7 @@ export async function createChannel(bot: Client, inputs: { name: string; kind?: 
         category: ChannelType.GuildCategory,
     } as const;
     const kind = (CHANNEL_KINDS as Record<string, (typeof CHANNEL_KINDS)[keyof typeof CHANNEL_KINDS]>)[(inputs.kind || "text").toLowerCase()];
-    if (kind === undefined) throw new Error(`Unknown channel kind "${inputs.kind}"`);
+    if (kind === undefined) throw new Error(t("discord.errors.unknownChannelKind", { kind: String(inputs.kind) }));
     return guild.channels.create({
         name: inputs.name.trim(),
         type: kind,
@@ -280,7 +281,7 @@ export async function deleteChannel(bot: Client, channelId: string): Promise<voi
 export async function editChannel(bot: Client, channelId: string, inputs: { name?: string; topic?: string; slowmode?: number }): Promise<void> {
     const channel = await new MessageOps(bot).fetchChannel(channelId);
     if (inputs.name === undefined && inputs.topic === undefined && inputs.slowmode === undefined) {
-        throw new Error("Edit Channel needs a name, topic, or slowmode to change");
+        throw new Error(t("discord.errors.editChannelNeedsAName"));
     }
     await channel.edit({
         ...(inputs.name !== undefined ? { name: inputs.name } : {}),
@@ -293,7 +294,7 @@ export async function editChannel(bot: Client, channelId: string, inputs: { name
 
 export async function createInvite(bot: Client, channelId: string, maxUses?: number): Promise<string> {
     const channel = await new MessageOps(bot).fetchChannel(channelId);
-    if (!("createInvite" in channel)) throw new Error(`Channel ${channelId} cannot have invites`);
+    if (!("createInvite" in channel)) throw new Error(t("discord.errors.channelCannotHaveInvites", { channelId }));
     const uses = Math.max(0, Math.min(100, Math.floor(Number(maxUses ?? 0))));
     const invite = await channel.createInvite({ maxUses: uses, maxAge: 0, unique: true });
     return invite.url;
@@ -305,11 +306,11 @@ async function channelPermissionChanges(inputs: { allow?: unknown; deny?: unknow
     const lists: [unknown, boolean | null][] = [[inputs.allow, true], [inputs.deny, false], [inputs.reset, null]];
     for (const [list, value] of lists) {
         for (const name of await permissionNames(list)) {
-            if (name in changes && changes[name] !== value) throw new Error(`${name} is named in more than one list`);
+            if (name in changes && changes[name] !== value) throw new Error(t("discord.errors.isNamedInMoreThan", { name }));
             changes[name] = value;
         }
     }
-    if (!Object.keys(changes).length) throw new Error("Name at least one permission to allow, deny, or reset");
+    if (!Object.keys(changes).length) throw new Error(t("discord.errors.nameAtLeastOnePermission"));
     return changes;
 }
 
@@ -319,23 +320,23 @@ export async function setChannelPermissions(
 ): Promise<void> {
     const changes = await channelPermissionChanges(inputs);
     const channel = await new MessageOps(bot).fetchChannel(inputs.channel);
-    if (!channel.guild || !channel.permissionOverwrites) throw new Error(`Channel ${inputs.channel} isn't a server channel with permissions`);
+    if (!channel.guild || !channel.permissionOverwrites) throw new Error(t("discord.errors.channelIsntAServerChannel", { channel: inputs.channel }));
     const raw = inputs.target.trim();
     const target = raw.toLowerCase() === "everyone" || raw === "@everyone" ? channel.guild.id : raw;
-    if (!SNOWFLAKE_PATTERN.test(target)) throw new Error(`"${raw}" isn't a role id, a user id, or everyone`);
+    if (!SNOWFLAKE_PATTERN.test(target)) throw new Error(t("discord.errors.isntARoleIdA", { raw }));
     await channel.permissionOverwrites.edit(target, changes, { reason: inputs.reason || undefined });
 }
 
 /** A thread started in a text channel with no message to hang from: anyone can join a public one, a private one is by invitation. */
 export async function startChannelThread(bot: Client, channelId: string, inputs: { name: string; private: boolean }): Promise<string> {
     const name = inputs.name.trim();
-    if (!name || name.length > 100) throw new Error("A thread's name is 1 to 100 characters");
+    if (!name || name.length > 100) throw new Error(t("discord.errors.aThreadsNameIs1"));
     const { ChannelType } = await loadDiscord();
     const channel = await new MessageOps(bot).fetchChannel(channelId);
     if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) {
-        throw new Error(`Channel ${channelId} isn't a text or announcement channel, so a thread can't start in it`);
+        throw new Error(t("discord.errors.channelIsntATextOr", { channelId }));
     }
-    if (inputs.private && channel.type !== ChannelType.GuildText) throw new Error("Only a text channel has private threads");
+    if (inputs.private && channel.type !== ChannelType.GuildText) throw new Error(t("discord.errors.onlyATextChannelHas"));
     const thread = await channel.threads.create({ name, type: inputs.private ? ChannelType.PrivateThread : ChannelType.PublicThread });
     return thread.id;
 }
@@ -343,10 +344,10 @@ export async function startChannelThread(bot: Client, channelId: string, inputs:
 /** A post in a forum or media channel: a thread whose first message is `payload`. */
 export async function createForumPost(bot: Client, forumId: string, name: string, payload: MessagePayloadInput): Promise<string> {
     const title = name.trim();
-    if (!title || title.length > 100) throw new Error("A post's title is 1 to 100 characters");
+    if (!title || title.length > 100) throw new Error(t("discord.errors.aPostsTitleIs1"));
     const { ChannelType } = await loadDiscord();
     const forum = await new MessageOps(bot).fetchChannel(forumId);
-    if (forum.type !== ChannelType.GuildForum && forum.type !== ChannelType.GuildMedia) throw new Error(`Channel ${forumId} isn't a forum or media channel`);
+    if (forum.type !== ChannelType.GuildForum && forum.type !== ChannelType.GuildMedia) throw new Error(t("discord.errors.channelIsntAForumOr", { forumId }));
     const thread = await forum.threads.create({ name: title, message: await buildMessagePayload(payload) });
     return thread.id;
 }
@@ -354,7 +355,7 @@ export async function createForumPost(bot: Client, forumId: string, name: string
 /** Adds someone to a thread, or takes them out of it. */
 export async function setThreadMember(bot: Client, threadId: string, userId: string, member: boolean): Promise<void> {
     const thread = await new MessageOps(bot).fetchChannel(threadId);
-    if (!thread.isThread?.()) throw new Error(`Channel ${threadId} isn't a thread`);
+    if (!thread.isThread?.()) throw new Error(t("discord.errors.channelIsntAThread", { threadId }));
     if (member) await thread.members.add(userId);
     else await thread.members.remove(userId);
 }
@@ -365,9 +366,9 @@ export async function editThread(bot: Client, threadId: string, inputs: { name?:
         ...(typeof inputs.archived === "boolean" ? { archived: inputs.archived } : {}),
         ...(typeof inputs.locked === "boolean" ? { locked: inputs.locked } : {}),
     };
-    if (!Object.keys(changes).length) throw new Error("Edit Thread needs a name, or to archive or lock it");
+    if (!Object.keys(changes).length) throw new Error(t("discord.errors.editThreadNeedsAName"));
     const channel = await new MessageOps(bot).fetchChannel(threadId);
-    if (!channel.isThread?.()) throw new Error(`Channel ${threadId} isn't a thread`);
+    if (!channel.isThread?.()) throw new Error(t("discord.errors.channelIsntAThread", { threadId }));
     await channel.edit(changes);
 }
 
@@ -379,18 +380,18 @@ async function scheduledEventOptions(
     inputs: { name: string; start: unknown; end?: unknown; channel?: string; location?: string; description?: string },
 ) {
     const name = (inputs.name ?? "").trim();
-    if (!name || name.length > 100) throw new Error("An event's name is 1 to 100 characters");
-    const start = parseMoment(inputs.start, "Starts");
-    if (start.getTime() <= Date.now()) throw new Error("An event starts in the future");
-    const end = inputs.end === undefined || inputs.end === "" ? undefined : parseMoment(inputs.end, "Ends");
-    if (end && end.getTime() <= start.getTime()) throw new Error("An event ends after it starts");
+    if (!name || name.length > 100) throw new Error(t("discord.errors.anEventsNameIs1"));
+    const start = parseMoment(inputs.start, t("discord.shared.momentStarts"));
+    if (start.getTime() <= Date.now()) throw new Error(t("discord.errors.anEventStartsInThe"));
+    const end = inputs.end === undefined || inputs.end === "" ? undefined : parseMoment(inputs.end, t("discord.shared.momentEnds"));
+    if (end && end.getTime() <= start.getTime()) throw new Error(t("discord.errors.anEventEndsAfterIt"));
     const description = inputs.description?.trim() ? { description: inputs.description.trim() } : {};
     const { ChannelType, GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel } = await loadDiscord();
     const base = { name, scheduledStartTime: start, privacyLevel: GuildScheduledEventPrivacyLevel.GuildOnly, ...description };
     if (inputs.channel && inputs.channel.trim()) {
         const channel = await bot.channels.fetch(inputs.channel.trim());
         const type = (channel as any)?.type;
-        if (type !== ChannelType.GuildVoice && type !== ChannelType.GuildStageVoice) throw new Error(`Channel ${inputs.channel} isn't a voice or stage channel`);
+        if (type !== ChannelType.GuildVoice && type !== ChannelType.GuildStageVoice) throw new Error(t("discord.errors.channelIsntAVoiceOr", { channel: inputs.channel }));
         return {
             ...base,
             ...(end ? { scheduledEndTime: end } : {}),
@@ -399,8 +400,8 @@ async function scheduledEventOptions(
         };
     }
     const location = inputs.location?.trim() ?? "";
-    if (!location) throw new Error("An event outside a voice channel needs a location");
-    if (!end) throw new Error("An event outside a voice channel needs an end");
+    if (!location) throw new Error(t("discord.errors.anEventOutsideAVoice"));
+    if (!end) throw new Error(t("discord.errors.anEventOutsideAVoice2"));
     return { ...base, scheduledEndTime: end, entityType: GuildScheduledEventEntityType.External, entityMetadata: { location } };
 }
 

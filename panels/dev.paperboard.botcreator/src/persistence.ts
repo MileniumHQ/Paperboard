@@ -1,5 +1,6 @@
 // What the service keeps between runs: the bot list in the panel config and
 // each bot's token in the vault.
+import { t } from "./lang";
 import { config, secretsApi, errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 import {
     BOTS_VERSION,
@@ -32,7 +33,7 @@ export function saveBots(): Promise<void> {
         try {
             await config.set(document, PANEL_ID);
         } catch (err) {
-            throw new Error(`Could not save the bots: ${errorMessage(err)}`);
+            throw new Error(t("saved.couldNotSave", { error: errorMessage(err) }));
         }
     });
     // the caller hears of a failed write, and the log too

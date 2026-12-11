@@ -2,6 +2,7 @@
 // pending interactions, recent messages and slash-command sync. Every bot
 // gets its own, so two bots share nothing but the code; the service owns
 // the list and tells each session where its triggers go.
+import { t } from "./lang";
 import type { Client, ChatInputCommandInteraction, RepliableInteraction } from "discord.js";
 import type { BlockEventDefinition, BlockSet, BlocksProjectHandle } from "@mileniumhq/paperapi";
 import { discord, discordRest, loadDiscord, tokenRest, tokenUser, type DiscordRest } from "./discord";
@@ -78,12 +79,12 @@ function serializeCommandOptions(
 function gatewayCloseReason(code: number): string | undefined {
     const { GatewayCloseCodes } = discord();
     const reasons: Partial<Record<number, string>> = {
-        [GatewayCloseCodes.AuthenticationFailed]: "the bot token was rejected",
-        [GatewayCloseCodes.InvalidShard]: "the shard was invalid",
-        [GatewayCloseCodes.ShardingRequired]: "the bot is in too many servers to run without sharding",
-        [GatewayCloseCodes.InvalidAPIVersion]: "the gateway version is not supported",
-        [GatewayCloseCodes.InvalidIntents]: "the requested intents are invalid",
-        [GatewayCloseCodes.DisallowedIntents]: "the bot asked for a privileged intent that is not enabled in the Discord Developer Portal",
+        [GatewayCloseCodes.AuthenticationFailed]: t("discord.gateway.tokenRejected"),
+        [GatewayCloseCodes.InvalidShard]: t("discord.gateway.invalidShard"),
+        [GatewayCloseCodes.ShardingRequired]: t("discord.gateway.shardingRequired"),
+        [GatewayCloseCodes.InvalidAPIVersion]: t("discord.gateway.versionNotSupported"),
+        [GatewayCloseCodes.InvalidIntents]: t("discord.gateway.invalidIntents"),
+        [GatewayCloseCodes.DisallowedIntents]: t("discord.gateway.disallowedIntents"),
     };
     return reasons[code];
 }
@@ -98,12 +99,12 @@ const gatewayErrorMessage = (err: unknown): string => {
         // notice, never what Discord sent: the code is the only truth
         if (typeof obj.code === "number") {
             const why = gatewayCloseReason(obj.code);
-            return why ? `Discord closed the gateway (${obj.code}): ${why}` : `Discord closed the gateway (${obj.code})`;
+            return why ? t("discord.gateway.closedWhy", { code: String(obj.code), why }) : t("discord.gateway.closed", { code: String(obj.code) });
         }
-        if (obj.code !== undefined) return `Discord closed the gateway (${String(obj.code)})`;
-        return "gateway closed";
+        if (obj.code !== undefined) return t("discord.gateway.closed", { code: String(obj.code) });
+        return t("discord.gateway.closedPlain");
     }
-    return err === undefined || err === null ? "gateway closed" : String(err);
+    return err === undefined || err === null ? t("discord.gateway.closedPlain") : String(err);
 };
 
 export class DiscordSession implements BotSession {
@@ -189,7 +190,7 @@ export class DiscordSession implements BotSession {
     /** The live client, or why there is none. */
     requireClient(): Client {
         if (!this.client) {
-            throw new Error("This bot is not connected. Turn it on in Bot Creator.");
+            throw new Error(t("discord.errors.thisBotIsNotConnected"));
         }
         return this.client;
     }
@@ -230,7 +231,7 @@ export class DiscordSession implements BotSession {
         const ackTimer = setTimeout(() => {
             autoAcknowledge(interaction).catch((err: unknown) =>
                 this.noteProblem(
-                    `An interaction no flow answered couldn't be acknowledged ${Date.now() - interaction.createdTimestamp} ms after Discord sent it, so Discord showed it as failed: ${errorMessage(err)}`,
+                    t("discord.errors.anInteractionNoFlowAnswered", { ms: Date.now() - interaction.createdTimestamp, error: errorMessage(err) }),
                 ),
             );
         }, AUTO_ACK_DELAY_MS);
@@ -243,7 +244,7 @@ export class DiscordSession implements BotSession {
         const entry = this.pending.get(interactionId);
         if (!entry) {
             throw new Error(
-                `Interaction ${interactionId} is not pending. It was never recorded or its 15-minute window expired.`,
+                t("discord.errors.interactionIsNotPendingIt", { interactionId }),
             );
         }
         return entry.interaction;
@@ -276,7 +277,7 @@ export class DiscordSession implements BotSession {
     info() {
         const bot = this.client;
         return {
-            name: bot?.user?.username || "Discord Bot",
+            name: bot?.user?.username || t("discord.session.defaultName"),
             avatar: bot?.user?.displayAvatarURL() || "",
             tag: bot?.user ? `@${bot.user.tag}` : "",
             guildCount: bot?.guilds?.cache?.size || 0,
@@ -296,10 +297,10 @@ export class DiscordSession implements BotSession {
             uptimeMs: this.connected() && this.sessionStartedAt ? Math.max(0, Date.now() - this.sessionStartedAt) : 0,
             commandsReceived: this.commandsReceived,
             details: [
-                { icon: "speed", label: "Latency", value: latency(this.connected() ? bot?.ws?.ping ?? -1 : -1) },
-                { icon: "dns", label: "Servers", value: liveCount(this.connected(), bot?.guilds?.cache?.size ?? 0) },
-                { icon: "group", label: "Users seen", value: liveCount(this.connected(), bot?.users?.cache?.size ?? 0) },
-                { icon: "pending", label: "Awaiting reply", value: String([...this.pending.values()].filter((entry) => awaitsReply(entry.interaction)).length) },
+                { icon: "speed", label: t("session.latency"), value: latency(this.connected() ? bot?.ws?.ping ?? -1 : -1) },
+                { icon: "dns", label: t("discord.session.servers"), value: liveCount(this.connected(), bot?.guilds?.cache?.size ?? 0) },
+                { icon: "group", label: t("discord.session.usersSeen"), value: liveCount(this.connected(), bot?.users?.cache?.size ?? 0) },
+                { icon: "pending", label: t("session.awaitingReply"), value: String([...this.pending.values()].filter((entry) => awaitsReply(entry.interaction)).length) },
             ],
         };
     }
@@ -332,7 +333,7 @@ export class DiscordSession implements BotSession {
             connected: () => this.connected(),
             userId: () => {
                 const id = this.client?.user?.id || this.applicationId;
-                if (!id) throw new Error("This bot's Discord user isn't known yet. Turn it on in Bot Creator.");
+                if (!id) throw new Error(t("discord.errors.thisBotsDiscordUserIsnt"));
                 return id;
             },
             status: context.status,
@@ -346,7 +347,7 @@ export class DiscordSession implements BotSession {
     /** The bot's blocks, and the builders (embeds, buttons, menus) only a Discord bot's flows use. */
     blocks(context: BotBlocksContext): BlockSet {
         const own = botBlocks(this.blocksHost(context));
-        return { ...own, values: [...(own.values ?? []), ...builderValues] };
+        return { ...own, values: [...(own.values ?? []), ...builderValues()] };
     }
 
     commandEvent(command: SlashCommandDefinition): BlockEventDefinition {
@@ -358,7 +359,7 @@ export class DiscordSession implements BotSession {
     }
 
     eventName(id: string): string {
-        return [...staticEvents, ...this.commands.map(commandEvent)].find((e) => e.id === id)?.name ?? id;
+        return [...staticEvents(), ...this.commands.map(commandEvent)].find((e) => e.id === id)?.name ?? id;
     }
 
     valueChanges(project: BlocksProjectHandle, context: BotBlocksContext): () => void {
@@ -415,7 +416,7 @@ export class DiscordSession implements BotSession {
         try {
             await bot.destroy();
         } catch (err) {
-            this.noteProblem(`Its connection to Discord didn't close cleanly: ${errorMessage(err)}`);
+            this.noteProblem(t("discord.errors.itsConnectionToDiscordDidnt", { error: errorMessage(err) }));
         }
     }
 
@@ -426,7 +427,7 @@ export class DiscordSession implements BotSession {
     }
 
     async start(token: string, clientFactory?: () => Client): Promise<void> {
-        if (!token) throw new Error("No bot token is stored for this bot.");
+        if (!token) throw new Error(t("discord.errors.noBotTokenIsStored"));
         const attempt = ++this.connectSequence;
         await this.release();
         // discord.js arrives with the first bot that starts; a service whose
@@ -506,7 +507,7 @@ export class DiscordSession implements BotSession {
             this.connectionStatus = { connected: false, error: message };
             this.host.changed();
             if (!this.retrying) this.emit("on-connection-error", { error: message });
-            throw new Error(`Discord login failed: ${message}`, { cause: err });
+            throw new Error(t("discord.errors.discordLoginFailed", { message }), { cause: err });
         }
     }
 
@@ -516,7 +517,7 @@ export class DiscordSession implements BotSession {
         try {
             return await discordRest();
         } catch (err) {
-            const message = `Discord's address could not be read: ${errorMessage(err)}`;
+            const message = t("discord.session.addressUnreadable", { error: errorMessage(err) });
             console.error("[BotCreator]", message);
             if (attempt === this.connectSequence) {
                 this.connectionStatus = { connected: false, error: message };
@@ -532,7 +533,7 @@ export class DiscordSession implements BotSession {
         try {
             return await loadDiscord();
         } catch (err) {
-            const message = `discord.js could not be loaded: ${errorMessage(err)}`;
+            const message = t("discord.session.libraryUnloadable", { error: errorMessage(err) });
             console.error("[BotCreator]", message);
             if (attempt === this.connectSequence) {
                 this.connectionStatus = { connected: false, error: message };
@@ -547,7 +548,7 @@ export class DiscordSession implements BotSession {
             this.host.emit(trigger, output);
         } catch (err) {
             // a Blocks trigger lost must not stop the Discord event it came from
-            this.noteProblem(`Its ${trigger} event didn't reach Blocks: ${errorMessage(err)}`);
+            this.noteProblem(t("discord.errors.itsEventDidntReachBlocks", { trigger, error: errorMessage(err) }));
         }
     }
 
@@ -604,7 +605,7 @@ export class DiscordSession implements BotSession {
                 // an interaction for a command this panel does not manage:
                 // there is no trigger to fire and no stored definition to
                 // answer with
-                this.noteProblem(`Someone used /${interaction.commandName}, which isn't one of this bot's commands, so no flow ran.`);
+                this.noteProblem(t("discord.errors.someoneUsedWhichIsntOne", { commandName: interaction.commandName }));
                 return;
             }
 
@@ -649,7 +650,7 @@ export class DiscordSession implements BotSession {
         // fatal: the token was reset/revoked. The session ends the way a
         // stop ends it (nothing left to answer, no uptime), with the reason
         on("invalidated", () => {
-            const message = "Session invalidated: token was reset or revoked";
+            const message = t("discord.session.invalidated");
             console.error(`[BotCreator] ${message}`);
             void this.release(message);
             this.emit("on-connection-error", { error: message });
@@ -659,7 +660,7 @@ export class DiscordSession implements BotSession {
         // NOT disconnected — the gateway session may still be live
         const transient = (err: Error) => {
             const message = errorMessage(err);
-            this.noteProblem(`Its connection to Discord had an error: ${message}`);
+            this.noteProblem(t("discord.errors.itsConnectionToDiscordHad", { message }));
             this.emit("on-connection-error", { error: message });
         };
         on("error", transient);

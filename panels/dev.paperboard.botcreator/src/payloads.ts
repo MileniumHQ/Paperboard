@@ -1,6 +1,7 @@
 // What a bot sends, built from a block's inputs: embeds, components and
 // their rows, modals, polls and files. Each is checked here once, with the
 // rule it breaks, before anything reaches Discord (discordOps.ts sends them).
+import { t } from "./lang";
 import type { ButtonStyle, ColorResolvable } from "discord.js";
 import { loadDiscord } from "./discord";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -35,7 +36,7 @@ export function embedFrom({ EmbedBuilder }: Discord, data: DiscordEmbedData) {
         try {
             apply();
         } catch (err) {
-            throw new Error(`Embed ${field}: ${errorMessage(err)}`);
+            throw new Error(t("discord.errors.embed", { field, error: errorMessage(err) }));
         }
     };
     if (data.title) set("title", () => embed.setTitle(data.title!));
@@ -57,13 +58,13 @@ export function normalizeEmbeds(input: unknown): DiscordEmbedData[] {
         try {
             parsed = JSON.parse(input);
         } catch (err) {
-            throw new Error(`Embeds aren't valid JSON: ${errorMessage(err)}`);
+            throw new Error(t("discord.errors.embedsArentValidJson", { error: errorMessage(err) }));
         }
         return normalizeEmbeds(parsed);
     }
     const list = Array.isArray(input) ? input : [input];
     list.forEach((embed, index) => {
-        if (!embed || typeof embed !== "object" || Array.isArray(embed)) throw new Error(`Embed ${index + 1} isn't an embed`);
+        if (!embed || typeof embed !== "object" || Array.isArray(embed)) throw new Error(t("discord.errors.embedIsntAnEmbed", { number: index + 1 }));
     });
     return list as DiscordEmbedData[];
 }
@@ -124,10 +125,10 @@ const BUTTON_STYLES = [
 // the blocks' inputs and refused by the SDK before these builders run, and
 // shown on the block before the flow does; the builders check what a single
 // input can't say: presence, kinds, and how inputs relate.
-function checkCustomId(customId: string, what: string, field = "Component ID"): string {
+function checkCustomId(customId: string, what: string, field = t("names.componentID")): string {
     const trimmed = customId.trim();
     if (!trimmed) {
-        throw new Error(`${what} needs a ${field}, so a flow can react to it`);
+        throw new Error(t("discord.errors.needsASoAFlow", { what, field }));
     }
     return trimmed;
 }
@@ -138,24 +139,24 @@ export function buildButtonComponent(
     const style = (inputs.style || "primary").toLowerCase();
     if (!(BUTTON_STYLES as readonly string[]).includes(style)) {
         throw new Error(
-            `Unknown button style "${inputs.style}"; use one of: ${BUTTON_STYLES.join(", ")}`,
+            t("discord.errors.unknownButtonStyleUseOne", { style: String(inputs.style), styles: BUTTON_STYLES.join(", ") }),
         );
     }
     const label = (inputs.label || "").trim();
     if (!label) {
-        throw new Error("A button needs a label");
+        throw new Error(t("slack.errors.aButtonNeedsALabel"));
     }
     if (style === "link") {
         if (!inputs.url || !inputs.url.trim()) {
             throw new Error(
-                `The link button "${label}" needs a Link instead of a Component ID`,
+                t("discord.errors.theLinkButtonNeedsA", { label }),
             );
         }
         return { ...inputs, kind: "button", label, style };
     }
     const customId = checkCustomId(
         inputs.customId || "",
-        `The ${style} button "${label}"`,
+        t("discord.errors.buttonSubject", { style, label }),
     );
     return { ...inputs, kind: "button", label, style, customId };
 }
@@ -188,15 +189,15 @@ export function buildSelectMenuComponent(inputs: {
     const menu = (inputs.menu || "text").toLowerCase();
     if (!(SELECT_MENU_KINDS as readonly string[]).includes(menu)) {
         throw new Error(
-            `Unknown menu kind "${inputs.menu}"; use one of: ${SELECT_MENU_KINDS.join(", ")}`,
+            t("discord.errors.unknownMenuKindUseOne", { menu: String(inputs.menu), kinds: SELECT_MENU_KINDS.join(", ") }),
         );
     }
-    const customId = checkCustomId(inputs.customId || "", "A select menu");
+    const customId = checkCustomId(inputs.customId || "", t("discord.errors.selectMenuSubject"));
     const placeholder = (inputs.placeholder || "").trim();
     const minValues = optionalNumber(inputs.minValues);
     const maxValues = optionalNumber(inputs.maxValues);
     if (minValues !== undefined && maxValues !== undefined && minValues > maxValues) {
-        throw new Error("Minimum picks cannot be more than maximum picks");
+        throw new Error(t("discord.errors.minimumPicksCannotBeMore"));
     }
     const data: DiscordSelectMenuData = {
         kind: "select",
@@ -211,14 +212,14 @@ export function buildSelectMenuComponent(inputs: {
 
     const options = parseSelectOptions(inputs.options);
     if (options.length === 0) {
-        throw new Error("A text select menu needs at least one option");
+        throw new Error(t("discord.errors.aTextSelectMenuNeeds"));
     }
     if (new Set(options).size !== options.length) {
-        throw new Error("Select menu options must be unique");
+        throw new Error(t("discord.errors.selectMenuOptionsMustBe"));
     }
     if (maxValues !== undefined && maxValues > options.length) {
         throw new Error(
-            `Maximum picks (${maxValues}) is more than the ${options.length} options`,
+            t("discord.errors.maximumPicksIsMoreThan", { maxValues, length: options.length }),
         );
     }
     return { ...data, options };
@@ -227,7 +228,7 @@ export function buildSelectMenuComponent(inputs: {
 function componentItem(item: unknown): DiscordComponentData {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
         throw new Error(
-            "Components must come from the Button, Select Menu or Component Row blocks",
+            t("discord.errors.componentsMustComeFromThe"),
         );
     }
     return item as DiscordComponentData;
@@ -249,21 +250,21 @@ export function buildComponentRow(input: unknown): DiscordComponentRowData {
     const raw = Array.isArray(input) ? input : input ? [input] : [];
     const components = raw.map(componentItem);
     if (components.some(isRow)) {
-        throw new Error("A Component Row cannot hold another Component Row");
+        throw new Error(t("discord.errors.aComponentRowCannotHold"));
     }
     const items = components as (DiscordButtonData | DiscordSelectMenuData)[];
     if (items.length === 0) {
-        throw new Error("A Component Row needs at least one button or select menu");
+        throw new Error(t("discord.errors.aComponentRowNeedsAt"));
     }
     const selects = items.filter(isSelect).length;
     if (selects > 0 && items.length > 1) {
         throw new Error(
-            "A select menu fills its whole row; put buttons in a separate Component Row",
+            t("discord.errors.aSelectMenuFillsIts"),
         );
     }
     if (items.length > MAX_BUTTONS_PER_ROW) {
         throw new Error(
-            `A Component Row holds at most ${MAX_BUTTONS_PER_ROW} buttons (got ${items.length})`,
+            t("discord.errors.aComponentRowHoldsAt", { max: MAX_BUTTONS_PER_ROW, length: items.length }),
         );
     }
     return { kind: "row", components: items };
@@ -302,7 +303,7 @@ function layoutComponentRows(
     flush();
     if (rows.length > MAX_COMPONENT_ROWS) {
         throw new Error(
-            `A message holds at most ${MAX_COMPONENT_ROWS} rows of components (this one needs ${rows.length})`,
+            t("discord.errors.aMessageHoldsAtMost", { max: MAX_COMPONENT_ROWS, length: rows.length }),
         );
     }
     const seen = new Set<string>();
@@ -312,7 +313,7 @@ function layoutComponentRows(
             if (!id || (component.kind !== "select" && component.style === "link")) continue;
             if (seen.has(id)) {
                 throw new Error(
-                    `Two components in one message share the Component ID "${id}"; Discord needs each to be unique`,
+                    t("discord.errors.twoComponentsInOneMessage", { id }),
                 );
             }
             seen.add(id);
@@ -329,7 +330,7 @@ function buttonToApi({ ButtonBuilder, ButtonStyle }: Discord, component: Discord
             button.setEmoji(component.emoji);
         } catch (err) {
             throw new Error(
-                `Emoji "${component.emoji}" could not be used on button "${component.label}": ${errorMessage(err)}`,
+                t("discord.errors.emojiCouldNotBeUsed", { emoji: String(component.emoji), label: String(component.label), error: errorMessage(err) }),
             );
         }
     }
@@ -432,17 +433,17 @@ export function buildModalField(inputs: {
 }): DiscordModalFieldData {
     const label = (inputs.label || "").trim();
     if (!label) {
-        throw new Error("A text field needs a label");
+        throw new Error(t("slack.errors.aTextFieldNeedsA"));
     }
     const style = (inputs.style || "short").toLowerCase();
     if (style !== "short" && style !== "paragraph") {
-        throw new Error(`Unknown text field style "${inputs.style}"; use short or paragraph`);
+        throw new Error(t("discord.errors.unknownTextFieldStyleUse", { style: String(inputs.style) }));
     }
     const placeholder = (inputs.placeholder || "").trim();
     const minLength = optionalNumber(inputs.minLength);
     const maxLength = optionalNumber(inputs.maxLength);
     if (minLength !== undefined && maxLength !== undefined && minLength > maxLength) {
-        throw new Error("Minimum length cannot be more than maximum length");
+        throw new Error(t("discord.errors.minimumLengthCannotBeMore"));
     }
     return {
         kind: "text-field",
@@ -466,18 +467,18 @@ export async function buildModalPayload(input: {
     title?: string;
     fields?: unknown;
 }) {
-    const customId = checkCustomId(input.modalId || "", "A modal", "Modal ID");
+    const customId = checkCustomId(input.modalId || "", t("discord.errors.modalSubject"), t("names.modalID"));
     const title = (input.title || "").trim();
     if (!title) {
-        throw new Error("A modal needs a title");
+        throw new Error(t("discord.errors.aModalNeedsATitle"));
     }
     const raw = Array.isArray(input.fields) ? input.fields : input.fields ? [input.fields] : [];
     if (raw.length === 0) {
-        throw new Error("A modal needs at least one text field");
+        throw new Error(t("discord.errors.aModalNeedsAtLeast"));
     }
     const fields = raw.map((item) => {
         if (!item || typeof item !== "object" || (item as { kind?: unknown }).kind !== "text-field") {
-            throw new Error("A modal's Text Fields must come from the Text Field block");
+            throw new Error(t("discord.errors.aModalsTextFieldsMust"));
         }
         return item as DiscordModalFieldData;
     });
@@ -525,15 +526,15 @@ export const MAX_POLL_HOURS = 768;
 /** A Discord poll from a question and its answers, refused with the rule it breaks. */
 export function buildPoll(inputs: { question?: unknown; answers?: unknown; hours?: unknown; multiple?: unknown }) {
     const question = typeof inputs.question === "string" ? inputs.question.trim() : "";
-    if (!question) throw new Error("A poll needs a question");
-    if (question.length > 300) throw new Error("A poll's question is at most 300 characters");
+    if (!question) throw new Error(t("discord.errors.aPollNeedsAQuestion"));
+    if (question.length > 300) throw new Error(t("discord.errors.aPollsQuestionIsAt"));
     const answers = listInput(inputs.answers);
-    if (answers.length < 1) throw new Error("A poll needs at least one answer, one per line");
-    if (answers.length > MAX_POLL_ANSWERS) throw new Error(`A poll has at most ${MAX_POLL_ANSWERS} answers`);
+    if (answers.length < 1) throw new Error(t("discord.errors.aPollNeedsAtLeast"));
+    if (answers.length > MAX_POLL_ANSWERS) throw new Error(t("discord.errors.aPollHasAtMost", { max: MAX_POLL_ANSWERS }));
     const long = answers.find((a) => a.length > 55);
-    if (long) throw new Error(`"${long.slice(0, 20)}…" is longer than the 55 characters a poll answer can be`);
+    if (long) throw new Error(t("discord.errors.isLongerThanThe55", { answer: long.slice(0, 20) }));
     const hours = inputs.hours === undefined || inputs.hours === "" ? 24 : Number(inputs.hours);
-    if (!Number.isFinite(hours) || hours < 1 || hours > MAX_POLL_HOURS) throw new Error(`A poll runs from 1 to ${MAX_POLL_HOURS} hours`);
+    if (!Number.isFinite(hours) || hours < 1 || hours > MAX_POLL_HOURS) throw new Error(t("discord.errors.aPollRunsFrom1", { max: MAX_POLL_HOURS }));
     return {
         question: { text: question },
         answers: answers.map((text) => ({ text })),

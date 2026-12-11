@@ -33,12 +33,12 @@ import type { PlacedBot } from "../state";
 import { useBot } from "../client";
 import { PictureAvatar, pictureIcon } from "../picture";
 import {
-    CHANNEL_KIND_LABELS,
-    count,
+    channelKindLabel,
     type DiscordChannelKind,
     type GuildChannel,
     type GuildSummary,
 } from "../types";
+import { t } from "../lang";
 
 
 const CHANNEL_KIND_ICONS: Record<DiscordChannelKind, string> = {
@@ -53,16 +53,16 @@ const CHANNEL_KIND_ICONS: Record<DiscordChannelKind, string> = {
 };
 
 function formatJoined(iso: string | null): string {
-    if (!iso) return "join date unknown";
+    if (!iso) return t("servers.joinUnknown");
     const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return "join date unknown";
-    return `joined ${date.toLocaleDateString()}`;
+    if (Number.isNaN(date.getTime())) return t("servers.joinUnknown");
+    return t("servers.joined", { date: date.toLocaleDateString() });
 }
 
 function formatCreated(iso: string): string {
-    if (!iso) return "unknown";
+    if (!iso) return t("servers.createdUnknown");
     const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return "unknown";
+    if (Number.isNaN(date.getTime())) return t("servers.createdUnknown");
     return date.toLocaleDateString();
 }
 
@@ -97,7 +97,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
     const detailRead = createRead((guildId) => service.calls.getGuildDetail({ bot: bot(), guildId }), { source: selectedId, changed: service.onChanged });
     const detail = () => detailRead.value();
     // the open server's name: as read, or as announced while it is read or couldn't be
-    const serverName = () => detail()?.name ?? guilds().find((g) => g.id === shownId())?.name ?? "Loading server…";
+    const serverName = () => detail()?.name ?? guilds().find((g) => g.id === shownId())?.name ?? t("servers.loadingServer");
 
     const [memberQuery, setMemberQuery] = createSignal("");
     // a search is asked by pressing Search: each press is a new one
@@ -182,11 +182,11 @@ export default function Servers(props: { bot: () => PlacedBot }) {
         setMissing("");
         const channel = textChannels().find((c) => c.id === channelId());
         if (!channel) {
-            showError("Couldn't send the message", "Pick a channel first.");
+            showError(t("servers.sendFailed"), t("servers.pickChannel"));
             return;
         }
         if (!content().trim()) {
-            setMissing("Write a message first.");
+            setMissing(t("servers.writeFirst"));
             return;
         }
         setSending(true);
@@ -196,9 +196,9 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                 channel: channel.id,
                 content: content().trim(),
             });
-            if (current()) showToast({ variant: "success", title: "Message sent", message: `Posted to #${channel.name}.` });
+            if (current()) showToast({ variant: "success", title: t("servers.sent"), message: t("servers.postedTo", { channel: channel.name }) });
         } catch (err) {
-            if (current()) showError("Couldn't send the message", err);
+            if (current()) showError(t("servers.sendFailed"), err);
         } finally {
             if (current()) setSending(false);
         }
@@ -220,8 +220,8 @@ export default function Servers(props: { bot: () => PlacedBot }) {
     const status = (): JSX.Element => (
         <>
             <Show when={!connected()}>
-                <PaperQuote variant="warning" icon="cloud_off" title={props.bot().connecting ? "Bot connecting" : "Bot offline"}>
-                    Servers appear here while the bot is connected.
+                <PaperQuote variant="warning" icon="cloud_off" title={props.bot().connecting ? t("servers.botConnecting") : t("servers.botOffline")}>
+                    {t("servers.appearWhenConnected")}
                 </PaperQuote>
             </Show>
         </>
@@ -232,7 +232,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
             <PaperListLabel as="h3">{title}</PaperListLabel>
             <For each={channels()}>
                 {(channel) => (
-                    <PaperListItem value={channel.id} icon={CHANNEL_KIND_ICONS[channel.kind]} description={CHANNEL_KIND_LABELS[channel.kind]}>
+                    <PaperListItem value={channel.id} icon={CHANNEL_KIND_ICONS[channel.kind]} description={channelKindLabel(channel.kind)}>
                         {channel.name}
                     </PaperListItem>
                 )}
@@ -251,12 +251,12 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                 <Show when={!compact() && !hostBars()}>
                     <PaperButton variant="text" onClick={closeServer}>
                         <PaperIcon>arrow_back</PaperIcon>
-                        All servers
+                        {t("servers.allServers")}
                     </PaperButton>
                 </Show>
                 <PaperButton disabled={detailRead.loading()} onClick={() => void detailRead.reload()}>
                     <PaperIcon>refresh</PaperIcon>
-                    Refresh
+                    {t("servers.refresh")}
                 </PaperButton>
             </PaperPageHeader>
 
@@ -267,9 +267,9 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                 {(err) => (
                     <PaperError
                         fill={!detail()}
-                        title="Couldn't load this server"
+                        title={t("servers.loadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: detailRead.loading(), onClick: () => void detailRead.reload() }}
+                        action={{ label: t("common.tryAgain"), disabled: detailRead.loading(), onClick: () => void detailRead.reload() }}
                     />
                 )}
             </Show>
@@ -278,7 +278,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                 <PaperCard>
                     <PaperFlex padding="double" center>
                         <PaperText preset="hint">
-                            Loading server…
+                            {t("servers.loadingServer")}
                         </PaperText>
                     </PaperFlex>
                 </PaperCard>
@@ -296,20 +296,20 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                         <PaperText preset="hint" family="code">
                                             {guild().id}
                                         </PaperText>
-                                        <PaperCopyButton text={guild().id} title="Copy server ID" />
+                                        <PaperCopyButton text={guild().id} title={t("servers.copyId")} />
                                     </PaperFlex>
                                     <PaperFlex direction="row" gap="half" wrap>
                                         <PaperBadge>
-                                            {count(guild().memberCount, "member")}
+                                            {t("servers.members", { count: guild().memberCount })}
                                         </PaperBadge>
                                         <PaperBadge>
-                                            {count(guild().channels.length, "channel")}
+                                            {t("servers.channels", { count: guild().channels.length })}
                                         </PaperBadge>
                                         <PaperBadge>
-                                            {count(guild().roles.length, "role")}
+                                            {t("servers.roles", { count: guild().roles.length })}
                                         </PaperBadge>
                                         <PaperBadge>
-                                            Created {formatCreated(guild().createdAt)}
+                                            {t("servers.created", { date: formatCreated(guild().createdAt) })}
                                         </PaperBadge>
                                     </PaperFlex>
                                 </PaperFlex>
@@ -319,14 +319,14 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                         <PaperCard>
                             <PaperFlex direction="column" gap="half" padding="full">
                                 <PaperText preset="heading">
-                                    Channels
+                                    {t("servers.channelsHeading")}
                                 </PaperText>
                                 <PaperList selectable={false} standalone scrollable={false}>
                                     <For each={categories()}>
                                         {(category) => channelSection(category.name, () => channelsIn(category.id))}
                                     </For>
                                     <Show when={uncategorized().length > 0}>
-                                        {channelSection("No category", uncategorized)}
+                                        {channelSection(t("servers.noCategory"), uncategorized)}
                                     </Show>
                                 </PaperList>
                             </PaperFlex>
@@ -335,7 +335,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                         <PaperCard>
                             <PaperFlex direction="column" gap="half" padding="full">
                                 <PaperText preset="heading">
-                                    Roles
+                                    {t("servers.rolesHeading")}
                                 </PaperText>
                                 <PaperList selectable={false} standalone scrollable={false}>
                                     <For each={guild().roles}>
@@ -345,7 +345,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                                 icon={<PaperSwatch color={roleColor(role.color)} />}
                                                 actions={
                                                     <Show when={role.managed}>
-                                                        <PaperBadge variant="primary">Managed</PaperBadge>
+                                                        <PaperBadge variant="primary">{t("servers.managed")}</PaperBadge>
                                                     </Show>
                                                 }
                                             >
@@ -360,14 +360,14 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                         <PaperCard>
                             <PaperFlex direction="column" gap="half" padding="full">
                                 <PaperText preset="heading">
-                                    Members
+                                    {t("servers.membersHeading")}
                                 </PaperText>
                                 <PaperFlex direction="row" gap="half" align="center">
                                     <PaperFlex flex minWidth={0}>
                                         <PaperInput
                                             fullWidth
                                             icon="search"
-                                            placeholder="Member"
+                                            placeholder={t("servers.memberPlaceholder")}
                                             value={memberQuery()}
                                             onInput={(e) =>
                                                 setMemberQuery(e.currentTarget.value)
@@ -381,16 +381,16 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                         disabled={membersRead.loading()}
                                         onClick={searchMembers}>
                                         <PaperIcon>search</PaperIcon>
-                                        {membersRead.loading() ? "Searching…" : "Search"}
+                                        {membersRead.loading() ? t("servers.searching") : t("servers.search")}
                                     </PaperButton>
                                 </PaperFlex>
 
                                 <Show when={search() && membersRead.error()}>
                                     {(err) => (
                                         <PaperError
-                                            title="Couldn't search the members"
+                                            title={t("servers.searchFailed")}
                                             error={err()}
-                                            action={{ label: "Try again", disabled: membersRead.loading(), onClick: () => void membersRead.reload() }}
+                                            action={{ label: t("common.tryAgain"), disabled: membersRead.loading(), onClick: () => void membersRead.reload() }}
                                         />
                                     )}
                                 </Show>
@@ -399,7 +399,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                         when={members()!.length > 0}
                                         fallback={
                                             <PaperText preset="hint">
-                                                No members matched.
+                                                {t("servers.noMembers")}
                                             </PaperText>
                                         }
                                     >
@@ -409,10 +409,10 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                                     <PaperListItem
                                                         value={member.id}
                                                         icon={<PictureAvatar url={member.avatar} computer={props.bot().computer} size="medium" fallbackIcon="person" />}
-                                                        description={`@${member.username} · ${formatJoined(member.joinedAt)}`}
+                                                        description={t("servers.memberLine", { username: member.username, joined: formatJoined(member.joinedAt) })}
                                                         actions={
                                                             <Show when={member.bot}>
-                                                                <PaperBadge variant="primary">Bot</PaperBadge>
+                                                                <PaperBadge variant="primary">{t("servers.bot")}</PaperBadge>
                                                             </Show>
                                                         }
                                                     >
@@ -430,7 +430,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                             <PaperCard>
                                 <PaperFlex direction="column" gap="half" padding="full">
                                     <PaperText preset="heading">
-                                        Send a message
+                                        {t("servers.sendHeading")}
                                     </PaperText>
                                     <PaperSelectMenu
                                         name="testChannel"
@@ -453,7 +453,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                         <PaperFlex flex minWidth={0}>
                                             <PaperInput
                                                 fullWidth
-                                                placeholder="Message"
+                                                placeholder={t("servers.messagePlaceholder")}
                                                 value={content()}
                                                 error={missing() || undefined}
                                                 onInput={(e) => {
@@ -470,7 +470,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                             disabled={sending()}
                                             onClick={() => void sendTest()}>
                                             <PaperIcon>send</PaperIcon>
-                                            {sending() ? "Sending…" : "Send"}
+                                            {sending() ? t("servers.sending") : t("servers.send")}
                                         </PaperButton>
                                     </PaperFlex>
                                 </PaperFlex>
@@ -486,7 +486,7 @@ export default function Servers(props: { bot: () => PlacedBot }) {
         <>
             {/* on a phone the list stays under the server's page, as it was left */}
             <Show when={compact() || !selectedId()}>
-                <PaperPageHeader icon="dns" title="Servers" subtitle={count(guilds().length, "server")} />
+                <PaperPageHeader icon="dns" title={t("servers.title")} subtitle={t("servers.servers", { count: guilds().length })} />
 
                 {status()}
 
@@ -497,8 +497,8 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                             <PaperCard>
                                 <PaperEmptyState
                                     icon="dns"
-                                    title="No servers"
-                                    description="Invite the bot to a server from the Invite tab and it will show up here."
+                                    title={t("servers.empty.title")}
+                                    description={t("servers.empty.description")}
                                 />
                             </PaperCard>
                         </Show>
@@ -510,8 +510,8 @@ export default function Servers(props: { bot: () => PlacedBot }) {
                                 <PaperMediaCard
                                     icon={pictureIcon(guild.icon, "dns", props.bot().computer)}
                                     title={guild.name}
-                                    subtitle={count(guild.memberCount, "member")}
-                                    description={`${count(guild.channelCount, "channel")} · ${count(guild.roleCount, "role")}`}
+                                    subtitle={t("servers.members", { count: guild.memberCount })}
+                                    description={t("servers.channelsAndRoles", { channels: t("servers.channels", { count: guild.channelCount }), roles: t("servers.roles", { count: guild.roleCount }) })}
                                     onClick={() => selectGuild(guild.id)}
                                 />
                             )}

@@ -32,6 +32,7 @@ import {
 import { BotAvatar } from "../picture";
 import { PLATFORM_INFO } from "../platforms";
 import { BLOCKS_PANEL_ID, createHasBlocks } from "../blocksPresence";
+import { t } from "../lang";
 
 const HEALTH_POLL_MS = 10000;
 
@@ -98,7 +99,7 @@ export default function Overview(props: OverviewProps) {
         try {
             await props.onSetEnabled(enabled);
         } catch (err) {
-            if (current()) flipToast = showError("Couldn't turn the bot on or off", err);
+            if (current()) flipToast = showError(t("overview.toggleFailed"), err);
         }
     };
 
@@ -112,14 +113,14 @@ export default function Overview(props: OverviewProps) {
         <>
             {/* a connection that failed, or blocks that couldn't be added to Blocks */}
             <Show when={props.bot().lastError}>
-                {(why) => <PaperError title="Couldn't run the bot" error={why()} />}
+                {(why) => <PaperError title={t("overview.runFailed")} error={why()} />}
             </Show>
             <Show when={info.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't read the bot's details"
+                        title={t("overview.detailsFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: info.loading(), onClick: () => void info.reload() }}
+                        action={{ label: t("common.tryAgain"), disabled: info.loading(), onClick: () => void info.reload() }}
                     />
                 )}
             </Show>
@@ -135,13 +136,13 @@ export default function Overview(props: OverviewProps) {
                                     <PaperText preset="hint" breakWord>{tag()}</PaperText>
                                 </Show>
                                 <PaperBadge variant={connected() ? "success" : props.bot().connecting ? "warning" : props.bot().enabled ? "danger" : "monochrome"}>
-                                    {connected() ? "Online" : props.bot().connecting ? "Connecting" : "Offline"}
+                                    {connected() ? t("common.online") : props.bot().connecting ? t("overview.status.connecting") : t("overview.status.offline")}
                                 </PaperBadge>
                             </PaperFlex>
                             <PaperToggle
                                 checked={props.bot().enabled}
-                                aria-label={`${props.bot().name} is on`}
-                                title={props.bot().enabled ? "On: runs while Paperboard does" : "Off"}
+                                aria-label={t("common.botIsOn", { name: props.bot().name })}
+                                title={props.bot().enabled ? t("common.runsWhilePaperboard") : t("common.off")}
                                 // the switch flips once saved; its thump waits for the bot to be on or off
                                 onChange={setEnabled}
                             />
@@ -150,7 +151,7 @@ export default function Overview(props: OverviewProps) {
                             {(appId) => (
                                 <PaperFlex direction="row" gap="half" align="center">
                                     <PaperText preset="hint" family="code" breakWord>{appId()}</PaperText>
-                                    <PaperCopyButton text={appId()} title={`Copy ${PLATFORM_INFO[props.bot().platform].name} ID`} />
+                                    <PaperCopyButton text={appId()} title={t("overview.copyId", { platform: PLATFORM_INFO[props.bot().platform].name })} />
                                 </PaperFlex>
                             )}
                         </Show>
@@ -161,18 +162,18 @@ export default function Overview(props: OverviewProps) {
             <Show when={health.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't check health"
+                        title={t("overview.healthFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: health.loading(), onClick: () => void health.reload() }}
+                        action={{ label: t("common.tryAgain"), disabled: health.loading(), onClick: () => void health.reload() }}
                     />
                 )}
             </Show>
-            <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">Checking health…</PaperText></Show>}>
+            <Show when={health.value()} fallback={<Show when={!health.error()}><PaperText preset="hint">{t("overview.checking")}</PaperText></Show>}>
                 {(h) => (
                     // whether it's connected is the badge's to say; by position, so each poll keeps the tiles
                     <PaperGrid columns={compact() ? 2 : 3}>
-                        <PaperStatTile icon="timer" label="Uptime" value={uptimeText()} />
-                        <PaperStatTile icon="terminal" label="Commands used" value={String(h().commandsReceived)} />
+                        <PaperStatTile icon="timer" label={t("overview.uptime")} value={uptimeText()} />
+                        <PaperStatTile icon="terminal" label={t("overview.commandsUsed")} value={String(h().commandsReceived)} />
                         <Index each={h().details}>
                             {(row) => <PaperStatTile icon={row().icon} label={row().label} value={row().value} />}
                         </Index>
@@ -182,10 +183,10 @@ export default function Overview(props: OverviewProps) {
 
             {/* a bot does what its project in Blocks says: without Blocks on its computer it does nothing */}
             <Show when={hasBlocks() === false}>
-                <PaperEmptyState icon="widgets" title="Your bot needs Blocks" description="A bot does what you build for it in Blocks. Get Blocks from the Panel Library to give it something to do.">
+                <PaperEmptyState icon="widgets" title={t("overview.needsBlocks.title")} description={t("overview.needsBlocks.description")}>
                     <PaperButton variant="primary" href={`paperboard://library/${BLOCKS_PANEL_ID}`}>
                         <PaperIcon>download</PaperIcon>
-                        Get Blocks
+                        {t("overview.needsBlocks.get")}
                     </PaperButton>
                 </PaperEmptyState>
             </Show>
@@ -193,11 +194,11 @@ export default function Overview(props: OverviewProps) {
             <Show when={recent().length > 0}>
                 <PaperCard>
                     <PaperFlex direction="column" gap="half" padding="full">
-                        <PaperText preset="heading">Recent messages</PaperText>
+                        <PaperText preset="heading">{t("overview.recent")}</PaperText>
                         <PaperList selectable={false} standalone scrollable={false}>
                             <For each={recent()}>
                                 {(msg) => (
-                                    <PaperListItem value={msg.messageId} icon="chat" description={msg.content || "(no text)"}>
+                                    <PaperListItem value={msg.messageId} icon="chat" description={msg.content || t("overview.noText")}>
                                         {msg.author}
                                     </PaperListItem>
                                 )}

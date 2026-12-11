@@ -1,6 +1,7 @@
 // One Slack bot's commands and values, bound to its live session, and the
 // builders (buttons, text fields) only its flows use. Each block is one Web
 // API call; this file says what it takes and gives.
+import { t } from "../lang";
 import type { ChatPostMessageArguments, WebClient } from "@slack/web-api";
 import type { BlockCommandDefinition, BlockSet, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -55,26 +56,26 @@ const SECTION_MAX = 3000;
 const TEXT_MAX = 4000;
 const BUTTONS_MAX = 25;
 
-const channel = { type: "slack-channel", name: "Channel" } as const;
-const user = { type: "slack-user", name: "User" } as const;
-const message = { type: "slack-message", name: "Message" } as const;
-const interaction = { type: "slack-interaction", name: "Interaction" } as const;
-const text = { type: "text", name: "Text", maxLength: TEXT_MAX } as const;
-const buttons = { type: "list<slack-button>", name: "Buttons", optional: true } as const;
-const emoji = { type: "text", name: "Emoji", description: "Its name, as thumbsup" } as const;
+const channel = () => ({ type: "slack-channel", name: t("names.channel") } as const);
+const user = () => ({ type: "slack-user", name: t("names.user") } as const);
+const message = () => ({ type: "slack-message", name: t("names.message") } as const);
+const interaction = () => ({ type: "slack-interaction", name: t("names.interaction") } as const);
+const text = () => ({ type: "text", name: t("names.text"), maxLength: TEXT_MAX } as const);
+const buttons = () => ({ type: "list<slack-button>", name: t("names.buttons"), optional: true } as const);
+const emoji = () => ({ type: "text", name: t("names.emoji"), description: t("descriptions.itsNameAsThumbsup") } as const);
 
 /** The message's text, and its buttons under it: Slack shows blocks over the text, so the text goes in a section too. */
 export function messageBody(content: unknown, items: unknown): { text: string; blocks?: MessageBlocks } {
     const words = typeof content === "string" ? content : "";
     if (items === undefined || items === null) return { text: words };
-    if (!Array.isArray(items)) throw new Error("Buttons must be a list");
+    if (!Array.isArray(items)) throw new Error(t("slack.errors.buttonsMustBeAList"));
     if (!items.length) return { text: words };
     const elements = (items as SlackButton[]).map((item) => {
-        if (item?.kind !== "slack-button") throw new Error("Buttons only takes Slack's Button");
+        if (item?.kind !== "slack-button") throw new Error(t("slack.errors.buttonsOnlyTakesSlacksButton"));
         return item.element;
     });
-    if (elements.length > BUTTONS_MAX) throw new Error(`A message has at most ${BUTTONS_MAX} buttons`);
-    if (words.length > SECTION_MAX) throw new Error(`A message with buttons has at most ${SECTION_MAX} characters`);
+    if (elements.length > BUTTONS_MAX) throw new Error(t("slack.errors.aMessageHasAtMost", { max: BUTTONS_MAX }));
+    if (words.length > SECTION_MAX) throw new Error(t("slack.errors.aMessageWithButtonsHas", { max: SECTION_MAX }));
     const blocks: MessageBlocks = [{ type: "actions", elements }];
     if (words) blocks.unshift({ type: "section", text: { type: "mrkdwn", text: words } });
     return { text: words, blocks };
@@ -84,7 +85,7 @@ export function messageBody(content: unknown, items: unknown): { text: string; b
 const emojiName = (value: unknown) => String(value ?? "").trim().replace(/^:|:$/g, "");
 
 const ref = (channelOf: string, ts: string | undefined): SlackMessageRef => {
-    if (!ts) throw new Error("Slack didn't say which message it sent");
+    if (!ts) throw new Error(t("slack.errors.slackDidntSayWhichMessage"));
     return { id: ts, channel: channelOf };
 };
 
@@ -95,12 +96,12 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         // messages
         {
             id: "send-message",
-            name: "Send Message",
-            category: "Messages",
+            name: t("slack.messages.sendMessage.name"),
+            category: t("categories.messages"),
             icon: "send",
-            description: "The bot must be in the channel, or the channel public",
-            text: "Send {text} to {channel} with {buttons}",
-            inputs: { text, channel, buttons },
+            description: t("slack.messages.sendMessage.description"),
+            text: t("slack.messages.sendMessage.text"),
+            inputs: { text: text(), channel: channel(), buttons: buttons() },
             output: "slack-message",
             run: async (i) => {
                 const to = channelId(i.channel);
@@ -110,11 +111,11 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "reply-in-thread",
-            name: "Reply in Thread",
-            category: "Messages",
+            name: t("slack.messages.replyInThread.name"),
+            category: t("categories.messages"),
             icon: "reply",
-            text: "Reply to {message} in its thread with {text}, {broadcast}",
-            inputs: { message, text, broadcast: { type: "boolean", name: "Also in Channel", choices: [choice("in the thread only", false), choice("also sent to the channel", true)] } },
+            text: t("slack.messages.replyInThread.text"),
+            inputs: { message: message(), text: text(), broadcast: { type: "boolean", name: t("slack.messages.replyInThread.inputs.broadcast.name"), choices: [choice(t("slack.messages.replyInThread.inputs.broadcast.choices.inTheThreadOnly"), false), choice(t("slack.messages.replyInThread.inputs.broadcast.choices.alsoSentToTheChannel"), true)] } },
             output: "slack-message",
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -124,40 +125,40 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "send-ephemeral",
-            name: "Send Message Only One Person Sees",
-            category: "Messages",
+            name: t("slack.messages.sendEphemeral.name"),
+            category: t("categories.messages"),
             icon: "visibility",
-            description: "Only they see it, until they reload Slack. It can't be edited or deleted afterwards",
-            text: "Show {text} to {user} in {channel}",
-            inputs: { text, user, channel },
+            description: t("slack.messages.sendEphemeral.description"),
+            text: t("slack.messages.sendEphemeral.text"),
+            inputs: { text: text(), user: user(), channel: channel() },
             run: async (i) => {
                 await call((w) => w.chat.postEphemeral({ channel: channelId(i.channel), user: slackUserId(i.user), text: i.text }));
             },
         },
         {
             id: "send-dm",
-            name: "Send Direct Message",
-            category: "Messages",
+            name: t("slack.messages.sendDm.name"),
+            category: t("categories.messages"),
             icon: "person",
-            text: "Send {text} to {user} directly with {buttons}",
-            inputs: { text, user, buttons },
+            text: t("slack.messages.sendDm.text"),
+            inputs: { text: text(), user: user(), buttons: buttons() },
             output: "slack-message",
             run: async (i) => {
                 const opened = await call((w) => w.conversations.open({ users: slackUserId(i.user) }));
                 const to = opened.channel?.id;
-                if (!to) throw new Error("Slack didn't open a direct message");
+                if (!to) throw new Error(t("slack.errors.slackDidntOpenADirect"));
                 const sent = await call((w) => w.chat.postMessage({ channel: to, ...messageBody(i.text, i.buttons) }));
                 return ref(to, sent.ts);
             },
         },
         {
             id: "edit-message",
-            name: "Edit Message",
-            category: "Messages",
+            name: t("slack.messages.editMessage.name"),
+            category: t("categories.messages"),
             icon: "edit",
-            description: "Edits a message the bot sent. Without buttons, its buttons go",
-            text: "Edit {message} to say {text} with {buttons}",
-            inputs: { message, text, buttons },
+            description: t("descriptions.editsAMessageTheBot"),
+            text: t("slack.messages.editMessage.text"),
+            inputs: { message: message(), text: text(), buttons: buttons() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 const body = messageBody(i.text, i.buttons);
@@ -166,12 +167,12 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "delete-message",
-            name: "Delete Message",
-            category: "Messages",
+            name: t("slack.messages.deleteMessage.name"),
+            category: t("categories.messages"),
             icon: "delete",
-            description: "A message the bot sent",
-            text: "Delete {message}",
-            inputs: { message },
+            description: t("slack.messages.deleteMessage.description"),
+            text: t("slack.messages.deleteMessage.text"),
+            inputs: { message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((w) => w.chat.delete({ channel: at.channel, ts: at.id }));
@@ -179,27 +180,27 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "schedule-message",
-            name: "Schedule Message",
-            category: "Messages",
+            name: t("slack.messages.scheduleMessage.name"),
+            category: t("categories.messages"),
             icon: "schedule_send",
-            description: "Slack sends it at the time, even while Paperboard is off: at most 120 days ahead. Gives its scheduled ID",
-            text: "Send {text} to {channel} at {at}",
-            inputs: { text, channel, at: { type: "timestamp", name: "Time" } },
+            description: t("slack.messages.scheduleMessage.description"),
+            text: t("slack.messages.scheduleMessage.text"),
+            inputs: { text: text(), channel: channel(), at: { type: "timestamp", name: t("slack.messages.scheduleMessage.inputs.at.name") } },
             output: "text",
-            outputName: "Scheduled Message ID",
+            outputName: t("slack.messages.scheduleMessage.output"),
             run: async (i) => {
                 const scheduled = await call((w) => w.chat.scheduleMessage({ channel: channelId(i.channel), text: i.text, post_at: Math.floor(Number(i.at) / 1000) }));
-                if (!scheduled.scheduled_message_id) throw new Error("Slack didn't say it scheduled the message");
+                if (!scheduled.scheduled_message_id) throw new Error(t("slack.errors.slackDidntSayItScheduled"));
                 return scheduled.scheduled_message_id;
             },
         },
         {
             id: "pin-message",
-            name: "Pin Message",
-            category: "Messages",
+            name: t("slack.messages.pinMessage.name"),
+            category: t("categories.messages"),
             icon: "push_pin",
-            text: "Pin {message}",
-            inputs: { message },
+            text: t("slack.messages.pinMessage.text"),
+            inputs: { message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((w) => w.pins.add({ channel: at.channel, timestamp: at.id }));
@@ -207,11 +208,11 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "unpin-message",
-            name: "Unpin Message",
-            category: "Messages",
+            name: t("slack.messages.unpinMessage.name"),
+            category: t("categories.messages"),
             icon: "keep_off",
-            text: "Unpin {message}",
-            inputs: { message },
+            text: t("slack.messages.unpinMessage.text"),
+            inputs: { message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((w) => w.pins.remove({ channel: at.channel, timestamp: at.id }));
@@ -220,11 +221,11 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         // reactions
         {
             id: "add-reaction",
-            name: "Add Reaction",
-            category: "Reactions",
+            name: t("slack.reactions.addReaction.name"),
+            category: t("categories.reactions"),
             icon: "add_reaction",
-            text: "React to {message} with {emoji}",
-            inputs: { message, emoji },
+            text: t("slack.reactions.addReaction.text"),
+            inputs: { message: message(), emoji: emoji() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((w) => w.reactions.add({ channel: at.channel, timestamp: at.id, name: emojiName(i.emoji) }));
@@ -232,12 +233,12 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "remove-reaction",
-            name: "Remove Reaction",
-            category: "Reactions",
+            name: t("slack.reactions.removeReaction.name"),
+            category: t("categories.reactions"),
             icon: "heart_broken",
-            description: "The bot's own reaction",
-            text: "Remove {emoji} from {message}",
-            inputs: { emoji, message },
+            description: t("slack.reactions.removeReaction.description"),
+            text: t("slack.reactions.removeReaction.text"),
+            inputs: { emoji: emoji(), message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((w) => w.reactions.remove({ channel: at.channel, timestamp: at.id, name: emojiName(i.emoji) }));
@@ -246,38 +247,38 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         // interactions
         {
             id: "respond-to-interaction",
-            name: "Respond to Interaction",
-            category: "Responses",
+            name: t("slack.responses.respondToInteraction.name"),
+            category: t("categories.responses"),
             icon: "reply",
-            description: "Answers a command, button or message shortcut, for 30 minutes after it, at most five times. Replacing edits the message the button was on",
-            text: "Respond to {interaction} with {text} and {buttons}, {ephemeral}, {replace}",
+            description: t("slack.responses.respondToInteraction.description"),
+            text: t("slack.responses.respondToInteraction.text"),
             inputs: {
-                interaction,
-                text,
-                buttons,
-                ephemeral: { type: "boolean", name: "Visibility", choices: VISIBILITY },
-                replace: { type: "boolean", name: "Replace", choices: [choice("as a new message", false), choice("replacing the original", true)] },
+                interaction: interaction(),
+                text: text(),
+                buttons: buttons(),
+                ephemeral: { type: "boolean", name: t("names.visibility"), choices: VISIBILITY() },
+                replace: { type: "boolean", name: t("slack.responses.respondToInteraction.inputs.replace.name"), choices: [choice(t("slack.responses.respondToInteraction.inputs.replace.choices.asANewMessage"), false), choice(t("slack.responses.respondToInteraction.inputs.replace.choices.replacingTheOriginal"), true)] },
             },
             run: (i) =>
                 bot.respond(String(i.interaction), { ...messageBody(i.text, i.buttons), response_type: i.ephemeral ? "ephemeral" : "in_channel", replace_original: i.replace }),
         },
         {
             id: "open-modal",
-            name: "Open Modal",
-            category: "Modals",
+            name: t("slack.modals.openModal.name"),
+            category: t("categories.modals"),
             icon: "dynamic_form",
-            description: `Opens a form for whoever used a command, button or shortcut, within 3 seconds of it. Up to ${SLACK_MODAL_FIELDS} text fields; the answer starts When a Modal Is Submitted`,
-            text: "Open modal {title} with callback ID {callback-id} and {fields} for {interaction}",
+            description: t("slack.modals.openModal.description", { max: SLACK_MODAL_FIELDS }),
+            text: t("slack.modals.openModal.text"),
             inputs: {
-                title: { type: "text", name: "Title", maxLength: 24 },
-                "callback-id": { type: "text", name: "Callback ID", maxLength: 255 },
-                fields: { type: "list<slack-text-field>", name: "Text Fields" },
-                interaction,
+                title: { type: "text", name: t("names.title"), maxLength: 24 },
+                "callback-id": { type: "text", name: t("names.callbackID"), maxLength: 255 },
+                fields: { type: "list<slack-text-field>", name: t("names.textFields") },
+                interaction: interaction(),
             },
             run: async (i) => {
                 const fields = (Array.isArray(i.fields) ? i.fields : []) as SlackTextField[];
-                if (!fields.length || fields.length > SLACK_MODAL_FIELDS) throw new Error(`A modal has 1 to ${SLACK_MODAL_FIELDS} text fields, not ${fields.length}`);
-                if (fields.some((f) => f?.kind !== "slack-text-field")) throw new Error("Text Fields only takes Slack's Text Field");
+                if (!fields.length || fields.length > SLACK_MODAL_FIELDS) throw new Error(t("slack.errors.aModalHas1To", { max: SLACK_MODAL_FIELDS, length: fields.length }));
+                if (fields.some((f) => f?.kind !== "slack-text-field")) throw new Error(t("slack.errors.textFieldsOnlyTakesSlacks"));
                 const triggerId = bot.triggerId(String(i.interaction));
                 await call((w) =>
                     w.views.open({
@@ -302,73 +303,73 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         // channels
         {
             id: "create-channel",
-            name: "Create Channel",
-            category: "Channels",
+            name: t("slack.channels.createChannel.name"),
+            category: t("categories.channels"),
             icon: "add_comment",
-            description: "Lowercase letters, numbers, hyphens and underscores, at most 80",
-            text: "Create {kind} channel {name}",
-            inputs: { kind: { type: "boolean", name: "Kind", choices: [choice("a public", false), choice("a private", true)] }, name: { type: "text", name: "Name", maxLength: 80 } },
+            description: t("slack.channels.createChannel.description"),
+            text: t("slack.channels.createChannel.text"),
+            inputs: { kind: { type: "boolean", name: t("names.kind"), choices: [choice(t("slack.channels.createChannel.inputs.kind.choices.aPublic"), false), choice(t("slack.channels.createChannel.inputs.kind.choices.aPrivate"), true)] }, name: { type: "text", name: t("names.name"), maxLength: 80 } },
             output: "slack-channel",
             run: async (i) => {
                 const made = await call((w) => w.conversations.create({ name: i.name, is_private: i.kind }));
-                if (!made.channel?.id) throw new Error("Slack didn't say which channel it made");
+                if (!made.channel?.id) throw new Error(t("slack.errors.slackDidntSayWhichChannel"));
                 return made.channel.id;
             },
         },
         {
             id: "archive-channel",
-            name: "Archive Channel",
-            category: "Channels",
+            name: t("slack.channels.archiveChannel.name"),
+            category: t("categories.channels"),
             icon: "archive",
-            text: "Archive {channel}",
-            inputs: { channel },
+            text: t("slack.channels.archiveChannel.text"),
+            inputs: { channel: channel() },
             run: async (i) => {
                 await call((w) => w.conversations.archive({ channel: channelId(i.channel) }));
             },
         },
         {
             id: "invite-to-channel",
-            name: "Invite to Channel",
-            category: "Channels",
+            name: t("slack.channels.inviteToChannel.name"),
+            category: t("categories.channels"),
             icon: "person_add",
-            description: "The bot must be in the channel",
-            text: "Invite {user} to {channel}",
-            inputs: { user, channel },
+            description: t("slack.channels.inviteToChannel.description"),
+            text: t("slack.channels.inviteToChannel.text"),
+            inputs: { user: user(), channel: channel() },
             run: async (i) => {
                 await call((w) => w.conversations.invite({ channel: channelId(i.channel), users: slackUserId(i.user) }));
             },
         },
         {
             id: "remove-from-channel",
-            name: "Remove from Channel",
-            category: "Channels",
+            name: t("slack.channels.removeFromChannel.name"),
+            category: t("categories.channels"),
             icon: "person_remove",
-            text: "Remove {user} from {channel}",
-            inputs: { user, channel },
+            text: t("slack.channels.removeFromChannel.text"),
+            inputs: { user: user(), channel: channel() },
             run: async (i) => {
                 await call((w) => w.conversations.kick({ channel: channelId(i.channel), user: slackUserId(i.user) }));
             },
         },
         {
             id: "set-channel-topic",
-            name: "Set Channel Topic",
-            category: "Channels",
+            name: t("slack.channels.setChannelTopic.name"),
+            category: t("categories.channels"),
             icon: "subject",
-            description: "An empty topic clears it",
-            text: "Set the topic of {channel} to {topic}",
-            inputs: { channel, topic: { type: "text", name: "Topic", optional: true, maxLength: 250 } },
+            description: t("descriptions.anEmptyTopicClearsIt"),
+            text: t("slack.channels.setChannelTopic.text"),
+            inputs: { channel: channel(), topic: { type: "text", name: t("names.topic"), optional: true, maxLength: 250 } },
             run: async (i) => {
                 await call((w) => w.conversations.setTopic({ channel: channelId(i.channel), topic: i.topic ?? "" }));
             },
         },
         {
             id: "set-channel-purpose",
-            name: "Set Channel Description",
-            category: "Channels",
+            name: t("slack.channels.setChannelPurpose.name"),
+            category: t("categories.channels"),
             icon: "description",
-            description: "Slack calls it the channel's purpose. An empty one clears it",
-            text: "Set the description of {channel} to {purpose}",
-            inputs: { channel, purpose: { type: "text", name: "Description", optional: true, maxLength: 250 } },
+            description: t("slack.channels.setChannelPurpose.description"),
+            text: t("slack.channels.setChannelPurpose.text"),
+            inputs: { channel: channel(), purpose: { type: "text", name: t("names.description"), optional: true, maxLength: 250 } },
             run: async (i) => {
                 await call((w) => w.conversations.setPurpose({ channel: channelId(i.channel), purpose: i.purpose ?? "" }));
             },
@@ -378,77 +379,77 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
     // by its event's id: like the event, it names the same command after it's made again
     const commandInput = {
         type: "text",
-        name: "Command",
+        name: t("names.command"),
         choices: () => bot.commands().map((command) => choice(`/${command.name}`, commandEventId(command))),
     } as const;
     const commandOf = (value: unknown): SlashCommandDefinition => {
         const found = bot.commands().find((command) => commandEventId(command) === value);
-        if (!found) throw new Error("The bot has no such command any more. Pick one again");
+        if (!found) throw new Error(t("slack.errors.theBotHasNoSuch"));
         return found;
     };
     const values: BlockValueDefinition<Inputs>[] = [
-        { id: "status", name: "Status", category: "Bot", icon: "radio_button_checked", description: "online, connecting, offline or turned off", type: "text", changes: true, read: () => bot.status() },
-        { id: "uptime", name: "Uptime", category: "Bot", icon: "timer", description: "How long the bot has been online; 0 while it's offline", type: "duration", read: () => bot.uptime() },
-        { id: "workspace", name: "Workspace Name", category: "Bot", icon: "workspaces", description: "The Slack workspace the bot is in", type: "text", read: () => bot.workspace() },
+        { id: "status", name: t("names.status"), category: t("categories.bot"), icon: "radio_button_checked", description: t("descriptions.onlineConnectingOfflineOrTurned"), type: "text", changes: true, read: () => bot.status() },
+        { id: "uptime", name: t("names.uptime"), category: t("categories.bot"), icon: "timer", description: t("descriptions.howLongTheBotHas"), type: "duration", read: () => bot.uptime() },
+        { id: "workspace", name: t("slack.bot.workspace.name"), category: t("categories.bot"), icon: "workspaces", description: t("slack.bot.workspace.description"), type: "text", read: () => bot.workspace() },
         {
             id: "commands-last-day",
-            name: "Slash Commands Used Today",
-            category: "Slash Commands",
+            name: t("names.slashCommandsUsedToday"),
+            category: t("categories.slashCommands"),
             icon: "bar_chart",
-            description: "Slash commands used in the last 24 hours. Counted since Bot Creator started, so it starts again from 0 after a restart",
+            description: t("descriptions.slashCommandsUsedInThe"),
             type: "number",
             read: () => bot.activity().total,
         },
         {
             id: "command-uses",
-            name: "Times a Slash Command Was Used",
-            category: "Slash Commands",
+            name: t("names.timesASlashCommandWasUsed"),
+            category: t("categories.slashCommands"),
             icon: "tag",
-            description: "Counted since Bot Creator started",
-            text: "Times {command} was used",
+            description: t("descriptions.countedSinceBotCreatorStarted"),
+            text: t("slack.slashCommands.commandUses.text"),
             inputs: { command: commandInput },
             type: "number",
             read: (i) => bot.commandUses(commandOf(i.command))?.count ?? 0,
         },
         {
             id: "command-last-used",
-            name: "When a Slash Command Was Last Used",
-            category: "Slash Commands",
+            name: t("names.whenASlashCommandWasLastUsed"),
+            category: t("categories.slashCommands"),
             icon: "history",
-            description: "Since Bot Creator started",
-            text: "When {command} was last used",
+            description: t("descriptions.sinceBotCreatorStarted"),
+            text: t("slack.slashCommands.commandLastUsed.text"),
             inputs: { command: commandInput },
             type: "timestamp",
             read: (i) => {
                 const command = commandOf(i.command);
                 const uses = bot.commandUses(command);
-                if (!uses) throw new Error(`/${command.name} hasn't been used since Bot Creator started`);
+                if (!uses) throw new Error(t("discord.errors.hasntBeenUsedSinceBot", { name: command.name }));
                 return uses.last;
             },
         },
         // builders: they never reach Slack until a message or modal carries them
         {
             id: "create-button",
-            name: "Button",
-            category: "Buttons & Menus",
+            name: t("names.button"),
+            category: t("categories.buttonsMenus"),
             icon: "smart_button",
-            description: "A button under a message. A click starts When a Button Is Used with its Action ID; a link button opens its link too",
-            text: "{style} button {label} with action ID {action-id}, link {url}",
+            description: t("slack.buttonsMenus.createButton.description"),
+            text: t("slack.buttonsMenus.createButton.text"),
             inputs: {
-                style: { type: "text", name: "Style", choices: [choice("Default", "default"), choice("Primary", "primary"), choice("Danger", "danger")] },
-                label: { type: "text", name: "Label", maxLength: 75 },
-                "action-id": { type: "text", name: "Action ID", maxLength: 255 },
-                url: { type: "url", name: "Link", optional: true },
+                style: { type: "text", name: t("names.style"), choices: [choice(t("slack.buttonsMenus.createButton.inputs.style.choices.default"), "default"), choice(t("choices.primary"), "primary"), choice(t("choices.danger"), "danger")] },
+                label: { type: "text", name: t("names.label"), maxLength: 75 },
+                "action-id": { type: "text", name: t("names.actionID"), maxLength: 255 },
+                url: { type: "url", name: t("names.link"), optional: true },
             },
             type: "slack-button",
             read: (i): SlackButton => {
                 const label = String(i.label ?? "").trim();
-                if (!label) throw new Error("A button needs a label");
+                if (!label) throw new Error(t("slack.errors.aButtonNeedsALabel"));
                 const action = String(i["action-id"] ?? "").trim();
-                if (!action) throw new Error(`The button "${label}" needs an Action ID`);
+                if (!action) throw new Error(t("slack.errors.theButtonNeedsAnAction", { label }));
                 const url = typeof i.url === "string" && i.url.trim() ? i.url.trim() : undefined;
-                if (url && !/^https?:\/\//i.test(url)) throw new Error(`"${url}" isn't a link a Slack button can open: it starts with https:// or http://`);
-                if (i.style !== "default" && i.style !== "primary" && i.style !== "danger") throw new Error(`"${String(i.style)}" isn't a button style: default, primary or danger`);
+                if (url && !/^https?:\/\//i.test(url)) throw new Error(t("slack.errors.isntALinkASlack", { url }));
+                if (i.style !== "default" && i.style !== "primary" && i.style !== "danger") throw new Error(t("slack.errors.isntAButtonStyleDefault", { style: String(i.style) }));
                 return {
                     kind: "slack-button",
                     element: { type: "button", text: { type: "plain_text", text: label }, action_id: action, ...(url ? { url } : {}), ...(i.style === "default" ? {} : { style: i.style }) },
@@ -457,26 +458,26 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "create-text-field",
-            name: "Text Field",
-            category: "Modals",
+            name: t("names.textField"),
+            category: t("categories.modals"),
             icon: "text_fields",
-            description: `A question for Open Modal. Answers arrive in order as Answer to Field 1 to Answer to Field ${SLACK_MODAL_FIELDS} of When a Modal Is Submitted`,
-            text: "{style} text field {label}, hint {hint}, {required}",
+            description: t("slack.modals.createTextField.description", { max: SLACK_MODAL_FIELDS }),
+            text: t("slack.modals.createTextField.text"),
             inputs: {
-                style: { type: "boolean", name: "Style", choices: [choice("One-line", false), choice("Paragraph", true)] },
-                label: { type: "text", name: "Label", maxLength: 2000 },
-                hint: { type: "text", name: "Hint", optional: true, maxLength: 150 },
-                required: { type: "boolean", name: "Required", choices: [choice("required", true), choice("optional", false)] },
+                style: { type: "boolean", name: t("names.style"), choices: [choice(t("choices.oneLine"), false), choice(t("choices.paragraph"), true)] },
+                label: { type: "text", name: t("names.label"), maxLength: 2000 },
+                hint: { type: "text", name: t("names.hint"), optional: true, maxLength: 150 },
+                required: { type: "boolean", name: t("names.required"), choices: [choice(t("choices.required"), true), choice(t("choices.optional"), false)] },
             },
             type: "slack-text-field",
             read: (i): SlackTextField => {
                 const label = String(i.label ?? "").trim();
-                if (!label) throw new Error("A text field needs a label");
+                if (!label) throw new Error(t("slack.errors.aTextFieldNeedsA"));
                 return { kind: "slack-text-field", label, ...(typeof i.hint === "string" && i.hint.trim() ? { hint: i.hint.trim() } : {}), multiline: Boolean(i.style), required: Boolean(i.required) };
             },
         },
     ];
-    return { commands, values, events: staticEvents };
+    return { commands, values, events: staticEvents() };
 }
 
 /** Tells Blocks when the bot's status changed, each time the session says something did: call the result then. */
@@ -486,6 +487,6 @@ export function slackValueChanges(blocks: BlocksProjectHandle, bot: SlackBlocksH
         const next = bot.status();
         if (next === last) return;
         last = next;
-        blocks.changed("status").catch((err) => noteProblem(`The change to status did not reach Blocks: ${errorMessage(err)}`));
+        blocks.changed("status").catch((err) => noteProblem(t("slack.errors.theChangeToStatusDid", { error: errorMessage(err) })));
     };
 }

@@ -1,6 +1,7 @@
 // The chat platforms a bot can be made for, and what each one's credential
 // says about the bot before anyone asks the platform. Pure, so the page,
 // the service and their tests share one reading of a token.
+import { t } from "./lang";
 
 export const PLATFORMS = ["discord", "telegram", "slack"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -11,17 +12,42 @@ export function isPlatform(value: unknown): value is Platform {
 
 interface PlatformInfo {
     name: string;
-    /** what a new bot is called until it has logged in once */
-    botName: string;
-    /** where a bot is, as a count says it ("3 servers"); null when the platform can't list them */
-    place: { one: string; many: string } | null;
 }
 
 export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
-    discord: { name: "Discord", botName: "Discord bot", place: { one: "server", many: "servers" } },
-    telegram: { name: "Telegram", botName: "Telegram bot", place: null },
-    slack: { name: "Slack", botName: "Slack bot", place: { one: "channel", many: "channels" } },
+    discord: { name: "Discord" },
+    telegram: { name: "Telegram" },
+    slack: { name: "Slack" },
 };
+
+/** What a new bot is called until it has logged in once. */
+export function defaultBotName(platform: Platform): string {
+    return t("platforms.botName", { platform: PLATFORM_INFO[platform].name });
+}
+
+/** Where a bot is, as a count says it ("3 servers"); null when the platform can't list them. */
+export function placeCount(platform: Platform, n: number): string | null {
+    switch (platform) {
+        case "discord":
+            return t("platforms.discord.places", { count: n });
+        case "slack":
+            return t("platforms.slack.places", { count: n });
+        case "telegram":
+            return null;
+    }
+}
+
+/** What a bot's places are called, without the count ("servers"); null when the platform can't list them. */
+export function placeNoun(platform: Platform, n: number): string | null {
+    switch (platform) {
+        case "discord":
+            return t("platforms.discord.placeNoun", { count: n });
+        case "slack":
+            return t("platforms.slack.placeNoun", { count: n });
+        case "telegram":
+            return null;
+    }
+}
 
 // ─── credentials ────────────────────────────────────────────────────────────
 
@@ -78,12 +104,12 @@ export function readSlackCredential(credential: string): SlackTokens {
     try {
         parsed = JSON.parse(credential);
     } catch (err) {
-        throw new Error(`The saved Slack tokens are damaged: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(t("platforms.slackCredential.damagedBecause", { error: err instanceof Error ? err.message : String(err) }));
     }
     const tokens = parsed as Partial<SlackTokens> | null;
-    if (!tokens || typeof tokens.app !== "string" || typeof tokens.bot !== "string") throw new Error("The saved Slack tokens are damaged.");
-    if (!slackAppId(tokens.app)) throw new Error("That isn't a Slack app-level token. It starts with xapp-.");
-    if (!isSlackBotToken(tokens.bot)) throw new Error("That isn't a Slack bot token. It starts with xoxb-.");
+    if (!tokens || typeof tokens.app !== "string" || typeof tokens.bot !== "string") throw new Error(t("platforms.slackCredential.damaged"));
+    if (!slackAppId(tokens.app)) throw new Error(t("platforms.slackCredential.notAppToken"));
+    if (!isSlackBotToken(tokens.bot)) throw new Error(t("platforms.slackCredential.notBotToken"));
     return { app: tokens.app, bot: tokens.bot };
 }
 

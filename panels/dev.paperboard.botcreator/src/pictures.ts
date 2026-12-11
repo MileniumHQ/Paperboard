@@ -5,6 +5,7 @@
 // bytes: its address carries the bot's token, so the session fetches it.
 import { createPictureFetch } from "@mileniumhq/paperapi/net";
 import { discordRest } from "./discord";
+import { t } from "./lang";
 import { slackAvatarHosts } from "./slack/api";
 
 /** the size Discord is asked for: the panel never draws a picture bigger */
@@ -18,15 +19,15 @@ async function pictureAddress(raw: unknown): Promise<{ url: URL; from: string }>
     try {
         url = new URL(typeof raw === "string" ? raw : "");
     } catch {
-        throw new Error(`"${String(raw)}" isn't a picture's address.`);
+        throw new Error(t("pictures.notAddress", { raw: String(raw) }));
     }
     const cdn = new URL(`${(await discordRest()).cdn}/`);
     if (url.origin === cdn.origin && url.pathname.startsWith(cdn.pathname)) {
         url.searchParams.set("size", PICTURE_SIZE);
-        return { url, from: "Discord's CDN" };
+        return { url, from: t("pictures.discordCdn") };
     }
     if ((await slackAvatarHosts()).includes(url.origin)) return { url, from: "Slack" };
-    throw new Error(`Bot Creator only shows pictures from Discord and Slack, not ${url.origin}.`);
+    throw new Error(t("pictures.onlyFrom", { origin: url.origin }));
 }
 
 /** An avatar or server icon as a data: address, for a page to show. */

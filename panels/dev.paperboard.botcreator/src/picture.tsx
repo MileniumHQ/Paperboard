@@ -2,6 +2,7 @@
 // never loads one by its address: the service on the bot's own computer
 // fetches it from the platform's picture host (pictures.ts) and the page
 // shows the bytes it hands over. A Telegram bot's picture comes as bytes already.
+import { t } from "./lang";
 import { Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
@@ -47,7 +48,7 @@ function ask(url: string, computer: string): void {
     source.calls.getPicture({ url }).then(
         (data) => setShown(key, { data, problem: undefined }),
         (err) => {
-            setShown(key, { problem: `The picture couldn't be shown: ${errorMessage(err)}` });
+            setShown(key, { problem: t("pictures.couldntShow", { error: errorMessage(err) }) });
             failed.set(computer, (failed.get(computer) ?? new Set()).add(url));
         },
     );

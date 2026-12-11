@@ -1,6 +1,7 @@
 // What happens in a bot's servers (messages, members, servers, channels,
 // roles, reactions, threads, voice), as the bot's Blocks events. Its
 // session hands over the client's events while the client is its own.
+import { t } from "./lang";
 import type { ClientEvents } from "discord.js";
 import type { RecentMessage } from "./session";
 import { errorMessage } from "@mileniumhq/paperapi";
@@ -124,7 +125,7 @@ export function relayEvents(on: On, session: RelayTarget): void {
     on("messageUpdate", (_oldMsg, newMsg) => {
         const apply = async () => {
             const msg = newMsg.partial ? await newMsg.fetch().catch((err: unknown) => {
-                session.noteProblem(`An edited message in channel ${newMsg.channelId} couldn't be read, so When a Message Is Edited didn't run: ${errorMessage(err)}`);
+                session.noteProblem(t("discord.errors.anEditedMessageInChannel", { channelId: newMsg.channelId, error: errorMessage(err) }));
                 return null;
             }) : newMsg;
             if (!msg || msg.author?.bot) return;

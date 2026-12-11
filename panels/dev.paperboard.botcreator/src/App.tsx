@@ -28,6 +28,7 @@ import Setup from "./components/Setup";
 import { BotContext, botOn } from "./client";
 import { createBots, keyOf, PANEL_NAME, type BotRef, type BotsState, type PlacedBot } from "./state";
 import { BotAvatar } from "./picture";
+import { t } from "./lang";
 import type { Platform } from "./platforms";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
@@ -45,7 +46,7 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
 
     return (
         <BotContext.Provider value={service}>
-        <PaperComputerAway why={away()} leave={props.compact || hostBars() ? undefined : { label: "All bots", onClick: () => props.onHome() }}>
+        <PaperComputerAway why={away()} leave={props.compact || hostBars() ? undefined : { label: t("app.allBots"), onClick: () => props.onHome() }}>
         <PaperPanel>
             <PaperList
                 variant="menu"
@@ -59,27 +60,27 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
                 {/* on a phone the page's own bar goes back, and says whose bot this is, as the app's does */}
                 <Show when={!props.compact && !hostBars()}>
                     <PaperListItem value={HOME_ENTRY} icon="arrow_back">
-                        All bots
+                        {t("app.allBots")}
                     </PaperListItem>
                     <PaperListLabel>{bot().name}</PaperListLabel>
                 </Show>
                 <PaperListItem value="overview" icon="dashboard">
-                    Overview
+                    {t("app.tabs.overview")}
                 </PaperListItem>
                 <PaperListItem value="commands" icon="terminal">
-                    Commands
+                    {t("app.tabs.commands")}
                 </PaperListItem>
                 {/* servers and invite links are Discord's */}
                 <Show when={bot().platform === "discord"}>
                     <PaperListItem value="servers" icon="dns">
-                        Servers
+                        {t("app.tabs.servers")}
                     </PaperListItem>
                     <PaperListItem value="invite" icon="person_add">
-                        Invite
+                        {t("app.tabs.invite")}
                     </PaperListItem>
                 </Show>
                 <PaperListItem value="config" icon="settings">
-                    Configuration
+                    {t("app.tabs.configuration")}
                 </PaperListItem>
             </PaperList>
 

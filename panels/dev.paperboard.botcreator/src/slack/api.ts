@@ -1,6 +1,7 @@
 // Which Slack the bots talk to, and Slack's clients, loaded the first time a
 // Slack bot needs them: a service with no Slack bot never imports them.
 // Types come from `import type`, values from loadSlack().
+import { t } from "../lang";
 import type { WebClient } from "@slack/web-api";
 import { endpointsApi, errorMessage } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "../bots";
@@ -62,39 +63,68 @@ export async function slackWeb(token: string): Promise<WebClient> {
 }
 
 // Slack's error codes a person may meet, in words
-const REFUSALS: Record<string, string> = {
-    invalid_auth: "Slack doesn't accept this token. It was mistyped, or the app was reinstalled or removed",
-    not_authed: "Slack didn't get a token",
-    token_revoked: "This token was revoked in Slack",
-    token_expired: "This token expired. Turn off token rotation in the Slack app's OAuth & Permissions",
-    account_inactive: "The Slack app was removed from its workspace",
-    not_in_channel: "The bot isn't in that channel. Invite it with /invite first",
-    channel_not_found: "Slack can't find that channel, or the bot can't see it",
-    user_not_found: "Slack can't find that user",
-    message_not_found: "Slack can't find that message",
-    is_archived: "That channel is archived",
-    expired_trigger_id: "Slack only lets a modal open within 3 seconds of what started it, and those passed",
-    invalid_trigger_id: "Slack doesn't know that interaction",
-    name_taken: "A channel already has that name",
-    invalid_name_specials: "Channel names are lowercase letters, numbers, hyphens and underscores",
-    invalid_name_maxlength: "Channel names are at most 80 characters",
-    already_in_channel: "They're already in that channel",
-    cant_kick_self: "The bot can't remove itself. Leave the channel instead",
-    cant_update_message: "The bot can only edit its own messages",
-    cant_delete_message: "The bot can only delete its own messages",
-    already_reacted: "The bot already reacted with that emoji",
-    no_reaction: "The bot hasn't reacted with that emoji",
-    invalid_name: "Slack doesn't know that emoji",
-    already_pinned: "That message is already pinned",
-    no_pin: "That message isn't pinned",
-    time_in_past: "That time has already passed",
-    time_too_far: "Slack schedules messages at most 120 days ahead",
-};
+function refusal(code: string): string | undefined {
+    switch (code) {
+        case "invalid_auth":
+            return t("slack.refusals.invalidAuth");
+        case "not_authed":
+            return t("slack.refusals.notAuthed");
+        case "token_revoked":
+            return t("slack.refusals.tokenRevoked");
+        case "token_expired":
+            return t("slack.refusals.tokenExpired");
+        case "account_inactive":
+            return t("slack.refusals.accountInactive");
+        case "not_in_channel":
+            return t("slack.refusals.notInChannel");
+        case "channel_not_found":
+            return t("slack.refusals.channelNotFound");
+        case "user_not_found":
+            return t("slack.refusals.userNotFound");
+        case "message_not_found":
+            return t("slack.refusals.messageNotFound");
+        case "is_archived":
+            return t("slack.refusals.isArchived");
+        case "expired_trigger_id":
+            return t("slack.refusals.expiredTriggerId");
+        case "invalid_trigger_id":
+            return t("slack.refusals.invalidTriggerId");
+        case "name_taken":
+            return t("slack.refusals.nameTaken");
+        case "invalid_name_specials":
+            return t("slack.refusals.invalidNameSpecials");
+        case "invalid_name_maxlength":
+            return t("slack.refusals.invalidNameMaxlength");
+        case "already_in_channel":
+            return t("slack.refusals.alreadyInChannel");
+        case "cant_kick_self":
+            return t("slack.refusals.cantKickSelf");
+        case "cant_update_message":
+            return t("slack.refusals.cantUpdateMessage");
+        case "cant_delete_message":
+            return t("slack.refusals.cantDeleteMessage");
+        case "already_reacted":
+            return t("slack.refusals.alreadyReacted");
+        case "no_reaction":
+            return t("slack.refusals.noReaction");
+        case "invalid_name":
+            return t("slack.refusals.invalidName");
+        case "already_pinned":
+            return t("slack.refusals.alreadyPinned");
+        case "no_pin":
+            return t("slack.refusals.noPin");
+        case "time_in_past":
+            return t("slack.refusals.timeInPast");
+        case "time_too_far":
+            return t("slack.refusals.timeTooFar");
+    }
+    return undefined;
+}
 
 /** Why a Slack token can't run its bot; null for an error that can pass (the network). */
 export function fatalSlackReason(err: unknown): string | null {
     const code = (err as { data?: { error?: unknown } } | null)?.data?.error;
-    return typeof code === "string" && ["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"].includes(code) ? REFUSALS[code]! : null;
+    return typeof code === "string" && ["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"].includes(code) ? refusal(code)! : null;
 }
 
 /** A Slack failure as a sentence. */
@@ -104,16 +134,16 @@ export function slackError(err: unknown): string {
         case "slack_webapi_platform_error": {
             const code = String(failure.data?.error ?? "");
             if (code === "missing_scope") {
-                return `The Slack app is missing the ${String(failure.data?.needed ?? "")} scope. Add it in the app's OAuth & Permissions, then reinstall the app`;
+                return t("slack.apiErrors.missingScope", { scope: String(failure.data?.needed ?? "") });
             }
-            return REFUSALS[code] ?? `Slack refused it: ${code}`;
+            return refusal(code) ?? t("slack.apiErrors.refused", { code });
         }
         case "slack_webapi_request_error":
-            return `Slack couldn't be reached: ${errorMessage(failure.original ?? err)}`;
+            return t("platforms.unreachable", { platform: "Slack", error: errorMessage(failure.original ?? err) });
         case "slack_webapi_http_error":
-            return `Slack answered ${String(failure.statusCode)}`;
+            return t("slack.apiErrors.answered", { status: String(failure.statusCode) });
         case "slack_webapi_rate_limited_error":
-            return `Slack is rate limiting the bot; try again in ${String(failure.retryAfter)} seconds`;
+            return t("slack.apiErrors.rateLimited", { seconds: String(failure.retryAfter) });
     }
     return errorMessage(err);
 }

@@ -11,6 +11,7 @@
 //   commands.ts      making and removing slash commands
 //   lifecycle.ts     adding, starting, switching, re-tokening, deleting a bot
 //   calls.ts         the page's calls and the panel's bot blocks
+import { t } from "./lang";
 import { definePanelService, errorMessage } from "@mileniumhq/paperapi";
 import { botCreatorContract } from "./contract";
 import { bots, panel, publish, reportFailure } from "./registry";
@@ -46,7 +47,7 @@ function readBotsAgain(): Promise<void> {
             throw err;
         }
         panel.botsError = null;
-        await forgetStrayTokens().catch(reportFailure("Tokens no bot holds couldn't be forgotten"));
+        await forgetStrayTokens().catch(reportFailure(t("service.strayTokens")));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);
@@ -76,7 +77,7 @@ export const botService = definePanelService({
         }
         // the types first: every bot's blocks use them
         await registerPanelBlocks(blocksBots);
-        await forgetStrayTokens().catch(reportFailure("Tokens no bot holds couldn't be forgotten"));
+        await forgetStrayTokens().catch(reportFailure(t("service.strayTokens")));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);

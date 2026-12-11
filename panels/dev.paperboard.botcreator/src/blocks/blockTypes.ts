@@ -1,6 +1,7 @@
 // The types every Discord bot's blocks share (a Channel, a User, a
 // Message...), with the fields Blocks reads off them, and the ids they are
 // typed as. Telegram's and Slack's are in their own folders.
+import { t } from "../lang";
 import type { Client } from "discord.js";
 import type { BlockTypeDefinition } from "@mileniumhq/paperapi";
 import { memberRoles, messageReactions, pinnedMessages, pollResults, roleMembers } from "../botOps";
@@ -29,7 +30,7 @@ const MENTION = /^<(?:#|@!?|@&)(\d+)>$/;
 export function idOf(value: unknown, what: string): string {
     const text = typeof value === "string" ? value.trim() : "";
     const id = MENTION.exec(text)?.[1] ?? text;
-    if (!SNOWFLAKE_PATTERN.test(id)) throw new Error(`"${text}" isn't a ${what} ID`);
+    if (!SNOWFLAKE_PATTERN.test(id)) throw new Error(t("discord.errors.isntAId", { text, what }));
     return id;
 }
 
@@ -38,7 +39,7 @@ export function optionalId(value: unknown, what: string): string | undefined {
 }
 
 export function messageRef(value: MessageRef): MessageRef {
-    return { id: idOf(value.id, "Message"), channel: idOf(value.channel, "Channel") };
+    return { id: idOf(value.id, t("discord.shared.idKinds.message")), channel: idOf(value.channel, t("discord.shared.idKinds.channel")) };
 }
 
 export const ref = (message: { id: string; channelId: string }): MessageRef => ({ id: message.id, channel: message.channelId });
@@ -51,7 +52,7 @@ export type ConnectedClients = (bot?: string) => Client[];
 /** The servers the clients are in, once each, and whether there's more than one (so a choice names its server). */
 function guildsOf(clients: Client[]) {
     const guilds = [...new Map(clients.flatMap((c) => [...c.guilds.cache.values()].map((g) => [g.id, g] as const))).values()];
-    return { guilds, named: (label: string, guild: { name: string }) => (guilds.length > 1 ? `${label} (${guild.name})` : label) };
+    return { guilds, named: (label: string, guild: { name: string }) => (guilds.length > 1 ? t("discord.shared.labelInServer", { label, server: guild.name }) : label) };
 }
 
 /** A Discord channel category: it holds channels, nothing is sent to it. */
@@ -64,42 +65,42 @@ async function locate<T>(
     fetch?: (client: Client) => Promise<T | null | undefined>,
 ): Promise<{ client: Client; found: T }> {
     const live = clients();
-    if (!live.length) throw new Error(`No bot is connected to look up ${what}`);
+    if (!live.length) throw new Error(t("discord.errors.noBotIsConnectedTo", { what }));
     for (const client of live) {
         const found = cached(client);
         if (found) return { client, found };
     }
-    if (!fetch) throw new Error(`None of the connected bots can see ${what}`);
+    if (!fetch) throw new Error(t("discord.errors.noneOfTheConnectedBots", { what }));
     const problems: string[] = [];
     for (const client of live) {
         try {
             const found = await fetch(client);
             if (found) return { client, found };
-            problems.push(`${what} not found`);
+            problems.push(t("discord.shared.notFound", { what }));
         } catch (err) {
             problems.push(errorMessage(err));
         }
     }
-    throw new Error(`None of the connected bots can see ${what}: ${[...new Set(problems)].join("; ")}`);
+    throw new Error(t("discord.errors.noneOfTheConnectedBots2", { what, problems: [...new Set(problems)].join("; ") }));
 }
 
 function finder(clients: ConnectedClients) {
     return {
         server: (value: unknown) => {
-            const id = idOf(value, "Server");
-            return locate(clients, `server ${id}`, (c) => c.guilds.cache.get(id));
+            const id = idOf(value, t("discord.shared.idKinds.server"));
+            return locate(clients, t("discord.shared.lookups.server", { id }), (c) => c.guilds.cache.get(id));
         },
         channel: (value: unknown) => {
-            const id = idOf(value, "Channel");
-            return locate(clients, `channel ${id}`, (c) => c.channels.cache.get(id), (c) => c.channels.fetch(id));
+            const id = idOf(value, t("discord.shared.idKinds.channel"));
+            return locate(clients, t("discord.shared.lookups.channel", { id }), (c) => c.channels.cache.get(id), (c) => c.channels.fetch(id));
         },
         user: (value: unknown) => {
-            const id = idOf(value, "User");
-            return locate(clients, `user ${id}`, (c) => c.users.cache.get(id), (c) => c.users.fetch(id));
+            const id = idOf(value, t("discord.shared.idKinds.user"));
+            return locate(clients, t("discord.shared.lookups.user", { id }), (c) => c.users.cache.get(id), (c) => c.users.fetch(id));
         },
         role: (value: unknown) => {
-            const id = idOf(value, "Role");
-            return locate(clients, `role ${id}`, (c) => {
+            const id = idOf(value, t("discord.shared.idKinds.role"));
+            return locate(clients, t("discord.shared.lookups.role", { id }), (c) => {
                 for (const guild of c.guilds.cache.values()) {
                     const role = guild.roles.cache.get(id);
                     if (role) return role;
@@ -108,7 +109,7 @@ function finder(clients: ConnectedClients) {
             });
         },
         member: async (value: MemberRef) => {
-            const user = idOf(value.user, "User");
+            const user = idOf(value.user, t("discord.shared.idKinds.user"));
             const { client, found: guild } = await finder(clients).server(value.server);
             return { client, found: await guild.members.fetch(user) };
         },
@@ -129,25 +130,25 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
     return [
         {
             id: "server",
-            name: "Server",
+            name: t("discord.types.server.name"),
             icon: "dns",
-            description: "A Discord server, by its ID",
+            description: t("discord.types.server.description"),
             base: "text",
             // the servers the block's bot is in, or any bot's
             choices: ({ project }) => guildsOf(clients(project)).guilds.map((g) => ({ label: g.name, value: g.id })),
             fields: {
-                name: { type: "text", name: "Name", resolve: async (v: string) => (await find.server(v)).found.name },
-                "member-count": { type: "number", name: "Member Count", resolve: async (v: string) => (await find.server(v)).found.memberCount },
-                owner: { type: "user", name: "Owner", resolve: async (v: string) => (await find.server(v)).found.ownerId },
+                name: { type: "text", name: t("names.name"), resolve: async (v: string) => (await find.server(v)).found.name },
+                "member-count": { type: "number", name: t("names.memberCount"), resolve: async (v: string) => (await find.server(v)).found.memberCount },
+                owner: { type: "user", name: t("discord.types.server.fields.owner.name"), resolve: async (v: string) => (await find.server(v)).found.ownerId },
                 channels: {
                     type: "list<channel>",
-                    name: "Channels",
+                    name: t("discord.types.server.fields.channels.name"),
                     resolve: async (v: string) => [...(await find.server(v)).found.channels.cache.keys()],
                 },
                 roles: {
                     type: "list<role>",
-                    name: "Roles",
-                    description: "Highest first, without the everyone role",
+                    name: t("names.roles"),
+                    description: t("descriptions.highestFirstWithoutTheEveryone"),
                     resolve: async (v: string) => {
                         const guild = (await find.server(v)).found;
                         return [...guild.roles.cache.values()].filter((r) => r.id !== guild.id).sort((a, b) => b.position - a.position).map((r) => r.id);
@@ -157,9 +158,9 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
         },
         {
             id: "channel",
-            name: "Channel",
+            name: t("discord.types.channel.name"),
             icon: "tag",
-            description: "A Discord channel or thread, by its ID",
+            description: t("discord.types.channel.description"),
             base: "text",
             choices: ({ project }) => {
                 const { guilds, named } = guildsOf(clients(project));
@@ -173,44 +174,44 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
             fields: {
                 name: {
                     type: "text",
-                    name: "Name",
+                    name: t("names.name"),
                     resolve: async (v: string) => {
                         const channel = await channelOf(v);
-                        if (typeof channel.name !== "string") throw new Error(`Channel ${channel.id} has no name: it's a direct message`);
+                        if (typeof channel.name !== "string") throw new Error(t("discord.errors.channelHasNoNameIts", { id: channel.id }));
                         return channel.name;
                     },
                 },
                 kind: {
                     type: "text",
-                    name: "Kind",
-                    description: "text, voice, category, announcement, stage, forum, media or other",
+                    name: t("names.kind"),
+                    description: t("descriptions.textVoiceCategoryAnnouncementStage"),
                     resolve: async (v: string) => describeChannelKind(Number((await channelOf(v)).type)),
                 },
                 topic: {
                     type: "text",
-                    name: "Topic",
-                    description: "None when it has none",
+                    name: t("names.topic"),
+                    description: t("descriptions.noneWhenItHasNone"),
                     optional: true,
                     resolve: async (v: string) => {
                         const channel = await channelOf(v);
-                        if (!("topic" in channel)) throw new Error(`Channel ${channel.id} is a kind that has no topic`);
+                        if (!("topic" in channel)) throw new Error(t("discord.errors.channelIsAKindThat", { id: channel.id }));
                         return channel.topic || null;
                     },
                 },
                 server: {
                     type: "server",
-                    name: "Server",
+                    name: t("names.server"),
                     resolve: async (v: string) => {
                         const channel = await channelOf(v);
-                        if (!channel.guildId) throw new Error(`Channel ${channel.id} isn't in a server: it's a direct message`);
+                        if (!channel.guildId) throw new Error(t("discord.errors.channelIsntInAServer", { id: channel.id }));
                         return channel.guildId;
                     },
                 },
-                mention: { type: "text", name: "Mention", resolve: (v: string) => `<#${idOf(v, "Channel")}>` },
+                mention: { type: "text", name: t("names.mention"), resolve: (v: string) => `<#${idOf(v, t("discord.shared.idKinds.channel"))}>` },
                 "pinned-messages": {
                     type: "list<message>",
-                    name: "Pinned Messages",
-                    description: "Newest pin first",
+                    name: t("discord.types.channel.fields.pinnedMessages.name"),
+                    description: t("discord.types.channel.fields.pinnedMessages.description"),
                     resolve: async (v: string) => {
                         const { client, found } = await find.channel(v);
                         return (await pinnedMessages(client, found.id)).map((pin) => ref(pin.message));
@@ -220,62 +221,62 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
         },
         {
             id: "user",
-            name: "User",
+            name: t("discord.types.user.name"),
             icon: "person",
-            description: "A Discord user, by their ID",
+            description: t("discord.types.user.description"),
             base: "text",
             fields: {
-                username: { type: "text", name: "Username", resolve: async (v: string) => (await find.user(v)).found.username },
-                "display-name": { type: "text", name: "Display Name", resolve: async (v: string) => (await find.user(v)).found.displayName },
-                "is-bot": { type: "boolean", name: "Is a Bot", resolve: async (v: string) => (await find.user(v)).found.bot },
-                avatar: { type: "url", name: "Avatar", resolve: async (v: string) => (await find.user(v)).found.displayAvatarURL() },
-                mention: { type: "text", name: "Mention", resolve: (v: string) => `<@${idOf(v, "User")}>` },
+                username: { type: "text", name: t("names.username"), resolve: async (v: string) => (await find.user(v)).found.username },
+                "display-name": { type: "text", name: t("names.displayName"), resolve: async (v: string) => (await find.user(v)).found.displayName },
+                "is-bot": { type: "boolean", name: t("names.isABot"), resolve: async (v: string) => (await find.user(v)).found.bot },
+                avatar: { type: "url", name: t("names.avatar"), resolve: async (v: string) => (await find.user(v)).found.displayAvatarURL() },
+                mention: { type: "text", name: t("names.mention"), resolve: (v: string) => `<@${idOf(v, t("discord.shared.idKinds.user"))}>` },
             },
         },
         {
             id: "member",
-            name: "Member",
+            name: t("discord.types.member.name"),
             icon: "badge",
-            description: "A user as a member of one server",
+            description: t("discord.types.member.description"),
             base: "object",
             fields: {
-                user: { type: "user", name: "User" },
-                server: { type: "server", name: "Server" },
+                user: { type: "user", name: t("names.user") },
+                server: { type: "server", name: t("names.server") },
                 nickname: {
                     type: "text",
-                    name: "Nickname",
-                    description: "None when they have none",
+                    name: t("names.nickname"),
+                    description: t("descriptions.noneWhenTheyHaveNone"),
                     optional: true,
                     resolve: async (v: MemberRef) => (await find.member(v)).found.nickname || null,
                 },
-                "display-name": { type: "text", name: "Display Name", resolve: async (v: MemberRef) => (await find.member(v)).found.displayName },
+                "display-name": { type: "text", name: t("names.displayName"), resolve: async (v: MemberRef) => (await find.member(v)).found.displayName },
                 roles: {
                     type: "list<role>",
-                    name: "Roles",
-                    description: "Highest first, without the everyone role",
+                    name: t("names.roles"),
+                    description: t("descriptions.highestFirstWithoutTheEveryone"),
                     resolve: async (v: MemberRef) => memberRoles((await find.member(v)).found).map((role) => role.id),
                 },
                 "joined-at": {
                     type: "timestamp",
-                    name: "Joined At",
+                    name: t("discord.types.member.fields.joinedAt.name"),
                     resolve: async (v: MemberRef) => {
                         const member = (await find.member(v)).found;
-                        if (member.joinedTimestamp === null) throw new Error(`Discord didn't say when ${member.user.username} joined`);
+                        if (member.joinedTimestamp === null) throw new Error(t("discord.errors.discordDidntSayWhenJoined", { username: member.user.username }));
                         return member.joinedTimestamp;
                     },
                 },
                 "timed-out": {
                     type: "boolean",
-                    name: "Is Timed Out",
+                    name: t("discord.types.member.fields.timedOut.name"),
                     resolve: async (v: MemberRef) => ((await find.member(v)).found.communicationDisabledUntilTimestamp ?? 0) > Date.now(),
                 },
-                "in-voice": { type: "boolean", name: "Is in Voice", resolve: async (v: MemberRef) => Boolean((await find.member(v)).found.voice.channelId) },
+                "in-voice": { type: "boolean", name: t("discord.types.member.fields.inVoice.name"), resolve: async (v: MemberRef) => Boolean((await find.member(v)).found.voice.channelId) },
                 "voice-channel": {
                     type: "channel",
-                    name: "Voice Channel",
+                    name: t("names.voiceChannel"),
                     resolve: async (v: MemberRef) => {
                         const member = (await find.member(v)).found;
-                        if (!member.voice.channelId) throw new Error(`${member.user.username} isn't in a voice channel`);
+                        if (!member.voice.channelId) throw new Error(t("discord.errors.isntInAVoiceChannel", { username: member.user.username }));
                         return member.voice.channelId;
                     },
                 },
@@ -283,9 +284,9 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
         },
         {
             id: "role",
-            name: "Role",
+            name: t("discord.types.role.name"),
             icon: "workspace_premium",
-            description: "A role in a Discord server, by its ID",
+            description: t("discord.types.role.description"),
             base: "text",
             // highest first, without the everyone role, as a server's Roles reads
             choices: ({ project }) => {
@@ -298,13 +299,13 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
                 );
             },
             fields: {
-                name: { type: "text", name: "Name", resolve: async (v: string) => (await find.role(v)).found.name },
-                color: { type: "color", name: "Color", resolve: async (v: string) => (await find.role(v)).found.hexColor },
-                server: { type: "server", name: "Server", resolve: async (v: string) => (await find.role(v)).found.guild.id },
-                mention: { type: "text", name: "Mention", resolve: (v: string) => `<@&${idOf(v, "Role")}>` },
+                name: { type: "text", name: t("names.name"), resolve: async (v: string) => (await find.role(v)).found.name },
+                color: { type: "color", name: t("names.color"), resolve: async (v: string) => (await find.role(v)).found.hexColor },
+                server: { type: "server", name: t("names.server"), resolve: async (v: string) => (await find.role(v)).found.guild.id },
+                mention: { type: "text", name: t("names.mention"), resolve: (v: string) => `<@&${idOf(v, t("discord.shared.idKinds.role"))}>` },
                 "member-count": {
                     type: "number",
-                    name: "Member Count",
+                    name: t("names.memberCount"),
                     resolve: async (v: string) => {
                         const { client, found } = await find.role(v);
                         return (await roleMembers(client, found.id, found.guild.id)).total;
@@ -312,8 +313,8 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
                 },
                 members: {
                     type: "list<user>",
-                    name: "Members",
-                    description: "The first 100",
+                    name: t("discord.types.role.fields.members.name"),
+                    description: t("discord.types.role.fields.members.description"),
                     resolve: async (v: string) => {
                         const { client, found } = await find.role(v);
                         return (await roleMembers(client, found.id, found.guild.id)).members.map((m) => m.id);
@@ -323,21 +324,21 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
         },
         {
             id: "message",
-            name: "Message",
+            name: t("discord.types.message.name"),
             icon: "chat",
-            description: "A Discord message, by its ID and its channel",
+            description: t("discord.types.message.description"),
             base: "object",
             fields: {
-                id: { type: "text", name: "ID" },
-                channel: { type: "channel", name: "Channel" },
-                content: { type: "text", name: "Content", resolve: async (v: MessageRef) => (await find.message(v)).found.content ?? "" },
-                author: { type: "user", name: "Author", resolve: async (v: MessageRef) => (await find.message(v)).found.author.id },
-                "sent-at": { type: "timestamp", name: "Sent At", resolve: async (v: MessageRef) => (await find.message(v)).found.createdTimestamp },
-                link: { type: "url", name: "Link", resolve: async (v: MessageRef) => (await find.message(v)).found.url },
-                pinned: { type: "boolean", name: "Is Pinned", resolve: async (v: MessageRef) => Boolean((await find.message(v)).found.pinned) },
+                id: { type: "text", name: t("names.iD") },
+                channel: { type: "channel", name: t("names.channel") },
+                content: { type: "text", name: t("names.content"), resolve: async (v: MessageRef) => (await find.message(v)).found.content ?? "" },
+                author: { type: "user", name: t("names.author"), resolve: async (v: MessageRef) => (await find.message(v)).found.author.id },
+                "sent-at": { type: "timestamp", name: t("discord.types.message.fields.sentAt.name"), resolve: async (v: MessageRef) => (await find.message(v)).found.createdTimestamp },
+                link: { type: "url", name: t("names.link"), resolve: async (v: MessageRef) => (await find.message(v)).found.url },
+                pinned: { type: "boolean", name: t("discord.types.message.fields.pinned.name"), resolve: async (v: MessageRef) => Boolean((await find.message(v)).found.pinned) },
                 reactions: {
                     type: "list<reaction>",
-                    name: "Reactions",
+                    name: t("discord.types.message.fields.reactions.name"),
                     resolve: async (v: MessageRef) => {
                         const { client, ref: at } = await find.message(v);
                         return (await messageReactions(client, at.channel, at.id)).map((r) => ({ emoji: r.emoji, count: r.count, users: r.users.map((u) => u.userId) }));
@@ -345,7 +346,7 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
                 },
                 poll: {
                     type: "poll",
-                    name: "Poll",
+                    name: t("names.poll"),
                     resolve: async (v: MessageRef) => {
                         const { client, ref: at } = await find.message(v);
                         return pollResults(client, at.channel, at.id);
@@ -355,46 +356,46 @@ export function blockTypes(clients: ConnectedClients): BlockTypeDefinition[] {
         },
         {
             id: "reaction",
-            name: "Reaction",
+            name: t("discord.types.reaction.name"),
             icon: "add_reaction",
-            description: "One emoji on a message, how many reacted with it, and who (the first 100)",
+            description: t("discord.types.reaction.description"),
             base: "object",
             fields: {
-                emoji: { type: "text", name: "Emoji" },
-                count: { type: "number", name: "Count" },
-                users: { type: "list<user>", name: "Users" },
+                emoji: { type: "text", name: t("names.emoji") },
+                count: { type: "number", name: t("names.count") },
+                users: { type: "list<user>", name: t("discord.types.reaction.fields.users.name") },
             },
         },
         {
             id: "poll",
-            name: "Poll",
+            name: t("discord.types.poll.name"),
             icon: "ballot",
             base: "object",
             fields: {
-                question: { type: "text", name: "Question" },
-                closed: { type: "boolean", name: "Is Closed" },
-                answers: { type: "list<poll-answer>", name: "Answers" },
+                question: { type: "text", name: t("names.question") },
+                closed: { type: "boolean", name: t("discord.types.poll.fields.closed.name") },
+                answers: { type: "list<poll-answer>", name: t("names.answers") },
             },
         },
         {
             id: "poll-answer",
-            name: "Poll Answer",
+            name: t("discord.types.pollAnswer.name"),
             icon: "how_to_vote",
             base: "object",
             fields: {
-                text: { type: "text", name: "Text" },
-                votes: { type: "number", name: "Votes" },
+                text: { type: "text", name: t("names.text") },
+                votes: { type: "number", name: t("discord.types.pollAnswer.fields.votes.name") },
             },
         },
         {
             id: "interaction",
-            name: "Interaction",
+            name: t("discord.types.interaction.name"),
             icon: "reply",
-            description: "A slash command, click or form waiting for the bot's answer",
+            description: t("discord.types.interaction.description"),
             base: "text",
         },
-        { id: "embed", name: "Embed", icon: "article", description: "A rich box of text for a message", base: "object" },
-        { id: "component", name: "Component", icon: "smart_button", description: "A button, a menu, or a row of them, for a message", base: "object" },
-        { id: "text-field", name: "Text Field", icon: "text_fields", description: "A question in a modal", base: "object" },
+        { id: "embed", name: t("discord.types.embed.name"), icon: "article", description: t("discord.types.embed.description"), base: "object" },
+        { id: "component", name: t("discord.types.component.name"), icon: "smart_button", description: t("discord.types.component.description"), base: "object" },
+        { id: "text-field", name: t("discord.types.textField.name"), icon: "text_fields", description: t("discord.types.textField.description"), base: "object" },
     ];
 }
