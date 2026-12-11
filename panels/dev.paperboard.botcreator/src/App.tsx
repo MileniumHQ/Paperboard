@@ -7,9 +7,9 @@ import {
     PaperComputerAway,
     PaperFlex,
     PaperPanel,
-    PaperMenu,
-    PaperMenuItem,
-    PaperMenuLabel,
+    PaperList,
+    PaperListItem,
+    PaperListLabel,
     PaperInterfaceGroup,
     PaperInterfaceItem,
     PaperSlidePage,
@@ -47,7 +47,8 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
         <BotContext.Provider value={service}>
         <PaperComputerAway why={away()} leave={props.compact || hostBars() ? undefined : { label: "All bots", onClick: () => props.onHome() }}>
         <PaperPanel>
-            <PaperMenu
+            <PaperList
+                variant="menu"
                 name="botMenu"
                 value={activeTab()}
                 onValueChange={(val) => {
@@ -57,30 +58,30 @@ function BotView(props: { opened: string; bots: BotsState; compact: boolean; onH
             >
                 {/* on a phone the page's own bar goes back, and says whose bot this is, as the app's does */}
                 <Show when={!props.compact && !hostBars()}>
-                    <PaperMenuItem value={HOME_ENTRY} icon="arrow_back">
+                    <PaperListItem value={HOME_ENTRY} icon="arrow_back">
                         All bots
-                    </PaperMenuItem>
-                    <PaperMenuLabel>{bot().name}</PaperMenuLabel>
+                    </PaperListItem>
+                    <PaperListLabel>{bot().name}</PaperListLabel>
                 </Show>
-                <PaperMenuItem value="overview" icon="dashboard">
+                <PaperListItem value="overview" icon="dashboard">
                     Overview
-                </PaperMenuItem>
-                <PaperMenuItem value="commands" icon="terminal">
+                </PaperListItem>
+                <PaperListItem value="commands" icon="terminal">
                     Commands
-                </PaperMenuItem>
+                </PaperListItem>
                 {/* servers and invite links are Discord's */}
                 <Show when={bot().platform === "discord"}>
-                    <PaperMenuItem value="servers" icon="dns">
+                    <PaperListItem value="servers" icon="dns">
                         Servers
-                    </PaperMenuItem>
-                    <PaperMenuItem value="invite" icon="person_add">
+                    </PaperListItem>
+                    <PaperListItem value="invite" icon="person_add">
                         Invite
-                    </PaperMenuItem>
+                    </PaperListItem>
                 </Show>
-                <PaperMenuItem value="config" icon="settings">
+                <PaperListItem value="config" icon="settings">
                     Configuration
-                </PaperMenuItem>
-            </PaperMenu>
+                </PaperListItem>
+            </PaperList>
 
             <PaperInterfaceGroup value={activeTab()}>
                 <PaperInterfaceItem value="overview">

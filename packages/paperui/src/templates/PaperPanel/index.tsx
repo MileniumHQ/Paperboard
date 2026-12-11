@@ -8,7 +8,7 @@ import {
     type JSX,
     type ParentProps,
 } from "solid-js";
-import { PaperPanelContext, type PaperPanelEntry } from "../../contexts/panel";
+import { PaperPanelContext, PaperPanelNavContext, type PaperPanelEntry } from "../../contexts/panel";
 import { cx } from "../../utils/cx";
 
 export interface PaperPanelProps extends JSX.HTMLAttributes<HTMLDivElement> {
@@ -26,7 +26,7 @@ export const PAPER_PANEL_COMPACT_WIDTH = 520;
  * The panel shell:
  *
  *   <PaperPanel>
- *       <PaperMenu>...</PaperMenu>
+ *       <PaperList variant="menu">...</PaperList>
  *       <PaperInterfaceGroup>...</PaperInterfaceGroup>
  *   </PaperPanel>
  *
@@ -119,9 +119,11 @@ export function PaperPanel(props: ParentProps<PaperPanelProps>) {
                 },
             }}
         >
-            <div ref={ref} {...rest} class={className()} classList={local.classList}>
-                {local.children}
-            </div>
+            <PaperPanelNavContext.Provider value={true}>
+                <div ref={ref} {...rest} class={className()} classList={local.classList}>
+                    {local.children}
+                </div>
+            </PaperPanelNavContext.Provider>
         </PaperPanelContext.Provider>
     );
 }

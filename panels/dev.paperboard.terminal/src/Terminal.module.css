@@ -50,7 +50,7 @@
 }
 
 /* tabs wider than the strip scroll by finger, wheel or drag, with no bar
- * drawn under them (PaperMenu's tab row does the same), fading at any edge
+ * drawn under them (a menu PaperList's tab strip does the same), fading at any edge
  * that has more tabs past it */
 .tabs {
     scrollbar-width: none;

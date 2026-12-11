@@ -17,10 +17,10 @@ import {
     PaperIcon,
     PaperInterfaceGroup,
     PaperInterfaceItem,
-    PaperMenu,
-    PaperMenuAction,
-    PaperMenuItem,
-    PaperMenuLabel,
+    PaperList,
+    PaperListAction,
+    PaperListItem,
+    PaperListLabel,
     PaperModal,
     PaperPanel,
     PaperText,
@@ -341,7 +341,7 @@ export default function App() {
         return [on, how].filter(Boolean).join(" · ") || undefined;
     };
     const entry = (place: PlacedPlace) => (
-        <PaperMenuItem
+        <PaperListItem
             value={place.key}
             icon={placeIcon(place, places.several())}
             description={note(place)}
@@ -350,56 +350,56 @@ export default function App() {
             {...(place.away || !place.available ? {} : entryDrop.handlers("", place.key))}
         >
             {place.title}
-        </PaperMenuItem>
+        </PaperListItem>
     );
 
     return (
         <PaperPanel>
-            <PaperMenu name="places" aria-label="Places" value={open()} onValueChange={(value) => choose(String(value))}>
+            <PaperList variant="menu" name="places" aria-label="Places" value={open()} onValueChange={(value) => choose(String(value))}>
                 <For each={owns()}>{entry}</For>
-                <PaperMenuItem value={RECENTS} icon="schedule">
+                <PaperListItem value={RECENTS} icon="schedule">
                     Recents
-                </PaperMenuItem>
-                <PaperMenuItem value={STARRED} icon="star">
+                </PaperListItem>
+                <PaperListItem value={STARRED} icon="star">
                     Starred
-                </PaperMenuItem>
-                <PaperMenuItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
+                </PaperListItem>
+                <PaperListItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
                     Trash
-                </PaperMenuItem>
+                </PaperListItem>
                 <Show when={disks().length > 0}>
-                    <PaperMenuLabel>Drives</PaperMenuLabel>
+                    <PaperListLabel>Drives</PaperListLabel>
                     <For each={disks()}>{entry}</For>
                 </Show>
-                <PaperMenuLabel>Folders</PaperMenuLabel>
+                <PaperListLabel>Folders</PaperListLabel>
                 <For each={folders()}>{entry}</For>
-                <PaperMenuAction icon="add" onClick={() => setLinking(true)}>
+                <PaperListAction icon="add" onClick={() => setLinking(true)}>
                     Link a folder
-                </PaperMenuAction>
+                </PaperListAction>
                 <Show when={places.protections().length > 0 || backups.panels().length > 0 || backups.failure() !== null}>
-                    <PaperMenuLabel>Backups</PaperMenuLabel>
+                    <PaperListLabel>Backups</PaperListLabel>
                     <Show when={places.protections().length > 0}>
-                        <PaperMenuItem value={PROTECTED} icon="shield" description={failingNote()}>
+                        <PaperListItem value={PROTECTED} icon="shield" description={failingNote()}>
                             Backed Up Folders
-                        </PaperMenuItem>
+                        </PaperListItem>
                     </Show>
                     <For
                         each={backups.panels()}
                         fallback={
                             <Show when={backups.failure() !== null}>
-                                <PaperMenuItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
+                                <PaperListItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
                                     Can't be read
-                                </PaperMenuItem>
+                                </PaperListItem>
                             </Show>
                         }
                     >
                         {(panel) => (
-                            <PaperMenuItem value={panel.key} icon={panel.icon ? <PaperIcon src={panel.icon} /> : "settings_backup_restore"}>
+                            <PaperListItem value={panel.key} icon={panel.icon ? <PaperIcon src={panel.icon} /> : "settings_backup_restore"}>
                                 {panel.name}
-                            </PaperMenuItem>
+                            </PaperListItem>
                         )}
                     </For>
                 </Show>
-            </PaperMenu>
+            </PaperList>
 
             <PaperInterfaceGroup value={open()}>
                 <For each={places.all()}>

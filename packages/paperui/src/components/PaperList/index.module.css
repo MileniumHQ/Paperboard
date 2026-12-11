@@ -1,4 +1,6 @@
 .PaperList {
+    /* how far an item in a section steps in */
+    --list-indent: calc(var(--list-indent-level, 0) * var(--paper-uigap));
     gap: 0;
     padding: 0;
     width: var(--paper-size-sidebar);
@@ -80,6 +82,7 @@
 /* a group label between items, aligned with their text */
 .PaperListLabel {
     padding: var(--paper-uigap-threefourths);
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
 }
 
 .PaperList.reorderable .PaperListItem {
@@ -277,4 +280,217 @@
 
 .PaperList.compact .listIcon {
     font-size: var(--paper-icon-size-small);
+}
+
+/* an item in a section steps in; after every padding rule above, so each
+   keeps it */
+.PaperList .PaperListItem.PaperListItem {
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
+}
+
+/* a link item looks like any other item */
+.link {
+    text-decoration: none;
+    color: inherit;
+}
+
+/* an action item is a button that looks like any other item */
+.action {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+}
+
+/* PaperIcon pulls itself in inside a button for PaperButton's padding;
+   an action row lines its icon up with the other rows instead. */
+.action .listIcon {
+    margin-inline: 0;
+}
+
+/* embedded: inside a host that already frames it. No border, surface or
+   scrolling of its own, the host's width, and only as tall as its rows. */
+.PaperList.embedded {
+    box-sizing: border-box;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    height: auto;
+    overflow: visible;
+}
+
+/* A titled group that folds away */
+.PaperListSection {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.sectionHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
+    cursor: pointer;
+    color: var(--paper-text-subtle);
+    user-select: none;
+    transition:
+        background var(--paper-short-transition),
+        color var(--paper-short-transition);
+}
+
+@media (hover: hover) {
+    .sectionHeader:hover {
+        color: var(--paper-text);
+        background: color-mix(in srgb, var(--paper-contrast) 4%, transparent);
+    }
+    .sectionHeader:focus-visible {
+        outline: var(--paper-thickest-border-width) solid var(--paper-primary);
+        outline-offset: calc(-1 * var(--paper-thickest-border-width));
+    }
+}
+@media (hover: none) {
+    .sectionHeader:active:not([data-paper-press-out]) {
+        color: var(--paper-text);
+        background: color-mix(in srgb, var(--paper-contrast) 4%, transparent);
+    }
+}
+
+.sectionTitle {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.sectionChevron {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--paper-text-faint);
+    transition: transform var(--paper-short-transition) ease;
+}
+
+.sectionChevron.open {
+    transform: rotate(90deg);
+}
+
+.sectionContent {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+/* menu: rounded entries with no lines between them on the plain surface,
+   the chosen one filled with a tint of primary. For navigation. */
+.PaperList.menu {
+    box-sizing: border-box;
+    padding: var(--paper-uigap-half);
+    gap: var(--paper-uigap-onefourth);
+    background: var(--paper-surface);
+}
+
+.PaperList.menu.embedded {
+    background: transparent;
+}
+
+.PaperList.menu .PaperListSection,
+.PaperList.menu .sectionContent {
+    gap: var(--paper-uigap-onefourth);
+}
+
+.PaperList.menu .sectionHeader {
+    border-radius: var(--paper-border-radius);
+}
+
+.PaperList.menu .PaperListItem {
+    padding-top: var(--paper-uigap-half);
+    padding-bottom: var(--paper-uigap-half);
+    padding-right: var(--paper-uigap-half);
+    background: transparent;
+    outline: 0;
+    border-radius: var(--paper-border-radius);
+    color: var(--paper-text-subtle);
+}
+
+.PaperList.menu .PaperListItem::before {
+    display: none;
+}
+
+.PaperList.menu .PaperListLabel {
+    padding-top: var(--paper-uigap-threefourths);
+    padding-bottom: var(--paper-uigap-onefourth);
+}
+
+.PaperList.menu .listIcon {
+    font-size: var(--paper-icon-size-medium);
+    color: var(--paper-text-faint);
+    transition: color var(--paper-short-transition);
+}
+
+.PaperList.menu .itemText {
+    padding-top: var(--paper-border-width);
+}
+
+@media (hover: hover) {
+    .PaperList.menu:not(.static) .PaperListItem:where(:not(.disabled)):hover {
+        color: var(--paper-primary-ink);
+        background: color-mix(in srgb, var(--paper-primary) 5%, transparent);
+    }
+    .PaperList.menu:not(.static) .PaperListItem:where(:not(.disabled)):hover .listIcon {
+        color: var(--paper-primary-ink);
+    }
+    .PaperList.menu .PaperListItem:is(:has(> input:focus-visible), :focus-visible) {
+        outline: var(--paper-thickest-border-width) solid var(--paper-primary);
+        outline-offset: calc(-1 * var(--paper-thickest-border-width));
+    }
+}
+@media (hover: none) {
+    .PaperList.menu:not(.static) .PaperListItem:where(:not(.disabled)):active:not([data-paper-press-out]) {
+        color: var(--paper-primary-ink);
+        background: color-mix(in srgb, var(--paper-primary) 5%, transparent);
+    }
+    .PaperList.menu:not(.static) .PaperListItem:where(:not(.disabled)):active:not([data-paper-press-out]) .listIcon {
+        color: var(--paper-primary-ink);
+    }
+}
+
+.PaperList.menu .PaperListItem.selected {
+    background: color-mix(in srgb, var(--paper-primary) 10%, transparent);
+    color: var(--paper-primary-ink);
+}
+
+.PaperList.menu .PaperListItem.selected .listIcon {
+    color: var(--paper-primary-ink);
+}
+
+/* a menu's tab strip: a line under it, and it scrolls under a finger or a
+   trackpad with no scrollbar across its tabs */
+.PaperList.menu.horizontal {
+    padding: var(--paper-uigap-half);
+    gap: var(--paper-uigap-half);
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    scrollbar-width: none;
+}
+
+.PaperList.menu.horizontal.embedded,
+.PaperList.menu.horizontal.borderless {
+    border-bottom: 0;
+}
+
+.PaperList.menu.horizontal::-webkit-scrollbar {
+    display: none;
+}
+
+/* The phone layout: a PaperPanel's navigation is the whole panel, and its
+   items are full-width rows you tap to open. */
+.PaperList.phoneNav {
+    width: 100%;
+    border-right: 0;
+}
+
+.PaperList.phoneNav .PaperListItem.PaperListItem {
+    padding-top: var(--paper-uigap-threefourths);
+    padding-bottom: var(--paper-uigap-threefourths);
 }

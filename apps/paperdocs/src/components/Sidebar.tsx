@@ -1,7 +1,7 @@
 import {
-    PaperMenu,
-    PaperMenuItem,
-    PaperMenuSection,
+    PaperList,
+    PaperListItem,
+    PaperListSection,
 } from "@mileniumhq/paperui";
 import { For, Show } from "solid-js";
 import { subsectionsFor } from "../utils/routeUtils";
@@ -15,17 +15,18 @@ interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
     return (
         <Show when={props.section}>
-            <PaperMenu
+            <PaperList
+                variant="menu"
                 name="nav"
                 class="sticky-sidebar docs-sidebar"
                 value={props.pageKey}
             >
                 <For each={subsectionsFor(props.section)}>
                     {(sub) => (
-                        <PaperMenuSection title={sub.name} icon={sub.icon}>
+                        <PaperListSection title={sub.name} icon={sub.icon}>
                             <For each={sub.pages}>
                                 {(p) => (
-                                    <PaperMenuItem
+                                    <PaperListItem
                                         value={p.pageKey}
                                         href={docsPath(
                                             props.section,
@@ -33,13 +34,13 @@ export function Sidebar(props: SidebarProps) {
                                         )}
                                     >
                                         {p.name}
-                                    </PaperMenuItem>
+                                    </PaperListItem>
                                 )}
                             </For>
-                        </PaperMenuSection>
+                        </PaperListSection>
                     )}
                 </For>
-            </PaperMenu>
+            </PaperList>
         </Show>
     );
 }
