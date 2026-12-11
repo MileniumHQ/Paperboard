@@ -147,16 +147,16 @@ export function PaperSettingItem(props: ParentProps<PaperSettingItemProps>) {
             )}
             classList={local.classList}
         >
-            <PaperFlex direction="column" gap="onefourth" class={styles.text}>
-                <PaperText preset="label">
+            <div class={styles.text}>
+                <PaperText preset="label" class={styles.title}>
                     {local.title}
                 </PaperText>
                 <Show when={description()}>
-                    <PaperText preset="hint">
+                    <PaperText preset="hint" class={styles.description}>
                         {description()}
                     </PaperText>
                 </Show>
-            </PaperFlex>
+            </div>
 
             <PaperFlex direction="row" align="center" justify="flex-end" class={styles.control}>
                 {local.children}

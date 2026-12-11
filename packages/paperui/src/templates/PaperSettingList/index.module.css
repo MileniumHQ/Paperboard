@@ -9,6 +9,9 @@
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
     overflow-y: auto;
+    /* rows rearrange by the list's own width, not the window's: a panel
+       can be phone-narrow on a desktop */
+    container: setting-list / inline-size;
 }
 
 .PaperSettingList.autoHeight {
@@ -47,6 +50,9 @@
    control. A control too wide to leave them that much goes under them,
    while a switch or a short menu stays on the row. */
 .text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-onefourth);
     flex: 1 1 var(--paper-size-field);
     min-width: 0;
 }
@@ -76,4 +82,57 @@
 .PaperSettingItem:has(textarea) > :last-child {
     width: 100%;
     min-width: 0;
+}
+
+/* Phone width: the title keeps the first line with the control on its
+   right, and the description takes the whole width under both. A field
+   or a slider needs that width too, so it goes under the description. */
+@container setting-list (max-width: 30rem) {
+    /* a tighter edge puts the title and control near the row's top
+       corners; the description sits further under them to compensate */
+    .PaperSettingItem {
+        padding: var(--paper-uigap);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "title control"
+            "description description";
+        align-items: center;
+        column-gap: var(--paper-uigap);
+        row-gap: var(--paper-uigap-half);
+    }
+
+    .text {
+        display: contents;
+    }
+
+    .title {
+        grid-area: title;
+    }
+
+    .description {
+        grid-area: description;
+    }
+
+    .control {
+        grid-area: control;
+        justify-self: end;
+    }
+
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "title"
+            "description"
+            "control";
+    }
+
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
+        justify-self: stretch;
+        margin-top: var(--paper-uigap-half);
+    }
+
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
+        flex: 1 1 0%;
+    }
 }
