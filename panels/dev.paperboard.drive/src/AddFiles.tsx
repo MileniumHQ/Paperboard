@@ -17,7 +17,7 @@ import { driveOn } from "./client";
 import { isGoUp } from "./keys";
 import styles from "./LinkFolder.module.css";
 import { baseOf, joinPath, OWN_PLACE, parentOf } from "./lib/contract";
-import { placeKey, type PlacedPlace, type Places } from "./places";
+import { placeIcon, placeKey, type PlacedPlace, type Places } from "./places";
 
 export interface AddFilesProps {
     /** what waits to be added; null while nothing does */
@@ -81,7 +81,8 @@ export default function AddFiles(props: AddFilesProps) {
                 .map((one) => {
                     const target = { key: one.key, folder: "" };
                     targets.set(spotId(target), target);
-                    return { name: one.title, path: spotId(target), kind: "folder" as const };
+                    // a linked folder is a folder; a computer or a disk wears its own symbol
+                    return { name: one.title, path: spotId(target), kind: "folder" as const, icon: one.kind === "folder" ? undefined : placeIcon(one, props.places.several()) };
                 });
         }
         const of = props.places.find(at.key)!;

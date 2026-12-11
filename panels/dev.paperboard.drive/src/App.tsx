@@ -44,7 +44,7 @@ import AddFiles from "./AddFiles";
 import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, shortName, type Place } from "./lib/contract";
-import { createPlaces, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
+import { createPlaces, placeIcon, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
 import ProtectedView from "./ProtectedView";
 import ProtectWindow, { toProtect, type ToProtect } from "./ProtectWindow";
@@ -66,8 +66,6 @@ const TRASH = "trash/";
 const PROTECTED = "protected/";
 
 const PLACE_KEY = "drive:place";
-
-const ICONS: Record<Place["kind"], string> = { own: "home_storage", disk: "hard_drive", folder: "folder" };
 
 function savedPlace(): string | null {
     try {
@@ -345,7 +343,7 @@ export default function App() {
     const entry = (place: PlacedPlace) => (
         <PaperMenuItem
             value={place.key}
-            icon={place.kind === "own" && places.several() ? place.computerIcon : ICONS[place.kind]}
+            icon={placeIcon(place, places.several())}
             description={note(place)}
             onContextMenu={(e) => placeMenu(e, place)}
             class={entryDrop.isOver("", place.key) ? styles.dropHere : undefined}

@@ -225,7 +225,7 @@ function Computers(props: { places: Places; onOpen: (computer: string) => void }
                 <PaperFileView
                     aria-label="Computers"
                     folder=""
-                    list={async () => shown().map(({ id, name }) => ({ name, path: id, kind: "folder" as const }))}
+                    list={async () => shown().map(({ id, name, icon }) => ({ name, path: id, kind: "folder" as const, icon }))}
                     flat
                     selection={selection()}
                     onSelectionChange={setSelection}
