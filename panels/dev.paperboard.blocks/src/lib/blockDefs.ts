@@ -222,7 +222,7 @@ export interface Definitions {
     schemas: Record<string, { panelId: string; entry: string; schema: BlockSchema }>;
     /** toolbox entries per section: a panel or project, and a block's category in it */
     sections: { key: string; panelId: string; project?: string; category?: string; categoryIcon?: string; contents: Json[] }[];
-    /** each command's gear: the result blocks it holds, the whole value first */
+    /** each gear: the result blocks a command holds, the whole value first, or the values an event fires with */
     results: Record<string, string[]>;
     /** the other schemas a block needs saved with it, so it can be drawn while its panel is away */
     uses: Record<string, string[]>;
@@ -368,9 +368,14 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
     const { out, bases, panelId, entry, record } = c;
         const type = registryBlockType({ kind: "event", panelId, entry });
     record(type);
-    out.blocks.push(hat(type, message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases), s.description ?? s.name, panelStyle(panelId)));
-    const valueBlocks: Json[] = [];
-    for (const [key, v] of Object.entries(s.values ?? {})) {
+    // what it fires with is in its gear, as a command's results are
+    const values = Object.entries(s.values ?? {});
+    out.blocks.push({
+        ...hat(type, message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases), s.description ?? s.name, panelStyle(panelId)),
+        ...(values.length ? { extensions: [RESULTS_GEAR] } : {}),
+    });
+    const tray: string[] = [];
+    for (const [key, v] of values) {
         const valueType = registryBlockType({ kind: "event-value", panelId, entry, key });
         record(valueType);
         out.blocks.push({
@@ -380,9 +385,10 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
             style: panelStyle(panelId),
             tooltip: `${v.description ?? `${v.name}, inside "${s.name}"`}${v.optional ? MAY_BE_NOTHING : ""}`,
         });
-        valueBlocks.push({ kind: "block", type: valueType });
+        tray.push(valueType);
     }
-    c.hats.push(c.toolboxBlock(type, s.inputs as Inputs, "any"), ...valueBlocks);
+    if (tray.length) out.results[type] = tray;
+    c.hats.push(c.toolboxBlock(type, s.inputs as Inputs, "any"));
     c.choiceBlocks(type, s.inputs as Inputs);
 }
 

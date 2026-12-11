@@ -71,10 +71,17 @@ export function createCanvas(
     // The canvas is laid out again when its size changes, but not under a
     // block being dragged: Blockly would scroll to fit the block where it
     // was picked up, and it would leave the pointer. That waits for the drop.
+    // Its blocks keep their place on the screen as its left edge moves (the
+    // Library's rail coming or going), rather than jumping with the edge.
     let fitWaiting = false;
+    let left = host.getBoundingClientRect().left;
     const fit = () => {
         fitWaiting = workspace.isDragging();
-        if (!fitWaiting) Blockly.svgResize(workspace);
+        if (fitWaiting) return;
+        Blockly.svgResize(workspace);
+        const now = host.getBoundingClientRect().left;
+        if (now !== left) workspace.scroll(workspace.scrollX - (now - left), workspace.scrollY);
+        left = now;
     };
     const resize = new ResizeObserver(fit);
     resize.observe(host);

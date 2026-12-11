@@ -13,7 +13,7 @@ export async function modBlocks(server: Server): Promise<BlockSet> {
         values: [
             needsCall(server, ids.sourcemod, {
                 id: "sourcemod",
-                name: "SourceMod",
+                name: "SourceMod Is On",
                 category: "Plugins",
                 icon: "extension",
                 description: "Whether SourceMod loads when the server next starts",

@@ -290,9 +290,9 @@ export function rustService(ctx: Server): GameService {
             }), {
                 values: [
                     metric("server-fps", "Server FPS", "speed", "The frames a second the running server simulates, as the Overview shows them", (m) => m.Framerate),
-                    metric("entities", "Entities", "deployed_code", "How many entities the running server's world holds, as the Overview counts them", (m) => m.EntityCount),
+                    metric("entities", "Entity Count", "deployed_code", "How many entities the running server's world holds, as the Overview counts them", (m) => m.EntityCount),
                     {
-                        id: "map-size", name: "Map Size", category: "Worlds", icon: "straighten", type: "number",
+                        id: "map-size", name: "Map Size (metres)", category: "Worlds", icon: "straighten", type: "number",
                         description: "The size of the map the server plays, in metres; the Map size option sets it",
                         read: async () => (await map()).size,
                     },

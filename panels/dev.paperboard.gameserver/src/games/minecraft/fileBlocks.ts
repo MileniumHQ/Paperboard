@@ -23,15 +23,15 @@ const worldInput = (ctx: Server) => ({
 }) as const;
 
 /** An add-on file uploaded as the tab's Upload does, through its staging folder; `as` is the one name a call that takes one file reads. */
-function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", description: string, as?: string) {
+function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", fileType: string, description: string, as?: string) {
     return needsCall(ctx, call, {
         id,
         name,
         category,
         icon: "upload_file",
         description,
-        text: `${name} {file}`,
-        inputs: { file: { type: "file", name: "File" } },
+        text: `${name[0]}${name.slice(1).toLowerCase()} {file}`,
+        inputs: { file: { type: "file", name: fileType } },
         run: async ({ file }: { file: BlockFile }) => {
             const extension = as ? nodePath.extname(as) : "";
             if (extension && nodePath.extname(file.name).toLowerCase() !== extension) throw new Error(`${name} takes a ${extension} file, and ${file.name} isn't one`);
@@ -62,7 +62,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                 category: "Players",
                 icon: "face",
                 description: "A picture of a player's head, from their skin; none when their skin can't be found",
-                text: "head of {player}",
+                text: "Head of player {player}",
                 inputs: { player: { type: "player", name: "Player" } },
                 type: "image",
                 optional: true,
@@ -77,7 +77,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                 category: "Maps",
                 icon: "map",
                 description: `A picture of the active world from above, the ${REGION_BLOCKS} by ${REGION_BLOCKS} blocks around a spot, as the Map tab draws it; none where nobody has been`,
-                text: "map around x {x} z {z} in {dimension}",
+                text: "Map picture around x {x} z {z} in {dimension}",
                 inputs: {
                     x: { type: "number", name: "X", integer: true },
                     z: { type: "number", name: "Z", integer: true },
@@ -127,7 +127,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                 text: "Export world {world}",
                 inputs: { world: worldInput(ctx) },
                 output: "file",
-                outputName: "World",
+                outputName: "World Zip",
                 run: async ({ world }: { world: string }) => {
                     const { file } = await runGameCall(ctx, "exportWorld", { levelName: world });
                     try {
@@ -144,7 +144,7 @@ export function fileBlocks(ctx: Server): BlockSet {
                 icon: "upload",
                 description: "Adds a world from a zip, as Worlds' Upload does; it's played once Switch World picks it",
                 text: "Import world {file} as {world}",
-                inputs: { file: { type: "file", name: "File" }, world: { type: "text", name: "World", maxLength: 64 } },
+                inputs: { file: { type: "file", name: "World Zip" }, world: { type: "text", name: "World", maxLength: 64 } },
                 run: async ({ file, world }: { file: BlockFile; world: string }) => {
                     const name = `blocks-${randomUUID()}.zip`;
                     const dir = nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR);
@@ -160,9 +160,9 @@ export function fileBlocks(ctx: Server): BlockSet {
                     }
                 },
             }),
-            uploadBlock(ctx, "upload-plugin", "Upload Plugin", "Plugins", "uploadPlugins", "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts"),
-            uploadBlock(ctx, "upload-datapack", "Upload Datapack", "Datapacks", "uploadDatapacks", "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does"),
-            uploadBlock(ctx, "upload-modpack", "Upload Modpack", "Modpack", "uploadModpack", "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped", "pack.mrpack"),
+            uploadBlock(ctx, "upload-plugin", "Upload Plugin", "Plugins", "uploadPlugins", "Jar File", "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts"),
+            uploadBlock(ctx, "upload-datapack", "Upload Datapack", "Datapacks", "uploadDatapacks", "Zip File", "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does"),
+            uploadBlock(ctx, "upload-modpack", "Upload Modpack", "Modpack", "uploadModpack", ".mrpack File", "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped", "pack.mrpack"),
         ],
     };
 }

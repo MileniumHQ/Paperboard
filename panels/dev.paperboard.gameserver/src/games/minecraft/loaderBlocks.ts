@@ -86,7 +86,7 @@ function settingsBlocks(ctx: Server, source: SettingsSource): { value: BlockValu
             category: source.category,
             icon: source.icon,
             description: `What one of the server's ${source.category.toLowerCase()} settings is, as the ${source.category} tab shows it`,
-            text: `${source.category.toLowerCase()} setting {setting}`,
+            text: `${source.category} setting {setting}`,
             inputs: { setting },
             type: "text",
             read: async ({ setting: id }: { setting: string }) => (await settingNamed(ctx, source, id)).value,
@@ -126,7 +126,7 @@ function crossplayBlocks(ctx: Server): { value: BlockValueDefinition; command: B
     return {
         value: needsCall(ctx, "readCrossplay", {
             id: "crossplay",
-            name: "Crossplay",
+            name: "Crossplay Is On",
             category: "Crossplay",
             icon: "devices",
             description: "Whether Bedrock players can join, as the Crossplay tab's switch shows it",

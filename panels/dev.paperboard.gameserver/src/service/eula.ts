@@ -65,7 +65,7 @@ export const EULA_TYPE: BlockTypeDefinition = {
         name: { type: "text", name: "Name" },
         holder: { type: "text", name: "Holder", description: "Who it is with" },
         address: { type: "text", name: "Address", description: "Where its text is" },
-        accepted: { type: "boolean", name: "Accepted" },
+        accepted: { type: "boolean", name: "Is Accepted" },
     },
 };
 

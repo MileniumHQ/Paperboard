@@ -304,7 +304,7 @@ export async function playerBlocks(game: Pick<SourcePlayersHost, "server" | "ros
         values: [
             {
                 id: "bots",
-                name: "Bots",
+                name: "Bot Count",
                 category: "Players",
                 icon: "smart_toy",
                 description: "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to",

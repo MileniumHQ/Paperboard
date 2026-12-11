@@ -38,7 +38,7 @@ export const minecraftBlockTypes: BlockTypeDefinition[] = [
         icon: "extension",
         base: "object",
         fields: {
-            file: { type: "text", name: "File" },
+            file: { type: "text", name: "File Name" },
             name: { type: "text", name: "Name" },
             version: { type: "text", name: "Version", description: "Empty for a plugin Paperboard did not install" },
         },
@@ -49,7 +49,7 @@ export const minecraftBlockTypes: BlockTypeDefinition[] = [
         icon: "deployed_code",
         base: "object",
         fields: {
-            name: { type: "text", name: "Name", description: "Its file or folder in the world's datapacks folder" },
+            name: { type: "text", name: "File Name", description: "Its file or folder in the world's datapacks folder" },
             title: { type: "text", name: "Title", description: "Empty for a datapack Paperboard did not install" },
             version: { type: "text", name: "Version", description: "Empty for a datapack Paperboard did not install" },
         },
@@ -78,7 +78,7 @@ export const minecraftBlockTypes: BlockTypeDefinition[] = [
             "player-kills": { type: "number", name: "Player Kills" },
             jumps: { type: "number", name: "Jumps" },
             "blocks-mined": { type: "number", name: "Blocks Mined" },
-            distance: { type: "number", name: "Distance", description: "In blocks" },
+            distance: { type: "number", name: "Distance (blocks)" },
         },
     },
 ];
@@ -134,21 +134,21 @@ function playerCommands(ctx: Server): BlockCommandDefinition[] {
         category: "Players",
         icon,
         description,
-        text: `${verb === "kick" ? "Kick" : "Ban"} {player} because {reason}`,
+        text: `${verb === "kick" ? "Kick" : "Ban"} player {player} because {reason}`,
         inputs: { player, reason: { type: "text", name: "Reason", optional: true } },
         run: ({ player, reason }: { player: string; reason?: string }) => punishPlayer(ctx, verb, player, reason),
     });
     return [
         withReason("kick", "Kick Player", "person_remove", "Disconnects a player from the server, with a reason they see"),
         withReason("ban", "Ban Player", "gavel", "Bans a player from the server, with a reason they see"),
-        simple("pardon-player", "Pardon Player", "undo", "Pardon {player}", (p) => playerCommand(ctx, "pardon", p)),
-        simple("kill-player", "Kill Player", "heart_broken", "Kill {player}", (p) => playerCommand(ctx, "kill", p)),
+        simple("pardon-player", "Pardon Player", "undo", "Pardon player {player}", (p) => playerCommand(ctx, "pardon", p)),
+        simple("kill-player", "Kill Player", "heart_broken", "Kill player {player}", (p) => playerCommand(ctx, "kill", p)),
         simple("op-player", "Make Operator", "shield", "Make {player} an operator", (p) => flagPlayer(ctx, "op", p, true)),
         simple("deop-player", "Remove Operator", "shield_person", "Remove {player} as an operator", (p) => flagPlayer(ctx, "op", p, false)),
         simple("whitelist-player", "Add to Whitelist", "verified_user", "Add {player} to the whitelist", (p) => flagPlayer(ctx, "whitelist", p, true)),
         simple("unwhitelist-player", "Remove from Whitelist", "person_off", "Remove {player} from the whitelist", (p) => flagPlayer(ctx, "whitelist", p, false)),
         {
-            ...simple("delete-player-data", "Delete Player Data", "delete", "Delete the data of {player}", (p) => deletePlayerData(ctx, p)),
+            ...simple("delete-player-data", "Delete Player Data", "delete", "Delete the player data of {player}", (p) => deletePlayerData(ctx, p)),
             description: "Moves a player's inventory, position, advancements and statistics to the trash; they start over on their next join",
         },
     ];
@@ -302,7 +302,7 @@ function coreBlocks(ctx: Server): BlockSet {
                 icon: "delete",
                 description: "Moves a plugin's file to the trash",
                 text: "Delete plugin {file}",
-                inputs: { file: { type: "text", name: "File" } },
+                inputs: { file: { type: "text", name: "File Name" } },
                 run: ({ file }: { file: string }) => removePlugin(ctx, file),
             }),
             needsCall(ctx, "uninstallAllPlugins", {
@@ -445,7 +445,7 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "readResourcePack", {
                 id: "resource-pack",
-                name: "Resource Pack",
+                name: "Resource Pack Address",
                 category: "Resource Pack",
                 icon: "palette",
                 description: "The address of the resource pack players are offered when they join; none when it offers none",
@@ -469,7 +469,7 @@ function coreBlocks(ctx: Server): BlockSet {
             },
             needsCall(ctx, "listPlayerStats", {
                 id: "player-statistics",
-                name: "Player Statistics",
+                name: "All Players' Statistics",
                 category: "Players",
                 icon: "leaderboard",
                 description: "Every player's statistics in the active world, as of its last save",

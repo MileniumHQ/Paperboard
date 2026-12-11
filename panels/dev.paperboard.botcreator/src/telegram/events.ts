@@ -12,14 +12,14 @@ const message = { type: "telegram-message", name: "Message" } as const;
 const chatFilter = { chat: { ...chat, optional: true } } as const;
 const messageValues = {
     message,
-    text: { type: "text", name: "Text", description: "A photo's or file's caption; none for a message with neither", optional: true },
-    author: { type: "telegram-user", name: "Author" },
+    text: { type: "text", name: "Message Text", description: "A photo's or file's caption; none for a message with neither", optional: true },
+    author: { type: "telegram-user", name: "Message Author" },
     chat,
     "replying-to": { type: "telegram-message", name: "Replying To", description: "None when it isn't a reply", optional: true },
-    topic: { type: "number", name: "Topic", description: "The forum topic it's in; none outside a forum's topics", optional: true },
+    topic: { type: "number", name: "Forum Topic", description: "The forum topic it's in; none outside a forum's topics", optional: true },
 } as const;
 const reactionValues = {
-    emoji: { type: "text", name: "Emoji" },
+    emoji: { type: "text", name: "Reaction Emoji" },
     user,
     message,
     chat,
@@ -38,7 +38,7 @@ export const staticEvents: BlockEventDefinition[] = [
         values: {
             user,
             chat,
-            payload: { type: "text", name: "Payload", description: "The text after /start; none when there was none", optional: true },
+            payload: { type: "text", name: "Start Payload", description: "The text after /start; none when there was none", optional: true },
         },
     },
     {
@@ -52,7 +52,7 @@ export const staticEvents: BlockEventDefinition[] = [
         filters: { "button-id": "button-id" },
         values: {
             "button-id": { type: "text", name: "Button ID" },
-            press: { type: "telegram-press", name: "Press" },
+            press: { type: "telegram-press", name: "Button Press" },
             user,
             chat: { ...chat, description: "None for a button on an inline message", optional: true },
             message: { ...message, description: "None for a button on an inline message", optional: true },
@@ -63,12 +63,12 @@ export const staticEvents: BlockEventDefinition[] = [
         name: "When a Poll Is Answered",
         category: "Messages",
         icon: "how_to_vote",
-        description: "Telegram only tells the bot about polls that aren't anonymous. Choices count from 1; none when the answer was taken back",
+        description: "Telegram only tells the bot about polls that aren't anonymous. Chosen numbers count from 1; none when the answer was taken back",
         values: {
             user,
             poll: { type: "telegram-message", name: "Poll", description: "None for a poll the bot didn't send since Bot Creator started", optional: true },
-            choices: { type: "list<number>", name: "Choices" },
-            answers: { type: "list<text>", name: "Answers", description: "The choices' text; none for a poll the bot didn't send since Bot Creator started" },
+            choices: { type: "list<number>", name: "Chosen Numbers" },
+            answers: { type: "list<text>", name: "Chosen Answers", description: "The choices' text; none for a poll the bot didn't send since Bot Creator started" },
         },
     },
     {
@@ -133,14 +133,14 @@ export const staticEvents: BlockEventDefinition[] = [
     },
     {
         id: "bot-removed",
-        name: "When the Bot Is Removed From a Chat",
+        name: "When the Bot Is Removed from a Chat",
         category: "Bot",
         icon: "group_remove",
         description: "It left, was removed, or was blocked in a private chat",
         values: { chat, by: { type: "telegram-user", name: "Removed By" } },
     },
-    { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot logs in to Telegram", values: { username: { type: "text", name: "Username" } } },
-    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Error" } } },
+    { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot logs in to Telegram", values: { username: { type: "text", name: "Bot Username" } } },
+    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Connection Error" } } },
 ];
 
 /** The event a saved command starts: whatever was typed after it is its arguments. */
@@ -155,7 +155,7 @@ export function commandEvent(command: SlashCommandDefinition): BlockEventDefinit
             user,
             chat,
             message,
-            arguments: { type: "text", name: "Arguments", description: "Empty when nothing followed the command" },
+            arguments: { type: "text", name: "Command Arguments", description: "Empty when nothing followed the command" },
         },
     };
 }

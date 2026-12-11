@@ -123,7 +123,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Delete Message",
             category: "Messages",
             icon: "delete",
-            text: "Delete {message}",
+            text: "Delete message {message}",
             inputs: { message },
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -147,7 +147,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Pin Message",
             category: "Messages",
             icon: "push_pin",
-            text: "Pin {message}",
+            text: "Pin message {message}",
             inputs: { message },
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -159,7 +159,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Unpin Message",
             category: "Messages",
             icon: "keep_off",
-            text: "Unpin {message}",
+            text: "Unpin message {message}",
             inputs: { message },
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -172,7 +172,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Messages",
             icon: "podcasts",
             description: "Publishes a message in an announcement channel to every server following it",
-            text: "Crosspost {message}",
+            text: "Crosspost message {message}",
             inputs: { message },
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -323,7 +323,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Delete Channel",
             category: "Channels",
             icon: "delete_forever",
-            text: "Delete {channel}",
+            text: "Delete channel {channel}",
             dangerous: true,
             inputs: { channel },
             run: (i) => deleteChannel(bot.client(), idOf(i.channel, "Channel")),
@@ -334,7 +334,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Channels",
             icon: "edit",
             description: "Threads too",
-            text: "Rename {channel} to {name}",
+            text: "Rename channel {channel} to {name}",
             inputs: { channel, name: { type: "text", name: "Name", maxLength: 100 } },
             run: (i) => editChannel(bot.client(), idOf(i.channel, "Channel"), { name: i.name }),
         },
@@ -597,7 +597,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Delete Role",
             category: "Roles",
             icon: "remove_moderator",
-            text: "Delete {role}",
+            text: "Delete role {role}",
             dangerous: true,
             inputs: { role },
             run: (i) => {
@@ -610,7 +610,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             name: "Rename Role",
             category: "Roles",
             icon: "edit",
-            text: "Rename {role} to {name}",
+            text: "Rename role {role} to {name}",
             inputs: { role, name: { type: "text", name: "Name", maxLength: 100 } },
             run: (i) => {
                 const id = idOf(i.role, "Role");
@@ -683,7 +683,7 @@ export function botBlocks(bot: BotBlocksHost): BlockSet {
             category: "Server",
             icon: "domain_disabled",
             description: "The bot leaves the server. It can only come back through an invite link",
-            text: "Leave {server}",
+            text: "Leave server {server}",
             dangerous: true,
             inputs: { server: { type: "server", name: "Server" } },
             run: (i) => leaveServer(bot.client(), idOf(i.server, "Server")),

@@ -340,7 +340,7 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "remove-from-channel",
-            name: "Remove From Channel",
+            name: "Remove from Channel",
             category: "Channels",
             icon: "person_remove",
             text: "Remove {user} from {channel}",
@@ -460,7 +460,7 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
             name: "Text Field",
             category: "Modals",
             icon: "text_fields",
-            description: `A question for Open Modal. Answers arrive in order as Field 1 to Field ${SLACK_MODAL_FIELDS} of When a Modal Is Submitted`,
+            description: `A question for Open Modal. Answers arrive in order as Answer to Field 1 to Answer to Field ${SLACK_MODAL_FIELDS} of When a Modal Is Submitted`,
             text: "{style} text field {label}, hint {hint}, {required}",
             inputs: {
                 style: { type: "boolean", name: "Style", choices: [choice("One-line", false), choice("Paragraph", true)] },

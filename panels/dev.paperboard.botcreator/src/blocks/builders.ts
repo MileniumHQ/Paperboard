@@ -109,7 +109,7 @@ export const builderValues: BlockValueDefinition[] = [
         name: "Text Field",
         category: "Modals",
         icon: "text_fields",
-        description: `A question for Show Modal. Answers arrive in order as Field 1 to Field ${MAX_MODAL_FIELDS} of When a Modal Is Submitted. A length of 0 is no limit`,
+        description: `A question for Show Modal. Answers arrive in order as Answer to Field 1 to Answer to Field ${MAX_MODAL_FIELDS} of When a Modal Is Submitted. A length of 0 is no limit`,
         text: "{style} text field {label}, hint {placeholder}, prefilled with {value}, {required}, {min-length} to {max-length} characters",
         inputs: {
             style: { type: "text", name: "Style", choices: [choice("One-line", "short"), choice("Paragraph", "paragraph")] },

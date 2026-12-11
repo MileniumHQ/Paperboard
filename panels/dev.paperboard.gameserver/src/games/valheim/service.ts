@@ -259,8 +259,8 @@ export function valheimService(ctx: Server): GameService {
                 commands: [
                     listCommand("make-admin", "Make Admin", "shield_person", "Lets a player use Valheim's admin console: kick, ban and the rest", "Make {player} an admin", "admin", true),
                     listCommand("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's admin console away", "Remove {player} as an admin", "admin", false),
-                    listCommand("permit-player", "Permit Player", "how_to_reg", "Adds a player to the permitted list. Once the list has anyone on it, only they can join", "Permit {player}", "permitted", true),
-                    listCommand("unpermit-player", "Stop Permitting Player", "person_off", "Takes a player off the permitted list; with nobody left on it, anyone can join", "Stop permitting {player}", "permitted", false),
+                    listCommand("permit-player", "Permit Player", "how_to_reg", "Adds a player to the permitted list. Once the list has anyone on it, only they can join", "Permit player {player}", "permitted", true),
+                    listCommand("unpermit-player", "Stop Permitting Player", "person_off", "Takes a player off the permitted list; with nobody left on it, anyone can join", "Stop permitting player {player}", "permitted", false),
                 ],
                 values: [
                     {

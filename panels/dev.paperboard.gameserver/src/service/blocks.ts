@@ -35,7 +35,7 @@ function playerType(onlinePlayers: (server: string) => readonly string[], server
         fields: {
             online: {
                 type: "boolean",
-                name: "Online",
+                name: "Is Online",
                 description: "On this server, right now",
                 perProject: true,
                 resolve: (name, { project }) => onlinePlayers(project!).includes(name),
@@ -54,7 +54,7 @@ const BACKUP_TYPE: BlockTypeDefinition<BackupRecord> = {
         id: { type: "text", name: "ID" },
         name: { type: "text", name: "Name", description: "A backup nobody named has none", optional: true, resolve: (record) => record.label ?? null },
         created: { type: "timestamp", name: "Created", resolve: (record) => Date.parse(record.createdAt) },
-        size: { type: "number", name: "Size", description: "In bytes" },
+        size: { type: "number", name: "Size (bytes)" },
     },
 };
 
@@ -67,7 +67,7 @@ const LOG_FILE_TYPE: BlockTypeDefinition = {
     base: "object",
     fields: {
         name: { type: "text", name: "Name" },
-        size: { type: "number", name: "Size", description: "In bytes" },
+        size: { type: "number", name: "Size (bytes)" },
         modified: { type: "timestamp", name: "Modified" },
     },
 };
@@ -81,7 +81,7 @@ const AUTOMATION_TYPE: BlockTypeDefinition = {
     fields: {
         "restart-after-crash": { type: "boolean", name: "Restart After a Crash" },
         "daily-restart": { type: "text", name: "Daily Restart", description: "The hour it restarts each day, as 04:00; none when it doesn't", optional: true },
-        "automatic-updates": { type: "boolean", name: "Automatic Updates", description: "Always off for a game that can't update itself" },
+        "automatic-updates": { type: "boolean", name: "Update Automatically", description: "Always off for a game that can't update itself" },
         "time-zone": { type: "text", name: "Time Zone", description: "The computer's, which the daily restart hour is on" },
     },
 };
@@ -93,22 +93,22 @@ const ROUTINE_BACKUPS_TYPE: BlockTypeDefinition = {
     description: "The backups a server makes on its own, every so many hours",
     base: "object",
     fields: {
-        "every-hours": { type: "number", name: "Every Hours", description: "How many hours apart they run" },
-        keep: { type: "number", name: "Keep", description: "How many of them are kept" },
-        next: { type: "timestamp", name: "Next", description: "When the next one is due" },
+        "every-hours": { type: "number", name: "Hours Between Backups" },
+        keep: { type: "number", name: "Backups Kept" },
+        next: { type: "timestamp", name: "Next Backup", description: "When the next one is due" },
     },
 };
 
 const UPDATE_TYPE: BlockTypeDefinition = {
     id: "update",
-    name: "Update",
+    name: "Update Status",
     icon: "update",
     description: "Whether a newer build of a server's game is out",
     base: "object",
     fields: {
-        installed: { type: "text", name: "Installed", description: "The build the server has; none before its first install", optional: true },
-        latest: { type: "text", name: "Latest", description: "The newest build there is" },
-        available: { type: "boolean", name: "Available", description: "True when the server has an older build than the newest" },
+        installed: { type: "text", name: "Installed Build", description: "The build the server has; none before its first install", optional: true },
+        latest: { type: "text", name: "Latest Build", description: "The newest build there is" },
+        available: { type: "boolean", name: "Update Available", description: "True when the server has an older build than the newest" },
     },
 };
 
@@ -119,8 +119,8 @@ const WORLD_TYPE: BlockTypeDefinition = {
     base: "object",
     fields: {
         name: { type: "text", name: "Name" },
-        active: { type: "boolean", name: "Active", description: "The world the server starts with" },
-        generated: { type: "boolean", name: "Generated", description: "False until the server first starts with it" },
+        active: { type: "boolean", name: "Is Active", description: "The world the server starts with" },
+        generated: { type: "boolean", name: "Is Generated", description: "False until the server first starts with it" },
         nether: { type: "boolean", name: "Has the Nether", description: "Only a Minecraft world has one", optional: true },
         end: { type: "boolean", name: "Has the End", description: "Only a Minecraft world has one", optional: true },
     },
@@ -280,11 +280,11 @@ export function sharedBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "log",
-                name: "Log",
+                name: "Log File Text",
                 category: "Logs",
                 icon: "article",
                 description: "What a log file says: the end of a long one, all of an archived one",
-                text: "Log {file}",
+                text: "Text of log file {file}",
                 inputs: { file: { type: "text", name: "Log File" } },
                 type: "text",
                 read: async ({ file }: { file: string }) => (await readLogFile(ctx, file)).content,
@@ -295,7 +295,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Logs",
                 icon: "terminal",
                 description: "The last lines the server's console showed, oldest first",
-                text: "last {lines} lines of the console",
+                text: "Last {lines} lines of the console",
                 inputs: { lines: { type: "number", name: "Lines", integer: true, min: 1, max: MAX_BUFFERED_ENTRIES, default: 50 } },
                 type: "text",
                 read: ({ lines }: { lines: number }) =>
@@ -349,21 +349,21 @@ export function sharedBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "run-command",
-                name: "Run Command",
+                name: "Run Console Command",
                 category: "Server",
                 icon: "terminal",
                 description: "Runs a console command on the server",
-                text: "Run {command}",
+                text: "Run console command {command}",
                 inputs: { command: { type: "text", name: "Command" } },
                 run: ({ command }: { command: string }) => sendServerCommand(ctx, command),
             },
             {
                 id: "say",
-                name: "Say",
+                name: "Say in Chat",
                 category: "Chat",
                 icon: "chat",
                 description: "Says a message to everyone in the game",
-                text: "Say {message}",
+                text: "Say {message} in chat",
                 inputs: { message: { type: "text", name: "Message", maxLength: 500 } },
                 run: async ({ message }: { message: string }) => {
                     await sayInChat(ctx, message);
@@ -376,7 +376,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 icon: "backup",
                 description: "Backs the server up to where its backups go",
                 text: "Back up the server as {name}",
-                inputs: { name: { type: "text", name: "Name", optional: true, maxLength: 128 } },
+                inputs: { name: { type: "text", name: "Backup Name", optional: true, maxLength: 128 } },
                 output: "backup",
                 run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name?.trim() || BLOCKS_BACKUP_LABEL, run.signal)),
             },
@@ -386,7 +386,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Backups",
                 icon: "settings_backup_restore",
                 description: "Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it",
-                text: "Restore {backup}",
+                text: "Restore backup {backup}",
                 dangerous: true,
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 output: "backup",
@@ -403,7 +403,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Backups",
                 icon: "delete",
                 description: "Deletes one of the server's backups from where its backups go. It can't be brought back",
-                text: "Delete {backup}",
+                text: "Delete backup {backup}",
                 dangerous: true,
                 inputs: { backup: { type: "backup", name: "Backup" } },
                 run: async ({ backup }: { backup: unknown }) => {
@@ -450,7 +450,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 inputs: {
                     update: {
                         type: "boolean",
-                        name: "Automatic Updates",
+                        name: "Update Automatically",
                         choices: [{ label: "update", value: true }, { label: "don't update", value: false }],
                     },
                 },
@@ -470,7 +470,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Backups",
                 icon: "backup",
                 description: "Runs once a backup of the server is saved where its backups go: one made with Back Up Now, Back Up the Server or the routine schedule",
-                values: { backup: { type: "backup", name: "Backup" } },
+                values: { backup: { type: "backup", name: "Finished Backup" } },
             },
             {
                 id: BACKUP_EVENTS.failed,
@@ -478,7 +478,7 @@ export function sharedBlocks(ctx: Server): BlockSet {
                 category: "Backups",
                 icon: "error",
                 description: "Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made",
-                values: { error: { type: "text", name: "Error" } },
+                values: { error: { type: "text", name: "Backup Error" } },
             },
         ],
     };
@@ -516,10 +516,10 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
                 category: "Backups",
                 icon: "event_repeat",
                 description: "Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first",
-                text: "Back up the server every {hours} hours, keeping {keep}",
+                text: "Back up the server every {hours} hours, keeping the newest {keep}",
                 inputs: {
                     hours: { type: "number", name: "Hours", choices: ROUTINE_BACKUP_HOURS.map((hours) => ({ label: String(hours), value: hours })) },
-                    keep: { type: "number", name: "Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
+                    keep: { type: "number", name: "Backups to Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
                 },
                 output: "routine-backups",
                 run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => {
@@ -549,7 +549,7 @@ export function updateBlocks(ctx: Server): BlockSet {
         values: [
             {
                 id: "update",
-                name: "Update",
+                name: "Update Status",
                 category: "Server",
                 icon: "update",
                 description: "The build the server has, the newest one, and whether it's behind",
@@ -732,9 +732,9 @@ export function playerEvents(): BlockEventDefinition[] {
             name: "When a Player Joins",
             category: "Players",
             icon: "person_add",
-            text: "When {player} joins",
+            text: "When player {player} joins",
             inputs: { player: { type: "player", name: "Player", optional: true } },
-            values: { player: { type: "player", name: "Player" } },
+            values: { player: { type: "player", name: "Player Who Joined" } },
             filters: { player: "player" },
         },
         {
@@ -742,9 +742,9 @@ export function playerEvents(): BlockEventDefinition[] {
             name: "When a Player Leaves",
             category: "Players",
             icon: "logout",
-            text: "When {player} leaves",
+            text: "When player {player} leaves",
             inputs: { player: { type: "player", name: "Player", optional: true } },
-            values: { player: { type: "player", name: "Player" } },
+            values: { player: { type: "player", name: "Player Who Left" } },
             filters: { player: "player" },
         },
         {
@@ -752,14 +752,14 @@ export function playerEvents(): BlockEventDefinition[] {
             name: "When a Player Chats",
             category: "Chat",
             icon: "chat",
-            text: "When {player} says {message}",
+            text: "When player {player} says {message}",
             inputs: {
                 player: { type: "player", name: "Player", optional: true },
                 message: { type: "text", name: "Message", optional: true },
             },
             values: {
-                player: { type: "player", name: "Player" },
-                message: { type: "text", name: "Message" },
+                player: { type: "player", name: "Player Who Chatted" },
+                message: { type: "text", name: "Chat Message" },
             },
             filters: { player: "player", message: "message" },
         },
@@ -790,9 +790,9 @@ export function rosterBlocks(roster: PlayerRoster): BlockSet {
     });
     return {
         commands: [
-            ...(roster.kick ? [command("kick-player", "Kick Player", "person_remove", "Disconnects a player from the server", "Kick {player}", roster.kick)] : []),
-            command("ban-player", "Ban Player", "gavel", "Bans a player from the server, and disconnects them if they're on it", "Ban {player}", roster.ban),
-            command("unban-player", "Unban Player", "undo", "Lets a banned player join again", "Unban {player}", roster.unban),
+            ...(roster.kick ? [command("kick-player", "Kick Player", "person_remove", "Disconnects a player from the server", "Kick player {player}", roster.kick)] : []),
+            command("ban-player", "Ban Player", "gavel", "Bans a player from the server, and disconnects them if they're on it", "Ban player {player}", roster.ban),
+            command("unban-player", "Unban Player", "undo", "Lets a banned player join again", "Unban player {player}", roster.unban),
         ],
         values: [
             {

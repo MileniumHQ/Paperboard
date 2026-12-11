@@ -17,6 +17,7 @@ import {
     PaperMenuBar,
     PaperMenuBarMenu,
     PaperModal,
+    PaperPresence,
     PaperSeparator,
     PaperText,
     PaperToggle,
@@ -367,16 +368,43 @@ export default function Editor(props: {
 
     // the Library is hidden while it's collapsed, and while the flows couldn't be loaded
     const libraryShown = () => !collapsed() && !flows.loadError();
+    // the list (Blockly's) moves in and out with the rail and the header (PaperPresence):
+    // it goes once its way out has played, and a newer open or collapse drops an older one's end
+    let libraryMove = 0;
+    let body!: HTMLDivElement;
     createEffect(
-        on([libraryShown, ready], ([shown, drawn]) => {
+        on([libraryShown, ready], ([shown, drawn], previous) => {
             if (!drawn || !workspace) return;
-            (workspace.getFlyout() as LibraryFlyout | null)?.setShown(shown);
-            Blockly.svgResize(workspace);
+            const flyout = workspace.getFlyout() as LibraryFlyout | null;
+            if (!flyout) return;
+            const list = flyout.element();
+            const move = ++libraryMove;
+            list.classList.remove(styles.libraryEnter!, styles.libraryExit!);
+            const settle = () => {
+                if (move !== libraryMove || !workspace) return;
+                if (!shown) flyout.setShown(false);
+                list.classList.remove(styles.libraryEnter!, styles.libraryExit!);
+                Blockly.svgResize(workspace);
+            };
+            // drawn for the first time: as it is, with nothing to move from
+            if (!previous?.[1]) {
+                flyout.setShown(shown);
+                return settle();
+            }
+            if (shown) flyout.setShown(true);
+            // the whole Library moves its own width, the rail and the list together
+            body.style.setProperty("--library-slide", `${list.getBoundingClientRect().right - body.getBoundingClientRect().left}px`);
+            // read between the classes, so the way out doesn't pick up where the way in left off
+            void getComputedStyle(list).animationName;
+            list.classList.add(shown ? styles.libraryEnter! : styles.libraryExit!);
+            // quiet: a newer move took the list over, and that one settles it
+            void Promise.all(list.getAnimations().map((animation) => animation.finished)).then(settle, () => {});
         }),
     );
 
     /** Narrow: the editor is less wide than the room the Library and the canvas need side by side. */
     const bodyRef = (el: HTMLDivElement) => {
+        body = el;
         const observer = new ResizeObserver(() => setNarrow(el.clientWidth < tokenPixels("--paper-size-panel-wide")));
         observer.observe(el);
         onCleanup(() => observer.disconnect());
@@ -631,9 +659,9 @@ export default function Editor(props: {
                 onClose={() => setDeleting(false)}
             />
             <div class={styles.body} ref={bodyRef}>
-                <Show when={libraryShown()}>
+                <PaperPresence when={libraryShown()} enterClass={styles.libraryEnter} exitClass={styles.libraryExit}>
                     <LibraryRail builtins={library.builtins} panels={library.panels()} core={library.core()} selected={library.selected()} onSelect={library.choose} />
-                </Show>
+                </PaperPresence>
                 <div class={styles.main}>
                     <div class={styles.stage}>
                         <div ref={host} class={styles.canvas} />
@@ -651,17 +679,15 @@ export default function Editor(props: {
                             )}
                         </Show>
                         <Show when={!flows.loadError()}>
-                            <Show
-                                when={!collapsed()}
-                                fallback={
-                                    <div class={styles.expand}>
-                                        <PaperButton onClick={() => setCollapsed(false)} title="Open the Library">
-                                            <PaperIcon>menu_open</PaperIcon>
-                                            Library
-                                        </PaperButton>
-                                    </div>
-                                }
-                            >
+                            <Show when={collapsed()}>
+                                <div class={styles.expand}>
+                                    <PaperButton size="tiny" onClick={() => setCollapsed(false)} title="Open the Library">
+                                        <PaperIcon>menu_open</PaperIcon>
+                                        Library
+                                    </PaperButton>
+                                </div>
+                            </Show>
+                            <PaperPresence when={!collapsed()} enterClass={styles.libraryEnter} exitClass={styles.libraryExit}>
                                 <LibraryHeader
                                     computers={libraryComputers()}
                                     computer={library.shownComputer()}
@@ -681,7 +707,7 @@ export default function Editor(props: {
                                     onCreateVariable={library.showsVariables() && ready() ? () => Blockly.Variables.createVariableButtonHandler(workspace!) : undefined}
                                     headerRef={headerRef}
                                 />
-                            </Show>
+                            </PaperPresence>
                         </Show>
                         <div class={styles.bottomRight}>
                             <PaperFlex direction="column" gap="half">

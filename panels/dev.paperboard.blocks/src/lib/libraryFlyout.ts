@@ -62,6 +62,11 @@ export class LibraryFlyout extends Blockly.VerticalFlyout {
         if (shown) this.reflow();
     }
 
+    /** The list's own svg, which the Library's way in and out moves. */
+    element(): SVGElement {
+        return this.svgGroup_!;
+    }
+
     /** Blockly shows the list as it fills it (show), and a collapsed Library keeps it hidden. */
     override setVisible(visible: boolean): void {
         super.setVisible(visible && this.shown);

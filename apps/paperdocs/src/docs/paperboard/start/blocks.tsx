@@ -56,6 +56,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 A step that gives something back, such as <b>Send Message</b>, has a gear. Select it to see what the step gave back, such as the message and its ID, and drag those blocks into later steps.
                 Each one reads what its own step gave the last time it ran.
+                A <b>When</b> block that comes with something, such as <b>When a Panel Is Removed</b>, has a gear too, with what it came with: the panel's ID and name.
             </PaperText>
             <PaperText preset="body" as="p">
                 To delete a block, drag it onto the trash in the corner of the canvas.
@@ -72,8 +73,8 @@ export default function BlocksDoc() {
                 Paperboard's own sections are at the bottom, on every computer:
             </PaperText>
             <PaperTextList>
-                <li><b>System</b> reads the computer: <b>This Computer</b>, <b>Computers</b> (this one and the ones paired with it), <b>Operating System</b>, <b>Paperboard Version</b>, <b>System Usage</b> (processor, memory and disk) and <b>Problems</b> (what went wrong in its panels). To read them on another computer, pick it in the menu at the top of the Library.</li>
-                <li><b>Panels</b> reads and changes the panels: <b>Installed Panels</b>, <b>Available Updates</b> and <b>Store Panels</b>, the steps <b>Add Panel</b>, <b>Update Panel</b>, <b>Remove Panel</b>, <b>Enable Panel</b>, <b>Disable Panel</b> and <b>Restart Panel</b>, and the events <b>When a Panel Is Added</b>, <b>When a Panel Is Removed</b> and <b>When a Panel Updates</b>. Adding, updating and removing a panel does it on every paired computer, as the store does. Like Paperboard's updates, <b>Update Panel</b> doesn't update a panel while something important it runs is going. Removing a panel keeps its settings and files.</li>
+                <li><b>System</b> reads the computer: <b>This Computer</b>, <b>All Computers</b> (this one and the ones paired with it), <b>Operating System</b>, <b>Paperboard Version</b>, <b>System Usage</b> (processor, memory and disk) and <b>Panel Problems</b> (what went wrong in its panels). To read them on another computer, pick it in the menu at the top of the Library.</li>
+                <li><b>Panels</b> reads and changes the panels: <b>Installed Panels</b>, <b>Panels With Updates</b> and <b>Store Panels</b>, the steps <b>Add Panel</b>, <b>Update Panel</b>, <b>Remove Panel</b>, <b>Enable Panel</b>, <b>Disable Panel</b> and <b>Restart Panel</b>, and the events <b>When a Panel Is Added</b>, <b>When a Panel Is Removed</b> and <b>When a Panel Updates</b>. Adding, updating and removing a panel does it on every paired computer, as the store does. Like Paperboard's updates, <b>Update Panel</b> doesn't update a panel while something important it runs is going. Removing a panel keeps its settings and files.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 With several computers, the menu at the top of the Library picks whose panels it shows: the project's computer at first, or another one.

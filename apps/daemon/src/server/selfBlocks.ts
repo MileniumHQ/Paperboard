@@ -147,17 +147,17 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "usage",
-                name: "Usage",
+                name: "System Usage",
                 icon: "monitoring",
                 category: SYSTEM,
                 description: "How busy a computer is",
                 base: "object",
                 fields: {
-                    cpu: { type: "number", name: "CPU", description: "Percent of the processor in use; nothing when it couldn't be measured", optional: true },
-                    "memory-used": { type: "number", name: "Memory Used", description: "In bytes" },
-                    "memory-total": { type: "number", name: "Memory Total", description: "In bytes" },
-                    "disk-used": { type: "number", name: "Disk Used", description: "In bytes, on the drive Paperboard keeps its data on; nothing when it can't be read", optional: true },
-                    "disk-total": { type: "number", name: "Disk Total", description: "In bytes; nothing when it can't be read", optional: true },
+                    cpu: { type: "number", name: "CPU Used (%)", description: "Percent of the processor in use; nothing when it couldn't be measured", optional: true },
+                    "memory-used": { type: "number", name: "Memory Used (bytes)" },
+                    "memory-total": { type: "number", name: "Memory Total (bytes)" },
+                    "disk-used": { type: "number", name: "Disk Used (bytes)", description: "On the drive Paperboard keeps its data on; nothing when it can't be read", optional: true },
+                    "disk-total": { type: "number", name: "Disk Total (bytes)", description: "Nothing when it can't be read", optional: true },
                     uptime: { type: "duration", name: "Uptime", description: "How long the computer has been on" },
                 },
             },
@@ -199,7 +199,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                     },
                     update: {
                         type: "text",
-                        name: "Update Available",
+                        name: "Newer Version",
                         description: "The store's newer version; nothing when it's up to date",
                         optional: true,
                         resolve: async (id: string) => updateOf(await panelOf(id)),
@@ -218,7 +218,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 fields: {
                     name: { type: "text", name: "Name", resolve: async (id: string) => (await storePanelOf(id)).name },
                     description: { type: "text", name: "Description", resolve: async (id: string) => (await storePanelOf(id)).description },
-                    version: { type: "text", name: "Version", description: "Its newest release", resolve: async (id: string) => (await storePanelOf(id)).version },
+                    version: { type: "text", name: "Newest Version", resolve: async (id: string) => (await storePanelOf(id)).version },
                     installed: {
                         type: "boolean",
                         name: "Is Installed",
@@ -243,11 +243,11 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "computers",
-                name: "Computers",
+                name: "All Computers",
                 category: SYSTEM,
                 icon: "devices",
                 description: "This computer and every one paired with it, this one first",
-                text: "computers",
+                text: "all computers",
                 type: "list<computer>",
                 read: () => peers.computers().map(({ id }) => id),
             },
@@ -297,11 +297,11 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "problems",
-                name: "Problems",
+                name: "Panel Problems",
                 category: SYSTEM,
                 icon: "error",
                 description: "What went wrong in this computer's panels, the latest first",
-                text: "problems",
+                text: "panel problems",
                 type: "list<problem>",
                 read: () =>
                     Object.entries(problemsFor(engine).every())
@@ -320,11 +320,11 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "available-updates",
-                name: "Available Updates",
+                name: "Panels With Updates",
                 category: PANELS,
                 icon: "update",
                 description: "The installed panels the store has a newer version of",
-                text: "available updates",
+                text: "panels with updates",
                 type: "list<panel>",
                 read: async () => {
                     const panels = (await installed()).sort((a, b) => a.name.localeCompare(b.name));
@@ -350,7 +350,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "add_circle",
                 description: "Installs a panel from the store on every paired computer",
-                text: "Add {panel}",
+                text: "Add panel {panel}",
                 inputs: { panel: { type: "store-panel", name: "Panel" } },
                 output: "panel",
                 run: async ({ panel }: { panel: string }) => {
@@ -365,7 +365,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 icon: "delete",
                 description: "Uninstalls a panel from every paired computer; its settings and files are kept",
                 dangerous: true,
-                text: "Remove {panel}",
+                text: "Remove panel {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
@@ -380,7 +380,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "update",
                 description: "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while something important it runs holds its updates",
-                text: "Update {panel}",
+                text: "Update panel {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 output: "panel",
                 run: async ({ panel }: { panel: string }) => {
@@ -397,7 +397,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "play_circle",
                 description: "Lets this computer run a panel again",
-                text: "Enable {panel}",
+                text: "Enable panel {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
@@ -410,7 +410,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "block",
                 description: "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
-                text: "Disable {panel}",
+                text: "Disable panel {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
@@ -423,7 +423,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 category: PANELS,
                 icon: "restart_alt",
                 description: "Restarts a panel's service on this computer",
-                text: "Restart {panel}",
+                text: "Restart panel {panel}",
                 inputs: { panel: { type: "panel", name: "Panel" } },
                 run: async ({ panel }: { panel: string }) => {
                     const { name } = await panelOf(panel);
@@ -439,7 +439,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 icon: "add_circle",
                 description: "Fires when a panel is installed on this computer",
                 text: "When a panel is added",
-                values: { panel: { type: "panel", name: "Panel" } },
+                values: { panel: { type: "panel", name: "Added Panel" } },
             },
             {
                 id: "panel-removed",
@@ -449,8 +449,8 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 description: "Fires when a panel is uninstalled from this computer",
                 text: "When a panel is removed",
                 values: {
-                    id: { type: "text", name: "ID", description: "The removed panel's ID" },
-                    name: { type: "text", name: "Name" },
+                    id: { type: "text", name: "Removed Panel ID" },
+                    name: { type: "text", name: "Removed Panel Name" },
                 },
             },
             {
@@ -461,7 +461,7 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                 description: "Fires when a panel on this computer changes to another version",
                 text: "When a panel updates",
                 values: {
-                    panel: { type: "panel", name: "Panel" },
+                    panel: { type: "panel", name: "Updated Panel" },
                     from: { type: "text", name: "Old Version" },
                 },
             },

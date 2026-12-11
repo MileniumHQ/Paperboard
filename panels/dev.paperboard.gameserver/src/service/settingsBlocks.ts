@@ -70,16 +70,16 @@ export function settingsBlocks(ctx: Server): BlockSet {
         name: "Option",
         choices: () => editableOptions(ctx).map((o) => ({ label: o.label, value: o.id })),
     } as const;
-    const file = { type: "text", name: "File" } as const;
+    const file = { type: "text", name: "File Path" } as const;
     return {
         values: [
             {
                 id: "option",
-                name: "Option",
+                name: "Option Value",
                 category: "Options",
                 icon: "tune",
                 description: "What one of the server's options is set to, as the Options tab shows it",
-                text: "{option} option",
+                text: "Value of option {option}",
                 inputs: { option },
                 type: "any",
                 read: async ({ option: id }: { option: string }) => {
@@ -95,7 +95,7 @@ export function settingsBlocks(ctx: Server): BlockSet {
                 category: "Files",
                 icon: "folder",
                 description: "The paths of the files and folders in a folder of the server, folders first; an empty folder name is the server folder",
-                text: "files in {folder}",
+                text: "Files in folder {folder}",
                 inputs: { folder: { type: "text", name: "Folder", optional: true } },
                 type: "list<text>",
                 read: async ({ folder }: { folder?: string }) => {
@@ -111,7 +111,7 @@ export function settingsBlocks(ctx: Server): BlockSet {
                 category: "Files",
                 icon: "draft",
                 description: "The text of one of the server's files, such as server.properties; at most 2 MB",
-                text: "text of {file}",
+                text: "Text of file {file}",
                 inputs: { file },
                 type: "text",
                 read: async ({ file: path }: { file: string }) => {
@@ -129,7 +129,7 @@ export function settingsBlocks(ctx: Server): BlockSet {
                 category: "Options",
                 icon: "tune",
                 description: "Changes one of the server's options, as the Options tab does; some apply at once, the rest when the server next starts",
-                text: "Set {option} to {value}",
+                text: "Set option {option} to {value}",
                 inputs: { option, value: { type: "any", name: "Value" } },
                 run: async ({ option: id, value }: { option: string; value: unknown }) => {
                     const checked = optionNamed(ctx, id);
@@ -144,7 +144,7 @@ export function settingsBlocks(ctx: Server): BlockSet {
                 category: "Files",
                 icon: "save",
                 description: "Replaces the text of one of the server's text files; the file must already be there",
-                text: "Write {text} to {file}",
+                text: "Write {text} to file {file}",
                 inputs: { text: { type: "text", name: "Text" }, file },
                 run: async ({ text, file: path }: { text: string; file: string }) => {
                     const content = await runGameCall(ctx, "readServerFile", { path });
