@@ -31,6 +31,21 @@ export const PRESETS: Record<PaperTextPreset, { size: number; weight: number }> 
     caption: { size: 1, weight: 500 },
 };
 
+/** a numeric weight as its token, so a theme that remaps a step remaps text too */
+const WEIGHT_TOKENS: Record<number, string> = {
+    400: "weight-regular",
+    500: "weight-medium",
+    600: "weight-semibold",
+    700: "weight-bold",
+    800: "weight-extrabold",
+    900: "weight-black",
+};
+
+function weightCss(weight: number): string | number {
+    const token = WEIGHT_TOKENS[weight];
+    return token ? getVarCss(token) : weight;
+}
+
 /** what sets a text's inline style; PaperTextList gives its own to its items */
 type TextLook = Pick<PaperTextProps, "preset" | "size" | "weight" | "color" | "breakWord" | "truncate" | "style">;
 
@@ -49,7 +64,7 @@ export function textStyle(look: TextLook, defaultSize: number, own: JSX.CSSPrope
     }
     return mergeStyle(
         {
-            "font-weight": look.weight ?? preset?.weight ?? 400,
+            "font-weight": weightCss(look.weight ?? preset?.weight ?? 400),
             "font-size": getVarCss(`text-size-${look.size ?? preset?.size ?? defaultSize}`),
             color: resolveColor(look.color),
             ...own,

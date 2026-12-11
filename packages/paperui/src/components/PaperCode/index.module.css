@@ -7,7 +7,7 @@
     border: var(--paper-border-width) solid var(--paper-border);
     color: var(--paper-text-subtle);
     display: inline;
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     margin: 0;
     white-space: nowrap;
     -webkit-user-select: text;
@@ -59,7 +59,7 @@
     overflow-x: auto;
     margin: 0;
     white-space: pre;
-    font-weight: 500;
+    font-weight: var(--paper-weight-medium);
     border: 0;
     border-radius: 0;
     -webkit-user-select: text;

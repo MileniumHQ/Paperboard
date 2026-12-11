@@ -16,7 +16,7 @@
     color: var(--paper-on-color);
     font: inherit;
     font-size: var(--paper-text-size-2);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     white-space: nowrap;
     cursor: pointer;
 }

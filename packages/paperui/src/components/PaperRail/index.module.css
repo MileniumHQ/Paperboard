@@ -61,7 +61,7 @@
 
 .railLabel {
     font-size: var(--paper-rail-label-size);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     text-align: center;
     line-height: 1.15;
     width: calc(100% + var(--paper-uigap));

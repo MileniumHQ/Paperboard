@@ -42,7 +42,7 @@
     padding: var(--paper-uigap-half) 0 var(--paper-uigap-double);
     font-family: var(--paper-font-family-code);
     font-size: var(--paper-text-size-2);
-    font-weight: 500;
+    font-weight: var(--paper-weight-medium);
     line-height: var(--paper-editor-line-height);
     tab-size: 4;
     color: var(--paper-text);

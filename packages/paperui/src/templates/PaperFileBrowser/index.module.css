@@ -30,7 +30,7 @@
     flex: 1;
     min-width: 0;
     font-size: var(--paper-text-size-2);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     color: var(--paper-text-subtle);
     white-space: nowrap;
     overflow: hidden;
@@ -207,7 +207,7 @@
 
 .crumb[aria-current] {
     color: var(--paper-text);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
 }
 
 .crumbSeparator {

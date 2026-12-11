@@ -20,6 +20,10 @@ import { installFrameBackground } from "../../utils/frameBackground";
 import { installPageZoomLock } from "../../utils/pageZoom";
 import { installUncaughtErrors } from "../../utils/uncaughtErrors";
 import { cx } from "../../utils/cx";
+import { mergeStyle } from "../../utils/style";
+import { tokenStyle, type PaperTokens } from "../../utils/tokens";
+
+export type { PaperTokens };
 import { errorMessage } from "../../utils/errorMessage";
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -33,6 +37,13 @@ export interface PaperProviderProps extends JSX.HTMLAttributes<HTMLDivElement> {
     scrollable?: boolean;
     unselectable?: boolean;
     noSelect?: boolean;
+    /**
+     * Token overrides for everything under this provider, its menus,
+     * dialogs and toasts included: names as getVarCss takes them, so
+     * `{ uigap: "16px", "border-radius": "6px" }`. Tokens worked out from these
+     * (the gap steps, deep and ink shades, the focus ring) follow.
+     */
+    tokens?: PaperTokens;
 }
 
 interface PaperContextValue {
@@ -40,6 +51,8 @@ interface PaperContextValue {
     /** the theme the provider draws: the mode with "system" settled */
     resolvedTheme: () => "light" | "dark";
     setTheme: (theme: ThemeMode) => void;
+    /** this provider's tokens over its parents', as inline style */
+    tokenStyle: () => Record<string, string>;
 }
 
 const PaperContext = createContext<PaperContextValue>();
@@ -62,7 +75,8 @@ function iconFontReady(): boolean {
 }
 
 export function PaperProvider(props: ParentProps<PaperProviderProps>) {
-    const outermost = useContext(PaperContext) === undefined;
+    const parent = useContext(PaperContext);
+    const outermost = parent === undefined;
     const [local, rest] = splitProps(props, [
         "theme",
         "styleBody",
@@ -72,6 +86,8 @@ export function PaperProvider(props: ParentProps<PaperProviderProps>) {
         "scrollable",
         "unselectable",
         "noSelect",
+        "tokens",
+        "style",
         "class",
         "classList",
         "children",
@@ -163,10 +179,15 @@ export function PaperProvider(props: ParentProps<PaperProviderProps>) {
         ),
     );
 
+    // a nested provider's portals sit outside its parents too, so they carry
+    // the parents' tokens under its own
+    const tokens = createMemo(() => ({ ...parent?.tokenStyle(), ...tokenStyle(local.tokens) }));
+
     const contextValue: PaperContextValue = {
         theme: currentThemeMode,
         resolvedTheme,
         setTheme: (t) => setInternalTheme(() => t),
+        tokenStyle: tokens,
     };
 
     const isUnselectable = () => Boolean(local.unselectable || local.noSelect);
@@ -204,12 +225,13 @@ export function PaperProvider(props: ParentProps<PaperProviderProps>) {
                 {...rest}
                 class={className()}
                 classList={local.classList}
+                style={mergeStyle(tokenStyle(local.tokens), local.style)}
                 data-paperui-theme={resolvedTheme()}
             >
                 {local.children}
                 {/* one corner of toasts per document: a provider inside another shares its parent's */}
                 <Show when={outermost}>
-                    <PaperToastRegion data-paperui-theme={resolvedTheme()} />
+                    <PaperToastRegion data-paperui-theme={resolvedTheme()} style={tokens()} />
                 </Show>
             </div>
         </PaperContext.Provider>

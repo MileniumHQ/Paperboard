@@ -94,7 +94,7 @@
 .iconCheck,
 .iconClose {
     font-size: var(--paper-icon-size-small);
-    font-weight: 800;
+    font-weight: var(--paper-weight-extrabold);
     transition: color var(--paper-short-transition);
 }
 

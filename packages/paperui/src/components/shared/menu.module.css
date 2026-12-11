@@ -52,7 +52,7 @@
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths)
         var(--paper-uigap-onefourth);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     color: var(--paper-text-subtle);
     text-transform: uppercase;
     user-select: none;

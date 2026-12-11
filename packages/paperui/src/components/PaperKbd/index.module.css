@@ -1,7 +1,7 @@
 .PaperKbd {
     font-family: var(--paper-font-family-code);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
     border-radius: var(--paper-border-radius-half);
     background: var(--paper-surface);

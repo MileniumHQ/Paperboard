@@ -1,16 +1,22 @@
 .PaperEffect {
     --transition-color: var(--role-deep, var(--paper-primary-deep));
-    --transform-size: var(--paper-uigap-onefourth);
+    --transform-size: var(--paper-effect-depth);
     --hover-offset: calc(var(--paper-border-width) * -1);
+    --effect-radius: var(--paper-border-radius);
     margin-bottom: var(--transform-size);
     margin-right: var(--transform-size);
     display: inline-flex;
     width: fit-content;
     cursor: pointer;
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--effect-radius);
     position: relative;
     isolation: isolate;
     transition: box-shadow var(--paper-short-transition), transform var(--paper-short-transition);
+}
+
+/* round like the control it lifts, which a theme can round apart from cards */
+.PaperEffect:has(> [class*="PaperButton"], > [class*="PaperInput"]) {
+    --effect-radius: var(--paper-control-radius);
 }
 
 /* stretched by its layout (a row of actions sharing their width), the
@@ -24,7 +30,7 @@
     position: absolute;
     width: 100%;
     height: 100%;
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--effect-radius);
     left: 0;
     top: 0;
     background: var(--transition-color);

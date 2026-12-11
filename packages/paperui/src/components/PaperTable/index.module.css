@@ -27,7 +27,7 @@
 
 .PaperTable th {
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     color: var(--paper-text-muted);
     background: var(--paper-surface);
     border-bottom: var(--paper-border-width) solid var(--paper-border);

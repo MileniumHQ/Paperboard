@@ -4,35 +4,25 @@
        meanings. brand is an alias of primary by design. Built in OKLCH so
        every role sits at one perceived lightness (warning, a yellow, sits
        higher to stay yellow) at the most chroma sRGB holds; deep is the
-       same hue 0.10 darker, for edges and text on tinted surfaces. Dark
+       same hue darker, for edges and text on tinted surfaces, and
+       derives from the role in derived.css. Dark
        mode lifts each role 0.04 and takes a tenth of its chroma off, so it
        doesn't vibrate on near-black. Keep the two themes' lists in step. */
     --paper-primary: #217bf4;
-    --paper-primary-deep: #025dc9;
-    --paper-brand: var(--paper-primary);
-    --paper-brand-deep: var(--paper-primary-deep);
-    /* the action color as text or a glyph on a tinted fill or a plain
-       surface: deep on light, lifted on dark, so it reads in both themes.
-       deep stays the darker edge colour for 3D bevels. */
-    --paper-primary-ink: var(--paper-primary-deep);
-    /* the same for success and danger: their plain roles are fills, under
-       4.5:1 as small text on the surfaces */
-    --paper-success-ink: var(--paper-success-deep);
-    --paper-danger-ink: var(--paper-danger-deep);
     --paper-success: #059a46;
-    --paper-success-deep: #057836;
     --paper-danger: #e6293f;
-    --paper-danger-deep: #ba0329;
     --paper-warning: #e7a203;
-    --paper-warning-deep: #bf8608;
     --paper-attention: #e66006;
-    --paper-attention-deep: #b84b03;
     --paper-extra-1: #039b8c;
-    --paper-extra-1-deep: #037a6e;
     --paper-extra-2: #8a3feb;
-    --paper-extra-2-deep: #6e0fc8;
     --paper-extra-3: #d82aaf;
-    --paper-extra-3-deep: #af038c;
+    /* how much darker a role's deep shade is, and which way and how far
+       its ink (its text or glyph on a tint or a plain surface) moves: on
+       light it is the deep shade, on dark a lifted one, so it reads in
+       both themes. derived.css mixes them. */
+    --paper-deep-amount: 20%;
+    --paper-ink-toward: black;
+    --paper-ink-amount: 20%;
 
     /* Panel identities shared by the marketing site and future panel chrome. */
     --paper-marketing-ink: #080c12;
@@ -49,8 +39,6 @@
     --paper-scrim: rgba(0, 0, 0, 0.45);
     /* inverted scrim for dark surfaces (light dim behind overlays) */
     --paper-scrim-light: rgba(255, 255, 255, 0.7);
-    /* text selection fill for surfaces that cannot use ::selection (terminals, canvases) */
-    --paper-selection: #217bf44d;
 
     /* Computer identity colors: an OS, what is built on it, and an agent
        operating a computer are their brand's color, so they survive
@@ -155,26 +143,17 @@
         --paper-text-faint: #959595;
 
         --paper-contrast: #ffffff;
-        --paper-primary-ink: #74acfe;
-        --paper-success-ink: #2fbf66;
-        --paper-danger-ink: #ff7378;
 
         --paper-primary: #3e89f7;
-        --paper-primary-deep: #1b6ad4;
         --paper-success: #15a84f;
-        --paper-success-deep: #06853c;
         --paper-danger: #ec4a52;
-        --paper-danger-deep: #c82235;
         --paper-warning: #f3b031;
-        --paper-warning-deep: #cf9105;
         --paper-attention: #f26f27;
-        --paper-attention-deep: #ca5302;
         --paper-extra-1: #04a999;
-        --paper-extra-1-deep: #04877a;
         --paper-extra-2: #9357ed;
-        --paper-extra-2-deep: #7634cb;
         --paper-extra-3: #df4ab8;
-        --paper-extra-3-deep: #bc2498;
+        --paper-ink-toward: white;
+        --paper-ink-amount: 25%;
 
         --paper-scrim: rgba(0, 0, 0, 0.6);
     }
@@ -205,26 +184,17 @@
     --paper-text-faint: #626a78;
 
     --paper-contrast: #000000;
-    --paper-primary-ink: var(--paper-primary-deep);
-    --paper-success-ink: var(--paper-success-deep);
-    --paper-danger-ink: var(--paper-danger-deep);
 
     --paper-primary: #217bf4;
-    --paper-primary-deep: #025dc9;
     --paper-success: #059a46;
-    --paper-success-deep: #057836;
     --paper-danger: #e6293f;
-    --paper-danger-deep: #ba0329;
     --paper-warning: #e7a203;
-    --paper-warning-deep: #bf8608;
     --paper-attention: #e66006;
-    --paper-attention-deep: #b84b03;
     --paper-extra-1: #039b8c;
-    --paper-extra-1-deep: #037a6e;
     --paper-extra-2: #8a3feb;
-    --paper-extra-2-deep: #6e0fc8;
     --paper-extra-3: #d82aaf;
-    --paper-extra-3-deep: #af038c;
+    --paper-ink-toward: black;
+    --paper-ink-amount: 20%;
 }
 
 [data-paperui-theme="dark"],
@@ -249,24 +219,15 @@
     --paper-text-faint: #959595;
 
     --paper-contrast: #ffffff;
-    --paper-primary-ink: #74acfe;
-    --paper-success-ink: #2fbf66;
-    --paper-danger-ink: #ff7378;
 
     --paper-primary: #3e89f7;
-    --paper-primary-deep: #1b6ad4;
     --paper-success: #15a84f;
-    --paper-success-deep: #06853c;
     --paper-danger: #ec4a52;
-    --paper-danger-deep: #c82235;
     --paper-warning: #f3b031;
-    --paper-warning-deep: #cf9105;
     --paper-attention: #f26f27;
-    --paper-attention-deep: #ca5302;
     --paper-extra-1: #04a999;
-    --paper-extra-1-deep: #04877a;
     --paper-extra-2: #9357ed;
-    --paper-extra-2-deep: #7634cb;
     --paper-extra-3: #df4ab8;
-    --paper-extra-3-deep: #bc2498;
+    --paper-ink-toward: white;
+    --paper-ink-amount: 25%;
 }

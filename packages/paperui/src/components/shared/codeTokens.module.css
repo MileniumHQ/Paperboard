@@ -5,7 +5,7 @@
 .tokens :global(.token.keyword),
 .tokens :global(.token.atrule) {
     color: var(--paper-primary);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
 }
 
 .tokens :global(.token.string),
@@ -41,7 +41,7 @@
 
 .tokens :global(.token.tag) {
     color: var(--paper-danger-ink);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
 }
 
 .tokens :global(.token.attr-name) {
@@ -64,7 +64,7 @@
 }
 
 .tokens :global(.token.bold) {
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
 }
 
 .tokens :global(.token.italic) {

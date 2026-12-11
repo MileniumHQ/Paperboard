@@ -1,0 +1,100 @@
+/* Tokens worked out from other tokens. A custom property is computed where
+   it is declared, so a step declared only on :root keeps :root's uigap even
+   where a theme sets its own. Declaring every derived token again on each
+   theme scope makes them follow: set --paper-uigap or --paper-primary on one
+   and every step, inset, shade and ring under it follows. The scopes are
+   the page, a PaperProvider (its tokens prop) with its portals and toasts,
+   and any element marked data-paperui-tokens, for a theme set in a
+   stylesheet or an inline style. :where() keeps this at zero specificity,
+   so a theme can still pin a derived token by hand. Only var()-based tokens
+   belong here; literals stay in styles.css and colors.css. */
+:where(:root, [data-paperui-theme], [data-theme], [data-paperui-tokens]) {
+    --paper-uigap-sixth: calc(var(--paper-uigap) / 6);
+    --paper-uigap-third: calc(var(--paper-uigap) / 3);
+    --paper-uigap-onefourth: calc(var(--paper-uigap) * 0.25);
+    --paper-uigap-half: calc(var(--paper-uigap) * 0.5);
+    --paper-uigap-threefourths: calc(var(--paper-uigap) * 0.75);
+    --paper-uigap-sixfourths: calc(var(--paper-uigap) * 1.5);
+    --paper-uigap-double: calc(var(--paper-uigap) * 2);
+    --paper-uigap-triple: calc(var(--paper-uigap) * 3);
+    --paper-uigap-quadruple: calc(var(--paper-uigap) * 4);
+    /* how far text sits in from a card's edge; text outside a card (section
+       headers, hints, errors) indents by the same amount so they line up */
+    --paper-inset: var(--paper-uigap-sixfourths);
+    /* the same line seen from outside a card, past its border */
+    --paper-inset-outside: calc(var(--paper-inset) + var(--paper-border-width));
+
+    --paper-border-radius-half: calc(var(--paper-border-radius) / 2);
+    /* buttons, fields and menus; a theme can make them pills while cards stay square */
+    --paper-control-radius: var(--paper-border-radius);
+
+    /* one height per size for what you press or type in: a button, a field
+       and a menu of one size are the same height, so a row of them lines up */
+    --paper-field-size-small: var(--paper-control-size-small);
+    --paper-field-size-large: var(--paper-control-size-large);
+
+    /* how far PaperEffect's raised face sits off its base */
+    --paper-effect-depth: var(--paper-uigap-onefourth);
+
+    /* headings and titles; the body face unless a theme sets one */
+    --paper-font-family-display: var(--paper-font-family);
+
+    --paper-focus-ring: var(--paper-thick-border-width) solid var(--paper-primary);
+
+    /* brand is an alias of primary by design */
+    --paper-brand: var(--paper-primary);
+    --paper-brand-deep: var(--paper-primary-deep);
+
+    /* deep: the same hue, darker, for 3D edges and bevels */
+    --paper-primary-deep: color-mix(in srgb, var(--paper-primary), black var(--paper-deep-amount));
+    --paper-success-deep: color-mix(in srgb, var(--paper-success), black var(--paper-deep-amount));
+    --paper-danger-deep: color-mix(in srgb, var(--paper-danger), black var(--paper-deep-amount));
+    --paper-warning-deep: color-mix(in srgb, var(--paper-warning), black var(--paper-deep-amount));
+    --paper-attention-deep: color-mix(in srgb, var(--paper-attention), black var(--paper-deep-amount));
+    --paper-extra-1-deep: color-mix(in srgb, var(--paper-extra-1), black var(--paper-deep-amount));
+    --paper-extra-2-deep: color-mix(in srgb, var(--paper-extra-2), black var(--paper-deep-amount));
+    --paper-extra-3-deep: color-mix(in srgb, var(--paper-extra-3), black var(--paper-deep-amount));
+
+    /* ink: a role as text or a glyph on a tint or a plain surface. Plain
+       roles are fills, under 4.5:1 as small text, so ink moves toward
+       --paper-ink-toward (black on light, white on dark) */
+    --paper-primary-ink: color-mix(in srgb, var(--paper-primary), var(--paper-ink-toward) var(--paper-ink-amount));
+    --paper-success-ink: color-mix(in srgb, var(--paper-success), var(--paper-ink-toward) var(--paper-ink-amount));
+    --paper-danger-ink: color-mix(in srgb, var(--paper-danger), var(--paper-ink-toward) var(--paper-ink-amount));
+
+    /* text selection fill for surfaces that cannot use ::selection (terminals, canvases) */
+    --paper-selection: color-mix(in srgb, var(--paper-primary) 30%, transparent);
+}
+
+/* Registered, so each computes to a plain value: getVar and a canvas read
+   6px or a color, never the calc() or color-mix() it is made of. */
+@property --paper-uigap-sixth { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-third { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-onefourth { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-half { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-threefourths { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-sixfourths { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-double { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-triple { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-uigap-quadruple { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-inset { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-inset-outside { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-border-radius-half { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-control-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-field-size-small { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-field-size-large { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-effect-depth { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --paper-brand { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-brand-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-primary-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-success-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-danger-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-warning-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-attention-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-extra-1-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-extra-2-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-extra-3-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-primary-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-success-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-danger-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-selection { syntax: "<color>"; inherits: true; initial-value: transparent; }

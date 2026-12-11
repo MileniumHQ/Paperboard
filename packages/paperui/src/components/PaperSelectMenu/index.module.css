@@ -23,7 +23,7 @@
     box-sizing: border-box;
     height: var(--paper-field-size-medium);
     padding: 0 var(--paper-uigap);
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--paper-control-radius);
     border: var(--paper-border-width) solid var(--paper-border);
     background: var(--paper-surface-raised);
     color: var(--paper-text);
@@ -53,7 +53,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 500;
+    font-weight: var(--paper-weight-medium);
 }
 
 .triggerIcon {
@@ -136,7 +136,7 @@
     margin: 0;
     padding: 0 calc(var(--paper-uigap) - var(--paper-uigap-onefourth));
     border: var(--paper-border-width) solid var(--paper-border);
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--paper-control-radius);
     background: var(--paper-surface-raised);
     pointer-events: none;
     min-width: 0;
@@ -150,7 +150,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     line-height: var(--paper-select-menu-label-line);
     white-space: nowrap;
     overflow: hidden;
@@ -167,7 +167,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     line-height: var(--paper-select-menu-label-line);
     color: var(--paper-text-faint);
     white-space: nowrap;

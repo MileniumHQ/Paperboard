@@ -7,6 +7,14 @@
 :where(.PaperText) {
     margin: 0;
 }
+/* display type: a theme can give headings their own face and tracking */
+.PaperText.headline,
+.PaperText.header,
+.PaperText.subheader,
+.PaperText.title {
+    font-family: var(--paper-font-family-display);
+    letter-spacing: var(--paper-tracking-display);
+}
 .PaperText.rounded {
     font-family: var(--paper-font-family-rounded);
 }

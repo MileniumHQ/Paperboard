@@ -42,8 +42,23 @@ const ROLES: Array<{ token: string; name: string; use: Record<Theme, string> }> 
     },
 ];
 
+// Deep shades aren't written in colors.css: derived.css mixes the role toward
+// black by --paper-deep-amount in sRGB, and this does the same sum.
+function deepAmount(): number {
+    const match = /--paper-deep-amount:\s*([\d.]+)%/.exec(colorsCss);
+    if (!match) throw new Error("brand colors: colors.css sets no --paper-deep-amount");
+    return Number(match[1]) / 100;
+}
+
+function deepen(hex: string, amount: number): string {
+    const channels = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - amount)));
+    return `#${channels.map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
 function brandColors(theme: Theme): BrandColor[] {
     const tokens = themeTokens(theme);
+    const amount = deepAmount();
+    for (const [token, hex] of [...tokens]) tokens.set(`${token}-deep`, deepen(hex, amount));
     return ROLES.map((role) => {
         const hex = tokens.get(role.token);
         if (!hex) throw new Error(`brand colors: colors.css sets no --paper-${role.token} for ${theme}`);
