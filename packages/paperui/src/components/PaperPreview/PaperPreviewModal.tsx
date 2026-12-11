@@ -25,7 +25,7 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
     onError?: (message: string) => void;
     /** Called with an arrow key while it is open: the host shows the file before or after. With it, Space closes the preview. */
     onStep?: (delta: 1 | -1) => void;
-    /** Facts about the file, such as its size and where it is: a table beside it, or under it on a narrow screen. */
+    /** Facts about the file, such as its size and where it is: a Details button shows them beside it, or under it on a narrow screen. */
     details?: readonly PaperPreviewDetail[];
     /** Called once a closed preview has left the screen: what it showed may go now (a blob: URL revoked). */
     onExited?: () => void;
@@ -35,7 +35,8 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
  * A file, shown over the page the way PaperModal shows a dialog, rising in
  * as one does: PaperPreview picks its viewer, and its name, its actions and
  * Close sit above it. A press on the space around the file closes it, as the
- * scrim's does. Its details, when it has some, are a table at its side.
+ * scrim's does. Its details, when it has some, slide out beside it from a
+ * Details button, and stay out for the next file until it's pressed again.
  * On a phone or tablet, a video goes straight to the system's own player,
  * and leaving that closes the preview.
  */
@@ -54,6 +55,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                 : last,
         { name: "" },
     );
+    const [detailsOut, setDetailsOut] = createSignal(false);
     const kind = () => {
         const f = shown();
         return f.kind !== undefined ? f.kind : previewKind(f.name, f.type);
@@ -123,6 +125,20 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                                 {shown().name}
                             </span>
                             <div class={styles.actions}>
+                                <Show when={shown().details?.length}>
+                                    <PaperButton
+                                        icon
+                                        size="small"
+                                        variant={detailsOut() ? undefined : "text"}
+                                        class={styles.detailsButton}
+                                        aria-pressed={detailsOut()}
+                                        aria-label="Details"
+                                        title="Details"
+                                        onClick={() => setDetailsOut(!detailsOut())}
+                                    >
+                                        info
+                                    </PaperButton>
+                                </Show>
                                 {local.actions}
                                 <PaperButton size="small" onClick={() => local.onClose?.()}>
                                     <PaperIcon zeroHeight>close</PaperIcon>
@@ -148,20 +164,22 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                         </PictureFitContext.Provider>
                     </div>
                     <Show when={shown().details?.length}>
-                        <aside class={styles.details} classList={{ [styles.eased]: fit()?.eased }} style={besidePicture()} aria-label="Details">
-                            <PaperTable borderless>
-                                <tbody>
-                                    <Index each={shown().details}>
-                                        {(detail) => (
-                                            <tr>
-                                                <th scope="row">{detail().label}</th>
-                                                <td>{detail().value}</td>
-                                            </tr>
-                                        )}
-                                    </Index>
-                                </tbody>
-                            </PaperTable>
-                        </aside>
+                        <div class={styles.detailsSlot} classList={{ [styles.out]: detailsOut() }} inert={!detailsOut()}>
+                            <aside class={styles.details} style={besidePicture()} aria-label="Details">
+                                <PaperTable borderless>
+                                    <tbody>
+                                        <Index each={shown().details}>
+                                            {(detail) => (
+                                                <tr>
+                                                    <th scope="row">{detail().label}</th>
+                                                    <td>{detail().value}</td>
+                                                </tr>
+                                            )}
+                                        </Index>
+                                    </tbody>
+                                </PaperTable>
+                            </aside>
+                        </div>
                     </Show>
                 </div>
             )}

@@ -404,7 +404,7 @@ export function Example(props: { src: string }) {
                         <td><PaperCode>details</PaperCode></td>
                         <td><PaperCode>readonly PaperPreviewDetail[]</PaperCode></td>
                         <td>No default</td>
-                        <td>Facts about the file, each a <PaperCode>label</PaperCode> and a <PaperCode>value</PaperCode>, such as its size and the folder it is in. They show in a table beside the file.</td>
+                        <td>Facts about the file, each a <PaperCode>label</PaperCode> and a <PaperCode>value</PaperCode>, such as its size and the folder it is in. They show in a table beside the file when the Details button is pressed.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onStep</PaperCode></td>
@@ -586,7 +586,7 @@ const blob = await paperPreviewThumbnail(
             <PaperTextList>
                 <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
-                <li>With <PaperCode>details</PaperCode>, a table of them sits at the file's right, as tall as its rows and level with the file's top. It scrolls when there are more rows than fit. On a narrow screen it goes under the file.</li>
+                <li>With <PaperCode>details</PaperCode>, a Details button sits beside the actions. Pressed, a table of them slides out at the file's right, as tall as its rows and level with the file's top, and the file makes room. It scrolls when there are more rows than fit. On a narrow screen it slides in under the file. They stay out for the next file until the button is pressed again.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>
 

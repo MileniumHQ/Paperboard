@@ -17,7 +17,6 @@
     flex: 0 1 auto;
     align-items: stretch;
     justify-content: center;
-    gap: var(--paper-uigap);
     width: 100%;
     min-height: 0;
 }
@@ -45,6 +44,24 @@
     max-width: 100%;
 }
 
+/* the details' room: none until they're out, then it opens and the file
+   makes way while they slide in from the side */
+.detailsSlot {
+    --details-room: calc(var(--paper-size-sidebar) * 2 + var(--paper-uigap));
+    display: flex;
+    flex: 0 0 auto;
+    width: 0;
+    min-height: 0;
+    /* the shadow still shows; the details waiting off to the side don't */
+    overflow: clip;
+    overflow-clip-margin: var(--paper-uigap);
+    transition: width 260ms var(--paper-ease-emphasized);
+}
+
+.detailsSlot.out {
+    width: var(--details-room);
+}
+
 /* as tall as its rows, level with the top of the file under the bar */
 .details {
     flex: 0 0 auto;
@@ -52,14 +69,23 @@
     box-sizing: border-box;
     max-height: calc(100% - var(--paper-field-size-small) - var(--paper-uigap-half) - var(--picture-top, 0px));
     margin-top: calc(var(--paper-field-size-small) + var(--paper-uigap-half));
+    margin-left: var(--paper-uigap);
     width: calc(var(--paper-size-sidebar) * 2);
-    max-width: 100%;
     overflow: auto;
     padding: var(--paper-uigap-half) var(--paper-uigap);
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
     box-shadow: var(--paper-element-shadow);
-    transform: translateY(var(--picture-top, 0px));
+    opacity: 0;
+    translate: var(--paper-uigap) var(--picture-top, 0px);
+    transition:
+        opacity 200ms var(--paper-ease-emphasized),
+        translate 260ms var(--paper-ease-emphasized);
+}
+
+.out .details {
+    opacity: 1;
+    translate: 0 var(--picture-top, 0px);
 }
 
 /* on a narrow screen they go under it */
@@ -72,12 +98,41 @@
         align-self: center;
     }
 
+    .detailsSlot {
+        width: 100%;
+        max-height: 0;
+        transition-property: max-height;
+    }
+
+    .detailsSlot.out {
+        width: 100%;
+        max-height: calc(40cqh + var(--paper-uigap));
+    }
+
     .details {
         align-self: stretch;
         width: 100%;
         max-height: 40cqh;
-        margin-top: 0;
-        transform: none;
+        min-height: 0;
+        margin-top: var(--paper-uigap);
+        margin-left: 0;
+        translate: 0 var(--paper-uigap);
+    }
+
+    .out .details {
+        translate: 0 0;
+    }
+}
+
+/* off, the Details button is clear on the scrim, which is dark in both themes */
+.detailsButton[aria-pressed="false"] {
+    color: var(--paper-on-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .detailsSlot,
+    .details {
+        transition: none;
     }
 }
 
@@ -170,9 +225,8 @@
     --paper-video-max-height: calc(100cqh - var(--paper-control-size-small) - var(--paper-control-size-medium) - var(--paper-uigap-half) - var(--paper-uigap));
 }
 
-/* a page and a model sit on a surface of their own, not on the scrim */
-.PaperPreviewModal[data-kind="pdf"] .preview,
-.PaperPreviewModal[data-kind="model"] .preview {
+/* a page sits on a surface of its own; a model stands on the scrim itself */
+.PaperPreviewModal[data-kind="pdf"] .preview {
     overflow: hidden;
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-inset);
