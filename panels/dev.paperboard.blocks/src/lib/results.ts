@@ -1,6 +1,7 @@
 // What a command gives back, the Scratch "ask and wait" way with the answer
 // kept in the block: a command that gives something back has a gear, and
-// the gear opens a tray of reporters, the value and each of its fields.
+// the gear opens a tray of reporters, the value and each of its fields. An
+// event with values has one too, holding what it fires with.
 // Each reporter dragged out of it reads that one block's result, by its id,
 // so blocks copied together (pasted, duplicated, imported) are given new ids
 // and their reporters read the copies.
@@ -24,7 +25,7 @@ export const RESULTS_ICON = new Blockly.icons.IconType<ResultsIcon>("pb_results"
 /** Blockly's gear is this wide; the Paper renderer draws both alike. */
 const GEAR_SIZE = 17;
 
-/** The blocks in each command's tray, by command block type. */
+/** The blocks in each command's or event's tray, by its block type. */
 let trayBlocks: Record<string, string[]> = {};
 
 export function setResultBlocks(results: Record<string, string[]>): void {
@@ -40,7 +41,7 @@ export function sourceOf(block: Blockly.Block): Blockly.Block | null {
     return block.workspace.getBlockById(from);
 }
 
-/** A command's gear: a click opens the tray of what it gives back. */
+/** A command's or event's gear: a click opens the tray of what it gives back or fires with. */
 export class ResultsIcon extends Blockly.icons.Icon {
     /** the tray was open for this block when the click began, so the click closes it */
     private wasOpen = false;
@@ -79,7 +80,7 @@ export class ResultsIcon extends Blockly.icons.Icon {
     }
 
     protected override getAriaLabel(): string {
-        return "What it gives back";
+        return parseRegistryBlockType(this.sourceBlock.type)?.kind === "event" ? "What it fires with" : "What it gives back";
     }
 
     private block(): Blockly.BlockSvg {
@@ -118,7 +119,8 @@ class ResultsTray extends Blockly.VerticalFlyout {
         const types = trayBlocks[block.type];
         if (!types?.length) throw new Error(`${block.type} gives nothing back, so its gear has nothing to show`);
         this.owner = block;
-        this.show(types.map((type) => ({ kind: "block", type, extraState: { from: block.id } satisfies ResultSource })));
+        // a result reads its own command's run; an event's value reads what started the flow
+        this.show(types.map((type) => ({ kind: "block", type, ...(parseRegistryBlockType(type)?.kind === "result" ? { extraState: { from: block.id } satisfies ResultSource } : {}) })));
     }
 
     close(): void {
@@ -160,6 +162,18 @@ class ResultsTray extends Blockly.VerticalFlyout {
             `M ${radius} 0 H ${w - radius} A ${radius} ${radius} 0 0 1 ${w} ${radius} V ${h - radius} A ${radius} ${radius} 0 0 1 ${w - radius} ${h} H ${radius} A ${radius} ${radius} 0 0 1 0 ${h - radius} V ${radius} A ${radius} ${radius} 0 0 1 ${radius} 0 Z`,
         );
         this.positionAt_(w, h, x, y);
+    }
+
+    /**
+     * Placed by left and top rather than Blockly's transform, which its
+     * entrance animation (Editor.module.css) would override while it plays.
+     */
+    protected override positionAt_(width: number, height: number, x: number, y: number): void {
+        super.positionAt_(width, height, x, y);
+        const svg = this.svgGroup_!;
+        svg.style.transform = "";
+        svg.style.left = `${x}px`;
+        svg.style.top = `${y}px`;
     }
 
     /** Only the tray itself: a block dropped on it goes, as one dropped on the Library does. */

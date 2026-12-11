@@ -131,7 +131,7 @@ export async function mapBlocks(server: Server): Promise<BlockSet> {
                     },
                 },
                 output: "text",
-                outputName: "Map",
+                outputName: "Added Map",
                 run: async ({ item }: { item: string }) => {
                     const [id] = pastedWorkshopIds(item);
                     if (!id) throw new Error(`"${item}" is no Steam Workshop id or link`);

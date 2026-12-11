@@ -87,15 +87,15 @@ const TEMPLATES: BlockTemplateDefinition[] = [
 /** The blocks that run the panel itself (making, removing, starting and stopping its servers), and the templates made of them. */
 export function serversBlocks(host: ServersBlocksHost): BlockSet {
     const idOf = (value: unknown) => (host.server(value), value as string);
-    const event = (id: string, name: string, icon: string, verb: string, description: string): BlockEventDefinition => ({
+    const event = (id: string, name: string, icon: string, verb: string, valueName: string, description: string): BlockEventDefinition => ({
         id,
         name,
         category: "Servers",
         icon,
         description,
-        text: `When {server} ${verb}`,
+        text: `When server {server} ${verb}`,
         inputs: { server: { ...server, optional: true } },
-        values: { server },
+        values: { server: { ...server, name: valueName } },
         filters: { server: "server" },
     });
     return {
@@ -133,7 +133,7 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 text: "Create a {game} server named {name}",
                 inputs: {
                     game: { type: "text", name: "Game", choices: () => host.games() },
-                    name: { type: "text", name: "Name", maxLength: 100 },
+                    name: { type: "text", name: "Server Name", maxLength: 100 },
                 },
                 output: "server",
                 run: ({ name, game }: { name: string; game: string }) => host.create(name, game),
@@ -146,8 +146,8 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 description: "Adds a server with the files and settings of the newest backup of a server, which may have been on another computer",
                 text: "Create a server named {name} from the newest backup of {server}",
                 inputs: {
-                    name: { type: "text", name: "Name", maxLength: 100 },
-                    server: { type: "text", name: "Backed up server", choices: () => host.backedUp() },
+                    name: { type: "text", name: "Server Name", maxLength: 100 },
+                    server: { type: "text", name: "Backed-Up Server", choices: () => host.backedUp() },
                 },
                 output: "server",
                 run: ({ name, server }: { name: string; server: string }) => host.createFromBackup(server, name),
@@ -157,8 +157,8 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 name: "Rename Server",
                 category: "Servers",
                 icon: "edit",
-                text: "Rename {server} to {name}",
-                inputs: { server, name: { type: "text", name: "Name", maxLength: 100 } },
+                text: "Rename server {server} to {name}",
+                inputs: { server, name: { type: "text", name: "New Name", maxLength: 100 } },
                 run: ({ server, name }: { server: string; name: string }) => host.rename(idOf(server), name),
             },
             {
@@ -167,7 +167,7 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 category: "Servers",
                 icon: "delete",
                 description: "Stops the server and removes it from the panel. Its files and backups are kept. Refused while something is still running on it",
-                text: "Remove {server}",
+                text: "Remove server {server}",
                 inputs: { server },
                 run: ({ server }: { server: string }) => host.remove(idOf(server)),
             },
@@ -177,7 +177,7 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 category: "Servers",
                 icon: "power",
                 description: "Launches the server; done once it is online, and fails when it stops before that",
-                text: "Start {server}",
+                text: "Start server {server}",
                 inputs: { server },
                 run: ({ server }: { server: string }, run) => host.operate(idOf(server), (ctx) => startFromBlocks(ctx, run.signal)),
             },
@@ -187,7 +187,7 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 category: "Servers",
                 icon: "stop",
                 description: "Saves and stops the server; done once it is offline",
-                text: "Stop {server}",
+                text: "Stop server {server}",
                 inputs: { server },
                 run: ({ server }: { server: string }) => host.operate(idOf(server), stopFromBlocks),
             },
@@ -197,15 +197,15 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
                 category: "Servers",
                 icon: "restart_alt",
                 description: "Stops the running server and starts it again",
-                text: "Restart {server}",
+                text: "Restart server {server}",
                 inputs: { server },
                 run: ({ server }: { server: string }) => host.operate(idOf(server), restartFromBlocks),
             },
         ],
         events: [
-            event(TRIGGER_IDS.serverStarted, "When a Server Starts", "play_arrow", "starts", "Runs once a server has finished starting"),
-            event(TRIGGER_IDS.serverStopped, "When a Server Stops", "stop", "stops", "Runs when a server's process ends, however it ended"),
-            event(TRIGGER_IDS.serverCrashed, "When a Server Crashes", "error", "crashes", "Runs when a server stops without being asked to"),
+            event(TRIGGER_IDS.serverStarted, "When a Server Starts", "play_arrow", "starts", "Started Server", "Runs once a server has finished starting"),
+            event(TRIGGER_IDS.serverStopped, "When a Server Stops", "stop", "stops", "Stopped Server", "Runs when a server's process ends, however it ended"),
+            event(TRIGGER_IDS.serverCrashed, "When a Server Crashes", "error", "crashes", "Crashed Server", "Runs when a server stops without being asked to"),
         ],
         templates: TEMPLATES,
     };

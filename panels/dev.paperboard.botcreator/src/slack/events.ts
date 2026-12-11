@@ -6,7 +6,7 @@ import { commandEventId } from "../blocks/events";
 import type { FiredEvent } from "../session";
 import type { SlashCommandDefinition } from "../types";
 
-/** the most text fields Open Modal takes; their answers are Field 1 to this */
+/** the most text fields Open Modal takes; their answers are Answer to Field 1 to this */
 export const SLACK_MODAL_FIELDS = 10;
 
 const channel = { type: "slack-channel", name: "Channel" } as const;
@@ -17,13 +17,13 @@ const channelFilter = { channel: { ...channel, optional: true } } as const;
 const callbackFilter = { "callback-id": { type: "text", name: "Callback ID", optional: true } } as const;
 const messageValues = {
     message,
-    text: { type: "text", name: "Text" },
-    author: { type: "slack-user", name: "Author" },
+    text: { type: "text", name: "Message Text" },
+    author: { type: "slack-user", name: "Message Author" },
     channel,
     thread: { type: "slack-message", name: "Thread", description: "The message the thread started from; none outside a thread", optional: true },
 } as const;
 const reactionValues = {
-    emoji: { type: "text", name: "Emoji", description: "Its name, as thumbsup" },
+    emoji: { type: "text", name: "Reaction Emoji", description: "Its name, as thumbsup" },
     user,
     message,
     channel,
@@ -97,7 +97,7 @@ export const staticEvents: BlockEventDefinition[] = [
         name: "When a Channel Is Created",
         category: "Channels",
         icon: "add_comment",
-        values: { channel, name: { type: "text", name: "Name" }, creator: { type: "slack-user", name: "Creator" } },
+        values: { channel, name: { type: "text", name: "Channel Name" }, creator: { type: "slack-user", name: "Channel Creator" } },
     },
     {
         id: "button-used",
@@ -121,7 +121,7 @@ export const staticEvents: BlockEventDefinition[] = [
         name: "When a Modal Is Submitted",
         category: "Modals",
         icon: "dynamic_form",
-        description: "Field 1 is the first text field's answer, and so on",
+        description: "Answer to Field 1 is the first text field's answer, and so on",
         text: "When modal {callback-id} is submitted",
         inputs: callbackFilter,
         filters: { "callback-id": "callback-id" },
@@ -130,7 +130,7 @@ export const staticEvents: BlockEventDefinition[] = [
             interaction,
             user,
             ...Object.fromEntries(
-                Array.from({ length: SLACK_MODAL_FIELDS }, (_, i) => [`field-${i + 1}`, { type: "text", name: `Field ${i + 1}`, description: "None when the modal has fewer fields or it was left empty", optional: true }]),
+                Array.from({ length: SLACK_MODAL_FIELDS }, (_, i) => [`field-${i + 1}`, { type: "text", name: `Answer to Field ${i + 1}`, description: "None when the modal has fewer fields or it was left empty", optional: true }]),
             ),
         },
     },
@@ -165,7 +165,7 @@ export const staticEvents: BlockEventDefinition[] = [
     },
     { id: "bot-removed", name: "When the Bot Is Removed From a Channel", category: "Bot", icon: "group_remove", description: "It left, or was removed", values: { channel } },
     { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot logs in to Slack", values: { bot: { type: "slack-user", name: "Bot User" } } },
-    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Error" } } },
+    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Connection Error" } } },
 ];
 
 /** The event a saved command starts: whatever was typed after it is its arguments. */
@@ -180,7 +180,7 @@ export function commandEvent(command: SlashCommandDefinition): BlockEventDefinit
             interaction,
             user,
             channel,
-            arguments: { type: "text", name: "Arguments", description: "Empty when nothing followed the command" },
+            arguments: { type: "text", name: "Command Arguments", description: "Empty when nothing followed the command" },
         },
     };
 }

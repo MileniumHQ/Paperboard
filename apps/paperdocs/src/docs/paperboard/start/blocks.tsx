@@ -56,6 +56,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 A step that gives something back, such as <b>Send Message</b>, has a gear. Select it to see what the step gave back, such as the message and its ID, and drag those blocks into later steps.
                 Each one reads what its own step gave the last time it ran.
+                A <b>When</b> block that comes with something, such as <b>When a panel is removed</b>, has a gear too, with what it came with: the panel's ID and name.
             </PaperText>
             <PaperText preset="body" as="p">
                 To delete a block, drag it onto the trash in the corner of the canvas.

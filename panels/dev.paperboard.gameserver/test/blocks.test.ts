@@ -102,7 +102,7 @@ describe("each server is a Blocks project with its game's blocks", () => {
         }).sort());
 
         const schema = (entry: string) => all.find((b) => b.entry === entry)!.schema as any;
-        expect(schema("s-a/command.kick-player")).toMatchObject({ text: "Kick {player} because {reason}", inputs: { player: { type: `${PANEL_ID}:player` } } });
+        expect(schema("s-a/command.kick-player")).toMatchObject({ text: "Kick player {player} because {reason}", inputs: { player: { type: `${PANEL_ID}:player` } } });
         expect(schema("s-a/command.back-up")).toMatchObject({ output: `${PANEL_ID}:backup` });
         // every section has the symbol the panel declared for it, in each server's project too
         expect(schema("s-a/command.set-option")).toMatchObject({ category: "Options", categoryIcon: "tune" });
@@ -378,7 +378,7 @@ describe("the panel's own blocks run its servers, and each server's settings and
         expect(own("value")).toEqual(["value.server", "value.servers"]);
         expect(own("event")).toEqual(["server-crashed", "server-started", "server-stopped"].map((e) => `event.${e}`));
         const schema = (entry: string) => all.find((b) => b.entry === entry)!.schema as any;
-        expect(schema("command.start-server")).toMatchObject({ text: "Start {server}", inputs: { server: { type: `${PANEL_ID}:server` } } });
+        expect(schema("command.start-server")).toMatchObject({ text: "Start server {server}", inputs: { server: { type: `${PANEL_ID}:server` } } });
         expect(schema("event.server-started")).toMatchObject({ values: { server: { type: `${PANEL_ID}:server` } }, filters: { server: "server" } });
         expect(schema("value.servers")).toMatchObject({ type: `list<${PANEL_ID}:server>`, changes: true });
     });

@@ -12,23 +12,23 @@ import type { MessageRef } from "./blockTypes";
 const inServer = { type: "server", name: "Server", description: "None in a direct message", optional: true } as const;
 const messageValues = {
     message: { type: "message", name: "Message" },
-    content: { type: "text", name: "Content" },
-    author: { type: "user", name: "Author" },
+    content: { type: "text", name: "Message Text" },
+    author: { type: "user", name: "Message Author" },
     channel: { type: "channel", name: "Channel" },
     server: inServer,
 } as const;
 const channelFilter = { channel: { type: "channel", name: "Channel", optional: true } } as const;
 const serverFilter = { server: { type: "server", name: "Server", optional: true } } as const;
 const reactionValues = {
-    emoji: { type: "text", name: "Emoji" },
-    user: { type: "user", name: "User" },
-    message: { type: "message", name: "Message" },
+    emoji: { type: "text", name: "Reaction Emoji" },
+    user: { type: "user", name: "Reacting User" },
+    message: { type: "message", name: "Message Reacted To" },
     channel: { type: "channel", name: "Channel" },
 } as const;
 const channelValues = {
     channel: { type: "channel", name: "Channel" },
-    name: { type: "text", name: "Name" },
-    kind: { type: "text", name: "Kind", description: "text, voice, category, announcement, stage, forum, media or other" },
+    name: { type: "text", name: "Channel Name" },
+    kind: { type: "text", name: "Channel Kind", description: "text, voice, category, announcement, stage, forum, media or other" },
     server: { type: "server", name: "Server" },
 } as const;
 const roleValues = {
@@ -87,8 +87,8 @@ export const staticEvents: BlockEventDefinition[] = [
             channel: { type: "channel", name: "Channel" },
             server: inServer,
             message: { type: "message", name: "Message" },
-            pick: { type: "text", name: "Pick", description: "The first pick; none for a button", optional: true },
-            picks: { type: "list<text>", name: "Picks", description: "Every pick; none for a button" },
+            pick: { type: "text", name: "First Pick", description: "The first pick; none for a button", optional: true },
+            picks: { type: "list<text>", name: "All Picks", description: "Every pick; none for a button" },
         },
     },
     {
@@ -96,7 +96,7 @@ export const staticEvents: BlockEventDefinition[] = [
         name: "When a Modal Is Submitted",
         category: "Modals",
         icon: "dynamic_form",
-        description: "Field 1 is the first text field's answer, and so on",
+        description: "Answer to Field 1 is the first text field's answer, and so on",
         text: "When modal {modal-id} is submitted",
         inputs: { "modal-id": { type: "text", name: "Modal ID", optional: true } },
         filters: { "modal-id": "modal-id" },
@@ -107,7 +107,7 @@ export const staticEvents: BlockEventDefinition[] = [
             channel: { type: "channel", name: "Channel" },
             server: inServer,
             ...Object.fromEntries(
-                Array.from({ length: MAX_MODAL_FIELDS }, (_, i) => [`field-${i + 1}`, { type: "text", name: `Field ${i + 1}`, description: "None when the modal has fewer fields", optional: true }]),
+                Array.from({ length: MAX_MODAL_FIELDS }, (_, i) => [`field-${i + 1}`, { type: "text", name: `Answer to Field ${i + 1}`, description: "None when the modal has fewer fields", optional: true }]),
             ),
         },
     },
@@ -139,7 +139,7 @@ export const staticEvents: BlockEventDefinition[] = [
         text: "When a user is banned from {server}",
         inputs: serverFilter,
         filters: { server: "server" },
-        values: { user: { type: "user", name: "User" }, server: { type: "server", name: "Server" }, reason: { type: "text", name: "Reason", description: "None when none was given", optional: true } },
+        values: { user: { type: "user", name: "User" }, server: { type: "server", name: "Server" }, reason: { type: "text", name: "Ban Reason", description: "None when none was given", optional: true } },
     },
     {
         id: "voice-changed",
@@ -149,8 +149,8 @@ export const staticEvents: BlockEventDefinition[] = [
         values: {
             member: { type: "member", name: "Member" },
             user: { type: "user", name: "User" },
-            channel: { type: "channel", name: "Channel", description: "None when they left voice", optional: true },
-            "previous-channel": { type: "channel", name: "Previous Channel", description: "None when they just joined", optional: true },
+            channel: { type: "channel", name: "Voice Channel", description: "None when they left voice", optional: true },
+            "previous-channel": { type: "channel", name: "Previous Voice Channel", description: "None when they just joined", optional: true },
             server: { type: "server", name: "Server" },
         },
     },
@@ -176,7 +176,7 @@ export const staticEvents: BlockEventDefinition[] = [
             member: { type: "member", name: "Member" },
             user: { type: "user", name: "User" },
             server: { type: "server", name: "Server" },
-            nickname: { type: "text", name: "Nickname", description: "None when it was cleared", optional: true },
+            nickname: { type: "text", name: "New Nickname", description: "None when it was cleared", optional: true },
             "previous-nickname": { type: "text", name: "Previous Nickname", description: "None when they had none", optional: true },
         },
     },
@@ -207,7 +207,7 @@ export const staticEvents: BlockEventDefinition[] = [
         text: "When a role is created in {server}",
         inputs: serverFilter,
         filters: { server: "server" },
-        values: { role: { type: "role", name: "Role" }, name: { type: "text", name: "Name" }, server: { type: "server", name: "Server" } },
+        values: { role: { type: "role", name: "Role" }, name: { type: "text", name: "Role Name" }, server: { type: "server", name: "Server" } },
     },
     {
         id: "role-deleted",
@@ -218,7 +218,7 @@ export const staticEvents: BlockEventDefinition[] = [
         text: "When a role is deleted in {server}",
         inputs: serverFilter,
         filters: { server: "server" },
-        values: { role: { type: "role", name: "Role" }, name: { type: "text", name: "Name" }, server: { type: "server", name: "Server" } },
+        values: { role: { type: "role", name: "Role" }, name: { type: "text", name: "Role Name" }, server: { type: "server", name: "Server" } },
     },
     {
         id: "channel-created",
@@ -252,9 +252,9 @@ export const staticEvents: BlockEventDefinition[] = [
         filters: { channel: "channel" },
         values: {
             thread: { type: "channel", name: "Thread" },
-            name: { type: "text", name: "Name" },
-            channel: { type: "channel", name: "Channel", description: "The channel it was started in" },
-            owner: { type: "user", name: "Owner" },
+            name: { type: "text", name: "Thread Name" },
+            channel: { type: "channel", name: "Thread's Channel", description: "The channel it was started in" },
+            owner: { type: "user", name: "Thread Owner" },
             server: { type: "server", name: "Server" },
         },
     },
@@ -264,7 +264,7 @@ export const staticEvents: BlockEventDefinition[] = [
         category: "Bot",
         icon: "domain_add",
         description: "Someone added the bot to a server while it was online",
-        values: { server: { type: "server", name: "Server" }, name: { type: "text", name: "Name", description: "The server's name" } },
+        values: { server: { type: "server", name: "Server" }, name: { type: "text", name: "Server Name", description: "The server's name" } },
     },
     {
         id: "bot-left-server",
@@ -272,10 +272,10 @@ export const staticEvents: BlockEventDefinition[] = [
         category: "Bot",
         icon: "domain_disabled",
         description: "It left, was removed, or the server was deleted. The bot can't see the server any more, so only its ID and name can be read",
-        values: { server: { type: "server", name: "Server" }, name: { type: "text", name: "Name", description: "The server's name; none when Discord didn't say", optional: true } },
+        values: { server: { type: "server", name: "Server" }, name: { type: "text", name: "Server Name", description: "The server's name; none when Discord didn't say", optional: true } },
     },
     { id: "bot-ready", name: "When the Bot Is Ready", category: "Bot", icon: "verified", description: "Each time the bot's connection to Discord goes live", values: { bot: { type: "user", name: "Bot User" } } },
-    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Error" } } },
+    { id: "connection-failed", name: "When the Connection Fails", category: "Bot", icon: "error", values: { error: { type: "text", name: "Connection Error" } } },
 ];
 
 // ─── slash commands ─────────────────────────────────────────────────────────

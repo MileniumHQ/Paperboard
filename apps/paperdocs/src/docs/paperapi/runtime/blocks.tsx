@@ -27,7 +27,7 @@ export default function BlocksApiDoc() {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>Event</td><td>A block a flow starts from, such as a player joining. Each value it fires with is a typed value inside the flow.</td></tr>
+                    <tr><td>Event</td><td>A block a flow starts from, such as a player joining. Each value it fires with is a typed value inside the flow, in its gear.</td></tr>
                     <tr><td>Command</td><td>A step that does something, such as kicking a player. What it gives back is in its gear: the value, and each of its type's fields.</td></tr>
                     <tr><td>Value</td><td>A value block for state the panel keeps, such as the player count. It only reads.</td></tr>
                     <tr><td>Type</td><td>What a value is, such as a Player. Its fields become properties: one "[field] of [value]" block.</td></tr>

@@ -268,8 +268,8 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 commands: [
                     listCommand("make-admin", "Make Admin", "shield_person", "Makes a player an admin: they can kick, ban and run the server's commands", "Make {player} an admin", "admins", true),
                     listCommand("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's admin rights away", "Remove {player} as an admin", "admins", false),
-                    listCommand("whitelist-player", "Whitelist Player", "how_to_reg", "Adds a player to the whitelist, which decides who joins while Whitelist is on in Options", "Whitelist {player}", "whitelist", true),
-                    listCommand("unwhitelist-player", "Remove From Whitelist", "person_off", "Takes a player off the whitelist", "Remove {player} from the whitelist", "whitelist", false),
+                    listCommand("whitelist-player", "Add to Whitelist", "how_to_reg", "Adds a player to the whitelist, which decides who joins while Whitelist is on in Options", "Add {player} to the whitelist", "whitelist", true),
+                    listCommand("unwhitelist-player", "Remove from Whitelist", "person_off", "Takes a player off the whitelist", "Remove {player} from the whitelist", "whitelist", false),
                 ],
                 values: [
                     listValue("admins", "Admins", "shield_person", "The players on Factorio's admin list", "admins"),
