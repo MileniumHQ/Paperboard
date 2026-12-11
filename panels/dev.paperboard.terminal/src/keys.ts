@@ -9,6 +9,7 @@
 // (a programmatic clipboard read) is denied whenever the panel iframe does not
 // hold clipboard-read focus. Leaving the key alone lets xterm's own paste
 // handler insert the clipboard through the event the OS/browser delivers.
+import { t } from "./lang";
 
 export interface TerminalKeyEvent {
     type: string;
@@ -45,5 +46,5 @@ export function terminalKeyAction(ev: TerminalKeyEvent): TerminalKeyAction {
 /** how a terminal shortcut reads in a menu or hint, on this computer */
 export function shortcutLabel(action: Exclude<TerminalKeyAction, null> | "paste", mac: boolean): string {
     const key = { copy: "C", paste: "V", find: "F", "previous-prompt": "↑", "next-prompt": "↓" }[action];
-    return mac ? `⌘${key}` : `Ctrl+Shift+${key}`;
+    return mac ? `⌘${key}` : t("shortcuts.ctrlShift", { key });
 }

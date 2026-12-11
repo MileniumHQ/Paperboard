@@ -6,6 +6,7 @@ import { createComputed, createMemo, createSignal, on, onCleanup, type Accessor 
 import { createStore, reconcile } from "solid-js/store";
 import { errorCode, type PanelComputer } from "@mileniumhq/paperapi";
 import { sharedTabs, tabsEverywhere } from "../client";
+import { t } from "../lang";
 import type { LiveSession, SessionErrors, TerminalState } from "./contract";
 import { inOrder, keepPlaces, LAST, ORDER, placeOf, placeTabs, sessionKey, type PlacedTab } from "./placed";
 
@@ -61,7 +62,7 @@ export function createPlaces(): Places {
         (err) => {
             setLast(null);
             // TODO(remove after v0.6): a Paperboard Server from before anything was shared has no order
-            if (errorCode(err) !== "NOT_FOUND") showError("The tab order couldn't be read", err);
+            if (errorCode(err) !== "NOT_FOUND") showError(t("errors.readOrder"), err);
         },
     );
     const [listed, setListed] = createSignal(false);

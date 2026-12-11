@@ -1,4 +1,5 @@
 // scrollback helpers: pure, testable without a transport
+import { t } from "../lang";
 
 export const SCROLLBACK_CHARS = 200000;
 
@@ -58,7 +59,7 @@ function isRun(raw: unknown): raw is ScrollbackRun {
 /** a scrollback as its file holds it; throws when the file isn't one */
 export function parseScrollback(saved: string): Scrollback {
     const raw: unknown = JSON.parse(saved);
-    if (!Array.isArray(raw) || !raw.every(isRun)) throw new Error("it isn't a saved screen");
+    if (!Array.isArray(raw) || !raw.every(isRun)) throw new Error(t("service.notSavedScreen"));
     return raw.map((run) => (run.cols === undefined ? { text: run.text } : { cols: run.cols, rows: run.rows, text: run.text }));
 }
 

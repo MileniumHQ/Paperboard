@@ -1,3 +1,4 @@
+import { t } from "../lang";
 
 // the most characters (UTF-16 units) one term:write may carry; the daemon
 // refuses a longer one (apps/daemon/src/rpc/terminal.ts)
@@ -8,12 +9,12 @@ const TERMINAL_WRITE_MAX = 64 * 1024;
 // flight, so a paste stays far below that: 256 pieces
 const TERMINAL_PASTE_MAX = 256 * TERMINAL_WRITE_MAX;
 
-const megabytes = (chars: number) => `${Math.round((chars / 1024 / 1024) * 10) / 10} MB`;
+const megabytes = (chars: number) => Math.round((chars / 1024 / 1024) * 10) / 10;
 
 /** why `data` can't be written to a terminal, or null when it can */
 export function writeRefusal(data: string): string | null {
     if (data.length <= TERMINAL_PASTE_MAX) return null;
-    return `This paste is ${megabytes(data.length)}, and a terminal takes at most ${megabytes(TERMINAL_PASTE_MAX)} at once. Nothing was sent.`;
+    return t("screen.pasteTooBig", { size: megabytes(data.length), max: megabytes(TERMINAL_PASTE_MAX) });
 }
 
 /** `data` in pieces of at most `max` units, never splitting a surrogate pair */

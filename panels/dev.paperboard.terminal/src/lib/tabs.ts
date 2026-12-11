@@ -2,13 +2,21 @@
 // them. A tab holds one shell, or two side by side when it is split; each
 // shell is a session with an id of its own.
 import type { LiveSession, SessionErrorKind, TabLayout, TerminalSession, TerminalTab } from "./contract";
+import { t } from "../lang";
 
-export const SESSION_ERROR_TITLES: Record<SessionErrorKind, string> = {
-    start: "Shell not started",
-    scrollback: "Output not saved",
-    folder: "Folder not saved",
-    size: "Screen size not sent",
-};
+/** what a session error is called, over its message */
+export function sessionErrorTitle(kind: SessionErrorKind): string {
+    switch (kind) {
+        case "start":
+            return t("sessionErrors.start");
+        case "scrollback":
+            return t("sessionErrors.scrollback");
+        case "folder":
+            return t("sessionErrors.folder");
+        case "size":
+            return t("sessionErrors.size");
+    }
+}
 
 const DEFAULT_LABEL = /^Tab \d+$/;
 
@@ -36,7 +44,7 @@ export function findSession(tabs: TerminalTab[], id: string): { tab: TerminalTab
 export function tabTitle(tab: TerminalTab, live: Record<string, LiveSession>, focused: string = tab.id): string {
     const program = sessionTitle(focused, live) || sessionTitle(tab.id, live);
     if (!program) return tab.label;
-    return tab.named ? `${tab.label} — ${program}` : program;
+    return tab.named ? t("tabs.named", { name: tab.label, program }) : program;
 }
 
 /** the program in front of one shell; "" before it starts */

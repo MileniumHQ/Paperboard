@@ -27,6 +27,7 @@ import type { CommandRun, SavedCommand } from "./lib/contract";
 import { BlocksAnnouncer, commandPayload, exitPayload, finishedPayload, tabPayload, terminalBlocks } from "./blocks";
 import { inOrder, LAST, ORDER, placeOf, sessionKey } from "./lib/placed";
 import { findSession, readLayout, readSavedTabs, tabSessions } from "./lib/tabs";
+import { t } from "./lang";
 import { terminalContract, type LiveSession, type SessionErrorKind, type SessionErrors, type SplitDirection, type TabLayout, type TerminalSession, type TerminalTab } from "./lib/contract";
 
 type Ctx = ContractContext<typeof terminalContract>;
@@ -100,7 +101,7 @@ async function writeScrollback(id: string): Promise<void> {
         if (buffers.has(id)) setSessionError(id, "scrollback", "");
     } catch (err) {
         if (buffers.has(id)) {
-            setSessionError(id, "scrollback", `What this shell prints isn't being saved, so it won't come back after a restart: ${errorMessage(err)}`);
+            setSessionError(id, "scrollback", t("service.scrollbackNotSaved", { error: errorMessage(err) }));
         }
     }
 }
@@ -156,7 +157,7 @@ function changeTabs(ctx: Ctx, change: () => void | Promise<void> = () => {}): Pr
         try {
             await change();
             await config.set({ tabs, activeTabId, layout }, PANEL_ID, TABS_FILE).catch((err) => {
-                throw new Error(`Your tabs could not be saved: ${errorMessage(err)}`);
+                throw new Error(t("service.tabsNotSaved", { error: errorMessage(err) }));
             });
         } catch (err) {
             ({ tabs, activeTabId, layout, showTabRequest } = before);
@@ -218,7 +219,7 @@ function subscribeSession(id: string) {
                     if (now) now.session.cwd = cwd;
                 }).then(
                     () => setSessionError(id, "folder", ""),
-                    (err) => setSessionError(id, "folder", `${cwd} wasn't saved as this shell's folder, so its next shell may start somewhere else: ${errorMessage(err)}`),
+                    (err) => setSessionError(id, "folder", t("service.folderNotSaved", { folder: cwd, error: errorMessage(err) })),
                 );
             }
         }),
@@ -284,7 +285,7 @@ async function startSession(id: string, cols?: number, rows?: number): Promise<v
                 await resizeSession(id, cols as number, rows as number);
                 setSessionError(id, "size", "");
             } catch (err) {
-                setSessionError(id, "size", `This screen's size didn't reach the shell, so long lines may wrap wrong: ${errorMessage(err)}`);
+                setSessionError(id, "size", t("service.sizeNotSent", { error: errorMessage(err) }));
             }
         }
         return;
@@ -299,7 +300,7 @@ async function startSession(id: string, cols?: number, rows?: number): Promise<v
     let cwd = session?.cwd;
     let notice = "";
     if (cwd && !isFolder(cwd)) {
-        notice = `\x1b[2m${cwd} is gone, so this shell starts in the home folder.\x1b[0m\r\n`;
+        notice = `\x1b[2m${t("service.folderGone", { folder: cwd })}\x1b[0m\r\n`;
         cwd = undefined;
         session!.cwd = undefined;
     }
@@ -329,7 +330,7 @@ async function tabsFileWhere(): Promise<string> {
     try {
         return await files.getPath(TABS_FILE, PANEL_ID);
     } catch (err) {
-        return `${TABS_FILE} (in Terminal's folder of Paperboard's data; its full path couldn't be found: ${errorMessage(err)})`;
+        return t("service.tabsFileUnknown", { file: TABS_FILE, error: errorMessage(err) });
     }
 }
 
@@ -346,7 +347,7 @@ function isFolder(folder: string): boolean {
 function requireStart(start: { cwd?: string; shell?: string }): { cwd?: string; shell?: string } {
     const cwd = (start.cwd || "").trim() || undefined;
     const shell = (start.shell || "").trim() || undefined;
-    if (cwd && !isFolder(cwd)) throw new Error(`${cwd} is not a folder on this computer`);
+    if (cwd && !isFolder(cwd)) throw new Error(t("service.notAFolder", { folder: cwd }));
     return { cwd, shell };
 }
 
@@ -357,21 +358,21 @@ async function tryEnsureSession(id: string): Promise<void> {
     try {
         await ensureSession(id);
     } catch (err) {
-        setSessionError(id, "start", `This shell didn't start; opening its tab tries again: ${errorMessage(err)}`);
+        setSessionError(id, "start", t("service.shellNotStarted", { error: errorMessage(err) }));
     }
 }
 
 function resolveTabId(input?: string): string {
     const clean = (input || "").trim();
     if (!clean) {
-        throw new Error("Terminal tab id required");
+        throw new Error(t("service.tabIdRequired"));
     }
     const tab = tabs.find((t) => t.id === clean);
     if (tab) return tab.id;
     // an unknown/renamed id must REFUSE, never fall back to another
     // session: keystrokes silently landing in the wrong shell is the
     // worst kind of silent success for a terminal
-    throw new Error(`Unknown terminal tab: ${clean}`);
+    throw new Error(t("service.unknownTab", { tab: clean }));
 }
 
 // keystrokes must never vanish: a session that could not be created, or a
@@ -381,7 +382,7 @@ async function writeToTerminal(tabId: string | undefined, text: string | undefin
     try {
         await ensureSession(id);
     } catch (err) {
-        throw new Error(`Terminal session "${id}" could not be created; keystrokes were not sent: ${errorMessage(err)}`);
+        throw new Error(t("service.sessionNotCreated", { tab: id, error: errorMessage(err) }));
     }
     await writeTerminal(terminalApi, id, text || "");
 }
@@ -410,7 +411,7 @@ const savedCommands = new SavedCommands({
     start: async (procId, command) => {
         const shell = resolveOneShotShell();
         const res = await processApi.start({ id: procId, command: shell.command, args: [...shell.baseArgs, command] });
-        if (!res?.success) throw new Error("the daemon did not start the process");
+        if (!res?.success) throw new Error(t("service.daemonDidNotStart"));
     },
     onExit: (procId, callback) => processApi.onExit(procId, callback),
     onOutput: (procId, callback) => processApi.onData(procId, callback),
@@ -436,7 +437,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 // What the blocks and the panel's page both do: one implementation each.
 
 function liveCtx(): Ctx {
-    if (!serviceCtx) throw new Error("The terminal service is still starting");
+    if (!serviceCtx) throw new Error(t("service.stillStarting"));
     return serviceCtx;
 }
 
@@ -458,7 +459,7 @@ async function createTab(ctx: Ctx, label?: string, start: { cwd?: string; shell?
     let cwd = asked.cwd;
     if (!cwd && start.besides) {
         const beside = findSession(tabs, start.besides);
-        if (!beside) throw new Error(`Unknown terminal tab "${start.besides}"`);
+        if (!beside) throw new Error(t("service.unknownTabQuoted", { tab: start.besides }));
         cwd = live[beside.session.id]?.cwd || beside.session.cwd;
     }
     const id = newSessionId("tab");
@@ -467,7 +468,7 @@ async function createTab(ctx: Ctx, label?: string, start: { cwd?: string; shell?
     let started = false;
     try {
         await changeTabs(ctx, async () => {
-            name = chosen || `Tab ${tabs.length + 1}`;
+            name = chosen || t("tabs.defaultName", { number: String(tabs.length + 1) });
             const tab: TerminalTab = { id, label: name };
             if (chosen) tab.named = true;
             if (cwd) tab.cwd = cwd;
@@ -489,21 +490,21 @@ async function createTab(ctx: Ctx, label?: string, start: { cwd?: string; shell?
         throw err;
     }
     // the tab is open either way
-    rememberTab(id).catch((err) => problem("The last tab wasn't remembered", `The next window may open on another tab: ${errorMessage(err)}`));
+    rememberTab(id).catch((err) => problem(t("service.lastTabNotRemembered"), t("service.lastTabNotRememberedDetail", { error: errorMessage(err) })));
     announcer.fire("tab-opened", tabPayload({ id, label: name }));
     return id;
 }
 
 /** Opens a second shell beside the tab's, in the folder the first is in. */
 async function splitTab(ctx: Ctx, tabId: string | undefined, direction: SplitDirection): Promise<string> {
-    if (direction !== "right" && direction !== "down") throw new Error("A tab splits right or down");
+    if (direction !== "right" && direction !== "down") throw new Error(t("service.splitDirection"));
     const id = newSessionId("pane");
     let made = false;
     try {
         await changeTabs(ctx, async () => {
             // the tab as it is now, after the changes queued before this one
             const tab = tabs.find((t) => t.id === resolveTabId(tabId))!;
-            if (tab.split) throw new Error(`${tab.label} is split already`);
+            if (tab.split) throw new Error(t("service.alreadySplit", { tab: tab.label }));
             const session: TerminalSession = { id };
             const cwd = live[tab.id]?.cwd || tab.cwd;
             if (cwd) session.cwd = cwd;
@@ -524,7 +525,7 @@ async function splitTab(ctx: Ctx, tabId: string | undefined, direction: SplitDir
 /** Ends the tab's second shell, and the tab is one shell again. */
 async function unsplitTab(ctx: Ctx, tabId: string | undefined): Promise<void> {
     const tab = tabs.find((t) => t.id === resolveTabId(tabId))!;
-    if (!tab.split) throw new Error(`${tab.label} is not split`);
+    if (!tab.split) throw new Error(t("service.notSplit", { tab: tab.label }));
     const id = tab.split.session.id;
     // a shell that would not stop keeps its pane, so it stays reachable
     await terminalApi.destroy(id);
@@ -552,7 +553,7 @@ async function dropSession(id: string): Promise<void> {
 /** Ends a shell that was started for a tab or split that could not be saved. */
 async function endSession(id: string): Promise<void> {
     // the caller reports the failed save; a shell left running after it is a problem of its own
-    await terminalApi.destroy(id).catch((err) => problem("A shell that couldn't be saved is still running", `${id}: ${errorMessage(err)}`));
+    await terminalApi.destroy(id).catch((err) => problem(t("service.shellStillRunning"), t("service.problemOf", { id, error: errorMessage(err) })));
     await dropSession(id);
 }
 
@@ -565,9 +566,9 @@ async function setLayout(ctx: Ctx, next: unknown): Promise<void> {
 
 async function renameTab(ctx: Ctx, id: string | undefined, label: string | undefined): Promise<void> {
     const tab = tabs.find((t) => t.id === id);
-    if (!tab) throw new Error(`Unknown terminal tab "${id}"`);
+    if (!tab) throw new Error(t("service.unknownTabQuoted", { tab: String(id) }));
     const name = (label || "").trim();
-    if (!name) throw new Error("Label is required");
+    if (!name) throw new Error(t("service.labelRequired"));
     await changeTabs(ctx, () => {
         const now = tabs.find((t) => t.id === tab.id);
         if (!now) return;
@@ -579,7 +580,7 @@ async function renameTab(ctx: Ctx, id: string | undefined, label: string | undef
 async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
     const id = (input || "").trim();
     const closing = tabs.find((t) => t.id === id);
-    if (!closing) throw new Error(`Unknown terminal tab "${input}"`);
+    if (!closing) throw new Error(t("service.unknownTabQuoted", { tab: String(input) }));
     // a shell that would not stop keeps its tab, so it stays reachable
     for (const session of tabSessions(closing)) await terminalApi.destroy(session.id);
     // a close that was not saved keeps the tab, and opening it starts a new shell
@@ -593,7 +594,7 @@ async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
     if (order.includes(ownKey(id))) {
         shared.fields.tabOrder
             .set(ORDER, order.filter((key) => key !== ownKey(id)))
-            .catch((err) => problem("A closed tab is still in the tab order", `Moving a tab to a position with a block may be off by one: ${errorMessage(err)}`));
+            .catch((err) => problem(t("service.closedTabInOrder"), t("service.closedTabInOrderDetail", { error: errorMessage(err) })));
     }
     announcer.fire("tab-closed", tabPayload(closing));
 }
@@ -601,10 +602,10 @@ async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
 /** Moves a tab to a place in the tab bar, 1 being the first: every computer's tabs are in it. */
 async function moveTab(tabId: string | undefined, position: number): Promise<void> {
     const key = ownKey(resolveTabId(tabId));
-    if (!Number.isInteger(position) || position < 1) throw new Error("Position must be a whole number of at least 1");
+    if (!Number.isInteger(position) || position < 1) throw new Error(t("service.positionWhole"));
     const order = await tabBar();
     if (position > order.length) {
-        throw new Error(`Position ${position} is past the last tab; there ${order.length === 1 ? "is 1 tab" : `are ${order.length} tabs`}`);
+        throw new Error(t("service.positionPast", { position: String(position), count: order.length }));
     }
     const moved = order.filter((other) => other !== key);
     moved.splice(position - 1, 0, key);
@@ -636,7 +637,7 @@ async function rememberTab(id: string): Promise<void> {
 
 /** This computer's tab last shown. */
 function activeTab(): string {
-    if (!tabs.some((t) => t.id === activeTabId)) throw new Error("No terminal tab is open");
+    if (!tabs.some((t) => t.id === activeTabId)) throw new Error(t("service.noTabOpen"));
     return activeTabId;
 }
 
@@ -662,7 +663,7 @@ function tabLabel(id: string): string {
 
 function savedCommand(id: string): SavedCommand {
     const command = savedCommands.view().savedCommands.find((c) => c.id === id);
-    if (!command) throw new Error(`No saved command "${id}"; it may have been removed`);
+    if (!command) throw new Error(t("savedCommandErrors.notFound", { id }));
     return command;
 }
 
@@ -675,14 +676,14 @@ const calls: CallHandlers<typeof terminalContract> = {
     setTabLayout: (input, ctx) => setLayout(ctx, input.layout),
     openTab: async (input) => {
         const id = input.id.trim();
-        if (!findSession(tabs, id)) throw new Error(`Unknown terminal tab "${input.id}"`);
+        if (!findSession(tabs, id)) throw new Error(t("service.unknownTabQuoted", { tab: input.id }));
         await ensureSession(id, input.cols, input.rows);
         subscribeSession(id);
         return buffers.get(id) ?? [];
     },
     resizeTab: async (input) => {
         const id = input.id.trim();
-        if (!findSession(tabs, id)) throw new Error(`Unknown terminal tab "${input.id}"`);
+        if (!findSession(tabs, id)) throw new Error(t("service.unknownTabQuoted", { tab: input.id }));
         if (!isValidTerminalSize(input.cols, input.rows)) throw new Error(`${input.cols}x${input.rows} isn't a screen size`);
         await resizeSession(id, input.cols, input.rows);
     },
@@ -737,7 +738,7 @@ export default definePanelService({
             }
         } catch (err) {
             // unreadable is not empty: no tab opens over it, and nothing writes over it
-            tabsError = `${await tabsFileWhere()} could not be read (${errorMessage(err)}), so Terminal won't open a tab over it. Repair or move that file, then restart Paperboard.`;
+            tabsError = t("service.tabsUnreadable", { file: await tabsFileWhere(), error: errorMessage(err) });
             console.error("[TerminalService] Failed to load tabs:", err);
         }
 
@@ -756,7 +757,7 @@ export default definePanelService({
                 }
             } catch (err) {
                 unreadScrollback.add(session.id);
-                setSessionError(session.id, "scrollback", `This shell's earlier output couldn't be read, so it isn't shown, and what it prints now isn't saved over it: ${errorMessage(err)}`);
+                setSessionError(session.id, "scrollback", t("service.scrollbackUnreadable", { error: errorMessage(err) }));
             }
             subscribeSession(session.id);
         }
@@ -765,7 +766,7 @@ export default definePanelService({
             // a first tab that could not be saved is not opened; the page
             // opens one when it finds none, and says why that fails
             await changeTabs(ctx, () => {
-                tabs.push({ id: "tab1", label: "Tab 1" });
+                tabs.push({ id: "tab1", label: t("tabs.defaultName", { number: "1" }) });
                 activeTabId = "tab1";
             }).then(
                 () => subscribeSession("tab1"),

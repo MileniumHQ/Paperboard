@@ -3,6 +3,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { PaperButton, PaperFlex, PaperIcon, PaperInput, PaperText } from "@mileniumhq/paperui";
 import { activeTerminals } from "./Terminal";
+import { t } from "./lang";
 
 export function createFind(session: () => string) {
     const [isOpen, setOpen] = createSignal(false);
@@ -41,8 +42,8 @@ export function createFind(session: () => string) {
                     size="small"
                     fullWidth
                     icon="search"
-                    placeholder="Find"
-                    aria-label="Find in this terminal"
+                    placeholder={t("find.placeholder")}
+                    aria-label={t("find.label")}
                     invalid={missed()}
                     ref={(el: HTMLInputElement) => (input = el)}
                     value={query()}
@@ -56,15 +57,15 @@ export function createFind(session: () => string) {
                     }}
                 />
                 <Show when={missed()}>
-                    <PaperText size={1} color="text-subtle" truncate>No matches</PaperText>
+                    <PaperText size={1} color="text-subtle" truncate>{t("find.noMatches")}</PaperText>
                 </Show>
-                <PaperButton size="tiny" icon onClick={() => find(-1)} title="Previous match" aria-label="Previous match">
+                <PaperButton size="tiny" icon onClick={() => find(-1)} title={t("find.previous")} aria-label={t("find.previous")}>
                     <PaperIcon>keyboard_arrow_up</PaperIcon>
                 </PaperButton>
-                <PaperButton size="tiny" icon onClick={() => find(1)} title="Next match" aria-label="Next match">
+                <PaperButton size="tiny" icon onClick={() => find(1)} title={t("find.next")} aria-label={t("find.next")}>
                     <PaperIcon>keyboard_arrow_down</PaperIcon>
                 </PaperButton>
-                <PaperButton size="tiny" icon onClick={close} title="Close find" aria-label="Close find">
+                <PaperButton size="tiny" icon onClick={close} title={t("find.close")} aria-label={t("find.close")}>
                     <PaperIcon>close</PaperIcon>
                 </PaperButton>
             </PaperFlex>

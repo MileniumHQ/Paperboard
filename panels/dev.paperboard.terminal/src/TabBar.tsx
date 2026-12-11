@@ -9,6 +9,7 @@ import styles from "./Terminal.module.css";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
 import type { LiveSession, TerminalSession } from "./lib/contract";
 import type { PlacedTab } from "./lib/placed";
+import { t } from "./lang";
 
 /** The computer a tab is on, as the tab shows it. */
 export interface TabPlace {
@@ -117,7 +118,7 @@ export function TabBar(props: {
                     const title = createMemo(() => {
                         const { isThis, alike, name } = props.place(tab.computer);
                         const said = tabTitle(tab, props.live);
-                        return props.several && !isThis && alike ? `${name}: ${said}` : said;
+                        return props.several && !isThis && alike ? t("tabs.onComputer", { computer: name, title: said }) : said;
                     });
                     const icon = () => {
                         if (props.rang(tab.id)) return "notifications_active";
@@ -145,7 +146,7 @@ export function TabBar(props: {
                                         icon="subdirectory_arrow_right"
                                         value={session.id}
                                         title={hint(tab, session)}
-                                        aria-label={`${tab.label}, second shell`}
+                                        aria-label={t("tabs.secondShell", { tab: tab.label })}
                                         onClosed={() => props.onUnsplit(tab.id)}
                                         onContextMenu={(e: MouseEvent) => props.onMenu(e, tab.id)}
                                     >
@@ -184,7 +185,7 @@ export function Toolbar(props: {
     const split = () => Boolean(props.shown?.split);
     return (
         <PaperFlex direction="row" align="center" gap="half" paddingX="half" paddingY={props.vertical ? "half" : undefined}>
-            <PaperButton size="tiny" icon onClick={() => props.onNewTab()} title="New Tab" aria-label="New Tab">
+            <PaperButton size="tiny" icon onClick={() => props.onNewTab()} title={t("common.newTab")} aria-label={t("common.newTab")}>
                 <PaperIcon>add</PaperIcon>
             </PaperButton>
             <Show when={props.manyShells || props.several}>
@@ -192,8 +193,8 @@ export function Toolbar(props: {
                     size="tiny"
                     icon
                     onClick={(e) => props.shellMenu.openBelow(e)}
-                    title={props.several ? "New tab on another computer" : "New tab with another shell"}
-                    aria-label={props.several ? "New tab on another computer" : "New tab with another shell"}
+                    title={props.several ? t("toolbar.newTabOnComputer") : t("toolbar.newTabWithShell")}
+                    aria-label={props.several ? t("toolbar.newTabOnComputer") : t("toolbar.newTabWithShell")}
                     aria-haspopup="menu"
                     aria-expanded={props.shellMenu.isOpen()}
                 >
@@ -206,8 +207,8 @@ export function Toolbar(props: {
                     size="tiny"
                     icon
                     onClick={(e) => (split() ? props.onUnsplit() : props.splitMenu.openBelow(e))}
-                    title={split() ? "Close Split" : "Split"}
-                    aria-label={split() ? "Close Split" : "Split"}
+                    title={split() ? t("common.closeSplit") : t("toolbar.split")}
+                    aria-label={split() ? t("common.closeSplit") : t("toolbar.split")}
                     aria-haspopup={split() ? undefined : "menu"}
                     aria-expanded={split() ? undefined : props.splitMenu.isOpen()}
                     disabled={!props.shown || !props.connected}
@@ -219,8 +220,8 @@ export function Toolbar(props: {
                 size="tiny"
                 icon
                 onClick={(e) => props.savedMenu.openBelow(e)}
-                title="Saved commands"
-                aria-label="Saved commands"
+                title={t("common.savedCommands")}
+                aria-label={t("common.savedCommands")}
                 aria-haspopup="menu"
                 aria-expanded={props.savedMenu.isOpen()}
             >
@@ -231,8 +232,8 @@ export function Toolbar(props: {
                     size="tiny"
                     icon
                     onClick={() => props.onToggleLayout()}
-                    title={props.vertical ? "Tabs along the top" : "Tabs down the side"}
-                    aria-label={props.vertical ? "Tabs along the top" : "Tabs down the side"}
+                    title={props.vertical ? t("toolbar.tabsAlongTop") : t("toolbar.tabsDownSide")}
+                    aria-label={props.vertical ? t("toolbar.tabsAlongTop") : t("toolbar.tabsDownSide")}
                 >
                     <PaperIcon>{props.vertical ? "top_panel_open" : "side_navigation"}</PaperIcon>
                 </PaperButton>

@@ -14,6 +14,7 @@ import { errorCode, errorMessage, SerialQueue } from "@mileniumhq/paperapi";
 // takes the runs back with the deadline they had left (init).
 import type { CommandRun, SavedCommand, SharedCommand } from "./contract";
 import { outputTail } from "./shellCommand";
+import { t } from "../lang";
 
 export const MAX_SAVED_COMMANDS = 32;
 export const MAX_COMMAND_LENGTH = 4096;
@@ -120,19 +121,19 @@ function nextPlace(list: Readonly<Record<string, SharedCommand>>): number {
 
 /** Normalises a user's label and command, or throws saying what is wrong. */
 function validateSavedCommand(label: unknown, command: unknown): { label: string; command: string } {
-    if (typeof command !== "string" || !command.trim()) throw new Error("A command is required");
+    if (typeof command !== "string" || !command.trim()) throw new Error(t("savedCommandErrors.commandRequired"));
     if (command.length > MAX_COMMAND_LENGTH) {
-        throw new Error(`A saved command can be at most ${MAX_COMMAND_LENGTH} characters`);
+        throw new Error(t("savedCommandErrors.commandTooLong", { max: MAX_COMMAND_LENGTH }));
     }
-    if (/[\0]/.test(command)) throw new Error("A saved command cannot contain a NUL character");
+    if (/[\0]/.test(command)) throw new Error(t("savedCommandErrors.commandNul"));
     const cleanCommand = command.trim();
     const rawLabel = typeof label === "string" ? label.trim() : "";
-    if (/[\0]/.test(rawLabel)) throw new Error("A name cannot contain a NUL character");
-    if (/[\x00-\x1f\x7f]/.test(rawLabel)) throw new Error("A name cannot contain control characters");
-    const fallbackLabel = cleanCommand.split("\n")[0].replace(/[\x00-\x1f\x7f]+/g, " ").trim() || "Command";
+    if (/[\0]/.test(rawLabel)) throw new Error(t("savedCommandErrors.nameNul"));
+    if (/[\x00-\x1f\x7f]/.test(rawLabel)) throw new Error(t("savedCommandErrors.nameControl"));
+    const fallbackLabel = cleanCommand.split("\n")[0].replace(/[\x00-\x1f\x7f]+/g, " ").trim() || t("savedCommandErrors.fallbackName");
     const cleanLabel = rawLabel || fallbackLabel;
     if (cleanLabel.length > MAX_LABEL_LENGTH && rawLabel) {
-        throw new Error(`A name can be at most ${MAX_LABEL_LENGTH} characters`);
+        throw new Error(t("savedCommandErrors.nameTooLong", { max: MAX_LABEL_LENGTH }));
     }
     return { label: cleanLabel.slice(0, MAX_LABEL_LENGTH), command: cleanCommand };
 }
@@ -140,18 +141,18 @@ function validateSavedCommand(label: unknown, command: unknown): { label: string
 /** Parses the stored document; throws when it is not one we wrote (never read as empty). */
 function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
     if (raw === null || raw === undefined) return { version: SAVED_COMMANDS_VERSION, commands: [], lastRuns: {}, running: [] };
-    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("the saved commands file is not an object");
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error(t("savedCommandErrors.fileNotObject"));
     const doc = raw as Record<string, unknown>;
     if (Object.keys(doc).length === 0) return { version: SAVED_COMMANDS_VERSION, commands: [], lastRuns: {}, running: [] };
     if (doc.version !== SAVED_COMMANDS_VERSION) {
-        throw new Error(`the saved commands file has version ${String(doc.version)}, expected ${SAVED_COMMANDS_VERSION}`);
+        throw new Error(t("savedCommandErrors.fileVersion", { version: String(doc.version), expected: String(SAVED_COMMANDS_VERSION) }));
     }
-    if (doc.commands !== undefined && !Array.isArray(doc.commands)) throw new Error("the saved commands file has no command list");
+    if (doc.commands !== undefined && !Array.isArray(doc.commands)) throw new Error(t("savedCommandErrors.fileNoList"));
     const commands: SavedCommand[] = [];
     for (const entry of (doc.commands ?? []).slice(0, MAX_SAVED_COMMANDS)) {
         const c = entry as Record<string, unknown> | null;
         if (!c || typeof c.id !== "string" || !ID_PATTERN.test(c.id)) {
-            throw new Error("the saved commands file has an entry without a valid id");
+            throw new Error(t("savedCommandErrors.fileBadId"));
         }
         const valid = validateSavedCommand(c.label, c.command);
         commands.push({ id: c.id, ...valid });
@@ -163,7 +164,7 @@ function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
     }
     const running: RunningRecord[] = [];
     if (doc.running !== undefined) {
-        if (!Array.isArray(doc.running)) throw new Error("the saved commands file has a malformed run list");
+        if (!Array.isArray(doc.running)) throw new Error(t("savedCommandErrors.fileBadRunList"));
         for (const entry of doc.running.slice(0, MAX_CONCURRENT_RUNS)) {
             const rec = entry as Record<string, unknown> | null;
             if (
@@ -172,7 +173,7 @@ function parseSavedCommandsDoc(raw: unknown): SavedCommandsDoc {
                 typeof rec.procId !== "string" || !PROC_ID_PATTERN.test(rec.procId) ||
                 typeof rec.startedAt !== "number"
             ) {
-                throw new Error("the saved commands file has a malformed run record");
+                throw new Error(t("savedCommandErrors.fileBadRun"));
             }
             running.push({ commandId: rec.commandId, procId: rec.procId, startedAt: rec.startedAt });
         }
@@ -280,7 +281,7 @@ export class SavedCommands {
             // unreadable is not empty: keep nothing, refuse to write over it
             this.runs = {};
             this.loaded = false;
-            this.loadError = `Saved commands could not be read: ${errorMessage(err)}`;
+            this.loadError = t("savedCommandErrors.unreadable", { error: errorMessage(err) });
             throw new Error(this.loadError);
         }
         if (running.length > 0) await this.takeBack(running);
@@ -298,7 +299,7 @@ export class SavedCommands {
         const saved = await this.deps.loadCopied();
         const ids = (saved as { ids?: unknown } | null)?.ids;
         if (saved !== null && !(typeof saved === "object" && !Array.isArray(saved) && Array.isArray(ids) && ids.every((id) => typeof id === "string" && ID_PATTERN.test(id)))) {
-            throw new Error("the copied commands file is not a list of ids");
+            throw new Error(t("savedCommandErrors.copiedFileBad"));
         }
         const copied = new Set(saved === null ? [] : (ids as string[]));
         const shared = this.deps.list.all();
@@ -317,7 +318,7 @@ export class SavedCommands {
 
     /** What the widget's "Command" dropdown offers in Home's gallery. */
     choices(): { value: string; label: string }[] {
-        if (!this.loaded) throw new Error(this.loadError || "Saved commands are not loaded yet");
+        if (!this.loaded) throw new Error(this.loadError || t("savedCommandErrors.notLoaded"));
         return this.commands.map((c) => ({ value: c.id, label: c.label }));
     }
 
@@ -326,16 +327,16 @@ export class SavedCommands {
             this.requireLoaded();
             const valid = validateSavedCommand(label, command);
             if (this.commands.length >= MAX_SAVED_COMMANDS) {
-                throw new Error(`You can save at most ${MAX_SAVED_COMMANDS} commands; remove one first`);
+                throw new Error(t("savedCommandErrors.tooMany", { max: MAX_SAVED_COMMANDS }));
             }
             const id = this.newId();
             if (!ID_PATTERN.test(id) || this.commands.some((c) => c.id === id)) {
-                throw new Error("Could not allocate a command id; try again");
+                throw new Error(t("savedCommandErrors.noId"));
             }
             try {
                 await this.deps.list.set(id, { ...valid, place: nextPlace(this.deps.list.all()) });
             } catch (err) {
-                throw new Error(`The command was not saved: ${errorMessage(err)}`);
+                throw new Error(t("savedCommandErrors.notSaved", { error: errorMessage(err) }));
             }
             this.listChanged();
             return id;
@@ -349,7 +350,7 @@ export class SavedCommands {
             try {
                 await this.deps.list.delete(command.id);
             } catch (err) {
-                throw new Error(`The command was not removed: ${errorMessage(err)}`);
+                throw new Error(t("savedCommandErrors.notRemoved", { error: errorMessage(err) }));
             }
             // a run already started keeps going until it exits or times out; its
             // outcome has nowhere to land and is dropped (see settle)
@@ -364,9 +365,9 @@ export class SavedCommands {
     async run(id: unknown): Promise<{ startedAt: number }> {
         this.requireLoaded();
         const command = this.find(id);
-        if (this.live.has(command.id)) throw new Error(`"${command.label}" is already running`);
+        if (this.live.has(command.id)) throw new Error(t("savedCommandErrors.alreadyRunning", { command: command.label }));
         if (this.live.size >= MAX_CONCURRENT_RUNS) {
-            throw new Error(`At most ${MAX_CONCURRENT_RUNS} saved commands can run at once`);
+            throw new Error(t("savedCommandErrors.tooManyRuns", { max: MAX_CONCURRENT_RUNS }));
         }
         const startedAt = this.now();
         const procId = `pinned_${command.id}_${startedAt.toString(36)}`;
@@ -380,7 +381,7 @@ export class SavedCommands {
             await this.deps.start(procId, command.command);
         } catch (err) {
             this.abandon(live, previousRun);
-            throw new Error(`"${command.label}" could not start: ${errorMessage(err)}`);
+            throw new Error(t("savedCommandErrors.couldNotStart", { command: command.label, error: errorMessage(err) }));
         }
         live.accepted = true;
         // the child is the daemon's and outlives this service: it must be on
@@ -394,8 +395,8 @@ export class SavedCommands {
             const unstopped = await this.deps.kill(procId).then(() => null, errorMessage);
             throw new Error(
                 unstopped === null
-                    ? `"${command.label}" was stopped: its run could not be recorded (${errorMessage(err)})`
-                    : `"${command.label}" is running unrecorded: its run could not be recorded (${errorMessage(err)}), and it could not be stopped (${unstopped})`,
+                    ? t("savedCommandErrors.stoppedUnrecorded", { command: command.label, error: errorMessage(err) })
+                    : t("savedCommandErrors.runningUnrecorded", { command: command.label, error: errorMessage(err), stopError: unstopped }),
             );
         }
         if (!live.settled) {
@@ -414,8 +415,8 @@ export class SavedCommands {
         this.requireLoaded();
         const command = this.find(id);
         const live = this.live.get(command.id);
-        if (!live || live.settled) throw new Error(`"${command.label}" is not running`);
-        if (!live.accepted) throw new Error(`"${command.label}" is still starting; stop it once it has started`);
+        if (!live || live.settled) throw new Error(t("savedCommandErrors.notRunning", { command: command.label }));
+        if (!live.accepted) throw new Error(t("savedCommandErrors.stillStarting", { command: command.label }));
         const ended = new Promise<void>((resolve) => {
             const prior = live.onSettled;
             live.onSettled = () => {
@@ -430,7 +431,7 @@ export class SavedCommands {
             await this.deps.kill(live.procId);
         } catch (err) {
             live.stopping = false;
-            throw new Error(`"${command.label}" could not be stopped: ${errorMessage(err)}`);
+            throw new Error(t("savedCommandErrors.couldNotStop", { command: command.label, error: errorMessage(err) }));
         }
         if (!live.settled) {
             clearTimeout(live.timeout);
@@ -439,7 +440,7 @@ export class SavedCommands {
                     state: "failed",
                     startedAt: live.startedAt,
                     endedAt: this.now(),
-                    error: "Stopped, and no exit was reported after stopping it",
+                    error: t("savedCommandErrors.noExitAfterStop"),
                 });
             }, this.graceMs);
         }
@@ -469,7 +470,7 @@ export class SavedCommands {
             if (!this.commands.some((c) => c.id === live.commandId)) continue;
             this.runs = {
                 ...this.runs,
-                [live.commandId]: { state: "failed", startedAt: live.startedAt, endedAt, error: "Stopped when the service stopped" },
+                [live.commandId]: { state: "failed", startedAt: live.startedAt, endedAt, error: t("savedCommandErrors.stoppedWithService") },
             };
         }
         try {
@@ -494,7 +495,7 @@ export class SavedCommands {
             } else if (typeof exitCode === "number") {
                 this.settle(live, { state: "exited", startedAt, endedAt: this.now(), exitCode });
             } else {
-                this.settle(live, { state: "failed", startedAt, endedAt: this.now(), error: "The process ended without an exit code" });
+                this.settle(live, { state: "failed", startedAt, endedAt: this.now(), error: t("savedCommandErrors.noExitCode") });
             }
         });
     }
@@ -536,7 +537,7 @@ export class SavedCommands {
                 if (known) {
                     this.runs = {
                         ...this.runs,
-                        [rec.commandId]: { state: "failed", startedAt: rec.startedAt, endedAt: this.now(), error: "The service restarted and did not see how this run ended" },
+                        [rec.commandId]: { state: "failed", startedAt: rec.startedAt, endedAt: this.now(), error: t("savedCommandErrors.restartedUnseen") },
                     };
                 }
                 continue;
@@ -544,14 +545,14 @@ export class SavedCommands {
             if (!known) {
                 // removed while it ran: nothing can show it, so it must not keep running
                 await this.deps.kill(rec.procId).catch((err) =>
-                    this.deps.problem("A run of a removed command couldn't be stopped", `${rec.procId}: ${errorMessage(err)}`),
+                    this.deps.problem(t("savedCommandErrors.removedRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
                 );
                 continue;
             }
             if (this.live.has(rec.commandId)) {
                 // one run per command: a second record is a stray
                 await this.deps.kill(rec.procId).catch((err) =>
-                    this.deps.problem("A second run of a command couldn't be stopped", `${rec.procId}: ${errorMessage(err)}`),
+                    this.deps.problem(t("savedCommandErrors.secondRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
                 );
                 continue;
             }
@@ -565,7 +566,7 @@ export class SavedCommands {
         try {
             await this.transaction(() => this.save());
         } catch (err) {
-            this.deps.problem("The runs taken back after a restart couldn't be recorded", errorMessage(err));
+            this.deps.problem(t("savedCommandErrors.runsNotRecorded"), errorMessage(err));
         }
     }
 
@@ -582,7 +583,7 @@ export class SavedCommands {
                 state: "failed",
                 startedAt: live.startedAt,
                 endedAt: this.now(),
-                error: "Timed out, and no exit was reported after stopping it",
+                error: t("savedCommandErrors.noExitAfterTimeout"),
             });
         }, this.graceMs);
     }
@@ -608,20 +609,20 @@ export class SavedCommands {
         }
         // a stop waiting on this run ends once the outcome is on record
         this.transaction(() => this.save())
-            .catch((err) => this.deps.problem("A command's last run couldn't be saved", `${live.commandId}: ${errorMessage(err)}`))
+            .catch((err) => this.deps.problem(t("savedCommandErrors.lastRunNotSaved"), t("service.problemOf", { id: live.commandId, error: errorMessage(err) })))
             .finally(() => live.onSettled?.());
     }
 
     private find(id: unknown): SavedCommand {
         const clean = typeof id === "string" ? id.trim() : "";
-        if (!clean) throw new Error("A saved command id is required");
+        if (!clean) throw new Error(t("savedCommandErrors.idRequired"));
         const command = this.commands.find((c) => c.id === clean);
-        if (!command) throw new Error(`No saved command "${clean}"; it may have been removed`);
+        if (!command) throw new Error(t("savedCommandErrors.notFound", { id: clean }));
         return command;
     }
 
     private requireLoaded(): void {
-        if (!this.loaded) throw new Error(this.loadError || "Saved commands are not loaded yet");
+        if (!this.loaded) throw new Error(this.loadError || t("savedCommandErrors.notLoaded"));
     }
 
     /**
@@ -648,7 +649,7 @@ export class SavedCommands {
         this.transaction(async () => {
             if (this.unshared || this.copied === JSON.stringify(this.commands)) return;
             await this.save();
-        }).catch((err) => this.deps.problem("Saved commands couldn't be written to this computer's file", errorMessage(err)));
+        }).catch((err) => this.deps.problem(t("savedCommandErrors.fileNotWritten"), errorMessage(err)));
     }
 
     private docNow(): SavedCommandsDoc {

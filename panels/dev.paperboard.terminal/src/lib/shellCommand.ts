@@ -1,6 +1,7 @@
 // Run Shell Command, as the block runs it: one command in a shell of its
 // own, through the daemon, waited for.
 import { processApi, resolveOneShotShell, errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 const SHELL_TIMEOUT_MS = 30_000;
 const SHELL_TAIL_LINES = 10;
@@ -27,7 +28,7 @@ export function outputTail(text: string): string {
  */
 export async function runShellCommand(command: string | undefined, timeoutMs = SHELL_TIMEOUT_MS): Promise<string> {
     const cmd = (command || "").trim();
-    if (!cmd) throw new Error("Command is required");
+    if (!cmd) throw new Error(t("shellCommand.required"));
     const shell = resolveOneShotShell();
     let res: { stdout: string; stderr: string; exitCode: number };
     try {
@@ -35,16 +36,16 @@ export async function runShellCommand(command: string | undefined, timeoutMs = S
     } catch (err) {
         const message = errorMessage(err);
         if (message.startsWith("RUN_TIMEOUT")) {
-            throw new Error(`"${commandLabel(cmd)}" was still running after ${timeoutMs / 1000} seconds, so it was stopped`);
+            throw new Error(t("shellCommand.timedOut", { command: commandLabel(cmd), seconds: timeoutMs / 1000 }));
         }
-        throw new Error(`"${commandLabel(cmd)}" couldn't run: ${message}`);
+        throw new Error(t("shellCommand.couldNotRun", { command: commandLabel(cmd), error: message }));
     }
     if (res.exitCode !== 0) {
         const printed = res.stderr || res.stdout;
         throw new Error(
             printed
-                ? `"${commandLabel(cmd)}" failed with exit code ${res.exitCode}:\n${outputTail(printed)}`
-                : `"${commandLabel(cmd)}" failed with exit code ${res.exitCode} and printed nothing`,
+                ? t("shellCommand.failedWithOutput", { command: commandLabel(cmd), code: String(res.exitCode), output: outputTail(printed) })
+                : t("shellCommand.failedSilently", { command: commandLabel(cmd), code: String(res.exitCode) }),
         );
     }
     return res.stdout;

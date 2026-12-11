@@ -7,6 +7,7 @@ import { copyText, createLatest, pasteText, showError } from "@mileniumhq/paperu
 import { errorMessage } from "@mileniumhq/paperapi";
 import { shellsOn, terminalOn } from "./client";
 import { placeOf } from "./lib/placed";
+import { t } from "./lang";
 import { shortcutLabel, terminalKeyAction, type TerminalKeyAction } from "./keys";
 import { keyBytes, withModifiers, type Modifiers, type NamedKey } from "./lib/softKeys";
 import { outputAfter, scrollbackText, type Scrollback } from "./lib/scrollback";
@@ -53,9 +54,9 @@ function commandLine(params: string[]): string {
 export async function copySelection(id: string) {
     const term = activeTerminals.get(id)?.term;
     const selection = term?.getSelection() || window.getSelection()?.toString() || "";
-    if (!selection) throw new Error("Nothing is selected. Select text on the screen, then copy.");
+    if (!selection) throw new Error(t("screen.nothingSelected"));
     // copyText owns the async-clipboard-plus-fallback path, same as PaperCopyButton
-    if (!(await copyText(selection))) throw new Error("The clipboard refused the selection.");
+    if (!(await copyText(selection))) throw new Error(t("screen.clipboardRefusedSelection"));
 }
 
 export async function pasteClipboard(id: string) {
@@ -68,10 +69,10 @@ export async function pasteClipboard(id: string) {
     // null is unavailable, "" is an empty clipboard: neither writes to the shell
     if (text === null) {
         const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-        throw new Error(`The clipboard couldn't be read here. Paste with ${shortcutLabel("paste", mac)} instead.`);
+        throw new Error(t("screen.clipboardUnreadable", { shortcut: shortcutLabel("paste", mac) }));
     }
     if (!text) return;
-    if (!handle) throw new Error("This terminal isn't open.");
+    if (!handle) throw new Error(t("screen.notOpen"));
     await handle.paste(text);
 }
 
@@ -113,7 +114,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
 
         const openLink = (uri: string) => {
             if (!linkOpens(uri)) {
-                showError("Couldn't open the link", `${uri} isn't a web address. Links open when they start with https://, or http:// on this computer.`);
+                showError(t("screen.openLink"), t("screen.notWebAddress", { link: uri }));
                 return;
             }
             window.open(uri, "_blank", "noopener,noreferrer");
@@ -216,7 +217,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                 .catch((err) => {
                     if (refused === `${cols}x${rows}`) return;
                     refused = `${cols}x${rows}`;
-                    showError("Couldn't send the screen size", `The shell didn't take this screen's size, so long lines may wrap wrong: ${errorMessage(err)}`);
+                    showError(t("screen.sendSize"), t("screen.sizeRefused", { error: errorMessage(err) }));
                 });
         };
         let disposed = false;
@@ -236,7 +237,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                     fit();
                 },
                 (err) => {
-                    if (!disposed) showError("Couldn't load the code font", err);
+                    if (!disposed) showError(t("screen.codeFont"), err);
                 },
             );
         }
@@ -248,7 +249,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
             const action = terminalKeyAction(arg);
             if (!action) return true;
             if (action === "copy") {
-                copySelection(props.id).catch((err) => showError("Couldn't copy", err));
+                copySelection(props.id).catch((err) => showError(t("errors.copy"), err));
             } else if (action === "previous-prompt" || action === "next-prompt") {
                 handle.jumpToPrompt(action === "previous-prompt" ? -1 : 1);
             } else {
@@ -295,7 +296,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                 // nothing runs in a shell that is gone
                 running = null;
                 props.onRunning?.(null);
-                stop(`This shell exited${code ? ` with code ${code}` : ""}.`, "Press any key to start a new one.");
+                stop(code ? t("screen.exitedWithCode", { code: String(code) }) : t("screen.exited"), t("screen.startNew"));
             });
             disconnect = () => {
                 offData();
@@ -324,7 +325,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
                     pending = null;
                     // the shell could not start, or the computer is unreachable
                     console.error("[terminal] could not open session:", err);
-                    stop(`Could not open this terminal: ${errorMessage(err)}`, "Press any key to try again.");
+                    stop(t("screen.openFailed", { error: errorMessage(err) }), t("screen.pressToRetry"));
                 });
         };
         // Writes the history run by run, each at the size it was printed at,
@@ -358,13 +359,13 @@ export function TerminalComponent(props: TerminalComponentProps) {
             // an oversized paste is refused whole, and the session is fine
             const refusal = writeRefusal(data);
             if (refusal) {
-                showError("Couldn't paste", refusal);
+                showError(t("errors.paste"), refusal);
                 return;
             }
             const { computer, session } = placeOf(props.id);
             writeTerminal(shellsOn(computer), session, data).catch((err) => {
                 console.error("[terminal] write failed:", err);
-                stop(`Lost this terminal: ${errorMessage(err)}`, "Press any key to try again.");
+                stop(t("screen.lost", { error: errorMessage(err) }), t("screen.pressToRetry"));
             });
         };
         term.onData((data) => {
@@ -431,7 +432,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
             if (!text || (safePaste(text) === text && !pasteRunsAtOnce(text, { atPrompt, bracketedPaste: term.modes.bracketedPasteMode }))) return;
             ev.preventDefault();
             ev.stopPropagation();
-            handle.paste(text).catch((err) => showError("Couldn't paste", err));
+            handle.paste(text).catch((err) => showError(t("errors.paste"), err));
         };
         containerRef.addEventListener("paste", onPasteHere, true);
 
@@ -447,7 +448,7 @@ export function TerminalComponent(props: TerminalComponentProps) {
             const text = ev.clipboardData?.getData("text/plain");
             if (!text) return;
             ev.preventDefault();
-            handle.paste(text).catch((err) => showError("Couldn't paste", err));
+            handle.paste(text).catch((err) => showError(t("errors.paste"), err));
         };
         document.addEventListener("paste", onPaste);
 

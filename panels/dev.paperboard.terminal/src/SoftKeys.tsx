@@ -4,6 +4,7 @@
 import { For } from "solid-js";
 import { PaperButton, PaperFlex, PaperIcon } from "@mileniumhq/paperui";
 import type { NamedKey } from "./lib/softKeys";
+import { t } from "./lang";
 
 type Press = { key: NamedKey } | { type: string } | { modifier: "ctrl" | "alt" } | { action: "paste" | "copy" };
 
@@ -18,26 +19,28 @@ interface KeyDef {
 
 // the order is how often a shell needs them: what fits the width of a phone
 // without scrolling comes first, the rest scrolls
-const KEYS: KeyDef[] = [
-    { label: "Esc", name: "Escape", press: { key: "esc" } },
-    { label: "Tab", name: "Tab", press: { key: "tab" } },
-    { label: "Ctrl", name: "Control", press: { modifier: "ctrl" } },
-    { label: "←", icon: "arrow_back", name: "Left", press: { key: "left" } },
-    { label: "↓", icon: "arrow_downward", name: "Down", press: { key: "down" } },
-    { label: "↑", icon: "arrow_upward", name: "Up", press: { key: "up" } },
-    { label: "→", icon: "arrow_forward", name: "Right", press: { key: "right" } },
-    { label: "Paste", icon: "content_paste", name: "Paste", press: { action: "paste" } },
-    { label: "Copy", icon: "content_copy", name: "Copy the selection, or the last command's output", press: { action: "copy" } },
-    { label: "Alt", name: "Alt", press: { modifier: "alt" } },
-    { label: "|", name: "Pipe", press: { type: "|" } },
-    { label: "~", name: "Tilde", press: { type: "~" } },
-    { label: "/", name: "Slash", press: { type: "/" } },
-    { label: "-", name: "Dash", press: { type: "-" } },
-    { label: "Home", name: "Home", press: { key: "home" } },
-    { label: "End", name: "End", press: { key: "end" } },
-    { label: "PgUp", name: "Page up", press: { key: "pageUp" } },
-    { label: "PgDn", name: "Page down", press: { key: "pageDown" } },
-];
+function softKeys(): KeyDef[] {
+    return [
+        { label: t("softKeys.esc"), name: t("softKeys.escName"), press: { key: "esc" } },
+        { label: t("softKeys.tab"), name: t("softKeys.tab"), press: { key: "tab" } },
+        { label: t("softKeys.ctrl"), name: t("softKeys.ctrlName"), press: { modifier: "ctrl" } },
+        { label: "←", icon: "arrow_back", name: t("softKeys.left"), press: { key: "left" } },
+        { label: "↓", icon: "arrow_downward", name: t("softKeys.down"), press: { key: "down" } },
+        { label: "↑", icon: "arrow_upward", name: t("softKeys.up"), press: { key: "up" } },
+        { label: "→", icon: "arrow_forward", name: t("softKeys.right"), press: { key: "right" } },
+        { label: t("common.paste"), icon: "content_paste", name: t("common.paste"), press: { action: "paste" } },
+        { label: t("common.copy"), icon: "content_copy", name: t("softKeys.copyName"), press: { action: "copy" } },
+        { label: t("softKeys.alt"), name: t("softKeys.alt"), press: { modifier: "alt" } },
+        { label: "|", name: t("softKeys.pipe"), press: { type: "|" } },
+        { label: "~", name: t("softKeys.tilde"), press: { type: "~" } },
+        { label: "/", name: t("softKeys.slash"), press: { type: "/" } },
+        { label: "-", name: t("softKeys.dash"), press: { type: "-" } },
+        { label: t("softKeys.home"), name: t("softKeys.home"), press: { key: "home" } },
+        { label: t("softKeys.end"), name: t("softKeys.end"), press: { key: "end" } },
+        { label: t("softKeys.pageUp"), name: t("softKeys.pageUpName"), press: { key: "pageUp" } },
+        { label: t("softKeys.pageDown"), name: t("softKeys.pageDownName"), press: { key: "pageDown" } },
+    ];
+}
 
 export interface SoftKeysProps {
     ctrl: boolean;
@@ -59,6 +62,7 @@ export default function SoftKeys(props: SoftKeysProps) {
         else props.onPaste();
     };
     const latched = (press: Press) => "modifier" in press && props[press.modifier];
+    const keys = softKeys();
     return (
         <PaperFlex
             direction="row"
@@ -68,12 +72,12 @@ export default function SoftKeys(props: SoftKeysProps) {
             fullWidth
             background="surface-sunken"
             role="toolbar"
-            aria-label="Keys"
+            aria-label={t("softKeys.label")}
             // a press must not move the cursor out of the screen, or the keyboard goes
             onMouseDown={(e: MouseEvent) => e.preventDefault()}
         >
             <PaperFlex direction="row" align="center" gap="half" flex minWidth={0} overflowX="auto">
-                <For each={KEYS}>
+                <For each={keys}>
                     {(def) => (
                         <PaperButton
                             size="small"
@@ -89,7 +93,7 @@ export default function SoftKeys(props: SoftKeysProps) {
                     )}
                 </For>
             </PaperFlex>
-            <PaperButton size="small" variant="outline" icon aria-label="Hide keyboard" title="Hide keyboard" onClick={props.onHideKeyboard}>
+            <PaperButton size="small" variant="outline" icon aria-label={t("softKeys.hideKeyboard")} title={t("softKeys.hideKeyboard")} onClick={props.onHideKeyboard}>
                 <PaperIcon>keyboard_hide</PaperIcon>
             </PaperButton>
         </PaperFlex>
