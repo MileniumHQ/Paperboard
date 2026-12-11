@@ -64,6 +64,12 @@ render(
                         <td><PaperCode>"light"</PaperCode>, <PaperCode>"dark"</PaperCode>, or <PaperCode>"system"</PaperCode>. See Theme.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>tokens</PaperCode></td>
+                        <td><PaperCode>PaperTokens</PaperCode></td>
+                        <td>No default (the stock tokens)</td>
+                        <td>Token values for everything inside, keyed by name with or without <PaperCode>--paper-</PaperCode>. See Tokens.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>fullScreen</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
@@ -100,15 +106,16 @@ render(
                         <td>Copies the resolved theme to the page's <PaperCode>body</PaperCode>, and the unselectable setting too, so content outside the provider matches. The attributes are not removed when the provider unmounts.</td>
                     </tr>
                     <tr>
-                        <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode></td>
+                        <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>
-                        <td>Added to the root, after <PaperCode>paperui-root</PaperCode>.</td>
+                        <td>Added to the root, the classes after <PaperCode>paperui-root</PaperCode> and the style after <PaperCode>tokens</PaperCode>.</td>
                     </tr>
                 </tbody>
             </PaperTable>
             <PaperCode block language="ts">
-{`type ThemeMode = "light" | "dark" | "system";`}
+{`type ThemeMode = "light" | "dark" | "system";
+type PaperTokens = Record<string, string | number>;`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
@@ -126,6 +133,17 @@ render(
                 Leave <PaperCode>theme</PaperCode> unset in a panel. Set it only when the interface must stay in one mode.
                 Menus, dialogs and popovers open at the end of the page, outside the provider's root, and still take its theme.
             </PaperText>
+
+            <PaperText preset="subheader" as="h3" id="tokens">Tokens</PaperText>
+            <PaperText preset="body" as="p">
+                <PaperCode>tokens</PaperCode> restyles one interface without a stylesheet. The values apply to the provider's root, its toasts, and the menus and dialogs it opens. A provider inside another adds its tokens to its parent's.
+                Every derived token follows: a new <PaperCode>uigap</PaperCode> rescales each spacing step, and a new <PaperCode>primary</PaperCode> shades its own deep color. <PaperLink href="/docs/paperui/themes/">Themes</PaperLink> lists the tokens worth setting.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`<PaperProvider tokens={{ uigap: "10px", "border-radius": "6px", "control-radius": "999px" }}>
+    <App />
+</PaperProvider>`}
+            </PaperCode>
 
             <PaperText preset="subheader" as="h3" id="use-paper">usePaper</PaperText>
             <PaperText preset="body" as="p">

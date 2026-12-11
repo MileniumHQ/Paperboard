@@ -49,6 +49,10 @@
                 "motion": {
                     "name": "Motion and effects",
                     "index": 4
+                },
+                "themes": {
+                    "name": "Themes",
+                    "index": 5
                 }
             }
         },

@@ -58,7 +58,7 @@ export default function SpacingDoc() {
             <PaperText preset="subheader" as="h2" id="spacing-tokens">Spacing tokens</PaperText>
             <PaperText preset="body" as="p">
                 The names are the type <PaperCode>PaperSpacingSize</PaperCode>, and the array <PaperCode>spacingSizes</PaperCode> lists them.
-                Every step is a multiple of <PaperCode>--paper-uigap</PaperCode> (12px).
+                Every step is a multiple of <PaperCode>--paper-uigap</PaperCode> (12px), and follows it: set <PaperCode>--paper-uigap</PaperCode> on a scope and every step and the inset below it scale with it. See <PaperLink href="/docs/paperui/themes/">Themes</PaperLink>.
             </PaperText>
             <PaperTable>
                 <thead>

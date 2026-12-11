@@ -121,6 +121,7 @@ export function Example() {
                 <li>It switches itself to the neutral shadow when the wrapped control is disabled, or when it is a <PaperCode>variant="text"</PaperCode> button. A text button gets a shadow only on hover and none at rest.</li>
                 <li>On touch, lifting a finger where it pressed plays a haptic. A press that became a scroll plays nothing, and neither does a disabled control.</li>
                 <li>With reduced motion on, by the system setting or Paperboard's Disable animations setting, the effect stops moving the control and leaves the shadow in place.</li>
+                <li>The shadow's depth is <PaperCode>--paper-effect-depth</PaperCode>, a quarter of <PaperCode>--paper-uigap</PaperCode> (3px). A theme that sets it to <PaperCode>0px</PaperCode> flattens every effect, and the control stays still. The effect takes the radius of what it wraps: <PaperCode>--paper-control-radius</PaperCode> around a button or field, <PaperCode>--paper-border-radius</PaperCode> otherwise.</li>
                 <li>PaperEffect is not interactive. Focus, keyboard, and click all belong to the wrapped control.</li>
             </PaperTextList>
 
