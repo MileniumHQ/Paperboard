@@ -380,11 +380,10 @@
 /* A command's gear opens the tray of what it gives back: the gear card's
    look (fill, border, radius, the way in), held under the gear. Its outline
    is drawn by results.ts with the card's radius; its blocks drag out onto
-   the canvas. Its way in moves by translate and scale, which add to the
-   transform Blockly places it with. */
+   the canvas. Its way in moves by translate, which adds to the transform
+   Blockly places it with (a scale would shrink that offset too). */
 .stage .resultsTray {
     overflow: visible;
-    transform-origin: top left;
     animation: trayIn var(--paper-short-transition) var(--paper-ease-standard);
 }
 
@@ -392,7 +391,6 @@
     from {
         opacity: 0;
         translate: 0 calc(var(--paper-uigap-half) * -1);
-        scale: var(--paper-scale-press);
     }
 }
 
