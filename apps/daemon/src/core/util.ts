@@ -58,6 +58,12 @@ export function isUnspecifiedHost(host?: string): boolean {
     return !host || host === "0.0.0.0" || host === "::" || host === "[::]";
 }
 
+// the host a listener binds: "::" is left to the OS, which listens on IPv6
+// and IPv4 together, or on IPv4 alone where the computer has no IPv6
+export function listenHost(host: string): string | undefined {
+    return host === "::" || host === "[::]" ? undefined : host;
+}
+
 // display the address a peer can actually reach: a concrete bind host is
 // shown verbatim, an unspecified bind (the default) resolves to the LAN IP.
 export function getDisplayHost(host?: string): string {

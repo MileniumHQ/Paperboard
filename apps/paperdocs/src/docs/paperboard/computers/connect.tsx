@@ -16,18 +16,18 @@ export default function ConnectDoc() {
                 You pair each computer once. After that it stays in your list, and the two reconnect on their own.
             </PaperText>
             <PaperText preset="body" as="p">
-                If Paperboard Server isn&apos;t running there yet, or runs an older version, and you can sign in to the computer over SSH, Paperboard does all of it for you: it installs or updates the daemon and pairs it. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
+                If you can sign in to the computer over SSH, Paperboard does all of it for you, with no code to type: it installs, updates or starts the daemon if it needs to, and pairs it. See <PaperLink href="#over-ssh">Set it up over SSH</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="over-ssh">Set it up over SSH</PaperText>
             <PaperText preset="body" as="p">
                 In <b>Settings</b>, under <b>Computers</b>, select <b>Add Computer</b>, pick the computer or type its address under <b>Custom IP</b>, and select <b>Next</b>.
-                When no up-to-date Paperboard Server answers at that address and SSH does, <b>Setting Up</b> shows each step as it goes:
+                When SSH answers at that address, <b>Setting Up</b> shows each step as it goes:
             </PaperText>
             <PaperTextList ordered>
                 <li><b>Connecting.</b> Paperboard checks the computer&apos;s SSH host key against the known_hosts files <PaperCode>ssh</PaperCode> reads (<PaperCode>~/.ssh/known_hosts</PaperCode>, the system&apos;s, and any your <PaperCode>~/.ssh/config</PaperCode> names). The first time, it adds the key to <PaperCode>~/.ssh/known_hosts</PaperCode>. If the key ever changes, setup stops and sends nothing.</li>
                 <li><b>Signing in.</b> Paperboard tries your SSH agent and keys, as the user and keys in <PaperCode>~/.ssh/config</PaperCode>. If they don&apos;t work, it asks for a username and password. The password is used for this setup only and never saved.</li>
-                <li><b>Looking for Paperboard Server.</b> If the Paperboard app is open on that computer, setup stops and asks for that computer&apos;s pairing code instead.</li>
+                <li><b>Looking for Paperboard Server.</b> If the Paperboard app is open on that computer, or the server you picked isn&apos;t the one your account runs there, setup stops and asks for that server&apos;s pairing code instead.</li>
                 <li><b>Installing Paperboard Server.</b> Only if it isn&apos;t there, or is older than your Paperboard. Paperboard downloads the signed release for that computer, checks its signature, copies it to <PaperCode>~/.local/bin/papercrane</PaperCode> (on Windows, <PaperCode>%LOCALAPPDATA%\Paperboard\bin</PaperCode>), and sets it up as a service. See below for what each system needs.</li>
                 <li><b>Pairing.</b> Paperboard opens pairing there and pairs with the certificate the server names over SSH, so no other computer can answer in its place.</li>
             </PaperTextList>
@@ -105,7 +105,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 <li>After 10 wrong codes, that address cannot pair until you start pairing again on the daemon.</li>
                 <li>After 100 wrong codes in total, the daemon ends pairing. Start it again for a new code.</li>
                 <li>While pairing, each computer saves the other's certificate. From then on it connects only to a computer that shows that same certificate, and the connection is encrypted.</li>
-                <li>A daemon that listens only on <PaperCode>127.0.0.1</PaperCode> serves no encryption, so Paperboard can't pair with it, and <PaperCode>papercrane pair</PaperCode> says so. Start it with <PaperCode>--host 0.0.0.0</PaperCode> to pair it over your network.</li>
+                <li>A daemon that listens only on <PaperCode>127.0.0.1</PaperCode> serves no encryption, so Paperboard can't pair with it, and <PaperCode>papercrane pair</PaperCode> says so. Start it with <PaperCode>--host ::</PaperCode> to pair it over your network.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 A daemon holds at most 200 paired computers.

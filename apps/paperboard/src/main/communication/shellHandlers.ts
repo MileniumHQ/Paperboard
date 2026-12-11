@@ -119,7 +119,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
 
         "discovery-list": () => connectionPool.addable(discovery.look()),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
-        "computer-setup-start": ({ host }) => computerSetups.start(host),
+        "computer-setup-start": ({ host, port }) => computerSetups.start(host, port),
         "computer-setup-sign-in": ({ jobId, username, password }) => computerSetups.signIn(jobId, username, password),
         "computer-setup-answer": ({ jobId }) => computerSetups.addOthers(jobId),
         "computer-setup-cancel": ({ jobId }) => computerSetups.cancel(jobId),

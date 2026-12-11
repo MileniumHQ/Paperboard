@@ -78,7 +78,7 @@ function parsePort(value: string, source = "--port"): number {
 
 function parseHost(value: string): string {
     const host = value.trim();
-    if (!host || /\s/.test(host)) throw new InvalidArgumentError(`--host must be an address such as 0.0.0.0 or 127.0.0.1, not "${value}".`);
+    if (!host || /\s/.test(host)) throw new InvalidArgumentError(`--host must be an address such as :: or 127.0.0.1, not "${value}".`);
     return host;
 }
 
@@ -112,7 +112,7 @@ const dataDirOption = () =>
 function addListenOptions(cmd: Command, { env }: { env: boolean }): Command {
     return cmd
         .addOption(new Option("--port <port>", `port to listen on, 0 for any free port (default ${DEFAULT_LISTEN_PORT}${env ? ", or PAPERCRANE_PORT" : ""})`).argParser((v) => parsePort(v)))
-        .addOption(new Option("--host <address>", `address to listen on; 127.0.0.1 keeps it to this computer (default 0.0.0.0${env ? ", or PAPERCRANE_HOST" : ""})`).argParser(parseHost))
+        .addOption(new Option("--host <address>", `address to listen on; 127.0.0.1 keeps it to this computer (default ::, every network${env ? ", or PAPERCRANE_HOST" : ""})`).argParser(parseHost))
         .addOption(dataDirOption());
 }
 
@@ -157,7 +157,7 @@ function serveOptions(opts: Record<string, unknown>, env: NodeJS.ProcessEnv): Se
     if (typeof opts.host === "string") options.host = opts.host;
     else if (env.PAPERCRANE_HOST !== undefined) {
         try { options.host = parseHost(env.PAPERCRANE_HOST); }
-        catch { throw new InvalidArgumentError(`PAPERCRANE_HOST must be an address such as 0.0.0.0 or 127.0.0.1, not "${env.PAPERCRANE_HOST}".`); }
+        catch { throw new InvalidArgumentError(`PAPERCRANE_HOST must be an address such as :: or 127.0.0.1, not "${env.PAPERCRANE_HOST}".`); }
     }
     return options;
 }
