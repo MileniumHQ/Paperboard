@@ -7,11 +7,12 @@ import { PaperLoader } from "../PaperLoader";
 import { previewHost } from "../PaperPreview/controls";
 import { cx } from "../../utils/cx";
 import type { PdfDocumentProps, PdfViewerFailure } from "./PdfDocument";
+import { t } from "../../lang";
 
 export interface PaperPdfProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onError"> {
     /** URL of the PDF; blob: URLs work. A new one replaces the document. */
     src: string;
-    /** Accessible name for the viewer. Defaults to "PDF". */
+    /** Accessible name for the viewer. Defaults to "PDF", in the person's language. */
     label?: string;
     /** Called with the message the viewer shows when the PDF or a page can't be shown. */
     onError?: (message: string) => void;
@@ -54,7 +55,7 @@ export function PaperPdf(props: PaperPdfProps) {
         setState({ status: "loading" });
         loadViewer().then(
             (component) => setView(() => component),
-            () => fail({ message: "Can't load the PDF viewer", retry: start }),
+            () => fail({ message: t("pdf.viewerFailed"), retry: start }),
         );
     };
     // in the browser only: a server render shows the loader
@@ -68,7 +69,7 @@ export function PaperPdf(props: PaperPdfProps) {
     return (
         <div
             role="group"
-            aria-label={local.label ?? "PDF"}
+            aria-label={local.label ?? t("pdf.label")}
             {...rest}
             class={cx(styles.PaperPdf, previewHost, local.class)}
             classList={local.classList}
@@ -97,7 +98,7 @@ export function PaperPdf(props: PaperPdfProps) {
                             <Show when={shown().retry}>
                                 {(retry) => (
                                     <PaperButton size="small" onClick={() => retry()()}>
-                                        Retry
+                                        {t("common.retry")}
                                     </PaperButton>
                                 )}
                             </Show>

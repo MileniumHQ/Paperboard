@@ -1,0 +1,313 @@
+{
+    "common": {
+        "close": "Close",
+        "details": "Details",
+        "back": "Back",
+        "edit": "Edit",
+        "save": "Save",
+        "cancel": "Cancel",
+        "retry": "Retry",
+        "tryAgain": "Try again",
+        "copied": "Copied",
+        "copyFailed": "Copy failed",
+        "play": "Play",
+        "pause": "Pause",
+        "zoom": "Zoom",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out"
+    },
+    "button": {
+        // what a screen reader hears when a button flashes its check
+        "done": "Done"
+    },
+    "copyButton": {
+        "copy": "Copy",
+        "failed": "Couldn't copy"
+    },
+    "code": {
+        "copy": "Copy code"
+    },
+    "text": {
+        "copyLink": "Copy link",
+        "copiedLink": "Copied link"
+    },
+    "breadcrumbs": {
+        // the button standing in for the folders a long path hides
+        "between": "Places between"
+    },
+    "selectMenu": {
+        "placeholder": "Select…",
+        "search": "Search",
+        "noMatches": "No matches"
+    },
+    "pagination": {
+        "label": "Pagination",
+        "previous": "Previous page",
+        "next": "Next page",
+        "page": "Page {page}"
+    },
+    "modal": {
+        "close": "Close modal"
+    },
+    "quote": {
+        "dismiss": "Dismiss"
+    },
+    "console": {
+        "clear": "Clear console",
+        "placeholder": "Enter command..."
+    },
+    "provider": {
+        // {reason} is the browser's own words
+        "iconFontFailed": "PaperUI's icon font failed to load: {reason}"
+    },
+    "toast": {
+        "notifications": "Notifications",
+        // the title of a toast for a failure nothing else caught
+        "uncaught": "Something went wrong"
+    },
+    "bytes": {
+        "bytes": {
+            "one": "{count} byte",
+            "other": "{count} bytes"
+        },
+        // {amount} is already written as a number, such as "1.2"
+        "size": "{amount} {unit}",
+        // how much of a download has arrived: "5.6 / 6 GB"
+        "progress": "{done} / {total} {unit}",
+        "kb": "KB",
+        "mb": "MB",
+        "gb": "GB",
+        "tb": "TB"
+    },
+    "media": {
+        "seek": "Seek",
+        // where playback is, as times: "1:05 of 3:20"
+        "seekValue": "{current} of {total}",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "volumeHint": "Volume {percent}%. Arrow keys change it.",
+        "volume": "Volume",
+        "percent": "{percent}%",
+        "speed": "Playback speed",
+        // the playback speed of 1x
+        "normal": "Normal",
+        "rate": "{rate}x",
+        "loop": "Loop",
+        "loadingStopped": "Loading stopped",
+        "networkError": "Network error",
+        "playbackBlocked": "Playback blocked",
+        "audio": {
+            "cantDecode": "Can't decode audio",
+            "cantLoad": "Can't load audio",
+            "unavailable": "Audio unavailable"
+        },
+        "video": {
+            "cantDecode": "Can't decode video",
+            "cantLoad": "Can't load video",
+            "unavailable": "Video unavailable"
+        }
+    },
+    "audio": {
+        "label": "Audio",
+        "options": "Audio options"
+    },
+    "video": {
+        "label": "Video",
+        "options": "Video options",
+        "fullScreen": "Full screen",
+        "exitFullScreen": "Exit full screen"
+    },
+    "pdf": {
+        "label": "PDF",
+        "viewerFailed": "Can't load the PDF viewer",
+        "locked": "This PDF is password-protected",
+        "damaged": "This PDF is damaged",
+        "cantLoad": "Can't load PDF",
+        "unavailable": "PDF unavailable",
+        "pageFailed": "Can't show page {page}",
+        "controls": "Zoom and pages",
+        "fitWidth": "Fit width",
+        "page": "Page"
+    },
+    "model": {
+        "label": "3D model",
+        "view": "3D view",
+        "resetView": "Reset view",
+        "keys": "Arrow keys move it; with Shift they turn it",
+        "unreachable": "Can't load the model",
+        "missing": "The model isn't there anymore",
+        "unreadable": "Can't read this 3D model",
+        "empty": "This 3D model has nothing to show",
+        "foreign": "This model keeps its data on another site, which isn't loaded",
+        "compression": "This model is compressed in a way this page can't decode",
+        "format": "Can't tell which kind of 3D file this is",
+        "viewer": "Can't load the 3D viewer",
+        "webgl": "3D isn't available in this browser",
+        "lost": "The 3D view stopped"
+    },
+    "preview": {
+        "loading": "Loading {name}",
+        // a file's name, then what went wrong with it, from preview.errors
+        "failed": "{name} {reason}",
+        "errors": {
+            "readStatus": "couldn't be read ({status})",
+            // {reason} is the browser's own words
+            "readFailed": "couldn't be read: {reason}",
+            "pictureBroken": "couldn't be shown: the picture is damaged or in a format this browser can't open",
+            "notAFont": "isn't a font this browser can read",
+            "notAPicture": "isn't a picture this browser can open",
+            "notAFilm": "isn't a film this browser can play",
+            "siteBlocked": "is on a site that doesn't let it be drawn here",
+            "encodeFailed": "the thumbnail couldn't be encoded"
+        },
+        "kinds": {
+            "image": "Image",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "PDF document",
+            "model": "3D model",
+            "markdown": "Markdown document",
+            "code": "Code",
+            "text": "Text",
+            "table": "Spreadsheet",
+            "font": "Font",
+            // {extension} is the file's, such as "ZIP"
+            "extension": "{extension} file",
+            "file": "File"
+        },
+        // zooms a picture to fit the window
+        "fit": "Fit",
+        "text": {
+            "cut": "Showing the first {size} MB."
+        },
+        "table": {
+            "cut": {
+                "one": "Showing the first {count} row of a file too long to read whole.",
+                "other": "Showing the first {count} rows of a file too long to read whole."
+            },
+            "showing": "Showing {shown} of {total} rows.",
+            "firstRowTooLong": "{name} has a first row too long to show",
+            "empty": "{name} is empty"
+        },
+        // a font file's preview, set in that font
+        "font": {
+            "hero": "Aa",
+            "upper": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "lower": "abcdefghijklmnopqrstuvwxyz",
+            "digits": "0123456789 &?!@#%",
+            "sample": "The quick brown fox jumps over the lazy dog."
+        }
+    },
+    "fileView": {
+        "empty": "This folder is empty",
+        "openFailed": "Couldn't open this folder",
+        "name": "Name",
+        "modified": "Modified",
+        "size": "Size",
+        // the column of the folder each file is in
+        "where": "Where",
+        // the column of what kind of file each is
+        "kind": "Kind",
+        "closeFolder": "Close {name}",
+        "openFolder": "Open {name} here",
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        // when a file changed; {time} is a time of day, such as "4:52 PM"
+        "today": "Today at {time}",
+        "yesterday": "Yesterday at {time}",
+        "kinds": {
+            "folder": "Folder",
+            "archive": "Archive",
+            "document": "Document",
+            "spreadsheet": "Spreadsheet",
+            "presentation": "Presentation",
+            "image": "Image"
+        },
+        // under the pointer while files are dragged
+        "dragMore": "{name} and {count} more",
+        "dropFailed": "Couldn't read what was dropped",
+        // {reason} is from preview.errors, or the browser's own words
+        "thumbnailFailed": "Couldn't draw a picture of {name}: {reason}"
+    },
+    "fileBrowser": {
+        "refresh": "Refresh files",
+        // the folder list; {root} is the name of the folder it starts at
+        "tree": "{root} files",
+        "unsaved": "Unsaved changes",
+        "loading": "Loading…",
+        "empty": "This folder is empty",
+        "file": "File",
+        "path": "Path",
+        "saving": "Saving…",
+        "actions": "File actions",
+        "reload": "Reload from disk",
+        "chooseTitle": "Choose a file",
+        "chooseHint": "Pick a file on the left to view or edit it.",
+        "opening": "Opening…",
+        "openFailed": "Couldn't open {name}",
+        "contents": "Contents of {name}",
+        "unavailable": "This file can't be shown here",
+        "readOnly": "This browser is read-only",
+        // where the text cursor is: line and column
+        "cursor": "Ln {line}, Col {column}",
+        "languages": {
+            "plainText": "Plain text",
+            "properties": "Properties",
+            "shell": "Shell",
+            "config": "Config",
+            "log": "Log"
+        },
+        "revert": "Revert changes",
+        "wordWrap": "Word wrap",
+        "lineNumbers": "Line numbers",
+        "copyPath": "Copy path",
+        "pathCopied": "Path copied",
+        "pathCopyFailed": "Couldn't copy the path: this page may not use the clipboard",
+        "saved": "Saved",
+        "changedElsewhere": "{name} was changed elsewhere",
+        "saveTitle": "Save changes to {name}?",
+        "saveTitleUnnamed": "Save changes to this file?",
+        "discard": "Discard",
+        "saveHint": "Your changes will be lost if you don't save them."
+    },
+    "wizard": {
+        "step": "Step {step} of {total}",
+        "next": "Next",
+        "finish": "Finish"
+    },
+    "slidePage": {
+        "more": "More"
+    },
+    "computerSelect": {
+        "label": "Computer",
+        "placeholder": "Choose a computer",
+        // why a computer can't be chosen, under its name
+        "connecting": "Connecting…",
+        "off": "Off",
+        "outdated": "Needs an update",
+        "missing": "Doesn't have this panel yet",
+        "disabled": "This panel is disabled there"
+    },
+    "computerAway": {
+        "notAnswering": "{panel} isn't answering",
+        "keepsTrying": "Paperboard keeps trying.",
+        "unreachable": "{computer} can't be reached",
+        "unreachableHint": "It may be off or away from this network. Paperboard keeps trying.",
+        "outdated": "{computer} has another version of {panel}",
+        "outdatedHint": "Update {panel} on both computers.",
+        "missing": "{computer} doesn't have {panel}",
+        "missingHint": "Paperboard adds it there as soon as it can.",
+        "disabled": "{panel} is disabled on {computer}",
+        "disabledHint": "Enable it from {panel}'s menu in Paperboard.",
+        "askFailed": "Couldn't ask {computer}"
+    },
+    // {what} is what a panel's list is of, in the plural, such as "servers"
+    "computerNotes": {
+        "readFailedOn": "Couldn't read the {what} on {computer}",
+        "readFailed": "Couldn't read the {what}",
+        "loadFailedOn": "Couldn't load the {what} on {computer}",
+        "loadFailed": "Couldn't load the {what}"
+    }
+}

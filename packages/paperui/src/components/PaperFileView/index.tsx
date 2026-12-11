@@ -20,6 +20,7 @@ import {
     sortPaperFileViewEntries,
 } from "./files";
 import type { PaperFileViewDrag, PaperFileViewDrop, PaperFileViewDropEffect, PaperFileViewDropRule, PaperFileViewEntry, PaperFileViewProps, PaperFileViewSort, PaperFileViewSortKey } from "./types";
+import { t } from "../../lang";
 
 export {
     paperFileViewDate,
@@ -394,7 +395,7 @@ export function PaperFileView(props: PaperFileViewProps) {
         e.dataTransfer.setData(MIME, JSON.stringify({ from: source(), paths }));
         e.dataTransfer.setData("text/plain", paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join("\n"));
         e.dataTransfer.effectAllowed = "copyMove";
-        ghostRef.textContent = paths.length === 1 ? entry.name : `${entry.name} and ${paths.length - 1} more`;
+        ghostRef.textContent = paths.length === 1 ? entry.name : t("fileView.dragMore", { name: entry.name, count: paths.length - 1 });
         e.dataTransfer.setDragImage(ghostRef, 16, 16);
     };
     const onDragEnd = () => {
@@ -562,14 +563,14 @@ export function PaperFileView(props: PaperFileViewProps) {
                     }
                 >
                     <Show when={order().length === 0}>
-                        <div class={styles.fill}>{props.empty ?? <PaperEmptyState icon="folder_open" title="This folder is empty" />}</div>
+                        <div class={styles.fill}>{props.empty ?? <PaperEmptyState icon="folder_open" title={t("fileView.empty")} />}</div>
                     </Show>
                 </Show>
             }
         >
             {(why) => (
                 <div class={styles.fill}>
-                    <PaperError fill title="Couldn't open this folder" error={why()} action={{ label: "Try again", onClick: () => void load(shown()) }} />
+                    <PaperError fill title={t("fileView.openFailed")} error={why()} action={{ label: t("common.tryAgain"), onClick: () => void load(shown()) }} />
                 </div>
             )}
         </Show>
@@ -614,11 +615,11 @@ export function PaperFileView(props: PaperFileViewProps) {
     const List = () => (
         <div class={styles.table} classList={{ [styles.many]: hasWhere() }}>
             <div class={styles.head} role="row">
-                <Head key="name" label="Name" />
-                <Head key="modified" label={props.dateLabel ?? "Modified"} wide />
-                <Head key="size" label="Size" wide />
-                <Show when={!hasWhere()} fallback={<span class={cx(styles.headCell, styles.wideOnly)}>Where</span>}>
-                    <Head key="kind" label="Kind" wide />
+                <Head key="name" label={t("fileView.name")} />
+                <Head key="modified" label={props.dateLabel ?? t("fileView.modified")} wide />
+                <Head key="size" label={t("fileView.size")} wide />
+                <Show when={!hasWhere()} fallback={<span class={cx(styles.headCell, styles.wideOnly)}>{t("fileView.where")}</span>}>
+                    <Head key="kind" label={t("fileView.kind")} wide />
                 </Show>
             </div>
             <For each={order()}>
@@ -630,7 +631,7 @@ export function PaperFileView(props: PaperFileViewProps) {
                                     type="button"
                                     class={styles.disclosure}
                                     classList={{ [styles.open]: expanded().has(entry.path) }}
-                                    aria-label={expanded().has(entry.path) ? `Close ${entry.name}` : `Open ${entry.name} here`}
+                                    aria-label={expanded().has(entry.path) ? t("fileView.closeFolder", { name: entry.name }) : t("fileView.openFolder", { name: entry.name })}
                                     aria-expanded={expanded().has(entry.path)}
                                     tabIndex={-1}
                                     onClick={(e) => {
@@ -714,7 +715,7 @@ function RenameField(props: { entry: PaperFileViewEntry; wrap?: boolean; onDone:
     const shared = {
         class: styles.rename,
         value: props.entry.name,
-        "aria-label": "Name",
+        "aria-label": t("fileView.name"),
         spellcheck: false,
         onPointerDown: (e: PointerEvent) => e.stopPropagation(),
         onClick: (e: MouseEvent) => e.stopPropagation(),
@@ -747,7 +748,7 @@ function readDrop(e: DragEvent, folder: string, source: string, rule: PaperFileV
     }
     readPaperFileViewDrop(e.dataTransfer!)?.then(
         (found) => onDrop({ kind: "files", folder, ...found }),
-        (err: unknown) => showError("Couldn't read what was dropped", err),
+        (err: unknown) => showError(t("fileView.dropFailed"), err),
     );
 }
 

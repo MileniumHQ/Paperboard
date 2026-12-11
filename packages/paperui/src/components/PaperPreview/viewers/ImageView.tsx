@@ -8,6 +8,7 @@ import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../contr
 import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
 import { errorMessage } from "../../../utils/errorMessage";
+import { t } from "../../../lang";
 
 const MAX_ZOOM = 16;
 // a wheel notch, a pinch step and a button press each multiply the zoom by about this much
@@ -70,7 +71,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                     if (!controller.signal.aborted) setRead(picture.src);
                 },
                 (err: unknown) => {
-                    if (!controller.signal.aborted) fail(`couldn't be read: ${errorMessage(err)}`);
+                    if (!controller.signal.aborted) fail(t("preview.errors.readFailed", { reason: errorMessage(err) }));
                 },
             );
         }),
@@ -208,7 +209,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     };
 
     const fail = (why: string) => {
-        const message = `${props.name} ${why}`;
+        const message = t("preview.failed", { name: props.name, reason: why });
         setFailed(message);
         props.onError(message);
     };
@@ -246,14 +247,14 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                         measure();
                         setLoaded(true);
                     }}
-                    onError={() => fail("couldn't be shown: the picture is damaged or in a format this browser can't open")}
+                    onError={() => fail(t("preview.errors.pictureBroken"))}
                 />
                 <Show when={!loaded()}>
-                    <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={`Loading ${props.name}`} />
+                    <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={t("preview.loading", { name: props.name })} />
                 </Show>
                 <Show when={props.controls && loaded()}>
-                    <PaperPreviewControls aria-label="Zoom">
-                        <PaperButton icon variant="text" size="small" aria-label="Zoom out" disabled={view().scale <= 1} onClick={() => zoomAt(1 / STEP)}>
+                    <PaperPreviewControls aria-label={t("common.zoom")}>
+                        <PaperButton icon variant="text" size="small" aria-label={t("common.zoomOut")} disabled={view().scale <= 1} onClick={() => zoomAt(1 / STEP)}>
                             <PaperIcon>remove</PaperIcon>
                         </PaperButton>
                         <PaperPreviewReadout aria-live="polite">{percent()}%</PaperPreviewReadout>
@@ -261,13 +262,13 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                             icon
                             variant="text"
                             size="small"
-                            aria-label="Zoom in"
+                            aria-label={t("common.zoomIn")}
                             disabled={view().scale * fitted().natural >= MAX_ZOOM}
                             onClick={() => zoomAt(STEP)}
                         >
                             <PaperIcon>add</PaperIcon>
                         </PaperButton>
-                        <PaperButton icon variant="text" size="small" aria-label="Fit" disabled={view().scale === 1} onClick={() => setView(FIT)}>
+                        <PaperButton icon variant="text" size="small" aria-label={t("preview.fit")} disabled={view().scale === 1} onClick={() => setView(FIT)}>
                             <PaperIcon>fit_screen</PaperIcon>
                         </PaperButton>
                     </PaperPreviewControls>

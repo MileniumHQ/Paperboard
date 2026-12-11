@@ -14,6 +14,7 @@ import { copyText } from "../../utils/clipboard";
 import { escapeHtml, highlightCode } from "../../utils/highlight";
 import tokens from "../shared/codeTokens.module.css";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperCodeProps extends JSX.HTMLAttributes<HTMLElement> {
     block?: boolean;
@@ -98,17 +99,17 @@ export function PaperCode(props: ParentProps<PaperCodeProps>) {
                         onClick={handleCopy}
                         aria-label={
                             copied() === "copied"
-                                ? "Copied"
+                                ? t("common.copied")
                                 : copied() === "failed"
-                                  ? "Copy failed"
-                                  : "Copy code"
+                                  ? t("common.copyFailed")
+                                  : t("code.copy")
                         }
                         title={
                             copied() === "copied"
-                                ? "Copied"
+                                ? t("common.copied")
                                 : copied() === "failed"
-                                  ? "Copy failed"
-                                  : "Copy code"
+                                  ? t("common.copyFailed")
+                                  : t("code.copy")
                         }
                     >
                         <PaperIcon>

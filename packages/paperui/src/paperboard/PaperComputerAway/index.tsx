@@ -9,6 +9,7 @@ import { PaperError } from "../../components/PaperError";
 import { PaperIcon } from "../../components/PaperIcon";
 import { PaperPresence } from "../../motion/PaperPresence";
 import { PaperQuote } from "../../components/PaperQuote";
+import { t } from "../../lang";
 
 /** A paired computer's service as a panel mirrors it (PaperAPI's everywhere()). */
 export interface PaperComputerService extends PaperComputerOption {
@@ -31,16 +32,16 @@ export function computerAway(computer: PaperComputerService | undefined, panel: 
             return null;
         case "off":
             return isThis
-                ? { title: `${panel} isn't answering`, message: error ?? "Paperboard keeps trying." }
-                : { title: `${name} can't be reached`, message: "It may be off or away from this network. Paperboard keeps trying." };
+                ? { title: t("computerAway.notAnswering", { panel }), message: error ?? t("computerAway.keepsTrying") }
+                : { title: t("computerAway.unreachable", { computer: name }), message: t("computerAway.unreachableHint") };
         case "outdated":
-            return { title: `${name} has another version of ${panel}`, message: `Update ${panel} on both computers.` };
+            return { title: t("computerAway.outdated", { computer: name, panel }), message: t("computerAway.outdatedHint", { panel }) };
         case "missing":
-            return { title: `${name} doesn't have ${panel}`, message: "Paperboard adds it there as soon as it can." };
+            return { title: t("computerAway.missing", { computer: name, panel }), message: t("computerAway.missingHint") };
         case "disabled":
-            return { title: `${panel} is disabled on ${name}`, message: `Enable it from ${panel}'s menu in Paperboard.` };
+            return { title: t("computerAway.disabled", { panel, computer: name }), message: t("computerAway.disabledHint", { panel }) };
         case "connecting":
-            return error === undefined ? null : { title: `Couldn't ask ${name}`, message: error };
+            return error === undefined ? null : { title: t("computerAway.askFailed", { computer: name }), message: error };
     }
 }
 
@@ -129,11 +130,11 @@ export function computerNotes<C extends PaperComputerService>(props: PaperComput
     return props.computers.flatMap((computer): Note[] => {
         const { id, name, status } = computer;
         const problem = props.problem?.(computer);
-        if (problem) return [{ id, failed: true, unread: true, title: several ? `Couldn't read the ${props.what} on ${name}` : `Couldn't read the ${props.what}`, message: problem }];
+        if (problem) return [{ id, failed: true, unread: true, title: several ? t("computerNotes.readFailedOn", { what: props.what, computer: name }) : t("computerNotes.readFailed", { what: props.what }), message: problem }];
         const why = computerAway(computer, props.panel);
         if (!why || status === "missing" || status === "disabled" || props.listed(computer)) return [];
         return status === "connecting"
-            ? [{ id, failed: true, title: several ? `Couldn't load the ${props.what} on ${name}` : `Couldn't load the ${props.what}`, message: why.message }]
+            ? [{ id, failed: true, title: several ? t("computerNotes.loadFailedOn", { what: props.what, computer: name }) : t("computerNotes.loadFailed", { what: props.what }), message: why.message }]
             : [{ id, failed: false, title: why.title, message: why.message }];
     });
 }
@@ -151,7 +152,7 @@ export function PaperComputerNotes<C extends PaperComputerService>(props: PaperC
                         error={note.message}
                         action={
                             note.unread && props.onRetry
-                                ? { label: "Try again", onClick: () => {
+                                ? { label: t("common.tryAgain"), onClick: () => {
                                     const computer = props.computers.find(({ id }) => id === note.id);
                                     if (computer) props.onRetry!(computer);
                                 } }

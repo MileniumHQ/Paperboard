@@ -31,6 +31,7 @@ import { callEventHandler } from "../../utils/events";
 import { createReorder } from "../shared/reorder";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperListItemCloseEvent {
     value: string | number;
@@ -694,7 +695,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
                         <PaperButton size="tiny"
                             class={styles.closeButton}
                             icon
-                            aria-label="Close"
+                            aria-label={t("common.close")}
                             onPointerDown={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();

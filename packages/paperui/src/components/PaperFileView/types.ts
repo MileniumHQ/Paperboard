@@ -125,13 +125,13 @@ export interface PaperFileViewProps {
     flat?: boolean;
     /** entries drawn faded, such as ones cut to be pasted elsewhere */
     faded?: readonly string[];
-    /** what the list's date is called; "Modified" by default */
+    /** what the list's date is called; "Modified", in the person's language, by default */
     dateLabel?: string;
     sort?: PaperFileViewSort;
     onSortChange?: (sort: PaperFileViewSort) => void;
     /** the icon's edge in px, in icons; 72 by default */
     iconSize?: number;
-    /** what an empty folder shows; a quiet "This folder is empty" by default */
+    /** what an empty folder shows; a quiet "This folder is empty", in the person's language, by default */
     empty?: JSX.Element;
     "aria-label": string;
     ref?: (view: PaperFileViewRef) => void;

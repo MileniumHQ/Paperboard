@@ -5,8 +5,7 @@
 // throw on every pointer move) is one toast while it shows. A failure the
 // page caught and shows in place never gets here, so it isn't said twice.
 import { showToast } from "./toasts";
-
-const TITLE = "Something went wrong";
+import { t } from "../lang";
 
 function describe(err: unknown): string {
     if (err instanceof Error) return err.message || err.name;
@@ -15,7 +14,7 @@ function describe(err: unknown): string {
 
 function report(err: unknown): void {
     const message = describe(err);
-    showToast({ variant: "danger", title: TITLE, message, key: `uncaught:${message}` });
+    showToast({ variant: "danger", title: t("toast.uncaught"), message, key: `uncaught:${message}` });
 }
 
 function onError(event: ErrorEvent): void {

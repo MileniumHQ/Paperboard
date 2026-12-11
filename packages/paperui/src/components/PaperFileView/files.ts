@@ -6,6 +6,7 @@
 import { formatBytes } from "../../utils/bytes";
 import { previewExtension, previewIcon, previewKind, previewKindLabel, type PaperPreviewKind } from "../PaperPreview/kinds";
 import type { PaperFileViewEntry, PaperFileViewFiles, PaperFileViewSort } from "./types";
+import { t } from "../../lang";
 
 export interface PaperFileViewKind {
     /** a Material Symbols name */
@@ -30,23 +31,21 @@ const TONES: Record<PaperPreviewKind, string> = {
 };
 
 // files PaperPreview shows only as a card, which people still know on sight
-const OTHERS: [string[], PaperFileViewKind][] = [
-    [["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"], { icon: "folder_zip", tone: "warning", label: "Archive" }],
-    [["doc", "docx", "odt", "pages", "rtf"], { icon: "description", tone: "primary", label: "Document" }],
-    [["xls", "xlsx", "ods", "numbers"], { icon: "table_view", tone: "success", label: "Spreadsheet" }],
-    [["ppt", "pptx", "odp", "key"], { icon: "slideshow", tone: "warning", label: "Presentation" }],
-    [["heic", "heif", "tif", "tiff", "psd", "raw", "cr2", "nef", "arw", "dng"], { icon: "image", tone: "extra-2", label: "Image" }],
+const OTHERS: [string[], () => PaperFileViewKind][] = [
+    [["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"], () => ({ icon: "folder_zip", tone: "warning", label: t("fileView.kinds.archive") })],
+    [["doc", "docx", "odt", "pages", "rtf"], () => ({ icon: "description", tone: "primary", label: t("fileView.kinds.document") })],
+    [["xls", "xlsx", "ods", "numbers"], () => ({ icon: "table_view", tone: "success", label: t("fileView.kinds.spreadsheet") })],
+    [["ppt", "pptx", "odp", "key"], () => ({ icon: "slideshow", tone: "warning", label: t("fileView.kinds.presentation") })],
+    [["heic", "heif", "tif", "tiff", "psd", "raw", "cr2", "nef", "arw", "dng"], () => ({ icon: "image", tone: "extra-2", label: t("fileView.kinds.image") })],
 ];
-
-const FOLDER: PaperFileViewKind = { icon: "folder", tone: "primary", label: "Folder" };
 
 /** The symbol, colour and kind name of an entry. */
 export function paperFileViewKind(entry: Pick<PaperFileViewEntry, "name" | "kind">): PaperFileViewKind {
-    if (entry.kind === "folder") return FOLDER;
+    if (entry.kind === "folder") return { icon: "folder", tone: "primary", label: t("fileView.kinds.folder") };
     const kind = previewKind(entry.name);
     if (kind) return { icon: previewIcon(kind), tone: TONES[kind], label: previewKindLabel(kind, entry.name) };
     const ext = previewExtension(entry.name);
-    for (const [exts, known] of OTHERS) if (exts.includes(ext)) return known;
+    for (const [exts, known] of OTHERS) if (exts.includes(ext)) return known();
     return { icon: previewIcon(null), tone: "text-muted", label: previewKindLabel(null, entry.name) };
 }
 
@@ -58,7 +57,7 @@ export function paperFileViewExtension(name: string): string {
 
 /** A file's size, or how many items a folder holds; "—" when it isn't known. */
 export function paperFileViewSize(entry: PaperFileViewEntry): string {
-    if (entry.kind === "folder" && entry.count !== undefined) return `${entry.count} ${entry.count === 1 ? "item" : "items"}`;
+    if (entry.kind === "folder" && entry.count !== undefined) return t("fileView.items", { count: entry.count });
     return entry.size === undefined || (entry.kind === "folder" && entry.size === 0) ? "—" : formatBytes(entry.size);
 }
 
@@ -69,8 +68,8 @@ export function paperFileViewDate(ms: number | undefined, now = new Date()): str
     const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const days = Math.round((day(now) - day(date)) / 86_400_000);
-    if (days === 0) return `Today at ${time}`;
-    if (days === 1) return `Yesterday at ${time}`;
+    if (days === 0) return t("fileView.today", { time });
+    if (days === 1) return t("fileView.yesterday", { time });
     return date.toLocaleDateString(undefined, {
         month: "short",
         day: "numeric",

@@ -24,6 +24,7 @@ import {
 import { createFolderTree } from "./folderTree";
 import type { PaperFileBrowserProps, PaperFileContent, PaperFileEntry, PaperFileReveal } from "./types";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export {
     PAPER_FILE_BROWSER_ICONS,
@@ -97,7 +98,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
 
     const language = () => {
         const path = openPath();
-        const fallback = path ? paperFileLanguage(baseName(path)) : { label: "Plain text" };
+        const fallback = path ? paperFileLanguage(baseName(path)) : { label: t("fileBrowser.languages.plainText") };
         const id = textContent()?.language ?? fallback.id;
         return { id, label: fallback.label };
     };
@@ -114,8 +115,8 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
         if (openPath() !== path) return;
         file.setNotice(
             copied
-                ? { tone: "success", text: "Path copied" }
-                : { tone: "danger", text: "Couldn't copy the path: this page may not use the clipboard" },
+                ? { tone: "success", text: t("fileBrowser.pathCopied") }
+                : { tone: "danger", text: t("fileBrowser.pathCopyFailed") },
         );
     };
 
@@ -238,7 +239,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     <Icon name={ICONS.folder} class={styles.treeTitleIcon} />
                     {props.rootLabel}
                 </span>
-                <PaperButton size="tiny" icon variant="text" aria-label="Refresh files" title="Refresh files" onClick={tree.refresh}>
+                <PaperButton size="tiny" icon variant="text" aria-label={t("fileBrowser.refresh")} title={t("fileBrowser.refresh")} onClick={tree.refresh}>
                     <Icon name={ICONS.refresh} />
                 </PaperButton>
             </div>
@@ -246,7 +247,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                 ref={treeRef}
                 class={styles.tree}
                 role="tree"
-                aria-label={`${props.rootLabel} files`}
+                aria-label={t("fileBrowser.tree", { root: props.rootLabel })}
                 onKeyDown={onTreeKeyDown}
             >
                 <For each={rows()}>
@@ -287,7 +288,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                                             />
                                             <span class={styles.rowName}>{entry().name}</span>
                                             <Show when={openPath() === entry().path && dirty()}>
-                                                <span class={styles.dirtyDot} aria-label="Unsaved changes" role="img" />
+                                                <span class={styles.dirtyDot} aria-label={t("fileBrowser.unsaved")} role="img" />
                                             </Show>
                                         </div>
                                     );
@@ -315,7 +316,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                                         </span>
                                         <Show when={statusRow().state === "error"}>
                                             <PaperButton size="tiny" variant="text" onClick={() => void loadFolder(statusRow().folder, true)}>
-                                                Retry
+                                                {t("common.retry")}
                                             </PaperButton>
                                         </Show>
                                     </div>
@@ -329,9 +330,9 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
     );
 
     const viewer = (
-        <section class={styles.viewer} classList={{ [styles.viewerInPage]: collapsed() }} aria-label="File">
+        <section class={styles.viewer} classList={{ [styles.viewerInPage]: collapsed() }} aria-label={t("fileBrowser.file")}>
             <header class={styles.toolbar}>
-                <nav class={styles.crumbs} aria-label="Path">
+                <nav class={styles.crumbs} aria-label={t("fileBrowser.path")}>
                     <For each={crumbs()}>
                         {(crumb, i) => (
                             <>
@@ -350,7 +351,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                         )}
                     </For>
                     <Show when={dirty()}>
-                        <span class={styles.dirtyDot} aria-label="Unsaved changes" role="img" />
+                        <span class={styles.dirtyDot} aria-label={t("fileBrowser.unsaved")} role="img" />
                     </Show>
                 </nav>
                 <Show when={props.write && textContent()}>
@@ -361,7 +362,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                         onClick={() => void file.save()}
                     >
                         <Icon name={ICONS.save} />
-                        {file.saving() ? "Saving…" : "Save"}
+                        {file.saving() ? t("fileBrowser.saving") : t("common.save")}
                     </PaperButton>
                 </Show>
                 <Show when={(props.fileMenu ?? true) && openPath()}>
@@ -369,8 +370,8 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                         size="small"
                         icon
                         variant="text"
-                        aria-label="File actions"
-                        title="File actions"
+                        aria-label={t("fileBrowser.actions")}
+                        title={t("fileBrowser.actions")}
                         aria-haspopup="menu"
                         aria-expanded={menu.isOpen()}
                         onClick={(e) => (menu.isOpen() ? menu.close() : menu.openBelow(e.currentTarget, { align: "right" }))}
@@ -392,7 +393,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                         <Show when={current.reload}>
                             <PaperButton size="tiny" variant="text" onClick={file.reloadFromDisk}>
                                 <Icon name={ICONS.reload} />
-                                Reload from disk
+                                {t("fileBrowser.reload")}
                             </PaperButton>
                         </Show>
                     </div>
@@ -404,26 +405,26 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     <Match when={file.doc().status === "idle"}>
                         <PaperEmptyState
                             icon={<Icon name={ICONS.choose} class={styles.emptyIcon} />}
-                            title={selected() && tree.isListed(selected()!) ? baseName(selected()!) : "Choose a file"}
-                            description="Pick a file on the left to view or edit it."
+                            title={selected() && tree.isListed(selected()!) ? baseName(selected()!) : t("fileBrowser.chooseTitle")}
+                            description={t("fileBrowser.chooseHint")}
                         />
                     </Match>
                     <Match when={file.doc().status === "loading"}>
                         <div class={styles.center}>
-                            <PaperLoader loaderStatus="indeterminate" label="Opening…" />
+                            <PaperLoader loaderStatus="indeterminate" label={t("fileBrowser.opening")} />
                         </div>
                     </Match>
                     <Match when={docIn("error")}>
                         {(state) => (
                             <PaperEmptyState
                                 icon={<Icon name={ICONS.error} class={styles.emptyIcon} />}
-                                title={`Couldn't open ${baseName(state().path)}`}
+                                title={t("fileBrowser.openFailed", { name: baseName(state().path) })}
                                 description={state().message}
                                 role="alert"
                             >
                                 <PaperButton size="small" onClick={() => void file.load(state().path)}>
                                     <Icon name={ICONS.refresh} />
-                                    Try again
+                                    {t("common.tryAgain")}
                                 </PaperButton>
                             </PaperEmptyState>
                         )}
@@ -439,7 +440,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                             readOnly={!editable()}
                             onSave={() => void file.save()}
                             onCursorChange={file.setCursor}
-                            aria-label={`Contents of ${baseName(openPath() ?? "")}`}
+                            aria-label={t("fileBrowser.contents", { name: baseName(openPath() ?? "") })}
                         />
                     </Match>
                     <Match when={docIn("ready")?.content}>
@@ -454,7 +455,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                                     {(unavailable) => (
                                         <PaperEmptyState
                                             icon={<Icon name={ICONS.unavailable} class={styles.emptyIcon} />}
-                                            title="This file can't be shown here"
+                                            title={t("fileBrowser.unavailable")}
                                             description={unavailable().reason}
                                         />
                                     )}
@@ -475,7 +476,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     </Show>
                     <span class={styles.statusSpacer} />
                     <span class={styles.statusItem}>
-                        Ln {file.cursor().line}, Col {file.cursor().column}
+                        {t("fileBrowser.cursor", { line: file.cursor().line, column: file.cursor().column })}
                     </span>
                     <span class={styles.statusItem}>{language().label}</span>
                 </footer>
@@ -486,18 +487,19 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     <PaperContextMenuItem
                         value="save"
                         icon={<Icon name={ICONS.save} />}
+                        // strings: key name
                         shortcut="Ctrl+S"
                         disabled={!dirty() || !editable() || file.saving()}
                         onClick={() => void file.save()}
                     >
-                        Save
+                        {t("common.save")}
                     </PaperContextMenuItem>
                     <PaperContextMenuItem value="revert" icon={<Icon name={ICONS.revert} />} disabled={!dirty()} onClick={file.revert}>
-                        Revert changes
+                        {t("fileBrowser.revert")}
                     </PaperContextMenuItem>
                 </Show>
                 <PaperContextMenuItem value="reload" icon={<Icon name={ICONS.reload} />} onClick={file.reloadFromDisk}>
-                    Reload from disk
+                    {t("fileBrowser.reload")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem
                     value="wrap"
@@ -506,7 +508,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     disabled={!textContent()}
                     onClick={() => setWrap((on) => !on)}
                 >
-                    Word wrap
+                    {t("fileBrowser.wordWrap")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem
                     value="line-numbers"
@@ -515,14 +517,14 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                     disabled={!textContent()}
                     onClick={() => setLineNumbers((on) => !on)}
                 >
-                    Line numbers
+                    {t("fileBrowser.lineNumbers")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem
                     value="copy-path"
                     icon={<Icon name={ICONS.copy} />}
                     onClick={() => void copyPath()}
                 >
-                    Copy path
+                    {t("fileBrowser.copyPath")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
         </section>
@@ -546,12 +548,12 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
             <PaperModal
                 open={file.pending() !== null}
                 onClose={() => file.answer(false)}
-                title={`Save changes to ${file.pending()?.name ?? "this file"}?`}
+                title={file.pending()?.name ? t("fileBrowser.saveTitle", { name: file.pending()!.name }) : t("fileBrowser.saveTitleUnnamed")}
                 size="small"
                 footer={
                     <div class={styles.modalActions}>
                         <PaperButton variant="text" onClick={() => file.answer(false)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton
                             variant="danger"
@@ -560,7 +562,7 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                                 file.answer(true);
                             }}
                         >
-                            Discard
+                            {t("fileBrowser.discard")}
                         </PaperButton>
                         <Show when={editable()}>
                             <PaperButton
@@ -577,13 +579,13 @@ export function PaperFileBrowser(props: PaperFileBrowserProps) {
                                     file.answer(saved && !dirty());
                                 }}
                             >
-                                Save
+                                {t("common.save")}
                             </PaperButton>
                         </Show>
                     </div>
                 }
             >
-                <PaperText color="text-subtle">Your changes will be lost if you don't save them.</PaperText>
+                <PaperText color="text-subtle">{t("fileBrowser.saveHint")}</PaperText>
             </PaperModal>
         </>
     );

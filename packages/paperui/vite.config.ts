@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import solidPlugin from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 import dts from "vite-plugin-dts";
 import path from "path";
 import { readFileSync } from "fs";
@@ -56,6 +57,7 @@ export default defineConfig({
     base: "./",
     plugins: [
         solidPlugin(),
+        paperStrings(),
         threeDecoders(),
         thirdPartyLicenses(),
         dts({

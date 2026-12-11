@@ -5,6 +5,7 @@ import type { PaperEditorPosition } from "../../components/PaperEditor";
 import { baseName } from "./files";
 import { errorMessage } from "../../utils/errorMessage";
 import type { PaperFileBrowserProps, PaperFileContent } from "./types";
+import { t } from "../../lang";
 
 type DocState =
     | { status: "idle" }
@@ -42,7 +43,7 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         const content = textContent();
         if (!content) return null;
         if (content.readOnly) return content.readOnly;
-        if (!props.write) return "This browser is read-only";
+        if (!props.write) return t("fileBrowser.readOnly");
         return null;
     };
     const editable = () => textContent() !== null && readOnlyReason() === null;
@@ -87,7 +88,7 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
         if (content.kind === "text" && before && content.text === savedText()) {
             setVersion(content.version);
         } else if (dirty()) {
-            setNotice({ tone: "danger", text: `${baseName(path)} was changed elsewhere`, reload: true });
+            setNotice({ tone: "danger", text: t("fileBrowser.changedElsewhere", { name: baseName(path) }), reload: true });
         } else if (content.kind !== "text" || !before) {
             if (content.kind !== state.content.kind) void load(path);
         } else {
@@ -160,7 +161,7 @@ export function createFileDocument(props: Pick<PaperFileBrowserProps, "read" | "
             batch(() => {
                 setSavedText(text);
                 setVersion(result.version);
-                setNotice({ tone: "success", text: result.message ?? "Saved" });
+                setNotice({ tone: "success", text: result.message ?? t("fileBrowser.saved") });
             });
             return true;
         } catch (err) {

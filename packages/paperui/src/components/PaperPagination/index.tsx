@@ -2,6 +2,7 @@ import styles from "./index.module.css";
 import { createMemo, For, Show, splitProps, type JSX } from "solid-js";
 import { PaperButton } from "../PaperButton";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperPaginationProps
     extends Omit<JSX.HTMLAttributes<HTMLElement>, "onChange"> {
@@ -64,13 +65,13 @@ export function PaperPagination(props: PaperPaginationProps) {
                 {...rest}
                 class={cx(styles.PaperPagination, local.class)}
                 classList={local.classList}
-                aria-label={local.label ?? "Pagination"}
+                aria-label={local.label ?? t("pagination.label")}
             >
                 <PaperButton
                     icon
                     size="small"
                     variant="text"
-                    aria-label="Previous page"
+                    aria-label={t("pagination.previous")}
                     disabled={local.disabled || current() <= 1}
                     onClick={() => go(current() - 1)}
                 >
@@ -86,7 +87,7 @@ export function PaperPagination(props: PaperPaginationProps) {
                             <PaperButton
                                 size="small"
                                 variant={token === current() ? "primary" : "text"}
-                                aria-label={`Page ${token}`}
+                                aria-label={t("pagination.page", { page: token })}
                                 aria-current={token === current() ? "page" : undefined}
                                 disabled={local.disabled}
                                 onClick={() => go(token as number)}
@@ -101,7 +102,7 @@ export function PaperPagination(props: PaperPaginationProps) {
                     icon
                     size="small"
                     variant="text"
-                    aria-label="Next page"
+                    aria-label={t("pagination.next")}
                     disabled={local.disabled || current() >= pageCount()}
                     onClick={() => go(current() + 1)}
                 >

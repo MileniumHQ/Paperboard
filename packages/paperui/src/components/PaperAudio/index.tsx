@@ -24,6 +24,7 @@ import {
 } from "../shared/media";
 import { DEFAULT_WAVEFORM_MAX_BYTES, loadWaveform } from "./waveform";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export { computePeaks, loadWaveform, WAVEFORM_RESOLUTION, DEFAULT_WAVEFORM_MAX_BYTES } from "./waveform";
 
@@ -68,7 +69,7 @@ export type PaperAudioWaveformState = "loading" | "ready" | "unavailable" | "off
 export interface PaperAudioProps
     extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onError"> {
     src: string;
-    /** Accessible name for the player group. Defaults to "Audio". */
+    /** Accessible name for the player group. Defaults to "Audio", in the person's language. */
     label?: string;
     /**
      * Precomputed amplitudes from 0 to 1. When set, the player draws these
@@ -123,7 +124,7 @@ export function PaperAudio(props: PaperAudioProps) {
 
     let track: HTMLDivElement | undefined;
 
-    const player = createMediaPlayer({ noun: "audio", onError: (message) => local.onError?.(message) });
+    const player = createMediaPlayer({ kind: "audio", onError: (message) => local.onError?.(message) });
     // measured track box and the bar token in px; before measurement (or
     // without layout) the bar is 2, the token's shipped value
     const [trackBox, setTrackBox] = createSignal({ width: 0, height: 0, bar: 2 });
@@ -208,7 +209,7 @@ export function PaperAudio(props: PaperAudioProps) {
     return (
         <div
             role="group"
-            aria-label={local.label ?? "Audio"}
+            aria-label={local.label ?? t("audio.label")}
             {...rest}
             class={className()}
             classList={local.classList}
@@ -268,7 +269,7 @@ export function PaperAudio(props: PaperAudioProps) {
 
             <MediaTime player={player} />
 
-            <MediaActions player={player} label="Audio options" />
+            <MediaActions player={player} label={t("audio.options")} />
         </div>
     );
 }

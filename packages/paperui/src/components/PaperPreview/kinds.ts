@@ -2,6 +2,7 @@
 // so the preview, its thumbnail and a host's own icon never disagree.
 
 import { grammarFor } from "../../utils/highlight";
+import { t } from "../../lang";
 
 /** How a file is shown: which viewer PaperPreview picks for it. */
 export type PaperPreviewKind =
@@ -142,22 +143,30 @@ export function previewIcon(kind: PaperPreviewKind | null): string {
     return kind ? ICONS[kind] : "draft";
 }
 
-const LABELS: Record<PaperPreviewKind, string> = {
-    image: "Image",
-    video: "Video",
-    audio: "Audio",
-    pdf: "PDF document",
-    model: "3D model",
-    markdown: "Markdown document",
-    code: "Code",
-    text: "Text",
-    table: "Spreadsheet",
-    font: "Font",
-};
-
 /** What a file of this kind is called in a sentence, such as a card's caption. */
 export function previewKindLabel(kind: PaperPreviewKind | null, name = ""): string {
-    if (kind) return LABELS[kind];
+    switch (kind) {
+        case "image":
+            return t("preview.kinds.image");
+        case "video":
+            return t("preview.kinds.video");
+        case "audio":
+            return t("preview.kinds.audio");
+        case "pdf":
+            return t("preview.kinds.pdf");
+        case "model":
+            return t("preview.kinds.model");
+        case "markdown":
+            return t("preview.kinds.markdown");
+        case "code":
+            return t("preview.kinds.code");
+        case "text":
+            return t("preview.kinds.text");
+        case "table":
+            return t("preview.kinds.table");
+        case "font":
+            return t("preview.kinds.font");
+    }
     const ext = previewExtension(name);
-    return ext && ext !== name.toLowerCase() ? `${ext.toUpperCase()} file` : "File";
+    return ext && ext !== name.toLowerCase() ? t("preview.kinds.extension", { extension: ext.toUpperCase() }) : t("preview.kinds.file");
 }

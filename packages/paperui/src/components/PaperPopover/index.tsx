@@ -16,6 +16,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export type PaperPopoverPlacement = "below" | "above";
 
@@ -194,7 +195,7 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
                                 {title()}
                             </PaperText>
                             <Show when={local.onClose}>
-                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close" class={styles.close}>
+                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label={t("common.close")} class={styles.close}>
                                     <PaperIcon aria-hidden="true" zeroHeight>
                                         close
                                     </PaperIcon>

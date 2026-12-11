@@ -13,6 +13,7 @@ import { FontView } from "./viewers/FontView";
 import { ImageView } from "./viewers/ImageView";
 import { TableView } from "./viewers/TableView";
 import { TextView } from "./viewers/TextView";
+import { t } from "../../lang";
 
 /** The file a preview shows: shared by PaperPreview and PaperPreviewModal. */
 export interface PaperPreviewFile {
@@ -86,7 +87,7 @@ export function PaperPreview(props: PaperPreviewProps) {
                     </FileCard>
                 </Match>
                 <Match when={!local.src}>
-                    <PaperLoader loaderStatus="indeterminate" delay={150} label={`Loading ${local.name}`} />
+                    <PaperLoader loaderStatus="indeterminate" delay={150} label={t("preview.loading", { name: local.name })} />
                 </Match>
                 <Match when={kind() === "image"}>
                     <ImageView src={src()} name={local.name} controls={controls()} onError={report} />

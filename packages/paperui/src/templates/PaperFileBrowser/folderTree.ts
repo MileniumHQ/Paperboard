@@ -4,6 +4,7 @@ import { createMemo, createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import type { PaperFileEntry, PaperFileListing } from "./types";
 import { errorMessage } from "../../utils/errorMessage";
+import { t } from "../../lang";
 
 type FolderState =
     | { status: "loading" }
@@ -92,7 +93,7 @@ export function createFolderTree(list: (path: string) => Promise<PaperFileListin
         const walk = (folder: string, depth: number) => {
             const state = folders[folder];
             if (!state || state.status === "loading") {
-                push(`loading:${folder}`, { type: "status", folder, depth, state: "loading", message: "Loading…" });
+                push(`loading:${folder}`, { type: "status", folder, depth, state: "loading", message: t("fileBrowser.loading") });
                 return;
             }
             if (state.status === "error") {
@@ -100,7 +101,7 @@ export function createFolderTree(list: (path: string) => Promise<PaperFileListin
                 return;
             }
             if (state.entries.length === 0) {
-                push(`empty:${folder}`, { type: "status", folder, depth, state: "empty", message: "This folder is empty" });
+                push(`empty:${folder}`, { type: "status", folder, depth, state: "empty", message: t("fileBrowser.empty") });
             }
             state.entries.forEach((entry, i) => {
                 push(`entry:${entry.path}`, { type: "entry", entry, depth, setSize: state.entries.length, position: i + 1 });

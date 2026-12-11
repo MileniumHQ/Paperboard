@@ -5,6 +5,7 @@ import { PaperPageBar } from "../PaperPageBar";
 import { PaperIcon } from "../PaperIcon";
 import { PaperButton } from "../PaperButton";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperModalProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
     open?: boolean;
@@ -126,7 +127,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                             onBack={local.onBack}
                         >
                             <Show when={local.onClose}>
-                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label="Close modal">
+                                <PaperButton size="tiny" icon type="button" variant="text" onClick={() => local.onClose?.()} aria-label={t("modal.close")}>
                                     <PaperIcon aria-hidden="true" zeroHeight>close</PaperIcon>
                                 </PaperButton>
                             </Show>
@@ -139,7 +140,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                             type="button"
                             variant="text"
                             onClick={() => local.onClose?.()}
-                            aria-label="Close modal"
+                            aria-label={t("modal.close")}
                             class={styles.floatingCloseBtn}>
                             <PaperIcon aria-hidden="true" zeroHeight>
                                 close

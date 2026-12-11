@@ -6,6 +6,7 @@ import { copyText } from "../../utils/clipboard";
 import { haptic } from "../../utils/haptics";
 import type { PaperButtonVariant } from "../../types";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperCopyButtonProps
     extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> {
@@ -40,7 +41,7 @@ export function PaperCopyButton(props: PaperCopyButtonProps) {
     };
 
     const statusText = () =>
-        outcome() === "copied" ? "Copied" : outcome() === "failed" ? "Couldn't copy" : null;
+        outcome() === "copied" ? t("common.copied") : outcome() === "failed" ? t("copyButton.failed") : null;
 
     return (
         <PaperButton size={local.label ? "medium" : "tiny"}
@@ -48,7 +49,7 @@ export function PaperCopyButton(props: PaperCopyButtonProps) {
             icon={!local.label}
             class={cx(styles.PaperCopyButton, local.class)}
             classList={local.classList}
-            title={statusText() ?? local.title ?? "Copy"}
+            title={statusText() ?? local.title ?? t("copyButton.copy")}
             onClick={() => void handleCopy()}>
             <PaperIcon>
                 {outcome() === "copied" ? "check" : outcome() === "failed" ? "error" : "content_copy"}

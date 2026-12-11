@@ -13,6 +13,7 @@ import { loadPreviewFont } from "./viewers/FontView";
 import { readPicture } from "./viewers/picture";
 import { readTextStart } from "./viewers/read";
 import { parseDelimited, sniffDelimiter } from "./viewers/TableView";
+import { t } from "../../lang";
 
 /** The file a thumbnail is made of: its address, its name, and what's known of its kind. */
 export interface PaperPreviewThumbnailFile {
@@ -229,7 +230,7 @@ function surface(width: number, height: number): Surface {
         context: canvas.getContext("2d")!,
         png: () =>
             new Promise((resolve, reject) =>
-                canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the thumbnail couldn't be encoded"))), "image/png"),
+                canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t("preview.errors.encodeFailed")))), "image/png"),
             ),
     };
 }
@@ -239,7 +240,7 @@ async function encode(png: () => Promise<Blob>): Promise<Blob> {
     try {
         return await png();
     } catch (err) {
-        if (err instanceof DOMException && err.name === "SecurityError") throw new Error("is on a site that doesn't let it be drawn here");
+        if (err instanceof DOMException && err.name === "SecurityError") throw new Error(t("preview.errors.siteBlocked"));
         throw err;
     }
 }
@@ -263,7 +264,7 @@ async function drawImage(file: PaperPreviewThumbnailFile, size: number, signal: 
         } catch {
             // quiet: decode()'s own message ("The source image cannot be decoded") is replaced by one that names the cause
             signal.throwIfAborted();
-            throw new Error("isn't a picture this browser can open");
+            throw new Error(t("preview.errors.notAPicture"));
         }
         signal.throwIfAborted();
         // a picture with no size of its own fills the square
@@ -304,7 +305,7 @@ async function drawVideo(src: string, size: number, signal: AbortSignal): Promis
             };
             const failed = () => {
                 cleanup();
-                reject(signal.aborted ? signal.reason : new Error("isn't a film this browser can play"));
+                reject(signal.aborted ? signal.reason : new Error(t("preview.errors.notAFilm")));
             };
             const cleanup = () => {
                 video.removeEventListener(name, done);
@@ -451,7 +452,7 @@ async function drawFont(src: string, size: number, signal: AbortSignal): Promise
         context.textAlign = "center";
         context.textBaseline = "middle";
         context.font = `${Math.round(size * 0.38)}px "${family}"`;
-        context.fillText("Aa", width / 2, height / 2, width * 0.84);
+        context.fillText(t("preview.font.hero"), width / 2, height / 2, width * 0.84);
         return await sheet.png();
     } finally {
         document.fonts.delete(face);

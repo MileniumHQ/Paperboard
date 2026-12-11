@@ -9,9 +9,10 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperPreviewControls } from "../PaperPreview/controls";
 import { createLatest } from "../../utils/latest";
 import { loadModel, ModelError } from "./load";
-import { MODEL_MESSAGES, type ModelFailure } from "./messages";
+import { modelMessage, type ModelFailure } from "./messages";
 import { Viewer } from "./viewer";
 import type { PaperModelFormat } from "../PaperPreview/kinds";
+import { t } from "../../lang";
 
 export interface ModelSceneProps {
     src: string;
@@ -46,12 +47,12 @@ export function ModelScene(props: ModelSceneProps) {
                             setViewer(null);
                             setReady(false);
                         });
-                        props.onFail({ message: MODEL_MESSAGES.lost, retry: () => setGeneration((n) => n + 1) });
+                        props.onFail({ message: modelMessage("lost"), retry: () => setGeneration((n) => n + 1) });
                     },
                 });
             } catch (err) {
                 // quiet: no WebGL here is said in place, as the viewer's failure
-                props.onFail({ message: MODEL_MESSAGES.webgl });
+                props.onFail({ message: modelMessage("webgl") });
                 return;
             }
             setViewer(made);
@@ -108,7 +109,7 @@ export function ModelScene(props: ModelSceneProps) {
                         return;
                     }
                     // not the file's fault: said in place, and thrown on so it's seen
-                    props.onFail({ message: MODEL_MESSAGES.unreadable });
+                    props.onFail({ message: modelMessage("unreadable") });
                     throw err;
                 },
             );
@@ -119,13 +120,13 @@ export function ModelScene(props: ModelSceneProps) {
         <>
             <div ref={host} class={styles.stage} />
             <Show when={props.controls && ready()}>
-                <PaperPreviewControls aria-label="3D view">
+                <PaperPreviewControls aria-label={t("model.view")}>
                     <Show when={animated()}>
-                        <PaperButton icon variant="text" size="small" aria-label={playing() ? "Pause" : "Play"} onClick={() => setPlaying((on) => !on)}>
+                        <PaperButton icon variant="text" size="small" aria-label={playing() ? t("common.pause") : t("common.play")} onClick={() => setPlaying((on) => !on)}>
                             <PaperIcon>{playing() ? "pause" : "play_arrow"}</PaperIcon>
                         </PaperButton>
                     </Show>
-                    <PaperButton icon variant="text" size="small" aria-label="Reset view" onClick={() => viewer()?.reset()}>
+                    <PaperButton icon variant="text" size="small" aria-label={t("model.resetView")} onClick={() => viewer()?.reset()}>
                         <PaperIcon>restart_alt</PaperIcon>
                     </PaperButton>
                 </PaperPreviewControls>

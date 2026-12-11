@@ -7,8 +7,9 @@ import { PaperLoader } from "../PaperLoader";
 import { previewHost } from "../PaperPreview/controls";
 import { previewModelFormat, type PaperModelFormat } from "../PaperPreview/kinds";
 import { cx } from "../../utils/cx";
-import { MODEL_MESSAGES, type ModelFailure } from "./messages";
+import { modelMessage, type ModelFailure } from "./messages";
 import type { ModelSceneProps } from "./ModelScene";
+import { t } from "../../lang";
 
 export interface PaperModelProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onError"> {
     /** URL of the model; blob: URLs work, with `format` or `name` to say what it is. A new one replaces the model. */
@@ -17,7 +18,7 @@ export interface PaperModelProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>
     format?: PaperModelFormat;
     /** The file's name, for its format when `format` isn't given. */
     name?: string;
-    /** Accessible name for the viewer. Defaults to `name`, then "3D model". */
+    /** Accessible name for the viewer. Defaults to `name`, then "3D model" in the person's language. */
     label?: string;
     /** Called with the message the viewer shows when the model can't be shown. */
     onError?: (message: string) => void;
@@ -65,7 +66,7 @@ export function PaperModel(props: PaperModelProps) {
     const [View, setView] = createSignal<Scene>();
     const [state, setState] = createSignal<State>({ status: "loading", progress: null });
     const format = createMemo(() => local.format ?? previewModelFormat(local.name ?? pathOf(local.src)));
-    const label = () => local.label ?? local.name ?? "3D model";
+    const label = () => local.label ?? local.name ?? t("model.label");
 
     const fail = (failure: ModelFailure) => {
         setState({ status: "failed", ...failure });
@@ -76,7 +77,7 @@ export function PaperModel(props: PaperModelProps) {
         setState({ status: "loading", progress: null });
         loadScene().then(
             (component) => setView(() => component),
-            () => fail({ message: MODEL_MESSAGES.viewer, retry: start }),
+            () => fail({ message: modelMessage("viewer"), retry: start }),
         );
     };
     start();
@@ -84,7 +85,7 @@ export function PaperModel(props: PaperModelProps) {
     // a file of no format the viewer knows fails before anything loads; a new src is a new failure
     createEffect(
         on([() => local.src, format], ([, known]) => {
-            if (!known) fail({ message: MODEL_MESSAGES.format });
+            if (!known) fail({ message: modelMessage("format") });
         }),
     );
 
@@ -136,7 +137,7 @@ export function PaperModel(props: PaperModelProps) {
                             <Show when={shown().retry}>
                                 {(retry) => (
                                     <PaperButton size="small" onClick={() => retry()()}>
-                                        Retry
+                                        {t("common.retry")}
                                     </PaperButton>
                                 )}
                             </Show>

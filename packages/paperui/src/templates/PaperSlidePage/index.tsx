@@ -10,6 +10,7 @@ import { backInside, createPlace } from "../../utils/places";
 import { resolveBackground } from "../../utils/theme";
 import type { PaperBackgroundSurface } from "../../types";
 import styles from "./index.module.css";
+import { t } from "../../lang";
 
 // Every phone-layout page in the document. Which one holds which is the
 // DOM's to say, not Solid's: an app may build a page's content once and move
@@ -248,7 +249,7 @@ export function PaperSlidePage(props: PaperSlidePageProps) {
                 >
                     <Show when={props.onMore}>
                         {(onMore) => (
-                            <PaperButton icon variant="text" aria-label={props.moreLabel ?? "More"} onClick={(e: MouseEvent) => onMore()(e)}>
+                            <PaperButton icon variant="text" aria-label={props.moreLabel ?? t("slidePage.more")} onClick={(e: MouseEvent) => onMore()(e)}>
                                 <PaperIcon>more_vert</PaperIcon>
                             </PaperButton>
                         )}

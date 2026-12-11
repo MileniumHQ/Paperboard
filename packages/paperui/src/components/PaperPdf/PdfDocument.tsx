@@ -10,6 +10,7 @@ import { PaperEmptyState } from "../PaperEmptyState";
 import { PaperIcon } from "../PaperIcon";
 import { PaperPreviewControls, PaperPreviewReadout } from "../PaperPreview/controls";
 import { describePdfError, isCancellation, leasePdfWorker, openPdf, type PdfFailure, type PdfWorkerLease } from "./pdfjs";
+import { t } from "../../lang";
 
 /** CSS pixels per PDF point: a zoom of 1 shows a page at its printed size. */
 const CSS_UNITS = 96 / 72;
@@ -638,7 +639,7 @@ export function PdfDocument(props: PdfDocumentProps) {
             // quiet: a page that scrolled away, or a document that closed, stops drawing on purpose
             if (job.cancelled || gen !== generation || isCancellation(err)) return;
             setPages(slot.index, "failed", true);
-            props.onPageError(`Can't show page ${slot.index + 1}`);
+            props.onPageError(t("pdf.pageFailed", { page: slot.index + 1 }));
         } finally {
             if (slot.job === job) slot.job = undefined;
             drawing--;
@@ -674,7 +675,7 @@ export function PdfDocument(props: PdfDocumentProps) {
                 div.remove();
                 slot.text = undefined;
                 setPages(slot.index, "failed", true);
-                props.onPageError(`Can't show page ${slot.index + 1}`);
+                props.onPageError(t("pdf.pageFailed", { page: slot.index + 1 }));
             },
         );
     };
@@ -808,7 +809,7 @@ export function PdfDocument(props: PdfDocumentProps) {
                                             }}
                                         >
                                             <Show when={size().failed}>
-                                                <PaperEmptyState class={styles.pageError} icon="error" role="alert" title={`Can't show page ${index + 1}`} />
+                                                <PaperEmptyState class={styles.pageError} icon="error" role="alert" title={t("pdf.pageFailed", { page: index + 1 })} />
                                             </Show>
                                         </div>
                                     );
@@ -820,19 +821,19 @@ export function PdfDocument(props: PdfDocumentProps) {
                 </div>
             </div>
             <Show when={props.controls && docKey()}>
-                <PaperPreviewControls aria-label="Zoom and pages">
-                    <PaperButton icon variant="text" size="small" aria-label="Zoom out" disabled={shownZoom() <= PDF_MIN_ZOOM} onClick={zoomOut}>
+                <PaperPreviewControls aria-label={t("pdf.controls")}>
+                    <PaperButton icon variant="text" size="small" aria-label={t("common.zoomOut")} disabled={shownZoom() <= PDF_MIN_ZOOM} onClick={zoomOut}>
                         <PaperIcon>remove</PaperIcon>
                     </PaperButton>
-                    <PaperPreviewReadout aria-live="polite" title="Zoom">{percent()}%</PaperPreviewReadout>
-                    <PaperButton icon variant="text" size="small" aria-label="Zoom in" disabled={shownZoom() >= PDF_MAX_ZOOM} onClick={zoomIn}>
+                    <PaperPreviewReadout aria-live="polite" title={t("common.zoom")}>{percent()}%</PaperPreviewReadout>
+                    <PaperButton icon variant="text" size="small" aria-label={t("common.zoomIn")} disabled={shownZoom() >= PDF_MAX_ZOOM} onClick={zoomIn}>
                         <PaperIcon>add</PaperIcon>
                     </PaperButton>
-                    <PaperButton icon variant="text" size="small" aria-label="Fit width" disabled={fitting()} onClick={fitWidth}>
+                    <PaperButton icon variant="text" size="small" aria-label={t("pdf.fitWidth")} disabled={fitting()} onClick={fitWidth}>
                         <PaperIcon>fit_width</PaperIcon>
                     </PaperButton>
                     <span class={styles.divider} aria-hidden="true" />
-                    <PaperPreviewReadout title="Page">
+                    <PaperPreviewReadout title={t("pdf.page")}>
                         {current()} / {pages.length}
                     </PaperPreviewReadout>
                 </PaperPreviewControls>
