@@ -15,6 +15,7 @@ import TopBar from "../layout/TopBar";
 import type { ShellFrame } from "../layout/shellFrame";
 import PanelView, { noPlaces, type PanelHeading, type PlaceBack } from "./PanelView";
 import styles from "./PanelArea.module.css";
+import { t } from "../../../../shared/lang";
 
 // The opened panel, over the launcher (on a phone, slid in over it). It
 // stays mounted while the launcher shows, so an open panel keeps its frame
@@ -174,7 +175,7 @@ export default function PanelArea(props: {
                             panelHeading={panelHeading}
                             current={shownKey()}
                             open={props.navigation.open()}
-                            computerName={(id) => props.computers.computers().find((c) => c.id === id)?.name || "This Computer"}
+                            computerName={(id) => props.computers.computers().find((c) => c.id === id)?.name || t("common.thisComputer")}
                             openedPanels={props.panels.openedPanels()}
                             reloadTokens={props.panels.reloadTokens()}
                             onReloadPanel={props.restarts.bumpReloadToken}

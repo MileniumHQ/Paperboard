@@ -40,6 +40,7 @@ import { relocateElectronData, removeMoveProfile } from "./electronData";
 import { setSupervisorBinary } from "daemon/workloads/supervisorBinary";
 import type { Question } from "../shared/question";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 const log = logger;
 // the workload supervisor ships in the app's resources (scripts/build/supervisor.ts
@@ -54,13 +55,13 @@ setSupervisorBinary(() =>
 function quitQuestion(): Question {
     const server = connectionPool.getClient("local").getEmbeddedServer();
     return {
-        title: "Are you sure?",
+        title: t("quit.title"),
         body: !server
-            ? "Panels keep running, because this computer's server daemon runs on its own."
+            ? t("quit.bodyDaemon")
             : server.isOpenToNetwork()
-              ? "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable."
-              : "Quitting Paperboard will quit all panels and their services.",
-        confirm: "Quit",
+              ? t("quit.bodyOpen")
+              : t("quit.body"),
+        confirm: t("quit.confirm"),
         danger: true,
     };
 }
@@ -217,7 +218,7 @@ function createWindow(): void {
         if (opensExternally(details.url)) {
             shell.openExternal(details.url).catch((err) => {
                 log.error("[Main] The system could not open", details.url, err);
-                dialog.showErrorBox("Paperboard couldn't open that link", `${details.url}\n\n${err?.message || err}`);
+                dialog.showErrorBox(t("mainWindow.linkFailed"), `${details.url}\n\n${err?.message || err}`);
             });
         } else {
             log.warn("[Main] Blocked openExternal for a url that is neither https nor on this computer:", details.url);
@@ -248,7 +249,7 @@ function createWindow(): void {
     // a shell that didn't load is an empty window: say why
     mainWindow.loadURL(shellUrl).catch((err) => {
         log.error("[Main] the window couldn't load", shellUrl, err);
-        dialog.showErrorBox("Paperboard couldn't load its window", `${shellUrl}\n\n${err?.message || err}`);
+        dialog.showErrorBox(t("mainWindow.loadFailed"), `${shellUrl}\n\n${err?.message || err}`);
     });
 }
 
@@ -256,7 +257,7 @@ app.whenReady().then(async () => {
     if (connectionPool.loadError) throw connectionPool.loadError;
     if (electronDataError) {
         log.error("[Main]", electronDataError.message);
-        dialog.showErrorBox("Paperboard's app data", electronDataError.message);
+        dialog.showErrorBox(t("mainWindow.appData"), electronDataError.message);
     }
     // the dev renderer server is a shell origin in development only
     if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
@@ -286,8 +287,8 @@ app.whenReady().then(async () => {
                 arguments: "--web",
                 iconPath: process.execPath,
                 iconIndex: 0,
-                title: "Open in Browser",
-                description: "Open Paperboard in your default browser",
+                title: t("tray.openInBrowser"),
+                description: t("mainWindow.openInBrowserTask"),
             },
         ]);
         if (!added) log.warn("[Main] Windows didn't take the taskbar's Open in Browser task");
@@ -300,7 +301,7 @@ app.whenReady().then(async () => {
                 submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }],
             },
             {
-                label: "Edit",
+                label: t("common.edit"),
                 submenu: [{ role: "copy" }, { role: "paste" }],
             },
         ];
@@ -380,7 +381,7 @@ app.whenReady().then(async () => {
 }).catch((err) => {
     // a start that broke halfway may have no window to say it in
     log.error("[Main] Paperboard couldn't start:", err);
-    dialog.showErrorBox("Paperboard couldn't start", errorMessage(err));
+    dialog.showErrorBox(t("mainWindow.startFailed"), errorMessage(err));
     quitWithoutAsking();
 });
 

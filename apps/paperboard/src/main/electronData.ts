@@ -12,6 +12,7 @@ import type { App } from "electron";
 import { getLocalDir } from "daemon/core/paths";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { settingsFolder } from "@mileniumhq/paperapi/dataDir";
+import { t } from "../shared/lang";
 
 export function electronDataDir(): string {
     return path.join(getLocalDir(), "electron");
@@ -92,7 +93,7 @@ export function relocateElectronData(app: App): Error | null {
     try {
         fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     } catch (err) {
-        return new Error(`Paperboard couldn't make its data folder ${dir}: ${errorMessage(err)}. Check that the disk has room and that you can write there, then start Paperboard again.`);
+        return new Error(t("mainWindow.dataFolderFailed", { path: dir, reason: errorMessage(err) }));
     }
     app.setPath("userData", dir);
     app.setPath("sessionData", dir);

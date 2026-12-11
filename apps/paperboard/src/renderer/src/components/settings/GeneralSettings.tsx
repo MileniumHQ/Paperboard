@@ -4,13 +4,11 @@ import { isBrowserShell, shellIpc, signOutOfBrowser } from "../../lib/shell";
 import { SettingsLoadError, type AppSettingsPage } from "./appSettingsPage";
 import DataDirSetting from "./DataDirSetting";
 import HostSettings from "./HostSettings";
-
-const QUIT_NOTE = "Closes Paperboard and its panels.";
-const SIGN_OUT_NOTE = "Its other tabs sign out too. To come back, choose Open in Browser from Paperboard's icon in the taskbar or menu bar.";
+import { t } from "../../../../shared/lang";
 
 const quitApp = () => shellIpc().send("quit-app");
 const signOut = () =>
-    signOutOfBrowser().catch((err) => showError("Couldn't sign out", err));
+    signOutOfBrowser().catch((err) => showError(t("general.signOutFailed"), err));
 
 // the desktop app's own folder: a browser tab or the phone app runs no app here to restart
 const keepsFolder = () => !isBrowserShell();
@@ -34,11 +32,11 @@ export default function GeneralSettings(props: { page: AppSettingsPage }) {
             <Show when={props.page.host}>{(host) => <HostSettings group={host()} />}</Show>
             <Show when={keepsFolder() || signsOut(props.page)}>
                 <Show when={props.page.host}>
-                    <PaperSectionHeader title="General" />
+                    <PaperSectionHeader title={t("settings.general")} />
                 </Show>
                 <PaperSettingList autoHeight value={value()} onValueChange={(next) => props.page.onChange({ ...props.page.settings, ...next })}>
                     <Show when={runsHere(props.page) && !props.page.loadError}>
-                        <PaperSettingItem title="Run on startup" description="Launch Paperboard automatically when you log in.">
+                        <PaperSettingItem title={t("general.runOnStartup")} description={t("general.runOnStartupHint")}>
                             <PaperToggle name="runOnStartup" checked={props.page.settings.runOnStartup} />
                         </PaperSettingItem>
                     </Show>
@@ -46,18 +44,18 @@ export default function GeneralSettings(props: { page: AppSettingsPage }) {
                         <DataDirSetting />
                     </Show>
                     <Show when={runsHere(props.page)}>
-                        <PaperSettingItem title="Quit App" description={QUIT_NOTE}>
-                            <PaperButton variant="danger" onClick={quitApp} aria-label="Quit Paperboard">
+                        <PaperSettingItem title={t("general.quit")} description={t("general.quitHint")}>
+                            <PaperButton variant="danger" onClick={quitApp} aria-label={t("general.quitLabel")}>
                                 <PaperIcon>close</PaperIcon>
-                                Quit App
+                                {t("general.quit")}
                             </PaperButton>
                         </PaperSettingItem>
                     </Show>
                     <Show when={signsOut(props.page)}>
-                        <PaperSettingItem title="Sign out of this browser" description={SIGN_OUT_NOTE}>
+                        <PaperSettingItem title={t("general.signOutTitle")} description={t("general.signOutHint")}>
                             <PaperButton onClick={signOut}>
                                 <PaperIcon>logout</PaperIcon>
-                                Sign Out
+                                {t("general.signOut")}
                             </PaperButton>
                         </PaperSettingItem>
                     </Show>

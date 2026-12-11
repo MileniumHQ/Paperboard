@@ -9,6 +9,7 @@ import { BuiltinView, builtinWidget } from "./builtins";
 import { namesComputer } from "./builtins/systemFigures";
 import type { Handoff } from "../../lib/panelHandoffs";
 import { tileStatus } from "./tileStatus";
+import { t } from "../../../../shared/lang";
 
 /** What a widget is drawn from: a placed item, or a gallery entry being dragged. */
 export type WidgetRef = Pick<LibraryEntry, "computerId" | "source"> & { widgetId: string; panelId?: string; options?: WidgetOptionValues };
@@ -54,9 +55,9 @@ export function createHomeWidgets(options: HomeWidgetsOptions) {
             : panelOf(item.computerId, item.panelId)?.widgets?.find((w) => w.id === item.widgetId);
     const labelOf = (item: HomeItem) => {
         const name = declarationOf(item)?.name ?? item.widgetId;
-        if (item.source === "panel") return `${name} (${panelName(item.computerId, item.panelId)})`;
+        if (item.source === "panel") return t("widgetTile.nameFrom", { name, from: panelName(item.computerId, item.panelId) });
         // a CPU or Memory widget says which computer it shows once there's a choice
-        return builtinWidget(item.widgetId)?.perComputer && options.computers().length > 1 ? `${name} (${computerName(item.computerId)})` : name;
+        return builtinWidget(item.widgetId)?.perComputer && options.computers().length > 1 ? t("widgetTile.nameFrom", { name, from: computerName(item.computerId) }) : name;
     };
 
     // a built-in widget draws in place; a panel widget is the panel's frame

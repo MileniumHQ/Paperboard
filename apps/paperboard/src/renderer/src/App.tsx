@@ -41,6 +41,7 @@ import { usePanelRestarts } from "./hooks/usePanelRestarts";
 import { useShellNavigation } from "./hooks/useShellNavigation";
 import { handOff, type Handoff } from "./lib/panelHandoffs";
 import { useStartUp } from "./hooks/useStartUp";
+import { t } from "../../shared/lang";
 
 /** what the shell is placed in: the desktop app's window by default */
 export interface AppProps {
@@ -99,7 +100,7 @@ const App: Component<AppProps> = (props) => {
         try {
             if (await computersApi.isOpen()) return true;
         } catch (err) {
-            showError("Couldn't add a computer", err);
+            showError(t("app.addComputerFailed"), err);
             return false;
         }
         openAnswer?.(false);
@@ -137,12 +138,12 @@ const App: Component<AppProps> = (props) => {
         const holdsUnsaved = createMemo(() => unsavedPanels().size > 0);
         createEffect(on(holdsUnsaved, (unsaved) => {
             quitApi.setUnsaved(unsaved).catch((err) =>
-                showError("Quitting won't ask about unsaved changes", err));
+                showError(t("app.quitWontAsk"), err));
         }));
         onCleanup(quitApi.onAsk(async ({ askId }) => {
             const quit = await nav.mayClosePanels([...unsavedPanels()]);
             await quitApi.answer(askId, quit).catch((err) =>
-                showError("Paperboard couldn't quit", err));
+                showError(t("app.quitFailed"), err));
         }));
     }
 
@@ -171,7 +172,7 @@ const App: Component<AppProps> = (props) => {
         for (const key of keys) {
             const [compId, panelId] = key.split("::") as [string, string];
             const disabled = panelsByComputer()[compId]?.some((panel) => panel.id === panelId);
-            if (nav.open() && nav.panelKey() === key) showToast({ title: `${panelName(compId, panelId)} was ${disabled ? "disabled" : "removed"}` });
+            if (nav.open() && nav.panelKey() === key) showToast({ title: disabled ? t("app.panelDisabled", { name: panelName(compId, panelId) }) : t("app.panelRemoved", { name: panelName(compId, panelId) }) });
             letGo(key);
         }
     }));
@@ -184,7 +185,7 @@ const App: Component<AppProps> = (props) => {
         const computerId = openComputerId();
         setFilesAt({
             computerId,
-            computerName: computers().find((c) => c.id === computerId)?.name ?? "This Computer",
+            computerName: computers().find((c) => c.id === computerId)?.name ?? t("common.thisComputer"),
             panelId: openPanelId(),
             panels: (panelsByComputer()[computerId] ?? []).map(({ id, name }) => ({ id, name })),
         });
@@ -211,10 +212,10 @@ const App: Component<AppProps> = (props) => {
     // a failed forget rejects with why; the dialog stays open
     const forgetComputer = async (compId: string) => {
         const computer = computers().find(({ id }) => id === compId);
-        if (!computer) throw new Error("Paperboard doesn't know this computer anymore.");
+        if (!computer) throw new Error(t("app.unknownComputer"));
         const { name } = computer;
         const { untold } = await computersApi.remove(compId);
-        if (untold !== null) showToast({ title: `${name} still lets this computer in`, message: `It was removed here, but couldn't be told. Remove this computer in its settings too. ${untold}`, variant: "warning", duration: 30_000 });
+        if (untold !== null) showToast({ title: t("app.forgetUntoldTitle", { name }), message: t("app.forgetUntoldMessage", { reason: untold }), variant: "warning", duration: 30_000 });
         await refreshComputers();
     };
 
@@ -383,7 +384,7 @@ const App: Component<AppProps> = (props) => {
                 fallback={
                     <PaperModal
                         open={isSetupOpen()}
-                        aria-label="Connect a computer"
+                        aria-label={t("app.connectComputer")}
                         onClose={() => setIsSetupOpen(false)}
                         noHeader
                         noPadding

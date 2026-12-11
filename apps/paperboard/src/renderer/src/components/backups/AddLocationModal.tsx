@@ -1,11 +1,12 @@
 import { type Component, createEffect, createSignal, For, on, Show } from "solid-js";
 import { createLatest, PaperButton, PaperCheckbox, PaperFlex, PaperInput, PaperModal, PaperSelectMenu, PaperSelectMenuItem, PaperText, dismissToast, showError } from "@mileniumhq/paperui";
 import { isBrowserShell } from "../../lib/shell";
-import { BACKUP_PROVIDERS, LocationLogo, type BackupProvider } from "./providers";
+import { backupProviders, LocationLogo, type BackupProvider } from "./providers";
 import DevicePicker from "./DevicePicker";
 import { deviceLocationLabel, uniqueLocationLabel } from "./locationLabel";
 import { systemErrorWords } from "../../lib/systemErrorWords";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../../../../shared/lang";
 
 // Adding a backup location: pick a provider from the dropdown, then fill in
 // that provider's form, or pick a storage device. One computer adds it for all
@@ -19,7 +20,8 @@ const AddLocationModal: Component<{
     onClose: () => void;
     onAdded: () => void;
 }> = (props) => {
-    const [kind, setKind] = createSignal<BackupProvider["kind"]>(BACKUP_PROVIDERS[0].kind);
+    const providers = backupProviders();
+    const [kind, setKind] = createSignal<BackupProvider["kind"]>(providers[0].kind);
     const [values, setValues] = createSignal<Record<string, string>>({});
     const [toggles, setToggles] = createSignal<Record<string, boolean>>({});
     const [busy, setBusy] = createSignal(false);
@@ -30,7 +32,7 @@ const AddLocationModal: Component<{
         refusal = null;
     };
 
-    const provider = () => BACKUP_PROVIDERS.find((p) => p.kind === kind()) ?? BACKUP_PROVIDERS[0];
+    const provider = () => providers.find((p) => p.kind === kind()) ?? providers[0];
     const blocked = () => Boolean(provider().needsDesktopApp && isBrowserShell());
     const unpicked = () => Boolean(provider().picksDevice && !values().deviceId);
 
@@ -43,7 +45,7 @@ const AddLocationModal: Component<{
 
     // a fresh form each time the window opens; resetting on close would
     // swap the form while the window animates out
-    createEffect(on(() => props.open, (open) => open && choose(BACKUP_PROVIDERS[0].kind)));
+    createEffect(on(() => props.open, (open) => open && choose(providers[0].kind)));
 
     // a connect that was canceled drops its answer
     const attempt = createLatest();
@@ -57,7 +59,7 @@ const AddLocationModal: Component<{
         setBusy(false);
         cancel().then(
             () => props.onClose(),
-            (err) => showError("The sign-in could not be canceled", err),
+            (err) => showError(t("addLocation.cancelFailed"), err),
         );
     };
 
@@ -74,7 +76,7 @@ const AddLocationModal: Component<{
             close();
             props.onAdded();
         } catch (err) {
-            if (current()) refusal = showError("Couldn't add the backup location", systemErrorWords(errorMessage(err)));
+            if (current()) refusal = showError(t("addLocation.failed"), systemErrorWords(errorMessage(err)));
         } finally {
             if (current()) setBusy(false);
         }
@@ -84,11 +86,11 @@ const AddLocationModal: Component<{
         <PaperModal
             open={props.open}
             onClose={close}
-            title="Add Backup Location"
+            title={t("addLocation.title")}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" disabled={busy() && !provider().cancel} onClick={close}>Cancel</PaperButton>
+                    <PaperButton variant="text" disabled={busy() && !provider().cancel} onClick={close}>{t("common.cancel")}</PaperButton>
                     <PaperButton disabled={busy() || blocked() || unpicked()} onClick={() => void submit()}>
                         {busy() ? provider().busyLabel : provider().submitLabel}
                     </PaperButton>
@@ -97,7 +99,7 @@ const AddLocationModal: Component<{
         >
             <PaperFlex direction="column" gap="full">
                 <PaperSelectMenu name="backup-provider" value={kind()} onValueChange={(value) => choose(String(value) as BackupProvider["kind"])} disabled={busy()} fullWidth>
-                    <For each={BACKUP_PROVIDERS}>
+                    <For each={providers}>
                         {(option) => (
                             <PaperSelectMenuItem value={option.kind} icon={<LocationLogo kind={option.kind} />} description={option.description}>
                                 {option.name}
@@ -109,7 +111,7 @@ const AddLocationModal: Component<{
                     {(intro) => <PaperText preset="text">{intro()}</PaperText>}
                 </Show>
                 <Show when={blocked()}>
-                    <PaperText preset="hint" color="warning">Connect {provider().name} from the Paperboard app. Its sign-in can't open in browser mode.</PaperText>
+                    <PaperText preset="hint" color="warning">{t("addLocation.desktopOnly", { name: provider().name })}</PaperText>
                 </Show>
                 <Show when={provider().picksDevice}>
                     <DevicePicker

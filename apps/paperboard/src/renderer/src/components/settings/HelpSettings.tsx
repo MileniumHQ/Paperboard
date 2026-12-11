@@ -5,13 +5,15 @@ import IssueReport from "./IssueReport";
 // in this repo, so the text cannot drift from the license on disk.
 import paperboardLicenseText from "../../../../../LICENSE?raw";
 import mitLicenseText from "@mileniumhq/paperui/LICENSE?raw";
+import { t } from "../../../../shared/lang";
 
 type LicenseKind = "paperboard" | "mit";
 
-const LICENSE_TITLES: Record<LicenseKind, string> = {
-    paperboard: "PolyForm Noncommercial 1.0.0",
-    mit: "MIT license",
-};
+function licenseTitle(kind: LicenseKind): string {
+    // strings: a license's name
+    if (kind === "paperboard") return "PolyForm Noncommercial 1.0.0";
+    return t("help.mitLicense");
+}
 
 const LICENSE_TEXTS: Record<LicenseKind, string> = {
     paperboard: paperboardLicenseText,
@@ -32,30 +34,30 @@ export default function HelpSettings(props: { compact?: boolean }) {
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <PaperSettingList autoHeight>
-                <PaperSettingItem title="Report an Issue" description="Tell Paperboard's maintainer what went wrong.">
+                <PaperSettingItem title={t("help.report")} description={t("help.reportHint")}>
                     <PaperButton onClick={() => setReportOpen(true)}>
                         <PaperIcon>bug_report</PaperIcon>
-                        Report an Issue
+                        {t("help.report")}
                     </PaperButton>
                 </PaperSettingItem>
             </PaperSettingList>
             <IssueReport open={reportOpen()} onClose={() => setReportOpen(false)} />
 
-            <PaperSectionHeader icon="license" title="Licenses" />
+            <PaperSectionHeader icon="license" title={t("help.licenses")} />
             <PaperSettingList autoHeight>
-                <PaperSettingItem title={LICENSE_TITLES.paperboard} description="Your Paperboard experience">
-                    <PaperButton size="small" onClick={() => viewLicense("paperboard")} aria-label={`View ${LICENSE_TITLES.paperboard} license`}>
-                        View
+                <PaperSettingItem title={licenseTitle("paperboard")} description={t("help.paperboardLicenseHint")}>
+                    <PaperButton size="small" onClick={() => viewLicense("paperboard")} aria-label={t("help.viewLicense", { license: licenseTitle("paperboard") })}>
+                        {t("help.view")}
                     </PaperButton>
                 </PaperSettingItem>
-                <PaperSettingItem title={LICENSE_TITLES.mit} description="Applies to SDKs">
-                    <PaperButton size="small" onClick={() => viewLicense("mit")} aria-label={`View ${LICENSE_TITLES.mit}`}>
-                        View
+                <PaperSettingItem title={licenseTitle("mit")} description={t("help.mitLicenseHint")}>
+                    <PaperButton size="small" onClick={() => viewLicense("mit")} aria-label={t("help.viewNamed", { license: licenseTitle("mit") })}>
+                        {t("help.view")}
                     </PaperButton>
                 </PaperSettingItem>
             </PaperSettingList>
 
-            <PaperModal open={licenseOpen()} onClose={() => setLicenseOpen(false)} title={LICENSE_TITLES[license()]} size="large">
+            <PaperModal open={licenseOpen()} onClose={() => setLicenseOpen(false)} title={licenseTitle(license())} size="large">
                 <PaperMarkdown text={LICENSE_TEXTS[license()]} />
             </PaperModal>
         </PaperPage>

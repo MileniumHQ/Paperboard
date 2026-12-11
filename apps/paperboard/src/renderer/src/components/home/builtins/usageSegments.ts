@@ -2,6 +2,7 @@
 // everything else, and what's free. Pure, so the arithmetic is tested.
 import type { UsageReport } from "@mileniumhq/paperapi";
 import { formatBytes, getVarCss } from "@mileniumhq/paperui";
+import { t } from "../../../../../shared/lang";
 
 export type UsageMetric = "cpu" | "memory";
 
@@ -59,7 +60,7 @@ export function fitChart(chart: UsageChart, rows: number): { ring: Segment[]; le
 // the owners a legend can't name, as one slice
 function rest(chart: UsageChart, segments: Segment[]): Segment {
     const value = segments.reduce((sum, s) => sum + s.value, 0);
-    return { key: "rest", label: "Others", value, fraction: segments.reduce((sum, s) => sum + s.fraction, 0), detail: chart.format(value), color: OTHER_COLOR };
+    return { key: "rest", label: t("widgets.usage.others"), value, fraction: segments.reduce((sum, s) => sum + s.fraction, 0), detail: chart.format(value), color: OTHER_COLOR };
 }
 
 /** Panels beyond this many share one "Other panels" segment. */
@@ -126,13 +127,14 @@ function segmentsOf(report: UsageReport, metric: UsageMetric, panelName: (id: st
         .map((g) => ({ key: g.id, label: panelName(g.id), value: amount(g), detail: detail(amount(g)), color: colorOf.get(g.id) as string, ...cpuOf(g.cpuPercent) }));
     const rest = ranked.slice(MAX_PANEL_SEGMENTS);
     const more = rest.reduce((sum, g) => sum + amount(g), 0);
-    if (more > 0) raw.push({ key: "more-panels", label: "Other panels", value: more, detail: detail(more), color: MORE_PANELS_COLOR, ...cpuOf(cpuSum(rest)) });
+    if (more > 0) raw.push({ key: "more-panels", label: t("widgets.usage.otherPanels"), value: more, detail: detail(more), color: MORE_PANELS_COLOR, ...cpuOf(cpuSum(rest)) });
     const paperboard = report.groups.find((g) => g.kind === "paperboard");
     if (paperboard) {
+        // strings: brand name
         raw.push({ key: "paperboard", label: "Paperboard", value: amount(paperboard), detail: detail(amount(paperboard)), color: PAPERBOARD_COLOR, ...cpuOf(paperboard.cpuPercent) });
     }
     const other = metric === "memory" ? report.memory.otherBytes : (cpu?.otherPercent ?? 0);
-    raw.push({ key: "other", label: "Other apps", value: other, detail: detail(other), color: OTHER_COLOR, ...cpuOf(cpu?.otherPercent) });
+    raw.push({ key: "other", label: t("widgets.usage.otherApps"), value: other, detail: detail(other), color: OTHER_COLOR, ...cpuOf(cpu?.otherPercent) });
 
     const freeValue = metric === "memory" ? report.memory.availableBytes : (cpu?.idlePercent ?? 0);
     const freeFraction = Math.min(1, Math.max(0, freeValue / total));
@@ -148,7 +150,7 @@ function segmentsOf(report: UsageReport, metric: UsageMetric, panelName: (id: st
     return {
         used: room,
         segments,
-        free: { key: "free", label: "Free", value: freeValue, fraction: freeFraction, detail: detail(freeValue), color: FREE_COLOR },
+        free: { key: "free", label: t("widgets.usage.free"), value: freeValue, fraction: freeFraction, detail: detail(freeValue), color: FREE_COLOR },
         format: detail,
     };
 }

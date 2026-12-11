@@ -16,6 +16,7 @@ import { setPanelUnsaved, type LeaveAnswer } from "../../lib/unsavedPanels";
 import { onHandoff, takeHandoffs, type Handoff } from "../../lib/panelHandoffs";
 import { computerNamed } from "../../lib/sharedComputer";
 import type { BackupLocationChoice } from "../backups/BackupLocationChooser";
+import { t } from "../../../../shared/lang";
 
 /** the backup location window a document asked for, answered with `answer` */
 export interface ChooserRequest {
@@ -90,7 +91,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
                 if (data.panelId === panelId) options.onReady();
                 return;
             case "paperboard:failed":
-                options.onFailed(String(data.message || "Panel initialization failed"));
+                options.onFailed(String(data.message || t("panelView.initFailed")));
                 return;
             case SWIPE_BACK_MESSAGE:
                 options.onSwipeBack(data);
@@ -177,7 +178,7 @@ export function createFrameDocument(options: FrameDocumentOptions) {
             closed = true;
             window.removeEventListener("message", listener);
             offHandoffs();
-            for (const held of handedOver.values()) held.answer({ taken: false, error: "The panel closed before it took it." });
+            for (const held of handedOver.values()) held.answer({ taken: false, error: t("panelView.closedBeforeTaken") });
             handedOver.clear();
             loopback.closeAll();
             setPanelUnsaved(options.panelKey, null);

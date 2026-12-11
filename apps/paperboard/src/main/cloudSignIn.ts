@@ -8,6 +8,7 @@ import * as crypto from "crypto";
 import { logger } from "daemon/core/logger";
 import type { CloudKind } from "../shared/cloudLocations";
 import { listenForRedirect } from "./loopbackRedirect";
+import { t } from "../shared/lang";
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 
@@ -25,6 +26,7 @@ export interface CloudService {
 
 export const CLOUD_SERVICES: Record<CloudKind, CloudService> = {
     gdrive: {
+        // strings: brand name
         name: "Google",
         authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
         tokenUrl: "https://oauth2.googleapis.com/token",
@@ -34,6 +36,7 @@ export const CLOUD_SERVICES: Record<CloudKind, CloudService> = {
     },
     // Microsoft lets an app without a secret come back to any port of localhost
     onedrive: {
+        // strings: brand name
         name: "Microsoft",
         authUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         tokenUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -43,6 +46,7 @@ export const CLOUD_SERVICES: Record<CloudKind, CloudService> = {
     },
     // Dropbox only comes back to the exact address in its app settings
     dropbox: {
+        // strings: brand name
         name: "Dropbox",
         authUrl: "https://www.dropbox.com/oauth2/authorize",
         tokenUrl: "https://api.dropboxapi.com/oauth2/token",
@@ -144,7 +148,7 @@ export async function signInToCloud<T>(
             tab = caught.answer;
             const code = caught.requested.searchParams.get("code");
             const error = caught.requested.searchParams.get("error");
-            if (!code) throw new Error(error === "access_denied" ? `${service.name} access was not allowed` : `The ${service.name} sign-in failed: ${error ?? "no code"}`);
+            if (!code) throw new Error(error === "access_denied" ? t("cloudSignIn.denied", { service: service.name }) : error ? t("cloudSignIn.failed", { service: service.name, reason: error }) : t("cloudSignIn.noCode", { service: service.name }));
 
             const res = await fetch(service.tokenUrl, {
                 method: "POST",
@@ -163,9 +167,9 @@ export async function signInToCloud<T>(
                 logger.warn(`[backups] ${service.name}'s token answer was not JSON:`, err);
                 return null;
             })) as { refresh_token?: unknown; error_description?: unknown; error?: unknown } | null;
-            if (!body) throw new Error(`${service.name} sent an unreadable answer (HTTP ${res.status})`);
-            if (!res.ok) throw new Error(`${service.name} refused the sign-in: ${String(body?.error_description ?? body?.error ?? `HTTP ${res.status}`)}`);
-            if (typeof body?.refresh_token !== "string") throw new Error(`${service.name} did not grant offline access, so backups could not run later`);
+            if (!body) throw new Error(t("cloudSignIn.unreadable", { service: service.name, status: res.status }));
+            if (!res.ok) throw new Error(t("cloudSignIn.refused", { service: service.name, reason: String(body?.error_description ?? body?.error ?? `HTTP ${res.status}`) }));
+            if (typeof body?.refresh_token !== "string") throw new Error(t("cloudSignIn.noOffline", { service: service.name }));
             const saved = await persist(body.refresh_token);
             await tab(deps.page("connected"));
             return saved;

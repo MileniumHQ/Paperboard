@@ -11,6 +11,7 @@ import BackupLocationChooser from "../backups/BackupLocationChooser";
 import { takePanelLaunch } from "../../motion/panelLaunch";
 import { unsavedPanels } from "../../lib/unsavedPanels";
 import { createFrameDocument, type ChooserRequest } from "./frameMessages";
+import { t } from "../../../../shared/lang";
 
 // restarting: the panel's service restarts; updating: a new release of the panel installs
 export type RestartState = { kind: "restarting" } | { kind: "updating" } | { kind: "failed"; message: string };
@@ -117,7 +118,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         setReady(false); setFailure(""); setStill(false);
         if (frame) frame.src = panelUrl(computerId(), panelId(), `?_r=${reload}&generation=${generation}`);
         const stillTimer = setTimeout(() => setStill(true), STILL_CONNECTING_MS);
-        const timer = setTimeout(() => setFailure("The panel did not finish connecting to its service."), GIVE_UP_MS);
+        const timer = setTimeout(() => setFailure(t("panelView.didNotConnect")), GIVE_UP_MS);
         const settled = () => { clearTimeout(timer); clearTimeout(stillTimer); setStill(false); };
         const doc = createFrameDocument({
             computerId: computerId(),
@@ -167,10 +168,10 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         const restart = props.restart;
         if (restart) {
             return {
-                label: restart.kind === "updating" ? "Updating panel…" : "Restarting panel service…",
+                label: restart.kind === "updating" ? t("panelView.updating") : t("panelView.restarting"),
                 error: restart.kind === "failed" ? restart.message : undefined,
-                errorTitle: `Couldn't restart ${props.heading.name}`,
-                retryLabel: "Restart panel",
+                errorTitle: t("panelView.restartFailed", { name: props.heading.name }),
+                retryLabel: t("panelView.restart"),
                 retry: props.retryRestart,
             };
         }
@@ -178,12 +179,12 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         // a service that stopped may have been given up on: loading the page again doesn't start it
         const stopped = failure() ? props.heading.serviceError : undefined;
         return {
-            label: "Connecting panel…",
-            note: still() && !failure() ? "Still connecting to its service…" : undefined,
+            label: t("panelView.connecting"),
+            note: still() && !failure() ? t("panelView.stillConnecting") : undefined,
             // what the page made of its service's absence says nothing more
-            error: stopped ? `Its service stopped: ${stopped}` : failure() || undefined,
-            errorTitle: `Couldn't load ${props.heading.name}`,
-            retryLabel: stopped ? "Restart panel" : "Reload panel",
+            error: stopped ? t("panelView.serviceStopped", { reason: stopped }) : failure() || undefined,
+            errorTitle: t("panelView.loadFailed", { name: props.heading.name }),
+            retryLabel: stopped ? t("panelView.restart") : t("panelView.reload"),
             retry: stopped ? props.retryRestart : props.retry,
         };
     });
@@ -211,7 +212,7 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
     }));
     return <div ref={layer} class={styles.panelLayer} classList={{ [styles.away]: !props.current }} data-panel-layer="" role="group" aria-label={props.heading.name} tabIndex={-1}>
         <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /* strings: iframe permissions */
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, ...requireFrameState(), pageBars: true }, "*"); }}
             class={`${styles.frame} ${motion.frame}`} classList={{ [styles.unpainted]: overlay() !== null, [motion.waiting]: overlay() !== null }} />

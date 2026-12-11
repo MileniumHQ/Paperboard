@@ -13,6 +13,7 @@ import type { PanelItem } from "@mileniumhq/paperapi";
 import HelpSettings from "./HelpSettings";
 import UpdatesSettings from "./UpdatesSettings";
 import styles from "./SettingsModal.module.css";
+import { t } from "../../../../shared/lang";
 
 export type SettingsSection = "general" | "appearance" | "updates" | "computers" | "backups" | "endpoints" | "permissions" | "help";
 
@@ -22,16 +23,37 @@ export interface SettingsPlace {
     computerId?: string;
 }
 
-const SECTIONS: { id: SettingsSection; title: string; icon: string }[] = [
-    { id: "general", title: "General", icon: "tune" },
-    { id: "appearance", title: "Appearance", icon: "palette" },
-    { id: "updates", title: "Updates", icon: "update" },
-    { id: "computers", title: "Computers", icon: "devices" },
-    { id: "backups", title: "Backups", icon: "backup" },
-    { id: "endpoints", title: "Endpoints", icon: "link" },
-    { id: "permissions", title: "Permissions", icon: "privacy_tip" },
-    { id: "help", title: "Help", icon: "help" },
+const SECTIONS: { id: SettingsSection; icon: string }[] = [
+    { id: "general", icon: "tune" },
+    { id: "appearance", icon: "palette" },
+    { id: "updates", icon: "update" },
+    { id: "computers", icon: "devices" },
+    { id: "backups", icon: "backup" },
+    { id: "endpoints", icon: "link" },
+    { id: "permissions", icon: "privacy_tip" },
+    { id: "help", icon: "help" },
 ];
+
+function sectionTitle(id: SettingsSection): string {
+    switch (id) {
+        case "general":
+            return t("settings.general");
+        case "appearance":
+            return t("settings.appearance");
+        case "updates":
+            return t("settings.updates");
+        case "computers":
+            return t("settings.computers");
+        case "backups":
+            return t("settings.backups");
+        case "endpoints":
+            return t("settings.endpoints");
+        case "permissions":
+            return t("settings.permissions");
+        case "help":
+            return t("settings.help");
+    }
+}
 
 export default function SettingsModal(props: {
     open: boolean;
@@ -71,8 +93,8 @@ export default function SettingsModal(props: {
         <PaperModal
             open={props.open}
             onClose={() => props.onClose()}
-            title="Settings"
-            crumbs={computer() ? [section().title, computer()!.name] : [section().title]}
+            title={t("settings.title")}
+            crumbs={computer() ? [sectionTitle(section().id), computer()!.name] : [sectionTitle(section().id)]}
             onSelectCrumb={(index) => props.onPlace({ section: index < 0 ? "general" : section().id })}
             onBack={computer() ? toList : undefined}
             size="full"
@@ -82,12 +104,12 @@ export default function SettingsModal(props: {
                 <PaperList
                     variant="menu"
                     name="settings-sections"
-                    aria-label="Settings"
+                    aria-label={t("settings.title")}
                     horizontal={narrow()}
                     value={section().id}
                     onValueChange={(id) => props.onPlace({ section: id as SettingsSection })}
                 >
-                    <For each={sections()}>{(s) => <PaperListItem value={s.id} icon={s.icon}>{s.title}</PaperListItem>}</For>
+                    <For each={sections()}>{(s) => <PaperListItem value={s.id} icon={s.icon}>{sectionTitle(s.id)}</PaperListItem>}</For>
                 </PaperList>
                 <PaperFlex flex minWidth={0} minHeight={0} scrollable="y">
                     <Switch>

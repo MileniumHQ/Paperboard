@@ -2,12 +2,14 @@
 // reports (apps/daemon/src/system/identity.ts names every layer; this file
 // only maps the ids it sends to a brand).
 import type { ComputerInfo } from "../../lib/shell";
+import { t } from "../../../../shared/lang";
 
 interface Brand {
     name: string;
 }
 
 // keyed by os-release ID, or by the ids identity.ts gives flavors, machines and operators
+// strings: brand names
 const BRANDS: Record<string, Brand> = {
     macos: { name: "macOS" },
     windows: { name: "Windows" },
@@ -106,7 +108,8 @@ function osName(comp: ComputerInfo): string {
     if (brand) return version ? `${brand.name} ${version}` : brand.name;
     // a distro with no brand here: its own PRETTY_NAME already carries its version
     if (comp.distroName) return comp.distroName;
-    return comp.os === "linux" ? (version ? `Linux ${version}` : "Linux") : comp.os || "Unknown OS";
+    // strings: brand name
+    return comp.os === "linux" ? (version ? `Linux ${version}` : "Linux") : comp.os || t("computerFacts.unknownOs");
 }
 
 const ARCH_NAMES: Record<string, string> = { x64: "x86-64", arm64: "ARM64", arm: "ARM", ia32: "x86", riscv64: "RISC-V 64", ppc64: "PowerPC 64", s390x: "IBM Z" };
@@ -114,8 +117,8 @@ const ARCH_NAMES: Record<string, string> = { x64: "x86-64", arm64: "ARM64", arm:
 /** The rows of a computer's System section, top to bottom; a layer the daemon didn't detect has none. */
 export function computerFacts(comp: ComputerInfo): { title: string; value: string }[] {
     const rows: { title: string; value: string }[] = [];
-    if (comp.operator) rows.push({ title: "Operated by", value: named(comp.operator) });
-    if (comp.flavor) rows.push({ title: "System", value: named(comp.flavor) });
+    if (comp.operator) rows.push({ title: t("computerFacts.operatedBy"), value: named(comp.operator) });
+    if (comp.flavor) rows.push({ title: t("computerFacts.system"), value: named(comp.flavor) });
     const isLinux = comp.os === "linux";
     // a distro's PRETTY_NAME is its full name ("Debian GNU/Linux 12 (bookworm)"); macOS adds its name to the version
     const os = isLinux && comp.distroName
@@ -123,9 +126,9 @@ export function computerFacts(comp: ComputerInfo): { title: string; value: strin
         : comp.os === "macos" && comp.distroName && comp.distroName !== "macOS"
           ? `${comp.distroName} ${comp.osVersion ?? ""}`.trim()
           : osName(comp);
-    if (comp.os) rows.push({ title: "Operating system", value: os });
-    if (comp.machine) rows.push({ title: "Runs in", value: named(comp.machine) });
-    if (comp.board) rows.push({ title: "Motherboard", value: comp.board });
-    if (comp.arch) rows.push({ title: "Architecture", value: ARCH_NAMES[comp.arch] ?? comp.arch });
+    if (comp.os) rows.push({ title: t("computerFacts.os"), value: os });
+    if (comp.machine) rows.push({ title: t("computerFacts.runsIn"), value: named(comp.machine) });
+    if (comp.board) rows.push({ title: t("computerFacts.motherboard"), value: comp.board });
+    if (comp.arch) rows.push({ title: t("computerFacts.architecture"), value: ARCH_NAMES[comp.arch] ?? comp.arch });
     return rows;
 }

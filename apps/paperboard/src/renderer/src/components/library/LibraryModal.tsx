@@ -6,6 +6,7 @@ import motion from "../../motion/library.module.css";
 import { panelGlyph, publisherLabel, shotPicture, type Library, type LibraryPanel } from "./library";
 import LibraryListing from "./LibraryListing";
 import styles from "./Library.module.css";
+import { t } from "../../../../shared/lang";
 
 export interface LibraryModalProps {
     library: Library;
@@ -53,7 +54,7 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
         <PaperModal
             open={props.open}
             onClose={() => props.onClose()}
-            title="Panel Library"
+            title={t("library.title")}
             crumbs={selected() ? [selected()!.name] : undefined}
             onSelectCrumb={() => setSelectedId(null)}
             onBack={selected() ? () => setSelectedId(null) : undefined}
@@ -70,25 +71,25 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                                 when={props.library.error()}
                                 fallback={
                                     <div class={motion.arrive} role="status">
-                                        <PaperText as="p" color="text-subtle">Loading Panel Library…</PaperText>
-                                        <PaperProgress aria-label="Loading Panel Library…" class={styles.progress} />
+                                        <PaperText as="p" color="text-subtle">{t("library.loading")}</PaperText>
+                                        <PaperProgress aria-label={t("library.loading")} class={styles.progress} />
                                     </div>
                                 }
                             >
-                                {(why) => <PaperError fill alert title="Couldn't load the Panel Library" error={why()} action={{ label: "Try again", onClick: props.library.reload }} />}
+                                {(why) => <PaperError fill alert title={t("library.loadFailed")} error={why()} action={{ label: t("common.tryAgain"), onClick: props.library.reload }} />}
                             </Show>
                         </div>
                     }
                 >
                     <div class={`${styles.page} ${motion.list}`} classList={{ [motion.under]: selected() !== undefined }} inert={selected() !== undefined}>
                         <PaperPage>
-                            <img class={`${styles.banner} ${motion.arrive}`} src={banner} alt="Panel Library - Find and launch powerful tools in just a click" />
+                            <img class={`${styles.banner} ${motion.arrive}`} src={banner} alt={t("library.bannerAlt")} />
                             {/* what it last showed stays, under why it couldn't be read again */}
                             <Show when={props.library.error()}>
-                                {(why) => <PaperError title="Couldn't refresh the Panel Library" error={why()} action={{ label: "Try again", onClick: props.library.reload }} />}
+                                {(why) => <PaperError title={t("library.refreshFailed")} error={why()} action={{ label: t("common.tryAgain"), onClick: props.library.reload }} />}
                             </Show>
                             <Show when={props.library.panels.length === 0}>
-                                <PaperEmptyState icon="dashboard" title="No panels published yet" description="Panels published to this registry appear here." />
+                                <PaperEmptyState icon="dashboard" title={t("library.empty")} description={t("library.emptyHint")} />
                             </Show>
                             <PaperStagger as={PaperMediaCardGroup} delay={80}>
                                 <For each={props.library.panels}>
@@ -103,13 +104,13 @@ const LibraryModal: Component<LibraryModalProps> = (props) => {
                                             badge={
                                                 <Show
                                                     when={props.library.installs[panel.id]}
-                                                    fallback={<Show when={panel.installedOn}><PaperBadge variant="monochrome" icon="check">Added</PaperBadge></Show>}
+                                                    fallback={<Show when={panel.installedOn}><PaperBadge variant="monochrome" icon="check">{t("library.added")}</PaperBadge></Show>}
                                                 >
-                                                    <PaperBadge variant="monochrome">Adding</PaperBadge>
+                                                    <PaperBadge variant="monochrome">{t("library.addingBadge")}</PaperBadge>
                                                 </Show>
                                             }
                                             footerLeft={<PaperText size={2} color="text-subtle">{publisherLabel(panel)}</PaperText>}
-                                            footerRight={<PaperText size={2} color="text-subtle">{panel.version ? `v${panel.version}` : "–"}</PaperText>}
+                                            footerRight={<PaperText size={2} color="text-subtle">{panel.version ? t("library.version", { version: panel.version }) : "–"}</PaperText>}
                                             onClick={(event) => show(panel, event)}
                                         />
                                     )}

@@ -6,6 +6,7 @@ import { panelGlyph, publisherLabel, type LibraryInstall, type LibraryPanel } fr
 import LibraryAction from "./LibraryAction";
 import LibraryGallery from "./LibraryGallery";
 import styles from "./Library.module.css";
+import { t } from "../../../../shared/lang";
 
 export interface LibraryListingProps {
     /** one panel for the listing's life */
@@ -50,11 +51,11 @@ const LibraryListing: Component<LibraryListingProps> = (props) => {
     const information = createMemo((): StoreRow[] => {
         const panel = props.panel;
         return [
-            { name: "Publisher", detail: publisherLabel(panel) },
-            ...(panel.archiveBytes !== undefined ? [{ name: "Size", detail: formatBytes(panel.archiveBytes) }] : []),
-            { name: panel.installedOn ? "Installed" : "Version", detail: panel.version ? `v${panel.version}` : "Unknown" },
-            ...(panel.installedOn && panel.latestVersion && panel.latestVersion !== panel.version ? [{ name: "Latest", detail: `v${panel.latestVersion}` }] : []),
-            ...(panel.updatedAt ? [{ name: "Updated", detail: panel.updatedAt }] : []),
+            { name: t("library.publisher"), detail: publisherLabel(panel) },
+            ...(panel.archiveBytes !== undefined ? [{ name: t("library.size"), detail: formatBytes(panel.archiveBytes) }] : []),
+            { name: panel.installedOn ? t("library.installed") : t("library.versionRow"), detail: panel.version ? t("library.version", { version: panel.version }) : t("library.unknown") },
+            ...(panel.installedOn && panel.latestVersion && panel.latestVersion !== panel.version ? [{ name: t("library.latest"), detail: t("library.version", { version: panel.latestVersion }) }] : []),
+            ...(panel.updatedAt ? [{ name: t("library.updated"), detail: panel.updatedAt }] : []),
         ];
     });
 
@@ -66,7 +67,7 @@ const LibraryListing: Component<LibraryListingProps> = (props) => {
                 </div>
                 <div class={styles.heroText}>
                     <PaperText as="h2" class={styles.title} size={12} weight={800} rounded>{props.panel.name}</PaperText>
-                    <PaperText size={4} color="text-subtle">{props.panel.description || "No description provided for this panel."}</PaperText>
+                    <PaperText size={4} color="text-subtle">{props.panel.description || t("library.noDescription")}</PaperText>
                 </div>
                 <LibraryAction
                     panel={props.panel}
@@ -77,16 +78,16 @@ const LibraryListing: Component<LibraryListingProps> = (props) => {
             </header>
             <PaperStagger class={styles.sections} delay={60}>
                 <Show when={own.error()}>
-                    {(why) => <PaperError title="Couldn't load this panel's details" error={why()} action={{ label: "Try again", onClick: () => void own.reload() }} />}
+                    {(why) => <PaperError title={t("library.detailsFailed")} error={why()} action={{ label: t("common.tryAgain"), onClick: () => void own.reload() }} />}
                 </Show>
                 <Show when={store()?.screenshots.length}>
                     <LibraryGallery panelName={props.panel.name} shots={store()!.screenshots} />
                 </Show>
-                <Show when={store()?.about}>{(about) => <section aria-label="About"><PaperMarkdown text={about()} /></section>}</Show>
-                <InfoSection icon="memory" title="Recommended system" rows={store()?.requirements} />
-                <InfoSection icon="public" title="Services used" rows={store()?.services} />
-                <InfoSection icon="favorite" title="Special thanks" rows={store()?.credits} />
-                <InfoSection icon="info" title="Information" rows={information()} />
+                <Show when={store()?.about}>{(about) => <section aria-label={t("library.about")}><PaperMarkdown text={about()} /></section>}</Show>
+                <InfoSection icon="memory" title={t("library.requirements")} rows={store()?.requirements} />
+                <InfoSection icon="public" title={t("library.services")} rows={store()?.services} />
+                <InfoSection icon="favorite" title={t("library.credits")} rows={store()?.credits} />
+                <InfoSection icon="info" title={t("library.information")} rows={information()} />
             </PaperStagger>
         </PaperPage>
     );

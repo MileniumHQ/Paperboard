@@ -1,6 +1,7 @@
 import { PaperButton, PaperWidget, PaperWidgetMessage } from "@mileniumhq/paperui";
 import { type Component, type JSX, Show } from "solid-js";
 import styles from "./Home.module.css";
+import { t } from "../../../../shared/lang";
 
 export type TileStatus =
     | { kind: "ok" }
@@ -55,21 +56,21 @@ const WidgetTile: Component<WidgetTileProps> = (props) => {
                         <PaperWidget
                             title={props.label}
                             onPress={props.oneCell ? retry() : undefined}
-                            pressLabel={props.oneCell && retry() ? "Retry" : undefined}
+                            pressLabel={props.oneCell && retry() ? t("common.retry") : undefined}
                         >
                             <PaperWidgetMessage
-                                title={status().kind === "unavailable" ? "Not available" : "Loading"}
+                                title={status().kind === "unavailable" ? t("widgetTile.unavailable") : t("widgetTile.loading")}
                                 description={(status() as { message: string }).message}
                                 hint={(status() as { message: string }).message}
                                 tone={status().kind === "unavailable" ? "warning" : undefined}
                             >
                                 <Show when={!props.oneCell && retry()}>
                                     {(again) => (
-                                        <PaperButton size="tiny" variant="text" onClick={() => again()()}>Retry</PaperButton>
+                                        <PaperButton size="tiny" variant="text" onClick={() => again()()}>{t("common.retry")}</PaperButton>
                                     )}
                                 </Show>
                                 <Show when={!props.oneCell && status().kind === "unavailable"}>
-                                    <PaperButton size="tiny" variant="text" onClick={props.onRemove}>Remove from Home</PaperButton>
+                                    <PaperButton size="tiny" variant="text" onClick={props.onRemove}>{t("widgetTile.remove")}</PaperButton>
                                 </Show>
                             </PaperWidgetMessage>
                         </PaperWidget>
@@ -83,8 +84,8 @@ const WidgetTile: Component<WidgetTileProps> = (props) => {
                     class={styles.editOverlay}
                     tabindex="0"
                     role="button"
-                    aria-roledescription="movable widget"
-                    aria-label={`${props.label}, ${props.sizeLabel}. Drag or use arrow keys to move, Delete to remove.`}
+                    aria-roledescription={t("widgetTile.movable")}
+                    aria-label={t("widgetTile.editLabel", { name: props.label, size: props.sizeLabel })}
                     onPointerDown={props.onPointerDown}
                     onKeyDown={props.onKeyDown}
                     onFocus={props.onFocus}
@@ -93,7 +94,7 @@ const WidgetTile: Component<WidgetTileProps> = (props) => {
                         size="tiny"
                         icon
                         class={styles.removeBadge}
-                        aria-label={`Remove ${props.label} from Home`}
+                        aria-label={t("widgetTile.removeNamed", { name: props.label })}
                         onPointerDown={(e: PointerEvent) => e.stopPropagation()}
                         onClick={props.onRemove}
                     >

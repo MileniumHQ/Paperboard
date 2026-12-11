@@ -4,6 +4,7 @@ import { onComputer, backupLocationsApi, type BackupLocation } from "@mileniumhq
 import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import { createOpenings } from "../../lib/openings";
+import { t } from "../../../../shared/lang";
 
 export type BackupLocationChoice = { status: "chosen"; location: BackupLocation } | { status: "canceled" } | { status: "failed"; message: string };
 
@@ -51,10 +52,10 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
 
     const choose = async () => {
         const token = opening;
-        await save.run("Couldn't use this location", async () => {
+        await save.run(t("chooser.failed"), async () => {
             try {
                 const status = await backupLocationsApi.setForPanel(props.panelId, selected(), props.computerId, { target: props.target });
-                if (!status.location) throw new Error("The computer did not keep the choice");
+                if (!status.location) throw new Error(t("chooser.notKept"));
                 finish({ status: "chosen", location: status.location }, token);
             } catch (err) {
                 // a save from an opening that is over has no one to tell
@@ -66,28 +67,28 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
     return (
         <PaperModal
             open={props.open}
-            title={`Where should ${props.panelName} backups go?`}
+            title={t("chooser.title", { name: props.panelName })}
             size="small"
             onClose={dismiss}
             footer={
                 <>
-                    <PaperButton variant="text" disabled={saving()} onClick={dismiss}>Cancel</PaperButton>
-                    <PaperButton disabled={saving() || !locations() || !selected()} onClick={() => void choose()}>{saving() ? "Saving..." : "Use this location"}</PaperButton>
+                    <PaperButton variant="text" disabled={saving()} onClick={dismiss}>{t("common.cancel")}</PaperButton>
+                    <PaperButton disabled={saving() || !locations() || !selected()} onClick={() => void choose()}>{saving() ? t("renameComputer.saving") : t("chooser.use")}</PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" gap="half">
-                <PaperText preset="text">What it backs up is copied here from {props.computerName}. A backup kept on {props.computerName} itself is lost with it.</PaperText>
+                <PaperText preset="text">{t("chooser.body", { computer: props.computerName })}</PaperText>
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
-                            title="Couldn't load backup locations"
+                            title={t("backups.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload().then(() => setFresh(read.error() === null)) }}
+                            action={{ label: t("common.tryAgain"), disabled: read.loading(), onClick: () => void read.reload().then(() => setFresh(read.error() === null)) }}
                         />
                     )}
                 </Show>
-                <Show when={locations()} fallback={<Show when={!read.error()}><PaperText preset="hint">Loading locations…</PaperText></Show>}>
+                <Show when={locations()} fallback={<Show when={!read.error()}><PaperText preset="hint">{t("backups.loading")}</PaperText></Show>}>
                     {(list) => (
                         <PaperSelector name="backup-location" value={selected()} onValueChange={(value) => setPicked(String(value))}>
                             <For each={list().filter((location) => location.usable)}>
@@ -109,7 +110,7 @@ const BackupLocationChooser: Component<{ computerId: string; computerName: strin
                         </PaperSelector>
                     )}
                 </Show>
-                <PaperText preset="hint">Every computer you add is a location too. Add a storage device or cloud storage in Settings › Backups.</PaperText>
+                <PaperText preset="hint">{t("chooser.hint")}</PaperText>
             </PaperFlex>
         </PaperModal>
     );

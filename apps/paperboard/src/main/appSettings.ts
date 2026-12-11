@@ -13,6 +13,7 @@ import {
     TITLEBAR_OVERLAY_COLORS,
     TITLEBAR_SYMBOL_COLORS,
 } from "daemon/core/themeConstants";
+import { t } from "../shared/lang";
 
 // the window's theme via nativeTheme; panel frames are told the theme, reduced
 // motion and blur by the shell (PaperAPI's FrameLook), stamped on each panel
@@ -45,7 +46,7 @@ export function readAppSettings(): AppSettings {
         text = fs.readFileSync(appSettingsPath(), "utf8");
     } catch (err: any) {
         if (err?.code === "ENOENT") return { ...DEFAULTS };
-        throw new Error(`Paperboard couldn't read ${appSettingsPath()}: ${err?.message ?? err}`);
+        throw new Error(t("mainWindow.settingsUnreadable", { path: appSettingsPath(), reason: String(err?.message ?? err) }));
     }
     try {
         return withAppSettingsDefaults(DEFAULTS, JSON.parse(text));

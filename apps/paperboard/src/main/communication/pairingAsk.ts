@@ -3,6 +3,7 @@
 import * as crypto from "node:crypto";
 import { PairingTakenBack } from "./papercrane/ConnectionPool";
 import type { PairingOutcome } from "../../shared/shellContract";
+import { t } from "../../shared/lang";
 
 // a wizard that went away without an answer (a closed window) adds nothing
 const ANSWER_MS = 10 * 60_000;
@@ -34,7 +35,7 @@ export function startPairing(run: (mayAdd: (names: string[]) => Promise<boolean>
 /** The person's answer; null once nothing was added. */
 export async function answerPairing(ask: string, yes: boolean): Promise<Paired | null> {
     const pairing = waiting.get(ask);
-    if (!pairing) throw new Error("This pairing is over. Enter a new code");
+    if (!pairing) throw new Error(t("pairing.over"));
     pairing.answer(yes);
     try {
         return await pairing.outcome;

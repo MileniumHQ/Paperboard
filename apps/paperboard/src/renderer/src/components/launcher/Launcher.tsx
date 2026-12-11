@@ -7,13 +7,14 @@ import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import { followPanelProblems } from "../../lib/panelProblems";
 import PanelTile from "../computer/PanelTile";
-import { EARLIER_PAPERBOARD, needsPairing } from "../computer/ComputerState";
+import { earlierPaperboard, needsPairing } from "../computer/ComputerState";
 import HomeView from "../home/HomeView";
 import { createHomeGesture } from "./homeGesture";
 import { createLauncherRows, type LauncherRow } from "./launcherPanels";
 import PanelProblems, { type PlacedProblem } from "./PanelProblems";
 import PaperboardLogo from "./PaperboardLogo";
 import styles from "./Launcher.module.css";
+import { t } from "../../../../shared/lang";
 
 export interface LauncherProps {
     computers: ComputerInfo[];
@@ -93,11 +94,11 @@ const Launcher: Component<LauncherProps> = (props) => {
     const [versionLabel, setVersionLabel] = createSignal<string | null>(null);
     onMount(() => {
         shellApi.getAppVersion().then(
-            (raw) => setVersionLabel(`Version ${formatVersionLabel(raw)}`),
+            (raw) => setVersionLabel(t("launcher.version", { version: formatVersionLabel(raw) })),
             (err) => {
                 // the label says so instead of going missing; the log says why
                 logToMain("error", "Couldn't read Paperboard's version:", err);
-                setVersionLabel("Version unknown");
+                setVersionLabel(t("launcher.versionUnknown"));
             },
         );
     });
@@ -111,11 +112,11 @@ const Launcher: Component<LauncherProps> = (props) => {
     const failed = () => props.computers.filter((computer) => props.panelsLoadError[computer.id] && (panels.length === 0 || computer.isLocal || computer.status.connected));
     // installed panels a computer refuses, each with why
     const refused = () => props.computers
-        .flatMap((computer) => (props.invalidPanelsByComputer[computer.id] ?? []).map((broken) => `${broken.id} on ${computer.name}: ${broken.error}`))
+        .flatMap((computer) => (props.invalidPanelsByComputer[computer.id] ?? []).map((broken) => t("launcher.panelProblem", { panel: broken.id, computer: computer.name, error: broken.error })))
         .join("\n");
     // panels that aren't on a computer yet, each with why
     const missing = () => props.computers
-        .flatMap((computer) => (props.missingPanelsByComputer[computer.id] ?? []).map(({ id, error }) => `${props.panelName(computer.id, id)} on ${computer.name}: ${error}`))
+        .flatMap((computer) => (props.missingPanelsByComputer[computer.id] ?? []).map(({ id, error }) => t("launcher.panelProblem", { panel: props.panelName(computer.id, id), computer: computer.name, error })))
         .join("\n");
 
     // what went wrong with each panel, on every computer
@@ -125,10 +126,10 @@ const Launcher: Component<LauncherProps> = (props) => {
     });
     const problemsOf = (panelId: string) => followed().flatMap((problems) => problems(panelId));
 
-    const computerName = (id: string) => props.computers.find((computer) => computer.id === id)?.name ?? "its computer";
+    const computerName = (id: string) => props.computers.find((computer) => computer.id === id)?.name ?? t("launcher.itsComputer");
     const why = (panel: LauncherRow) =>
-        panel.state === "off" ? `${computerName(panel.computerId)} can't be reached`
-            : panel.state === "disabled" ? (props.computers.length > 1 ? `Disabled on ${computerName(panel.computerId)}` : "Disabled")
+        panel.state === "off" ? t("launcher.unreachable", { computer: computerName(panel.computerId) })
+            : panel.state === "disabled" ? (props.computers.length > 1 ? t("launcher.disabledOn", { computer: computerName(panel.computerId) }) : t("launcher.disabled"))
                 : undefined;
     const updating = (panel: LauncherRow) => props.updatingPanels.has(`${panel.computerId}::${panel.id}`);
 
@@ -199,7 +200,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                 <div ref={scroll} class={styles.scroll}>
                     <PaperboardLogo class={`${styles.logo} ${motion.fades}`} />
                     <div class={styles.content}>
-                        <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label="Loading panels…" />}>
+                        <Show when={!loading()} fallback={<PaperLoader role="status" loaderStatus="indeterminate" label={t("launcher.loading")} />}>
                             <PaperStagger class={styles.grid} delay={80}>
                                 <For each={panels}>
                                     {(panel) => (
@@ -209,7 +210,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                                                 class={styles.tile}
                                                 classList={{ [motion.launched]: launched() === panel.id, [styles.resting]: panel.state !== "ready" }}
                                                 disabled={updating(panel)}
-                                                title={updating(panel) ? `${panel.name} is updating` : why(panel)}
+                                                title={updating(panel) ? t("launcher.updating", { name: panel.name }) : why(panel)}
                                                 onClick={(event) => open(panel, event)}
                                                 onContextMenu={(event) => {
                                                     event.preventDefault();
@@ -220,7 +221,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                                                 <PanelTile computerId={panel.computerId} panel={panelOf(panel)} />
                                                 <span class={styles.name}>
                                                     <Show when={panel.state !== "ready"}>
-                                                        <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? "Off" : "Disabled"}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>
+                                                        <PaperIcon class={styles.stateIcon} label={panel.state === "off" ? t("launcher.off") : t("launcher.disabled")}>{panel.state === "off" ? "cloud_off" : "power_off"}</PaperIcon>
                                                     </Show>
                                                     <PaperText weight={700} breakWord>{panel.name}</PaperText>
                                                 </span>
@@ -239,8 +240,8 @@ const Launcher: Component<LauncherProps> = (props) => {
                                 <button
                                     type="button"
                                     class={`${styles.tile} ${motion.fades}`}
-                                    title="Panel Library"
-                                    aria-label="Panel Library"
+                                    title={t("launcher.library")}
+                                    aria-label={t("launcher.library")}
                                     onClick={() => props.onOpenLibrary()}
                                 >
                                     <PaperLayeredIcon dotted>add</PaperLayeredIcon>
@@ -249,31 +250,31 @@ const Launcher: Component<LauncherProps> = (props) => {
                         </Show>
                         <PaperFlex direction="column" gap="half" class={`${styles.errors} ${motion.fades}`}>
                             <Show when={props.computersLoadFailed}>
-                                <PaperError title="Couldn't load your computers" error="Paperboard couldn't read its list of computers." action={{ label: "Try again", onClick: () => props.onRetryComputers() }} />
+                                <PaperError title={t("launcher.computersFailed")} error={t("launcher.computersFailedWhy")} action={{ label: t("common.tryAgain"), onClick: () => props.onRetryComputers() }} />
                             </Show>
                             <For each={failed()}>
                                 {(computer) => (
                                     <Show
                                         when={!needsPairing(computer)}
-                                        fallback={<PaperError title={`${computer.name} needs to be set up again`} error={EARLIER_PAPERBOARD} />}
+                                        fallback={<PaperError title={t("launcher.needsSetup", { name: computer.name })} error={earlierPaperboard()} />}
                                     >
                                         <PaperError
-                                            title={`Couldn't list the panels on ${computer.name}`}
+                                            title={t("launcher.panelsFailed", { name: computer.name })}
                                             error={props.panelsLoadError[computer.id]}
-                                            action={{ label: "Try again", onClick: () => props.onRefreshPanels(computer.id) }}
+                                            action={{ label: t("common.tryAgain"), onClick: () => props.onRefreshPanels(computer.id) }}
                                         />
                                     </Show>
                                 )}
                             </For>
-                            <Show when={missing()}>{(why) => <PaperError title="Couldn't add or update some panels" error={`${why()}\nPaperboard keeps trying.`} />}</Show>
-                            <Show when={refused()}>{(why) => <PaperError title="Couldn't load some panels" error={why()} />}</Show>
+                            <Show when={missing()}>{(why) => <PaperError title={t("launcher.missingTitle")} error={t("launcher.missingError", { problems: why() })} />}</Show>
+                            <Show when={refused()}>{(why) => <PaperError title={t("launcher.refusedTitle")} error={why()} />}</Show>
                         </PaperFlex>
                     </div>
                 </div>
                 <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
                 <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
                     <PaperIcon>settings</PaperIcon>
-                    Settings
+                    {t("launcher.settings")}
                 </PaperButton>
                 {/* the row of Home that peeks: pressing it raises Home, as scrolling does */}
                 <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />

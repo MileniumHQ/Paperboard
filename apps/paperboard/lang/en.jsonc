@@ -1,0 +1,1383 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "retry": "Retry",
+        "thisComputer": "This Computer",
+        // joins every name but the last: "A, B and C"
+        "listSeparator": ", ",
+        "listAnd": "{items} and {last}",
+        "edit": "Edit",
+        "done": "Done",
+        "loading": "Loading…",
+        "close": "Close",
+        // joins sentences when several show at once
+        "sentenceSeparator": " ",
+        "tryAgain": "Try again"
+    },
+    "noServer": {
+        "title": "No local server",
+        "description": "Paperboard could not connect to its local server: {message}"
+    },
+    "launchOptionsFailed": {
+        "title": "Couldn't read how Paperboard was started",
+        "message": "The desktop layout shows until Paperboard restarts. {reason}"
+    },
+    "app": {
+        "addComputerFailed": "Couldn't add a computer",
+        "connectComputer": "Connect a computer",
+        "quitWontAsk": "Quitting won't ask about unsaved changes",
+        "quitFailed": "Paperboard couldn't quit",
+        "panelDisabled": "{name} was disabled",
+        "panelRemoved": "{name} was removed",
+        "unknownComputer": "Paperboard doesn't know this computer anymore.",
+        "forgetUntoldTitle": "{name} still lets this computer in",
+        "forgetUntoldMessage": "It was removed here, but couldn't be told. Remove this computer in its settings too. {reason}"
+    },
+    "shell": {
+        "openFolder": "Open folder",
+        "folderNotOpened": "Folder not opened",
+        "folderCouldntOpen": "The folder couldn't be opened.",
+        "signOutFailed": "Paperboard couldn't sign this browser out: HTTP {status} {body}",
+        "unsavedAskFailed": "{name} couldn't ask about its unsaved changes"
+    },
+    "launcher": {
+        "loading": "Loading panels…",
+        "library": "Panel Library",
+        "updating": "{name} is updating",
+        "unreachable": "{computer} can't be reached",
+        "disabledOn": "Disabled on {computer}",
+        // the computer a panel is on, when its name isn't known
+        "itsComputer": "its computer",
+        "off": "Off",
+        "disabled": "Disabled",
+        "problems": {
+            "one": "{name}: {count} problem",
+            "other": "{name}: {count} problems"
+        },
+        "dismissProblem": "Dismiss: {title}",
+        "computersFailed": "Couldn't load your computers",
+        "computersFailedWhy": "Paperboard couldn't read its list of computers.",
+        "needsSetup": "{name} needs to be set up again",
+        "panelsFailed": "Couldn't list the panels on {name}",
+        "missingTitle": "Couldn't add or update some panels",
+        // {problems} is a list, one panel per line, each from panelProblem
+        "missingError": "{problems}\nPaperboard keeps trying.",
+        "refusedTitle": "Couldn't load some panels",
+        "panelProblem": "{panel} on {computer}: {error}",
+        "version": "Version {version}",
+        "versionUnknown": "Version unknown",
+        "settings": "Settings"
+    },
+    "computerState": {
+        "connected": "Connected",
+        "connecting": "Connecting…",
+        "unavailable": "Unavailable",
+        "needsSetup": "Needs to be set up again",
+        // "Connected - studio.local"
+        "line": "{state} - {address}",
+        "earlierPaperboard": "It was paired by an earlier Paperboard. Set it up again from Add Computer to update it; its panels and files stay."
+    },
+    "home": {
+        "welcome": "Welcome home",
+        "welcomeDescription": "Widgets from your panels, on every computer, in one place.",
+        "addWidgets": "Add widgets",
+        "loading": "Loading Home…",
+        "loadFailed": "Couldn't load Home",
+        "startOver": "Start over with an empty Home",
+        "edit": "Edit Home",
+        "pages": "Pages",
+        "page": "Page {page} of {pages}",
+        "saveFailed": "Couldn't save Home",
+        "saveFailedWhy": "Changes to Home aren't saved: {reason}",
+        // {size} is the widget's size, like "2×1"
+        "noRoom": "No room for {name} at {size}",
+        "noRoomPhone": "Every page is full. Remove a widget.",
+        "noRoomPhoneSmaller": "Every page is full. Remove a widget, or pick a smaller size.",
+        "noRoomMove": "Remove or move a widget.",
+        "noRoomSmaller": "Remove or move a widget, or pick a smaller size."
+    },
+    "widgetLibrary": {
+        "label": "Widget gallery",
+        "back": "Back to all widgets",
+        "holdToPlace": "Hold to place on Home, or tap to add",
+        "dragToPlace": "Drag onto Home, or click to add",
+        "chooseSource": "Choose where a widget comes from",
+        "full": "Home is full. Remove a widget to add another.",
+        "sourceFailed": "Widgets from {name} didn't load.",
+        "add": "Add {name}, {size}",
+        "preview": "{name} preview",
+        "size": "{name} size",
+        "computer": "Computer",
+        "nothingYet": "Nothing to choose yet",
+        "silent": "{name} didn't answer, so what it has isn't listed.",
+        "choicesFailed": "Couldn't load this widget's choices: {reason}",
+        // {source} is the panel the widget is from
+        "nothingToChoose": "There is nothing to choose yet. Set this up in {source}, then check again.",
+        "checkAgain": "Check again"
+    },
+    "widgetTile": {
+        "unavailable": "Not available",
+        "loading": "Loading",
+        "remove": "Remove from Home",
+        "movable": "movable widget",
+        "editLabel": "{name}, {size}. Drag or use arrow keys to move, Delete to remove.",
+        "removeNamed": "Remove {name} from Home",
+        "computerRemoved": "This widget's computer was removed from Paperboard.",
+        "noSuchWidget": "This version of Paperboard doesn't have this widget.",
+        "noSuchSize": "{name} doesn't come in {size}.",
+        // {name} is the widget's name in lowercase, like "flag"
+        "noSuchChoice": "This version of Paperboard doesn't have this {name}.",
+        "offline": "{name} is offline.",
+        "panelsFailed": "Couldn't load panels from {name}.",
+        "loadingWidget": "Loading widget…",
+        "notInstalled": "{panel} isn't installed on {name}.",
+        "noLongerOffered": "{panel} no longer offers this widget.",
+        "noLongerOfferedSize": "{panel} no longer offers this widget at {size}.",
+        "failedToStart": "The widget failed to start",
+        "notOnHome": "Put the widget on Home first.",
+        "reload": "Reload widget",
+        // a widget's name, with the panel or computer it is from: "CPU (Studio)"
+        "nameFrom": "{name} ({from})",
+        "didNotConnect": "The widget did not finish connecting to its panel's service."
+    },
+    "homeLayout": {
+        "notObject": "Home layout is not an object",
+        "version": "Home layout version {version} is not one this Paperboard reads",
+        "items": "Home layout items are missing or too many",
+        // {index} counts from 0
+        "malformed": "Home layout item {index} is malformed",
+        "repeats": "Home layout repeats an item id",
+        "offGrid": "Home layout item {id} is off the grid",
+        "overlaps": "Home layout item {id} overlaps another widget",
+        "twoPages": "Home layout item {id} spans two pages"
+    },
+    "widgets": {
+        "clock": {
+            "name": "Clock",
+            "description": "The time and date",
+            // what a screen reader hears for the clock face
+            "label": "{time}, {weekday}, {day}"
+        },
+        "cpu": {
+            "name": "CPU",
+            "description": "How busy a computer is, and which panels are keeping it busy"
+        },
+        "memory": {
+            "name": "Memory",
+            "description": "How much memory each panel uses, and how much is free"
+        },
+        "disk": {
+            "name": "Disk",
+            "description": "How full the drive holding Paperboard's panels is"
+        },
+        "network": {
+            "name": "Network",
+            "description": "What a computer is downloading and uploading right now"
+        },
+        "uptime": {
+            "name": "Uptime",
+            "description": "How long a computer has been running"
+        },
+        "panels": {
+            "name": "Panels",
+            "description": "Every panel on a computer and whether it's running"
+        },
+        "computers": {
+            "name": "Computers",
+            "description": "Each paired computer, online or not"
+        },
+        "flag": {
+            "name": "Flag",
+            "option": "Flag",
+            "label": "{name} flag"
+        },
+        // a widget's title when it shows another computer: "CPU · Studio"
+        "titleOn": "{name} · {computer}",
+        "updateServer": "Update Paperboard Server on {name} to see this.",
+        "serverTooOld": "This computer's Paperboard Server is too old to report usage. Update it to see this.",
+        "couldntReportDisk": "{name} couldn't report its disk space.",
+        "couldntReportNetwork": "{name} couldn't report its network use.",
+        "couldntReportUptime": "{name} couldn't report how long it has been running.",
+        // {size} is an amount like "1.2 MB"
+        "rate": "{size}/s",
+        "uptimeDays": "{days} d {hours} h",
+        "uptimeHours": "{hours} h {minutes} min",
+        "uptimeMinutes": "{minutes} min",
+        "memoryTotal": "{size} total",
+        "cores": {
+            "one": "{count} core",
+            "other": "{count} cores"
+        },
+        "usageOn": "{name} on {computer}",
+        // {what} is the line above, like "CPU on Studio"
+        "usageLabel": "{what}, {used} in use, {free} free",
+        "usageTrend": "{name} in use over the last two minutes",
+        "now": "Now",
+        "usage": {
+            "others": "Others",
+            "otherPanels": "Other panels",
+            "otherApps": "Other apps",
+            "free": "Free"
+        },
+        "diskLabel": "Disk on {computer}: {free} free of {total}",
+        "diskFree": "{free} free",
+        "diskUsed": "{used} of {total} used",
+        "used": "used",
+        "networkLabel": "{computer} is receiving {down} and sending {up}",
+        "down": "Down",
+        "up": "Up",
+        "networkTrend": "Network traffic over the last two minutes",
+        "uptimeLabel": "{computer} has been running for {uptime}",
+        "running": "running",
+        "panelRunning": "Running",
+        "panelStopped": "Stopped",
+        "panelNoService": "No service",
+        // what a screen reader hears for a row: "Studio, online. Open"
+        "openRowState": "{name}, {state}. Open",
+        "openRow": "{name}. Open",
+        "panelsFailed": "Couldn't list panels",
+        "didntAnswer": "{name} didn't answer.",
+        "noPanels": "No panels yet",
+        "noPanelsHint": "Install one on {name} from the library.",
+        "online": "Online",
+        "offline": "Offline",
+        "onlineState": "online",
+        "offlineState": "offline",
+        "computersOnline": "{online}/{total} online"
+    },
+    "flags": {
+        "pride": "Pride",
+        "trans": "Transgender",
+        "bi": "Bisexual",
+        "pan": "Pansexual",
+        "lesbian": "Lesbian",
+        "gay": "Gay men",
+        "nonbinary": "Nonbinary",
+        "genderfluid": "Genderfluid",
+        "genderqueer": "Genderqueer",
+        "agender": "Agender",
+        "asexual": "Asexual",
+        "aromantic": "Aromantic"
+    },
+    "updates": {
+        "title": "Updates",
+        "left": {
+            "one": "{count} update left",
+            "other": "{count} updates left"
+        },
+        "someFailed": "Some updates failed",
+        "someAfterRestart": "Some updates finish after a restart",
+        "finished": "Updates finished",
+        "waitingCount": {
+            "one": "{count} update is waiting",
+            "other": "{count} updates are waiting"
+        },
+        "waiting": "Waiting",
+        "updated": "Updated",
+        "updatedTo": "Updated to {version}",
+        "waitingForUse": "Waiting for what is using it",
+        "restartIt": "Restart it to finish updating",
+        "couldntUpdate": "Couldn't update",
+        "stopping": "Stopping processes",
+        "installing": "Installing",
+        "downloading": "Downloading",
+        "downloadingBytes": "Downloading {loaded} of {total}",
+        "downloadingPercent": "Downloading {percent}%",
+        "nameOn": "{name} on {computer}",
+        "holdTitle": {
+            "one": "{names} needs updating",
+            "other": "{names} need updating"
+        },
+        "holdTitleOn": {
+            "one": "{names} on {computer} needs updating",
+            "other": "{names} on {computer} need updating"
+        },
+        "holdReasonPaperboardIt": "Paperboard's processes are using it",
+        "holdReasonPaperboardThem": "Paperboard's processes are using them",
+        "holdReasonIt": {
+            // {users} names the panels using it; the form follows how many there are
+            "one": "{users} is using it",
+            "other": "{users} are using it"
+        },
+        "holdReasonThem": {
+            "one": "{users} is using them",
+            "other": "{users} are using them"
+        },
+        "stopAndUpdate": "Stop and update",
+        "failed": "{name} couldn't update",
+        "restartToFinish": "Restart {name} to finish updating",
+        "versionInstalled": "Version {version} is installed.",
+        "checkFailed": "Couldn't check for updates",
+        "holdsFailed": "Couldn't read the updates waiting to install",
+        "listFailed": "Couldn't read the update list",
+        "failedOn": "{name} couldn't update on {computer}"
+    },
+    "appUpdate": {
+        "buttonFailed": "Update failed",
+        "buttonAvailable": "Update available",
+        "restartToUpdate": "Restart to update",
+        "titleFailed": "Paperboard update failed",
+        "titleReady": "Paperboard update ready",
+        "titleAvailable": "Paperboard update available",
+        "versionAvailable": "Paperboard {version} is available.",
+        "couldntCheck": "Paperboard could not check for updates.",
+        "howDownload": "Download the new package and install it over this one, the same way you installed Paperboard.",
+        "howAdministrator": "Your administrator installs updates to this copy of Paperboard.",
+        "howPackageManager": "Update Paperboard with the package manager you used to install it.",
+        // {lead} says what is available, {how} how to install it: the sentences above
+        "packageMessage": "{lead} {how} You can keep using this version in the meantime.",
+        "failedVersion": "Version {version} is available, but the update could not finish.",
+        "failedUnknown": "Paperboard could not check for or install an update.",
+        // {lead} is one of the two sentences above
+        "failedMessage": "{lead} You can keep using Paperboard and retry, or download the latest installer.",
+        "downloaded": "Version {version} is downloaded. Restart Paperboard to apply it.",
+        "couldntUpdate": "Paperboard couldn't update",
+        "later": "Later",
+        "download": "Download update",
+        "downloadManually": "Download manually",
+        "retryCheck": "Retry check",
+        "retryUpdate": "Retry update",
+        "openDownloadsFailed": "Couldn't open downloads",
+        "restartFailed": "Paperboard couldn't restart to update",
+        "statusFailed": "Could not read update status: {reason}"
+    },
+    "panels": {
+        "restart": "Restart Panel",
+        "enablePanel": "Enable Panel",
+        "disablePanel": "Disable Panel",
+        "disableOn": "Disable On",
+        "remove": "Remove Panel",
+        // how a sentence names the computer still called This Computer
+        "thisComputer": "this computer",
+        "enableFailed": "Couldn't enable {name}",
+        "enableFailedOn": "Couldn't enable {name} on {computer}",
+        "disableFailed": "Couldn't disable {name}",
+        "disableFailedOn": "Couldn't disable {name} on {computer}",
+        "disableTitle": "Disable {name}?",
+        "disableTitleOn": "Disable {name} on {computer}?",
+        "running": {
+            "one": "It's running something, which stops. Its settings and files stay.",
+            "other": "It's running {count} things, which stop. Its settings and files stay."
+        },
+        "runningThere": {
+            "one": "It's running something there, which stops. Its settings and files stay.",
+            "other": "It's running {count} things there, which stop. Its settings and files stay."
+        },
+        "disable": "Disable",
+        "disabling": "Disabling...",
+        "disabledTitle": "{name} is disabled",
+        "disabledTitleOn": "{name} is disabled on {computer}",
+        "disabledBody": "Nothing of it runs until you enable it. Its settings and files are as you left them.",
+        "disabledBodyThere": "Nothing of it runs there until you enable it. Its settings and files are as you left them.",
+        "enable": "Enable",
+        "enabling": "Enabling...",
+        "removeTitle": "Remove {name}?",
+        "removed": "Panel Removed",
+        "removeEverywhere": "It's removed from every computer, and what it runs there stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off.",
+        "removeHere": "What it runs stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off.",
+        "deleteDataEverywhere": "Delete its data from every computer too",
+        "deleteData": "Delete its settings and files too",
+        // {computers} lists the computers it can reach
+        "deleteDataOn": "Its settings, files and saved keys are deleted on {computers}. Its backups stay where they are.",
+        "deleteDataHint": "Saved keys go with them. Its backups stay where they are.",
+        // {computers} lists the computers that can't be reached
+        "offCantRemove": "{computers} can't be reached right now, so the panel can't be removed.",
+        "offDataStays": "{computers} can't be reached right now, so its data there stays. The panel is removed there once it's back.",
+        "offLater": "{computers} can't be reached right now. It's removed there once it's back.",
+        "removeButton": "Remove",
+        "removing": "Removing...",
+        "removeFailed": "Couldn't remove {name}",
+        "packagesLeft": "Couldn't remove the packages only {name} used",
+        "thePanel": "the panel",
+        // what went wrong on one of several computers
+        "onComputer": "{computer}: {text}"
+    },
+    "panelView": {
+        "updating": "Updating panel…",
+        "restarting": "Restarting panel service…",
+        "restartFailed": "Couldn't restart {name}",
+        "restart": "Restart panel",
+        "connecting": "Connecting panel…",
+        "stillConnecting": "Still connecting to its service…",
+        "serviceStopped": "Its service stopped: {reason}",
+        "loadFailed": "Couldn't load {name}",
+        "reload": "Reload panel",
+        "didNotConnect": "The panel did not finish connecting to its service.",
+        "initFailed": "Panel initialization failed",
+        "closedBeforeTaken": "The panel closed before it took it."
+    },
+    "loadingOverlay": {
+        "loading": "Loading",
+        "loadFailed": "Couldn't load",
+        "reload": "Reload"
+    },
+    "permissions": {
+        "microphone": "microphone",
+        "camera": "camera",
+        "screen": "screen",
+        // {what} is one or more of the words above: "microphone and camera"
+        "askTitle": "Let {name} use your {what}?",
+        "remembers": "Paperboard remembers your answer for {name}. You can change it in Settings.",
+        "dontAllow": "Don't allow",
+        "allow": "Allow",
+        "shareTitle": "Share with {name}",
+        "shareHint": "Choose a screen or window. {name} sees it until it stops sharing.",
+        // {system} is macOS or Windows
+        "blockedTitle": "{system} is blocking the {what}",
+        // {settings} is where to turn it on, from macSettings or windowsSettings
+        "blockedMessage": "{name} asked for your {what}, but {system} isn't letting Paperboard use it. Turn on Paperboard in {settings}, then try again.",
+        "macSettings": "System Settings → Privacy & Security → {section}",
+        "windowsSettings": "Settings → Privacy & security → {section}",
+        "sectionMicrophone": "Microphone",
+        "sectionCamera": "Camera",
+        "sectionScreen": "Screen & System Audio Recording",
+        "openSettings": "Open settings",
+        "failedTitle": "{name} can't use your {what}",
+        "failedMessage": "Paperboard couldn't decide, so it said no: {reason}",
+        "answerFailed": "Your answer didn't go through",
+        "closeFailed": "Couldn't tell Paperboard you closed the question",
+        "settingsFailed": "Couldn't open the system settings"
+    },
+    "versionLabel": {
+        "beta": "Beta {version}"
+    },
+    "computerAddress": {
+        "through": "Through {via}",
+        "throughInSentence": "through {via}",
+        "at": "at {address}"
+    },
+    "reachCheck": {
+        "unreachable": "Unreachable"
+    },
+    "sharedComputer": {
+        "notPaired": "That computer isn't paired anymore"
+    },
+    "browserBridge": {
+        "checkFailed": "Paperboard couldn't check this tab's sign-in: HTTP {status} {body}"
+    },
+    "panelHandoffs": {
+        "late": "The panel didn't open in time. Open it, then try again."
+    },
+    "panelProblems": {
+        "readFailed": "Couldn't read what went wrong with {computer}'s panels"
+    },
+    "backupLocationRequest": {
+        "wrongPanel": "The panel id does not match the panel that asked",
+        "alreadyOpen": "The backup location window is already open"
+    },
+    "question": {
+        "askFailed": "Paperboard couldn't ask you something",
+        "answerFailed": "Paperboard didn't get your answer"
+    },
+    "pairing": {
+        "pairing": "Pairing with {name}...",
+        "whenBack": "{name} pairs when it's back on",
+        "progressFailed": "Couldn't see how pairing is going",
+        "over": "This pairing is over. Enter a new code"
+    },
+    "hostSettings": {
+        // {action} is a button's label from the host, lowercased
+        "actionFailed": "Couldn't {action}"
+    },
+    "settings": {
+        "loadFailed": "Couldn't load your settings",
+        "showingDefaults": "Paperboard is showing the defaults, and changes aren't saved: {reason}",
+        "title": "Settings",
+        "general": "General",
+        "appearance": "Appearance",
+        "updates": "Updates",
+        "computers": "Computers",
+        "backups": "Backups",
+        "endpoints": "Endpoints",
+        "permissions": "Permissions",
+        "help": "Help"
+    },
+    "backupUsage": {
+        "unreachable": "Can't be reached right now",
+        "unavailable": "Unavailable: {reason}",
+        "checking": "Checking space…",
+        "noLimit": "{used} of backups, no space limit reported",
+        "free": "{used} of backups, {free} free"
+    },
+    "library": {
+        "open": "Open",
+        "add": "Add",
+        "adding": "Adding {name}",
+        "noPublisher": "Publisher not provided",
+        "addFailed": "Couldn't add {name}",
+        "title": "Panel Library",
+        "loading": "Loading Panel Library…",
+        "loadFailed": "Couldn't load the Panel Library",
+        "bannerAlt": "Panel Library - Find and launch powerful tools in just a click",
+        "refreshFailed": "Couldn't refresh the Panel Library",
+        "empty": "No panels published yet",
+        "emptyHint": "Panels published to this registry appear here.",
+        "added": "Added",
+        "addingBadge": "Adding",
+        "version": "v{version}",
+        "noDescription": "No description provided for this panel.",
+        "detailsFailed": "Couldn't load this panel's details",
+        "screenshots": "Screenshots",
+        "previousScreenshot": "Previous screenshot",
+        "nextScreenshot": "Next screenshot",
+        "screenshot": "{name} screenshot {number}",
+        "about": "About",
+        "requirements": "Recommended system",
+        "services": "Services used",
+        "credits": "Special thanks",
+        "information": "Information",
+        "publisher": "Publisher",
+        "size": "Size",
+        "installed": "Installed",
+        "versionRow": "Version",
+        "unknown": "Unknown",
+        "latest": "Latest",
+        "updated": "Updated"
+    },
+    "systemError": {
+        "refused": "Couldn't reach {at}. Is the server running?",
+        "notFound": "Couldn't find {at}. Check the address.",
+        "lookup": "Couldn't look up {at}. Check the network connection.",
+        "timedOut": "{at} didn't answer in time.",
+        "reset": "{at} closed the connection.",
+        "noRoute": "Couldn't reach {at}: this computer has no route to it.",
+        "noNetwork": "Couldn't reach {at}: this computer isn't on a network that leads there.",
+        "theServer": "the server",
+        "notAllowedOpen": "Paperboard isn't allowed to open {path}.",
+        "notAllowedRead": "Paperboard isn't allowed to read {path}.",
+        "notAllowedWrite": "Paperboard isn't allowed to write {path}.",
+        "notAllowedMake": "Paperboard isn't allowed to make {path}.",
+        "notAllowedMove": "Paperboard isn't allowed to move {path}.",
+        "notAllowedCopy": "Paperboard isn't allowed to copy {path}.",
+        "notAllowedDelete": "Paperboard isn't allowed to delete {path}.",
+        "notAllowedList": "Paperboard isn't allowed to list {path}.",
+        "notAllowedUse": "Paperboard isn't allowed to use {path}.",
+        "diskFull": "The disk is full, so {path} couldn't be written.",
+        "missing": "{path} doesn't exist.",
+        "readOnly": "{path} is on a read-only disk.",
+        "exists": "{path} already exists.",
+        "busy": "{path} is in use by another program."
+    },
+    "fileTransfer": {
+        "refused": "The host refused the transfer (HTTP {status})",
+        "downloadFailed": "The file couldn't be downloaded",
+        "badName": "\"{name}\" has a name that cannot be copied",
+        "sameName": "Two chosen files are both called \"{name}\"",
+        "failed": "{name}: {reason}",
+        "failedAfter": {
+            "one": "{name}: {reason} ({count} file was already copied)",
+            "other": "{name}: {reason} ({count} files were already copied)"
+        },
+        "files": {
+            "one": "{count} file",
+            "other": "{count} files"
+        },
+        "importOnComputer": "Only an export can name a file anywhere on the computer",
+        "readMissing": "The panel file \"{path}\" does not exist",
+        "readFailed": "The panel file \"{path}\" failed (HTTP {status})",
+        "writeMissing": "Writing \"{path}\" does not exist",
+        "writeFailed": "Writing \"{path}\" failed (HTTP {status})",
+        "noSize": "The computer did not report the file size",
+        "cutShort": "The transfer ended before the whole file arrived",
+        "singleFile": "Only a single file can be opened",
+        "isLink": "\"{name}\" is a link; Paperboard copies files, not links",
+        "notRegular": "\"{name}\" is not a regular file",
+        "notFolder": "\"{name}\" is not a folder",
+        "noFiles": "\"{name}\" holds no files",
+        "notConnected": "Computer {computer} is not connected"
+    },
+    "loopbackRedirect": {
+        "browser": "Paperboard in a web browser cannot catch a sign-in redirect on this device. Open the Paperboard app, or paste the address the browser ended on.",
+        "busy": "This panel is already waiting for a sign-in redirect",
+        "inUse": "Another program on this device is using port {port}",
+        "inUseIpv6": "Another program on this device is using port {port} on [::1]",
+        "listenFailed": "Could not listen on port {port}: {reason}",
+        "listenFailedIpv6": "Could not listen on port {port} on [::1]: {reason}",
+        "canceled": "The sign-in was canceled",
+        "waiting": "Paperboard is already waiting for a sign-in on port {port}",
+        "timedOut": "The sign-in was not finished within {count} minutes"
+    },
+    "appSettings": {
+        "applyFailed": "Couldn't apply Run on startup",
+        "graphicsUnchecked": "Graphics card not checked",
+        "graphicsUncheckedBody": "Animations and blur stay on unless you turn them off, even if this computer has no graphics card: {reason}",
+        "loadFailed": "Couldn't load your settings",
+        "loadFailedBody": "Paperboard is showing the defaults, and changes aren't saved: {reason}",
+        "saveBlocked": "Couldn't save the change",
+        "saveBlockedBody": "Your settings didn't load, and saving now would replace them with the defaults. Fix or remove app-settings.json, then load them again from Settings.",
+        "saveFailed": "Couldn't save your settings",
+        "saveFailedUnread": "{reason}. The saved settings couldn't be read back either."
+    },
+    "appearance": {
+        "theme": "Theme",
+        "themeHint": "Match the operating system's appearance, or force light or dark.",
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark",
+        "disableAnimations": "Disable animations",
+        "disableAnimationsHint": "Turns off animations and transitions.",
+        "disableBlur": "Disable blur",
+        "disableBlurHint": "Turns off the blur behind dialogs and overlays.",
+        "noGpu": "On because this computer has no graphics card, and Paperboard would lag with it off."
+    },
+    "updatesSettings": {
+        "note": "Looks for updates to Paperboard, every panel, package, and computer now. They show at the top right as they run.",
+        "checking": "Looking for updates to Paperboard, every panel, package, and computer...",
+        "updateNow": "Update everything now",
+        "installed": {
+            "one": "Installed {count} update.",
+            "other": "Installed {count} updates."
+        },
+        "held": {
+            "one": "{count} update waits until what uses it stops. They are listed at the top right.",
+            "other": "{count} updates wait until what uses it stops. They are listed at the top right."
+        },
+        "awaitingRestart": {
+            "one": "Restart Paperboard Server on {count} computer to finish updating.",
+            "other": "Restart Paperboard Server on {count} computers to finish updating."
+        },
+        "failed": {
+            "one": "{count} update failed",
+            "other": "{count} updates failed"
+        },
+        "upToDate": "Everything is up to date.",
+        "linked": {
+            "one": "{count} linked panel wasn't updated: it runs from its source folder.",
+            "other": "{count} linked panels weren't updated: they run from their source folder."
+        },
+        "notAll": "Not everything updated",
+        "checkFailed": "Couldn't check for updates"
+    },
+    "general": {
+        "runOnStartup": "Run on startup",
+        "runOnStartupHint": "Launch Paperboard automatically when you log in.",
+        "quit": "Quit App",
+        "quitHint": "Closes Paperboard and its panels.",
+        "quitLabel": "Quit Paperboard",
+        "signOutTitle": "Sign out of this browser",
+        "signOutHint": "Its other tabs sign out too. To come back, choose Open in Browser from Paperboard's icon in the taskbar or menu bar.",
+        "signOut": "Sign Out",
+        "signOutFailed": "Couldn't sign out"
+    },
+    "dataDir": {
+        "title": "Paperboard folder",
+        "changeLabel": "Change the Paperboard folder",
+        "change": "Change",
+        "inUse": "That's the folder Paperboard uses now.",
+        "checkFailed": "Couldn't check that folder",
+        "pickerFailed": "Couldn't open the folder picker",
+        "changeFailed": "Couldn't change the Paperboard folder",
+        "restart": "Restart",
+        "folder": "Folder",
+        "choose": "Choose…",
+        "migrate": "Migrate current directory?",
+        "migrateHint": "This requires a restart."
+    },
+    "computers": {
+        "showCode": "Show Code",
+        "add": "Add Computer",
+        "remove": "Remove",
+        "removeLabel": "Remove {name}",
+        "info": "Info",
+        "infoLabel": "Info on {name}"
+    },
+    "endpoints": {
+        "search": "Search",
+        "searchLabel": "Search endpoints",
+        "loadFailed": "Couldn't load the endpoints",
+        "noMatch": "No endpoints match",
+        "noMatchHint": "Nothing is called or points to “{query}”.",
+        "withDefault": "{url} · Default: {default}",
+        "change": "Change",
+        "changeLabel": "Change {name}",
+        "modalTitle": "{owner} · {endpoint}",
+        "useDefault": "Use Default",
+        "save": "Save",
+        "url": "URL",
+        "changeFailed": "Couldn't change {name}",
+        "theEndpoint": "the endpoint"
+    },
+    "permissionSettings": {
+        "title": "Panel permissions",
+        "loadFailed": "Couldn't load panel permissions",
+        "empty": "When a panel asks for your microphone, camera or screen, your answer shows up here.",
+        "microphone": "Microphone",
+        "camera": "Camera",
+        "screen": "Screen sharing",
+        "letMicrophone": "Let {panel} use the microphone",
+        "letCamera": "Let {panel} use the camera",
+        "letScreen": "Let {panel} use the screen sharing",
+        "changeFailed": "Couldn't change the permission"
+    },
+    "help": {
+        "report": "Report an Issue",
+        "reportHint": "Tell Paperboard's maintainer what went wrong.",
+        "licenses": "Licenses",
+        "paperboardLicenseHint": "Your Paperboard experience",
+        "mitLicense": "MIT license",
+        "mitLicenseHint": "Applies to SDKs",
+        "view": "View",
+        "viewLicense": "View {license} license",
+        "viewNamed": "View {license}"
+    },
+    "issueReport": {
+        "whatWentWrong": "What went wrong?",
+        "whatWentWrongHint": "What happened, and what you expected",
+        "includeDetails": "Include logs and panel versions",
+        "includeDetailsHint": "Recent warnings, errors and log lines, and this computer's panels. Paths, names, addresses and keys are removed.",
+        "gatherFailed": "Couldn't gather the logs",
+        "seeSent": "See what's sent",
+        "nothingSent": "Nothing: the logs and panel versions are left out.",
+        "nothingToShow": "The logs couldn't be gathered, so there is nothing to show yet.",
+        "gathering": "Gathering logs...",
+        "goesTo": "Goes to Paperboard's maintainer with this app's version and your operating system.",
+        "send": "Send",
+        "sending": "Sending...",
+        "sendFailed": "Couldn't send the issue",
+        "sent": "Issue sent",
+        "thanks": "Thanks for telling us."
+    },
+    "computerFacts": {
+        "operatedBy": "Operated by",
+        "system": "System",
+        "os": "Operating system",
+        "runsIn": "Runs in",
+        "motherboard": "Motherboard",
+        "architecture": "Architecture",
+        "unknownOs": "Unknown OS"
+    },
+    "computerSettings": {
+        "changeName": "Change Name",
+        "setUpAgain": "{name} needs to be set up again",
+        "unreachable": "{name} can't be reached",
+        "checking": "Checking…",
+        "system": "System",
+        "server": "Paperboard Server",
+        "hostname": "Computer name",
+        "runsAs": "Runs as",
+        "infoFailed": "Couldn't read more about this computer",
+        "address": "Address",
+        "reachedThrough": "Reached through",
+        "ipAddress": "IP address",
+        "networkName": "Name on the network",
+        "port": "Port",
+        // {what} is the row's title, such as IP address
+        "copy": "Copy {what}",
+        "remove": "Remove Computer"
+    },
+    "ports": {
+        "title": "Ports",
+        "loadFailed": "Couldn't load ports",
+        "refuse": "Refuse taken ports",
+        "refuseHint": "When a port a panel asks for is in use, show an error instead of giving it the next free one.",
+        "notSaved": "The setting was not saved",
+        "none": "No panel is using a port on this computer.",
+        "loading": "Loading ports…",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "tcpUdp": "TCP and UDP"
+    },
+    "connectionLost": {
+        "title": "Connection Lost",
+        // {address} is "at 10.0.0.2:7210" or "through Remote Relay"
+        "message": "Cannot communicate with {name} {address}. Make sure the Paperboard server daemon is running. Paperboard keeps looking for it on your network, and reconnects once it's found.",
+        "reachFailed": "Couldn't reach this computer",
+        "reconnecting": "Reconnecting...",
+        "reconnect": "Attempt Reconnect"
+    },
+    "forgetComputer": {
+        "title": "Remove {name}?",
+        "body": "Are you sure you want to remove {name}? It and all of your other computers stop reaching each other. Its panels keep their data.",
+        "bodyUnpaired": "Are you sure you want to remove {name}? It can't be used from here anymore. Its panels keep their data.",
+        "removing": "Removing...",
+        "failed": "Couldn't remove this computer"
+    },
+    "mobileWelcome": {
+        "subtitle": "Pair a computer to use its panels from here.",
+        "loadFailed": "Couldn't load your paired computers."
+    },
+    "offlineComputer": {
+        "title": "Can't reach {name}",
+        "computer": "computer",
+        "tryAgain": "Try Again",
+        // {address} is "at 10.0.0.2:7210" or "through Remote Relay"
+        "reachFailed": "Couldn't reach {name} {address}"
+    },
+    "openToNetwork": {
+        "title": "Let computers reach this one?",
+        "allow": "Allow",
+        "body": "Paperboard will listen on your network for your computers. Each one you add can use this one as you can: its panels, files and programs."
+    },
+    "renameComputer": {
+        "name": "Name",
+        "tooLong": "A computer name can be at most {max} characters.",
+        "failed": "Couldn't rename this computer",
+        "unknown": "Paperboard doesn't know this computer anymore.",
+        "saving": "Saving..."
+    },
+    "showCode": {
+        "title": "Add this computer",
+        "pairingTitle": "Pairing Your Computers",
+        "getting": "Getting a code...",
+        "codeLabel": "Code {code}",
+        "hint": "On the other computer, open Settings, choose Add Computer, pick {name} ({address}), and enter this code. It ends in 10 minutes.",
+        "howPairing": "How pairing works",
+        "stillOpen": "The pairing code is still open on this computer",
+        "pairingFailed": "Couldn't see how the other computers are pairing",
+        "added": "Computer added",
+        "addedMessage": "{name} and this computer can reach each other.",
+        "ended": "The pairing code ended",
+        "endedMessage": "Show a new one to add a computer.",
+        "lookFailed": "Couldn't check whether the code was entered",
+        "showFailed": "Couldn't show a code"
+    },
+    "wizard": {
+        "chooseTitle": "Connect a Computer",
+        "chooseBody": "Choose a computer found on your network, or connect to one by its address.",
+        "discoveryFailed": "Nearby computers not listed",
+        "discoveryFailedBody": "{reason}. You can still connect by address.",
+        "custom": "Custom IP",
+        "customHint": "Type the address of a computer that isn't listed.",
+        "looking": "Looking for computers on your network. They show up here as they're found.",
+        "checking": "Checking {host}...",
+        "detailsTitle": "Computer Details",
+        "detailsBody": "Enter the address of a computer running Paperboard Server, or one you can sign in to over SSH to set it up.",
+        "address": "Computer address",
+        "port": "Paperboard Server port",
+        "cantReach": "Can't reach {address}",
+        "cantReachWhy": "Can't reach {address}. {reason}",
+        "older": "{host} runs an older Paperboard Server ({version}). Update it there with npx @mileniumhq/paperboard install-service, then try again",
+        "sshCheckFailed": "Couldn't check for SSH",
+        "settingUp": "Setting Up {name}",
+        "signInStep": "Sign in",
+        // {step} is one step of setting up, such as Installing Paperboard Server
+        "stepRunning": "{step}...",
+        "username": "Username",
+        "password": "Password",
+        "signIn": "Sign In",
+        "signInFailed": "Couldn't sign in over SSH",
+        "setupFailed": "Couldn't set up {name}",
+        "useCode": "Connect with pairing code",
+        "cancelFailed": "Couldn't stop setting up the computer",
+        "codeTitle": "Pairing Verification",
+        "codeBody": "Enter the 6-digit pairing code shown by Paperboard on {name}.",
+        "theTarget": "the target computer",
+        "noAnswer": "Paperboard Server didn't answer at {address}. On that computer, run npx @mileniumhq/paperboard pair for the code, and npx @mileniumhq/paperboard install-service first if it isn't set up there.",
+        "code": "Pairing code",
+        "pairingBody": "They all pair with each other, even if you close this.",
+        "adding": "Adding {name}...",
+        "addTitle": "Add {count} Computers?",
+        "addBody": {
+            "one": "{name} is already paired with another. They all pair with your computers, and can use each other as you can.",
+            "other": "{name} is already paired with others. They all pair with your computers, and can use each other as you can."
+        },
+        "addAll": "Add All",
+        "addAllFailed": "Couldn't add the computers",
+        "leaveFailed": "Couldn't stop pairing",
+        "added": "{name} is added"
+    },
+    "addLocation": {
+        "title": "Add Backup Location",
+        "desktopOnly": "Connect {name} from the Paperboard app. Its sign-in can't open in browser mode.",
+        "failed": "Couldn't add the backup location",
+        "cancelFailed": "The sign-in could not be canceled"
+    },
+    "providers": {
+        // {account} is a service's name, such as Google or Dropbox
+        "cloudDescription": "Save backups to your {account} account",
+        "signIn": "Sign In With {account}",
+        "waiting": "Waiting for {account}...",
+        "gdriveIntro": "Paperboard keeps backups in a \"Paperboard Backups\" folder in your Drive and can't see your other files.",
+        "dropboxIntro": "Paperboard keeps backups in a \"Paperboard Backups\" folder under Apps in your Dropbox and can't see your other files.",
+        "device": "Storage device",
+        "deviceDescription": "Save backups to a USB drive or SD card",
+        "addDevice": "Add Device",
+        "adding": "Adding...",
+        "s3": "S3 bucket",
+        "s3Description": "Save backups to Amazon S3, R2, B2 or your own MinIO",
+        "name": "Name",
+        "endpoint": "Server address",
+        "region": "Region",
+        "bucket": "Bucket name",
+        "prefix": "Folder (optional)",
+        "accessKeyId": "Access key ID",
+        "secretAccessKey": "Secret access key",
+        "pathStyle": "Self-hosted server",
+        "pathStyleHint": "Turn on for MinIO and other servers you run yourself",
+        "addBucket": "Add Bucket",
+        "checking": "Checking..."
+    },
+    "backups": {
+        "title": "Backup Locations",
+        "add": "Add Location",
+        "noComputer": "No computer can be reached",
+        "noComputerHint": "Backup locations show here once one of your computers is connected.",
+        "loadFailed": "Couldn't load backup locations",
+        "damaged": "The backup locations file is damaged",
+        "setAside": "Set Aside and Start Fresh",
+        "settingAside": "Setting Aside...",
+        "setAsideHint": "Starting fresh empties this list, and panels choose a location again. Backups already at your locations are not deleted.",
+        "recoverFailed": "The damaged locations file could not be set aside",
+        "loading": "Loading locations…",
+        "reconnect": "Reconnect",
+        "reconnectInApp": "Reconnect {name} from the Paperboard app",
+        "reconnectInAppMessage": "{service}'s sign-in can't open in browser mode.",
+        "reconnectFailed": "{name} couldn't be reconnected",
+        "hint": "A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.",
+        "removeTitle": "Remove Backup Location",
+        "removeBody": "Remove {name} from all your computers? Panels using it stop making backups until you choose another location. Backups already there are not deleted.",
+        "removeFailed": "Couldn't remove {name}"
+    },
+    "chooser": {
+        "title": "Where should {name} backups go?",
+        "body": "What it backs up is copied here from {computer}. A backup kept on {computer} itself is lost with it.",
+        "use": "Use this location",
+        "hint": "Every computer you add is a location too. Add a storage device or cloud storage in Settings › Backups.",
+        "failed": "Couldn't use this location",
+        "notKept": "The computer did not keep the choice"
+    },
+    "devicePicker": {
+        "looking": "Looking for storage devices…",
+        "none": "No storage devices are plugged in.",
+        "listFailed": "Couldn't list the storage devices",
+        "where": "{computer}, {free} free of {total}",
+        "unreachable": "{name} can't be reached, so its devices aren't listed.",
+        "anotherComputer": "Another computer"
+    },
+    "foundDrives": {
+        "title": "Storage Devices With Backups",
+        "lookFailed": "Couldn't look at {name}'s storage devices: {reason}",
+        "useHere": "Use Here",
+        "useOn": "Use on {name}",
+        "useFailed": "Couldn't use {name} on {computer}",
+        "detailPlugged": "{detail}, plugged into {computer}",
+        "plugged": "Plugged into {computer}"
+    },
+    "files": {
+        "title": "Files on {computer}",
+        "panels": "Panels",
+        "asList": "As list",
+        "asIcons": "As icons",
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "uploadFiles": "Upload files…",
+        "noPanels": "No panels here",
+        "noPanelsHint": "Panels keep their files on the computer they run on.",
+        "empty": "Nothing here",
+        "emptyHint": "Drop files here, or press Upload.",
+        "uploadStarting": "Starting the upload",
+        "uploading": "Uploading “{name}”",
+        "uploadingMore": {
+            "one": "Uploading “{name}”, {count} more to go",
+            "other": "Uploading “{name}”, {count} more to go"
+        },
+        "items": {
+            "one": "{count} items",
+            "other": "{count} items"
+        },
+        "rename": "Rename",
+        "download": "Download",
+        "deleteMenu": "Delete…",
+        "delete": "Delete",
+        "deleteOne": "Delete “{name}”?",
+        "deleteMany": {
+            "one": "Delete {count} items?",
+            "other": "Delete {count} items?"
+        },
+        "deleteBody": "This can't be undone, and the panel may need what is deleted.",
+        "deleteOneFailed": "Couldn't delete “{name}”",
+        "deleteManyFailed": {
+            "one": "Couldn't delete {count} items",
+            "other": "Couldn't delete {count} items"
+        },
+        "badName": "“{name}” can't be a file's name.",
+        "renameFailed": "Couldn't rename “{name}”",
+        "newFolderFailed": "Couldn't make a folder",
+        "moveFailed": "Couldn't move “{name}”",
+        "notInPanel": "Files go in a panel's folder",
+        "notInPanelHint": "Open the folder of the panel they are for.",
+        "stillUploading": "Files are still being uploaded",
+        "stillUploadingHint": "Wait for them, or cancel them first.",
+        "uploadFailed": "Couldn't upload everything",
+        "downloadFailed": "Couldn't download “{name}”",
+        "readFailed": "“{name}” couldn't be read: {reason}"
+    },
+    "setup": {
+        "steps": {
+            "connecting": "Connecting",
+            "signingIn": "Signing in",
+            "looking": "Looking for Paperboard Server",
+            "installing": "Installing Paperboard Server",
+            "pairing": "Pairing",
+            "connectedTo": "Connected to {host}",
+            "signedInAs": "Signed in as {username}",
+            "notInstalled": "Paperboard Server isn't installed yet",
+            "foundOlderVersion": "Found Paperboard Server {version}, an older version",
+            "foundOlder": "Found Paperboard Server, an older version",
+            "foundRunning": "Found Paperboard Server, running",
+            "foundStopped": "Found Paperboard Server, not running",
+            "updated": "Updated Paperboard Server",
+            "installed": "Installed Paperboard Server",
+            "started": "Started Paperboard Server",
+            "alreadyInstalled": "Already installed",
+            "paired": "Paired",
+            "downloading": "Downloading Paperboard Server {version}",
+            "copying": "Copying Paperboard Server to {host}",
+            "startWithComputer": "Setting it up to start with the computer"
+        },
+        "saidNothing": "it exited with {code} and said nothing",
+        "saidNothingNoCode": "it exited with no code and said nothing",
+        "notAPairing": "papercrane pair answered with something other than a pairing: {line}",
+        "appOpen": "Paperboard is open on {host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.",
+        // {blocked} is what Windows Firewall blocks, in the server's own words
+        "firewallBlocked": "{blocked}\nThen set {host} up again.",
+        "unsupportedSystem": "Paperboard Server doesn't run on {system}.",
+        "systemUnknown": "Couldn't tell what system {host} runs: {reason}",
+        "unsupportedWindows": "Paperboard Server doesn't run on Windows for {arch}.",
+        "lookFailed": "Couldn't look for Paperboard Server: {reason}",
+        "oldTaskFailed": "Couldn't remove the older Paperboard Server's sign-in task on {host}: {reason}",
+        "olderDidNotStop": "The older Paperboard Server on {host} (process {pid}) didn't stop. Restart {host}, then set it up again.",
+        "olderLeftWindows": "An older papercrane is still at {path} on {host}. Delete it there, so the one Paperboard updates runs.",
+        "olderLeft": "An older papercrane is still at {path} on {host}. Delete it there (sudo rm {path}), so the one Paperboard updates runs.",
+        "statusFailed": "papercrane status failed on {host}: {reason}",
+        "olderNoPid": "The older Paperboard Server on {host} is running, but it didn't say which process it is. Restart {host}, then set it up again.",
+        "windowsNoFolder": "Windows didn't say where {path} goes",
+        "noRelease": "Paperboard publishes no server for {target}.",
+        "unsigned": "The Paperboard Server {version} release for {target} isn't signed by Paperboard's release key, so it wasn't installed.",
+        "copyFailed": "Couldn't copy Paperboard Server to {host}: {reason}",
+        "checksumDiffers": "Paperboard Server arrived on {host} changed (its checksum differs), so it wasn't installed.",
+        "placeFailed": "Couldn't put Paperboard Server in place on {host}: {reason}",
+        "notAdmin": "{username} isn't an administrator on {host}, so Paperboard Server can't be set up to start with it. Install it there, then pair it with its code.",
+        "startFailed": "Paperboard Server didn't start on {host}: {reason}",
+        "linger": "Paperboard Server stops when you sign out of {host}. To keep it running, run \"sudo loginctl enable-linger $USER\" there.",
+        "pairingClosed": "Pairing didn't open on {host}: {reason}",
+        "notPicked": "The Paperboard Server on port {port} of {host} isn't the one {username} runs, so it can't be set up over SSH. Pair it with its code instead."
+    },
+    "ssh": {
+        // joins the known_hosts files a host key can be removed from
+        "fileOr": " or ",
+        "hostKeyRevoked": "The host key of {where} ({fingerprint}) is marked revoked in known_hosts. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from {files} ({command}) and try again.",
+        "hostKeyChanged": "The host key of {where} changed: known_hosts has a different {types} key, and it presented {fingerprint}. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from {files} ({command}) and try again.",
+        "closedBeforeSignIn": "{where} closed the connection before signing in finished",
+        "hostKeyUnchecked": "Signed in to {where} without checking its host key",
+        "keyUnreadable": "Couldn't read the SSH key {file}: {reason}",
+        "noKeyAccepted": "{where} didn't accept any SSH key for {username}. Enter the password for {username} to sign in.",
+        "keysOnly": "{where} doesn't take passwords for {username}, only SSH keys. Add your key to its authorized_keys, or turn on password sign-in there.",
+        "passwordRefused": "{where} refused the password for {username}.",
+        "noAnswer": "Couldn't reach {where}: it didn't answer within {count} seconds",
+        "unreachable": "Couldn't reach {where}: {reason}",
+        "reasons": {
+            "refused": "connection refused (is SSH turned on there?)",
+            "notFound": "no computer by that name was found",
+            "lookupFailed": "its name couldn't be looked up",
+            "hostUnreachable": "the computer can't be reached from this network",
+            "networkUnreachable": "the network can't be reached",
+            "timedOut": "the connection timed out",
+            "reset": "the connection was reset"
+        },
+        "notSsh": "{where} answered, but it isn't an SSH server ({reason})",
+        "connectFailed": "Couldn't connect to {where} over SSH: {reason}",
+        "connectionFailed": "The SSH connection to {where} failed: {reason}",
+        "connectionClosed": "The SSH connection to {where} closed",
+        "commandTimedOut": "\"{command}\" on {where} didn't finish within {count} seconds",
+        "runFailed": "Couldn't run a command on {where}: {reason}",
+        "sftpFailed": "Couldn't copy files to {where}: {reason}",
+        "copyFailed": "Couldn't copy {path} to {where}: {reason}"
+    },
+    "sshConfig": {
+        "includeTooDeep": "{file}: Include goes deeper than {count} files; is a file including itself?",
+        "unreadableLine": "{where}: can't read \"{line}\" (expected a keyword and a value)",
+        "noValue": "{where}: {keyword} has no value",
+        "badPort": "The ssh config's Port \"{value}\" isn't a port number",
+        "unknownToken": "The ssh config's {keyword} \"{value}\" uses {token}, which Paperboard doesn't expand"
+    },
+    "knownHosts": {
+        "malformed": "The host key is malformed",
+        "certAuthority": "known_hosts trusts a certificate authority for {host}, and Paperboard doesn't support certificate-authority host keys yet"
+    },
+    "browser": {
+        "signIn": "Sign in to Paperboard in the browser: open it from Paperboard (Open in Browser in its tray menu, or paperboard --web).",
+        "tabSignedOut": "This tab isn't signed in to Paperboard: open it again from Paperboard (Open in Browser in its tray menu, or paperboard --web).",
+        "panelBeforeSignIn": "This panel was opened before this browser signed in to Paperboard again. Reload the page to open it.",
+        "panelUnknownAddress": "Panel pages open only from Paperboard: this one was opened at an address Paperboard didn't give it.",
+        "portRefused": "Paperboard can't open in the browser on port {port}: {reason}. Start it with --web-port=<port> to use another.",
+        "openFailed": "Paperboard couldn't open in the browser"
+    },
+    "cloudSignIn": {
+        "denied": "{service} access was not allowed",
+        "failed": "The {service} sign-in failed: {reason}",
+        "noCode": "The {service} sign-in failed: no code",
+        "unreadable": "{service} sent an unreadable answer (HTTP {status})",
+        "refused": "{service} refused the sign-in: {reason}",
+        "noOffline": "{service} did not grant offline access, so backups could not run later"
+    },
+    "signInPage": {
+        "connected": "{service} is connected",
+        "connectedBody": "You can close this tab and go back to Paperboard.",
+        "notConnected": "{service} wasn't connected",
+        "notConnectedBody": "You can close this tab and try again in Paperboard.",
+        "almost": "Almost signed in",
+        "almostBody": "Return to Paperboard to finish signing in. You can close this tab."
+    },
+    "connection": {
+        "timedOut": "Timed out with no response. The computer may be offline, on a different network, or its firewall is blocking the Paperboard server daemon",
+        "refused": "Connection refused. The Paperboard server daemon isn't running on that computer",
+        "hostNotFound": "Host not found. Check the address",
+        "networkUnreachable": "Network unreachable. Is this device on the same network?",
+        "unreachable": "Unreachable",
+        "notTheDaemon": "Something other than Paperboard answered there. Check the port",
+        "loopbackOnly": "That server only accepts this computer. Start it with --host ::",
+        "ownTooOld": "This computer's own Paperboard Server is too old to pair both ways. Update it, then try again",
+        "nothingAdded": "Nothing was added",
+        "ownDaemon": "That's this computer's own Paperboard server, not another computer",
+        "nameNotText": "A computer name must be text.",
+        "nameEmpty": "A computer needs a name.",
+        "nameTooLong": "A computer name can be at most {count} characters.",
+        "listUnreadable": "The list of paired computers couldn't be read: {reason}",
+        "osUnreadable": "This computer's OS details couldn't be read: {reason}",
+        "otherAnswered": "Something other than the Paperboard server daemon answered (HTTP {status})",
+        "unknownComputer": "Paperboard doesn't know this computer anymore.",
+        "localNotAnswering": "This computer's Paperboard Server isn't answering",
+        "noCert": "{host} has no pinned certificate. Remove this computer and pair it again",
+        "otherAnsweredPort": "Something other than the Paperboard server daemon answered on that port (HTTP {status}). Check the port number",
+        "noCertPresented": "Pairing failed: the computer presented no certificate",
+        "certMismatch": "Pairing stopped: {host}:{port} answered with a certificate other than the one its Paperboard Server named over SSH.",
+        "pairingRejected": "Pairing rejected: invalid code or daemon refused",
+        "leftAgain": "The other computer left again before it was added. Try again",
+        "oneWay": "You can use {name} from here, but it couldn't reach this computer. A firewall or router may be in the way.",
+        "cannotForgetLocal": "This computer can't be forgotten.",
+        "unreachableNow": "It can't be reached right now.",
+        "olderDaemon": "Its Paperboard Server is too old to pair both ways. Update it, then try again",
+        "codeMismatch": "That code didn't match. Try again in {count} seconds.",
+        "installFailed": "Panel install failed for {panel}",
+        "invalidAddress": "That isn't a valid address. Type an IP address or a computer name",
+        "invalidPort": "That isn't a valid port. Type a whole number from 1 to 65535",
+        "proofTimedOut": "Local daemon identity proof timed out",
+        "proofClosed": "Local daemon closed before proving its identity",
+        "proofOversized": "Oversized local daemon identity proof",
+        "proofMismatch": "Local daemon identity proof mismatch",
+        "noAddress": "A computer needs an address to connect to",
+        "startedWithoutPort": "it started without a port",
+        "localStartFailed": "Paperboard Server couldn't start on this computer: {reason}",
+        "cannotConnect": "Cannot connect to {host}:{port}: {reason}",
+        "noAnswer": "Could not reach {host}:{port}: no answer within {seconds} s",
+        "pairingRefused": "{host} refused this app's pairing ({reason}). Remove this computer and pair it again",
+        "signInFailed": "Could not sign in to {host}: {reason}",
+        "daemonUnreachable": "Cannot connect to the Paperboard server daemon at {host}:{port}",
+        "daemonUnreachableWhy": "Cannot connect to the Paperboard server daemon at {host}:{port}: {reason}",
+        "closedServer": "Paperboard Server connection closed",
+        "closedCredential": "{host} closed the connection: {reason}. Remove this computer and pair it again",
+        "closedWhy": "Connection closed: {reason}",
+        "closed": "Connection closed",
+        "unreadableFrame": "Paperboard Server sent a message this app can't read",
+        "stoppedResponding": "The computer stopped responding",
+        // {action} is the name of a call to Paperboard Server; {ms} is in milliseconds
+        "rpcTimedOut": "Paperboard Server RPC '{action}' timed out after {ms}ms",
+        "rpcNotSent": "Paperboard Server RPC '{action}' couldn't be sent: {reason}"
+    },
+    "discovery": {
+        "failed": "Paperboard can't look for computers on this network: {reason}"
+    },
+    "shellHandlers": {
+        "serverNotReady": "Paperboard Server isn't ready yet. Try again in a moment.",
+        "folderNotOpened": "The folder couldn't be opened.",
+        "folderNotCreated": "{path} couldn't be created: {reason}",
+        "logsOutOfDate": "The logs shown are out of date. Reopen Report an Issue and try again.",
+        "noCloudSignIn": "That kind of backup location has no sign-in",
+        "buildWithoutSignIn": "This build of Paperboard has no {name} sign-in. Use a release build to connect {name}."
+    },
+    "panelServe": {
+        "notConnected": "Paperboard Server on this computer isn't connected yet",
+        "unreachable": "{name} could not be reached: {reason}",
+        "refused": "{name} refused {path}: {reason}"
+    },
+    "remoteFolder": {
+        "mkdirFailed": "The panel's folder couldn't be made on that computer: {reason}",
+        "mkdirRefused": "The panel's folder couldn't be made on that computer (HTTP {status}).",
+        "noFileManager": "No file manager opened the folder.",
+        "missingWindows": "Windows mounted the folder, but {path} isn't in it.",
+        "missingMac": "macOS mounted the folder, but {path} isn't in it.",
+        "explorerFailed": "Explorer couldn't open {path}: {reason}",
+        "finderFailed": "Finder couldn't open {path}: {reason}",
+        "unsupported": "This system can't open another computer's files as a folder.",
+        "notRemote": "This computer isn't connected as a remote computer.",
+        "notPaired": "This computer isn't paired. Pair it again from its settings.",
+        "sessionRefused": "The computer refused a file session (HTTP {status}).",
+        "sessionUnreadable": "The computer answered with an unreadable file session.",
+        "unreachable": "The computer can't be reached: {reason}",
+        "mapFailed": "Windows couldn't map the folder as a drive: {reason}",
+        "noDrive": "Windows mounted the folder but didn't say which drive it used.",
+        "mountFailed": "The folder couldn't be mounted: {reason}",
+        "credentialTooLong": "A mount credential is too long for macOS's WebDAV client",
+        "passwordRefused": "the computer refused this folder session's password",
+        "mountStopped": "mount_webdav was stopped ({signal})",
+        "mountStoppedNoCode": "mount_webdav was stopped (no exit code)",
+        "mountExited": "mount_webdav exited with error {code}"
+    },
+    "quit": {
+        "title": "Are you sure?",
+        "bodyDaemon": "Panels keep running, because this computer's server daemon runs on its own.",
+        "bodyOpen": "Quitting Paperboard will quit all panels, their services, and will make this computer unreachable.",
+        "body": "Quitting Paperboard will quit all panels and their services.",
+        "confirm": "Quit",
+        "failed": "Paperboard didn't quit",
+        "failedBody": "It couldn't ask whether to: {reason}"
+    },
+    "mainWindow": {
+        "linkFailed": "Paperboard couldn't open that link",
+        "loadFailed": "Paperboard couldn't load its window",
+        "appData": "Paperboard's app data",
+        "openInBrowserTask": "Open Paperboard in your default browser",
+        "startFailed": "Paperboard couldn't start",
+        "settingsUnreadable": "Paperboard couldn't read {path}: {reason}",
+        "dataFolderFailed": "Paperboard couldn't make its data folder {path}: {reason}. Check that the disk has room and that you can write there, then start Paperboard again."
+    },
+    "ask": {
+        "noWindow": "there's no window to ask in",
+        "answered": "That question was already answered, or never asked",
+        "otherWindow": "Only the window that was asked can answer"
+    },
+    "tray": {
+        "open": "Open Paperboard",
+        "openInBrowser": "Open in Browser",
+        "quit": "Quit Paperboard",
+        "countUnavailable": "Paperboard · running panel count unavailable",
+        "running": {
+            "one": "Paperboard · {count} panel running",
+            "other": "Paperboard · {count} panels running"
+        }
+    },
+    "issueSend": {
+        "empty": "Say what went wrong first.",
+        "tooLong": "An issue holds at most {count} characters.",
+        "overLimit": "The diagnostics are over the issues service's limit.",
+        "overLimitWithoutLog": "The diagnostics are over the issues service's limit even without log lines.",
+        "unreachable": "Couldn't reach Paperboard's issues service: {reason}",
+        "status": "Paperboard's issues service answered HTTP {status}."
+    },
+    "loginItem": {
+        "approve": "Allow Paperboard in System Settings › General › Login Items, then it starts when you log in.",
+        "macAddFailed": "macOS wouldn't add Paperboard to your login items. You can add it yourself in System Settings › General › Login Items.",
+        "macRemoveFailed": "macOS wouldn't remove Paperboard from your login items. You can remove it yourself in System Settings › General › Login Items.",
+        "windowsAddFailed": "Windows wouldn't start Paperboard when you sign in.",
+        "windowsRemoveFailed": "Windows wouldn't stop starting Paperboard when you sign in."
+    },
+    "permissionHost": {
+        "noSettings": "This system has no privacy settings for Paperboard",
+        // {permission} is a permission's id, such as camera or microphone
+        "noSetting": "This system has no {permission} privacy setting",
+        "unreadable": "Panel permissions couldn't be read from {path}: {reason}",
+        "badJson": "Panel permissions in {path} aren't valid JSON: {reason}",
+        "noPanels": "Panel permissions in {path} have no \"panels\" object"
+    },
+    "dataDirMove": {
+        "diskFull": "The disk is full.",
+        "notWritable": "You can't write in that folder.",
+        "readOnly": "That disk is read-only.",
+        "missing": "{path} isn't there.",
+        // a reason from the system, made a sentence
+        "reason": "{reason}.",
+        "sameFolder": "That's the folder Paperboard uses now.",
+        "insideCurrent": "That folder is inside the one Paperboard uses now.",
+        "currentInside": "The folder Paperboard uses now is inside that one.",
+        "unreadable": "That folder can't be read.",
+        "fullPath": "Choose a full folder path.",
+        "isFile": "That's a file, not a folder.",
+        "notEmpty": "Choose an empty folder to move into.",
+        "otherFiles": "That folder holds other files. Choose an empty folder, or one Paperboard used before.",
+        "cannotWrite": "You can't write in {path}.",
+        "otherFilesNow": "{path} has other files in it now.",
+        "notEmptyAnymore": "{path} isn't empty anymore.",
+        "stillThere": "{reason} Your data is still where it was.",
+        "stillThereLeft": "{reason} Your data is still where it was. What was copied to {path} couldn't be removed: {cleanup} You can delete it yourself.",
+        "leftovers": "Some files were left in {path}. {reason} You can delete them yourself.",
+        "notMovable": "This Paperboard folder can't be changed here.",
+        "stopFirst": "Stop what's running in {owners} first.",
+        "moving": "Moving your data",
+        "waitingToClose": "Waiting for Paperboard to close.",
+        "gettingReady": "Getting ready…",
+        "counting": "Counting files…",
+        "progress": "{done} of {total} files",
+        "failed": "Your data wasn't moved",
+        "moved": "Your data was moved",
+        "open": "Open Paperboard",
+        "cancelFailed": "Couldn't cancel the move",
+        "openFailed": "Couldn't open Paperboard"
+    },
+    "appUpdater": {
+        "noPermission": "The update wasn't installed: you didn't give permission to install it.",
+        "noAgent": "The update wasn't installed: this computer couldn't ask you for permission (no authentication agent is running).",
+        "toolStopped": "The update wasn't installed: {tool} stopped with code {code}.",
+        "noChecksum": "The latest release lists no checksum for {file}",
+        "downloadFailed": "Could not download {file}: HTTP {status}",
+        "tooLarge": "{file} is larger than a Paperboard package can be",
+        "checksumMismatch": "The downloaded {file} doesn't match its checksum (expected {expected}, got {actual})",
+        "notDownloaded": "No app update has been downloaded",
+        "noInstaller": "This computer has no way to install a .{type} package itself",
+        "changed": "The update wasn't installed: the downloaded {file} changed since it was checked (expected {expected}, got {actual}). It will download again.",
+        "runFailed": "The update wasn't installed: couldn't run {tool} ({reason})",
+        "notBuiltLinux": "Paperboard is not built for Linux {arch}",
+        "notBuiltWindows": "Paperboard is not built for Windows {arch}",
+        "stopped": "App updater has stopped",
+        "unavailable": "Automatic updates are unavailable for this installation. Download the latest Paperboard installer.",
+        "timedOut": "The app update timed out. Check your connection and try again.",
+        "couldNotFinish": "The update could not finish",
+        "feedStatus": "Could not check app updates: {url} answered HTTP {status}",
+        "feedEmpty": "Could not check app updates: {url} answered nothing",
+        "feedTooLarge": "Could not check app updates: {url} is larger than 64 KiB",
+        "badVersion": "The app update version is invalid"
+    },
+    "updater": {
+        "didNotLook": "Paperboard didn't look for updates: {reason}",
+        "checkFailed": "Paperboard could not check for updates: {reason}",
+        "appFailed": "Paperboard itself didn't update: {reason}",
+        "updateFailed": "the update failed",
+        "recordFailed": "Paperboard could not record this update check: {reason}",
+        "unreachable": {
+            "one": "Paperboard could not reach {count} computer to check for updates.",
+            "other": "Paperboard could not reach {count} computers to check for updates."
+        },
+        "panelsUnchecked": {
+            "one": "Paperboard could not check {count} panel for updates ({reason}).",
+            "other": "Paperboard could not check {count} panels for updates ({reason})."
+        },
+        "refused": {
+            "one": "Paperboard refused {count} update it could not verify ({reason}).",
+            "other": "Paperboard refused {count} updates it could not verify ({reason})."
+        },
+        "itemFailed": "{name} didn't update: {reason}"
+    },
+    "updateHolds": {
+        "localDidNotSay": "This computer didn't say which updates wait on it: {reason}.",
+        "didNotSay": "{name} didn't say which updates wait on it: {reason}.",
+        "checkFailed": "Couldn't check whether {name} can update now: {reason}.",
+        "checkFailedOn": "Couldn't check whether {name} on {computer} can update now: {reason}.",
+        "noneChosen": "No update was chosen",
+        "notWaiting": "That update is no longer waiting"
+    },
+    "updatePlan": {
+        "noChecksum": "{name}: the registry gave no checksum",
+        "serverVersionUnknown": "Paperboard Server on {computer}: its installed version is unknown",
+        "serverNoChecksum": "Paperboard Server on {computer}: the registry gave no checksum",
+        "serverUnsigned": "Paperboard Server on {computer}: the release is not signed"
+    },
+    "updateQueue": {
+        "alreadyListed": "Part of that update is already in the list",
+        "separateComputers": "Updates on different computers stop separately",
+        "packageNoChecksum": "Install refused for package \"{id}\": update task carries no sha256 checksum",
+        "serverNoChecksum": "Install refused for Paperboard Server update on {computer}: update task carries no sha256 checksum",
+        "serverUnsigned": "Install refused for Paperboard Server update on {computer}: the release is not signed",
+        "serverNoDownload": "Install refused for Paperboard Server update on {computer}: the release has no download address",
+        "serverNoReport": "Paperboard Server update to {version} on {computer} did not report back"
+    },
+    "signedOut": {
+        // {command} is the paperboard --web command
+        "waysIn": "On the computer running Paperboard, choose “Open in Browser” from Paperboard's icon in the taskbar or menu bar, or run {command}.",
+        "linkTitle": "This sign-in link doesn't work anymore",
+        "linkWhy": "A sign-in link works once, for five minutes.",
+        "endedTitle": "This browser was signed out",
+        "endedWhy": "It signed out here or in another tab, or its sign-in expired after 30 days.",
+        "title": "Open Paperboard from Paperboard",
+        "why": "This browser isn't signed in."
+    }
+}

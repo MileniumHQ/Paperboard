@@ -2,6 +2,7 @@ import { type Component, createEffect, on, Show } from "solid-js";
 import { PaperError, PaperButton, PaperIcon, PaperModal } from "@mileniumhq/paperui";
 import { computerAddress, type ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
+import { t } from "../../../../shared/lang";
 
 export interface OfflineComputerModalProps {
     computer?: ComputerInfo;
@@ -39,18 +40,18 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title={`Can't reach ${props.computer?.name ?? "computer"}`}
+            title={t("offlineComputer.title", { name: props.computer?.name ?? t("offlineComputer.computer") })}
             size="small"
             footer={
                 <>
                     <PaperButton
                         variant="danger"
                         onClick={props.onForget}>
-                        Remove Computer
+                        {t("computerSettings.remove")}
                     </PaperButton>
                     <PaperButton disabled={reach.checking()} onClick={attemptReconnect}>
                         <PaperIcon>restart_alt</PaperIcon>
-                        {reach.checking() ? "Checking…" : "Try Again"}
+                        {reach.checking() ? t("computerSettings.checking") : t("offlineComputer.tryAgain")}
                     </PaperButton>
                 </>
             }
@@ -61,7 +62,7 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
                     <Show when={reach.error()}>
                         {(why) => (
                             <PaperError
-                                title={`Couldn't reach ${computer().name} ${computerAddress(computer(), { inSentence: true })}`}
+                                title={t("offlineComputer.reachFailed", { name: computer().name, address: computerAddress(computer(), { inSentence: true }) })}
                                 error={why()}
                             />
                         )}

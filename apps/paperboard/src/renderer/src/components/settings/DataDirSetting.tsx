@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { createRead, PaperButton, PaperCheckbox, PaperFlex, PaperInput, PaperModal, PaperSettingItem, showError } from "@mileniumhq/paperui";
 import { shellIpc } from "../../lib/shell";
+import { t } from "../../../../shared/lang";
 
 /**
  * Settings › General's Paperboard folder: the folder its data is in, and
@@ -12,10 +13,10 @@ export default function DataDirSetting() {
     const [open, setOpen] = createSignal(false);
     return (
         <>
-            <PaperSettingItem title="Paperboard folder" description={state.value()?.dir ?? state.error() ?? ""}>
+            <PaperSettingItem title={t("dataDir.title")} description={state.value()?.dir ?? state.error() ?? ""}>
                 <Show when={state.value()?.movable}>
-                    <PaperButton variant="outline" aria-label="Change the Paperboard folder" onClick={() => setOpen(true)}>
-                        Change
+                    <PaperButton variant="outline" aria-label={t("dataDir.changeLabel")} onClick={() => setOpen(true)}>
+                        {t("dataDir.change")}
                     </PaperButton>
                 </Show>
             </PaperSettingItem>
@@ -46,7 +47,7 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
     let asked = 0;
     async function check(): Promise<string | null> {
         const ask = ++asked;
-        const why = dir() === props.current ? "That's the folder Paperboard uses now." : await shellIpc().invoke("data-dir-check", { dir: dir(), migrate: migrate() });
+        const why = dir() === props.current ? t("dataDir.inUse") : await shellIpc().invoke("data-dir-check", { dir: dir(), migrate: migrate() });
         if (ask === asked) setRefusal(why);
         return why;
     }
@@ -61,7 +62,7 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
                     setRefusal(null);
                     return;
                 }
-                void check().catch((err) => showError("Couldn't check that folder", err));
+                void check().catch((err) => showError(t("dataDir.checkFailed"), err));
             },
             { defer: true },
         ),
@@ -69,10 +70,10 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
 
     async function choose() {
         try {
-            const picked = await shellIpc().invoke("pick-folder", { title: "Paperboard folder", defaultPath: dir() || props.current });
+            const picked = await shellIpc().invoke("pick-folder", { title: t("dataDir.title"), defaultPath: dir() || props.current });
             if (picked) setDir(picked);
         } catch (err) {
-            showError("Couldn't open the folder picker", err);
+            showError(t("dataDir.pickerFailed"), err);
         }
     }
 
@@ -84,7 +85,7 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
             if (await check()) return;
             await shellIpc().invoke("data-dir-change", { dir: dir(), migrate: migrate() });
         } catch (err) {
-            showError("Couldn't change the Paperboard folder", err);
+            showError(t("dataDir.changeFailed"), err);
         } finally {
             setRestarting(false);
         }
@@ -94,22 +95,22 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="Paperboard folder"
+            title={t("dataDir.title")}
             size="small"
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="primary" disabled={restarting()} onClick={() => void restart()}>
-                        Restart
+                        {t("dataDir.restart")}
                     </PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" gap="full" fullWidth>
                 <PaperInput
-                    label="Folder"
+                    label={t("dataDir.folder")}
                     fullWidth
                     value={dir()}
                     error={refusal() ?? undefined}
@@ -120,9 +121,9 @@ function DataDirModal(props: { open: boolean; current: string; onClose: () => vo
                         e.preventDefault();
                         void restart();
                     }}
-                    action={<PaperButton variant="outline" onClick={() => void choose()}>Choose…</PaperButton>}
+                    action={<PaperButton variant="outline" onClick={() => void choose()}>{t("dataDir.choose")}</PaperButton>}
                 />
-                <PaperCheckbox label="Migrate current directory?" description="This requires a restart." checked={migrate()} onChange={setMigrate} />
+                <PaperCheckbox label={t("dataDir.migrate")} description={t("dataDir.migrateHint")} checked={migrate()} onChange={setMigrate} />
             </PaperFlex>
         </PaperModal>
     );

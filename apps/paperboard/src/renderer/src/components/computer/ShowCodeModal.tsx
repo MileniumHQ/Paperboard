@@ -4,6 +4,7 @@ import { errorMessage } from "@mileniumhq/paperapi";
 import { computersApi } from "../../lib/shell";
 import PairingProgress from "./PairingProgress";
 import type { PairingCode, PairingState } from "../../../../shared/shellContract";
+import { t } from "../../../../shared/lang";
 
 const LOOK_MS = 1_000;
 
@@ -17,7 +18,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const hide = () => {
-        computersApi.hideCode().catch((err) => showError("The pairing code is still open on this computer", err));
+        computersApi.hideCode().catch((err) => showError(t("showCode.stillOpen"), err));
     };
 
     const look = async (current: () => boolean) => {
@@ -29,20 +30,20 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
                 if (status.paired) {
                     // it's added, whether or not the others can be seen
                     const computers = await computersApi.pairingStates().catch((err) => {
-                        showError("Couldn't see how the other computers are pairing", err);
+                        showError(t("showCode.pairingFailed"), err);
                         return [];
                     });
                     if (!current()) return;
                     setShown(null);
                     if (computers.length > 1) return void setPairing(computers);
-                    showToast({ variant: "success", title: "Computer added", message: `${status.paired} and this computer can reach each other.` });
-                } else showToast({ title: "The pairing code ended", message: "Show a new one to add a computer." });
+                    showToast({ variant: "success", title: t("showCode.added"), message: t("showCode.addedMessage", { name: status.paired }) });
+                } else showToast({ title: t("showCode.ended"), message: t("showCode.endedMessage") });
                 props.onClose();
                 return;
             }
         } catch (err) {
             if (!current()) return;
-            setFailure({ title: "Couldn't check whether the code was entered", why: errorMessage(err), retry: () => void look(current) });
+            setFailure({ title: t("showCode.lookFailed"), why: errorMessage(err), retry: () => void look(current) });
             return;
         }
         timer = setTimeout(() => void look(current), LOOK_MS);
@@ -59,7 +60,7 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             setShown(code);
             void look(current);
         } catch (err) {
-            if (current()) setFailure({ title: "Couldn't show a code", why: errorMessage(err), retry: () => void show() });
+            if (current()) setFailure({ title: t("showCode.showFailed"), why: errorMessage(err), retry: () => void show() });
         }
     };
 
@@ -82,17 +83,17 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
         <PaperModal
             open={props.open}
             onClose={() => props.onClose()}
-            title={pairing() ? "Pairing Your Computers" : "Add this computer"}
+            title={pairing() ? t("showCode.pairingTitle") : t("showCode.title")}
             size="small"
-            footer={<PaperButton variant={pairing() ? "primary" : undefined} onClick={() => props.onClose()}>{pairing() ? "Done" : "Cancel"}</PaperButton>}
+            footer={<PaperButton variant={pairing() ? "primary" : undefined} onClick={() => props.onClose()}>{pairing() ? t("common.done") : t("common.cancel")}</PaperButton>}
         >
             <Show when={failure()}>
-                {(failed) => <PaperError title={failed().title} error={failed().why} action={{ label: "Try again", onClick: failed().retry }} />}
+                {(failed) => <PaperError title={failed().title} error={failed().why} action={{ label: t("common.tryAgain"), onClick: failed().retry }} />}
             </Show>
             {/* not as the dialog leaves */}
             <Show when={props.open && !shown() && !pairing() && !failure()}>
                 <PaperFlex direction="column" padding="full">
-                    <PaperLoader percent={0} loaderStatus="indeterminate" label="Getting a code..." />
+                    <PaperLoader percent={0} loaderStatus="indeterminate" label={t("showCode.getting")} />
                 </PaperFlex>
             </Show>
             <Show when={pairing()}>
@@ -105,9 +106,10 @@ const ShowCodeModal: Component<{ open: boolean; onClose: () => void }> = (props)
             <Show when={shown()}>
                 {(code) => (
                     <PaperFlex direction="column" align="center" gap="full" padding="full">
-                        <PaperText preset="title" aria-label={`Code ${code().code.split("").join(" ")}`}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
+                        <PaperText preset="title" aria-label={t("showCode.codeLabel", { code: code().code.split("").join(" ") })}>{`${code().code.slice(0, 3)} ${code().code.slice(3)}`}</PaperText>
                         <PaperText preset="hint" style={{ "text-align": "center" }}>
-                            On the other computer, open Settings, choose Add Computer, pick {code().name} ({code().address}), and enter this code. It ends in 10 minutes. <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">How pairing works</PaperLink>
+                            {t("showCode.hint", { name: code().name, address: code().address })}{" "}
+                            <PaperLink href="https://paperboard.dev/docs/paperboard/pairing/" target="_blank">{t("showCode.howPairing")}</PaperLink>
                         </PaperText>
                     </PaperFlex>
                 )}

@@ -21,6 +21,7 @@ import type { Graphics } from "../../shared/graphics";
 import { isListingFilePath, LISTING_FILE_MAX_BYTES } from "../../shared/listingFile";
 import type { BrowserShellCall } from "../../shared/shellContract";
 import type { CallHandlers } from "./shellServer";
+import { t } from "../../shared/lang";
 
 export interface ShellHandlerDeps {
     appVersion: () => string;
@@ -88,7 +89,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             // a daemon that didn't start may start now: this try's error, not the last one's
             if (!local.getLocalCredentials()) await local.connect();
             const creds = local.getLocalCredentials();
-            if (!creds) throw new Error(local.getStatus().error ?? "Paperboard Server isn't ready yet. Try again in a moment.");
+            if (!creds) throw new Error(local.getStatus().error ?? t("shellHandlers.serverNotReady"));
             return { ...creds, computerId: "local" };
         },
 
@@ -150,7 +151,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
                 const res = await openRemoteFolder(computerId, cleanPanelId ?? undefined);
                 if (!res.ok) {
                     logger.warn(`[Shell] open-panel-folder (remote ${computerId}) failed:`, res.error);
-                    return { opened: false, error: res.error ?? "The folder couldn't be opened." };
+                    return { opened: false, error: res.error ?? t("shellHandlers.folderNotOpened") };
                 }
                 return { opened: true };
             }
@@ -159,7 +160,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
                 ensureDir(dir);
             } catch (err: any) {
                 logger.warn("[Shell] open-panel-folder failed:", err?.message ?? err);
-                return { opened: false, error: `${dir} couldn't be created: ${err?.message ?? err}` };
+                return { opened: false, error: t("shellHandlers.folderNotCreated", { path: dir, reason: String(err?.message ?? err) }) };
             }
             // the file manager reports failure as a message, not a throw
             const failure = await deps.openPath(dir);
@@ -189,7 +190,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             if (typeof text !== "string") throw new Error("Invalid parameter: text");
             if (detailsId !== null && typeof detailsId !== "string") throw new Error("Invalid parameter: detailsId");
             const details = detailsId === null ? "" : gathered.get(detailsId);
-            if (details === undefined) throw new Error("The logs shown are out of date. Reopen Report an Issue and try again.");
+            if (details === undefined) throw new Error(t("shellHandlers.logsOutOfDate"));
             await deps.sendIssue(text, details);
             if (detailsId !== null) gathered.delete(detailsId);
         },

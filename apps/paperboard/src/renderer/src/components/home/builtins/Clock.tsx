@@ -1,6 +1,7 @@
 import { type Component, createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import type { BuiltinWidgetProps } from "./types";
 import styles from "./Builtins.module.css";
+import { t } from "../../../../../shared/lang";
 
 // The time. 2×1 and 4×1 are digital; 2×2 is a clock face. It ticks only
 // while it is on screen.
@@ -39,7 +40,7 @@ const Clock: Component<BuiltinWidgetProps> = (props) => {
                 </div>
             }
         >
-            <ClockFace now={now()} label={`${time()}, ${weekday()}, ${day()}`} />
+            <ClockFace now={now()} label={t("widgets.clock.label", { time: time(), weekday: weekday(), day: day() })} />
         </Show>
     );
 };

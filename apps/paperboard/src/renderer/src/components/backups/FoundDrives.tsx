@@ -3,6 +3,7 @@ import { PaperButton, PaperFlex, PaperList, PaperListItem, PaperSectionHeader, P
 import { backupLocationsApi, devicesApi, errorMessage, type FoundDrive } from "@mileniumhq/paperapi";
 import { deviceLocationLabel } from "./locationLabel";
 import { LocationLogo } from "./providers";
+import { t } from "../../../../shared/lang";
 
 /** a computer that can be asked, as the page knows it */
 export interface AskedComputer {
@@ -52,7 +53,7 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
             {(found) => (
                 <Show when={found().drives.length > 0 || found().unreachable.length > 0}>
                     <PaperFlex direction="column" gap="half" fullWidth>
-                        <PaperSectionHeader title="Storage Devices With Backups" />
+                        <PaperSectionHeader title={t("foundDrives.title")} />
                         <Show when={found().drives.length > 0}>
                             <PaperList selectable={false} standalone>
                                 <For each={found().drives}>
@@ -64,7 +65,7 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
                             </PaperList>
                         </Show>
                         <For each={found().unreachable}>
-                            {(computer) => <PaperText preset="hint" inset>Couldn't look at {computer.name}'s storage devices: {computer.error}</PaperText>}
+                            {(computer) => <PaperText preset="hint" inset>{t("foundDrives.lookFailed", { name: computer.name, reason: computer.error })}</PaperText>}
                         </For>
                     </PaperFlex>
                 </Show>
@@ -76,12 +77,12 @@ const FoundDrives: Component<{ computers: readonly AskedComputer[]; locationsOf:
 /** One found drive, with its own action: Add, or Use Here for another computer's. */
 const FoundDriveRow: Component<{ drive: Found; takenLabels: readonly string[]; onAdded: () => Promise<void> }> = (props) => {
     const using = createAction();
-    const where = () => (props.drive.computer.isLocal ? "this computer" : props.drive.computer.name);
-    const verb = () => (props.drive.location ? (props.drive.computer.isLocal ? "Use Here" : `Use on ${props.drive.computer.name}`) : "Add");
+    const where = () => (props.drive.computer.isLocal ? t("panels.thisComputer") : props.drive.computer.name);
+    const verb = () => (props.drive.location ? (props.drive.computer.isLocal ? t("foundDrives.useHere") : t("foundDrives.useOn", { name: props.drive.computer.name })) : t("library.add"));
     const add = () => {
         const drive = props.drive;
         const location = drive.location;
-        return using.run(location ? `Couldn't use ${location.label} on ${where()}` : `Couldn't add ${drive.name}`, async () => {
+        return using.run(location ? t("foundDrives.useFailed", { name: location.label, computer: where() }) : t("library.addFailed", { name: drive.name }), async () => {
             if (location) await backupLocationsApi.useHere(location.id, drive.computer.id);
             else await backupLocationsApi.add({ kind: "device", label: deviceLocationLabel(drive.name, props.takenLabels), deviceId: drive.deviceId }, drive.computer.id);
             // busy until the list no longer offers it
@@ -92,7 +93,7 @@ const FoundDriveRow: Component<{ drive: Found; takenLabels: readonly string[]; o
         <PaperListItem
             value={props.drive.key}
             icon={<LocationLogo kind="device" />}
-            description={props.drive.location ? `${props.drive.location.detail}, plugged into ${where()}` : `Plugged into ${where()}`}
+            description={props.drive.location ? t("foundDrives.detailPlugged", { detail: props.drive.location.detail, computer: where() }) : t("foundDrives.plugged", { computer: where() })}
             actions={
                 <PaperButton size="small" variant="primary" busy={using.busy()} onClick={() => void add()}>
                     {verb()}

@@ -12,6 +12,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { promisify } from "util";
+import { t } from "../shared/lang";
 
 // platforms with a credential-safe way to open a remote folder
 export function remoteFolderSupported(platform: NodeJS.Platform): boolean {
@@ -91,7 +92,7 @@ export function buildMacMountArgs(port: number, mountPoint: string): string[] {
 export function macMountCredentials(user: string, pass: string): Buffer {
     const fields = [user, pass, "", ""].map((text) => Buffer.from(text, "utf8"));
     // webdavfs refuses a field of WEBDAV_MAX_USERNAME_LEN (256) bytes or more
-    for (const field of fields) if (field.length >= 256) throw new Error("A mount credential is too long for macOS's WebDAV client");
+    for (const field of fields) if (field.length >= 256) throw new Error(t("remoteFolder.credentialTooLong"));
     const parts: Buffer[] = [];
     for (const field of [...fields, Buffer.alloc(0)]) {
         const length = Buffer.alloc(4);
@@ -103,9 +104,9 @@ export function macMountCredentials(user: string, pass: string): Buffer {
 
 // what a failed mount_webdav exit says: it exits with the errno of the failure
 function macMountFailure(code: number | null, signal: NodeJS.Signals | null): string {
-    if (code === 80) return "the computer refused this folder session's password";
-    if (code === null) return `mount_webdav was stopped (${signal ?? "no exit code"})`;
-    return `mount_webdav exited with error ${code}`;
+    if (code === 80) return t("remoteFolder.passwordRefused");
+    if (code === null) return signal ? t("remoteFolder.mountStopped", { signal }) : t("remoteFolder.mountStoppedNoCode");
+    return t("remoteFolder.mountExited", { code: String(code) });
 }
 
 // The credential reaches mount_webdav as an open file that is already

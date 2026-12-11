@@ -17,6 +17,7 @@ import {
 } from "@mileniumhq/paperui";
 import { MAX_TEXT_LENGTH } from "issues/shared";
 import { shellIpc } from "../../lib/shell";
+import { t } from "../../../../shared/lang";
 
 /**
  * Report an Issue: the person says what went wrong, and it goes to
@@ -40,14 +41,14 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
 
     const submit = () => {
         if (!ready() || send.busy()) return;
-        void send.run("Couldn't send the issue", async () => {
+        void send.run(t("issueReport.sendFailed"), async () => {
             // the id of the gather the person saw, so main sends that very text
             await shellIpc().invoke("issue-send", { text: text(), detailsId: includeDetails() ? details.value()!.id : null });
             batch(() => {
                 setText("");
                 props.onClose();
             });
-            showToast({ variant: "success", title: "Issue sent", message: "Thanks for telling us." });
+            showToast({ variant: "success", title: t("issueReport.sent"), message: t("issueReport.thanks") });
         });
     };
 
@@ -55,16 +56,16 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
         // omitting onClose while sending blocks Esc, backdrop, and the X button
         <PaperModal
             open={props.open}
-            title="Report an Issue"
+            title={t("help.report")}
             onClose={send.busy() ? undefined : props.onClose}
             footer={
                 <>
                     <PaperButton variant="text" disabled={send.busy()} onClick={() => props.onClose()}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperEffect variant="primary">
                         <PaperButton disabled={!ready() || send.busy()} onClick={submit}>
-                            {send.busy() ? "Sending..." : "Send"}
+                            {send.busy() ? t("issueReport.sending") : t("issueReport.send")}
                         </PaperButton>
                     </PaperEffect>
                 </>
@@ -72,8 +73,8 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
         >
             <PaperFlex direction="column" gap="full">
                 <PaperInput
-                    label="What went wrong?"
-                    placeholder="What happened, and what you expected"
+                    label={t("issueReport.whatWentWrong")}
+                    placeholder={t("issueReport.whatWentWrongHint")}
                     autofocus
                     multiline
                     rows={6}
@@ -88,28 +89,28 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
                         checked={includeDetails()}
                         onChange={setIncludeDetails}
                         disabled={send.busy()}
-                        label="Include logs and panel versions"
-                        description="Recent warnings, errors and log lines, and this computer's panels. Paths, names, addresses and keys are removed."
+                        label={t("issueReport.includeDetails")}
+                        description={t("issueReport.includeDetailsHint")}
                     />
                     <Show when={includeDetails() && details.error()}>
                         <PaperError
-                            title="Couldn't gather the logs"
+                            title={t("issueReport.gatherFailed")}
                             error={details.error()}
-                            action={{ label: "Try again", disabled: details.loading(), onClick: () => void details.reload() }}
+                            action={{ label: t("common.tryAgain"), disabled: details.loading(), onClick: () => void details.reload() }}
                         />
                     </Show>
-                    <PaperCollapsible title="See what's sent" icon="visibility">
+                    <PaperCollapsible title={t("issueReport.seeSent")} icon="visibility">
                         <Switch>
                             <Match when={!includeDetails()}>
                                 <PaperCode block wrap language="text">
-                                    Nothing: the logs and panel versions are left out.
+                                    {t("issueReport.nothingSent")}
                                 </PaperCode>
                             </Match>
                             <Match when={details.error()}>
-                                <PaperText preset="hint">The logs couldn't be gathered, so there is nothing to show yet.</PaperText>
+                                <PaperText preset="hint">{t("issueReport.nothingToShow")}</PaperText>
                             </Match>
                             <Match when={!gathered()}>
-                                <PaperLoader loaderStatus="indeterminate" centered delay={150} label="Gathering logs..." />
+                                <PaperLoader loaderStatus="indeterminate" centered delay={150} label={t("issueReport.gathering")} />
                             </Match>
                             <Match when={details.value()}>
                                 {(attached) => (
@@ -123,7 +124,7 @@ export default function IssueReport(props: { open: boolean; onClose: () => void 
                         </Switch>
                     </PaperCollapsible>
                 </PaperFlex>
-                <PaperText preset="hint">Goes to Paperboard's maintainer with this app's version and your operating system.</PaperText>
+                <PaperText preset="hint">{t("issueReport.goesTo")}</PaperText>
             </PaperFlex>
         </PaperModal>
     );

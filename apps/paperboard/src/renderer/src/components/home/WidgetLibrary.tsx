@@ -24,11 +24,12 @@ import {
 import type { ComputerInfo } from "../../lib/shell";
 import PanelIcon from "../computer/PanelIcon";
 import type { LoadQueue } from "../../lib/loadQueue";
-import { BUILTIN_WIDGETS, BuiltinView, builtinWidget } from "./builtins";
+import { BuiltinView, builtinWidget, builtinWidgets } from "./builtins";
 import { namesComputer } from "./builtins/systemFigures";
 import PanelWidgetFrame, { type FrameFacts } from "./PanelWidgetFrame";
 import paperboardIcon from "../../assets/Paperboard.png";
 import styles from "./Home.module.css";
+import { t } from "../../../../shared/lang";
 
 /** One widget, at one size, ready to place. */
 export type LibraryEntry = {
@@ -115,7 +116,7 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
     });
     const openName = () => {
         const source = open();
-        return source?.kind === "panel" ? (panelOf(source.panelId)?.name ?? source.panelId) : "Paperboard";
+        return source?.kind === "panel" ? (panelOf(source.panelId)?.name ?? source.panelId) : "Paperboard"; // strings: brand name
     };
     let root: HTMLElement | undefined;
     let backButton: HTMLButtonElement | undefined;
@@ -142,31 +143,31 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
     });
 
     return (
-        <aside ref={root} class={styles.library} classList={{ [styles.librarySheet]: props.sheet }} aria-label="Widget gallery">
+        <aside ref={root} class={styles.library} classList={{ [styles.librarySheet]: props.sheet }} aria-label={t("widgetLibrary.label")}>
             <div class={styles.libraryHeader}>
                 <Show when={choosing() && open()}>
-                    <PaperButton ref={backButton} size="small" variant="text" icon onClick={closeSource} aria-label="Back to all widgets">
+                    <PaperButton ref={backButton} size="small" variant="text" icon onClick={closeSource} aria-label={t("widgetLibrary.back")}>
                         arrow_back
                     </PaperButton>
                 </Show>
                 <div class={styles.libraryTitle}>
-                    <PaperText preset="heading">{choosing() && open() ? openName() : "Add widgets"}</PaperText>
+                    <PaperText preset="heading">{choosing() && open() ? openName() : t("home.addWidgets")}</PaperText>
                     <PaperText preset="hint">
                         {open()
                             ? props.sheet
-                                ? "Hold to place on Home, or tap to add"
-                                : "Drag onto Home, or click to add"
-                            : "Choose where a widget comes from"}
+                                ? t("widgetLibrary.holdToPlace")
+                                : t("widgetLibrary.dragToPlace")
+                            : t("widgetLibrary.chooseSource")}
                     </PaperText>
                 </div>
                 {/* a sheet is closed by its own button; Home's toolbar has Done */}
                 <Show when={!props.sheet}>
-                    <PaperButton ref={(el: HTMLButtonElement) => props.doneRef?.(el)} size="small" variant="primary" onClick={props.onDone}>Done</PaperButton>
+                    <PaperButton ref={(el: HTMLButtonElement) => props.doneRef?.(el)} size="small" variant="primary" onClick={props.onDone}>{t("common.done")}</PaperButton>
                 </Show>
             </div>
             <Show when={props.full}>
                 <div class={styles.libraryNote}>
-                    <PaperText preset="hint">Home is full. Remove a widget to add another.</PaperText>
+                    <PaperText preset="hint">{t("widgetLibrary.full")}</PaperText>
                 </div>
             </Show>
 
@@ -187,8 +188,8 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                             <SourceRow
                                 key="paperboard"
                                 icon={<PaperIcon src={paperboardIcon} alt="" />}
-                                name="Paperboard"
-                                detail={BUILTIN_WIDGETS.filter((w) => !w.unlisted).map((w) => w.declaration.name).join(", ")}
+                                name="Paperboard" /* strings: brand name */
+                                detail={builtinWidgets().filter((w) => !w.unlisted).map((w) => w.declaration.name).join(t("common.listSeparator"))}
                             />
                             <For each={panelIds()}>
                                 {(panelId) => (
@@ -207,8 +208,8 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                             <For each={failedComputers()}>
                                 {(computer) => (
                                     <div class={styles.libraryNote}>
-                                        <PaperText preset="hint">Widgets from {computer.name} didn't load.</PaperText>
-                                        <PaperButton size="tiny" variant="text" onClick={() => props.onRetry(computer.id)}>Retry</PaperButton>
+                                        <PaperText preset="hint">{t("widgetLibrary.sourceFailed", { name: computer.name })}</PaperText>
+                                        <PaperButton size="tiny" variant="text" onClick={() => props.onRetry(computer.id)}>{t("common.retry")}</PaperButton>
                                     </div>
                                 )}
                             </For>
@@ -221,12 +222,12 @@ const WidgetLibrary: Component<WidgetLibraryProps> = (props) => {
                         <Show
                             when={source().kind === "panel" && (source() as Extract<Source, { kind: "panel" }>).panelId}
                             fallback={
-                                <For each={BUILTIN_WIDGETS.map((w) => w.declaration)}>
+                                <For each={builtinWidgets().map((w) => w.declaration)}>
                                     {(widget) => (
                                         <WidgetCard
                                             {...props}
                                             widget={widget}
-                                            sourceName="Paperboard"
+                                            sourceName="Paperboard" /* strings: brand name */
                                             home={localId()}
                                             // CPU and its like show one computer: the computers are what they offer
                                             homes={builtinWidget(widget.id)?.perComputer ? props.computers.map(({ id }) => id) : [localId()]}
@@ -426,7 +427,7 @@ const WidgetCard: Component<
                     class={styles.preview}
                     style={{ width: `${real().w * scale()}px`, height: `${real().h * scale()}px` }}
                     disabled={unavailable()}
-                    aria-label={`Add ${props.widget.name}, ${sizeLabel(size())}`}
+                    aria-label={t("widgetLibrary.add", { name: props.widget.name, size: sizeLabel(size()) })}
                     onPointerDown={(e) => {
                         if (e.button === 0 && !unavailable()) props.onStartDrag(entry(), e);
                     }}
@@ -461,7 +462,7 @@ const WidgetCard: Component<
                                                 revision={props.frameFacts(panelEntry().computerId, panelEntry().panelId).revision}
                                                 size={parsed()}
                                                 visible={props.visible}
-                                                label={`${props.widget.name} preview`}
+                                                label={t("widgetLibrary.preview", { name: props.widget.name })}
                                                 queue={props.queue}
                                             />
                                             );
@@ -492,7 +493,7 @@ const WidgetCard: Component<
                 </div>
             </div>
             <Show when={props.widget.sizes.length > 1}>
-                <div class={styles.chipRow} role="group" aria-label={`${props.widget.name} size`}>
+                <div class={styles.chipRow} role="group" aria-label={t("widgetLibrary.size", { name: props.widget.name })}>
                     <For each={props.widget.sizes}>
                         {(option) => {
                             const shape = declaredSize(option);
@@ -520,8 +521,8 @@ const WidgetCard: Component<
                 </div>
             </Show>
             <Show when={perComputer() && props.homes.length > 1}>
-                <div class={styles.optionRow} role="group" aria-label="Computer">
-                    <PaperText preset="hint">Computer</PaperText>
+                <div class={styles.optionRow} role="group" aria-label={t("widgetLibrary.computer")}>
+                    <PaperText preset="hint">{t("widgetLibrary.computer")}</PaperText>
                     <PaperSelectMenu name={`${previewId}-computer`} fullWidth value={computer()} onValueChange={(value) => setPickedComputer(String(value))}>
                         <For each={props.homes}>
                             {(id) => <PaperSelectMenuItem value={id}>{props.computers.find((c) => c.id === id)?.name ?? id}</PaperSelectMenuItem>}
@@ -539,7 +540,7 @@ const WidgetCard: Component<
                             value={chosenAt(index())?.key}
                             onValueChange={(value) => setPicked((previous) => ({ ...previous, [option.id]: String(value) }))}
                             disabled={listOf(index()).length === 0}
-                            placeholder={phase() === "loading" ? "Loading…" : "Nothing to choose yet"}
+                            placeholder={phase() === "loading" ? t("common.loading") : t("widgetLibrary.nothingYet")}
                         >
                             <Index each={listOf(index())}>
                                 {(choice) => <PaperSelectMenuItem value={choice().key}>{choice().label}</PaperSelectMenuItem>}
@@ -551,9 +552,9 @@ const WidgetCard: Component<
             <For each={choices.value()?.silent ?? []}>
                 {(id) => (
                     <div class={styles.optionNote} role="status">
-                        <PaperText preset="hint">{props.computers.find((c) => c.id === id)?.name ?? id} didn't answer, so what it has isn't listed.</PaperText>
+                        <PaperText preset="hint">{t("widgetLibrary.silent", { name: props.computers.find((c) => c.id === id)?.name ?? id })}</PaperText>
                         <PaperButton size="tiny" variant="text" onClick={() => void choices.reload()}>
-                            Retry
+                            {t("common.retry")}
                         </PaperButton>
                     </div>
                 )}
@@ -562,11 +563,11 @@ const WidgetCard: Component<
                 <div class={styles.optionNote} role={phase() === "failed" ? "alert" : "status"}>
                     <PaperText preset={phase() === "failed" ? "error" : "hint"}>
                         {phase() === "failed"
-                            ? `Couldn't load this widget's choices: ${choices.error()}`
-                            : `There is nothing to choose yet. Set this up in ${entry().sourceName}, then check again.`}
+                            ? t("widgetLibrary.choicesFailed", { reason: choices.error()! })
+                            : t("widgetLibrary.nothingToChoose", { source: entry().sourceName })}
                     </PaperText>
                     <PaperButton size="tiny" variant="text" onClick={() => void choices.reload()}>
-                        {phase() === "failed" ? "Retry" : "Check again"}
+                        {phase() === "failed" ? t("common.retry") : t("widgetLibrary.checkAgain")}
                     </PaperButton>
                 </div>
             </Show>

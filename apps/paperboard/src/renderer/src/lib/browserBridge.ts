@@ -4,6 +4,7 @@
 // handler's message exactly like a failed ipcRenderer.invoke.
 import type { ShellWire } from "../../../shared/shellContract";
 import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../../../shared/browserBridgeKey";
+import { t } from "../../../shared/lang";
 
 // localStorage is this origin's alone (its port included), unlike the cookie
 const BRIDGE_KEY_STORE = "paperboard.bridgeKey";
@@ -41,7 +42,7 @@ export function bridgeKeyAdopted(): Promise<void> {
         history.replaceState(history.state, "", location.pathname + location.search);
         const check = await fetch(KEY_CHECK, { method: "POST", headers: { "Content-Type": "application/json", [BRIDGE_KEY_HEADER]: given }, body: "{}" });
         if (check.ok) localStorage.setItem(BRIDGE_KEY_STORE, given);
-        else if (check.status !== 401) throw new Error(`Paperboard couldn't check this tab's sign-in: HTTP ${check.status} ${await check.text()}`);
+        else if (check.status !== 401) throw new Error(t("browserBridge.checkFailed", { status: check.status, body: await check.text() }));
     })();
     return adopted;
 }

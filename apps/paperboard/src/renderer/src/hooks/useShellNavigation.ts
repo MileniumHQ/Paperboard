@@ -2,6 +2,7 @@ import { batch, createEffect, createSignal, on } from "solid-js";
 import { showError } from "@mileniumhq/paperui";
 import { askPanelToLeave, unsavedPanels } from "../lib/unsavedPanels";
 import type { usePanels } from "./usePanels";
+import { t } from "../../../shared/lang";
 
 export interface ShellNavigationOptions {
     panels: ReturnType<typeof usePanels>;
@@ -94,7 +95,7 @@ export function useShellNavigation(options: ShellNavigationOptions) {
             show(computerId, panelId);
             const answer = await askPanelToLeave(key);
             if (answer.error) {
-                showError(`${panelName(computerId, panelId)} couldn't ask about its unsaved changes`, answer.error);
+                showError(t("shell.unsavedAskFailed", { name: panelName(computerId, panelId) }), answer.error);
             }
             if (!answer.leave) return false;
         }

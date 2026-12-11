@@ -8,6 +8,7 @@ import { createLocationUsage, usageText } from "./locationUsage";
 import { LocationLogo } from "./providers";
 import AddLocationModal from "./AddLocationModal";
 import FoundDrives, { type AskedComputer } from "./FoundDrives";
+import { t } from "../../../../shared/lang";
 
 // Settings' Backups page: the locations panels can keep backups in, what each
 // holds and has free, adding one, and removing one. Every paired computer has
@@ -21,7 +22,7 @@ const BackupLocations: Component<{ computers: readonly ComputerInfo[]; compact?:
             <Show
                 when={asked()?.id}
                 keyed
-                fallback={<PaperEmptyState icon="cloud_off" title="No computer can be reached" description="Backup locations show here once one of your computers is connected." />}
+                fallback={<PaperEmptyState icon="cloud_off" title={t("backups.noComputer")} description={t("backups.noComputerHint")} />}
             >
                 {(id) => <Locations computerId={id} computers={connected()} shown={props.shown} />}
             </Show>
@@ -73,12 +74,12 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
     const reconnect = async (location: BackupLocation, kind: CloudKind) => {
         // its sign-in opens a window only the app can
         if (isBrowserShell()) {
-            showToast({ variant: "warning", title: `Reconnect ${location.label} from the Paperboard app`, message: `${CLOUD_NAMES[kind]}'s sign-in can't open in browser mode.` });
+            showToast({ variant: "warning", title: t("backups.reconnectInApp", { name: location.label }), message: t("backups.reconnectInAppMessage", { service: CLOUD_NAMES[kind] }) });
             return;
         }
         const current = reconnects();
         setReconnecting(location.id);
-        await reconnection.run(`${location.label} couldn't be reconnected`, async () => {
+        await reconnection.run(t("backups.reconnectFailed", { name: location.label }), async () => {
             try {
                 await shellIpc().invoke("backup-cloud-connect", { kind, computerId: props.computerId, locationId: location.id });
                 if (current()) await load();
@@ -91,11 +92,11 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
     const cancelReconnect = async () => {
         reconnects.cancel();
         setReconnecting(null);
-        await reconnection.run("The sign-in could not be canceled", () => shellIpc().invoke("backup-cloud-cancel"));
+        await reconnection.run(t("addLocation.cancelFailed"), () => shellIpc().invoke("backup-cloud-cancel"));
     };
 
     const recover = () =>
-        recovery.run("The damaged locations file could not be set aside", async () => {
+        recovery.run(t("backups.recoverFailed"), async () => {
             await backupLocationsApi.recover(props.computerId);
             await load();
         });
@@ -103,7 +104,7 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
     const remove = async () => {
         const target = removing();
         if (!target) return;
-        await removal.run(`Couldn't remove ${target.label}`, async () => {
+        await removal.run(t("backups.removeFailed", { name: target.label }), async () => {
             await backupLocationsApi.remove(target.id, props.computerId);
             setRemoving(null);
             await load();
@@ -112,10 +113,10 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
 
     return (
         <>
-            <PaperSectionHeader title="Backup Locations">
+            <PaperSectionHeader title={t("backups.title")}>
                 <PaperButton size="small" variant="primary" disabled={Boolean(problem())} onClick={() => setAdding(true)}>
                     <PaperIcon>add</PaperIcon>
-                    Add Location
+                    {t("backups.add")}
                 </PaperButton>
             </PaperSectionHeader>
 
@@ -123,9 +124,9 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
-                            title="Couldn't load backup locations"
+                            title={t("backups.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: read.loading(), onClick: () => void load() }}
+                            action={{ label: t("common.tryAgain"), disabled: read.loading(), onClick: () => void load() }}
                         />
                     )}
                 </Show>
@@ -133,18 +134,18 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                     {(why) => (
                         <>
                             <PaperError
-                                title="The backup locations file is damaged"
+                                title={t("backups.damaged")}
                                 error={why()}
-                                action={{ label: recovering() ? "Setting Aside..." : "Set Aside and Start Fresh", disabled: recovering(), onClick: () => void recover() }}
+                                action={{ label: recovering() ? t("backups.settingAside") : t("backups.setAside"), disabled: recovering(), onClick: () => void recover() }}
                             />
                             <PaperText preset="hint" inset>
-                                Starting fresh empties this list, and panels choose a location again. Backups already at your locations are not deleted.
+                                {t("backups.setAsideHint")}
                             </PaperText>
                         </>
                     )}
                 </Show>
                 <Show when={!read.value() && !read.error()}>
-                    <PaperText preset="hint" inset>Loading locations…</PaperText>
+                    <PaperText preset="hint" inset>{t("backups.loading")}</PaperText>
                 </Show>
                 <Show when={locations()}>
                     {(all) => (
@@ -172,15 +173,15 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                                                                 disabled={reconnecting() !== null}
                                                                 onClick={() => void reconnect(location, kind())}
                                                             >
-                                                                {reconnecting() === location.id ? `Waiting for ${CLOUD_NAMES[kind()]}...` : "Reconnect"}
+                                                                {reconnecting() === location.id ? t("providers.waiting", { account: CLOUD_NAMES[kind()] }) : t("backups.reconnect")}
                                                             </PaperButton>
                                                         )}
                                                     </Show>
                                                     <Show when={reconnecting() === location.id}>
-                                                        <PaperButton size="tiny" variant="text" onClick={() => void cancelReconnect()}>Cancel</PaperButton>
+                                                        <PaperButton size="tiny" variant="text" onClick={() => void cancelReconnect()}>{t("common.cancel")}</PaperButton>
                                                     </Show>
                                                     <Show when={location.removable && reconnecting() !== location.id}>
-                                                        <PaperButton icon size="tiny" title="Remove" aria-label={`Remove ${location.label}`} onClick={() => setRemoving(location)}>
+                                                        <PaperButton icon size="tiny" title={t("computers.remove")} aria-label={t("computers.removeLabel", { name: location.label })} onClick={() => setRemoving(location)}>
                                                             delete
                                                         </PaperButton>
                                                     </Show>
@@ -196,7 +197,7 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
                     )}
                 </Show>
                 <PaperText preset="hint" inset>
-                    A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.
+                    {t("backups.hint")}
                 </PaperText>
                 {/* their devices are followed only while the page shows */}
                 <Show when={props.shown && !problem()}>
@@ -217,17 +218,17 @@ const Locations: Component<{ computerId: string; computers: readonly AskedComput
             <PaperModal
                 open={removing() !== null}
                 onClose={() => !removeBusy() && setRemoving(null)}
-                title="Remove Backup Location"
+                title={t("backups.removeTitle")}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" disabled={removeBusy()} onClick={() => setRemoving(null)}>Cancel</PaperButton>
-                        <PaperButton variant="danger" disabled={removeBusy()} onClick={() => void remove()}>{removeBusy() ? "Removing..." : "Remove"}</PaperButton>
+                        <PaperButton variant="text" disabled={removeBusy()} onClick={() => setRemoving(null)}>{t("common.cancel")}</PaperButton>
+                        <PaperButton variant="danger" disabled={removeBusy()} onClick={() => void remove()}>{removeBusy() ? t("panels.removing") : t("panels.removeButton")}</PaperButton>
                     </>
                 }
             >
                 <PaperText preset="text">
-                    Remove <strong>{removing()?.label}</strong> from all your computers? Panels using it stop making backups until you choose another location. Backups already there are not deleted.
+                    {t.parts("backups.removeBody", { name: <strong>{removing()?.label}</strong> })}
                 </PaperText>
             </PaperModal>
         </>

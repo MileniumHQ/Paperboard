@@ -4,6 +4,7 @@ import { configureHostConnection, initPaperApi, errorMessage } from "@mileniumhq
 import { PaperButton, PaperEmptyState, PaperFlex, PaperProvider } from "@mileniumhq/paperui";
 import { logToMain, shellIpc } from "./lib/shell";
 import { systemErrorWords } from "./lib/systemErrorWords";
+import { t } from "../../shared/lang";
 
 // drawn with PaperUI, which needs no server, so it follows the system theme
 function NoServer(props: { message: string }) {
@@ -12,10 +13,10 @@ function NoServer(props: { message: string }) {
             <PaperFlex center fullWidth fullHeight padding="double" role="alert">
                 <PaperEmptyState
                     icon="error"
-                    title="No local server"
-                    description={`Paperboard could not connect to its local server: ${props.message}`}
+                    title={t("noServer.title")}
+                    description={t("noServer.description", { message: props.message })}
                 >
-                    <PaperButton variant="primary" onClick={() => location.reload()}>Retry</PaperButton>
+                    <PaperButton variant="primary" onClick={() => location.reload()}>{t("common.retry")}</PaperButton>
                 </PaperEmptyState>
             </PaperFlex>
         </PaperProvider>

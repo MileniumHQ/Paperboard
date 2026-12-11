@@ -21,6 +21,7 @@ import {
 import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
 import { launchOptionsFromArgv } from "../shared/launchOptions";
 import type { FrameLook } from "@mileniumhq/paperapi/frameLook";
+import { t } from "../shared/lang";
 
 export { parsePanelHost } from "./panelAssets";
 
@@ -40,7 +41,7 @@ async function injectCraneCreds(html: string, comp: string, panelId: string): Pr
     const own = comp === "local" || connectionPool.getComputer(comp)?.peer;
     const { token: scoped, computerId } = await client.call("auth:panel-token", own ? { panelId } : { panelId, relayTo: comp });
     const creds = client.getLocalCredentials();
-    if (!creds) throw new Error("Paperboard Server on this computer isn't connected yet");
+    if (!creds) throw new Error(t("panelServe.notConnected"));
     return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped, computerId));
 }
 
@@ -165,12 +166,12 @@ async function serve(
             // an unreachable or mis-pinned computer is not a missing file
             const name = connectionPool.getComputer(comp)?.name ?? comp;
             logger.warn(`[PanelProtocol] ${name} did not serve ${cleanPanelId}/${subpath}:`, err);
-            return new Response(`${name} could not be reached: ${classifyProbeError(err)}`, { status: 502 });
+            return new Response(t("panelServe.unreachable", { name, reason: classifyProbeError(err) }), { status: 502 });
         }
         // the daemon's own reason, which the shell shows
         if (!res.ok) {
             const reason = new TextDecoder().decode(res.body).trim().slice(0, 2000) || (STATUS_CODES[res.status] ?? "Error");
-            return new Response(`${connectionPool.getComputer(comp)?.name ?? comp} refused ${cleanPanelId}/${subpath}: ${reason}`, { status: res.status });
+            return new Response(t("panelServe.refused", { name: connectionPool.getComputer(comp)?.name ?? comp, path: `${cleanPanelId}/${subpath}`, reason }), { status: res.status });
         }
         const buffer = new Uint8Array(res.body);
         const ext = path.extname(subpath).toLowerCase();

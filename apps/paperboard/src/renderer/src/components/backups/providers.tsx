@@ -10,6 +10,7 @@ import { CLOUD_NAMES, isCloudKind, type CloudKind } from "../../../../shared/clo
 import dropboxLogo from "../../assets/providers/dropbox.svg";
 import googleDriveLogo from "../../assets/providers/google-drive.svg";
 import oneDriveLogo from "../../assets/providers/onedrive.svg";
+import { t } from "../../../../shared/lang";
 
 export interface ProviderField {
     key: string;
@@ -75,51 +76,53 @@ function cloudProvider(kind: CloudKind, account: string, intro: string): BackupP
     return {
         kind,
         name: CLOUD_NAMES[kind],
-        description: `Save backups to your ${account} account`,
+        description: t("providers.cloudDescription", { account }),
         intro,
         defaultLabel: CLOUD_NAMES[kind],
         fields: [],
         needsDesktopApp: true,
-        submitLabel: `Sign In With ${account}`,
-        busyLabel: `Waiting for ${account}...`,
+        submitLabel: t("providers.signIn", { account }),
+        busyLabel: t("providers.waiting", { account }),
         connect: (v, _t, computerId) => shellIpc().invoke("backup-cloud-connect", { kind, computerId, label: v.label ?? "" }),
         cancel: () => shellIpc().invoke("backup-cloud-cancel"),
     };
 }
 
 // OneDrive can't be added yet: Paperboard has no Microsoft client to sign in with, so it isn't listed
-export const BACKUP_PROVIDERS: readonly BackupProvider[] = [
-    cloudProvider("gdrive", "Google", 'Paperboard keeps backups in a "Paperboard Backups" folder in your Drive and can\'t see your other files.'),
-    cloudProvider("dropbox", "Dropbox", 'Paperboard keeps backups in a "Paperboard Backups" folder under Apps in your Dropbox and can\'t see your other files.'),
+export const backupProviders = (): readonly BackupProvider[] => [
+    // strings: brand name
+    cloudProvider("gdrive", "Google", t("providers.gdriveIntro")),
+    // strings: brand name
+    cloudProvider("dropbox", "Dropbox", t("providers.dropboxIntro")),
     {
         kind: "device",
-        name: "Storage device",
-        description: "Save backups to a USB drive or SD card",
+        name: t("providers.device"),
+        description: t("providers.deviceDescription"),
         fields: [],
         picksDevice: true,
-        submitLabel: "Add Device",
-        busyLabel: "Adding...",
+        submitLabel: t("providers.addDevice"),
+        busyLabel: t("providers.adding"),
         connect: (v) => backupLocationsApi.add({ kind: "device", label: v.label ?? "", deviceId: v.deviceId ?? "" }, v.computer),
     },
     {
         kind: "s3",
-        name: "S3 bucket",
-        description: "Save backups to Amazon S3, R2, B2 or your own MinIO",
+        name: t("providers.s3"),
+        description: t("providers.s3Description"),
         fields: [
-            { key: "label", label: "Name" },
-            { key: "endpoint", label: "Server address" },
-            { key: "region", label: "Region" },
-            { key: "bucket", label: "Bucket name" },
-            { key: "prefix", label: "Folder (optional)" },
-            { key: "accessKeyId", label: "Access key ID" },
-            { key: "secretAccessKey", label: "Secret access key", secret: true },
+            { key: "label", label: t("providers.name") },
+            { key: "endpoint", label: t("providers.endpoint") },
+            { key: "region", label: t("providers.region") },
+            { key: "bucket", label: t("providers.bucket") },
+            { key: "prefix", label: t("providers.prefix") },
+            { key: "accessKeyId", label: t("providers.accessKeyId") },
+            { key: "secretAccessKey", label: t("providers.secretAccessKey"), secret: true },
         ],
-        toggles: [{ key: "pathStyle", label: "Self-hosted server", description: "Turn on for MinIO and other servers you run yourself" }],
-        submitLabel: "Add Bucket",
-        busyLabel: "Checking...",
-        connect: (v, t, computerId) =>
+        toggles: [{ key: "pathStyle", label: t("providers.pathStyle"), description: t("providers.pathStyleHint") }],
+        submitLabel: t("providers.addBucket"),
+        busyLabel: t("providers.checking"),
+        connect: (v, toggles, computerId) =>
             backupLocationsApi.add(
-                { kind: "s3", label: v.label ?? "", endpoint: v.endpoint ?? "", region: v.region ?? "", bucket: v.bucket ?? "", prefix: v.prefix ?? "", accessKeyId: v.accessKeyId ?? "", secretAccessKey: v.secretAccessKey ?? "", pathStyle: Boolean(t.pathStyle) },
+                { kind: "s3", label: v.label ?? "", endpoint: v.endpoint ?? "", region: v.region ?? "", bucket: v.bucket ?? "", prefix: v.prefix ?? "", accessKeyId: v.accessKeyId ?? "", secretAccessKey: v.secretAccessKey ?? "", pathStyle: Boolean(toggles.pathStyle) },
                 computerId,
             ),
     },

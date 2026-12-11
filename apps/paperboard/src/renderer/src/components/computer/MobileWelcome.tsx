@@ -11,6 +11,7 @@ import gameserverIcon from "../../assets/welcome/gameserver.png";
 import terminalIcon from "../../assets/welcome/terminal.png";
 import { logToMain } from "../../lib/shell";
 import styles from "./MobileWelcome.module.css";
+import { t } from "../../../../shared/lang";
 
 const ICONS = [paperboardIcon, gameserverIcon, terminalIcon, actionsIcon, botcreatorIcon, libraryIcon, aiIcon];
 /** ms between felt impacts, so a pile-up is a patter, not a buzz */
@@ -59,22 +60,23 @@ export default function MobileWelcome(props: {
             <main ref={field} class={styles.welcome} aria-labelledby="mobile-welcome-title">
                 <div ref={copy} class={styles.copy}>
                     <div class={styles.heading}>
+                        {/* strings: brand name */}
                         <MarketingText as="h1" id="mobile-welcome-title" text="Paperboard" size={TITLE_SIZE} />
-                        <p class={styles.subtitle}>Pair a computer to use its panels from here.</p>
+                        <p class={styles.subtitle}>{t("mobileWelcome.subtitle")}</p>
                     </div>
                     <Show when={props.loadFailed}>
                         <div class={styles.failure} role="alert">
-                            <p>Couldn't load your paired computers.</p>
+                            <p>{t("mobileWelcome.loadFailed")}</p>
                             <MarketingButton variant="text" onClick={() => props.onRetryLoad?.()}>
                                 <PaperIcon>refresh</PaperIcon>
-                                Try again
+                                {t("common.tryAgain")}
                             </MarketingButton>
                         </div>
                     </Show>
                     {/* Add Computer stays above a tossed icon, so it can always be tapped */}
                     <MarketingButton size="large" class={styles.action} onClick={() => props.onAdd()}>
                         <PaperIcon>add</PaperIcon>
-                        Add Computer
+                        {t("computers.add")}
                     </MarketingButton>
                 </div>
                 <For each={ICONS}>

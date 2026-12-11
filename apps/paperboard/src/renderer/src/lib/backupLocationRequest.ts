@@ -5,6 +5,7 @@
 // Identity comes from the frame the message arrived on; the panelId the
 // panel names must agree with it.
 import { isBackupTarget } from "@mileniumhq/paperapi";
+import { t } from "../../../shared/lang";
 
 export const BACKUP_LOCATION_REQUEST = "paperboard:backup-location";
 export const BACKUP_LOCATION_RESULT = `${BACKUP_LOCATION_REQUEST}-result`;
@@ -20,6 +21,6 @@ export function parseBackupLocationRequest(data: unknown, framePanelId: string, 
     const target = message.target;
     if (target !== undefined && !isBackupTarget(target)) return null;
     const refused =
-        message.panelId !== framePanelId ? "The panel id does not match the panel that asked" : alreadyOpen ? "The backup location window is already open" : null;
+        message.panelId !== framePanelId ? t("backupLocationRequest.wrongPanel") : alreadyOpen ? t("backupLocationRequest.alreadyOpen") : null;
     return { requestId: message.requestId, ...(target === undefined ? {} : { target }), refused };
 }

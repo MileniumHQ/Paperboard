@@ -17,6 +17,7 @@ import { BRIDGE_KEY_PARAM } from "../../../shared/browserBridgeKey";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
 import { computerNamed } from "./sharedComputer";
+import { t } from "../../../shared/lang";
 
 export const FILE_TRANSFER_REQUEST = "paperboard:file-transfer";
 export const FILE_TRANSFER_RESULT = "paperboard:file-transfer-result";
@@ -64,7 +65,7 @@ export async function runPanelFileTransfer(
     message: PanelFileTransferMessage,
 ): Promise<PanelFileTransferResult> {
     if (message.panelId !== framePanelId) {
-        return failed("invalid-request", "The panel id does not match the panel that asked");
+        return failed("invalid-request", t("backupLocationRequest.wrongPanel"));
     }
     let on: string;
     try {
@@ -104,7 +105,7 @@ async function failureFrom(res: Response): Promise<PanelFileTransferResult> {
     } catch (err) {
         logToMain("error", "The host's answer to a refused file transfer was unreadable:", err);
     }
-    return failed("failed", `The host refused the transfer (HTTP ${res.status})`);
+    return failed("failed", t("fileTransfer.refused", { status: res.status }));
 }
 
 function pickerTypes(filters: unknown): { description: string; accept: Record<string, string[]> }[] | undefined {
@@ -190,7 +191,7 @@ function browserDownload(request: Record<string, unknown>): void {
     // a download opens nothing: what loads is why there is none
     frame.addEventListener("load", () => {
         const why = frame.contentDocument?.body?.textContent?.trim();
-        if (why) showError("The file couldn't be downloaded", refusalIn(why));
+        if (why) showError(t("fileTransfer.downloadFailed"), refusalIn(why));
     });
     setTimeout(() => frame.remove(), DOWNLOAD_STARTS_MS);
     const form = document.createElement("form");
@@ -289,11 +290,11 @@ async function browserOpen(request: Record<string, unknown>): Promise<PanelFileT
         file,
         name: selection === "folder" ? file.webkitRelativePath.split("/").slice(1).join("/") : file.name,
     }));
-    if (selection === "folder" && !isImportableName(folder)) return refused(`"${folder}" has a name that cannot be copied`);
+    if (selection === "folder" && !isImportableName(folder)) return refused(t("fileTransfer.badName", { name: folder }));
     const seen = new Set<string>();
     for (const item of planned) {
-        if (!item.name.split("/").every(isImportableName)) return refused(`"${item.name}" has a name that cannot be copied`);
-        if (seen.has(item.name)) return refused(`Two chosen files are both called "${item.name}"`);
+        if (!item.name.split("/").every(isImportableName)) return refused(t("fileTransfer.badName", { name: item.name }));
+        if (seen.has(item.name)) return refused(t("fileTransfer.sameName", { name: item.name }));
         seen.add(item.name);
     }
 
@@ -303,11 +304,11 @@ async function browserOpen(request: Record<string, unknown>): Promise<PanelFileT
     for (const item of planned) {
         const result = await writeToHost({ ...request, path: `${base}/${item.name}` }, item.file);
         if (result.status === "failed") {
-            return { ...result, message: `${item.name}: ${result.message}${files.length ? ` (${files.length === 1 ? "1 file was" : `${files.length} files were`} already copied)` : ""}` };
+            return { ...result, message: files.length ? t("fileTransfer.failedAfter", { name: item.name, reason: result.message, count: files.length }) : t("fileTransfer.failed", { name: item.name, reason: result.message }) };
         }
         files.push({ name: item.name, bytes: item.file.size });
         bytes += item.file.size;
     }
-    const name = selection === "folder" ? folder : files.length === 1 ? files[0]!.name : `${files.length} files`;
+    const name = selection === "folder" ? folder : files.length === 1 ? files[0]!.name : t("fileTransfer.files", { count: files.length });
     return { status: "imported", name, bytes, files };
 }

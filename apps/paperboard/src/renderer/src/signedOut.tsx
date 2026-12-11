@@ -5,34 +5,32 @@ import "@mileniumhq/paperui/style.css";
 import "./shell.css";
 import { render } from "solid-js/web";
 import { PaperCode, PaperEmptyState, PaperFlex, PaperProvider } from "@mileniumhq/paperui";
+import { t } from "../../shared/lang";
 
 // a component, not JSX built when the module loads: that would make its
 // computations outside the page's root, where nothing ever disposes them
 function WaysIn() {
-    return (
-        <>
-            On the computer running Paperboard, choose “Open in Browser” from Paperboard's icon in the taskbar or menu bar, or run{" "}
-            <PaperCode>paperboard --web</PaperCode>.
-        </>
-    );
+    // strings: a command
+    const command = <PaperCode>paperboard --web</PaperCode>;
+    return <>{t.parts("signedOut.waysIn", { command })}</>;
 }
 
-const REASONS: Record<string, { icon: string; title: string; why: string }> = {
+const reasons = (): Record<string, { icon: string; title: string; why: string }> => ({
     link: {
         icon: "link_off",
-        title: "This sign-in link doesn't work anymore",
-        why: "A sign-in link works once, for five minutes.",
+        title: t("signedOut.linkTitle"),
+        why: t("signedOut.linkWhy"),
     },
     ended: {
         icon: "logout",
-        title: "This browser was signed out",
-        why: "It signed out here or in another tab, or its sign-in expired after 30 days.",
+        title: t("signedOut.endedTitle"),
+        why: t("signedOut.endedWhy"),
     },
-};
-const SIGNED_OUT = { icon: "lock", title: "Open Paperboard from Paperboard", why: "This browser isn't signed in." };
+});
+const signedOut = () => ({ icon: "lock", title: t("signedOut.title"), why: t("signedOut.why") });
 
 function SignedOut() {
-    const reason = REASONS[new URLSearchParams(location.search).get("reason") ?? ""] ?? SIGNED_OUT;
+    const reason = reasons()[new URLSearchParams(location.search).get("reason") ?? ""] ?? signedOut();
     return (
         <PaperProvider fullScreen>
             <PaperFlex center fullWidth fullHeight padding="double">

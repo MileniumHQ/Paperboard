@@ -2,10 +2,11 @@ import { createSignal, onMount } from "solid-js";
 import { showError, showToast } from "@mileniumhq/paperui";
 import { initialUpdateQueueState, type UpdateItem, type UpdateQueueState } from "../../../shared/updateQueue";
 import { isBrowserShell, shellIpc, subscribeRevisioned } from "../lib/shell";
+import { t } from "../../../shared/lang";
 
-/** where an update ran, for messages: "" on this computer */
-export function updateWhere(item: { computerName: string | null }): string {
-    return item.computerName ? ` on ${item.computerName}` : "";
+/** an update's name, with the computer it ran on unless that is this one */
+export function updateName(item: { name: string; computerName: string | null }): string {
+    return item.computerName ? t("updates.nameOn", { name: item.name, computer: item.computerName }) : item.name;
 }
 
 /**
@@ -25,25 +26,25 @@ export function useUpdateQueue() {
             if (item.status === "failed" && seen.get(item.key) !== "failed") {
                 showToast({
                     variant: "danger",
-                    title: `${item.name} couldn't update${updateWhere(item)}`,
+                    title: item.computerName ? t("updates.failedOn", { name: item.name, computer: item.computerName }) : t("updates.failed", { name: item.name }),
                     message: item.error ?? undefined,
                 });
             }
             if (item.status === "awaiting-restart" && seen.get(item.key) !== "awaiting-restart") {
                 showToast({
                     variant: "warning",
-                    title: `Restart ${item.name}${updateWhere(item)} to finish updating`,
-                    message: `Version ${item.version} is installed.`,
+                    title: t("updates.restartToFinish", { name: updateName(item) }),
+                    message: t("updates.versionInstalled", { version: item.version }),
                 });
             }
             seen.set(item.key, item.status);
         }
         if (next.checkError && next.checkError !== lastCheckError) {
-            showError("Couldn't check for updates", next.checkError);
+            showError(t("updates.checkFailed"), next.checkError);
         }
         lastCheckError = next.checkError;
         if (next.holdsError && next.holdsError !== lastHoldsError) {
-            showError("Couldn't read the updates waiting to install", next.holdsError);
+            showError(t("updates.holdsFailed"), next.holdsError);
         }
         lastHoldsError = next.holdsError;
     };
@@ -60,7 +61,7 @@ export function useUpdateQueue() {
                 tellFailures(next);
                 setState(next);
             },
-            (err) => showError("Couldn't read the update list", err),
+            (err) => showError(t("updates.listFailed"), err),
         );
     });
 

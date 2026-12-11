@@ -15,6 +15,7 @@ import { writeJsonAtomicSync } from "daemon/core/storage";
 import { parsePanelHost } from "./panelAssets";
 
 import { PANEL_PERMISSIONS, isPanelPermission, type PanelPermission, type PanelPermissionEntry, type PermissionAnswer } from "../shared/panelPermissions";
+import { t } from "../shared/lang";
 
 export type { PanelPermission, PermissionAnswer };
 
@@ -52,9 +53,9 @@ export function panelAsker(originOrUrl: string): PanelAsker | null {
 export function mediaPermissions(permission: string, mediaTypes: readonly string[] | undefined): PanelPermission[] | null {
     if (permission !== "media" || !mediaTypes || mediaTypes.length === 0) return null;
     const wanted = new Set<PanelPermission>();
-    for (const t of mediaTypes) {
-        if (t === "audio") wanted.add("microphone");
-        else if (t === "video") wanted.add("camera");
+    for (const type of mediaTypes) {
+        if (type === "audio") wanted.add("microphone");
+        else if (type === "video") wanted.add("camera");
         else return null;
     }
     return [...wanted];
@@ -89,17 +90,17 @@ export class PanelPermissionStore {
             raw = fs.readFileSync(this.file, "utf8");
         } catch (err: any) {
             if (err?.code === "ENOENT") return (this.saved = {});
-            throw new Error(`Panel permissions couldn't be read from ${this.file}: ${err?.message ?? err}`);
+            throw new Error(t("permissionHost.unreadable", { path: this.file, reason: String(err?.message ?? err) }));
         }
         let parsed: unknown;
         try {
             parsed = JSON.parse(raw);
         } catch (err: any) {
-            throw new Error(`Panel permissions in ${this.file} aren't valid JSON: ${err?.message ?? err}`);
+            throw new Error(t("permissionHost.badJson", { path: this.file, reason: String(err?.message ?? err) }));
         }
         const panels = (parsed as { panels?: unknown })?.panels;
         if (!panels || typeof panels !== "object" || Array.isArray(panels)) {
-            throw new Error(`Panel permissions in ${this.file} have no "panels" object`);
+            throw new Error(t("permissionHost.noPanels", { path: this.file }));
         }
         const saved: Saved = {};
         for (const [panelId, answers] of Object.entries(panels as Record<string, unknown>)) {

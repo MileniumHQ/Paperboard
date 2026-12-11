@@ -10,6 +10,7 @@ import * as http from "http";
 import { logger } from "daemon/core/logger";
 import { LOOPBACK_REDIRECT_TIMEOUT_MS, parseLoopbackRedirectUri, type LoopbackRedirectFailureCode } from "../shared/loopbackRedirect";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 export class LoopbackRedirectFailure extends Error {
     constructor(
@@ -71,9 +72,11 @@ function closeServer(server: http.Server): Promise<void> {
     });
 }
 
-function listenFailure(err: unknown, port: number, where: string): LoopbackRedirectFailure {
-    if (errorCode(err) === "EADDRINUSE") return new LoopbackRedirectFailure("in-use", `Another program on this device is using port ${port}${where}`);
-    return new LoopbackRedirectFailure("failed", `Could not listen on port ${port}${where}: ${(err as Error)?.message ?? String(err)}`);
+// ipv6: the failure was on [::1], beside the IPv4 address that worked
+function listenFailure(err: unknown, port: number, ipv6: boolean): LoopbackRedirectFailure {
+    const values = { port: String(port), reason: (err as Error)?.message ?? String(err) };
+    if (errorCode(err) === "EADDRINUSE") return new LoopbackRedirectFailure("in-use", ipv6 ? t("loopbackRedirect.inUseIpv6", values) : t("loopbackRedirect.inUse", values));
+    return new LoopbackRedirectFailure("failed", ipv6 ? t("loopbackRedirect.listenFailedIpv6", values) : t("loopbackRedirect.listenFailed", values));
 }
 
 /**
@@ -84,8 +87,8 @@ function listenFailure(err: unknown, port: number, where: string): LoopbackRedir
  */
 export async function listenForRedirect(options: RedirectListenOptions): Promise<RedirectListener> {
     const { port, signal } = options;
-    if (signal?.aborted) throw new LoopbackRedirectFailure("canceled", "The sign-in was canceled");
-    if (port && listening.has(port)) throw new LoopbackRedirectFailure("busy", `Paperboard is already waiting for a sign-in on port ${port}`);
+    if (signal?.aborted) throw new LoopbackRedirectFailure("canceled", t("loopbackRedirect.canceled"));
+    if (port && listening.has(port)) throw new LoopbackRedirectFailure("busy", t("loopbackRedirect.waiting", { port: String(port) }));
     if (port) listening.add(port);
 
     let settle!: (outcome: CaughtRedirect | LoopbackRedirectFailure) => void;
@@ -124,8 +127,8 @@ export async function listenForRedirect(options: RedirectListenOptions): Promise
     };
     const servers = [http.createServer(respond)];
     const timeoutMs = options.timeoutMs ?? LOOPBACK_REDIRECT_TIMEOUT_MS;
-    const timer = setTimeout(() => settle(new LoopbackRedirectFailure("timeout", `The sign-in was not finished within ${Math.round(timeoutMs / 60_000)} minutes`)), timeoutMs);
-    const abort = () => settle(new LoopbackRedirectFailure("canceled", "The sign-in was canceled"));
+    const timer = setTimeout(() => settle(new LoopbackRedirectFailure("timeout", t("loopbackRedirect.timedOut", { count: Math.round(timeoutMs / 60_000) }))), timeoutMs);
+    const abort = () => settle(new LoopbackRedirectFailure("canceled", t("loopbackRedirect.canceled")));
     signal?.addEventListener("abort", abort, { once: true });
     let closed: Promise<void> | null = null;
     const close = () =>
@@ -140,7 +143,7 @@ export async function listenForRedirect(options: RedirectListenOptions): Promise
         try {
             await listen(servers[0], "127.0.0.1", port);
         } catch (err) {
-            throw listenFailure(err, port, "");
+            throw listenFailure(err, port, false);
         }
         if (port) {
             const v6 = http.createServer(respond);
@@ -150,7 +153,7 @@ export async function listenForRedirect(options: RedirectListenOptions): Promise
             } catch (err) {
                 const code = errorCode(err);
                 // this device has no IPv6 loopback: the browser cannot go there either
-                if (code !== "EADDRNOTAVAIL" && code !== "EAFNOSUPPORT") throw listenFailure(err, port, " on [::1]");
+                if (code !== "EADDRNOTAVAIL" && code !== "EAFNOSUPPORT") throw listenFailure(err, port, true);
             }
         }
     } catch (err) {

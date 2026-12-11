@@ -14,7 +14,7 @@ import { readTlsCert } from "daemon/security/tlsIdentity";
 import { remoteHosts } from "daemon/system/remotes";
 import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
-import { OLDER_DAEMON, PaperCraneClient } from "./PaperCraneClient";
+import { PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
@@ -22,6 +22,7 @@ import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { ComputerInfo, ComputerProbeResult, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
 import { semverGt } from "@mileniumhq/release";
 import { PAPERCRANE_VERSION } from "daemon/system/discovery";
+import { t } from "../../../shared/lang";
 
 export interface StoredComputer {
     id: string;
@@ -70,39 +71,34 @@ function osFactsOf(from: OsFacts): OsFacts {
 export function classifyProbeError(err: any): string {
     const msg = String(err?.message || "");
     if (err?.name === "TimeoutError" || /aborted|timeout/i.test(msg)) {
-        return "Timed out with no response. The computer may be offline, on a different network, or its firewall is blocking the Paperboard server daemon";
+        return t("connection.timedOut");
     }
     const code = (err as any)?.cause?.code || (err as any)?.code;
     if (code === "ECONNREFUSED") {
-        return "Connection refused. The Paperboard server daemon isn't running on that computer";
+        return t("connection.refused");
     }
     if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
-        return "Host not found. Check the address";
+        return t("connection.hostNotFound");
     }
     if (code === "EHOSTUNREACH" || code === "ENETUNREACH") {
-        return "Network unreachable. Is this device on the same network?";
+        return t("connection.networkUnreachable");
     }
-    if (isPlaintextAnswer(err)) return NOT_THE_DAEMON;
-    return msg || "Unreachable";
+    if (isPlaintextAnswer(err)) return t("connection.notTheDaemon");
+    return msg || t("connection.unreachable");
 }
 
-const NOT_THE_DAEMON = "Something other than Paperboard answered there. Check the port";
-// a daemon started with --host 127.0.0.1 serves plain HTTP, which only this computer's own app may use
-const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with --host ::";
 
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
 const ownTooOld = (err: unknown): never => {
-    throw isUnknownAction(err) ? new Error("This computer's own Paperboard Server is too old to pair both ways. Update it, then try again", { cause: err }) : err;
+    throw isUnknownAction(err) ? new Error(t("connection.ownTooOld"), { cause: err }) : err;
 };
 
 /** the person saw what else pairing adds, and didn't want it */
 export class PairingTakenBack extends Error {
     constructor() {
-        super("Nothing was added");
+        super(t("connection.nothingAdded"));
     }
 }
-
-const OWN_DAEMON = "That's this computer's own Paperboard server, not another computer";
 
 /** a plain (unencrypted) server answered where a paired daemon's TLS was expected */
 function isPlaintextAnswer(err: any): boolean {
@@ -127,11 +123,11 @@ const COMPUTER_NAME_MAX = 64;
 
 // a name is shown wherever the computer is; blank or huge is refused
 export function checkComputerName(name: unknown): string {
-    if (typeof name !== "string") throw new Error("A computer name must be text.");
+    if (typeof name !== "string") throw new Error(t("connection.nameNotText"));
     const trimmed = name.trim();
-    if (!trimmed) throw new Error("A computer needs a name.");
+    if (!trimmed) throw new Error(t("connection.nameEmpty"));
     if (trimmed.length > COMPUTER_NAME_MAX) {
-        throw new Error(`A computer name can be at most ${COMPUTER_NAME_MAX} characters.`);
+        throw new Error(t("connection.nameTooLong", { count: COMPUTER_NAME_MAX }));
     }
     return trimmed;
 }
@@ -157,7 +153,7 @@ export class ConnectionPool extends EventEmitter {
         this.configPath = path.join(getLocalDir(), "paired_computers.json");
         // built as the app's code loads, before anything can show a failure
         try { this.loadConfig(); }
-        catch (err) { this.loadError = new Error(`The list of paired computers couldn't be read: ${errorMessage(err)}`, { cause: err }); } // quiet: index.ts says it and quits
+        catch (err) { this.loadError = new Error(t("connection.listUnreadable", { reason: errorMessage(err) }), { cause: err }); } // quiet: index.ts says it and quits
         this.localRecorded = this.ensureLocalComputer();
     }
 
@@ -170,7 +166,7 @@ export class ConnectionPool extends EventEmitter {
             logger.warn("[ConnectionPool] the local Paperboard server is not answering yet:", err);
         }
         const failure = await this.localRecorded;
-        if (failure) throw new Error(`This computer's OS details couldn't be read: ${failure}`);
+        if (failure) throw new Error(t("connection.osUnreadable", { reason: failure }));
     }
 
     private loadConfig() {
@@ -248,7 +244,7 @@ export class ConnectionPool extends EventEmitter {
     private async healthAt(host: string, port: number, cert: string): Promise<string | null> {
         try {
             const res = await pinnedRequest(`https://${bracketHost(host)}:${port}/health`, cert, { timeoutMs: 3000 });
-            return res.ok ? null : `Something other than the Paperboard server daemon answered (HTTP ${res.status})`;
+            return res.ok ? null : t("connection.otherAnswered", { status: res.status });
         } catch (err) {
             return classifyProbeError(err);
         }
@@ -359,12 +355,12 @@ export class ConnectionPool extends EventEmitter {
      */
     public async reach(id: string): Promise<ComputerReachResult> {
         const comp = this.computers.get(id);
-        if (!comp) throw new Error("Paperboard doesn't know this computer anymore.");
+        if (!comp) throw new Error(t("connection.unknownComputer"));
         if (comp.isLocal) {
             const status = this.getClient(id).getStatus();
-            return status.connected ? { reachable: true } : { reachable: false, error: status.error ?? "This computer's Paperboard Server isn't answering" };
+            return status.connected ? { reachable: true } : { reachable: false, error: status.error ?? t("connection.localNotAnswering") };
         }
-        if (!comp.cert) return { reachable: false, error: `${comp.host} has no pinned certificate. Remove this computer and pair it again` };
+        if (!comp.cert) return { reachable: false, error: t("connection.noCert", { host: comp.host }) };
         const why = await Promise.all(remoteHosts(comp).map((h) => this.healthAt(h, comp.port, comp.cert!)));
         // the first address's reason: the name it is known by, when it has one
         return why.includes(null) ? { reachable: true } : { reachable: false, error: why[0]! };
@@ -484,10 +480,10 @@ export class ConnectionPool extends EventEmitter {
             // status came from a different server on that port
             return {
                 reachable: false,
-                error: `Something other than the Paperboard server daemon answered on that port (HTTP ${res.status}). Check the port number`,
+                error: t("connection.otherAnsweredPort", { status: res.status }),
             };
         } catch (err: any) {
-            return { reachable: false, error: isLoopback(host) && isPlaintextAnswer(err) ? LOOPBACK_DAEMON : classifyProbeError(err) };
+            return { reachable: false, error: isLoopback(host) && isPlaintextAnswer(err) ? t("connection.loopbackOnly") : classifyProbeError(err) };
         }
     }
 
@@ -618,26 +614,26 @@ export class ConnectionPool extends EventEmitter {
         try {
             await tempClient.connectForPairing(host, checked.port);
             const cert = tempClient.getCert();
-            if (!cert) throw new Error("Pairing failed: the computer presented no certificate");
+            if (!cert) throw new Error(t("connection.noCertPresented"));
             // checked before anything goes out
             if (expect && certFingerprint(cert) !== expect.fingerprint) {
-                throw new Error(`Pairing stopped: ${host}:${checked.port} answered with a certificate other than the one its Paperboard Server named over SSH.`);
+                throw new Error(t("connection.certMismatch", { host, port: String(checked.port) }));
             }
             // who answered is told by its certificate, never by the address:
             // an ssh tunnel and this computer's own daemon share 127.0.0.1
             const own = readTlsCert(getLocalDir());
-            if (own && certFingerprint(own) === certFingerprint(cert)) throw new Error(OWN_DAEMON);
+            if (own && certFingerprint(own) === certFingerprint(cert)) throw new Error(t("connection.ownDaemon"));
             const invitation = await local.call("peer:invite", {}).catch(ownTooOld);
             invited = true;
             const pairRes = await tempClient.pair(code, os.hostname().replace(/\.local$/i, "") || "Paperboard App");
             if (!pairRes.success || !pairRes.token) {
-                throw new Error("Pairing rejected: invalid code or daemon refused");
+                throw new Error(t("connection.pairingRejected"));
             }
             // proven: the other computer takes this one in, and its list comes back
             let answer: RpcResult<"peer:join">;
             try {
                 const { computers } = await tempClient.call("peer:group", {}).catch((err) => {
-                    throw isUnknownAction(err) ? new Error(OLDER_DAEMON, { cause: err }) : err;
+                    throw isUnknownAction(err) ? new Error(t("connection.olderDaemon"), { cause: err }) : err;
                 });
                 const have = new Set([...(await local.call("peer:list", {})).peers.map((peer) => peer.id), invitation.id]);
                 const also = computers.filter((computer) => !have.has(computer.id)).map((computer) => computer.name);
@@ -676,7 +672,7 @@ export class ConnectionPool extends EventEmitter {
             }
             await this.syncPeers();
             const comp = this.byFingerprint(certFingerprint(cert));
-            if (!comp) throw new Error("The other computer left again before it was added. Try again");
+            if (!comp) throw new Error(t("connection.leftAgain"));
             Object.assign(comp, osFactsOf(pairRes), { arch: pairRes.arch });
             this.saveLearned("OS details");
             this.emit("change");
@@ -685,7 +681,7 @@ export class ConnectionPool extends EventEmitter {
                 .catch((err): { reachable: boolean; error?: string } => ({ reachable: false, error: errorMessage(err) }));
             if (back.reachable) return comp;
             logger.warn(`[ConnectionPool] ${comp.name} can't reach this computer: ${back.error}`);
-            return { ...comp, notice: `You can use ${comp.name} from here, but it couldn't reach this computer. A firewall or router may be in the way.` };
+            return { ...comp, notice: t("connection.oneWay", { name: comp.name }) };
         } catch (err) {
             tempClient.disconnect();
             if (invited) {
@@ -721,14 +717,14 @@ export class ConnectionPool extends EventEmitter {
      */
     public async unpairComputer(id: string): Promise<string | null> {
         let untold: string | null = null;
-        if (id === "local") throw new Error("This computer can't be forgotten.");
+        if (id === "local") throw new Error(t("connection.cannotForgetLocal"));
         const comp = this.computers.get(id);
-        if (!comp) throw new Error("Paperboard doesn't know this computer anymore.");
+        if (!comp) throw new Error(t("connection.unknownComputer"));
         if (comp.peer && comp.cert) await this.getClient("local").call("peer:remove", { cert: comp.cert });
         else if (comp.token) {
             // paired before Unity, one way
             try {
-                if (!this.getClient(id).getStatus().connected) throw new Error("It can't be reached right now.");
+                if (!this.getClient(id).getStatus().connected) throw new Error(t("connection.unreachableNow"));
                 await this.getClient(id).call("auth:revoke-self", {}, 5000);
             } catch (err) {
                 logger.warn(`[ConnectionPool] ${id}'s token wasn't given back:`, err);

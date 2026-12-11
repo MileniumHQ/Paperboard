@@ -2,6 +2,7 @@
 // (itself, panels, runtime packages, Paperboard Server on paired
 // computers), and the updates held back because something is using what
 // they replace.
+import { t } from "./lang";
 
 export type UpdateKind = "app" | "panel" | "package" | "server";
 
@@ -145,20 +146,21 @@ export function groupHolds(holds: UpdateHold[]): UpdateHoldGroup[] {
 
 export function listOf(names: string[]): string {
     if (names.length <= 1) return names[0] ?? "";
-    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return t("common.listAnd", { items: names.slice(0, -1).join(t("common.listSeparator")), last: names[names.length - 1]! });
 }
 
 /** what a group needs: "Game Server and Java 21 need updating" */
 export function holdGroupTitle(group: UpdateHoldGroup): string {
-    const where = group.computerName ? ` on ${group.computerName}` : "";
-    return `${listOf(group.names)}${where} ${group.names.length > 1 ? "need" : "needs"} updating`;
+    const names = listOf(group.names);
+    const count = group.names.length;
+    return group.computerName ? t("updates.holdTitleOn", { names, computer: group.computerName, count }) : t("updates.holdTitle", { names, count });
 }
 
 /** what holds a group back: "Game Server is using them" */
 export function holdGroupReason(group: UpdateHoldGroup): string {
     const panels = group.users.filter((user) => user !== "Paperboard");
-    const using = panels.length === 0
-        ? "Paperboard's processes are"
-        : `${listOf(panels)} ${panels.length === 1 ? "is" : "are"}`;
-    return `${using} using ${group.names.length > 1 ? "them" : "it"}`;
+    const several = group.names.length > 1;
+    if (panels.length === 0) return several ? t("updates.holdReasonPaperboardThem") : t("updates.holdReasonPaperboardIt");
+    const users = listOf(panels);
+    return several ? t("updates.holdReasonThem", { users, count: panels.length }) : t("updates.holdReasonIt", { users, count: panels.length });
 }

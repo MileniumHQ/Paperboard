@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { t } from "../shared/lang";
 
 // Electron's login items cover macOS and Windows only; on Linux, Paperboard
 // is an XDG autostart entry instead.
@@ -50,9 +51,9 @@ export function setRunOnStartup(enabled: boolean, host: LoginItemHost): void {
     if (now.openAtLogin === enabled) return;
     if (host.platform === "darwin") {
         if (now.status === "requires-approval") {
-            throw new Error("Allow Paperboard in System Settings › General › Login Items, then it starts when you log in.");
+            throw new Error(t("loginItem.approve"));
         }
-        throw new Error(`macOS wouldn't ${enabled ? "add Paperboard to" : "remove Paperboard from"} your login items. You can ${enabled ? "add" : "remove"} it yourself in System Settings › General › Login Items.`);
+        throw new Error(enabled ? t("loginItem.macAddFailed") : t("loginItem.macRemoveFailed"));
     }
-    throw new Error(`Windows wouldn't ${enabled ? "start Paperboard" : "stop starting Paperboard"} when you sign in.`);
+    throw new Error(enabled ? t("loginItem.windowsAddFailed") : t("loginItem.windowsRemoveFailed"));
 }

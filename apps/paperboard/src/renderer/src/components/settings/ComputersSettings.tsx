@@ -3,6 +3,7 @@ import { PaperButton, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperPage,
 import type { ComputerInfo } from "../../lib/shell";
 import ComputerState from "../computer/ComputerState";
 import ShowCodeModal from "../computer/ShowCodeModal";
+import { t } from "../../../../shared/lang";
 
 /** Settings' Computers page. */
 export default function ComputersSettings(props: {
@@ -20,17 +21,17 @@ export default function ComputersSettings(props: {
     };
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
-            <PaperSectionHeader title="Computers">
+            <PaperSectionHeader title={t("settings.computers")}>
                 <PaperFlex direction="row" gap="half">
                     <Show when={props.onShowCode}>
                         <PaperButton size="small" variant="outline" onClick={() => void showCode()}>
                             <PaperIcon>pin</PaperIcon>
-                            Show Code
+                            {t("computers.showCode")}
                         </PaperButton>
                     </Show>
                     <PaperButton size="small" variant="primary" onClick={() => props.onAdd()}>
                         <PaperIcon>add</PaperIcon>
-                        Add Computer
+                        {t("computers.add")}
                     </PaperButton>
                 </PaperFlex>
             </PaperSectionHeader>
@@ -44,11 +45,11 @@ export default function ComputersSettings(props: {
                             actions={
                                 <>
                                     <Show when={!computer.isLocal}>
-                                        <PaperButton icon size="tiny" onClick={() => props.onRemove(computer.id)} title="Remove" aria-label={`Remove ${computer.name}`}>
+                                        <PaperButton icon size="tiny" onClick={() => props.onRemove(computer.id)} title={t("computers.remove")} aria-label={t("computers.removeLabel", { name: computer.name })}>
                                             delete
                                         </PaperButton>
                                     </Show>
-                                    <PaperButton icon size="tiny" onClick={() => props.onInfo(computer.id)} title="Info" aria-label={`Info on ${computer.name}`}>
+                                    <PaperButton icon size="tiny" onClick={() => props.onInfo(computer.id)} title={t("computers.info")} aria-label={t("computers.infoLabel", { name: computer.name })}>
                                         info
                                     </PaperButton>
                                 </>

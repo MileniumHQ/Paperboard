@@ -33,6 +33,7 @@ import { readShellFile } from "./shellAssets";
 import type { ShellServer } from "./communication/shellServer";
 import type { ShellPush } from "../shared/shellContract";
 import { BRIDGE_KEY_HEADER, BRIDGE_KEY_PARAM } from "../shared/browserBridgeKey";
+import { t } from "../shared/lang";
 
 // Every browser resolves localhost to this machine, Safari included, and
 // treats it as a secure context.
@@ -178,7 +179,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     const signedIn = (req: http.IncomingMessage) => opts.sessions.isSignedIn(sessionToken(req));
     const assertSignedIn = (req: http.IncomingMessage) => {
         if (!signedIn(req)) {
-            throw new HttpError(401, "Sign in to Paperboard in the browser: open it from Paperboard (Open in Browser in its tray menu, or paperboard --web).");
+            throw new HttpError(401, t("browser.signIn"));
         }
     };
     // the cookie and the session's own bridge key: what the cookie alone,
@@ -186,7 +187,7 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
     const assertBridgeKey = (
         req: http.IncomingMessage,
         bridgeKey: unknown,
-        refusal = "This tab isn't signed in to Paperboard: open it again from Paperboard (Open in Browser in its tray menu, or paperboard --web).",
+        refusal = t("browser.tabSignedOut"),
     ) => {
         if (!opts.sessions.canUseBridge(sessionToken(req), bridgeKey)) throw new HttpError(401, refusal);
     };
@@ -488,8 +489,8 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
                 // a frame's own reload after this browser signed in again, or
                 // a page the panel opened itself, which has no key
                 key
-                    ? "This panel was opened before this browser signed in to Paperboard again. Reload the page to open it."
-                    : "Panel pages open only from Paperboard: this one was opened at an address Paperboard didn't give it.",
+                    ? t("browser.panelBeforeSignIn")
+                    : t("browser.panelUnknownAddress"),
             );
         }
         const headers: Record<string, string | string[]> = {};

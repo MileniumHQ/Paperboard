@@ -5,6 +5,7 @@ import App from "./App";
 import { startShell } from "./startShell";
 import MobileWelcome from "./components/computer/MobileWelcome";
 import { logToMain, shellApi } from "./lib/shell";
+import { t } from "../../shared/lang";
 
 // The desktop app's window, or with `--mobile` its development mock of a
 // phone (mobileMock.ts): the phone layout with touch, listing only paired
@@ -21,7 +22,7 @@ function DesktopShell() {
             (err) => {
                 logToMain("error", "Couldn't read the launch options; the layout is the desktop one until restart:", err);
                 setPhone(false);
-                showError("Couldn't read how Paperboard was started", `The desktop layout shows until Paperboard restarts. ${errorMessage(err)}`);
+                showError(t("launchOptionsFailed.title"), t("launchOptionsFailed.message", { reason: errorMessage(err) }));
             },
         );
     });

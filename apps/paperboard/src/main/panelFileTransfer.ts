@@ -25,6 +25,7 @@ import {
     type PanelFileTransferResult,
 } from "../shared/fileTransfer";
 import type { FileTypeFilter } from "@mileniumhq/paperapi";
+import { t } from "../shared/lang";
 
 // a daemon that sends or accepts nothing for this long has failed the transfer
 const TRANSFER_IDLE_MS = 60_000;
@@ -48,7 +49,7 @@ export interface PanelFileTransferDeps {
 
 /** An import only ever writes into the panel's storage. */
 function refuseOnComputer(req: PanelFileTransferRequest): void {
-    if (req.onComputer) throw new PanelFileTransferError("invalid-request", "Only an export can name a file anywhere on the computer");
+    if (req.onComputer) throw new PanelFileTransferError("invalid-request", t("fileTransfer.importOnComputer"));
 }
 
 function filePath(req: PanelFileTransferRequest): string {
@@ -77,7 +78,7 @@ function daemonRequest(
     const req = endpoint.cert
         ? https.request({ ...options, ...pinnedTlsOptions(endpoint.cert) })
         : http.request(options);
-    req.on("timeout", () => req.destroy(new PanelFileTransferError("unreachable", "The computer stopped responding")));
+    req.on("timeout", () => req.destroy(new PanelFileTransferError("unreachable", t("connection.stoppedResponding"))));
     // an error after the response was handled must not crash main; the
     // response or the pipeline already carries the failure to the caller
     req.on("error", (err) => logger.debug("[panel-files] daemon request ended:", err.message));
@@ -103,10 +104,14 @@ async function readText(res: http.IncomingMessage): Promise<string> {
     return Buffer.concat(chunks).toString("utf8").slice(0, 4096);
 }
 
-async function statusFailure(res: http.IncomingMessage, what: string): Promise<PanelFileTransferError> {
+// reading or writing the panel file at `file`
+async function statusFailure(res: http.IncomingMessage, doing: "read" | "write", file: string): Promise<PanelFileTransferError> {
     const detail = (await readText(res)).trim();
     const code = res.statusCode === 404 ? "not-found" : res.statusCode === 413 ? "too-large" : res.statusCode === 412 ? "exists" : "failed";
-    const message = res.statusCode === 404 ? `${what} does not exist` : detail || `${what} failed (HTTP ${res.statusCode})`;
+    const status = String(res.statusCode);
+    const message = res.statusCode === 404
+        ? (doing === "read" ? t("fileTransfer.readMissing", { path: file }) : t("fileTransfer.writeMissing", { path: file }))
+        : detail || (doing === "read" ? t("fileTransfer.readFailed", { path: file, status }) : t("fileTransfer.writeFailed", { path: file, status }));
     return new PanelFileTransferError(code, message);
 }
 
@@ -116,10 +121,10 @@ async function statPanelFile(endpoint: DaemonEndpoint, req: PanelFileTransferReq
     const response = awaitResponse(head);
     head.end();
     const res = await response;
-    if (res.statusCode !== 200) throw await statusFailure(res, `The panel file "${req.path}"`);
+    if (res.statusCode !== 200) throw await statusFailure(res, "read", req.path);
     res.resume();
     const size = Number(res.headers["content-length"]);
-    if (!Number.isFinite(size) || size < 0) throw new PanelFileTransferError("failed", "The computer did not report the file size");
+    if (!Number.isFinite(size) || size < 0) throw new PanelFileTransferError("failed", t("fileTransfer.noSize"));
     return size;
 }
 
@@ -132,7 +137,7 @@ async function readPanelFile(
     const response = awaitResponse(get);
     get.end();
     const res = await response;
-    if (res.statusCode !== 200) throw await statusFailure(res, `The panel file "${req.path}"`);
+    if (res.statusCode !== 200) throw await statusFailure(res, "read", req.path);
     const size = Number(res.headers["content-length"]);
     let bytes = 0;
     const counter = new Transform({
@@ -177,7 +182,7 @@ async function writePanelFile(
     });
     if (res.statusCode !== 201 && res.statusCode !== 204) {
         body.destroy();
-        const failure = await statusFailure(res, `Writing "${req.path}"`);
+        const failure = await statusFailure(res, "write", req.path);
         // a refusal before the body leaves the request unfinished
         put.destroy();
         throw failure;
@@ -203,7 +208,7 @@ async function saveTo(endpoint: DaemonEndpoint, req: PanelFileTransferRequest, d
         fd = undefined; // the stream owns the exclusively opened descriptor
         await pipeline(body, out);
         if (Number.isFinite(size) && received() !== size) {
-            throw new PanelFileTransferError("unreachable", "The transfer ended before the whole file arrived");
+            throw new PanelFileTransferError("unreachable", t("fileTransfer.cutShort"));
         }
         fs.renameSync(part, dest);
         return received();
@@ -226,7 +231,7 @@ async function uploadFrom(endpoint: DaemonEndpoint, req: PanelFileTransferReques
     } catch (err) {
         throw new PanelFileTransferError("not-found", (err as Error).message);
     }
-    if (!st.isFile()) throw new PanelFileTransferError("failed", "Only a single file can be opened");
+    if (!st.isFile()) throw new PanelFileTransferError("failed", t("fileTransfer.singleFile"));
     await writePanelFile(endpoint, req, fs.createReadStream(source), st.size);
     return st.size;
 }
@@ -238,7 +243,7 @@ interface PlannedUpload {
     size: number;
 }
 
-function statForImport(source: string, label: string): fs.Stats {
+function statForImport(source: string, name: string): fs.Stats {
     let st: fs.Stats;
     try {
         st = fs.lstatSync(source);
@@ -246,7 +251,7 @@ function statForImport(source: string, label: string): fs.Stats {
         throw new PanelFileTransferError("not-found", (err as Error).message);
     }
     // a link could point anywhere on this machine
-    if (st.isSymbolicLink()) throw new PanelFileTransferError("failed", `${label} is a link; Paperboard copies files, not links`);
+    if (st.isSymbolicLink()) throw new PanelFileTransferError("failed", t("fileTransfer.isLink", { name }));
     return st;
 }
 
@@ -257,15 +262,15 @@ function planFolder(root: string): PlannedUpload[] {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             const name = prefix ? `${prefix}/${entry.name}` : entry.name;
             if (!isImportableName(entry.name)) {
-                throw new PanelFileTransferError("failed", `"${name}" has a name that cannot be copied`);
+                throw new PanelFileTransferError("failed", t("fileTransfer.badName", { name }));
             }
             const source = path.join(dir, entry.name);
-            const st = statForImport(source, `"${name}"`);
+            const st = statForImport(source, name);
             if (st.isDirectory()) {
                 walk(source, name);
                 continue;
             }
-            if (!st.isFile()) throw new PanelFileTransferError("failed", `"${name}" is not a regular file`);
+            if (!st.isFile()) throw new PanelFileTransferError("failed", t("fileTransfer.notRegular", { name }));
             planned.push({ source, name, size: st.size });
         }
     };
@@ -277,11 +282,11 @@ function planFiles(sources: string[]): PlannedUpload[] {
     const seen = new Set<string>();
     return sources.map((source) => {
         const name = path.basename(source);
-        if (!isImportableName(name)) throw new PanelFileTransferError("failed", `"${name}" has a name that cannot be copied`);
-        if (seen.has(name)) throw new PanelFileTransferError("invalid-request", `Two chosen files are both called "${name}"`);
+        if (!isImportableName(name)) throw new PanelFileTransferError("failed", t("fileTransfer.badName", { name }));
+        if (seen.has(name)) throw new PanelFileTransferError("invalid-request", t("fileTransfer.sameName", { name }));
         seen.add(name);
-        const st = statForImport(source, `"${name}"`);
-        if (!st.isFile()) throw new PanelFileTransferError("failed", `"${name}" is not a regular file`);
+        const st = statForImport(source, name);
+        if (!st.isFile()) throw new PanelFileTransferError("failed", t("fileTransfer.notRegular", { name }));
         return { source, name, size: st.size };
     });
 }
@@ -342,14 +347,14 @@ export async function runPanelImport(args: unknown, deps: PanelFileTransferDeps)
         if (!picked || picked.length === 0) return { status: "canceled" } as const;
         if (req.selection === "files") {
             const { files, bytes } = await uploadPlan(endpoint, req, req.path, planFiles(picked));
-            return { status: "imported", name: files.length === 1 ? files[0]!.name : `${files.length} files`, bytes, files } as const;
+            return { status: "imported", name: files.length === 1 ? files[0]!.name : t("fileTransfer.files", { count: files.length }), bytes, files } as const;
         }
         const folder = picked[0]!;
         const folderName = path.basename(folder);
-        if (!isImportableName(folderName)) throw new PanelFileTransferError("failed", `"${folderName}" has a name that cannot be copied`);
-        if (!statForImport(folder, `"${folderName}"`).isDirectory()) throw new PanelFileTransferError("failed", `"${folderName}" is not a folder`);
+        if (!isImportableName(folderName)) throw new PanelFileTransferError("failed", t("fileTransfer.badName", { name: folderName }));
+        if (!statForImport(folder, folderName).isDirectory()) throw new PanelFileTransferError("failed", t("fileTransfer.notFolder", { name: folderName }));
         const plan = planFolder(folder);
-        if (plan.length === 0) throw new PanelFileTransferError("failed", `"${folderName}" holds no files`);
+        if (plan.length === 0) throw new PanelFileTransferError("failed", t("fileTransfer.noFiles", { name: folderName }));
         const { files, bytes } = await uploadPlan(endpoint, req, `${req.path.replace(/\/+$/, "")}/${folderName}`, plan);
         return { status: "imported", name: folderName, bytes, files } as const;
     } catch (err) {

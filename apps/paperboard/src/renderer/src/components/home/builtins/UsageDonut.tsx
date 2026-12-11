@@ -5,6 +5,7 @@ import { oneCellCaption, retryTile, widgetTitle } from "./systemFigures";
 import { USAGE_HISTORY_SAMPLES, useUsage } from "./usageStore";
 import { fitChart, formatPercent, type Segment, usageChart, usedFraction, type UsageMetric } from "./usageSegments";
 import styles from "./Builtins.module.css";
+import { t } from "../../../../../shared/lang";
 
 // the legend has room for one figure per row; the ring's tooltip adds CPU
 const toChart = (segment: Segment, withCpu = true): PaperChartSegment => ({
@@ -18,7 +19,7 @@ const toChart = (segment: Segment, withCpu = true): PaperChartSegment => ({
 // everything else uses, as a ring around what's in use.
 const UsageDonut: Component<BuiltinWidgetProps & { metric: UsageMetric }> = (props) => {
     const usage = useUsage(() => props.computerId, () => props.visible);
-    const title = () => (props.metric === "cpu" ? "CPU" : "Memory");
+    const title = () => (props.metric === "cpu" ? t("widgets.cpu.name") : t("widgets.memory.name"));
     const tall = () => props.size.h > 1;
     const chart = createMemo(() => {
         const state = usage.state();
@@ -53,15 +54,15 @@ const UsageDonut: Component<BuiltinWidgetProps & { metric: UsageMetric }> = (pro
         if (state.kind !== "ready") return "";
         if (props.metric === "memory") {
             // what's in use is in the ring and the legend; the header says out of what
-            return `${formatBytes(state.report.memory.totalBytes)} total`;
+            return t("widgets.memoryTotal", { size: formatBytes(state.report.memory.totalBytes) });
         }
         const cores = state.report.cpu?.cores;
-        return cores ? `${cores} ${cores === 1 ? "core" : "cores"}` : "";
+        return cores ? t("widgets.cores", { count: cores }) : "";
     };
     const label = () => {
         const c = chart();
-        const what = `${title()} on ${props.computerName}`;
-        return c ? `${what}, ${formatPercent(c.used)} in use, ${formatPercent(c.free.fraction)} free` : what;
+        const what = t("widgets.usageOn", { name: title(), computer: props.computerName });
+        return c ? t("widgets.usageLabel", { what, used: formatPercent(c.used), free: formatPercent(c.free.fraction) }) : what;
     };
 
     const used = () => chart()?.used;
@@ -80,9 +81,9 @@ const UsageDonut: Component<BuiltinWidgetProps & { metric: UsageMetric }> = (pro
             <Show
                 when={!unavailable()}
                 fallback={
-                    <PaperWidgetMessage title="Not available" description={unavailable()} hint={unavailable()} tone="warning">
+                    <PaperWidgetMessage title={t("widgetTile.unavailable")} description={unavailable()} hint={unavailable()} tone="warning">
                         <Show when={props.size.w > 1}>
-                            <PaperButton size="tiny" onClick={usage.retry}>Retry</PaperButton>
+                            <PaperButton size="tiny" onClick={usage.retry}>{t("common.retry")}</PaperButton>
                         </Show>
                     </PaperWidgetMessage>
                 }
@@ -112,8 +113,8 @@ const UsageDonut: Component<BuiltinWidgetProps & { metric: UsageMetric }> = (pro
                                 <PaperChart
                                     type="line"
                                     class={styles.trend}
-                                    label={`${title()} in use over the last two minutes`}
-                                    series={[{ label: "Now", values: trend(), detail: used() !== undefined ? formatPercent(used() ?? 0) : undefined }]}
+                                    label={t("widgets.usageTrend", { name: title() })}
+                                    series={[{ label: t("widgets.now"), values: trend(), detail: used() !== undefined ? formatPercent(used() ?? 0) : undefined }]}
                                     min={0}
                                     max={1}
                                     span={USAGE_HISTORY_SAMPLES}

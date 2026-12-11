@@ -1,6 +1,7 @@
 import { resolve } from "path";
 import { defineConfig } from "electron-vite";
 import solid from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 
 // Main and the preload take only the SDK's shapes from its root, which the
 // shell's contract (src/shared/shellContract.ts) and the types it names are
@@ -11,6 +12,7 @@ const sdkShapesOnly = { alias: [{ find: /^@mileniumhq\/paperapi$/, replacement: 
 export default defineConfig({
     main: {
         resolve: sdkShapesOnly,
+        plugins: [paperStrings()],
         build: {
             // the SDK and design system ship TypeScript and CSS sources the
             // main process takes pieces of: bundled, never required at runtime
@@ -27,6 +29,7 @@ export default defineConfig({
     },
     preload: {
         resolve: sdkShapesOnly,
+        plugins: [paperStrings()],
         build: {
             // a sandboxed preload can't require a package: what it takes is bundled
             externalizeDeps: { exclude: ["@mileniumhq/paperapi"] },
@@ -67,6 +70,6 @@ export default defineConfig({
         optimizeDeps: {
             exclude: ["paperui", "paperapi"],
         },
-        plugins: [solid()],
+        plugins: [solid(), paperStrings()],
     },
 });

@@ -1,8 +1,7 @@
 // What a person typed as a computer's address and port, checked before
 // anything is dialed. No I/O and no state: the same answer every time.
+import { t } from "../../../shared/lang";
 
-export const INVALID_ADDRESS = "That isn't a valid address. Type an IP address or a computer name";
-export const INVALID_PORT = "That isn't a valid port. Type a whole number from 1 to 65535";
 
 /** the host as a URL names it: an IPv6 literal goes in brackets */
 export function bracketHost(host: string): string {
@@ -35,10 +34,10 @@ export interface ProbeRejection {
 // quietly standing in for something else.
 export function checkProbeTarget(host: string, port: number | string): ProbeRejection | { port: number } {
     if (!URL.canParse(`https://${bracketHost(host)}/`)) {
-        return { reachable: false, error: INVALID_ADDRESS, invalidAddress: true };
+        return { reachable: false, error: t("connection.invalidAddress"), invalidAddress: true };
     }
     const text = String(port).trim();
     const typed = /^\d{1,5}$/.test(text) ? Number(text) : NaN;
-    if (!(typed >= 1 && typed <= 65535)) return { reachable: false, error: INVALID_PORT };
+    if (!(typed >= 1 && typed <= 65535)) return { reachable: false, error: t("connection.invalidPort") };
     return { port: typed };
 }

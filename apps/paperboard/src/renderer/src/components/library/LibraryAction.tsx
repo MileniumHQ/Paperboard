@@ -2,6 +2,7 @@ import { createEffect, on, Show, type Component } from "solid-js";
 import { PaperButton, PaperEffect, PaperIcon, PaperProgress } from "@mileniumhq/paperui";
 import type { LibraryInstall, LibraryPanel } from "./library";
 import styles from "./Library.module.css";
+import { t } from "../../../../shared/lang";
 
 /** Add, how far that is, then Open, in one place. */
 const LibraryAction: Component<{
@@ -32,12 +33,12 @@ const LibraryAction: Component<{
                             onClick={() => (installed() ? props.onOpen() : props.onInstall())}
                         >
                             <PaperIcon aria-hidden="true">{installed() ? "open_in_new" : "add"}</PaperIcon>
-                            {installed() ? "Open" : "Add"}
+                            {installed() ? t("library.open") : t("library.add")}
                         </PaperButton>
                     </PaperEffect>
                 }
             >
-                {(install) => <PaperProgress value={install().percent ?? undefined} aria-label={`Adding ${props.panel.name}`} />}
+                {(install) => <PaperProgress value={install().percent ?? undefined} aria-label={t("library.adding", { name: props.panel.name })} />}
             </Show>
         </div>
     );

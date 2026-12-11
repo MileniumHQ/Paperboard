@@ -4,6 +4,7 @@
 // out. Kept free of Electron imports so it's tested against a local server.
 import { paperboardEndpoint } from "daemon/core/endpoints";
 import { MAX_DETAILS_LENGTH, MAX_TEXT_LENGTH, SUBMIT_PATH, type IssueContext, type IssueError } from "issues/shared";
+import { t } from "../shared/lang";
 
 const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { darwin: "macOS", win32: "Windows", linux: "Linux" };
 const TIMEOUT_MS = 15_000;
@@ -18,9 +19,9 @@ export function issueContext(shell: IssueContext["shell"], appVersion: string, s
 /** `details` is the diagnostics the person saw (issue-details), or "" when they left them out. `origin` is the Issue reports endpoint unless given. */
 export async function sendIssue(text: string, details: string, context: IssueContext, origin: string = paperboardEndpoint("issues")): Promise<void> {
     const trimmed = text.trim();
-    if (!trimmed) throw new Error("Say what went wrong first.");
-    if (trimmed.length > MAX_TEXT_LENGTH) throw new Error(`An issue holds at most ${MAX_TEXT_LENGTH.toLocaleString("en")} characters.`);
-    if (details.length > MAX_DETAILS_LENGTH) throw new Error("The diagnostics are over the issues service's limit.");
+    if (!trimmed) throw new Error(t("issueSend.empty"));
+    if (trimmed.length > MAX_TEXT_LENGTH) throw new Error(t("issueSend.tooLong", { count: MAX_TEXT_LENGTH }));
+    if (details.length > MAX_DETAILS_LENGTH) throw new Error(t("issueSend.overLimit"));
     let res: Response;
     try {
         res = await fetch(`${origin}${SUBMIT_PATH}`, {
@@ -30,10 +31,10 @@ export async function sendIssue(text: string, details: string, context: IssueCon
             signal: AbortSignal.timeout(TIMEOUT_MS),
         });
     } catch (err) {
-        throw new Error(`Couldn't reach Paperboard's issues service: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        throw new Error(t("issueSend.unreachable", { reason: err instanceof Error ? err.message : String(err) }), { cause: err });
     }
     if (res.ok) return;
     // quiet: a body that isn't the service's JSON error still fails below, with its status
     const body = (await res.json().catch(() => null)) as IssueError | null;
-    throw new Error(body?.error?.message ?? `Paperboard's issues service answered HTTP ${res.status}.`);
+    throw new Error(body?.error?.message ?? t("issueSend.status", { status: res.status }));
 }

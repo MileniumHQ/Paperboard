@@ -5,6 +5,7 @@ import { panelsApi, registryUrl } from "@mileniumhq/paperapi";
 import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import { panelUrl } from "../../lib/shell";
 import { launcherPanels, type LauncherComputer } from "../launcher/launcherPanels";
+import { t } from "../../../../shared/lang";
 
 // an icon slower than this arrives after the list instead of holding it back
 const ICON_WAIT_MS = 3_000;
@@ -34,7 +35,7 @@ export interface LibraryPanel extends PanelItem {
 
 /** Publisher and source are independent facts: an unknown publisher never borrows the registry's name. */
 export function publisherLabel(panel: PanelItem): string {
-    return panel.publisher || "Publisher not provided";
+    return panel.publisher || t("library.noPublisher");
 }
 
 /** a screenshot as the theme on screen shows it: one with no dark picture shows its light one */
@@ -139,7 +140,7 @@ export function createLibrary(options: LibraryOptions) {
             });
             await options.refreshPanels(computerId);
         } catch (err) {
-            showError(`Couldn't add ${panel.name}`, err);
+            showError(t("library.addFailed", { name: panel.name }), err);
         } finally {
             setInstalls(panel.id, undefined);
         }

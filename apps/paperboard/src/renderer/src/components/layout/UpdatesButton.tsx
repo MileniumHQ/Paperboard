@@ -9,28 +9,29 @@ import {
     type UpdateItem,
     type UpdateQueueState,
 } from "../../../../shared/updateQueue";
-import { updateWhere } from "../../hooks/useUpdateQueue";
+import { updateName } from "../../hooks/useUpdateQueue";
 import { createUpdateBatch } from "./updateBatch";
+import { t } from "../../../../shared/lang";
 
 /** what the list says under an item's name */
 export function itemDetail(item: UpdateItem): string {
     switch (item.status) {
         case "queued":
-            return "Waiting";
+            return t("updates.waiting");
         case "done":
-            return item.version ? `Updated to ${item.version}` : "Updated";
+            return item.version ? t("updates.updatedTo", { version: item.version }) : t("updates.updated");
         case "held":
-            return "Waiting for what is using it";
+            return t("updates.waitingForUse");
         case "awaiting-restart":
-            return "Restart it to finish updating";
+            return t("updates.restartIt");
         case "failed":
-            return item.error ?? "Couldn't update";
+            return item.error ?? t("updates.couldntUpdate");
     }
-    if (item.stage === "stopping") return "Stopping processes";
-    if (item.stage === "installing") return "Installing";
-    if (item.bytesLoaded !== null && item.bytesTotal) return `Downloading ${formatBytes(item.bytesLoaded)} of ${formatBytes(item.bytesTotal)}`;
-    if (item.percent !== null) return `Downloading ${item.percent}%`;
-    return "Downloading";
+    if (item.stage === "stopping") return t("updates.stopping");
+    if (item.stage === "installing") return t("updates.installing");
+    if (item.bytesLoaded !== null && item.bytesTotal) return t("updates.downloadingBytes", { loaded: formatBytes(item.bytesLoaded), total: formatBytes(item.bytesTotal) });
+    if (item.percent !== null) return t("updates.downloadingPercent", { percent: item.percent });
+    return t("updates.downloading");
 }
 
 function itemLoader(item: UpdateItem) {
@@ -47,7 +48,7 @@ function HoldRow(props: { group: UpdateHoldGroup; onRelease: (keys: string[]) =>
         try {
             await props.onRelease(props.group.keys);
         } catch (err) {
-            showError(`${listOf(props.group.names)} couldn't update`, err);
+            showError(t("updates.failed", { name: listOf(props.group.names) }), err);
         } finally {
             setBusy(false);
         }
@@ -59,7 +60,7 @@ function HoldRow(props: { group: UpdateHoldGroup; onRelease: (keys: string[]) =>
             description={holdGroupReason(props.group)}
             actions={
                 <PaperButton size="small" disabled={busy()} onClick={() => void release()}>
-                    Stop and update
+                    {t("updates.stopAndUpdate")}
                 </PaperButton>
             }
         >
@@ -110,11 +111,11 @@ const UpdatesButton: Component<{
     };
     const count = () => (finished() ? undefined : pending() > 0 ? pending() : groups().length);
     const label = () => {
-        if (pending() > 0) return pending() === 1 ? "1 update left" : `${pending()} updates left`;
-        if (finished() === "error") return "Some updates failed";
-        if (finished() === "awaiting-restart") return "Some updates finish after a restart";
-        if (finished()) return "Updates finished";
-        return groups().length === 1 ? "1 update is waiting" : `${groups().length} updates are waiting`;
+        if (pending() > 0) return t("updates.left", { count: pending() });
+        if (finished() === "error") return t("updates.someFailed");
+        if (finished() === "awaiting-restart") return t("updates.someAfterRestart");
+        if (finished()) return t("updates.finished");
+        return t("updates.waitingCount", { count: groups().length });
     };
 
     return (
@@ -133,7 +134,7 @@ const UpdatesButton: Component<{
                     {count()}
                 </PaperLoader>
             </PaperButton>
-            <PaperPopover open={open()} anchor={button} onClose={() => setOpen(false)} title="Updates" flush>
+            <PaperPopover open={open()} anchor={button} onClose={() => setOpen(false)} title={t("updates.title")} flush>
                 <PaperList selectable={false} borderless fullWidth scrollable={false}>
                     <For each={[...itemByKey().keys()]}>
                         {(key) => (
@@ -145,15 +146,14 @@ const UpdatesButton: Component<{
                                         percent={item().percent ?? 0}
                                         description={itemDetail(item())}
                                     >
-                                        {item().name}
-                                        {updateWhere(item())}
+                                        {updateName(item())}
                                     </PaperListItem>
                                 )}
                             </Show>
                         )}
                     </For>
                     <Show when={groups().length > 0}>
-                        <PaperListLabel>Waiting</PaperListLabel>
+                        <PaperListLabel>{t("updates.waiting")}</PaperListLabel>
                     </Show>
                     <For each={[...groupByKey().keys()]}>
                         {(key) => (

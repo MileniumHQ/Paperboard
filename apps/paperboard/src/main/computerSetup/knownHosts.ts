@@ -8,6 +8,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { hostMatches } from "./sshConfig";
+import { t } from "../../shared/lang";
 
 export interface KnownHostsEntry {
     marker: "revoked" | "cert-authority" | undefined;
@@ -35,9 +36,9 @@ export function knownHostName(host: string, port: number): string {
 
 /** The key type a public key blob names (its first SSH string). */
 export function keyTypeOf(blob: Buffer): string {
-    if (blob.length < 4) throw new Error("The host key is malformed");
+    if (blob.length < 4) throw new Error(t("knownHosts.malformed"));
     const length = blob.readUInt32BE(0);
-    if (length === 0 || 4 + length > blob.length) throw new Error("The host key is malformed");
+    if (length === 0 || 4 + length > blob.length) throw new Error(t("knownHosts.malformed"));
     return blob.subarray(4, 4 + length).toString("latin1");
 }
 
@@ -95,7 +96,7 @@ export function checkHostKey(text: string, host: string, port: number, key: Buff
     const entries = entriesFor(text, host, port);
     if (entries.some((entry) => entry.marker === "revoked" && entry.key.equals(key))) return { kind: "revoked" };
     if (entries.some((entry) => entry.marker === "cert-authority")) {
-        throw new Error(`known_hosts trusts a certificate authority for ${knownHostName(host, port)}, and Paperboard doesn't support certificate-authority host keys yet`);
+        throw new Error(t("knownHosts.certAuthority", { host: knownHostName(host, port) }));
     }
     const plain = entries.filter((entry) => entry.marker === undefined);
     if (plain.some((entry) => entry.key.equals(key))) return { kind: "known" };

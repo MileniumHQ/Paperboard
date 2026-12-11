@@ -17,6 +17,7 @@ import { createEndpointsApi, endpointUrl, PAPERBOARD_ENDPOINTS_OWNER, type Liste
 import PanelIcon from "../computer/PanelIcon";
 import paperboardIcon from "../../assets/Paperboard.png";
 import iconStyles from "../computer/panelIcon.module.css";
+import { t } from "../../../../shared/lang";
 
 interface Owner {
     /** a panel id, or "paperboard" */
@@ -50,7 +51,7 @@ export default function EndpointsSettings(props: {
     const [query, setQuery] = createSignal("");
     const [editing, setEditing] = createSignal<Editing | null>(null);
 
-    const nameOf = (owner: string) => (owner === PAPERBOARD_ENDPOINTS_OWNER ? "Paperboard" : (props.panel(owner)?.name ?? owner));
+    const nameOf = (owner: string) => (owner === PAPERBOARD_ENDPOINTS_OWNER ? "Paperboard" : (props.panel(owner)?.name ?? owner)); // strings: brand name
     const iconOf = (owner: string) =>
         owner === PAPERBOARD_ENDPOINTS_OWNER ? (
             <PaperIcon src={paperboardIcon} alt="" class={iconStyles.rounded} />
@@ -67,20 +68,20 @@ export default function EndpointsSettings(props: {
     const anyShown = createMemo(() => (read.value() ?? []).some((owner) => matching(owner).length > 0));
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
-            <PaperInput icon="search" placeholder="Search" aria-label="Search endpoints" type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+            <PaperInput icon="search" placeholder={t("endpoints.search")} aria-label={t("endpoints.searchLabel")} type="search" fullWidth value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
             <Show when={read.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't load the endpoints"
+                        title={t("endpoints.loadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                        action={{ label: t("common.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }}
                     />
                 )}
             </Show>
             <Switch>
                 <Match when={read.value() === undefined}>{null}</Match>
                 <Match when={!anyShown()}>
-                    <PaperEmptyState icon="search_off" title="No endpoints match" description={`Nothing is called or points to “${query().trim()}”.`} />
+                    <PaperEmptyState icon="search_off" title={t("endpoints.noMatch")} description={t("endpoints.noMatchHint", { query: query().trim() })} />
                 </Match>
                 <Match when={true}>
                     {/* the reconciled owners themselves: a search hides rows, it doesn't rebuild them */}
@@ -95,10 +96,10 @@ export default function EndpointsSettings(props: {
                                             {(endpoint) => (
                                                 <PaperSettingItem
                                                     title={endpoint.name}
-                                                    description={endpoint.url === endpoint.defaultUrl ? endpoint.url : `${endpoint.url} · Default: ${endpoint.defaultUrl}`}
+                                                    description={endpoint.url === endpoint.defaultUrl ? endpoint.url : t("endpoints.withDefault", { url: endpoint.url, default: endpoint.defaultUrl })}
                                                 >
-                                                    <PaperButton variant="outline" aria-label={`Change ${endpoint.name}`} onClick={() => setEditing({ owner: owner.id, ownerName: nameOf(owner.id), endpoint })}>
-                                                        Change
+                                                    <PaperButton variant="outline" aria-label={t("endpoints.changeLabel", { name: endpoint.name })} onClick={() => setEditing({ owner: owner.id, ownerName: nameOf(owner.id), endpoint })}>
+                                                        {t("endpoints.change")}
                                                     </PaperButton>
                                                 </PaperSettingItem>
                                             )}
@@ -153,7 +154,7 @@ function EndpointModal(props: { editing: Editing | null; onClose: () => void; sa
         try {
             await props.save(kept);
         } catch (err) {
-            showError(`Couldn't change ${opened()?.endpoint.name ?? "the endpoint"}`, err);
+            showError(t("endpoints.changeFailed", { name: opened()?.endpoint.name ?? t("endpoints.theEndpoint") }), err);
         } finally {
             setSaving(false);
         }
@@ -164,26 +165,26 @@ function EndpointModal(props: { editing: Editing | null; onClose: () => void; sa
         <PaperModal
             open={opened() !== null}
             onClose={props.onClose}
-            title={opened() ? `${opened()!.ownerName} · ${opened()!.endpoint.name}` : ""}
+            title={opened() ? t("endpoints.modalTitle", { owner: opened()!.ownerName, endpoint: opened()!.endpoint.name }) : ""}
             size="small"
             footer={
                 <>
                     <Show when={changed()}>
                         <PaperButton variant="text" disabled={saving()} onClick={() => void save(null)}>
-                            Use Default
+                            {t("endpoints.useDefault")}
                         </PaperButton>
                     </Show>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="primary" disabled={saving()} onClick={() => void save(value())}>
-                        Save
+                        {t("endpoints.save")}
                     </PaperButton>
                 </>
             }
         >
             <PaperInput
-                label="URL"
+                label={t("endpoints.url")}
                 type="url"
                 fullWidth
                 value={value()}

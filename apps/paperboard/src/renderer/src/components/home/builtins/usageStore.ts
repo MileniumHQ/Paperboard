@@ -4,6 +4,7 @@
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup, type Setter } from "solid-js";
 import { systemApi, type UsageReport, errorMessage } from "@mileniumhq/paperapi";
 import { logToMain } from "../../../lib/shell";
+import { t } from "../../../../../shared/lang";
 
 const POLL_MS = 2_000;
 // a computer that failed is asked again this much later, not every poll
@@ -31,7 +32,7 @@ const pollers = new Map<string, Poller>();
 
 function describe(err: unknown): string {
     const message = errorMessage(err);
-    if (/Unknown action/i.test(message)) return "This computer's Paperboard Server is too old to report usage. Update it to see this.";
+    if (/Unknown action/i.test(message)) return t("widgets.serverTooOld");
     return message;
 }
 

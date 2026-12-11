@@ -21,6 +21,7 @@ import { WINDOW_BACKGROUND_COLORS } from "daemon/core/themeConstants";
 import type { DataDirMoveAction, DataDirMoveState } from "../shared/dataDirMove";
 import { alive, cancelDataDirMove, makeDataDirMove, MovedWithLeftovers, pendingMove, type PendingMove } from "./dataDirMove";
 import { moveProfileDir, profileInUse } from "./electronData";
+import { t } from "../shared/lang";
 
 /** How often the old folder is looked at again while something runs from it. */
 const WAIT_POLL_MS = 1000;
@@ -162,7 +163,7 @@ async function waitThenMove(move: PendingMove, push: (state: DataDirMoveState) =
             busy = dataDirInUse(move.from);
         } catch (err) {
             cancelDataDirMove(move);
-            return new Error(`${errorMessage(err)}. Your data is still where it was.`);
+            return new Error(t("dataDirMove.stillThere", { reason: t("dataDirMove.reason", { reason: errorMessage(err) }) }));
         }
         if (!busy) break;
         if (!waited) log("waiting for Paperboard to close");
