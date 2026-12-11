@@ -191,6 +191,34 @@ describe("setting a computer up over SSH", () => {
 		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
 
+	// whatever setup found, an older server's update included, pairing names the port it opens on
+	test("a server that opens pairing on another port than the one picked never gets the code", async () => {
+		const box = computer();
+		const own = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		const other = await startCrane({ dataDir: dataDir(), host: "0.0.0.0" });
+		cranes.push(own, other);
+		const named = certFingerprint(readTlsCert(path.join(box.data, "local"))!);
+		// it says it runs on the picked port, then opens pairing on its own
+		fs.writeFileSync(path.join(box.bin, "papercrane"), `#!/bin/sh
+case "$1" in
+  --version) echo "${PAPERCRANE_VERSION}" ;;
+  status) echo '{"running":true,"listen":{"port":${other.port}}}' ;;
+  pair) echo '{"code":"123456","listen":{"host":"0.0.0.0","port":${own.port}},"fingerprint":"${named}"}'; sleep 30 ;;
+esac
+`, { mode: 0o755 });
+		const server = await startServer({ env: box.env });
+		let paired = false;
+
+		const { result } = await run(server, other.port, {
+			pair: async () => {
+				paired = true;
+				throw new Error("the code was sent");
+			},
+		});
+		expect(result).toEqual({ useCode: expect.stringContaining(`port ${other.port}`) });
+		expect(paired).toBe(false);
+	});
+
 	// Inventory: Security — an address answering with a certificate other than the one named over SSH never gets the code.
 	test("a server answering with another certificate than the one named over SSH is refused before the code is sent", async () => {
 		const box = computer();
@@ -208,7 +236,8 @@ esac
 `, { mode: 0o755 });
 		const server = await startServer({ env: box.env });
 
-		const { pool, result } = await run(server, real.port);
+		// no server was picked on its port: the certificate is what refuses it
+		const { pool, result } = await run(server, NOBODY);
 		expect(result).toEqual({ failed: expect.stringContaining("answered with a certificate other than the one") });
 		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
@@ -297,7 +326,7 @@ esac
 		let oldStoppedFirst = false;
 		const service = waitFor("the service to be installed", () => fs.existsSync(calls), { timeoutMs: 60_000 }).then(async () => {
 			oldStoppedFirst = old.proc.exitCode !== null || old.proc.signalCode !== null;
-			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0", port: old.port }));
 			fs.writeFileSync(started, "");
 		});
 		const server = await startServer({ env: box.env });
@@ -353,7 +382,7 @@ esac
 		// the service install starts this release's server, once the older one has stopped
 		const service = waitFor("the service to be installed", () => fs.existsSync(calls), { timeoutMs: 60_000 }).then(async () => {
 			oldStoppedFirst = old.proc.exitCode !== null || old.proc.signalCode !== null;
-			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+			cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0", port: old.port }));
 			fs.writeFileSync(started, "");
 		});
 		const server = await startServer({ env: box.env });

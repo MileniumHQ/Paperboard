@@ -205,11 +205,9 @@ export class ComputerSetupJob {
             throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
         }
         // another answers when this account's runs elsewhere, or runs nowhere
-        // while its file is current (an older one can't say, and is updated)
+        // while its file is current; an older one can't say, and pairing checks it
         const another = daemon ? daemon.port !== undefined && daemon.port !== this.port : older === null;
-        if (picked && another) {
-            throw new UseCode(`The Paperboard Server on port ${this.port} of ${session.host} isn't the one ${session.username} runs, so it can't be set up over SSH. Pair it with its code instead.`);
-        }
+        if (picked && another) throw new UseCode(this.notPicked(session));
         this.done("check", !binary ? "Paperboard Server isn't installed yet"
             : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
             : running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running");
@@ -234,7 +232,7 @@ export class ComputerSetupJob {
         this.begin("pair");
         let id: string;
         try {
-            id = await this.pairOver(remote, binary, session);
+            id = await this.pairOver(remote, binary, session, picked);
         } catch (err) {
             if (blocked === null) throw err;
             throw new SetupStopped(`${blocked}\nThen set ${this.host} up again.`, { cause: err });
@@ -482,7 +480,8 @@ export class ComputerSetupJob {
         this.notice = `Paperboard Server stops when you sign out of ${this.host}. To keep it running, run "sudo loginctl enable-linger $USER" there.`;
     }
 
-    private async pairOver(remote: Remote, binary: string, session: SshSession): Promise<string> {
+    // `picked`: a server answered on the port that was picked, so only that one may pair
+    private async pairOver(remote: Remote, binary: string, session: SshSession, picked: boolean): Promise<string> {
         const command = this.crane(remote, binary, "pair --json");
         let pairing: PairingLine | null = null;
         let opened!: (line: PairingLine) => void;
@@ -506,11 +505,17 @@ export class ComputerSetupJob {
         // quiet: once the code is out, the pairing itself says whether it worked
         ended.catch(() => undefined);
         this.check();
+        // this account's server, wherever setup found it, is the one that pairs
+        if (picked && listen.port !== this.port) throw new UseCode(this.notPicked(session));
         // a daemon on every address is reached where SSH reached it
         const host = listen.host === "0.0.0.0" || listen.host === "::" ? session.host : listen.host;
         const paired = await this.deps.pair(host, listen.port, code, { fingerprint }, (names) => this.askToAdd(names));
         if (paired.notice) this.notice = [this.notice, paired.notice].filter(Boolean).join(" ");
         return paired.id;
+    }
+
+    private notPicked(session: SshSession): string {
+        return `The Paperboard Server on port ${this.port} of ${session.host} isn't the one ${session.username} runs, so it can't be set up over SSH. Pair it with its code instead.`;
     }
 
     // the computer is paired with others, which it would add too
