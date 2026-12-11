@@ -49,6 +49,9 @@
         "./protocol": "./src/protocol/index.ts",
         "./registryFetch": "./src/registryFetch.ts",
         "./serialQueue": "./src/serialQueue.ts",
+        "./strings": "./src/strings.ts",
+        "./jsonc": { "types": "./src/jsonc.d.ts" },
+        "./vite": "./src/vite.ts",
         "./widgetManifest": "./src/widgetManifest.ts",
         "./ws": "./src/ws.ts",
         "./package.json": "./package.json"
