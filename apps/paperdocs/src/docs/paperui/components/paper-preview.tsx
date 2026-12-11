@@ -212,7 +212,7 @@ export function Example(props: { src: string }) {
                     <tr>
                         <td><PaperCode>image</PaperCode></td>
                         <td><PaperCode>image/*</PaperCode>, or png, jpg, gif, webp, avif, bmp, ico, svg, and similar</td>
-                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A bar with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
+                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, a click on it shows it at actual size there, and another click fits it again. A bar with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>video</PaperCode></td>

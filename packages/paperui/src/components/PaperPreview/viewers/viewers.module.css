@@ -13,6 +13,9 @@
     overflow: hidden;
     outline: none;
     touch-action: none;
+}
+
+.imageFrame:not(.zoomed) .image {
     cursor: zoom-in;
 }
 
