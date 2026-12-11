@@ -124,6 +124,8 @@ export function PaperFileView(props: PaperFileViewProps) {
             });
             // a folder still on its way in is opened once it has arrived, after `arrive` clears what the last one had open
             if (folder === props.folder && folder !== shown()) return;
+            // and a listing of a folder left behind opens nothing, so its tree stops loading out of sight
+            if (!paperFileViewInside(folder, props.folder)) return;
             openIn(entries);
         } catch (err) {
             if (tokens.get(folder) !== token) return;

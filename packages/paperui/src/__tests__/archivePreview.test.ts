@@ -80,4 +80,45 @@ describe("openFolders", () => {
             vi.unstubAllGlobals();
         }
     });
+
+    test("stops opening the folders of one it has left", async () => {
+        const { render } = await import("solid-js/web");
+        const { createComponent, createSignal } = await import("solid-js");
+        const { PaperFileView } = await import("../components/PaperFileView");
+        for (const observer of ["ResizeObserver", "IntersectionObserver"]) vi.stubGlobal(observer, class { observe() {} unobserve() {} disconnect() {} });
+        const entry = (name: string, kind: "file" | "folder", parent: string) => ({ name, kind, path: parent ? `${parent}/${name}` : name });
+        const tree: Record<string, ReturnType<typeof entry>[]> = {
+            one: [entry("inside", "folder", "one")],
+            "one/inside": [entry("deep", "folder", "one/inside")],
+            "one/inside/deep": [entry("one.txt", "file", "one/inside/deep")],
+            two: [entry("two.txt", "file", "two")],
+        };
+        const asked: string[] = [];
+        // the listing of one/inside is held back until the view has moved to two
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const list = async (path: string) => {
+            asked.push(path);
+            if (path === "one/inside") await held;
+            return tree[path] ?? [];
+        };
+        const [folder, setFolder] = createSignal("one");
+        const host = document.body.appendChild(document.createElement("div"));
+        const dispose = render(() => createComponent(PaperFileView, { "aria-label": "Files", get folder() { return folder(); }, mode: "list", openFolders: true, list, selection: [], onSelectionChange: () => {}, onOpen: () => {} }), host);
+        try {
+            await vi.waitFor(() => expect(asked).toContain("one/inside"));
+            setFolder("two");
+            await vi.waitFor(() => expect(host.textContent).toContain("two.txt"));
+            release();
+            // let the late listing land
+            await vi.waitFor(() => expect(host.textContent).toContain("two.txt"));
+            await Promise.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 50)); // quiet: nothing is observable to wait for, since the point is that nothing more happens
+            expect(asked).not.toContain("one/inside/deep");
+        } finally {
+            dispose();
+            host.remove();
+            vi.unstubAllGlobals();
+        }
+    });
 });
