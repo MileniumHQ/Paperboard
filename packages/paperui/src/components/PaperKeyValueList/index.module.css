@@ -31,13 +31,23 @@
 /* too narrow for a name and a value side by side: the name sits over its
    value and both read from the left, so neither breaks mid-word */
 @container (max-width: 30rem) {
-    .PaperKeyValue {
+    .PaperKeyValueList:not(.inline) .PaperKeyValue {
         flex-direction: column;
         align-items: stretch;
         gap: var(--paper-uigap-onefourth);
     }
 
-    .value {
+    .PaperKeyValueList:not(.inline) .value {
         text-align: left;
     }
+}
+
+.stacked .PaperKeyValue {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--paper-uigap-onefourth);
+}
+
+.stacked .value {
+    text-align: left;
 }

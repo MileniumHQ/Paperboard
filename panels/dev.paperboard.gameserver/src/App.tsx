@@ -5,9 +5,9 @@ import {
     PaperComputerAway, PaperComputerAwayPage, computerAway,
     PaperPanel, PaperPresence, PaperButton, PaperIcon, PaperLoader, PaperFlex, PaperText, PaperError,
     PaperSlidePage, PaperPlaceScope, createHostBars, createPlace, getVar,
-    PaperMenu,
-    PaperMenuItem,
-    PaperMenuLabel,
+    PaperList,
+    PaperListItem,
+    PaperListLabel,
     PaperInterfaceGroup,
     PaperInterfaceItem,
     sameData,
@@ -270,7 +270,8 @@ export default function App() {
             >
                 <PaperPresence when appear={setUpHere()} motion="fade">
                 <PaperPanel>
-                    <PaperMenu
+                    <PaperList
+                        variant="menu"
                         name="serverMenu"
                         value={activeTab()}
                         onValueChange={(val) => {
@@ -280,21 +281,21 @@ export default function App() {
                     >
                         {/* a phone leaves the server with the page's back button, under the server's name, and the app's bar has both */}
                         <Show when={!compact() && !hostBars()}>
-                            <PaperMenuItem value={HOME_ENTRY} icon="arrow_back">
+                            <PaperListItem value={HOME_ENTRY} icon="arrow_back">
                                 All servers
-                            </PaperMenuItem>
-                            <PaperMenuLabel>{summary().name}</PaperMenuLabel>
+                            </PaperListItem>
+                            <PaperListLabel>{summary().name}</PaperListLabel>
                         </Show>
                         {/* by position: describe() makes new tab objects whenever the state changes */}
                         <Index each={features().tabs}>
                             {(tab, index) => <>
                                 <Show when={tab().group && tab().group !== features().tabs[index - 1]?.group}>
-                                    <PaperMenuLabel>{tab().group}</PaperMenuLabel>
+                                    <PaperListLabel>{tab().group}</PaperListLabel>
                                 </Show>
-                                <PaperMenuItem value={tab().id} icon={tab().icon}>{tab().label}</PaperMenuItem>
+                                <PaperListItem value={tab().id} icon={tab().icon}>{tab().label}</PaperListItem>
                             </>}
                         </Index>
-                    </PaperMenu>
+                    </PaperList>
 
                     <PaperInterfaceGroup value={activeTab()}>
                         <For each={shownTabs()}>

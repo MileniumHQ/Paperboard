@@ -10,7 +10,7 @@
     color: var(--paper-text-subtle);
     font: inherit;
     font-size: var(--paper-text-size-2);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     cursor: pointer;
     white-space: nowrap;
     transition:
@@ -46,6 +46,6 @@
 }
 
 .count {
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     opacity: 0.75;
 }

@@ -122,6 +122,12 @@ export function Example() {
                         <td>Makes the text a block indented by the inset of a card's content, so text outside a card lines up with text inside one.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>align</PaperCode></td>
+                        <td><PaperCode>"start" | "center" | "end"</PaperCode></td>
+                        <td><PaperCode>"start"</PaperCode></td>
+                        <td>Where the lines sit across the text's box.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>

@@ -23,7 +23,7 @@ export default function PaperContextMenuDoc() {
             <PaperText preset="body" as="p">
                 PaperContextMenu is a floating menu of actions that opens at the pointer or below a button.
                 Use it for a right-click menu, a row's more-actions button, or a split-button's extra choices.
-                Use <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> for a standing navigation list, and <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink> for choosing a value.
+                Use <PaperLink href="/docs/paperui/paperlist/#menus">a menu PaperList</PaperLink> for a standing navigation list, and <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink> for choosing a value.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>

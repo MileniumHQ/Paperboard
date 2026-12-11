@@ -82,7 +82,7 @@
 
 .iconCheck {
     font-size: var(--paper-text-size-3);
-    font-weight: 800;
+    font-weight: var(--paper-weight-extrabold);
     color: var(--paper-on-color);
     display: flex;
     align-items: center;
@@ -111,7 +111,7 @@
 
 .label {
     font-size: var(--paper-text-size-2);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     color: var(--paper-text);
     line-height: 1.25;
 }

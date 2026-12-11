@@ -11,6 +11,8 @@ export interface PaperEffectProps extends JSX.HTMLAttributes<HTMLDivElement> {
     colorless?: boolean;
     variant?: PaperRole;
     disabled?: boolean;
+    /** fills its row or grid cell, and the control it lifts fills it too */
+    fullWidth?: boolean;
 }
 
 export function PaperEffect(props: PaperEffectProps) {
@@ -18,6 +20,7 @@ export function PaperEffect(props: PaperEffectProps) {
         "colorless",
         "variant",
         "disabled",
+        "fullWidth",
         "class",
         "classList",
         "children",
@@ -36,6 +39,7 @@ export function PaperEffect(props: PaperEffectProps) {
             styles.PaperEffect,
             isColorless() ? styles.colorless : "",
             local.disabled ? styles.disabled : "",
+            local.fullWidth ? styles.fullWidth : "",
             local.class,
         );
 

@@ -21,7 +21,7 @@ export default function PaperRailDoc() {
             <PaperText preset="body" as="p">
                 PaperRail is a narrow vertical strip of icon buttons where one is selected, with optional labels under the icons.
                 Use it for switching between a few categories or tools beside a larger area, when a full-width sidebar would take too much room.
-                For a sidebar of text entries with descriptions and sections, use <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink>.
+                For a sidebar of text entries with descriptions and sections, use <PaperLink href="/docs/paperui/paperlist/#menus">a menu PaperList</PaperLink>.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -273,7 +273,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="neighbors">Choosing a neighbor</PaperText>
             <PaperTextList>
-                <li>Entries with text, descriptions, or sections belong in <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink>.</li>
+                <li>Entries with text, descriptions, or sections belong in <PaperLink href="/docs/paperui/paperlist/#menus">a menu PaperList</PaperLink>.</li>
                 <li>A choice inside a page, as cards or a list, is <PaperLink href="/docs/paperui/paperselector/">PaperSelector</PaperLink>.</li>
             </PaperTextList>
         </PaperFlex>

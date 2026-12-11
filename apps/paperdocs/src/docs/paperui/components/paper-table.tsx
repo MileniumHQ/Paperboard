@@ -97,6 +97,12 @@ export function Example() {
                         <td><PaperCode>false</PaperCode></td>
                         <td>Drops the outer border and the background, so the table sits on what holds it, such as a card. Its text lines up with the holder's edges.</td>
                     </tr>
+                    <tr>
+                        <td><PaperCode>density</PaperCode></td>
+                        <td><PaperCode>"compact" | "comfortable"</PaperCode></td>
+                        <td><PaperCode>"compact"</PaperCode></td>
+                        <td><PaperCode>"compact"</PaperCode> sets small text in tight rows, for readouts inside a card. <PaperCode>"comfortable"</PaperCode> sets body-size text in taller rows, for a page that is mostly the table, so a PaperText in a cell matches the plain cells around it.</td>
+                    </tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">

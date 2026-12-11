@@ -19,3 +19,12 @@
     align-self: center;
     margin: 0 var(--paper-uigap-half);
 }
+
+.PaperSeparator.flush {
+    margin: 0;
+}
+
+.PaperSeparator.vertical.flush {
+    height: auto;
+    align-self: stretch;
+}

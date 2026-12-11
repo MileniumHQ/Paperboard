@@ -1,4 +1,4 @@
-import { PaperMenu, PaperMenuItem, PaperText } from "@mileniumhq/paperui";
+import { PaperList, PaperListItem, PaperText } from "@mileniumhq/paperui";
 import { For } from "solid-js";
 import type { TocItem } from "../types/docs";
 
@@ -10,7 +10,8 @@ interface TableOfContentsProps {
 
 export function TableOfContents(props: TableOfContentsProps) {
     return (
-        <PaperMenu
+        <PaperList
+            variant="menu"
             name="tableofcontents"
             class="sticky-sidebar docs-toc"
             value={props.activeTocId}
@@ -18,12 +19,9 @@ export function TableOfContents(props: TableOfContentsProps) {
             <PaperText preset="section">Table of Contents</PaperText>
             <For each={props.tocItems}>
                 {(item) => (
-                    <PaperMenuItem
+                    <PaperListItem
                         value={item.id}
                         level={item.level}
-                        style={{
-                            "padding-left": `calc(12px + ${item.level * 16}px)`,
-                        }}
                         onClick={() => {
                             props.setActiveTocId(item.id);
                             const el = document.getElementById(item.id);
@@ -40,9 +38,9 @@ export function TableOfContents(props: TableOfContentsProps) {
                         }}
                     >
                         {item.text}
-                    </PaperMenuItem>
+                    </PaperListItem>
                 )}
             </For>
-        </PaperMenu>
+        </PaperList>
     );
 }

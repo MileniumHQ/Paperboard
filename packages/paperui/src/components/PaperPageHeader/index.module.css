@@ -84,3 +84,11 @@
     align-items: center;
     text-align: center;
 }
+
+/* flat: a heading, not a card. The title starts on the page content's edge. */
+.flat {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}

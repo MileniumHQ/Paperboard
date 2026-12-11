@@ -1,7 +1,7 @@
 .PaperLink {
     color: var(--paper-primary);
     text-decoration: none;
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     transition:
         color var(--paper-short-transition),
         text-decoration var(--paper-short-transition);

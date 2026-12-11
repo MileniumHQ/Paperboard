@@ -11,16 +11,16 @@ import {
 } from "@mileniumhq/paperui";
 import type { PaperRole } from "@mileniumhq/paperui";
 
-const roles: Array<{ role: PaperRole; light: [string, string]; dark: [string, string]; hue: string; meaning: string }> = [
-    { role: "primary", light: ["#217bf4", "#025dc9"], dark: ["#3e89f7", "#1b6ad4"], hue: "Blue", meaning: "The action color: primary buttons, selection, focus rings, the active scrollbar thumb." },
-    { role: "brand", light: ["#217bf4", "#025dc9"], dark: ["#3e89f7", "#1b6ad4"], hue: "Blue", meaning: "An alias of primary. It resolves to the primary variable." },
-    { role: "success", light: ["#059a46", "#057836"], dark: ["#15a84f", "#06853c"], hue: "Green", meaning: "Healthy, running, completed, created." },
-    { role: "danger", light: ["#e6293f", "#ba0329"], dark: ["#ec4a52", "#c82235"], hue: "Red", meaning: "Errors, destructive actions, stopped or failed." },
-    { role: "warning", light: ["#e7a203", "#bf8608"], dark: ["#f3b031", "#cf9105"], hue: "Amber", meaning: "Cautions, pending work, things worth a second look." },
-    { role: "attention", light: ["#e66006", "#b84b03"], dark: ["#f26f27", "#ca5302"], hue: "Orange", meaning: "A notice that needs the user, stronger than warning." },
-    { role: "extra-1", light: ["#039b8c", "#037a6e"], dark: ["#04a999", "#04877a"], hue: "Teal", meaning: "A category color with no fixed meaning." },
-    { role: "extra-2", light: ["#8a3feb", "#6e0fc8"], dark: ["#9357ed", "#7634cb"], hue: "Purple", meaning: "A category color with no fixed meaning." },
-    { role: "extra-3", light: ["#d82aaf", "#af038c"], dark: ["#df4ab8", "#bc2498"], hue: "Magenta", meaning: "A category color with no fixed meaning." },
+const roles: Array<{ role: PaperRole; light: string; dark: string; hue: string; meaning: string }> = [
+    { role: "primary", light: "#217bf4", dark: "#3e89f7", hue: "Blue", meaning: "The action color: primary buttons, selection, focus rings, the active scrollbar thumb." },
+    { role: "brand", light: "#217bf4", dark: "#3e89f7", hue: "Blue", meaning: "An alias of primary. It resolves to the primary variable." },
+    { role: "success", light: "#059a46", dark: "#15a84f", hue: "Green", meaning: "Healthy, running, completed, created." },
+    { role: "danger", light: "#e6293f", dark: "#ec4a52", hue: "Red", meaning: "Errors, destructive actions, stopped or failed." },
+    { role: "warning", light: "#e7a203", dark: "#f3b031", hue: "Amber", meaning: "Cautions, pending work, things worth a second look." },
+    { role: "attention", light: "#e66006", dark: "#f26f27", hue: "Orange", meaning: "A notice that needs the user, stronger than warning." },
+    { role: "extra-1", light: "#039b8c", dark: "#04a999", hue: "Teal", meaning: "A category color with no fixed meaning." },
+    { role: "extra-2", light: "#8a3feb", dark: "#9357ed", hue: "Purple", meaning: "A category color with no fixed meaning." },
+    { role: "extra-3", light: "#d82aaf", dark: "#df4ab8", hue: "Magenta", meaning: "A category color with no fixed meaning." },
 ];
 
 const textTokens: Array<{ token: string; light: string; dark: string; use: string }> = [
@@ -125,7 +125,8 @@ export default function ColorsDoc() {
                 The nine roles are the type <PaperCode>PaperRole</PaperCode>, and the array <PaperCode>paperRoles</PaperCode> lists them.
                 Each role is built in OKLCH: one perceived lightness for every role (warning sits higher, so it stays yellow) at the most chroma the screen can show.
                 Dark mode lifts each role a little and softens it a little, so it doesn't buzz against the dark surfaces.
-                Each role also has a deep shade, <PaperCode>--paper-name-deep</PaperCode>: the same hue, darker. Components use it as the edge of the <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> shadow and for text on a tinted fill.
+                Each role also has a deep shade, <PaperCode>--paper-name-deep</PaperCode>: the role mixed a fifth of the way to black. Components use it as the edge of the <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> shadow and for text on a tinted fill.
+                The deep shade follows its role, so a <PaperLink href="/docs/paperui/themes/">theme</PaperLink> that sets <PaperCode>--paper-primary</PaperCode> gets a matching <PaperCode>--paper-primary-deep</PaperCode>.
             </PaperText>
             <PaperTable>
                 <thead>
@@ -142,8 +143,8 @@ export default function ColorsDoc() {
                         <tr>
                             <td><PaperCode>{r.role}</PaperCode></td>
                             <td><PaperSwatch color={r.role} size="large" /></td>
-                            <td><PaperCode>{r.light[0]}</PaperCode>, deep <PaperCode>{r.light[1]}</PaperCode> ({r.hue})</td>
-                            <td><PaperCode>{r.dark[0]}</PaperCode>, deep <PaperCode>{r.dark[1]}</PaperCode></td>
+                            <td><PaperCode>{r.light}</PaperCode> ({r.hue})</td>
+                            <td><PaperCode>{r.dark}</PaperCode></td>
                             <td>{r.meaning}</td>
                         </tr>
                     ))}
@@ -206,8 +207,8 @@ export default function ColorsDoc() {
             <PaperText preset="subheader" as="h2" id="primary-ink">Ink</PaperText>
             <PaperText preset="body" as="p">
                 <PaperCode>--paper-primary-ink</PaperCode> is the action color as text or a glyph on a plain or tinted surface.
-                It is the deep blue <PaperCode>#025dc9</PaperCode> in light and a lifted blue <PaperCode>#74acfe</PaperCode> in dark, so it reads in both themes.{" "}
-                <PaperCode>--paper-success-ink</PaperCode> (<PaperCode>#057836</PaperCode>, <PaperCode>#2fbf66</PaperCode>) and <PaperCode>--paper-danger-ink</PaperCode> (<PaperCode>#ba0329</PaperCode>, <PaperCode>#ff7378</PaperCode>) do the same for green and red.
+                It is the deep blue in light and a lifted blue in dark, the primary mixed a quarter of the way to white, so it reads in both themes.{" "}
+                <PaperCode>--paper-success-ink</PaperCode> and <PaperCode>--paper-danger-ink</PaperCode> do the same for green and red, and all three follow their role.
                 Use an ink, not the plain role, for colored text: the plain roles are fills and are under 4.5:1 as small text. Other roles have no ink token.
             </PaperText>
 

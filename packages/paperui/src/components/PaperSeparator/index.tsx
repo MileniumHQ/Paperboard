@@ -6,6 +6,12 @@ export interface PaperSeparatorProps extends JSX.HTMLAttributes<HTMLSpanElement>
     direction?: "horizontal" | "vertical";
     orientation?: "horizontal" | "vertical";
     vertical?: boolean;
+    /**
+     * Spans the whole side of what holds it, with no space around it: a
+     * line between a page's columns or bands. Otherwise a vertical one is
+     * an icon tall, for a toolbar. Default false.
+     */
+    flush?: boolean;
 }
 
 export function PaperSeparator(props: PaperSeparatorProps) {
@@ -13,6 +19,7 @@ export function PaperSeparator(props: PaperSeparatorProps) {
         "direction",
         "orientation",
         "vertical",
+        "flush",
         "class",
         "classList",
     ]);
@@ -26,6 +33,7 @@ export function PaperSeparator(props: PaperSeparatorProps) {
         cx(
             styles.PaperSeparator,
             isVertical() ? styles.vertical : styles.horizontal,
+            local.flush ? styles.flush : "",
             local.class,
         );
 

@@ -65,7 +65,7 @@
     background-size: 140px 140px;
     color: var(--ink);
     font-family: "Nunito", sans-serif;
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     letter-spacing: -0.01em;
     white-space: nowrap;
     text-decoration: none;

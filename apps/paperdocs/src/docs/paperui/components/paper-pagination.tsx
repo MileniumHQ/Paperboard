@@ -144,7 +144,7 @@ export function Models(props: { models: { id: string; name: string }[] }) {
             <PaperText preset="subheader" as="h3" id="neighbors">Choosing a neighbor</PaperText>
             <PaperTextList>
                 <li>For a list that grows as the user scrolls, use <PaperLink href="/docs/paperui/paperlist/">PaperList</PaperLink> instead of pages.</li>
-                <li>For a small set of views, use <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> as tabs.</li>
+                <li>For a small set of views, use <PaperLink href="/docs/paperui/paperlist/#menus">a menu PaperList</PaperLink> as tabs.</li>
             </PaperTextList>
         </PaperFlex>
     );

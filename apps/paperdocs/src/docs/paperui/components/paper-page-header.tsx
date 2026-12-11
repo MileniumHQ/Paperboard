@@ -95,6 +95,12 @@ export function Example() {
                         <td>When the actions wrap under the heading, centers both rows. Without it they stay at the leading edge.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>flat</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Drops the card: no surface, border, or padding, so the title starts on the page content's edge like a heading.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>ref</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>

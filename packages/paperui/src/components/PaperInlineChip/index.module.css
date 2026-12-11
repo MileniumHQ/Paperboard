@@ -16,7 +16,7 @@
     color: var(--paper-primary-ink);
     font: inherit;
     line-height: inherit;
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
     text-align: start;
     cursor: pointer;
     transition: background var(--paper-tiny-transition) ease;

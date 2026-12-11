@@ -3,6 +3,7 @@
 @import "./effects.css";
 @import "./fonts.css";
 @import "./rules.css";
+@import "./derived.css";
 
 /* How much of the bottom an on-screen keyboard covers. A host whose web view
    keeps its size under the keyboard (a native app) sets it on the root as the
@@ -33,7 +34,6 @@
        here (the token) and in fonts.css (@font-face). Everything else
        renders icons through PaperIcon or consumes this token. */
     --paper-icon-font-family: "Material Symbols Rounded", sans-serif;
-    --paper-focus-ring: var(--paper-thick-border-width) solid var(--paper-primary);
     --paper-focus-offset: 2px;
 }
 
@@ -165,26 +165,14 @@ body[data-unselectable="true"],
 
 :root {
     --paper-border-radius: 12px;
-    --paper-border-radius-half: 6px;
     --paper-border-radius-pill: 999px;
 
     --paper-border-width: 1px;
     --paper-thick-border-width: 2px;
     --paper-thickest-border-width: 3px;
 
+    /* every gap step, the inset and the effect depth follow this (derived.css) */
     --paper-uigap: 12px;
-    --paper-uigap-onefourth: calc(var(--paper-uigap) * 0.25);
-    --paper-uigap-half: calc(var(--paper-uigap) * 0.5);
-    --paper-uigap-threefourths: calc(var(--paper-uigap) * 0.75);
-    --paper-uigap-sixfourths: calc(var(--paper-uigap) * 1.5);
-    --paper-uigap-double: calc(var(--paper-uigap) * 2);
-    --paper-uigap-triple: calc(var(--paper-uigap) * 3);
-    --paper-uigap-quadruple: calc(var(--paper-uigap) * 4);
-    /* how far text sits in from a card's edge; text outside a card (section
-       headers, hints, errors) indents by the same amount so they line up */
-    --paper-inset: var(--paper-uigap-sixfourths);
-    /* the same line seen from outside a card, past its border */
-    --paper-inset-outside: calc(var(--paper-inset) + var(--paper-border-width));
 
     --paper-element-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
     --paper-heavy-element-shadow: 0 2px 6px 1px rgba(0, 0, 0, 0.2);
@@ -250,6 +238,14 @@ body[data-unselectable="true"],
 
     /* relative type metrics: only this file names the literals */
     --paper-text-tracking: 0.05em;
+    /* headings' letter spacing; a theme tightens or opens it */
+    --paper-tracking-display: normal;
+    /* small caps-style labels: a badge, and a section overline over a group.
+       none keeps them as written */
+    --paper-badge-case: uppercase;
+    --paper-overline-case: uppercase;
+    /* a card's lift; none keeps cards flat on the page */
+    --paper-card-shadow: none;
     --paper-kbd-min-width: 1.6em;
     --paper-code-font-scale: 0.88em;
     --paper-code-padding-y: 0.15em;
@@ -292,22 +288,17 @@ body[data-unselectable="true"],
     --paper-control-size-xlarge: 64px;
     /* one height per size for what you press or type in: a button, a field
        and a menu of one size are the same height, so a row of them lines up */
-    --paper-field-size-small: var(--paper-control-size-small);
     --paper-field-size-medium: 40px;
-    --paper-field-size-large: var(--paper-control-size-large);
     /* inline chips and editable fields that sit inside a line of text */
     --paper-control-size-inline: 22px;
     --paper-icon-size-tiny: 16px;
-
-    /* the small end of the gap scale, below --paper-uigap-onefourth */
-    --paper-uigap-sixth: calc(var(--paper-uigap) / 6);
-    --paper-uigap-third: calc(var(--paper-uigap) / 3);
 
     /* type weights and line heights: components name a step, never a number */
     --paper-weight-regular: 400;
     --paper-weight-medium: 500;
     --paper-weight-semibold: 600;
     --paper-weight-bold: 700;
+    --paper-weight-extrabold: 800;
     /* display type only, such as a wordmark */
     --paper-weight-black: 900;
     --paper-leading-none: 1;

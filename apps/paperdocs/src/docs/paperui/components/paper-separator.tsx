@@ -80,6 +80,12 @@ export function Example() {
                         <td>An alias of <PaperCode>direction</PaperCode>. The line is vertical when any of the three props asks for it.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>flush</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Spans the whole side of what holds it with no space around it, for a line between a page's columns or bands. A vertical one stretches to its row's height.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>

@@ -21,7 +21,7 @@ export default function PaperSelectorDoc() {
             <PaperText preset="body" as="p">
                 PaperSelector is a set of large option cards where you pick one, or several.
                 Use it when each option needs a title and a line of explanation, such as a mode, a plan, or a model.
-                Use <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink> for a long list in a dropdown, and <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> for navigation between pages.
+                Use <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink> for a long list in a dropdown, and <PaperLink href="/docs/paperui/paperlist/#menus">a menu PaperList</PaperLink> for navigation between pages.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>

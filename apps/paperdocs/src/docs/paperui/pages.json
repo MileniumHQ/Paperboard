@@ -49,6 +49,10 @@
                 "motion": {
                     "name": "Motion and effects",
                     "index": 4
+                },
+                "themes": {
+                    "name": "Themes",
+                    "index": 5
                 }
             }
         },
@@ -176,10 +180,6 @@
                 "papermediacard": {
                     "name": "PaperMediaCard",
                     "file": "paper-media-card"
-                },
-                "papermenu": {
-                    "name": "PaperMenu",
-                    "file": "paper-menu"
                 },
                 "papermenubar": {
                     "name": "PaperMenuBar",

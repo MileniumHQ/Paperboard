@@ -3,7 +3,7 @@
     background: var(--role-base, var(--paper-primary));
     color: var(--role-on, var(--paper-on-color));
     border: none;
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--paper-control-radius);
     cursor: pointer;
     outline: none;
     text-decoration: none;
@@ -14,7 +14,7 @@
         opacity var(--paper-short-transition),
         filter var(--paper-short-transition);
     width: fit-content;
-    font-weight: 500;
+    font-weight: var(--paper-weight-medium);
     display: flex;
     align-items: center;
     justify-content: center;

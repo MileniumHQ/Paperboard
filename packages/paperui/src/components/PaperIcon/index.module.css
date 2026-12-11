@@ -20,7 +20,7 @@
    even wide ones like MW, fit in about one em of the icon's size. */
 .monogram {
     font-family: var(--paper-font-family-rounded);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     font-size: var(--paper-icon-font-scale);
     letter-spacing: var(--paper-icon-tracking);
     font-variation-settings: normal;

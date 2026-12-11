@@ -28,7 +28,7 @@
     position: relative;
     height: var(--paper-control-size-tiny);
     width: calc(var(--paper-control-size-tiny) * 2);
-    border-radius: var(--paper-border-radius-half);
+    border-radius: var(--paper-toggle-radius);
     /* the off track is a shade of whatever it sits on, so it reads as a
        well in both themes instead of matching the surface */
     background: color-mix(in srgb, var(--paper-border-emphasis) 50%, var(--paper-surface-raised));
@@ -50,7 +50,7 @@
     left: 0%;
     height: 100%;
     aspect-ratio: 1 / 1;
-    border-radius: var(--paper-border-radius-half);
+    border-radius: var(--paper-toggle-radius);
     background: var(--paper-on-color);
     border: var(--paper-thick-border-width) solid var(--paper-border-strong);
     box-shadow: 0 var(--paper-thick-border-width) 0 var(--paper-border-strong);
@@ -94,7 +94,7 @@
 .iconCheck,
 .iconClose {
     font-size: var(--paper-icon-size-small);
-    font-weight: 800;
+    font-weight: var(--paper-weight-extrabold);
     transition: color var(--paper-short-transition);
 }
 

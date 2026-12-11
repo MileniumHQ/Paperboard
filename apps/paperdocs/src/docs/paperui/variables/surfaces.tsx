@@ -212,8 +212,9 @@ export default function SurfacesDoc() {
                     <tr><td><PaperCode>--paper-border-width</PaperCode></td><td><PaperCode>1px</PaperCode></td><td>Every standard edge.</td></tr>
                     <tr><td><PaperCode>--paper-thick-border-width</PaperCode></td><td><PaperCode>2px</PaperCode></td><td>The focus ring, and the weight of an input's active edge.</td></tr>
                     <tr><td><PaperCode>--paper-thickest-border-width</PaperCode></td><td><PaperCode>3px</PaperCode></td><td>The accent bar of a quote.</td></tr>
-                    <tr><td><PaperCode>--paper-border-radius</PaperCode></td><td><PaperCode>12px</PaperCode></td><td>Cards, buttons, modals, and menus.</td></tr>
-                    <tr><td><PaperCode>--paper-border-radius-half</PaperCode></td><td><PaperCode>6px</PaperCode></td><td>Small inner shapes, such as code chips.</td></tr>
+                    <tr><td><PaperCode>--paper-border-radius</PaperCode></td><td><PaperCode>12px</PaperCode></td><td>Cards, modals, and menus.</td></tr>
+                    <tr><td><PaperCode>--paper-border-radius-half</PaperCode></td><td>Half the radius, <PaperCode>6px</PaperCode></td><td>Small inner shapes, such as code chips.</td></tr>
+                    <tr><td><PaperCode>--paper-control-radius</PaperCode></td><td>The radius, <PaperCode>12px</PaperCode></td><td>Buttons, fields, and select menus. A theme sets it apart from the radius to round controls into pills while cards stay square.</td></tr>
                     <tr><td><PaperCode>--paper-border-radius-pill</PaperCode></td><td><PaperCode>999px</PaperCode></td><td>Pills: chips, progress dots, and the wizard's step dots.</td></tr>
                     <tr><td><PaperCode>--paper-focus-ring</PaperCode></td><td><PaperCode>2px solid primary</PaperCode></td><td>The outline of keyboard focus, drawn on devices with hover.</td></tr>
                     <tr><td><PaperCode>--paper-focus-offset</PaperCode></td><td><PaperCode>2px</PaperCode></td><td>The gap between an element and its focus ring.</td></tr>

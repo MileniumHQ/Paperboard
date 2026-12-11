@@ -130,7 +130,7 @@ export default function TypographyDoc() {
             <PaperText preset="subheader" as="h2" id="weights">Weights and line height</PaperText>
             <PaperText preset="body" as="p">
                 <PaperCode>weight</PaperCode> on PaperText is a number. The fonts are variable and cover 200 to 1000.
-                The stylesheet names the steps components use.
+                The stylesheet names the steps components use, and a number that matches a step is drawn as that step, so a <PaperLink href="/docs/paperui/themes/">theme</PaperLink> that sets <PaperCode>--paper-weight-bold</PaperCode> to 600 changes every bold heading too.
             </PaperText>
             <PaperTable>
                 <thead>
@@ -167,6 +167,12 @@ export default function TypographyDoc() {
                         <td>1.45</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>--paper-weight-extrabold</PaperCode></td>
+                        <td>800, the headline preset</td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>--paper-weight-black</PaperCode></td>
                         <td>900, for display type such as a wordmark</td>
                         <td><PaperCode>--paper-leading-relaxed</PaperCode></td>
@@ -175,7 +181,8 @@ export default function TypographyDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                <PaperCode>--paper-text-tracking</PaperCode> (<PaperCode>0.05em</PaperCode>) is the letter spacing of uppercase overlines.
+                <PaperCode>--paper-text-tracking</PaperCode> (<PaperCode>0.05em</PaperCode>) is the letter spacing of uppercase overlines.{" "}
+                <PaperCode>--paper-tracking-display</PaperCode> (<PaperCode>normal</PaperCode>) is the letter spacing of the headline, header, subheader, and title presets.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="families">Font families</PaperText>
@@ -199,7 +206,12 @@ export default function TypographyDoc() {
                     <tr>
                         <td><PaperCode>--paper-font-family-rounded</PaperCode></td>
                         <td>Nunito, then the system sans-serif fonts</td>
-                        <td>Friendly display text: PaperText <PaperCode>rounded</PaperCode>.</td>
+                        <td>Friendly display text: PaperText <PaperCode>rounded</PaperCode>, buttons, and fields.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>--paper-font-family-display</PaperCode></td>
+                        <td>The body font, unless a theme sets one</td>
+                        <td>The headline, header, subheader, and title presets.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>--paper-font-family-code</PaperCode></td>

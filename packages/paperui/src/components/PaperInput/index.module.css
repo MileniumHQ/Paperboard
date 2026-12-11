@@ -50,7 +50,7 @@
 .PaperInput {
     position: relative;
     width: fit-content;
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--paper-control-radius);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -132,7 +132,7 @@
 .PaperInput textarea {
     font-family: var(--paper-font-family);
     padding: var(--paper-uigap-threefourths) var(--paper-uigap);
-    border-radius: var(--paper-border-radius);
+    border-radius: var(--paper-control-radius);
     border: var(--paper-border-width) solid var(--paper-border);
     font-size: var(--paper-text-size-3);
     cursor: text;
@@ -176,7 +176,7 @@
     font-family: var(--paper-font-family-rounded);
     color: var(--paper-text-faint);
     opacity: 1;
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
 }
 
 .PaperInput.invalid::after,
@@ -244,7 +244,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     line-height: var(--paper-input-label-line);
     white-space: nowrap;
     overflow: hidden;
@@ -261,7 +261,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     line-height: var(--paper-input-label-line);
     color: var(--paper-text-faint);
     white-space: nowrap;

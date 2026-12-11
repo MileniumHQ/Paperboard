@@ -168,7 +168,7 @@
     white-space: nowrap;
     color: var(--paper-on-color);
     font-size: var(--paper-text-size-3);
-    font-weight: 600;
+    font-weight: var(--paper-weight-semibold);
 }
 
 .actions {

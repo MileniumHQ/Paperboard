@@ -1,7 +1,7 @@
 import styles from "./index.module.css";
 import { createContext, onCleanup, useContext, Show, splitProps, type JSX, type ParentProps } from "solid-js";
 import { PaperPage, type PaperPageWidth } from "../PaperPage";
-import { usePaperPanel } from "../../contexts/panel";
+import { PaperPanelNavContext, usePaperPanel } from "../../contexts/panel";
 import { PaperSlidePage } from "../PaperSlidePage";
 import { createPlace } from "../../utils/places";
 import { cx } from "../../utils/cx";
@@ -64,9 +64,12 @@ export function PaperInterfaceGroup(props: ParentProps<PaperInterfaceGroupProps>
                 icon={entry()?.icon}
                 onBack={() => panel?.closePage?.()}
             >
-                <div {...rest} class={className()} classList={local.classList}>
-                    {local.children}
-                </div>
+                {/* a list in here is content, not the panel's navigation */}
+                <PaperPanelNavContext.Provider value={false}>
+                    <div {...rest} class={className()} classList={local.classList}>
+                        {local.children}
+                    </div>
+                </PaperPanelNavContext.Provider>
             </PaperSlidePage>
         </InterfaceGroupContext.Provider>
     );

@@ -27,7 +27,7 @@
 
 .PaperTable th {
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     color: var(--paper-text-muted);
     background: var(--paper-surface);
     border-bottom: var(--paper-border-width) solid var(--paper-border);
@@ -79,4 +79,14 @@
 
 .borderless .PaperTable tr:is(:hover, :active) td {
     background: none;
+}
+
+/* comfortable: a page that is mostly the table. Body-size text, so a
+   PaperText in a cell matches the plain cells around it, in taller rows. */
+.PaperTable.comfortable {
+    font-size: var(--paper-text-size-3);
+}
+
+.PaperTable.comfortable :is(th, td) {
+    padding: var(--paper-uigap-threefourths) var(--paper-uigap);
 }

@@ -81,7 +81,7 @@
 
 .value {
     color: var(--paper-text);
-    font-weight: 700;
+    font-weight: var(--paper-weight-bold);
     font-variant-numeric: tabular-nums;
 }
 

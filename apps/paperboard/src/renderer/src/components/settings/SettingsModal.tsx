@@ -1,5 +1,5 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
-import { createPaperCompact, PaperFlex, PaperMenu, PaperMenuItem, PaperModal, PaperPage } from "@mileniumhq/paperui";
+import { createPaperCompact, PaperFlex, PaperList, PaperListItem, PaperModal, PaperPage } from "@mileniumhq/paperui";
 import { isBrowserShell, type ComputerInfo } from "../../lib/shell";
 import BackupLocations from "../backups/BackupLocations";
 import ComputerSettings from "../computer/ComputerSettings";
@@ -79,15 +79,16 @@ export default function SettingsModal(props: {
             noPadding
         >
             <PaperFlex class={styles.layout} direction={narrow() ? "column" : "row"} minHeight={0}>
-                <PaperMenu
+                <PaperList
+                    variant="menu"
                     name="settings-sections"
                     aria-label="Settings"
                     horizontal={narrow()}
                     value={section().id}
                     onValueChange={(id) => props.onPlace({ section: id as SettingsSection })}
                 >
-                    <For each={sections()}>{(s) => <PaperMenuItem value={s.id} icon={s.icon}>{s.title}</PaperMenuItem>}</For>
-                </PaperMenu>
+                    <For each={sections()}>{(s) => <PaperListItem value={s.id} icon={s.icon}>{s.title}</PaperListItem>}</For>
+                </PaperList>
                 <PaperFlex flex minWidth={0} minHeight={0} scrollable="y">
                     <Switch>
                         <Match when={section().id === "general"}>

@@ -3,8 +3,8 @@
 import { createSignal } from "solid-js";
 import {
     PaperPanel,
-    PaperMenu,
-    PaperMenuItem,
+    PaperList,
+    PaperListItem,
     PaperInterfaceGroup,
     PaperInterfaceItem,
 } from "@mileniumhq/paperui";
@@ -21,23 +21,24 @@ export default function App() {
 
     return (
         <PaperPanel>
-            <PaperMenu
+            <PaperList
+                variant="menu"
                 name="starter-menu"
                 value={activeTab()}
                 onValueChange={(val) => setActiveTab(String(val))}
             >
-                <PaperMenuItem value="counter" icon="add">
+                <PaperListItem value="counter" icon="add">
                     Counter
-                </PaperMenuItem>
-                <PaperMenuItem value="notes" icon="edit">
+                </PaperListItem>
+                <PaperListItem value="notes" icon="edit">
                     Notes
-                </PaperMenuItem>
+                </PaperListItem>
                 {/* @if service */}
-                <PaperMenuItem value="service" icon="sync_alt">
+                <PaperListItem value="service" icon="sync_alt">
                     Service
-                </PaperMenuItem>
+                </PaperListItem>
                 {/* @endif */}
-            </PaperMenu>
+            </PaperList>
 
             <PaperInterfaceGroup value={activeTab()}>
                 <PaperInterfaceItem value="counter">
