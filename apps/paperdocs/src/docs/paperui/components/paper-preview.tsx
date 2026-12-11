@@ -80,7 +80,7 @@ export default function PaperPreviewDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperPreview</PaperText>
             <PaperText preset="body" as="p">
-                PaperPreview shows a file with the viewer that suits it, in whatever space its parent gives it: a picture that zooms and pans, a video or a recording in a player, a PDF's pages, a 3D model to turn, Markdown on a page, highlighted code, a spreadsheet as a table, a font's specimen, and a card for anything it cannot show.
+                PaperPreview shows a file with the viewer that suits it, in whatever space its parent gives it: a picture that zooms and pans, a video or a recording in a player, a PDF's pages, a 3D model to turn, Markdown on a page, highlighted code, a spreadsheet as a table, a font's specimen, the contents of an archive, and a card for anything it cannot show.
                 It comes in three forms. <PaperCode>PaperPreview</PaperCode> sits in the page, <PaperCode>PaperPreviewModal</PaperCode> shows the same viewer over the page, and <PaperCode>PaperPreviewThumbnail</PaperCode> is a small picture of the file for a grid or a list.
                 Use it for a file the user picked, a file in a folder, or an attachment in a message.
             </PaperText>
@@ -260,9 +260,14 @@ export function Example(props: { src: string }) {
                         <td>A specimen: "Aa", the alphabet, and a sentence at several sizes.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>archive</PaperCode></td>
+                        <td><PaperCode>application/zip</PaperCode>, <PaperCode>application/x-7z-compressed</PaperCode>, <PaperCode>application/x-tar</PaperCode>, or zip, 7z, tar, tar.gz, tgz, tar.xz, txz, tar.bz2, tbz2</td>
+                        <td>A <PaperLink href="/docs/paperui/paperfileview/">PaperFileView</PaperLink> of what is inside, with its folders open. The kind is told from the file's first bytes, not its name. A zip and a 7z are read from their directories, without unpacking any file. A tar is read header by header; a compressed one (gzip, xz or bzip2) is unpacked only as far as the listing needs, up to 32 MB packed and 64 MB unpacked, and says when it stopped short. The first 1,000 entries are shown. Nothing in the archive can be changed, and files in it are not opened. An encrypted 7z header, or an xz that uses a filter besides LZMA2, says why it can't be listed. A compressed file that is not a tar (such as <PaperCode>notes.txt.gz</PaperCode>), and other archives such as rar, show as a card.</td>
+                    </tr>
+                    <tr>
                         <td>None</td>
                         <td>Anything else, or <PaperCode>kind</PaperCode> set to <PaperCode>null</PaperCode></td>
-                        <td>A card with the file's icon and name, and a caption such as <PaperCode>ZIP file · 1.2 KB</PaperCode>. <PaperCode>cardActions</PaperCode> puts buttons on it.</td>
+                        <td>A card with the file's icon and name, and a caption such as <PaperCode>RAR file · 1.2 KB</PaperCode>. <PaperCode>cardActions</PaperCode> puts buttons on it.</td>
                     </tr>
                 </tbody>
             </PaperTable>
@@ -524,7 +529,7 @@ const blob = await paperPreviewThumbnail(
                     </tr>
                     <tr>
                         <td><PaperCode>previewKindLabel(kind, name?)</PaperCode></td>
-                        <td>What a kind is called in a sentence, such as <PaperCode>"PDF document"</PaperCode>. For <PaperCode>null</PaperCode>, the name's extension, such as <PaperCode>"ZIP file"</PaperCode>.</td>
+                        <td>What a kind is called in a sentence, such as <PaperCode>"PDF document"</PaperCode>. For <PaperCode>null</PaperCode>, the name's extension, such as <PaperCode>"RAR file"</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>previewModelFormat(name, type?)</PaperCode></td>

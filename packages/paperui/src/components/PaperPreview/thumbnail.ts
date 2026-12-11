@@ -57,7 +57,7 @@ let cachedBytes = 0;
  */
 export function paperPreviewThumbnail(file: PaperPreviewThumbnailFile, options: PaperPreviewThumbnailOptions): Promise<Blob | null> {
     const kind = file.kind !== undefined ? file.kind : previewKind(file.name, file.type);
-    if (!kind) return Promise.resolve(null);
+    if (!kind || kind === "archive") return Promise.resolve(null);
     const size = Math.max(1, Math.round(options.size));
     const key = `${kind}|${size}|${tinted(kind) ? palette().join(",") : ""}|${file.src}`;
 
@@ -204,6 +204,8 @@ async function draw(kind: PaperPreviewKind, file: PaperPreviewThumbnailFile, siz
             return drawTable(file, size, signal);
         case "font":
             return drawFont(file.src, size, signal);
+        case "archive":
+            throw new Error(`${file.name} has no picture to draw: an archive shows its symbol`);
         case "markdown":
         case "code":
         case "text":

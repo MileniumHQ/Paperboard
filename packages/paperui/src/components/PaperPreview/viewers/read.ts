@@ -49,20 +49,20 @@ export async function readTextStart(src: string, signal: AbortSignal, cap = PAPE
 }
 
 /**
- * The start of the file at `src()` as text, read again whenever `src`
+ * Whatever `read` makes of the file at `src()`, read again whenever `src`
  * changes; a read a newer one replaces is aborted and its answer dropped.
  */
-export function createTextRead(src: () => string, onError: (message: string) => void) {
-    const [value, setValue] = createSignal<ReadText | null>(null);
+export function createFileRead<T>(src: () => string, read: (src: string, signal: AbortSignal) => Promise<T>, onError: (message: string) => void) {
+    const [value, setValue] = createSignal<T | null>(null);
     const [error, setError] = createSignal<string | null>(null);
     createEffect(
         on(src, (url) => {
             const controller = new AbortController();
             setValue(null);
             setError(null);
-            readTextStart(url, controller.signal).then(
-                (read) => {
-                    if (!controller.signal.aborted) setValue(read);
+            read(url, controller.signal).then(
+                (made) => {
+                    if (!controller.signal.aborted) setValue(() => made);
                 },
                 (err: unknown) => {
                     if (controller.signal.aborted) return;
@@ -75,4 +75,9 @@ export function createTextRead(src: () => string, onError: (message: string) => 
         }),
     );
     return { value, error };
+}
+
+/** The start of the file at `src()` as text. */
+export function createTextRead(src: () => string, onError: (message: string) => void) {
+    return createFileRead(src, readTextStart, onError);
 }

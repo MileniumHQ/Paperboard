@@ -234,3 +234,23 @@
     gap: var(--paper-uigap-half);
     margin-top: var(--paper-uigap);
 }
+
+/* ---------- archives ---------- */
+.archive {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    width: 100%;
+    max-width: var(--paper-size-panel-wide);
+    height: 100%;
+    min-height: 0;
+    margin: auto;
+}
+
+.archiveList {
+    flex: 1;
+    min-height: 0;
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-raised);
+    box-shadow: var(--paper-element-shadow);
+}

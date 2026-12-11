@@ -27,11 +27,12 @@ const TONES: Record<PaperPreviewKind, string> = {
     text: "text-muted",
     table: "success",
     font: "primary",
+    archive: "warning",
 };
 
 // files PaperPreview shows only as a card, which people still know on sight
 const OTHERS: [string[], PaperFileViewKind][] = [
-    [["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"], { icon: "folder_zip", tone: "warning", label: "Archive" }],
+    [["gz", "rar", "xz", "bz2"], { icon: "folder_zip", tone: "warning", label: "Archive" }],
     [["doc", "docx", "odt", "pages", "rtf"], { icon: "description", tone: "primary", label: "Document" }],
     [["xls", "xlsx", "ods", "numbers"], { icon: "table_view", tone: "success", label: "Spreadsheet" }],
     [["ppt", "pptx", "odp", "key"], { icon: "slideshow", tone: "warning", label: "Presentation" }],
