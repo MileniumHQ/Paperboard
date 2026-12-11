@@ -19,8 +19,9 @@
     cursor: zoom-in;
 }
 
+/* zoomed, a click fits it again; a press drags it */
 .imageFrame.zoomed {
-    cursor: grab;
+    cursor: zoom-out;
 }
 
 .imageFrame.dragging {

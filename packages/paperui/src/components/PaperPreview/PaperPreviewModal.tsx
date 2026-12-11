@@ -33,9 +33,10 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
 /**
  * A file, shown over the page the way PaperModal shows a dialog, rising in
  * as one does, over the whole screen: its name at the top left, its actions
- * and Close at the top right, and PaperPreview's viewer under them. A press on the space around the file closes it, as the
- * scrim's does. Its details, when it has some, slide out beside it from a
- * Details button, and stay out for the next file until it's pressed again.
+ * and Close at the top right, and PaperPreview's viewer under them. A press
+ * on the space around the file closes it, as the scrim's does. Its details,
+ * when it has some, slide out beside it from a Details button, and stay out
+ * for the next file until it's pressed again.
  * On a phone or tablet, a video goes straight to the system's own player,
  * and leaving that closes the preview.
  */

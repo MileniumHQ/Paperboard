@@ -190,7 +190,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
 
     // a click on the picture goes to its own size there; a click while zoomed fits it again
     const onClick = (e: MouseEvent) => {
-        if (!loaded() || moved || e.button !== 0 || onControls(e)) return;
+        if (!loaded() || moved || onControls(e)) return;
         if (view().scale > 1) return setView(FIT);
         // the frame holds the pointer, so the click lands on it: was it over the picture?
         const box = img.getBoundingClientRect();
