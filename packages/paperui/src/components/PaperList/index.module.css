@@ -1,6 +1,4 @@
 .PaperList {
-    /* how far an item in a section steps in */
-    --list-indent: calc(var(--list-indent-level, 0) * var(--paper-uigap));
     gap: 0;
     padding: 0;
     width: var(--paper-size-sidebar);
@@ -82,7 +80,7 @@
 /* a group label between items, aligned with their text */
 .PaperListLabel {
     padding: var(--paper-uigap-threefourths);
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
 }
 
 .PaperList.reorderable .PaperListItem {
@@ -285,7 +283,7 @@
 /* an item in a section steps in; after every padding rule above, so each
    keeps it */
 .PaperList .PaperListItem.PaperListItem {
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
 }
 
 /* a link item looks like any other item */
@@ -332,7 +330,7 @@
     align-items: center;
     justify-content: space-between;
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent));
+    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
     cursor: pointer;
     color: var(--paper-text-subtle);
     user-select: none;

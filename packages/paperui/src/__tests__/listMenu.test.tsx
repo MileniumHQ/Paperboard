@@ -35,6 +35,24 @@ describe("PaperList items", () => {
         expect(screen.getByText("Photos").closest("a")!.hasAttribute("aria-current")).toBe(false);
     });
 
+    test("an item's onClick runs once per click, and once per key press on its radio", () => {
+        const onClick = vi.fn();
+        render(() => (
+            <PaperList variant="menu" name="menu" value="a">
+                <PaperListItem value="a">Photos</PaperListItem>
+                <PaperListItem value="b" onClick={onClick}>
+                    Docs
+                </PaperListItem>
+            </PaperList>
+        ));
+        // the browser sends a click on the label on to the radio inside it
+        fireEvent.click(screen.getByText("Docs"));
+        expect(onClick).toHaveBeenCalledTimes(1);
+        // a key press clicks the radio alone
+        fireEvent.click(screen.getByText("Docs").closest("label")!.querySelector("input")!);
+        expect(onClick).toHaveBeenCalledTimes(2);
+    });
+
     test("an action runs on a click and is never the list's value", () => {
         const onValueChange = vi.fn();
         const onClick = vi.fn();
@@ -83,7 +101,10 @@ describe("PaperList items", () => {
         ));
         fireEvent.click(screen.getByText("Music"));
         expect(onValueChange).toHaveBeenCalledWith("b");
-        fireEvent.click(screen.getByText("Media"));
+        const header = screen.getByRole("button", { name: /Media/ });
+        expect(header.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(header);
+        expect(header.getAttribute("aria-expanded")).toBe("false");
         expect(screen.queryByText("Music")).toBeNull();
     });
 });

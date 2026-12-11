@@ -22,9 +22,6 @@ export function TableOfContents(props: TableOfContentsProps) {
                     <PaperListItem
                         value={item.id}
                         level={item.level}
-                        style={{
-                            "padding-left": `calc(12px + ${item.level * 16}px)`,
-                        }}
                         onClick={() => {
                             props.setActiveTocId(item.id);
                             const el = document.getElementById(item.id);

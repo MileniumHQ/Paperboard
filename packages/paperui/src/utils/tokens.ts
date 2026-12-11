@@ -1,7 +1,8 @@
 /** Token overrides: names as getVarCss takes them (`uigap`, `paper-uigap` or `--paper-uigap`). */
 export type PaperTokens = Record<string, string | number>;
 
-/** Token overrides as inline custom properties: `{ uigap: 16 }` gives `{ "--paper-uigap": "16" }`. */
+/** Token overrides as inline custom properties: `{ uigap: "16px" }` gives `{ "--paper-uigap": "16px" }`.
+ *  A number is written as it is, so lengths need their unit. */
 export function tokenStyle(tokens: PaperTokens | undefined): Record<string, string> {
     const style: Record<string, string> = {};
     if (!tokens) return style;

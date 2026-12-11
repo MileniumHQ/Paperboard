@@ -395,6 +395,8 @@ export function PaperListSection(props: ParentProps<PaperListSectionProps>) {
             <div
                 class={styles.sectionHeader}
                 onClick={toggleOpen}
+                role={isCollapsible() ? "button" : undefined}
+                aria-expanded={isCollapsible() ? isOpen() : undefined}
                 tabIndex={isCollapsible() ? 0 : undefined}
                 onKeyDown={(e) => {
                     if (isCollapsible() && (e.key === "Enter" || e.key === " ")) {
@@ -621,6 +623,8 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
             local.style,
         );
 
+    let radio: HTMLInputElement | undefined;
+
     const handlePointerDown = (e: PointerEvent) => {
         if (listCtx?.isReorderable()) {
             listCtx.handlePointerDown(local.value, e);
@@ -764,6 +768,9 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
                 style={style()}
                 onPointerDown={handlePointerDown}
                 onClick={(e: MouseEvent & { currentTarget: HTMLLabelElement; target: Element }) => {
+                    // a click on the label is sent on to its radio as a second
+                    // click, and a key press sends only that one: answer it alone
+                    if (selectable() && e.target !== radio) return;
                     callEventHandler(local.onClick, e);
                     openPage();
                 }}
@@ -771,6 +778,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
             >
                 <Show when={selectable()}>
                     <SelectionRadioInput
+                        ref={(el) => (radio = el)}
                         value={local.value}
                         disabled={local.disabled}
                         button={isButtons()}
