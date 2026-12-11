@@ -140,7 +140,7 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
             },
             {
                 id: "create-server-from-backup",
-                name: "Create Server From Backup",
+                name: "Create Server from Backup",
                 category: "Servers",
                 icon: "settings_backup_restore",
                 description: "Adds a server with the files and settings of the newest backup of a server, which may have been on another computer",

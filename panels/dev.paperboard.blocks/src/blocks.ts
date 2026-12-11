@@ -43,7 +43,7 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
                 choices: () => host.projects().map((id) => ({ label: host.project(id).name, value: id })),
                 fields: {
                     name: { type: "text", name: "Name", resolve: (id: string) => host.project(id).name },
-                    on: { type: "boolean", name: "Auto-start On", description: "Its flows start when their events happen", resolve: (id: string) => host.project(id).enabled },
+                    on: { type: "boolean", name: "Auto-Start Is On", description: "Its flows start when their events happen", resolve: (id: string) => host.project(id).enabled },
                     running: { type: "boolean", name: "Is Running", description: "One of its flows is running now", resolve: (id: string) => host.runningCount(host.project(id).id) > 0 },
                     flows: { type: "number", name: "Number of Flows", description: "How many flows it has", resolve: (id: string) => host.project(id).flowCount },
                 },
@@ -109,7 +109,7 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
             },
             {
                 id: "turn-on-project",
-                name: "Turn On Auto-start",
+                name: "Turn On Auto-Start",
                 category: CATEGORY,
                 icon: "toggle_on",
                 description: "Its flows start when their events happen, as the switch on its card does",
@@ -119,7 +119,7 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
             },
             {
                 id: "turn-off-project",
-                name: "Turn Off Auto-start",
+                name: "Turn Off Auto-Start",
                 category: CATEGORY,
                 icon: "toggle_off",
                 description: "Its flows stop listening for events; runs already going carry on",

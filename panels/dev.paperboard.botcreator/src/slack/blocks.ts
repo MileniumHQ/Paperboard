@@ -340,7 +340,7 @@ export function slackBlocks(bot: SlackBlocksHost): BlockSet {
         },
         {
             id: "remove-from-channel",
-            name: "Remove From Channel",
+            name: "Remove from Channel",
             category: "Channels",
             icon: "person_remove",
             text: "Remove {user} from {channel}",

@@ -207,7 +207,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "backed-up-folders",
-                name: "Backed-up Folders",
+                name: "Backed-Up Folders",
                 category: CATEGORY,
                 icon: "shield",
                 description: "The folders of the drive that are backed up on a schedule",
@@ -295,8 +295,8 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                 description: "Fires when a disk is plugged into this computer, such as a USB drive or an SD card",
                 text: "When a disk is plugged in",
                 values: {
-                    name: { type: "text", name: "Plugged-in Disk's Name" },
-                    folder: { type: "text", name: "Plugged-in Disk's Folder", description: "Where its files are on this computer" },
+                    name: { type: "text", name: "Plugged-In Disk's Name" },
+                    folder: { type: "text", name: "Plugged-In Disk's Folder", description: "Where its files are on this computer" },
                 },
             },
             {
@@ -382,11 +382,11 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "restore",
-                name: "Restore From Backup",
+                name: "Restore from Backup",
                 category: CATEGORY,
                 icon: "history",
                 description: "Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out",
-                text: "Restore {item} from its backup at {time}",
+                text: "Restore {item} as it was at {time}",
                 inputs: {
                     item: { type: "item", name: "Item" },
                     time: { type: "timestamp", name: "Time", optional: true },
@@ -485,7 +485,7 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "put-back",
-                name: "Put Back From Trash",
+                name: "Put Back from Trash",
                 category: CATEGORY,
                 icon: "restore_from_trash",
                 description: "Puts a deleted file or folder back where it was; the newest, when the trash has several from there",

@@ -133,7 +133,7 @@ export const staticEvents: BlockEventDefinition[] = [
     },
     {
         id: "bot-removed",
-        name: "When the Bot Is Removed From a Chat",
+        name: "When the Bot Is Removed from a Chat",
         category: "Bot",
         icon: "group_remove",
         description: "It left, was removed, or was blocked in a private chat",
