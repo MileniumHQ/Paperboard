@@ -71,6 +71,30 @@
     left: var(--paper-uigap);
 }
 
+/* The Library (its rail, header and list) slides in from the start edge as
+   one piece and goes back the same way, all of it by --library-slide (the
+   Library's whole width, which the editor measures). The list is Blockly's
+   svg, which Blockly places with its transform, so this moves it with
+   translate, which adds to that. */
+.libraryEnter,
+.libraryExit {
+    animation: libraryIn var(--paper-short-transition) var(--paper-ease-slide) both;
+}
+
+.libraryExit {
+    animation-direction: reverse;
+}
+
+/* the canvas would cut the list off at its edge as it slides past */
+.stage :global(.injectionDiv):has(> .libraryEnter, > .libraryExit) {
+    overflow: visible;
+}
+
+@keyframes libraryIn {
+    from {
+        translate: calc(var(--library-slide) * -1) 0;
+    }
+}
 
 /* Blockly's flyout as the Library's list */
 .stage :global(.blocklyFlyoutBackground) {
@@ -359,6 +383,7 @@
    the canvas. */
 .stage .resultsTray {
     overflow: visible;
+    transform-origin: top left;
     animation: cardIn var(--paper-short-transition) var(--paper-ease-standard);
 }
 
