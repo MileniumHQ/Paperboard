@@ -21,6 +21,7 @@ const demoFiles: Record<string, PaperFileViewEntry[]> = {
     "": [
         { name: "Photos", path: "Photos", kind: "folder", count: 2, modified: now - DAY },
         { name: "Documents", path: "Documents", kind: "folder", count: 1, modified: now - 3 * DAY },
+        { name: "Backup disk", path: "Backup disk", kind: "folder", icon: "hard_drive" },
         { name: "Budget 2026.csv", path: "Budget 2026.csv", kind: "file", size: 48_000, modified: now },
         { name: "Lease agreement.pdf", path: "Lease agreement.pdf", kind: "file", size: 2_400_000, modified: now - 9 * DAY },
         { name: "Camping checklist.md", path: "Camping checklist.md", kind: "file", size: 3_100, modified: now - 40 * DAY },
@@ -30,6 +31,7 @@ const demoFiles: Record<string, PaperFileViewEntry[]> = {
         { name: "beach.jpg", path: "Photos/beach.jpg", kind: "file", size: 3_100_000, modified: now - DAY },
         { name: "dunes.jpg", path: "Photos/dunes.jpg", kind: "file", size: 2_800_000, modified: now - DAY },
     ],
+    "Backup disk": [],
     Documents: [{ name: "Novel draft.md", path: "Documents/Novel draft.md", kind: "file", size: 186_000, modified: now - 3 * DAY }],
 };
 
@@ -129,6 +131,8 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
     /** drawn on a folder in place of the symbol its name gives it (a photo on Pictures): an SVG in currentColor */
     folderSymbol?: () => JSX.Element;
+    /** a Material symbol drawn in place of its folder, for a folder that is a place of its own (a computer, a disk) */
+    icon?: string;
     /** shown, and nothing more: it can't be chosen, opened, dragged or dropped into, and has no menu */
     disabled?: boolean;
 }`}

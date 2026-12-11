@@ -1,10 +1,9 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
-import { batch, createEffect, createSignal, on, onCleanup, onMount, Show, useContext } from "solid-js";
+import { batch, createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { PaperButton } from "../../PaperButton";
 import { PaperIcon } from "../../PaperIcon";
 import { PaperLoader } from "../../PaperLoader";
-import { PictureFitContext } from "../fit";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
 import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
@@ -13,6 +12,8 @@ import { errorMessage } from "../../../utils/errorMessage";
 const MAX_ZOOM = 16;
 // a wheel notch, a pinch step and a button press each multiply the zoom by about this much
 const STEP = 1.25;
+// a press that travels further than this, in screen px, is a drag
+const CLICK_SLOP = 4;
 
 interface View {
     /** the image's scale relative to its fitted size; 1 fits it */
@@ -26,8 +27,9 @@ const FIT: View = { scale: 1, x: 0, y: 0 };
 
 /**
  * A picture fitted to the frame, never past its own size, that zooms toward
- * where it's pinched, scrolled with ⌘ or Ctrl, or double-clicked, and pans
- * by dragging once it's bigger than the frame. +, − and 0 zoom from the keys.
+ * where it's pinched, scrolled with ⌘ or Ctrl, or clicked, and pans by
+ * dragging once it's bigger than the frame. Another click fits it again,
+ * and +, − and 0 zoom from the keys.
  */
 export function ImageView(props: { src: string; name: string; controls: boolean; onError: (message: string) => void }) {
     let frame!: HTMLDivElement;
@@ -38,21 +40,6 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     // the fitted size: the picture's own, shrunk to the frame
     const [fitted, setFitted] = createSignal({ width: 0, height: 0, natural: 1 });
     const [dragging, setDragging] = createSignal(false);
-
-    // a zoomed picture is as big as its frame lets it show
-    const tellFit = useContext(PictureFitContext);
-    createEffect(
-        on([fitted, () => view().scale, loaded], ([fit, scale, shown], before) => {
-            if (!shown || !fit.height) return tellFit(null);
-            tellFit({
-                width: Math.min(frame.clientWidth, fit.width * scale),
-                height: Math.min(frame.clientHeight, fit.height * scale),
-                frame: frame.clientHeight,
-                eased: before !== undefined && before[2] && before[1] !== scale && !dragging(),
-            });
-        }),
-    );
-    onCleanup(() => tellFit(null));
 
     // a new picture starts fitted, and loading
     createEffect(
@@ -160,6 +147,9 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
 
     // drags pan, two touches pinch
     let pinchFrom = 0;
+    // a press that moved or pinched pans, it doesn't click
+    let pressedAt: { x: number; y: number } | undefined;
+    let moved = false;
     // the zoom buttons float over the picture: pressing them is not a pan
     const onControls = (e: Event) => e.target instanceof Element && e.target.closest('[role="toolbar"]') !== null;
 
@@ -167,6 +157,10 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         if (!loaded() || e.button !== 0 || onControls(e)) return;
         frame.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 1) {
+            pressedAt = { x: e.clientX, y: e.clientY };
+            moved = false;
+        } else moved = true;
         if (pointers.size === 2) {
             const [a, b] = [...pointers.values()];
             pinchFrom = Math.hypot(a.x - b.x, a.y - b.y);
@@ -178,6 +172,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         if (!last) return;
         const now = { x: e.clientX, y: e.clientY };
         pointers.set(e.pointerId, now);
+        if (pressedAt && Math.hypot(now.x - pressedAt.x, now.y - pressedAt.y) > CLICK_SLOP) moved = true;
         if (pointers.size === 2) {
             const [a, b] = [...pointers.values()];
             const distance = Math.hypot(a.x - b.x, a.y - b.y);
@@ -193,10 +188,13 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
         if (pointers.size === 0) setDragging(false);
     };
 
-    // a double click goes to the picture's own size there, or back to fitted
-    const onDoubleClick = (e: MouseEvent) => {
-        if (!loaded() || onControls(e)) return;
+    // a click on the picture goes to its own size there; a click while zoomed fits it again
+    const onClick = (e: MouseEvent) => {
+        if (!loaded() || moved || onControls(e)) return;
         if (view().scale > 1) return setView(FIT);
+        // the frame holds the pointer, so the click lands on it: was it over the picture?
+        const box = img.getBoundingClientRect();
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
         zoomAt(Math.max(actualSize(), 2), e.clientX, e.clientY);
     };
 
@@ -227,7 +225,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
-            onDblClick={onDoubleClick}
+            onClick={onClick}
             onKeyDown={onKeyDown}
         >
             <Show when={!failed()} fallback={<Failure icon="broken_image" title={failed()!} />}>

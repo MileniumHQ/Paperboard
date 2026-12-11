@@ -212,7 +212,7 @@ export function Example(props: { src: string }) {
                     <tr>
                         <td><PaperCode>image</PaperCode></td>
                         <td><PaperCode>image/*</PaperCode>, or png, jpg, gif, webp, avif, bmp, ico, svg, and similar</td>
-                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, and a double-click shows it at actual size. A bar with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
+                        <td>The picture, which zooms and pans. Pinch, <PaperCode>⌘</PaperCode> or <PaperCode>Ctrl</PaperCode> with the wheel, and the <PaperCode>+</PaperCode> and <PaperCode>−</PaperCode> keys zoom, <PaperCode>0</PaperCode> fits it, a click on it shows it at actual size there, and another click fits it again. A bar with zoom out, the zoom in percent, zoom in, and Fit floats at its bottom edge. A format a browser cannot draw, such as HEIC, shows as a card. An SVG behind a <PaperCode>blob:</PaperCode> address draws even when its blob has no image type, so keep it untyped: a page opened at that address then cannot run its scripts.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>video</PaperCode></td>
@@ -404,7 +404,7 @@ export function Example(props: { src: string }) {
                         <td><PaperCode>details</PaperCode></td>
                         <td><PaperCode>readonly PaperPreviewDetail[]</PaperCode></td>
                         <td>No default</td>
-                        <td>Facts about the file, each a <PaperCode>label</PaperCode> and a <PaperCode>value</PaperCode>, such as its size and the folder it is in. They show in a table beside the file.</td>
+                        <td>Facts about the file, each a <PaperCode>label</PaperCode> and a <PaperCode>value</PaperCode>, such as its size and the folder it is in. They show in a table beside the file when the Details button is pressed.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onStep</PaperCode></td>
@@ -584,9 +584,9 @@ const blob = await paperPreviewThumbnail(
 
             <PaperText preset="subheader" as="h3" id="modal-behavior">PaperPreviewModal</PaperText>
             <PaperTextList>
-                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
+                <li>It rises in over the page like a modal and fills the screen: the name sits at the top left, <PaperCode>actions</PaperCode> and Close at the top right, and the file is centered under them.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
-                <li>With <PaperCode>details</PaperCode>, a table of them sits at the file's right, as tall as its rows and level with the file's top. It scrolls when there are more rows than fit. On a narrow screen it goes under the file.</li>
+                <li>With <PaperCode>details</PaperCode>, a Details button sits beside the actions. Pressed, a table of them slides out at the file's right, as tall as its rows and right under the Details button, and the file makes room. It scrolls when there are more rows than fit. On a narrow screen it slides in under the file. They stay out for the next file until the button is pressed again.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>
 

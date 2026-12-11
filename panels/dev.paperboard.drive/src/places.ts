@@ -46,6 +46,11 @@ export interface PlacedProtected extends Protected {
 /** The folder a file or folder is in, for people: its computer/place, then each folder down to it. */
 export const whereOf = (place: PlacedPlace, path: string) => [place.whereTitle, ...parentOf(path).split("/").filter(Boolean)].join(" › ");
 
+const PLACE_ICONS: Record<Place["kind"], string> = { own: "home_storage", disk: "hard_drive", folder: "folder" };
+
+/** A place's symbol: with several computers, each one's own files wear its computer's. */
+export const placeIcon = (place: PlacedPlace, several: boolean): string => (place.kind === "own" && several ? place.computerIcon : PLACE_ICONS[place.kind]);
+
 export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
 /** Which place a key names. */
 export function placeOf(key: string): { computer: string; place: string } {
