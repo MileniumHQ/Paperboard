@@ -246,6 +246,12 @@ export function Files(props: { list: (folder: string) => Promise<PaperFileViewEn
                         <td>Folders don't open in place in the list, for a view that isn't of one folder, such as what a search found.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>openFolders</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>In the list, every folder opens in place as it is listed, down to the last. A folder a person closes stays closed, until the view moves to another folder.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>faded</PaperCode></td>
                         <td><PaperCode>readonly string[]</PaperCode></td>
                         <td>None</td>

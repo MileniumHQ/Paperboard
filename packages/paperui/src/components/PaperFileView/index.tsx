@@ -100,6 +100,8 @@ export function PaperFileView(props: PaperFileViewProps) {
     const [listings, setListings] = createStore<Record<string, PaperFileViewEntry[] | undefined>>({});
     const [failures, setFailures] = createStore<Record<string, string | undefined>>({});
     const tokens = new Map<string, number>();
+    // the folders `openFolders` has already opened once, so one closed since stays closed
+    let opened = new Set<string>();
     async function load(folder: string) {
         // a newer listing of the same folder wins over an older one still on its way
         const token = (tokens.get(folder) ?? 0) + 1;
@@ -111,6 +113,13 @@ export function PaperFileView(props: PaperFileViewProps) {
                 setListings(folder, reconcile(entries, { key: "path" }));
                 setFailures(folder, undefined);
             });
+            if (props.openFolders && mode() === "list") {
+                for (const entry of entries) {
+                    if (entry.kind !== "folder" || entry.disabled || opened.has(entry.path)) continue;
+                    opened.add(entry.path);
+                    toggleExpanded(entry.path, true);
+                }
+            }
         } catch (err) {
             if (tokens.get(folder) !== token) return;
             // quiet: shown in place of the folder, with Try again
@@ -139,6 +148,7 @@ export function PaperFileView(props: PaperFileViewProps) {
         batch(() => {
             // what was open in place belonged to the folder left behind
             setExpanded(new Set<string>());
+            opened = new Set<string>();
             for (const listed of Object.keys(listings)) if (listed !== folder) setListings(listed, undefined);
             setShown(folder);
         });
