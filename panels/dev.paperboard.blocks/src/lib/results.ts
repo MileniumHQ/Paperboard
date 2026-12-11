@@ -164,18 +164,6 @@ class ResultsTray extends Blockly.VerticalFlyout {
         this.positionAt_(w, h, x, y);
     }
 
-    /**
-     * Placed by left and top rather than Blockly's transform, which its
-     * entrance animation (Editor.module.css) would override while it plays.
-     */
-    protected override positionAt_(width: number, height: number, x: number, y: number): void {
-        super.positionAt_(width, height, x, y);
-        const svg = this.svgGroup_!;
-        svg.style.transform = "";
-        svg.style.left = `${x}px`;
-        svg.style.top = `${y}px`;
-    }
-
     /** Only the tray itself: a block dropped on it goes, as one dropped on the Library does. */
     override getClientRect(): Blockly.utils.Rect | null {
         if (!this.isVisible()) return null;
