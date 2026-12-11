@@ -1,10 +1,9 @@
 import styles from "./viewers.module.css";
 import { Failure } from "./Failure";
-import { batch, createEffect, createSignal, on, onCleanup, onMount, Show, useContext } from "solid-js";
+import { batch, createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { PaperButton } from "../../PaperButton";
 import { PaperIcon } from "../../PaperIcon";
 import { PaperLoader } from "../../PaperLoader";
-import { PictureFitContext } from "../fit";
 import { PaperPreviewControls, PaperPreviewReadout, previewHost } from "../controls";
 import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
@@ -38,21 +37,6 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     // the fitted size: the picture's own, shrunk to the frame
     const [fitted, setFitted] = createSignal({ width: 0, height: 0, natural: 1 });
     const [dragging, setDragging] = createSignal(false);
-
-    // a zoomed picture is as big as its frame lets it show
-    const tellFit = useContext(PictureFitContext);
-    createEffect(
-        on([fitted, () => view().scale, loaded], ([fit, scale, shown], before) => {
-            if (!shown || !fit.height) return tellFit(null);
-            tellFit({
-                width: Math.min(frame.clientWidth, fit.width * scale),
-                height: Math.min(frame.clientHeight, fit.height * scale),
-                frame: frame.clientHeight,
-                eased: before !== undefined && before[2] && before[1] !== scale && !dragging(),
-            });
-        }),
-    );
-    onCleanup(() => tellFit(null));
 
     // a new picture starts fitted, and loading
     createEffect(

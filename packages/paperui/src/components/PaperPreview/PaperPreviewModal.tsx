@@ -1,6 +1,5 @@
 import styles from "./PaperPreviewModal.module.css";
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
-import { PictureFitContext, type PictureFit } from "./fit";
 import { ModalLayer } from "../PaperModal/layer";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
@@ -33,8 +32,8 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
 
 /**
  * A file, shown over the page the way PaperModal shows a dialog, rising in
- * as one does: PaperPreview picks its viewer, and its name, its actions and
- * Close sit above it. A press on the space around the file closes it, as the
+ * as one does, over the whole screen: its name at the top left, its actions
+ * and Close at the top right, and PaperPreview's viewer under them. A press on the space around the file closes it, as the
  * scrim's does. Its details, when it has some, slide out beside it from a
  * Details button, and stay out for the next file until it's pressed again.
  * On a phone or tablet, a video goes straight to the system's own player,
@@ -59,18 +58,6 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const kind = () => {
         const f = shown();
         return f.kind !== undefined ? f.kind : previewKind(f.name, f.type);
-    };
-
-    // the bar sits right above a picture, as wide as it is, however it is zoomed
-    const [fit, setFit] = createSignal<PictureFit | null>(null);
-    const overPicture = (): JSX.CSSProperties => {
-        const picture = fit();
-        return picture ? { width: `${picture.width}px`, transform: `translateY(${(picture.frame - picture.height) / 2}px)` } : {};
-    };
-    // and the details are level with the bar
-    const besidePicture = (): JSX.CSSProperties => {
-        const picture = fit();
-        return picture ? { "--picture-top": `${(picture.frame - picture.height) / 2}px` } : {};
     };
 
     const onKeys = (e: KeyboardEvent) => {
@@ -118,35 +105,35 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
             onPointerDown={notePress}
             onClick={closeOnSpace}
             content={() => (
-                <div class={styles.body} onClick={closeOnSpace}>
-                    <div class={styles.group} onClick={closeOnSpace}>
-                        <div class={styles.top} classList={{ [styles.eased]: fit()?.eased }} style={overPicture()} onClick={closeOnSpace}>
-                            <span class={styles.name} title={shown().name}>
-                                {shown().name}
-                            </span>
-                            <div class={styles.actions}>
-                                <Show when={shown().details?.length}>
-                                    <PaperButton
-                                        icon
-                                        size="small"
-                                        variant={detailsOut() ? undefined : "text"}
-                                        class={styles.detailsButton}
-                                        aria-pressed={detailsOut()}
-                                        aria-label="Details"
-                                        title="Details"
-                                        onClick={() => setDetailsOut(!detailsOut())}
-                                    >
-                                        info
-                                    </PaperButton>
-                                </Show>
-                                {local.actions}
-                                <PaperButton size="small" onClick={() => local.onClose?.()}>
-                                    <PaperIcon zeroHeight>close</PaperIcon>
-                                    Close
+                <>
+                    <div class={styles.top} onClick={closeOnSpace}>
+                        <span class={styles.name} title={shown().name}>
+                            {shown().name}
+                        </span>
+                        <div class={styles.actions}>
+                            <Show when={shown().details?.length}>
+                                <PaperButton
+                                    icon
+                                    size="small"
+                                    variant={detailsOut() ? undefined : "text"}
+                                    class={styles.detailsButton}
+                                    aria-pressed={detailsOut()}
+                                    aria-label="Details"
+                                    title="Details"
+                                    onClick={() => setDetailsOut(!detailsOut())}
+                                >
+                                    info
                                 </PaperButton>
-                            </div>
+                            </Show>
+                            {local.actions}
+                            <PaperButton size="small" onClick={() => local.onClose?.()}>
+                                <PaperIcon zeroHeight>close</PaperIcon>
+                                Close
+                            </PaperButton>
                         </div>
-                        <PictureFitContext.Provider value={setFit}>
+                    </div>
+                    <div class={styles.body} onClick={closeOnSpace}>
+                        <div class={styles.group} onClick={closeOnSpace}>
                             <PaperPreview
                                 class={styles.preview}
                                 src={shown().src}
@@ -161,27 +148,27 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                                 onNativeVideoClose={() => local.onClose?.()}
                                 onClick={closeOnSpace}
                             />
-                        </PictureFitContext.Provider>
-                    </div>
-                    <Show when={shown().details?.length}>
-                        <div class={styles.detailsSlot} classList={{ [styles.out]: detailsOut() }} inert={!detailsOut()}>
-                            <aside class={styles.details} style={besidePicture()} aria-label="Details">
-                                <PaperTable borderless>
-                                    <tbody>
-                                        <Index each={shown().details}>
-                                            {(detail) => (
-                                                <tr>
-                                                    <th scope="row">{detail().label}</th>
-                                                    <td>{detail().value}</td>
-                                                </tr>
-                                            )}
-                                        </Index>
-                                    </tbody>
-                                </PaperTable>
-                            </aside>
                         </div>
-                    </Show>
-                </div>
+                        <Show when={shown().details?.length}>
+                            <div class={styles.detailsSlot} classList={{ [styles.out]: detailsOut() }} inert={!detailsOut()}>
+                                <aside class={styles.details} aria-label="Details">
+                                    <PaperTable borderless>
+                                        <tbody>
+                                            <Index each={shown().details}>
+                                                {(detail) => (
+                                                    <tr>
+                                                        <th scope="row">{detail().label}</th>
+                                                        <td>{detail().value}</td>
+                                                    </tr>
+                                                )}
+                                            </Index>
+                                        </tbody>
+                                    </PaperTable>
+                                </aside>
+                            </div>
+                        </Show>
+                    </div>
+                </>
             )}
         />
     );

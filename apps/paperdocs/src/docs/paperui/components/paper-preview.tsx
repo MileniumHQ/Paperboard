@@ -584,9 +584,9 @@ const blob = await paperPreviewThumbnail(
 
             <PaperText preset="subheader" as="h3" id="modal-behavior">PaperPreviewModal</PaperText>
             <PaperTextList>
-                <li>It rises in over the page like a modal, with the name, <PaperCode>actions</PaperCode>, and Close right above the file, and the two centered together.</li>
+                <li>It rises in over the page like a modal and fills the screen: the name sits at the top left, <PaperCode>actions</PaperCode> and Close at the top right, and the file is centered under them.</li>
                 <li>A press on empty space around the file closes it, as the scrim's does.</li>
-                <li>With <PaperCode>details</PaperCode>, a Details button sits beside the actions. Pressed, a table of them slides out at the file's right, as tall as its rows and level with the bar above the file, and the file makes room. It scrolls when there are more rows than fit. On a narrow screen it slides in under the file. They stay out for the next file until the button is pressed again.</li>
+                <li>With <PaperCode>details</PaperCode>, a Details button sits beside the actions. Pressed, a table of them slides out at the file's right, as tall as its rows and right under the Details button, and the file makes room. It scrolls when there are more rows than fit. On a narrow screen it slides in under the file. They stay out for the next file until the button is pressed again.</li>
                 <li>On a phone or tablet, a video goes straight to the system's player, and leaving the player closes the preview.</li>
             </PaperTextList>
 
