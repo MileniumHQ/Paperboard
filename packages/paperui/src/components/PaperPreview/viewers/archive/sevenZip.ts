@@ -117,6 +117,8 @@ interface Streams {
     folders: Folder[];
     /** the size of every file stream, folder by folder */
     sizes: number[];
+    /** whether each file stream is kept encrypted, in the order of `sizes` */
+    encrypted: boolean[];
 }
 
 function skipDigests(reader: Reader, count: number): void {
@@ -156,7 +158,7 @@ function readFolder(reader: Reader): Folder {
 
 /** What describes the streams: where the packed data is, how each folder unpacks, and the sizes of the files in it. */
 function readStreams(reader: Reader): Streams {
-    const streams: Streams = { packPos: 0, packSizes: [], folders: [], sizes: [] };
+    const streams: Streams = { packPos: 0, packSizes: [], folders: [], sizes: [], encrypted: [] };
     for (let id = reader.byte(); id !== ID.end; id = reader.byte()) {
         if (id === ID.packInfo) {
             streams.packPos = reader.number();
@@ -219,6 +221,10 @@ function readStreams(reader: Reader): Streams {
     if (streams.sizes.length === 0 && streams.folders.some((folder) => folder.substreams === 1)) {
         for (const folder of streams.folders) if (folder.substreams === 1) streams.sizes.push(folder.unpackSize);
     }
+    for (const folder of streams.folders) {
+        const locked = folder.coders.some((coder) => coder.method === METHOD_AES);
+        for (let i = 0; i < folder.substreams; i++) streams.encrypted.push(locked);
+    }
     return streams;
 }
 
@@ -227,7 +233,7 @@ function fileTime(low: number, high: number): Date {
     return new Date((high * 2 ** 32 + low) / 10_000 - 11_644_473_600_000);
 }
 
-function readFiles(reader: Reader, sizes: number[]): ArchiveListing {
+function readFiles(reader: Reader, sizes: number[], encrypted: boolean[]): ArchiveListing {
     const count = reader.count();
     let emptyStream: boolean[] = Array(count).fill(false);
     let emptyFile: boolean[] = [];
@@ -270,7 +276,7 @@ function readFiles(reader: Reader, sizes: number[]): ArchiveListing {
             folder,
             size: empty ? 0 : (sizes[stream] ?? 0),
             modified: times[i] ?? null,
-            encrypted: false,
+            encrypted: !empty && (encrypted[stream] ?? false),
         };
         if (!empty) stream++;
         entries.push(entry);
@@ -312,14 +318,14 @@ export async function list7z(blob: Blob): Promise<ArchiveListing> {
         const reader = new Reader(header);
         const kind = reader.byte();
         if (kind === ID.header) {
-            let streams: Streams = { packPos: 0, packSizes: [], folders: [], sizes: [] };
+            let streams: Streams = { packPos: 0, packSizes: [], folders: [], sizes: [], encrypted: [] };
             let listing: ArchiveListing = { entries: [], total: 0 };
             for (let id = reader.byte(); id !== ID.end; id = reader.byte()) {
                 if (id === ID.archiveProperties) {
                     for (let property = reader.byte(); property !== ID.end; property = reader.byte()) reader.bytes(reader.count());
                 } else if (id === ID.additionalStreams) readStreams(reader);
                 else if (id === ID.mainStreams) streams = readStreams(reader);
-                else if (id === ID.files) listing = readFiles(reader, streams.sizes);
+                else if (id === ID.files) listing = readFiles(reader, streams.sizes, streams.encrypted);
                 else throw damaged("its header has a part it doesn't know");
             }
             return listing;

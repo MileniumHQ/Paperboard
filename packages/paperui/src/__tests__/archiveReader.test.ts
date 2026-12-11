@@ -192,6 +192,13 @@ describe("listing a 7z", () => {
         });
     }
 
+    test("marks the files whose contents are encrypted but not its folders", async () => {
+        const listing = await read(archive("locked-files.7z"));
+        expect(files(listing)).toEqual(sorted([...FILES, BIG, ["link", 7]]));
+        expect(listing.entries.filter((e) => !e.folder && e.size > 0).every((e) => e.encrypted)).toBe(true);
+        expect(listing.entries.filter((e) => e.folder).some((e) => e.encrypted)).toBe(false);
+    });
+
     test("says so when even its list of files is encrypted", async () => {
         await expect(read(archive("locked.7z"))).rejects.toThrow("encrypted");
     });

@@ -50,6 +50,14 @@ const cache = new Map<string, Job>();
 let cachedBytes = 0;
 
 /**
+ * Whether a kind of file has a picture at all, so a host can skip reading a
+ * file whose thumbnail is always null (an archive, a program) before asking.
+ */
+export function paperPreviewHasThumbnail(kind: PaperPreviewKind | null): kind is PaperPreviewKind {
+    return kind !== null && kind !== "archive";
+}
+
+/**
  * A small PNG of a file, its longer edge `size` pixels, or null for a file
  * that has no picture (an archive, a program): show its kind's symbol
  * instead. It rejects when the file can't be read or drawn. Asking again for
@@ -57,7 +65,7 @@ let cachedBytes = 0;
  */
 export function paperPreviewThumbnail(file: PaperPreviewThumbnailFile, options: PaperPreviewThumbnailOptions): Promise<Blob | null> {
     const kind = file.kind !== undefined ? file.kind : previewKind(file.name, file.type);
-    if (!kind || kind === "archive") return Promise.resolve(null);
+    if (!paperPreviewHasThumbnail(kind)) return Promise.resolve(null);
     const size = Math.max(1, Math.round(options.size));
     const key = `${kind}|${size}|${tinted(kind) ? palette().join(",") : ""}|${file.src}`;
 

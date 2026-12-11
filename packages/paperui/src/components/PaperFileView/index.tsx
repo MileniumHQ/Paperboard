@@ -102,6 +102,15 @@ export function PaperFileView(props: PaperFileViewProps) {
     const tokens = new Map<string, number>();
     // the folders `openFolders` has already opened once, so one closed since stays closed
     let opened = new Set<string>();
+    /** Opens the folders among `entries` that `openFolders` has not opened yet. */
+    function openIn(entries: readonly PaperFileViewEntry[]) {
+        if (!props.openFolders || mode() !== "list") return;
+        for (const entry of entries) {
+            if (entry.kind !== "folder" || entry.disabled || opened.has(entry.path)) continue;
+            opened.add(entry.path);
+            toggleExpanded(entry.path, true);
+        }
+    }
     async function load(folder: string) {
         // a newer listing of the same folder wins over an older one still on its way
         const token = (tokens.get(folder) ?? 0) + 1;
@@ -113,13 +122,9 @@ export function PaperFileView(props: PaperFileViewProps) {
                 setListings(folder, reconcile(entries, { key: "path" }));
                 setFailures(folder, undefined);
             });
-            if (props.openFolders && mode() === "list") {
-                for (const entry of entries) {
-                    if (entry.kind !== "folder" || entry.disabled || opened.has(entry.path)) continue;
-                    opened.add(entry.path);
-                    toggleExpanded(entry.path, true);
-                }
-            }
+            // a folder still on its way in is opened once it has arrived, after `arrive` clears what the last one had open
+            if (folder === props.folder && folder !== shown()) return;
+            openIn(entries);
         } catch (err) {
             if (tokens.get(folder) !== token) return;
             // quiet: shown in place of the folder, with Try again
@@ -152,6 +157,9 @@ export function PaperFileView(props: PaperFileViewProps) {
             for (const listed of Object.keys(listings)) if (listed !== folder) setListings(listed, undefined);
             setShown(folder);
         });
+        // its listing came in while the last folder was still on screen
+        const entries = listings[folder];
+        if (entries) openIn(entries);
     };
     createEffect(
         on(

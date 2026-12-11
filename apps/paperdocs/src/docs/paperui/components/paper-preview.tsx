@@ -490,6 +490,7 @@ export function Example(props: { src: string }) {
                 <li>Results are cached, up to 300, so asking again for the same file and size answers from memory. Identical requests in flight share one job.</li>
                 <li>Three thumbnails are made at a time, so a folder of hundreds never stalls the page.</li>
                 <li>A job is aborted when every caller's <PaperCode>signal</PaperCode> has aborted.</li>
+                <li><PaperCode>paperPreviewHasThumbnail(kind)</PaperCode> says whether a kind has a picture at all. Ask it before reading a file, since an archive's thumbnail is always <PaperCode>null</PaperCode> and reading it would be wasted.</li>
                 <li><PaperCode>clearPaperPreviewThumbnails()</PaperCode> empties the cache, such as after a file's contents change at the same address.</li>
             </PaperTextList>
             <PaperCode block language="tsx">

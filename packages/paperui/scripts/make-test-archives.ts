@@ -58,6 +58,8 @@ run(work, "bzip2", ["-k1", "big.tar"]);
 run(tree, "7z", ["a", "-t7z", "-bd", "-mx=5", "../tree.7z", "."]);
 run(tree, "7z", ["a", "-t7z", "-bd", "-mx=5", "-mhc=off", "../plain-header.7z", "."]);
 run(tree, "7z", ["a", "-t7z", "-bd", "-mx=5", "-pSECRET", "-mhe=on", "../locked.7z", "."]);
+// the same, with the list of files left readable: only what is in them is encrypted
+run(tree, "7z", ["a", "-t7z", "-bd", "-mx=5", "-pSECRET", "-mhe=off", "../locked-files.7z", "."]);
 
 const out: Record<string, string> = {};
 for (const [name, file] of Object.entries({
@@ -69,6 +71,7 @@ for (const [name, file] of Object.entries({
     "tree.7z": "tree.7z",
     "plain-header.7z": "plain-header.7z",
     "locked.7z": "locked.7z",
+    "locked-files.7z": "locked-files.7z",
 })) out[name] = readFileSync(join(work, file)).toString("base64");
 rmSync(work, { recursive: true });
 
