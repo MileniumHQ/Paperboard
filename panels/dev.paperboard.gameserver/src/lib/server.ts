@@ -5,7 +5,7 @@
 import { createStateSignal, showError } from "@mileniumhq/paperui/headless";
 import { createContext, onCleanup, useContext, type Accessor } from "solid-js";
 import { onComputer, type ComputerApis } from "@mileniumhq/paperapi";
-import { filesFor, panelOn, portsFor, serverOn, type FileApi, type PanelCalls, type PortApi, type ServerCalls } from "./api";
+import { filesFor, panelOn, serverOn, type FileApi, type PanelCalls, type ServerCalls } from "./api";
 import { errorMessage } from "./failure";
 import type { PlacedServer } from "./servers";
 import type { GameServerState } from "../service/types";
@@ -36,7 +36,6 @@ export interface ServerPage extends Omit<Fields, "playerStats" | "playerPosition
     onChanged(listener: () => void): () => void;
     /** the server's files: every path is inside its folder */
     readonly files: FileApi;
-    readonly ports: PortApi;
     /** true once its state has been read: nothing of the page shows before */
     readonly loaded: Accessor<boolean>;
     /** reads its state again; rejects with why it could not */
@@ -96,7 +95,6 @@ export function createServerPage(summary: Accessor<PlacedServer>): ServerPage {
         panelCalls: panelOn(on).calls,
         onChanged: client.onChanged,
         files: filesFor(computer.files, summary),
-        ports: portsFor(computer.ports, summary),
         loaded: () => state() !== null,
         refresh: read,
         patch: (change) => setState((prev) => (prev ? { ...prev, ...change } : prev)),

@@ -437,7 +437,6 @@ export const RPC = {
     "ports:claim": {
         params: object({ panelId: panelId(), name: typed<unknown>(), label: typed<unknown>(), protocol: typed<unknown>(), preferred: typed<unknown>(), count: shape.optional(typed<unknown>()) }),
     },
-    "ports:prepare": { params: object({ panelId: panelId(), name: shape.optional(typed<unknown>()) }) },
     "ports:release": { params: object({ panelId: panelId(), name: shape.optional(typed<unknown>()) }) },
     "ports:check": {
         params: object({ panelId: panelId(), name: typed<unknown>(), label: typed<unknown>(), protocol: typed<unknown>(), port: typed<unknown>(), count: shape.optional(typed<unknown>()) }),
@@ -625,7 +624,6 @@ export interface RpcResults {
     "backup:delete": Ack;
 
     "ports:claim": PortClaim;
-    "ports:prepare": PortClaim;
     "ports:release": Ack;
     "ports:check": { problem: string | null };
     "ports:list": { claims: PortClaim[] };

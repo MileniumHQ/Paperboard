@@ -6,8 +6,11 @@
 // A claim can hold several ports in a row (`count`) for a server that opens
 // the ones after its own, as Valheim opens its port and the next: they are
 // checked, refused and moved together, never one without the others.
-// Claims live in <data dir>/ports.json; a panel's claims are forgotten when
-// its data is deleted, so a reinstall that keeps data keeps its ports.
+// A claim lasts while the panel's program runs: the panel claims right before
+// starting it and releases once it stops, so a stopped program holds nothing
+// and two that never run at once can share a number. Claims live in
+// <data dir>/ports.json, so a program that keeps running while Paperboard
+// restarts keeps its ports; a panel's claims go when its data is deleted.
 import * as dgram from "dgram";
 import * as net from "net";
 import * as path from "path";
@@ -203,11 +206,11 @@ export class PortRegistry {
     }
 
     /**
-     * Gives (panelId, name) a port. A claim it already holds is returned as
-     * it is, without checking the computer: its own program may be using
-     * it. `preferred` asks for a number; a new claim or a different number
-     * is checked against every other claim and against the computer.
-     * `count` claims that many ports in a row from the number, moved together.
+     * Gives (panelId, name) a port, right before the panel's program opens
+     * it: `preferred` is checked against every other claim and against the
+     * computer, and refused or moved as the policy says. A claim the name
+     * still holds is replaced. `count` claims that many ports in a row from
+     * the number, moved together.
      */
     claim(panelId: string, params: { name: unknown; label: unknown; protocol: unknown; preferred: unknown; count?: unknown }): Promise<PortClaim> {
         const { name, label, protocol, preferred } = params;
@@ -218,10 +221,6 @@ export class PortRegistry {
         const count = params.count ?? 1;
         if (!isCount(count, preferred)) throw invalidParams(`Invalid port count: ${JSON.stringify(params.count)}; 1 to ${MAX_PORT_COUNT} ports in a row, ending by 65535`);
         return this.queue.run(async () => {
-            const held = this.find(panelId, name);
-            if (held && held.port === preferred && held.protocol === protocol && held.count === count) {
-                return held.label === label ? { ...held } : this.store({ ...held, label });
-            }
             const port = await this.allocate(preferred, count, protocol, panelId, name, label);
             return this.store({ panelId, name, label, protocol, port, count });
         });
@@ -243,21 +242,6 @@ export class PortRegistry {
         return this.queue.run(async () => {
             const problem = await this.problem(port, count, protocol, panelId, name);
             return problem === null ? null : `${label} can't use ${portsText(port, count)}: ${problem}.`;
-        });
-    }
-
-    /**
-     * Right before the panel's program opens the port: checks the computer
-     * again, since anything could have started on it since it was claimed.
-     * A taken port is refused or moved, as the policy says.
-     */
-    prepare(panelId: string, name: unknown): Promise<PortClaim> {
-        if (typeof name !== "string" || !NAME_RE.test(name)) throw invalidParams(`Invalid port name: ${JSON.stringify(name)}`);
-        return this.queue.run(async () => {
-            const held = this.find(panelId, name);
-            if (!held) throw new RpcError(ErrorCode.NOT_FOUND, `No port named "${name}" is claimed; claim it first.`);
-            const port = await this.allocate(held.port, held.count, held.protocol, panelId, name, held.label);
-            return port === held.port ? { ...held } : this.store({ ...held, port });
         });
     }
 

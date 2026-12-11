@@ -90,6 +90,34 @@ describe("ports", () => {
         expect(property(mc, "server-port")).toBe(String(held.port));
     });
 
+    test("a stopped server holds no port: another server set to the same one starts on it, unmoved", async () => {
+        const free = await holdPort();
+        await free.release();
+        const properties = { "server.properties": `server-port=${free.port}\n` };
+        const first = minecraftServer({ software: "paper", files: properties });
+        const second = minecraftServer({ software: "paper", files: properties });
+        const run = async (mc: McServer) => {
+            await startServerInstance(mc.server);
+            await mc.server.waitFor((s) => s.serverStatus === "online", "the server to come online");
+            return (await claims(mc))[JAVA_PORT_NAME];
+        };
+        const stop = async (mc: McServer) => {
+            const exit = mc.nextExit();
+            await stopServerInstance(mc.server);
+            await exit;
+            await mc.server.lifecycle.released;
+        };
+
+        expect(await run(first)).toBe(free.port);
+        await stop(first);
+        expect(await claims(first)).toEqual({});
+
+        expect(await run(second)).toBe(free.port);
+        expect(second.server.state.portMoves).toEqual([]);
+        await stop(second);
+        expect(await claims(second)).toEqual({});
+    });
+
     test("Options › Port refuses a number that's taken, by another program or by Paperboard itself, and saves a free one", async () => {
         const mc = minecraftServer({ software: "paper", files: { "server.properties": "server-port=25565\n" } });
         const save = async (port: number) => {

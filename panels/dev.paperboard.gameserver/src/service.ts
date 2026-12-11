@@ -33,7 +33,7 @@ import type { GameServerState } from "./service/types";
 import { SERVERS_CALLS, gameServerContract, type CallName, type ServerSummary } from "./service/contract";
 import { pictureCall } from "./service/pictures";
 import { steamAvatar } from "./service/steamAvatars";
-import { handleProcessData, handleProcessExit, stopServerInstance, stopToOffline, cancelReadiness, restartServerInstance, startServerInstance, releaseServer } from "./service/lifecycle";
+import { handleProcessData, handleProcessExit, stopServerInstance, stopToOffline, cancelReadiness, restartServerInstance, startServerInstance, releaseServer, releasePorts } from "./service/lifecycle";
 import { cancelAutomation, readAutomation, scheduleDailyRestart, scheduleUpdateChecks } from "./service/automation";
 import { historyWriter, readHistory } from "./service/history";
 
@@ -266,6 +266,8 @@ async function initialize(server: Server): Promise<Server> {
             // the game takes back what that run set aside, as it would have at its exit
             await releaseServer(server, portMoves);
         }
+        // a stopped server holds no port, whatever its last run left claimed
+        else if (!running) await releasePorts(server);
         // quiet: startServerInstance puts its own failure in the console
         if (restart) void startServerInstance(server).catch((err) => console.error(`[gameserver] ${server.name} could not start again:`, err));
         return server;
