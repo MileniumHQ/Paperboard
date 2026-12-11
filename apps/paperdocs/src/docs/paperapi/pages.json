@@ -102,6 +102,9 @@
                 "shell": {
                     "name": "Shell API"
                 },
+                "strings": {
+                    "name": "Strings API"
+                },
                 "system": {
                     "name": "System API"
                 },
