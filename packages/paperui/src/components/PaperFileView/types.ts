@@ -16,6 +16,8 @@ export interface PaperFileViewEntry {
     where?: string;
     /** a small mark on its symbol, with what it means; its tone is "success" unless it says another */
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
+    /** a Material symbol drawn in place of its folder, for a folder that is a place of its own (a computer, a disk) */
+    icon?: string;
     /** drawn on a folder in place of the symbol its name gives it (a photo on Pictures): an SVG in currentColor */
     folderSymbol?: () => JSX.Element;
     /** shown, and nothing more: it can't be chosen, opened, dragged or dropped into, and has no menu */
