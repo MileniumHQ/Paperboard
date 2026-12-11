@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { createAction, createRead, PaperCenteredInterface, PaperError, PaperFlex, PaperIcon, PaperMediaCard, PaperMediaCardGroup, PaperText, PaperWizardStep } from "@mileniumhq/paperui";
+import { createAction, createRead, PaperCenteredInterface, PaperError, PaperFlex, PaperIcon, PaperMediaCard, PaperMediaCardGroup, PaperStagger, PaperText, PaperWizardStep } from "@mileniumhq/paperui";
 import { errorMessage } from "../../lib/failure";
 import SteamSetup from "../steam/SteamSetup";
 import { type SourceGameSpec } from "./index";
@@ -98,7 +98,7 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                                 </Show>
                                 <MapPicturesFailure pictures={pictures} />
                                 <Show when={installed()}>
-                                    <PaperMediaCardGroup minCardWidth="field-wide">
+                                    <PaperStagger as={PaperMediaCardGroup} minCardWidth="field-wide" delay={80}>
                                         <For each={modes()}>
                                             {(m) => (
                                                 <PaperMediaCard
@@ -119,7 +119,7 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                                             selected={mode() === null}
                                             onClick={() => pick(null)}
                                         />
-                                    </PaperMediaCardGroup>
+                                    </PaperStagger>
                                     <MapPicturesCredit pictures={pictures} />
                                 </Show>
                                 </PaperFlex>

@@ -10,13 +10,12 @@ import {
     PaperLink,
     PaperMediaCard,
     PaperMediaCardGroup,
-    PaperProgress,
     PaperStagger,
     PaperText,
-    getVarCss,
 } from "@mileniumhq/paperui";
 import type { AddonHit, AddonKind, AddonListing, InstalledAddon } from "../../lib/addons/kind";
 import type { createAddonSearch } from "./state";
+import { LoadingBar } from "../LoadingBar";
 import PictureAvatar from "../PictureAvatar";
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
@@ -41,7 +40,7 @@ export function AddonInstalledList<Meta>(props: {
                         {props.listing.note}
                     </PaperText>
                 </Show>
-                <PaperMediaCardGroup minCardWidth="card-min">
+                <PaperStagger as={PaperMediaCardGroup} minCardWidth="card-min" delay={80}>
                     <For each={props.listing.items}>
                         {(item) => (
                             <PaperMediaCard
@@ -74,7 +73,7 @@ export function AddonInstalledList<Meta>(props: {
                             />
                         )}
                     </For>
-                </PaperMediaCardGroup>
+                </PaperStagger>
             </PaperFlex>
         </Show>
     );
@@ -134,9 +133,7 @@ export function AddonResults<Meta>(props: {
     return (
         <>
             <Show when={props.search.searching()}>
-                <PaperFlex padding="full" center role="status">
-                    <PaperProgress aria-label={`Searching ${props.kind.source.name}`} style={{ width: getVarCss("size-field-wide") }} />
-                </PaperFlex>
+                <LoadingBar label={`Searching ${props.kind.source.name}`} />
             </Show>
             <Show when={!props.search.searching() && props.search.error()}>
                 {(err) => <PaperError title={`Couldn't search ${props.kind.source.name}`} error={err()} action={{ label: "Try again", onClick: () => void props.search.run() }} />}
@@ -153,7 +150,7 @@ export function AddonResults<Meta>(props: {
                             </PaperFlex>
                         }
                     >
-                        <PaperStagger as={PaperMediaCardGroup} delay={80}>
+                        <PaperStagger as={PaperMediaCardGroup} minCardWidth="card-min" delay={80}>
                             <For each={hits()}>
                                 {(hit) => (
                                     <PaperMediaCard

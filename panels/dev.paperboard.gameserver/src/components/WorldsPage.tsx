@@ -12,6 +12,7 @@ import {
     PaperInput,
     PaperMediaCard,
     PaperMediaCardGroup,
+    PaperStagger,
     PaperModal,
     PaperPageHeader,
     PaperQuote,
@@ -21,6 +22,7 @@ import {
     showError,
 } from "@mileniumhq/paperui";
 import { errorMessage, type Outcome } from "../lib/failure";
+import { LoadingBar } from "./LoadingBar";
 
 /** What every game's Worlds tab knows about a world. */
 export interface WorldEntry {
@@ -275,13 +277,13 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
             <Show
                 when={worlds() !== null}
                 fallback={
-                    <Show when={listing.error()} fallback={emptyCard("Loading worlds...")}>
+                    <Show when={listing.error()} fallback={<LoadingBar label="Loading worlds" />}>
                         {(err) => <PaperError fill title="Couldn't load the worlds" error={err()} action={retryListing()} />}
                     </Show>
                 }
             >
                 <Show when={(worlds() ?? []).length > 0} fallback={emptyCard("No worlds yet. Create one, or start the server to generate one.")}>
-                    <PaperMediaCardGroup minCardWidth="card-min">
+                    <PaperStagger as={PaperMediaCardGroup} minCardWidth="card-min" delay={80}>
                         <For each={worlds() ?? []}>
                             {(world) => (
                                 <PaperMediaCard
@@ -294,7 +296,7 @@ export default function WorldsPage<W extends WorldEntry>(props: { list: () => Pr
                                 />
                             )}
                         </For>
-                    </PaperMediaCardGroup>
+                    </PaperStagger>
                 </Show>
             </Show>
 

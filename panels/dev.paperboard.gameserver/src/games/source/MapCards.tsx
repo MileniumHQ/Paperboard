@@ -12,6 +12,7 @@ import {
     PaperQuote,
     PaperSelectMenu,
     PaperSelectMenuItem,
+    PaperStagger,
     PaperText,
     sameData,
 } from "@mileniumhq/paperui";
@@ -178,7 +179,7 @@ export default function MapCards(props: {
                 when={shown().length > 0}
                 fallback={<PaperEmptyState icon="search" title="No maps match">Try another name or mode.</PaperEmptyState>}
             >
-                <PaperMediaCardGroup minCardWidth="field">
+                <PaperStagger as={PaperMediaCardGroup} minCardWidth="field" delay={80}>
                     <For each={shown()}>
                         {(map) => {
                             const names = () => mapNames(map, props.pictures);
@@ -201,7 +202,7 @@ export default function MapCards(props: {
                             );
                         }}
                     </For>
-                </PaperMediaCardGroup>
+                </PaperStagger>
             </Show>
             <Show when={!props.bare}>
                 <MapPicturesCredit pictures={props.pictures} />

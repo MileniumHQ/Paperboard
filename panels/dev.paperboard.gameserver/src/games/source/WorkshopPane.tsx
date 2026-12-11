@@ -4,6 +4,7 @@ import { errorMessage } from "../../lib/failure";
 import { formatCount } from "../../lib/addons/presentation";
 import { type SourceGameSpec } from "./index";
 import MapCards from "./MapCards";
+import { LoadingBar } from "../../components/LoadingBar";
 import { workshopChoice } from "./useWorkshopMaps";
 import type { MapPicturesState } from "./useMapPictures";
 import type { SourceWorkshopHit, SourceWorkshopResults } from "./workshop";
@@ -66,7 +67,10 @@ export default function WorkshopPane(props: {
                     </>
                 )}
             </Show>
-            <Show when={results()}>
+            <Show when={searching()}>
+                <LoadingBar label="Searching the Steam Workshop" />
+            </Show>
+            <Show when={!searching() && results()}>
                 {(found) => (
                     <>
                         <Show
