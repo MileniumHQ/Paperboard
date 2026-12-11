@@ -100,11 +100,11 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     const answered = () => !probe.loading() && (probe.value() !== undefined || probe.error() !== null);
     const isReachable = () => answered() && !probe.error() && Boolean(probe.value()?.reachable);
     const probeUnreachable = () => answered() && !isReachable();
-    // a server that answers is paired by its code; an older one can't be,
+    // a server that answers can be paired by its code; an older one can't be,
     // and is set up over SSH, which updates it
     const pairsByCode = () => isReachable() && !probe.value()?.older;
-    // where the computer goes from here is known: by its code, or over SSH once that's checked
-    const decided = () => answered() && (pairsByCode() || !ssh.loading());
+    // where the computer goes from here is known once both checks are: SSH comes first
+    const decided = () => answered() && !ssh.loading();
     // what's typed is being checked, from the pause in typing until it's known
     const [typing, setTyping] = createSignal(false);
     const deciding = () => typing() || (checking() !== null && !decided());
@@ -375,10 +375,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         }
     }));
 
-    // the step after choosing the computer (and its address): a server that
-    // answers is paired by its code, SSH sets up one that doesn't (or is
-    // older), and one that can't be either says why under its address
-    const afterAddress = () => (pairsByCode() ? CODE : sshAvailable() ? SETUP : DETAILS);
+    // the step after choosing the computer (and its address): SSH sets it up
+    // and pairs it with no code to type, a server without SSH is paired by
+    // its code, and one that can't be either says why under its address
+    const afterAddress = () => (sshAvailable() ? SETUP : pairsByCode() ? CODE : DETAILS);
     // moves the wizard from outside it; set once it is up
     let goTo: ((step: number) => void) | undefined;
 
@@ -520,7 +520,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 </PaperFlex>
             </PaperWizardStep>
 
-            <PaperWizardStep index={DETAILS} canProceed={pairsByCode() || sshAvailable()}>
+            <PaperWizardStep index={DETAILS} canProceed={decided() && (pairsByCode() || sshAvailable())}>
                 <PaperFlex center fullWidth fullHeight padding="full">
                     <PaperFlex
                         direction="column"
