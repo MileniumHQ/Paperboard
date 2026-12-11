@@ -15,6 +15,7 @@ import { blockFilesIn, blockSecretsIn } from "@mileniumhq/paperapi/blocksSchema"
 import { blockFilesFor } from "../server/blockFiles";
 import { blockSecretsFor } from "../server/blockSecrets";
 import type { BlockInfo } from "@mileniumhq/paperapi/blocks";
+import { t } from "../lang";
 
 export function ownNamespace(panelId: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), panelId)!;
@@ -59,10 +60,10 @@ function waitingOn(ws: RpcContext["ws"]): Waiting {
     return made;
 }
 
-/** This computer, as a refusal names it: by its name once it has others, which may be the ones asking. */
-const thisComputer = (peers: RpcContext["peers"]) => {
+/** This computer's name, as a refusal names it once it has others, which may be the ones asking; null while it's alone. */
+const thisComputer = (peers: RpcContext["peers"]): string | null => {
     const computers = peers?.computers() ?? [];
-    return computers.length > 1 ? computers.find((c) => c.isThis)!.name : "this computer";
+    return computers.length > 1 ? computers.find((c) => c.isThis)!.name : null;
 };
 
 /** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name, nor a template. */
@@ -90,8 +91,13 @@ export interface BlockCaller {
  */
 export async function callBlock(engine: RpcContext["engine"], peers: RpcContext["peers"], panelId: string, entry: string, request: unknown, from: BlockCaller): Promise<unknown> {
     // a panel this computer doesn't have is said apart from a service that isn't up (yet)
-    if (!blocksRegistry.hasPanel(panelId) && !engine.isPanelInstalled(panelId)) throw new Refusal(`${panelId} isn't on ${thisComputer(peers)}`, ErrorCode.NOT_FOUND);
-    if (engine.isPanelDisabled(panelId)) throw new Refusal(`${panelId} is disabled on ${thisComputer(peers)}`, ErrorCode.DISABLED);
+    const computer = thisComputer(peers);
+    if (!blocksRegistry.hasPanel(panelId) && !engine.isPanelInstalled(panelId)) {
+        throw new Refusal(computer === null ? t("blockRuns.notHere", { panel: panelId }) : t("blockRuns.notOn", { panel: panelId, computer }), ErrorCode.NOT_FOUND);
+    }
+    if (engine.isPanelDisabled(panelId)) {
+        throw new Refusal(computer === null ? t("blockRuns.disabledHere", { panel: panelId }) : t("blockRuns.disabledOn", { panel: panelId, computer }), ErrorCode.DISABLED);
+    }
     const files = blockFilesFor(engine);
     const secrets = blockSecretsFor(engine);
     let handed: Awaited<ReturnType<typeof files.handOn>> | undefined;

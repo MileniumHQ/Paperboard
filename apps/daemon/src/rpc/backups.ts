@@ -4,6 +4,7 @@ import { rpcModule } from "./dispatch";
 import { forbidden } from "./errors";
 import { resourcePanelId } from "../security/principal";
 import { BackupService } from "../backups/service";
+import { t } from "../lang";
 
 // one service per engine; it lives as long as the engine does
 const services = new WeakMap<PaperCraneEngine, BackupService>();
@@ -79,4 +80,4 @@ export const backupsRpc = rpcModule({
         await backups(ctx).remove(which(params, ctx));
         return { success: true };
     },
-}, "Backup operation failed");
+}, () => t("rpc.backupFailed"));

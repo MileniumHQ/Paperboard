@@ -2,6 +2,7 @@
 // until they are about to end.
 import { logger } from "../core/logger";
 import { expectOk, httpRequest, type HttpRequestInit, type HttpResult } from "./http";
+import { t } from "../lang";
 
 // one entry per location that is used, dropped when it is removed or signed in again
 const cached = new Map<string, { token: string; expiresAt: number }>();
@@ -53,9 +54,9 @@ async function refresh({ service, tokenUrl, form }: SignIn): Promise<{ token: st
         body: new URLSearchParams({ ...form, grant_type: "refresh_token" }).toString(),
         maxBytes: 64 * 1024,
     });
-    if (res.status === 400 || res.status === 401) throw new Error(`${service} refused the saved sign-in. Reconnect this backup location in Settings › Backups`);
-    const body = JSON.parse(expectOk(res, `Refreshing the ${service} sign-in`).body.toString("utf8"));
-    if (typeof body.access_token !== "string") throw new Error(`${service} sent no access token`);
+    if (res.status === 400 || res.status === 401) throw new Error(t("backups.cloud.signInRefused", { service }));
+    const body = JSON.parse(expectOk(res, t("backups.steps.refreshSignIn", { service })).body.toString("utf8"));
+    if (typeof body.access_token !== "string") throw new Error(t("backups.cloud.noAccessToken", { service }));
     return { token: body.access_token, expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000, refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : null };
 }
 

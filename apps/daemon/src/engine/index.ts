@@ -27,6 +27,7 @@ import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
 import { isUploadPart } from "../server/atomicUpload";
+import { t } from "../lang";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
 export type { StagedPackage, PackageUpdateWait, PackageInstallOutcome } from "./packages";
@@ -258,7 +259,7 @@ export class PaperCraneEngine {
         try {
             fs.mkdirSync(fullPath);
         } catch (err) {
-            if (errorCode(err) === "EEXIST") throw new Refusal(`“${path.basename(fullPath)}” is there already`);
+            if (errorCode(err) === "EEXIST") throw new Refusal(t("files.thereAlready", { name: path.basename(fullPath) }));
             throw err;
         }
         return fullPath;
@@ -269,14 +270,14 @@ export class PaperCraneEngine {
         const from = this.resolveSecureTargetPath(targetPath, appId);
         const dest = this.resolveSecureTargetPath(to, appId);
         const home = this.resolveSecureTargetPath("", appId);
-        if (from === home || dest === home) throw new Refusal("The panel's own folder can't be moved");
+        if (from === home || dest === home) throw new Refusal(t("files.ownFolder"));
         const moved = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false });
-        if (!moved) throw new Refusal(`“${path.basename(from)}” isn't there anymore`);
-        if (dest.startsWith(from + path.sep)) throw new Refusal("A folder can't go into itself");
+        if (!moved) throw new Refusal(t("files.gone", { name: path.basename(from) }));
+        if (dest.startsWith(from + path.sep)) throw new Refusal(t("files.intoItself"));
         const there = fs.lstatSync(dest, { bigint: true, throwIfNoEntry: false });
         // a name that differs in case only may be the same entry, and then it's a rename
         const same = there && moved.ino === there.ino && moved.dev === there.dev && dest.toLowerCase() === from.toLowerCase();
-        if (there && !same) throw new Refusal(`“${path.basename(dest)}” is there already`);
+        if (there && !same) throw new Refusal(t("files.thereAlready", { name: path.basename(dest) }));
         fs.renameSync(from, dest);
         return dest;
     }
@@ -564,7 +565,7 @@ export class PaperCraneEngine {
             if (failure) throw new Error(failure);
             return { panel: installed[0]! };
         }
-        if (this.panelPlace(panelId) === null) throw new Refusal(`${panelId} was removed from this computer`, ErrorCode.NOT_FOUND);
+        if (this.panelPlace(panelId) === null) throw new Refusal(t("panels.removedHere", { panel: panelId }), ErrorCode.NOT_FOUND);
         return { panel: await this.installPanel(panelId, expected, onProgress) };
     }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }

@@ -23,6 +23,7 @@ import type { Peers } from "../peers/peers";
 import { PeerRefusal } from "../peers/askPeer";
 import { Refusal } from "../rpc/errors";
 import type { FileReader } from "./blockFiles";
+import { t } from "../lang";
 
 /** how long a secret nobody let go of is kept after it was last used */
 export const BLOCK_SECRET_KEEP_MS = 24 * 60 * 60_000;
@@ -36,7 +37,7 @@ interface Kept {
     usedAt: number;
 }
 
-const gone = () => new Refusal("That secret is no longer kept. A secret a block gives lasts until its flow ends, or a day", ErrorCode.NOT_FOUND);
+const gone = () => new Refusal(t("blockSecrets.gone"), ErrorCode.NOT_FOUND);
 
 export class BlockSecrets {
     private kept = new Map<string, Kept>();
@@ -95,7 +96,7 @@ export class BlockSecrets {
 
     /** The text of a secret `as` may read. */
     read(secret: BlockSecret, as: FileReader): string {
-        if (secret.computer !== this.ownId()) throw new Refusal("That secret is kept by another computer. Hand it to a block there", ErrorCode.NOT_FOUND);
+        if (secret.computer !== this.ownId()) throw new Refusal(t("blockSecrets.elsewhere"), ErrorCode.NOT_FOUND);
         return this.readable(secret.secret, as).value;
     }
 
@@ -116,7 +117,7 @@ export class BlockSecrets {
         }
         const there = await Promise.all(
             [...elsewhere].map(async ([computer, theirs]) => {
-                if (!this.peers) throw new Refusal("Secrets kept by another computer can't be let go of: this one has none paired", ErrorCode.NOT_FOUND);
+                if (!this.peers) throw new Refusal(t("blockSecrets.noPeers"), ErrorCode.NOT_FOUND);
                 const { answer } = await this.peers.askComputer(computer, "blocks:secret-release", { secrets: theirs, ...(as === null ? {} : { as }) });
                 return (answer as { released: number }).released;
             }),
@@ -177,14 +178,14 @@ export class BlockSecrets {
     /** A secret another computer keeps, brought here for a call; `caller` must be able to read it there. */
     private async bring(secret: BlockSecret, caller: FileReader, signal?: AbortSignal): Promise<BlockSecret> {
         signal?.throwIfAborted();
-        if (!this.peers) throw new Refusal("A secret is kept by another computer, and this one has none paired", ErrorCode.NOT_FOUND);
+        if (!this.peers) throw new Refusal(t("blockSecrets.noPeersToBring"), ErrorCode.NOT_FOUND);
         let value: string;
         try {
             const { answer } = await this.peers.askComputer(secret.computer, "blocks:secret-lend", { secret: secret.secret, panelId: caller });
             value = (answer as { value: string }).value;
         } catch (err) {
-            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Refusal(`A secret: ${err.message}`, ErrorCode.NOT_FOUND);
-            throw new Refusal("A secret is kept by a computer that can't be reached. Make sure it's on and connected", ErrorCode.UNAVAILABLE);
+            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Refusal(t("blockSecrets.said", { reason: err.message }), ErrorCode.NOT_FOUND);
+            throw new Refusal(t("blockSecrets.unreachable"), ErrorCode.UNAVAILABLE);
         }
         signal?.throwIfAborted();
         return { secret: this.add(value, caller), computer: this.ownId() };

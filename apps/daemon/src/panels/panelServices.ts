@@ -13,6 +13,7 @@ import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import type { PaperCraneAuth } from "../security/auth";
 import type { MonitorLifecycle, MonitorServiceRecord } from "@mileniumhq/paperapi/monitorProtocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../lang";
 
 type ServiceChange = Omit<MonitorServiceRecord, "type" | "at" | "panel">;
 
@@ -102,7 +103,7 @@ export function resolveServiceRuntime(
 
 function runtime(): { command: string; prefix: string[] } {
     const resolved = resolveServiceRuntime(process.execPath, process.versions, process.platform, process.env.PATH || "");
-    if (!resolved) throw new Error("Panel services require Node.js or Bun on this host. Install a runtime before starting this panel.");
+    if (!resolved) throw new Error(t("panels.noRuntime"));
     return resolved;
 }
 
@@ -140,7 +141,7 @@ export class PanelServicesManager {
     private announce(panel: string, change: ServiceChange): void {
         if (change.state === "ready") this.failures.delete(panel);
         else if (change.state === "failed" || change.state === "exited") {
-            this.failures.set(panel, change.error ?? `It exited with code ${change.code ?? "unknown"}`);
+            this.failures.set(panel, change.error ?? t("panels.serviceExited", { code: String(change.code ?? t("panels.unknownCode")) }));
         }
         for (const listener of this.lifecycleListeners) {
             try {
@@ -201,7 +202,7 @@ export class PanelServicesManager {
         const existing = this.services.get(id);
         if (existing && !existing.stopped && existing.state !== "failed") return true;
         if (existing && !existing.stopped && existing.process.exitCode === null && existing.process.signalCode === null) {
-            throw new Error(`Service ${id} must finish stopping before it can restart`);
+            throw new Error(t("panels.stillStopping", { panel: id }));
         }
         if (this.disabled.has(id)) return false;
         const manifest = this.manifest(id);
@@ -320,7 +321,7 @@ export class PanelServicesManager {
      */
     public async askBackupHook(id: string, hook: BackupHook, payload: Record<string, unknown>, timeoutMs = 300_000): Promise<unknown> {
         const entry = this.services.get(requirePanelId(id));
-        if (!entry || entry.stopped || entry.state !== "ready") throw new Error("The panel's service stopped");
+        if (!entry || entry.stopped || entry.state !== "ready") throw new Error(t("panels.serviceStopped"));
         if (!entry[BACKUP_HOOK_FLAGS[hook]]) throw new Error(`The panel's service has no ${BACKUP_HOOK_FLAGS[hook]}`);
         return this.ask(id, entry, hook, payload, timeoutMs);
     }

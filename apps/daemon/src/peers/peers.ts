@@ -36,6 +36,7 @@ import { semverGt } from "@mileniumhq/release";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
+import { t } from "../lang";
 
 interface Where {
     host: string;
@@ -223,7 +224,7 @@ export class Peers extends EventEmitter {
         // they go out on the pairing socket, before it signs in
         if (Buffer.byteLength(JSON.stringify(lines)) > INVITE_MAX_BYTES) {
             await this.closeUnused();
-            throw new Refusal(`What this computer's Paperboard shares is too large to pair with (over ${Math.floor(INVITE_MAX_BYTES / 1024)} KB). Pair it from the other computer instead`);
+            throw new Refusal(t("pairing.inviteTooLarge", { kb: Math.floor(INVITE_MAX_BYTES / 1024) }));
         }
         return { lines, cert, id: this.ownId() };
     }
@@ -238,11 +239,11 @@ export class Peers extends EventEmitter {
         const print = printOf(cert);
         const key = computerKey(print);
         const said = answer.lines.filter((line) => line.key === key && this.list.allows(line));
-        if (!said.some((line) => !line.gone)) throw new Refusal("The other computer didn't say who it is");
+        if (!said.some((line) => !line.gone)) throw new Refusal(t("pairing.otherUnnamed"));
         // what stands once its list is taken: a removal heard here before outlives what it said
         const known = answer.fresh ? undefined : this.list.get(key);
         const stands = [...said, ...(known ? [known] : [])].reduce((a, b) => (wins(b, a) ? b : a));
-        const leftAgain = () => new Refusal("The other computer left again before it was added. Try again");
+        const leftAgain = () => new Refusal(t("pairing.leftAgain"));
         if (stands.gone) throw leftAgain();
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
@@ -344,15 +345,15 @@ export class Peers extends EventEmitter {
         const theirs = handed.filter((line) => this.list.allows(line));
         const own = this.ownPrint();
         const print = printOf(from);
-        if (print === own) throw new Refusal("A computer can't be paired with itself");
+        if (print === own) throw new Refusal(t("pairing.withItself"));
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
-        if (!theirSelf) throw new Refusal("The computer pairing didn't say who it is");
+        if (!theirSelf) throw new Refusal(t("pairing.pairingUnnamed"));
         this.announce({ back: true });
 
         // removed from there, and not heard until now: this computer's others are over
         const self = this.list.get(computerKey(own));
-        if (!self || self.gone) throw new Refusal("This computer can't be reached over the network");
+        if (!self || self.gone) throw new Refusal(t("pairing.unreachable"));
         const removedThere = theirs.find((line) => line.key === self.key && line.gone);
         if (removedThere && removedThere.life >= self.life) {
             this.leave();
@@ -428,7 +429,7 @@ export class Peers extends EventEmitter {
     /** Another computer says what it knows, and hears what this one does. */
     sync(token: string, lines: SharedLine[], remoteAddress: string): { lines: SharedLine[] } {
         const line = this.lineOf(token);
-        if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
+        if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         const print = printIn(line);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
@@ -450,7 +451,7 @@ export class Peers extends EventEmitter {
     /** Whether the computer holding this token answers when called back, or why it doesn't. */
     async callBack(token: string): Promise<{ reachable: boolean; error?: string }> {
         const line = this.lineOf(token);
-        if (!line) throw new Refusal("This computer isn't on the list", ErrorCode.NOT_FOUND);
+        if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.NOT_FOUND);
         try {
             await this.call(line, "auth:verify");
             return { reachable: true };
@@ -551,7 +552,7 @@ export class Peers extends EventEmitter {
     /** Asks a listed computer something; says where it answered. */
     askComputer(id: string, action: string, params?: Record<string, unknown>, options?: AskOptions): Promise<{ answer: unknown; host: string; port: number; cert: string; token: string }> {
         const line = this.others().find((other) => computerId(printIn(other)) === id);
-        if (!line) throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+        if (!line) throw new Refusal(t("pairing.notPairedAnymore"), ErrorCode.NOT_FOUND);
         const { cert } = factsIn(line);
         return this.call(line, action, params, options).then((answered) => ({ ...answered, cert, token: this.tokensFor(cert).theirs }));
     }
@@ -588,7 +589,7 @@ export class Peers extends EventEmitter {
 
     /** Refuses a token that isn't a listed computer's. */
     requireListed(token: string): void {
-        if (!this.lineOf(token)) throw new Refusal("This computer isn't on the list", ErrorCode.FORBIDDEN);
+        if (!this.lineOf(token)) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
     }
 
     private takePanel(panelId: string, list: PanelList): void {
@@ -636,7 +637,7 @@ export class Peers extends EventEmitter {
         if (!line || line.gone) {
             // this computer's own name, before it has a list to say it in
             if (!cert) return;
-            throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+            throw new Refusal(t("pairing.notPairedAnymore"), ErrorCode.NOT_FOUND);
         }
         if (this.list.set(line.key, { ...factsIn(line), name }, this.ownPrint())) this.settle();
     }
@@ -783,7 +784,7 @@ export class Peers extends EventEmitter {
             if (!this.running || !this.isPresent(line.key)) return;
             const unknown = err instanceof PeerRefusal && err.code === ErrorCode.AUTH_REQUIRED;
             // one that answered, refusing, is there
-            this.stand(print, { state: "waiting", error: unknown ? "It hasn't heard of this computer yet" : errorMessage(err), unreachable: !(err instanceof PeerRefusal) });
+            this.stand(print, { state: "waiting", error: unknown ? t("pairing.notHeardOf") : errorMessage(err), unreachable: !(err instanceof PeerRefusal) });
             return;
         }
         this.take(lines);
@@ -894,7 +895,7 @@ export class Peers extends EventEmitter {
         const peer = { cert, token: this.tokensFor(cert).theirs };
         const first = where.host ? remoteHosts(where) : [];
         const rest = port === where.port ? hosts.filter((host) => !first.includes(host)) : hosts;
-        if (first.length === 0) throw new Error("No address is known for it");
+        if (first.length === 0) throw new Error(t("pairing.noAddress"));
         try {
             return await askPeer({ ...peer, hosts: first, port: where.port }, action, params, options);
         } catch (err) {

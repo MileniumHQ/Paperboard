@@ -3,6 +3,7 @@
 import { PROTOCOL_VERSION } from "../core/protocol";
 import { dialPinned } from "../security/pinnedDial";
 import { HANDSHAKE_TIMEOUT_MS, MAX_WS_PAYLOAD } from "../server/wsFrames";
+import { t } from "../lang";
 
 export interface PeerEndpoint {
     hosts: string[];
@@ -51,7 +52,7 @@ export async function askPeer(peer: PeerEndpoint, action: string, params: Record
     try {
         const waitMs = options.waitMs === undefined ? HANDSHAKE_TIMEOUT_MS : options.waitMs;
         const answer = await new Promise((resolve, reject) => {
-            const timer = waitMs === null ? undefined : setTimeout(() => reject(new Error("The other computer didn't answer in time")), waitMs);
+            const timer = waitMs === null ? undefined : setTimeout(() => reject(new Error(t("peers.noAnswer"))), waitMs);
             const stop = () => reject(signal!.reason instanceof Error ? signal!.reason : new Error(String(signal!.reason)));
             signal?.addEventListener("abort", stop, { once: true });
             if (signal?.aborted) stop();
@@ -61,11 +62,11 @@ export async function askPeer(peer: PeerEndpoint, action: string, params: Record
                 done();
             };
             socket.on("error", (err) => settle(() => reject(err)));
-            socket.on("close", () => settle(() => reject(new Error("The other computer closed the connection"))));
+            socket.on("close", () => settle(() => reject(new Error(t("peers.closed")))));
             socket.on("message", (raw) => settle(() => {
                 try {
                     const answer = JSON.parse(raw.toString()) as { id?: unknown; result?: unknown; error?: string; code?: string };
-                    if (answer.id !== 1) reject(new Error("The other computer answered with something else"));
+                    if (answer.id !== 1) reject(new Error(t("peers.otherAnswer")));
                     else if (answer.error) reject(new PeerRefusal(answer.error, answer.code));
                     else resolve(answer.result);
                 } catch (err) {

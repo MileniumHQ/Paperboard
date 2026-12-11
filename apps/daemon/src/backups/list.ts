@@ -11,6 +11,7 @@ import { errorCode } from "@mileniumhq/paperapi/errors";
 import { hashFile, LimitError } from "../core/storage";
 import { BACKUP_DATA_MAX_BYTES, MAX_FILES, under, type ArchivePart, type ScannedFile } from "./archive";
 import { BACKUP_ID_RE, MAX_NEEDED } from "./types";
+import { t } from "../lang";
 
 export interface ListedFile extends ScannedFile {
     sha256: string;
@@ -56,7 +57,7 @@ export async function writeList(list: BackupList, outFile: string): Promise<{ si
     const at = new Map(list.archives.map((archive, i) => [archive.id, i]));
     const rows: Row[] = list.files.map((f) => [f.path, f.size, f.mtime, f.ctime, f.mode, f.sha256, at.get(f.archive)!, f.section]);
     const bytes = await gzip(JSON.stringify({ format: 3, scannedAt: list.scannedAt, data: list.data ?? null, archives: list.archives, folders: list.folders, files: rows }));
-    if (bytes.length > LIST_MAX_BYTES) throw new LimitError("The backup's list of files is too large to keep");
+    if (bytes.length > LIST_MAX_BYTES) throw new LimitError(t("backups.list.tooLarge"));
     await fs.promises.writeFile(outFile, bytes, { flag: "wx", mode: 0o600 });
     return { size: bytes.length, sha256: crypto.createHash("sha256").update(bytes).digest("hex") };
 }
@@ -75,24 +76,23 @@ function areSections({ sections, parts }: ListedArchive): boolean {
 function isListedPath(value: unknown): value is string {
     if (typeof value !== "string" || value === "" || value.length > 4096 || value.includes("\0")) return false;
     // another system's file names may hold what separates folders or streams here
-    if (process.platform === "win32" && /[\\:]/.test(value)) throw new Error(`${value} can't be kept on Windows`);
+    if (process.platform === "win32" && /[\\:]/.test(value)) throw new Error(t("backups.list.notOnWindows", { path: value }));
     return value.split("/").every((name) => name !== "" && name !== "." && name !== "..");
 }
 
 /** reads a list file; throws when it is damaged or not what its record says (null while it has none) */
 export async function readList(file: string, sha256: string | null): Promise<BackupList> {
     const bytes = await fs.promises.readFile(file);
-    if (sha256 !== null && crypto.createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("The backup's list of files does not match its record");
-    const damaged = (what: string) => new Error(`The backup's list of files is damaged: ${what}`);
+    if (sha256 !== null && crypto.createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error(t("backups.list.mismatch"));
     const raw = JSON.parse((await gunzip(bytes, { maxOutputLength: TEXT_MAX_BYTES })).toString("utf8")) as Record<string, unknown>;
-    if (raw?.format !== 3 || !isTime(raw.scannedAt) || !Array.isArray(raw.archives) || !Array.isArray(raw.folders) || !Array.isArray(raw.files)) throw damaged("it isn't a list");
+    if (raw?.format !== 3 || !isTime(raw.scannedAt) || !Array.isArray(raw.archives) || !Array.isArray(raw.folders) || !Array.isArray(raw.files)) throw new Error(t("backups.list.notAList"));
     const archives = raw.archives as ListedArchive[];
-    if (archives.length > MAX_NEEDED + 1 || archives.some((a) => !a || !BACKUP_ID_RE.test(a.id) || !isCount(a.bytes) || !Array.isArray(a.parts) || a.parts.some((p) => !p || !isCount(p.size) || !isSha(p.sha256)) || !areSections(a))) throw damaged("its archives");
-    if (raw.folders.some((folder) => !isListedPath(folder))) throw damaged("its folders");
-    if (raw.files.length > MAX_FILES) throw damaged("it has too many files");
+    if (archives.length > MAX_NEEDED + 1 || archives.some((a) => !a || !BACKUP_ID_RE.test(a.id) || !isCount(a.bytes) || !Array.isArray(a.parts) || a.parts.some((p) => !p || !isCount(p.size) || !isSha(p.sha256)) || !areSections(a))) throw new Error(t("backups.list.badArchives"));
+    if (raw.folders.some((folder) => !isListedPath(folder))) throw new Error(t("backups.list.badFolders"));
+    if (raw.files.length > MAX_FILES) throw new Error(t("backups.list.tooManyFiles"));
     const files = (raw.files as Row[]).map((row): ListedFile => {
         const [path, size, mtime, ctime, mode, sha, archive, section] = Array.isArray(row) ? row : ([] as unknown as Row);
-        if (!isListedPath(path) || !isCount(size) || !isTime(mtime) || !isTime(ctime) || !isCount(mode) || !isSha(sha) || archives[archive]?.sections[section] === undefined) throw damaged("its files");
+        if (!isListedPath(path) || !isCount(size) || !isTime(mtime) || !isTime(ctime) || !isCount(mode) || !isSha(sha) || archives[archive]?.sections[section] === undefined) throw new Error(t("backups.list.badFiles"));
         return { path, size, mtime, ctime, mode: mode & 0o777, sha256: sha, archive: archives[archive].id, section };
     });
     return { scannedAt: raw.scannedAt, data: raw.data ?? null, archives, folders: raw.folders as string[], files };

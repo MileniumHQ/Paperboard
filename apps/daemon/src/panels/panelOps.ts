@@ -7,6 +7,7 @@ import type { PanelKeeper } from "../peers/panelKeeper";
 import type { Peers } from "../peers/peers";
 import { problemsFor } from "../rpc/problems";
 import type { PanelManifest } from "@mileniumhq/paperapi/protocol";
+import { t } from "../lang";
 
 export interface PanelOpsParts {
     engine: PaperCraneEngine;
@@ -29,8 +30,7 @@ export function updatePanelHere(parts: PanelOpsParts, panelId: string, expected:
         const outcome = await parts.engine.updatePanel(panelId, expected);
         if ("panel" in outcome) return outcome.panel;
         const { processes } = outcome.held;
-        const one = processes.length === 1;
-        throw new Error(`${panelId} wasn't updated: ${processes.join(", ")} ${one ? "is" : "are"} running and ${one ? "holds" : "hold"} its updates`);
+        throw new Error(t("panels.updateHeld", { panel: panelId, processes: processes.join(t("common.listSeparator")), count: processes.length }));
     });
 }
 

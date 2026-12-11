@@ -10,6 +10,7 @@ import { pipeline } from "stream/promises";
 import { Readable, Transform } from "stream";
 import { BACKUP_FILE_MAX_BYTES, backupTransferDeadlineMs, type FileSlice } from "./types";
 import { PAPERBOARD_USER_AGENT } from "../core/userAgent";
+import { t } from "../lang";
 
 export interface HttpResult {
     status: number;
@@ -45,7 +46,7 @@ export class HttpStatusError extends Error {
         readonly body: string,
         what: string,
     ) {
-        super(`${what} failed (HTTP ${status})${body ? `: ${body.slice(0, 300)}` : ""}`);
+        super(body ? t("backups.http.failedSaid", { step: what, status: String(status), body: body.slice(0, 300) }) : t("backups.http.failed", { step: what, status: String(status) }));
     }
 }
 
@@ -61,11 +62,11 @@ export function assertSecureUrl(raw: string, what: string): URL {
     try {
         url = new URL(raw);
     } catch {
-        throw new Error(`${what} is not a URL`);
+        throw new Error(t("backups.http.notUrl", { address: what }));
     }
     if (url.protocol === "https:") return url;
     if (url.protocol === "http:" && isLoopback(url.hostname)) return url;
-    throw new Error(`${what} must be an https:// address`);
+    throw new Error(t("backups.http.notHttps", { address: what }));
 }
 
 export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): Promise<HttpResult> {
@@ -79,7 +80,7 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
     // the lifetime scales with what moves: the file sent, or at most the file received
     const fileCap = Math.min(init.maxFileBytes ?? BACKUP_FILE_MAX_BYTES, BACKUP_FILE_MAX_BYTES);
     const bytes = init.bodyFile?.size ?? (init.toFile ? fileCap : 0);
-    const timer = setTimeout(() => controller.abort(new Error("Backup transfer deadline exceeded")), backupTransferDeadlineMs(bytes));
+    const timer = setTimeout(() => controller.abort(new Error(t("backups.http.deadline"))), backupTransferDeadlineMs(bytes));
     const stop = () => controller.abort(init.signal!.reason);
     init.signal?.addEventListener("abort", stop, { once: true });
     let response: http.IncomingMessage | undefined;
@@ -97,14 +98,14 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
                     const declared = Number(res.headers["content-length"]);
                     if (Number.isFinite(declared) && declared > cap) {
                         res.destroy();
-                        reject(new Error(`The download is larger than ${cap} bytes`));
+                        reject(new Error(t("backups.downloadTooLarge", { max: cap })));
                         return;
                     }
                     let bytes = 0;
                     const counter = new Transform({
                         transform(chunk: Buffer, _enc, done) {
                             bytes += chunk.length;
-                            if (bytes > cap) done(new Error(`The download is larger than ${cap} bytes`));
+                            if (bytes > cap) done(new Error(t("backups.downloadTooLarge", { max: cap })));
                             else {
                                 init.onProgress?.(bytes);
                                 done(null, chunk);
@@ -126,13 +127,13 @@ export async function httpRequest(rawUrl: string, init: HttpRequestInit = {}): P
                 let size = 0;
                 res.on("data", (chunk: Buffer) => {
                     size += chunk.length;
-                    if (size > cap) { res.destroy(new Error(`The response is larger than ${cap} bytes`)); return; }
+                    if (size > cap) { res.destroy(new Error(t("backups.http.responseTooLarge", { max: cap }))); return; }
                     chunks.push(chunk);
                 });
                 res.on("end", () => resolve({ status, headers: res.headers, body: Buffer.concat(chunks) }));
                 res.on("error", reject);
             });
-            req.setTimeout(init.timeoutMs ?? 60_000, () => req!.destroy(new Error(`${url.host} stopped responding`)));
+            req.setTimeout(init.timeoutMs ?? 60_000, () => req!.destroy(new Error(t("backups.http.stoppedResponding", { host: url.host }))));
             req.on("error", reject);
             if (init.bodyFile) {
                 upload = readSlice(init.bodyFile);

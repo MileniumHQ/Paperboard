@@ -22,10 +22,10 @@ export interface RpcModule {
      * doesn't lets them reach the socket's catch, which answers
      * "Request failed: <why>".
      */
-    readonly failure?: string;
+    readonly failure?: () => string;
 }
 
-export function rpcModule<A extends RpcAction>(handlers: RpcHandlers<A>, failure?: string): RpcModule {
+export function rpcModule<A extends RpcAction>(handlers: RpcHandlers<A>, failure?: () => string): RpcModule {
     return { handlers: handlers as Partial<Record<RpcAction, RpcHandler<RpcAction>>>, failure };
 }
 
@@ -48,7 +48,7 @@ export function rpcDispatcher(modules: RpcModule[]) {
         } catch (err) {
             if (err instanceof Refusal) ctx.reply(id, null, err.message, err.code);
             else if (route.module.failure === undefined) throw err;
-            else ctx.reply(id, null, (err instanceof Error && err.message) || route.module.failure, rpcErrorCode(err));
+            else ctx.reply(id, null, (err instanceof Error && err.message) || route.module.failure(), rpcErrorCode(err));
         }
         return true;
     };

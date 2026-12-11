@@ -3,6 +3,7 @@ import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
 import { PortRegistry } from "../system/ports";
+import { t } from "../lang";
 
 // one registry per engine, living as long as the engine; a panel's claims
 // go when its data does
@@ -36,4 +37,4 @@ export const portsRpc = rpcModule({
     "ports:list": ({ panelId }, ctx) => ({ claims: ports(ctx).list(claimsOf(panelId, ctx)) }),
     "ports:all": (_, ctx) => ({ claims: ports(ctx).all(), policy: ports(ctx).policy() }),
     "ports:policy-set": async ({ policy }, ctx) => ({ policy: await ports(ctx).setPolicy(policy) }),
-}, "Port operation failed");
+}, () => t("rpc.portFailed"));

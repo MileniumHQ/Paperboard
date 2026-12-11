@@ -40,7 +40,7 @@ export function buildCrane(outDir: string): string {
     ] as const;
     try {
         fs.mkdirSync(copy, { recursive: true });
-        for (const entry of ["src", "package.json", "tsconfig.json"]) fs.cpSync(path.join(daemonDir, entry), path.join(copy, entry), { recursive: true });
+        for (const entry of ["src", "lang", "package.json", "tsconfig.json"]) fs.cpSync(path.join(daemonDir, entry), path.join(copy, entry), { recursive: true });
         for (const [target, link] of links) fs.symlinkSync(target, link, "dir");
         const build = spawnSync(bun!, args, { cwd: copy, encoding: "utf8" });
         if (build.status !== 0 || !fs.existsSync(binary)) {

@@ -19,6 +19,7 @@ import { logger } from "../core/logger";
 import { writeFileAtomicSync } from "../core/storage";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { t } from "../lang";
 
 interface Unit {
     /** a path in the panel's storage, swapped whole */
@@ -115,7 +116,7 @@ export function swapIn(workDir: string, panelId: string, storageDir: string, sta
         try {
             undo(storageDir, dir, journal);
         } catch (err) {
-            throw new Error(`Putting the files back failed: ${errorMessage(err)}. The originals are kept at ${parked}`, { cause: err });
+            throw new Error(t("restore.putBackFailed", { reason: errorMessage(err), folder: parked }), { cause: err });
         }
     };
     try {
@@ -137,7 +138,7 @@ export function swapIn(workDir: string, panelId: string, storageDir: string, sta
         try {
             rollback();
         } catch (undoErr) {
-            throw new Error(`${errorMessage(err)}; then ${errorMessage(undoErr)}`, { cause: err });
+            throw new Error(t("backups.joinedThen", { first: errorMessage(err), second: errorMessage(undoErr) }), { cause: err });
         }
         throw err;
     }
@@ -146,7 +147,7 @@ export function swapIn(workDir: string, panelId: string, storageDir: string, sta
             try {
                 fs.unlinkSync(path.join(dir, JOURNAL));
             } catch (err) {
-                throw new Error(`the journal ${path.join(dir, JOURNAL)} couldn't be deleted (${errorMessage(err)})`, { cause: err });
+                throw new Error(t("restore.journalNotDeleted", { file: path.join(dir, JOURNAL), reason: errorMessage(err) }), { cause: err });
             }
         },
         clear: () =>

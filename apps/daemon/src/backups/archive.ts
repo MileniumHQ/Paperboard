@@ -18,6 +18,7 @@ import { LimitError } from "../core/storage";
 import { makeSafeTarFilter, scanTarMembers, TAR_BUDGET } from "../packages/tarSafety";
 import type { ListedFile } from "./list";
 import type { FileSlice } from "./types";
+import { t } from "../lang";
 
 /** what a backup is made of: paths, what is left out, and the panel's JSON */
 export interface ArchiveContents {
@@ -74,7 +75,7 @@ export async function scan(root: string, contents: ArchiveContents): Promise<{ f
     };
     for (const named of contents.paths) {
         if (named !== "") {
-            if (!fs.existsSync(under(root, named))) throw new Error(`The panel named ${named} for the backup, but its storage has nothing there`);
+            if (!fs.existsSync(under(root, named))) throw new Error(t("backups.archive.namedMissing", { path: named }));
             stack.push(named);
         } else if (fs.existsSync(root)) await children("");
     }
@@ -95,7 +96,7 @@ export async function scan(root: string, contents: ArchiveContents): Promise<{ f
         }
         if (!stat.isFile()) continue;
         files.push({ path: relative, size: stat.size, mtime: stat.mtimeMs, ctime: stat.ctimeMs, mode: stat.mode & 0o777 });
-        if (files.length > MAX_FILES) throw new LimitError(`The backup holds more than ${MAX_FILES} files`);
+        if (files.length > MAX_FILES) throw new LimitError(t("backups.archive.tooManyFiles", { max: MAX_FILES }));
     }
     return { files: files.sort((a, b) => (a.path < b.path ? -1 : 1)), folders: folders.sort() };
 }
@@ -173,7 +174,7 @@ export async function pack(
                     signal?.throwIfAborted();
                     const chunk = Buffer.allocUnsafe(Math.min(READ_BYTES, left));
                     const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
-                    if (bytesRead === 0) throw new Error(`${relative} got shorter while it was copied`);
+                    if (bytesRead === 0) throw new Error(t("backups.archive.shrank", { path: relative }));
                     const read = chunk.subarray(0, bytesRead);
                     hash.update(read);
                     left -= bytesRead;
@@ -259,7 +260,7 @@ export async function unpack(bytesOf: readonly FileSlice[], wanted: readonly Lis
     const writes: Promise<void>[] = [];
     let failed: unknown;
     const parser = new tar.Parser({
-        onwarn: (code, message) => { failed ??= new Error(`The backup's archive is damaged: ${code}: ${message}`); },
+        onwarn: (code, message) => { failed ??= new Error(t("backups.archive.damaged", { code, reason: message })); },
         onReadEntry: (entry) => {
             const file = left.get(String(entry.path));
             if (!file || entry.type !== "File" || entry.size !== file.size || failed !== undefined) {
@@ -295,12 +296,12 @@ export async function unpack(bytesOf: readonly FileSlice[], wanted: readonly Lis
     } catch (err) {
         failed ??= err;
         // an entry cut off never ends by itself, and its file stays open
-        for (const entry of open) entry.destroy(new Error("The backup's archive ended early"));
+        for (const entry of open) entry.destroy(new Error(t("backups.archive.endedEarly")));
     }
     await Promise.all(writes);
     if (failed !== undefined) throw failed;
     const [missing] = left.values();
-    if (missing) throw new Error(`The backup's archive doesn't hold ${missing.path} as its list has it`);
+    if (missing) throw new Error(t("backups.archive.missing", { path: missing.path }));
 }
 
 async function write(entry: tar.ReadEntry, file: ListedFile, filesDir: string): Promise<void> {
@@ -316,7 +317,7 @@ async function write(entry: tar.ReadEntry, file: ListedFile, filesDir: string): 
         },
         fs.createWriteStream(to, { flags: "wx", mode: 0o600 }),
     );
-    if (hash.digest("hex") !== file.sha256) throw new Error(`The backup's copy of ${file.path} is damaged`);
+    if (hash.digest("hex") !== file.sha256) throw new Error(t("backups.archive.fileDamaged", { path: file.path }));
     await fs.promises.chmod(to, file.mode);
     await fs.promises.utimes(to, new Date(file.mtime), new Date(file.mtime));
 }
@@ -335,14 +336,14 @@ export function isBackupMember(member: string): boolean {
  */
 export async function extractOldArchive(archive: string, stagingDir: string): Promise<{ filesDir: string; data: unknown }> {
     await scanTarMembers(archive, stagingDir, 0, ({ path: member, type }) =>
-        (type !== "File" && type !== "Directory") || !isBackupMember(member) ? `The backup holds entries that are not a panel's backup: ${type} ${member}` : null,
+        (type !== "File" && type !== "Directory") || !isBackupMember(member) ? t("backups.archive.strangeEntry", { type, entry: member }) : null,
     );
     await tar.x({ file: archive, cwd: stagingDir, maxDepth: TAR_BUDGET.maxDepth, filter: makeSafeTarFilter(stagingDir) });
     const filesDir = path.join(stagingDir, FILES);
     fs.mkdirSync(filesDir, { recursive: true });
     const dataFile = path.join(stagingDir, DATA);
     const stat = fs.statSync(dataFile, { throwIfNoEntry: false });
-    if (!stat?.isFile()) throw new Error("The backup has no data.json; it was not made by this Paperboard");
-    if (stat.size > BACKUP_DATA_MAX_BYTES) throw new LimitError("The backup's data is larger than a panel may hand over");
+    if (!stat?.isFile()) throw new Error(t("backups.archive.noData"));
+    if (stat.size > BACKUP_DATA_MAX_BYTES) throw new LimitError(t("backups.archive.dataTooLarge"));
     return { filesDir, data: JSON.parse(fs.readFileSync(dataFile, "utf8")) };
 }
