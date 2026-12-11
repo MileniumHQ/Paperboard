@@ -67,7 +67,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
         const picture = fit();
         return picture ? { width: `${picture.width}px`, transform: `translateY(${(picture.frame - picture.height) / 2}px)` } : {};
     };
-    // and the details are level with its top
+    // and the details are level with the bar
     const besidePicture = (): JSX.CSSProperties => {
         const picture = fit();
         return picture ? { "--picture-top": `${(picture.frame - picture.height) / 2}px` } : {};
