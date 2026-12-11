@@ -111,8 +111,6 @@ describe("openFolders", () => {
             await vi.waitFor(() => expect(host.textContent).toContain("two.txt"));
             release();
             // let the late listing land
-            await vi.waitFor(() => expect(host.textContent).toContain("two.txt"));
-            await Promise.resolve();
             await new Promise((resolve) => setTimeout(resolve, 50)); // quiet: nothing is observable to wait for, since the point is that nothing more happens
             expect(asked).not.toContain("one/inside/deep");
         } finally {
