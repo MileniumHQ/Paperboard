@@ -10,7 +10,10 @@ import {
     PaperLink,
     PaperMediaCard,
     PaperMediaCardGroup,
+    PaperProgress,
+    PaperStagger,
     PaperText,
+    getVarCss,
 } from "@mileniumhq/paperui";
 import type { AddonHit, AddonKind, AddonListing, InstalledAddon } from "../../lib/addons/kind";
 import type { createAddonSearch } from "./state";
@@ -131,10 +134,8 @@ export function AddonResults<Meta>(props: {
     return (
         <>
             <Show when={props.search.searching()}>
-                <PaperFlex padding="full" center>
-                    <PaperText size={3} color="text-subtle">
-                        Searching {props.kind.source.name}...
-                    </PaperText>
+                <PaperFlex padding="full" center role="status">
+                    <PaperProgress aria-label={`Searching ${props.kind.source.name}`} style={{ width: getVarCss("size-field-wide") }} />
                 </PaperFlex>
             </Show>
             <Show when={!props.search.searching() && props.search.error()}>
@@ -152,7 +153,7 @@ export function AddonResults<Meta>(props: {
                             </PaperFlex>
                         }
                     >
-                        <PaperMediaCardGroup minCardWidth="card-min">
+                        <PaperStagger as={PaperMediaCardGroup} delay={80}>
                             <For each={hits()}>
                                 {(hit) => (
                                     <PaperMediaCard
@@ -173,7 +174,7 @@ export function AddonResults<Meta>(props: {
                                     />
                                 )}
                             </For>
-                        </PaperMediaCardGroup>
+                        </PaperStagger>
                     </Show>
                 )}
             </Show>
