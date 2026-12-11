@@ -3,6 +3,7 @@
 import { createEffect, For, on, Show } from "solid-js";
 import { PaperButton, PaperIcon, PaperText } from "@mileniumhq/paperui";
 import type { LogEntry } from "./panel";
+import { t } from "./lang";
 import styles from "./Console.module.css";
 
 /** a reader within this many pixels of the end is at the end (scroll positions are fractions) */
@@ -30,9 +31,9 @@ export function Console(props: { entries: LogEntry[]; onClear(): void }) {
                 <div class={styles.header}>
                     <div class={styles.title}>
                         <PaperIcon class={styles.icon}>terminal</PaperIcon>
-                        <PaperText preset="heading">Console</PaperText>
+                        <PaperText preset="heading">{t("console.title")}</PaperText>
                     </div>
-                    <PaperButton size="tiny" icon onClick={() => props.onClear()} title="Clear Console">
+                    <PaperButton size="tiny" icon onClick={() => props.onClear()} title={t("console.clear")}>
                         <PaperIcon>delete_sweep</PaperIcon>
                     </PaperButton>
                 </div>

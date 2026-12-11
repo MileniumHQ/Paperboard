@@ -9,6 +9,7 @@
 import * as Blockly from "blockly";
 import type { BlockChoice } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 export const CHOICES_FIELD = "pb_field_choices";
 
@@ -255,7 +256,7 @@ class ChoicesField extends Blockly.FieldDropdown {
                 super.showEditor_(e);
             },
             (err: unknown) => {
-                backend?.report(`The choices for this dropdown couldn't be loaded: ${errorMessage(err)}`);
+                backend?.report(t("canvas.choicesFailed", { error: errorMessage(err) }));
                 super.showEditor_(e);
             },
         );
@@ -299,7 +300,7 @@ export async function followInputs(event: Blockly.Events.Abstract): Promise<void
     }
     await Promise.all(
         fields.map((field) =>
-            field.follow().catch((err: unknown) => backend?.report(`The choices for this dropdown couldn't be loaded: ${errorMessage(err)}`)),
+            field.follow().catch((err: unknown) => backend?.report(t("canvas.choicesFailed", { error: errorMessage(err) }))),
         ),
     );
 }

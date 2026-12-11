@@ -2,6 +2,7 @@
 // computer's clock: "Every day at 02:30" runs at 03:30 the night the clocks
 // skip 02:30, and once, at the first, the night 01:30 comes twice.
 import { BUILTIN } from "./names";
+import { t } from "../lang";
 
 /** The fewest seconds between two runs of "Every". */
 export const MIN_INTERVAL_SECONDS = 5;
@@ -45,7 +46,7 @@ export function cleanTime(text: unknown): string | null {
 
 function timeOf(text: unknown): { hour: number; minute: number } {
     const clean = cleanTime(text);
-    if (!clean) throw new Error(`"${String(text ?? "")}" isn't a time of day; write it as 04:00 or 23:30`);
+    if (!clean) throw new Error(t("schedule.notTime", { text: String(text ?? "") }));
     return { hour: Number(clean.slice(0, 2)), minute: Number(clean.slice(3)) };
 }
 
@@ -58,8 +59,8 @@ export function scheduleOf(hat: { type: string; fields?: Record<string, unknown>
             const unit = UNIT_SECONDS[String(fields.UNIT)];
             if (!unit) throw new Error(`Unknown unit ${String(fields.UNIT)}`);
             const seconds = amount * unit;
-            if (!Number.isFinite(seconds) || seconds < MIN_INTERVAL_SECONDS) throw new Error(`A schedule runs at most every ${MIN_INTERVAL_SECONDS} seconds`);
-            if (seconds > MAX_INTERVAL_DAYS * 86_400) throw new Error(`A schedule runs at least every ${MAX_INTERVAL_DAYS} days`);
+            if (!Number.isFinite(seconds) || seconds < MIN_INTERVAL_SECONDS) throw new Error(t("schedule.tooOften", { seconds: String(MIN_INTERVAL_SECONDS) }));
+            if (seconds > MAX_INTERVAL_DAYS * 86_400) throw new Error(t("schedule.tooRarely", { days: String(MAX_INTERVAL_DAYS) }));
             return { kind: "every", ms: Math.round(seconds * 1000) };
         }
         case BUILTIN.everyDay:
@@ -70,7 +71,7 @@ export function scheduleOf(hat: { type: string; fields?: Record<string, unknown>
             return { kind: "at", ...timeOf(fields.TIME), days };
         }
     }
-    throw new Error(`"${hat.type}" is not a schedule`);
+    throw new Error(t("schedule.notSchedule", { type: hat.type }));
 }
 
 /** The first time the schedule runs after `after` (epoch ms), strictly later. */
@@ -82,5 +83,5 @@ export function nextRun(schedule: Schedule, after: number): number {
         const at = new Date(from.getFullYear(), from.getMonth(), from.getDate() + day, schedule.hour, schedule.minute);
         if (at.getTime() > after && schedule.days.includes(at.getDay())) return at.getTime();
     }
-    throw new Error("The schedule names no day");
+    throw new Error(t("schedule.noDay"));
 }

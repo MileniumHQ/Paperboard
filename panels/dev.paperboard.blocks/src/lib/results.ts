@@ -7,6 +7,7 @@
 // and their reporters read the copies.
 import * as Blockly from "blockly";
 import { parseRegistryBlockType } from "./names";
+import { t } from "../lang";
 
 /** The mutator a result block keeps the block it reads in. */
 export const RESULT_SOURCE = "pb_result_source";
@@ -80,7 +81,7 @@ export class ResultsIcon extends Blockly.icons.Icon {
     }
 
     protected override getAriaLabel(): string {
-        return parseRegistryBlockType(this.sourceBlock.type)?.kind === "event" ? "What it fires with" : "What it gives back";
+        return parseRegistryBlockType(this.sourceBlock.type)?.kind === "event" ? t("canvas.firesWith") : t("canvas.givesBack");
     }
 
     private block(): Blockly.BlockSvg {

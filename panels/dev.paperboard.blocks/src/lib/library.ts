@@ -2,8 +2,9 @@
 // requests, time, positions in lists and text. Pure functions the
 // interpreter calls; each throws a plain Error the interpreter pins on the
 // block that asked.
-import { RUN_STOPPED } from "./failure";
+import { runStopped } from "./failure";
 import { blockFile, errorMessage, isMediaType } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 /** The longest a web request may take, in milliseconds; a file may take longer, for as long as its bytes keep coming. */
 export const WEB_TIMEOUT_MS = 30_000;
@@ -18,13 +19,13 @@ export function webRefusal(raw: string): string | null {
     try {
         url = new URL(raw);
     } catch {
-        return `"${raw.length > 80 ? `${raw.slice(0, 80)}…` : raw}" isn't a web address`;
+        return t("blockFunctions.notAddress", { address: raw.length > 80 ? `${raw.slice(0, 80)}…` : raw });
     }
     const host = url.hostname.toLowerCase();
     if (url.protocol === "http:") {
-        return host === "localhost" || host === "127.0.0.1" || host === "[::1]" ? null : `Plain http only reaches this computer; use https for ${host}`;
+        return host === "localhost" || host === "127.0.0.1" || host === "[::1]" ? null : t("blockFunctions.plainHttp", { host });
     }
-    if (url.protocol !== "https:") return `Only https web addresses work, not ${url.protocol}`;
+    if (url.protocol !== "https:") return t("blockFunctions.httpsOnly", { protocol: url.protocol });
     return null;
 }
 
@@ -78,9 +79,9 @@ export async function web(method: "GET" | "POST", url: string, body: unknown, an
     let answered = false;
     // a stop or the time running out says so, whether it came while asking or while reading
     const failed = (err: unknown) => {
-        if (signal.aborted) return new Error(RUN_STOPPED);
-        if (timeout.signal.aborted) return new Error(answered ? `${url} sent nothing for ${WEB_TIMEOUT_MS / 1000} seconds` : `${url} didn't answer within ${WEB_TIMEOUT_MS / 1000} seconds`);
-        return new Error(`${method} ${url} failed: ${errorMessage(err)}`);
+        if (signal.aborted) return new Error(runStopped());
+        if (timeout.signal.aborted) return new Error(answered ? t("blockFunctions.sentNothing", { url, seconds: String(WEB_TIMEOUT_MS / 1000) }) : t("blockFunctions.noAnswer", { url, seconds: String(WEB_TIMEOUT_MS / 1000) }));
+        return new Error(t("blockFunctions.failed", { method, url, error: errorMessage(err) }));
     };
     try {
         let response: Response;
@@ -110,13 +111,13 @@ export async function web(method: "GET" | "POST", url: string, body: unknown, an
         } catch (err) {
             throw failed(err);
         }
-        if (!response.ok) throw new Error(`${method} ${url} answered ${response.status} ${response.statusText}`.trim());
-        if (text === null) throw new Error(`${url} answered with more than ${WEB_MAX_CHARS} characters`);
+        if (!response.ok) throw new Error(t("blockFunctions.answered", { method, url, status: String(response.status), text: response.statusText }).trim());
+        if (text === null) throw new Error(t("blockFunctions.tooLong", { url, max: String(WEB_MAX_CHARS) }));
         if (answer === "TEXT") return text;
         try {
             return JSON.parse(text);
         } catch (err) {
-            throw new Error(`${url} didn't answer with JSON (${errorMessage(err)})`);
+            throw new Error(t("blockFunctions.notJson", { url, error: errorMessage(err) }));
         }
     } finally {
         clearTimeout(timer);
@@ -134,7 +135,7 @@ export function unitMs(unit: string): number {
 
 function dateOf(timestamp: number): Date {
     const date = new Date(timestamp);
-    if (Number.isNaN(date.getTime())) throw new Error(`${timestamp} isn't a moment in time`);
+    if (Number.isNaN(date.getTime())) throw new Error(t("blockFunctions.notMoment", { timestamp: String(timestamp) }));
     return date;
 }
 
@@ -180,7 +181,7 @@ export function timePart(timestamp: number, part: string): number {
  * Where a Blockly position points in something `length` long, 0-based.
  * Blockly counts from 1; "from end" #1 is the last.
  */
-export function position(where: string, at: number | undefined, length: number, what: string): number {
+export function position(where: string, at: number | undefined, length: number, what: "list" | "text"): number {
     let index: number;
     switch (where) {
         case "FIRST":
@@ -202,7 +203,9 @@ export function position(where: string, at: number | undefined, length: number, 
             throw new Error(`Unknown position ${where}`);
     }
     if (!Number.isInteger(index) || index < 0 || index >= length) {
-        throw new Error(length === 0 ? `The ${what} is empty` : `There's no ${where === "FROM_END" ? `#${at} from the end` : `#${at ?? index + 1}`} in a ${what} of ${length}`);
+        if (length === 0) throw new Error(what === "list" ? t("blockFunctions.listEmpty") : t("blockFunctions.textEmpty"));
+        const spot = where === "FROM_END" ? t("blockFunctions.fromEnd", { position: String(at) }) : t("blockFunctions.spot", { position: String(at ?? index + 1) });
+        throw new Error(what === "list" ? t("blockFunctions.noPositionList", { spot, length: String(length) }) : t("blockFunctions.noPositionText", { spot, length: String(length) }));
     }
     return index;
 }
@@ -260,7 +263,7 @@ export function regex(pattern: string): RegExp {
     try {
         return new RegExp(pattern);
     } catch (err) {
-        throw new Error(`"${pattern}" isn't a pattern: ${errorMessage(err)}`);
+        throw new Error(t("blockFunctions.notPattern", { pattern, error: errorMessage(err) }));
     }
 }
 
@@ -272,12 +275,12 @@ export function base64(mode: string, text: string): string {
     }
     if (mode !== "DECODE") throw new Error(`Unknown mode ${mode}`);
     const clean = text.trim();
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 !== 0) throw new Error("That isn't base64 text");
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 !== 0) throw new Error(t("blockFunctions.notBase64"));
     const bytes = Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
     try {
         return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-        throw new Error("That base64 isn't text");
+        throw new Error(t("blockFunctions.base64NotText"));
     }
 }
 
@@ -286,7 +289,7 @@ export const MAX_PAD = 10_000;
 
 /** Text made `length` long by adding `with` (a space when empty) at its start or end; longer text stays as it is. */
 export function pad(text: string, length: number, side: string, with_: string): string {
-    if (!Number.isInteger(length) || length < 0 || length > MAX_PAD) throw new Error(`Pad to a whole number of characters, 0 to ${MAX_PAD}`);
+    if (!Number.isInteger(length) || length < 0 || length > MAX_PAD) throw new Error(t("blockFunctions.padRange", { max: String(MAX_PAD) }));
     if (side !== "START" && side !== "END") throw new Error(`Unknown side ${side}`);
     // characters, as Length counts them: an emoji is one, in the text and in the fill
     const fill = [...(with_ || " ")];
@@ -301,6 +304,6 @@ export const MAX_DECIMALS = 20;
 
 /** A number as text with this many decimals, as this computer writes numbers; `grouped` puts in its thousands separators. */
 export function formatNumber(n: number, decimals: number, grouped: boolean): string {
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) throw new Error(`A number has a whole number of decimals, 0 to ${MAX_DECIMALS}`);
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) throw new Error(t("blockFunctions.decimalsRange", { max: String(MAX_DECIMALS) }));
     return n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouped });
 }

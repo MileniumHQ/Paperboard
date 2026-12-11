@@ -4,14 +4,14 @@ import { onComputer, errorMessage } from "@mileniumhq/paperapi";
 import { PANEL_ID, type SavedFlows } from "./panel";
 import type { Notice } from "./bridge";
 import { flowFileText, MAX_FLOW_FILE_BYTES, parseFlowFile } from "./lib/flowFile";
+import { t } from "./lang";
 
-const FLOW_FILE_FILTERS = [{ name: "Flow files", extensions: ["json"] }];
+const flowFileFilters = () => [{ name: t("file.filterName"), extensions: ["json"] }];
 
-const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-const addedText = (file: SavedFlows) => counted(file.workspace.blocks?.blocks.length ?? 0, "stack");
+const stacksText = (file: SavedFlows) => t("file.stacks", { count: file.workspace.blocks?.blocks.length ?? 0 });
 
 // a name a file can have on any computer
-const fileName = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim() || "Flows";
+const fileName = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim() || t("file.defaultName");
 
 const dateText = (iso: string) => new Date(iso).toLocaleString();
 
@@ -58,38 +58,38 @@ export function createFileActions(props: {
             done = await work();
         } catch (err) {
             await fileApi.delete(path, PANEL_ID).catch((why: unknown) => {
-                throw new Error(`${errorMessage(err)} The temporary file ${path} wasn't removed either: ${errorMessage(why)}`);
+                throw new Error(t("file.tempKeptToo", { error: errorMessage(err), path, reason: errorMessage(why) }));
             });
             throw err;
         }
         await fileApi.delete(path, PANEL_ID).catch((why: unknown) => {
-            throw new Error(`That much worked, but the temporary file ${path} wasn't removed: ${errorMessage(why)}`);
+            throw new Error(t("file.tempKept", { path, reason: errorMessage(why) }));
         });
         return done;
     };
-    const exportFlows = () => run({ done: "Flows exported", failed: "Couldn't export the flows" }, async () => {
+    const exportFlows = () => run({ done: t("file.exported"), failed: t("file.exportFailed") }, async () => {
         const path = `flows-export-${clientId}.json`;
         // what is exported is what is saved, so the latest edits go first
         const saved = await props.flush();
-        if (!saved.ok) throw new Error(`Your latest changes are not saved, so the file would miss them: ${saved.message}`);
+        if (!saved.ok) throw new Error(t("file.exportUnsaved", { reason: saved.message }));
         await fileApi.write(path, flowFileText(props.snapshot()), PANEL_ID);
-        const result = await removedAfter(path, () => fileApi.exportFile(path, PANEL_ID, { suggestedName: `${fileName(props.name())}.json`, filters: FLOW_FILE_FILTERS }));
-        return result.status === "exported" ? `Exported to ${result.name}.` : null;
+        const result = await removedAfter(path, () => fileApi.exportFile(path, PANEL_ID, { suggestedName: `${fileName(props.name())}.json`, filters: flowFileFilters() }));
+        return result.status === "exported" ? t("file.exportedTo", { name: result.name }) : null;
     });
 
-    const importFlows = () => run({ done: "Flows imported", failed: "Couldn't import the flows" }, async () => {
-        if (!props.loaded()) throw new Error("The canvas has not loaded yet, so nothing can be added to it.");
+    const importFlows = () => run({ done: t("file.imported"), failed: t("file.importFailed") }, async () => {
+        if (!props.loaded()) throw new Error(t("file.notLoaded"));
         const path = `flows-import-${clientId}.json`;
-        const result = await fileApi.importFile(path, PANEL_ID, { filters: FLOW_FILE_FILTERS });
+        const result = await fileApi.importFile(path, PANEL_ID, { filters: flowFileFilters() });
         if (result.status === "canceled") return null;
         const text = await removedAfter(path, async () => {
-            if (result.bytes > MAX_FLOW_FILE_BYTES) throw new Error("This file is too big to be a flow file.");
+            if (result.bytes > MAX_FLOW_FILE_BYTES) throw new Error(t("file.tooBig"));
             return fileApi.read(path, PANEL_ID);
         });
-        if (text === null) throw new Error("The imported file could not be read.");
+        if (text === null) throw new Error(t("file.unreadable"));
         const file = parseFlowFile(text);
         await props.add(file);
-        return `Added ${addedText(file)} from ${result.name}.`;
+        return t("file.added", { stacks: stacksText(file), name: result.name });
     });
 
     // a backup needs somewhere to go; the first one asks where
@@ -99,12 +99,12 @@ export function createFileActions(props: {
         return (await backupApi.chooseLocation(PANEL_ID)).status === "chosen";
     };
 
-    const createBackup = () => run({ done: "Backup made", failed: "Couldn't make a backup" }, async () => {
+    const createBackup = () => run({ done: t("file.backupMade"), failed: t("file.backupFailed") }, async () => {
         if (!(await ensureLocation())) return null;
         const saved = await props.flush();
-        if (!saved.ok) throw new Error(`Your latest changes are not saved, so the backup would miss them: ${saved.message}`);
+        if (!saved.ok) throw new Error(t("file.backupUnsaved", { reason: saved.message }));
         const record = await backupApi.create(PANEL_ID);
-        return `Backed up (${formatBytes(record.size)}).`;
+        return t("file.backedUp", { size: formatBytes(record.size) });
     });
 
     // Load Backup: the list, the chosen one, and where they are kept. The
@@ -139,7 +139,7 @@ export function createFileActions(props: {
         try {
             if (!(await ensureLocation())) return;
         } catch (err) {
-            props.onNotice({ kind: "failed", title: "Couldn't open the backups", text: errorMessage(err) });
+            props.onNotice({ kind: "failed", title: t("file.openFailed"), text: errorMessage(err) });
             return;
         }
         loadBackups();
@@ -150,7 +150,7 @@ export function createFileActions(props: {
         try {
             if ((await backupApi.chooseLocation(PANEL_ID)).status === "chosen") loadBackups();
         } catch (err) {
-            showError("Couldn't change where backups are kept", err);
+            showError(t("file.locationFailed"), err);
         }
     };
 
@@ -164,7 +164,7 @@ export function createFileActions(props: {
             await props.flush();
             await backupApi.restore(PANEL_ID, record.id);
         } catch (err) {
-            showError("Couldn't load the backup", err);
+            showError(t("file.loadFailed"), err);
             setRestoring(false);
             return;
         }
@@ -172,9 +172,9 @@ export function createFileActions(props: {
         setRestoring(false);
         try {
             await props.reload();
-            props.onNotice({ kind: "done", title: "Backup loaded", text: `Loaded the backup from ${dateText(record.createdAt)}.` });
+            props.onNotice({ kind: "done", title: t("file.loaded"), text: t("file.loadedFrom", { date: dateText(record.createdAt) }) });
         } catch (err) {
-            props.onNotice({ kind: "failed", title: "Couldn't show the backup", text: `The backup was loaded, but the canvas could not show it: ${errorMessage(err)}` });
+            props.onNotice({ kind: "failed", title: t("file.showFailed"), text: t("file.showFailedText", { error: errorMessage(err) }) });
         }
     };
 
@@ -182,30 +182,30 @@ export function createFileActions(props: {
     function LoadBackupModal() {
         return <PaperModal
             open={loadOpen()}
-            title="Load a backup"
+            title={t("file.loadTitle")}
             size="small"
             onClose={() => { if (!restoring()) setLoadOpen(false); }}
             footer={
                 <>
-                    <PaperButton variant="text" disabled={restoring()} onClick={() => setLoadOpen(false)}>Cancel</PaperButton>
+                    <PaperButton variant="text" disabled={restoring()} onClick={() => setLoadOpen(false)}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="danger" disabled={restoring() || !selected()} onClick={() => void restore()}>
-                        {restoring() ? "Loading..." : "Load backup"}
+                        {restoring() ? t("file.loading") : t("file.loadButton")}
                     </PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" gap="half">
-                <PaperText preset="text">Loading a backup replaces every project, with its flows and variables, with the backup's. Flows running now stop.</PaperText>
+                <PaperText preset="text">{t("file.loadWarning")}</PaperText>
                 <Show
                     when={backups()}
                     fallback={
-                        <Show when={listFailure()} fallback={<PaperLoader loaderStatus="indeterminate" size="small" label="Loading backups" />}>
-                            {(err) => <PaperError title="Couldn't list the backups" error={err()} action={{ label: "Try again", onClick: loadBackups }} />}
+                        <Show when={listFailure()} fallback={<PaperLoader loaderStatus="indeterminate" size="small" label={t("file.loadingBackups")} />}>
+                            {(err) => <PaperError title={t("file.listFailed")} error={err()} action={{ label: t("common.tryAgain"), onClick: loadBackups }} />}
                         </Show>
                     }
                 >
                     {(list) => (
-                        <Show when={list().length > 0} fallback={<PaperText preset="hint">No backups here yet. Make one with Backup, then Create backup.</PaperText>}>
+                        <Show when={list().length > 0} fallback={<PaperText preset="hint">{t("file.none")}</PaperText>}>
                             <PaperSelector name="blocks-backup" value={selected()} onValueChange={(value) => setChosen(String(value))}>
                                 <For each={list()}>
                                     {(record) => (
@@ -221,8 +221,8 @@ export function createFileActions(props: {
                 <Show when={listing.value()?.status.location}>
                     {(location) => (
                         <PaperFlex direction="row" align="center" justify="space-between" gap="half" fullWidth>
-                            <PaperText preset="hint">Kept in {location().label}</PaperText>
-                            <PaperButton size="tiny" variant="text" disabled={restoring()} onClick={() => void changeLocation()}>Change</PaperButton>
+                            <PaperText preset="hint">{t("file.keptIn", { location: location().label })}</PaperText>
+                            <PaperButton size="tiny" variant="text" disabled={restoring()} onClick={() => void changeLocation()}>{t("file.change")}</PaperButton>
                         </PaperFlex>
                     )}
                 </Show>

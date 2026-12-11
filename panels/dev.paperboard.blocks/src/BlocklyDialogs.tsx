@@ -6,6 +6,7 @@
 import { createSignal, onCleanup } from "solid-js";
 import * as Blockly from "blockly";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperText } from "@mileniumhq/paperui";
+import { t } from "./lang";
 
 type Ask =
     | { kind: "prompt"; message: string; placeholder: string; value: string; answer(value: string | null): void }
@@ -50,7 +51,7 @@ export function BlocklyDialogs() {
         const current = shown();
         if (current?.kind === "prompt") return current.message.replace(/:\s*$/, "");
         if (current?.kind === "secret") return current.placeholder;
-        return "Blocks";
+        return t("dialogs.title");
     };
 
     const open = (next: Ask) => {
@@ -64,7 +65,7 @@ export function BlocklyDialogs() {
         if (openPrompt === open) openPrompt = null;
     });
     // Blockly's own questions ("New variable name:") ask for a name
-    Blockly.dialog.setPrompt((message, value, answer) => open({ kind: "prompt", message, placeholder: "Name", value, answer }));
+    Blockly.dialog.setPrompt((message, value, answer) => open({ kind: "prompt", message, placeholder: t("dialogs.namePlaceholder"), value, answer }));
     Blockly.dialog.setConfirm((message, answer) => open({ kind: "confirm", message, answer }));
     Blockly.dialog.setAlert((message, answer) => open({ kind: "alert", message, answer: () => answer?.() }));
 
@@ -92,8 +93,8 @@ export function BlocklyDialogs() {
     };
     const okLabel = () => {
         const current = shown();
-        if (current?.kind !== "secret") return "OK";
-        return current.set ? "Replace" : "Save";
+        if (current?.kind !== "secret") return t("dialogs.ok");
+        return current.set ? t("dialogs.replace") : t("dialogs.save");
     };
 
     return (
@@ -107,13 +108,13 @@ export function BlocklyDialogs() {
                         const current = shown();
                         return current?.kind === "secret" && current.set ? (
                             <PaperButton variant="text" onClick={clear}>
-                                Clear
+                                {t("dialogs.clear")}
                             </PaperButton>
                         ) : null;
                     })()}
                     {shown()?.kind === "alert" ? null : (
                         <PaperButton variant="text" onClick={() => close(false)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                     )}
                     <PaperButton variant="primary" disabled={prompting() !== null && !value().trim()} onClick={() => close(true)}>

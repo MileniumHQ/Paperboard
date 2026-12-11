@@ -8,6 +8,7 @@ import { SECRET_MASK } from "@mileniumhq/paperapi";
 import { PLACEHOLDER_CLASS, placeholderFor } from "./textField";
 import { BUILTIN } from "./names";
 import { SECRET_NAME_PREFIX } from "./secretNames";
+import { t } from "../lang";
 
 export const SECRET_FIELD = "pb_field_secret";
 
@@ -51,7 +52,7 @@ export class PaperSecretField extends Blockly.Field<string> {
     private placeholder(): string {
         const block = this.getSourceBlock();
         const parent = block?.getParent() ?? null;
-        return placeholderFor(parent, parent && block ? (parent.getInputWithBlock(block)?.name ?? null) : null, "Secret");
+        return placeholderFor(parent, parent && block ? (parent.getInputWithBlock(block)?.name ?? null) : null, t("canvas.secretPlaceholder"));
     }
 
     /** Works out what it shows where its block sits now; called as its block is drawn, so a change is measured. */
@@ -88,11 +89,11 @@ export class PaperSecretField extends Blockly.Field<string> {
 if (!Blockly.registry.hasItem(Blockly.registry.Type.FIELD, SECRET_FIELD)) Blockly.fieldRegistry.register(SECRET_FIELD, PaperSecretField);
 
 /** The Secret block: just its field, as the text block is. It plugs in wherever text or a secret goes; a secret's socket takes only it. */
-export const SECRET_BLOCK = {
+export const secretBlock = () => ({
     type: BUILTIN.secret,
     message0: "%1",
     args0: [{ type: SECRET_FIELD, name: "SECRET", value: "" }],
     output: ["Secret", "String"],
     style: "text_blocks",
-    tooltip: "A key, token or password, kept on this computer and never shown",
-};
+    tooltip: t("canvas.secretTooltip"),
+});

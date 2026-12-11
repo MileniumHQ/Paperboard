@@ -7,6 +7,7 @@ import type { ComputerIcon, PanelComputer } from "@mileniumhq/paperapi";
 import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { blocksEverywhere, blocksOn } from "../bridge";
+import { t } from "../lang";
 import { PANEL_NAME, type PanelState, type ProjectSummary, type SavedFlows } from "../panel";
 
 export type BlocksComputer = PanelComputer<PanelState>;
@@ -66,7 +67,7 @@ export function createProjects() {
     /** what a call just answered with, before the list shows it */
     const at = (id: string, summary: ProjectSummary): PlacedProject => {
         const on = computer(id);
-        if (!on) throw new Error("Its computer isn't one of yours anymore");
+        if (!on) throw new Error(t("projects.computerGone"));
         return placed(summary, on);
     };
 
@@ -104,20 +105,20 @@ export function createRunsOn(projects: ProjectsState, preferred: () => string | 
 }
 
 /** A project's switch, shown beside it: on, its flows start on their events. */
-export const AUTO_START = "Auto-start";
+export const autoStart = () => t("projects.autoStart");
 
 /** What a project's switch that didn't move says, by where it was going. */
-export const switchFailed = (enabled: boolean) => (enabled ? "Couldn't turn the flows on" : "Couldn't turn the flows off");
+export const switchFailed = (enabled: boolean) => (enabled ? t("projects.turnOnFailed") : t("projects.turnOffFailed"));
 
 /** "Edited 5 minutes ago", as the home screen says it. */
 export function editedText(at: number, now = Date.now()): string {
-    if (!at) return "Never edited";
+    if (!at) return t("projects.neverEdited");
     const minutes = Math.round((now - at) / 60_000);
-    if (minutes < 1) return "Edited just now";
-    if (minutes < 60) return `Edited ${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+    if (minutes < 1) return t("projects.editedNow");
+    if (minutes < 60) return t("projects.editedMinutes", { count: minutes });
     const hours = Math.round(minutes / 60);
-    if (hours < 24) return `Edited ${hours} hour${hours === 1 ? "" : "s"} ago`;
+    if (hours < 24) return t("projects.editedHours", { count: hours });
     const date = new Date(at);
     const sameYear = date.getFullYear() === new Date(now).getFullYear();
-    return `Edited ${date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })}`;
+    return t("projects.editedOn", { date: date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }) });
 }

@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import type { BlockInfo } from "@mileniumhq/paperapi";
-import { BUILTIN_BLOCKS, choicesSources, PROPERTIES_CATEGORY, registryDefinitions } from "../src/lib/blockDefs";
+import { builtinBlocks, choicesSources, propertiesCategory, registryDefinitions } from "../src/lib/blockDefs";
 import { followInputs, refreshChoices, registerChoicesField } from "../src/lib/choicesField";
 import { runHat, type Host } from "../src/lib/interpreter";
 import { BUILTIN, propertyBlockType, registryBlockType } from "../src/lib/names";
@@ -60,7 +60,7 @@ const defs = registryDefinitions(ENTRIES, PROJECTS);
 beforeAll(() => {
     registerChoicesField({ fetch: async () => worlds, report: (message) => { throw new Error(message); }, prompt: () => { throw new Error("nothing asks here"); } });
     // the built-ins may already be defined by another test file
-    Blockly.common.defineBlocksWithJsonArray([...BUILTIN_BLOCKS.filter((b) => !Blockly.Blocks[b.type as string]), ...defs.blocks]);
+    Blockly.common.defineBlocksWithJsonArray([...builtinBlocks().filter((b) => !Blockly.Blocks[b.type as string]), ...defs.blocks]);
 });
 
 function host(calls: unknown[][], logs: string[]): Host {
@@ -120,7 +120,7 @@ describe("fields read in a project", () => {
         for (const project of ["s1", "s2"]) {
             const projectBlock = defs.blocks.find((b) => b.type === propertyBlockType(PLAYER, project))!;
             expect((projectBlock.args0 as { options?: unknown }[])[0]!.options).toEqual([["Online", "online"]]);
-            expect(defs.sections.find((s) => s.project === project && s.category === PROPERTIES_CATEGORY)!.contents).toContainEqual({ kind: "block", type: propertyBlockType(PLAYER, project) });
+            expect(defs.sections.find((s) => s.project === project && s.category === propertiesCategory())!.contents).toContainEqual({ kind: "block", type: propertyBlockType(PLAYER, project) });
         }
         // a type with no per-project field gets no project blocks
         expect(defs.blocks.some((b) => String(b.type).startsWith(`${propertyBlockType(`${GAME}:world`)}|`))).toBe(false);

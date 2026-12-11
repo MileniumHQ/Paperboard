@@ -4,6 +4,7 @@
 import type { SavedFlows } from "../panel";
 import { isRecord } from "@mileniumhq/paperapi";
 import { readFlows } from "./flows";
+import { t } from "../lang";
 
 export const FLOW_FILE_FORMAT = "paperboard-blocks";
 export const FLOW_FILE_VERSION = 1;
@@ -19,13 +20,13 @@ export function parseFlowFile(text: string): SavedFlows {
     try {
         raw = JSON.parse(text);
     } catch {
-        throw new Error("This file isn't a Blocks flow file: it isn't JSON.");
+        throw new Error(t("flowFile.notJson"));
     }
-    if (!isRecord(raw) || raw.format !== FLOW_FILE_FORMAT) throw new Error("This file isn't a Blocks flow file.");
+    if (!isRecord(raw) || raw.format !== FLOW_FILE_FORMAT) throw new Error(t("flowFile.notFlowFile"));
     const version = raw.version;
-    if (typeof version !== "number" || !Number.isInteger(version) || version < 1) throw new Error("This Blocks flow file has no version, so it can't be read.");
-    if (version > FLOW_FILE_VERSION) throw new Error(`This file was made by a newer version of Blocks (version ${version}); update Blocks to import it.`);
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 1) throw new Error(t("flowFile.noVersion"));
+    if (version > FLOW_FILE_VERSION) throw new Error(t("flowFile.newer", { version }));
     const flows = readFlows(raw);
-    if (!flows.workspace.blocks?.blocks.length) throw new Error("This flow file has no blocks in it.");
+    if (!flows.workspace.blocks?.blocks.length) throw new Error(t("flowFile.empty"));
     return flows;
 }

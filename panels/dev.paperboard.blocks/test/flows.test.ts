@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { block, find, num, saved, steps, text, top, type Json } from "./helpers/workspace";
 import type { BlockFile, BlockInfo, BlockSecret } from "@mileniumhq/paperapi";
-import { BUILTIN_BLOCKS, registryDefinitions } from "../src/lib/blockDefs";
+import { builtinBlocks, registryDefinitions } from "../src/lib/blockDefs";
 import { readFlows } from "../src/lib/flows";
 import { registerChoicesField } from "../src/lib/choicesField";
 import { BlockError, runHat, type Host } from "../src/lib/interpreter";
@@ -58,7 +58,7 @@ const KICK_HOW = registryBlockType({ kind: "choices", panelId: GAME, entry: "s1/
 beforeAll(() => {
     // the dropdowns' choices aren't asked for here: a saved choice stands as it was saved
     registerChoicesField({ fetch: async () => [], report: (message) => { throw new Error(message); }, prompt: () => { throw new Error("nothing asks here"); } });
-    Blockly.common.defineBlocksWithJsonArray([...BUILTIN_BLOCKS, ...registryDefinitions(ENTRIES).blocks]);
+    Blockly.common.defineBlocksWithJsonArray([...builtinBlocks(), ...registryDefinitions(ENTRIES).blocks]);
 });
 
 

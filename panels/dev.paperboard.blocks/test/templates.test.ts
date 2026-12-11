@@ -9,10 +9,10 @@ process.env.TZ = "America/New_York";
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
 import { memoryBlocks, type BlockProjectInfo, type BlockTemplateDefinition } from "@mileniumhq/paperapi";
-import { BUILTIN_BLOCKS, registryDefinitions } from "../src/lib/blockDefs";
+import { builtinBlocks, registryDefinitions } from "../src/lib/blockDefs";
 import { registerChoicesField } from "../src/lib/choicesField";
 import { readFlows } from "../src/lib/flows";
-import { OWN_TEMPLATES, buildTemplate, readChoices, type TemplateRegistry } from "../src/templates";
+import { ownTemplates, buildTemplate, readChoices, type TemplateRegistry } from "../src/templates";
 import type { SavedFlows } from "../src/panel";
 import { setup, until } from "./helpers/runtime";
 import { testClock } from "./helpers/clock";
@@ -96,7 +96,7 @@ const built = (registry: TemplateRegistry, id: string): SavedFlows => {
     return answer.flows;
 };
 const own = (key: string): SavedFlows => {
-    const answer = OWN_TEMPLATES.find((t) => t.key === key)!.build();
+    const answer = ownTemplates().find((t) => t.key === key)!.build();
     if ("unavailable" in answer) throw new Error(answer.unavailable);
     return answer.flows;
 };
@@ -108,12 +108,12 @@ beforeAll(() => {
 describe("templates", () => {
     test("each is made of blocks that exist: Blockly loads it whole, from the blocks and the schemas saved with it", async () => {
         const registry = await servers();
-        const all = [...registry.templates.map((t) => built(registry, t.template.id)), ...OWN_TEMPLATES.map((t) => own(t.key))];
+        const all = [...registry.templates.map((t) => built(registry, t.template.id)), ...ownTemplates().map((t) => own(t.key))];
         for (const saved of all) {
             const flows = readFlows(saved);
             const defs = registryDefinitions(Object.values(flows.schemas).map((s) => ({ panelId: s.panelId, entry: s.entry, schema: s.schema })));
-            for (const block of [...BUILTIN_BLOCKS, ...defs.blocks]) delete Blockly.Blocks[block.type as string];
-            Blockly.common.defineBlocksWithJsonArray([...BUILTIN_BLOCKS, ...defs.blocks]);
+            for (const block of [...builtinBlocks(), ...defs.blocks]) delete Blockly.Blocks[block.type as string];
+            Blockly.common.defineBlocksWithJsonArray([...builtinBlocks(), ...defs.blocks]);
             const ws = new Blockly.Workspace();
             try {
                 Blockly.serialization.workspaces.load(flows.workspace, ws);

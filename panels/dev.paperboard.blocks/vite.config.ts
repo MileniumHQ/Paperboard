@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import solidPlugin from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 
 /** Blockly's sprites, cursors and sounds, bundled so it never loads them from its CDN. */
 function blocklyMedia(): Plugin {
@@ -19,7 +20,7 @@ function blocklyMedia(): Plugin {
 
 export default defineConfig({
     base: "./",
-    plugins: [solidPlugin(), blocklyMedia()],
+    plugins: [solidPlugin(), paperStrings(), blocklyMedia()],
     resolve: {
         dedupe: ["solid-js", "solid-js/web", "solid-js/store"],
     },

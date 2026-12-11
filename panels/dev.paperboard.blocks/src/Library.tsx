@@ -21,6 +21,7 @@ import {
     PaperText,
     type PaperComputerOption,
 } from "@mileniumhq/paperui";
+import { t } from "./lang";
 import styles from "./Library.module.css";
 
 export interface LibraryCategory {
@@ -107,7 +108,7 @@ export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | 
                             fallback={
                                 <>
                                     <PaperIcon>search</PaperIcon>
-                                    <PaperText preset="heading">Search</PaperText>
+                                    <PaperText preset="heading">{t("library.search")}</PaperText>
                                 </>
                             }
                         >
@@ -118,22 +119,22 @@ export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | 
                         </Show>
                         <PaperBadge variant="monochrome">{props.count}</PaperBadge>
                     </PaperFlex>
-                    <PaperButton size="tiny" icon onClick={() => props.onCollapse()} title="Collapse Library">
+                    <PaperButton size="tiny" icon onClick={() => props.onCollapse()} title={t("library.collapse")}>
                         <PaperIcon>chevron_left</PaperIcon>
                     </PaperButton>
                 </PaperFlex>
-                <PaperInput fullWidth icon="search" placeholder="Block" value={props.search} onInput={(e) => props.onSearch(e.currentTarget.value)} />
+                <PaperInput fullWidth icon="search" placeholder={t("library.searchPlaceholder")} value={props.search} onInput={(e) => props.onSearch(e.currentTarget.value)} />
                 <Show when={!props.search && props.onCreateVariable}>
                     {(create) => (
                         <PaperButton fullWidth onClick={() => create()()}>
                             <PaperIcon>add</PaperIcon>
-                            Create variable
+                            {t("library.createVariable")}
                         </PaperButton>
                     )}
                 </Show>
                 <Show when={!props.search && props.project}>
                     {(project) => (
-                        <PaperSelectMenu name="libraryProject" fullWidth value={project()} aria-label="Project" onValueChange={(value) => props.onProject(String(value))}>
+                        <PaperSelectMenu name="libraryProject" fullWidth value={project()} aria-label={t("library.project")} onValueChange={(value) => props.onProject(String(value))}>
                             <For each={props.projects}>
                                 {(item) => (
                                     <PaperSelectMenuItem value={item.id} icon={item.iconUrl ? <PaperIcon src={item.iconUrl} /> : item.icon}>
@@ -145,7 +146,7 @@ export function LibraryHeader(props: Omit<LibraryProps, "builtins" | "panels" | 
                     )}
                 </Show>
                 <Show when={!props.search && props.sections.length > 1}>
-                    <PaperSelectMenu name="librarySectionJump" fullWidth value={props.section} placeholder="Section" onValueChange={(value) => props.onJump(String(value))}>
+                    <PaperSelectMenu name="librarySectionJump" fullWidth value={props.section} placeholder={t("library.section")} onValueChange={(value) => props.onJump(String(value))}>
                         <For each={props.sections}>{(section) => <PaperSelectMenuItem value={section}>{section}</PaperSelectMenuItem>}</For>
                     </PaperSelectMenu>
                 </Show>
