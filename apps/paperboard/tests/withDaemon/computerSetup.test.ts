@@ -50,15 +50,18 @@ describe("setting a computer up over SSH", () => {
 		return { home, bin, data, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, PAPERBOARD_DIR: data } };
 	};
 
+	// a port nothing listens on: no server was picked there
+	const NOBODY = 1;
 	let running: ComputerSetupJob | null = null;
-	const run = async (server: TestServer, deps: Partial<ComputerSetupDeps> = {}, again?: ConnectionPool) => {
+	// `port` is the server picked in the wizard; nothing answers on NOBODY
+	const run = async (server: TestServer, port: number, deps: Partial<ComputerSetupDeps> = {}, again?: ConnectionPool) => {
 		// this computer starts with nothing paired, unless it sets up again
 		if (!again) process.env.PAPERBOARD_DIR = dataDir();
 		const pool = again ?? new ConnectionPool();
 		if (!again) pools.push(pool);
 		const sshDir = path.join(tempDir("pb-ssh-local-"), ".ssh");
 		const states: ComputerSetupState[] = [];
-		const job = new ComputerSetupJob("job", "127.0.0.1", {
+		const job = new ComputerSetupJob("job", "127.0.0.1", port, {
 			version: PAPERCRANE_VERSION,
 			openSsh: (o) => openSsh({ ...o, port: server.port, sshDir, localUser: USER, agent: null }),
 			defaultUsername: () => USER,
@@ -88,7 +91,7 @@ describe("setting a computer up over SSH", () => {
 		cranes.push(crane);
 		const server = await startServer({ env: box.env });
 
-		const { pool, states, sshDir, result } = await run(server);
+		const { pool, states, sshDir, result } = await run(server, crane.port);
 		expect(result).toEqual({ paired: { id: expect.any(String) } });
 		// asked once, after the keys were refused
 		expect(states.filter((s) => s.signIn).length).toBe(1);
@@ -115,12 +118,12 @@ describe("setting a computer up over SSH", () => {
 		const server = await startServer({ env: box.env });
 		const tokens = () => (JSON.parse(fs.readFileSync(path.join(box.data, "local", "authorized_tokens.json"), "utf8")) as unknown[]).length;
 
-		const first = await run(server);
+		const first = await run(server, crane.port);
 		const id = (first.result as { paired: { id: string } }).paired.id;
 		await waitFor("the paired computer to connect", () => first.pool.listComputers().find((c) => c.id === id)?.status.connected);
 		const issued = tokens();
 		// the same pool sets it up again, as a second Add Computer would
-		const again = await run(server, {}, first.pool);
+		const again = await run(server, crane.port, {}, first.pool);
 		expect(again.result).toEqual({ paired: { id } });
 		expect(first.pool.listComputers().filter((c) => c.id !== "local").map((c) => c.id)).toEqual([id]);
 		await waitFor("the old token to be given back", () => tokens() === issued);
@@ -136,7 +139,7 @@ describe("setting a computer up over SSH", () => {
 		const server = await startServer({ env: box.env });
 		const rpc = await crane.rpc();
 		try {
-			const { result } = await run(server, {
+			const { result } = await run(server, crane.port, {
 				pair: async () => {
 					expect(((await rpc.ok("system:pairing-status", {})) as { active: boolean }).active).toBe(true);
 					throw new Error("the pairing went wrong");
@@ -152,10 +155,11 @@ describe("setting a computer up over SSH", () => {
 	test("a setup left while it pairs adds no other computers, and doesn't wait for an answer", async () => {
 		const box = computer();
 		fs.symlinkSync(await craneBinary(), path.join(box.bin, "papercrane"));
-		cranes.push(await startCrane({ dataDir: box.data, host: "0.0.0.0" }));
+		const crane = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		cranes.push(crane);
 		const server = await startServer({ env: box.env });
 		let answer: boolean | undefined;
-		await run(server, {
+		await run(server, crane.port, {
 			pair: async (_host, _port, _code, _expect, mayAdd) => {
 				running!.cancel();
 				answer = await mayAdd(["Another"]);
@@ -163,6 +167,28 @@ describe("setting a computer up over SSH", () => {
 			},
 		});
 		expect(answer).toBe(false);
+	});
+
+	// Inventory: Security — over SSH only the server the account runs is paired, never another one picked on the same computer.
+	test("a server picked on another port than the one the account runs is paired by its code, and nothing is set up", async () => {
+		const box = computer();
+		fs.symlinkSync(await craneBinary(), path.join(box.bin, "papercrane"));
+		const own = await startCrane({ dataDir: box.data, host: "0.0.0.0" });
+		// another server on the same computer: another account's, or the desktop app's
+		const other = await startCrane({ dataDir: dataDir(), host: "0.0.0.0" });
+		cranes.push(own, other);
+		const server = await startServer({ env: box.env });
+		let paired = false;
+
+		const { pool, result } = await run(server, other.port, {
+			pair: async () => {
+				paired = true;
+				throw new Error("pairing was opened");
+			},
+		});
+		expect(result).toEqual({ useCode: expect.stringContaining(`port ${other.port}`) });
+		expect(paired).toBe(false);
+		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
 
 	// Inventory: Security — an address answering with a certificate other than the one named over SSH never gets the code.
@@ -176,13 +202,13 @@ describe("setting a computer up over SSH", () => {
 		fs.writeFileSync(path.join(box.bin, "papercrane"), `#!/bin/sh
 case "$1" in
   --version) echo "${PAPERCRANE_VERSION}" ;;
-  status) echo '{"running":true}' ;;
+  status) echo '{"running":true,"listen":{"port":${real.port}}}' ;;
   pair) echo '{"code":"123456","listen":{"host":"0.0.0.0","port":${impostor.port}},"fingerprint":"${named}"}'; sleep 30 ;;
 esac
 `, { mode: 0o755 });
 		const server = await startServer({ env: box.env });
 
-		const { pool, result } = await run(server);
+		const { pool, result } = await run(server, real.port);
 		expect(result).toEqual({ failed: expect.stringContaining("answered with a certificate other than the one") });
 		expect(pool.listComputers().filter((c) => c.id !== "local")).toEqual([]);
 	});
@@ -202,7 +228,7 @@ case "$1" in
 esac
 `, { mode: 0o755 });
 		const server = await startServer({ env: box.env });
-		const { result } = await run(server);
+		const { result } = await run(server, NOBODY);
 		expect(result).toEqual({ failed: expect.stringContaining("no pairing here") });
 		expect(fs.readFileSync(calls, "utf8")).toBe("papercrane install-service --system --run-as root\n");
 	});
@@ -231,12 +257,12 @@ esac
 			downloadUrl: () => `${web.url}/crane.tar.gz`,
 		});
 		try {
-			const unsigned = await run(server, { craneIndex: index("other"), probe: async () => false });
+			const unsigned = await run(server, NOBODY, { craneIndex: index("other"), probe: async () => false });
 			expect(unsigned.result).toEqual({ failed: expect.stringContaining("isn't signed by Paperboard's release key") });
 			expect(web.hits).toEqual([]);
 			expect(fs.existsSync(path.join(box.home, ".local", "bin"))).toBe(false);
 
-			const signed = await run(server, { craneIndex: index("fixture"), probe: async () => false });
+			const signed = await run(server, NOBODY, { craneIndex: index("fixture"), probe: async () => false });
 			expect(signed.result).toEqual({ failed: expect.stringContaining("no service manager here") });
 			const installed = path.join(box.home, ".local", "bin", "papercrane");
 			expect(fs.readFileSync(installed).equals(binary)).toBe(true);
@@ -276,7 +302,7 @@ esac
 		});
 		const server = await startServer({ env: box.env });
 		try {
-			const { states, result } = await run(server, {
+			const { states, result } = await run(server, old.port, {
 				version: current,
 				craneIndex: async () => ({
 					entries: { [target]: { version: current, sha256: sha256(archive), signature: signCrane(current, sha256(archive)), downloadUrl: `${web.url}/crane.tar.gz` } },
@@ -332,7 +358,7 @@ esac
 		});
 		const server = await startServer({ env: box.env });
 		try {
-			const { states, result } = await run(server, {
+			const { states, result } = await run(server, old.port, {
 				craneIndex: async () => ({
 					entries: { [target]: { version: PAPERCRANE_VERSION, sha256: sha256(archive), signature: signCrane(PAPERCRANE_VERSION, sha256(archive)), downloadUrl: `${web.url}/crane.tar.gz` } },
 					downloadUrl: () => `${web.url}/crane.tar.gz`,

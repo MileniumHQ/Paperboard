@@ -12,7 +12,6 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { extractArchive } from "daemon/engine/archives";
 import { streamToFileWithProgress } from "daemon/packages/download";
 import { validSha256 } from "daemon/packages/packageChecksum";
-import { DEFAULT_PORT } from "daemon";
 import { SshHostKeyChanged, SshPasswordRefused, SshSignInNeeded, type OpenSshOptions, type SshExecResult, type SshSession } from "./ssh";
 import type { ComputerSetupState, SetupStep, SetupStepId } from "../../shared/shellContract";
 
@@ -125,6 +124,8 @@ export class ComputerSetupJob {
     constructor(
         readonly id: string,
         private readonly host: string,
+        // the port of the server that was picked: the one this setup pairs
+        private readonly port: number,
         private readonly deps: ComputerSetupDeps,
     ) {
         this.state = {
@@ -195,10 +196,19 @@ export class ComputerSetupJob {
         // a setup stopped halfway leaves this release's file and the older server still running from the one set aside
         const older = fileOlder ?? (daemon?.version && semverGt(this.deps.version, daemon.version) ? daemon.version : null);
         const running = daemon !== null;
-        if (!found && (await this.deps.probe(session.host, DEFAULT_PORT))) {
+        // the server picked, when one answers there: setup pairs the one this
+        // account runs, so any other is paired by its own code
+        const picked = await this.deps.probe(session.host, this.port);
+        if (!found && picked) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
             throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
+        }
+        // another answers when this account's runs elsewhere, or runs nowhere
+        // while its file is current (an older one can't say, and is updated)
+        const another = daemon ? daemon.port !== undefined && daemon.port !== this.port : older === null;
+        if (picked && another) {
+            throw new UseCode(`The Paperboard Server on port ${this.port} of ${session.host} isn't the one ${session.username} runs, so it can't be set up over SSH. Pair it with its code instead.`);
         }
         this.done("check", !binary ? "Paperboard Server isn't installed yet"
             : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
@@ -362,13 +372,13 @@ export class ComputerSetupJob {
     }
 
     // the server running for this computer's data, and its version; null when none runs
-    private async runningDaemon(remote: Remote, binary: string): Promise<{ version: string } | null> {
+    private async runningDaemon(remote: Remote, binary: string): Promise<{ version: string; port?: number } | null> {
         const status = await remote.run(this.crane(remote, binary, "status --json"));
         // 3: no daemon runs for its data
         if (status.code === 3) return null;
         if (status.code !== 0) throw new SetupStopped(`papercrane status failed on ${this.host}: ${said(status)}`);
-        const answer = JSON.parse(status.stdout) as { running: boolean; version?: string };
-        return answer.running ? { version: answer.version ?? "" } : null;
+        const answer = JSON.parse(status.stdout) as { running: boolean; version?: string; listen?: { port?: number } };
+        return answer.running ? { version: answer.version ?? "", port: answer.listen?.port } : null;
     }
 
     // Windows PowerShell stops reading a large stdin over SSH (at ~132 KB),
@@ -569,9 +579,9 @@ export class ComputerSetups {
     constructor(private readonly deps: () => ComputerSetupDeps) {}
 
     /** starts a setup, answering with where it stands: it may have pushed already */
-    start(host: string): ComputerSetupState {
+    start(host: string, port: number): ComputerSetupState {
         this.job?.cancel();
-        const job = new ComputerSetupJob(crypto.randomUUID(), host, this.deps());
+        const job = new ComputerSetupJob(crypto.randomUUID(), host, port, this.deps());
         this.job = job;
         void job.run();
         return job.current();

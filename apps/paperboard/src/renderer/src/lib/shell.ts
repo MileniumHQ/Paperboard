@@ -150,7 +150,7 @@ export const computersApi = {
 // Setting a computer up over SSH: main runs one setup at a time and pushes its whole state
 export const computerSetupApi = {
     sshCheck: (host: string) => shellIpc().invoke("computer-ssh-check", { host }),
-    start: (host: string) => shellIpc().invoke("computer-setup-start", { host }),
+    start: (host: string, port: number) => shellIpc().invoke("computer-setup-start", { host, port }),
     signIn: (jobId: string, username: string, password: string) => shellIpc().invoke("computer-setup-sign-in", { jobId, username, password }),
     addOthers: (jobId: string) => shellIpc().invoke("computer-setup-answer", { jobId }),
     cancel: (jobId: string) => shellIpc().invoke("computer-setup-cancel", { jobId }),

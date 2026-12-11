@@ -88,7 +88,7 @@ export function classifyProbeError(err: any): string {
 
 const NOT_THE_DAEMON = "Something other than Paperboard answered there. Check the port";
 // a daemon started with --host 127.0.0.1 serves plain HTTP, which only this computer's own app may use
-const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with --host 0.0.0.0";
+const LOOPBACK_DAEMON = "That server only accepts this computer. Start it with --host ::";
 
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
 const ownTooOld = (err: unknown): never => {

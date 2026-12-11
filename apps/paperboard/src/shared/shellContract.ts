@@ -285,7 +285,7 @@ export interface ShellCallContract {
     // sets the computer up over SSH; progress comes as computer-setup-changed.
     // A new setup cancels the one before it.
     // answers with the setup as it stands, so what it pushed before the answer isn't missed
-    "computer-setup-start": { args: { host: string }; answer: ComputerSetupState };
+    "computer-setup-start": { args: { host: string; port: number }; answer: ComputerSetupState };
     // adds the other computers the setup asked about; leaving it is a no
     "computer-setup-answer": { args: { jobId: string }; answer: void };
     // the password is used for this setup alone, and never stored

@@ -219,7 +219,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             setSigningIn(false);
         });
         const target = host().trim();
-        computerSetupApi.start(target).then(
+        computerSetupApi.start(target, Number(port().trim() || DAEMON_PORT)).then(
             (started) => {
                 if (token !== startToken) return cancelJob(started.jobId);
                 jobId = started.jobId;
