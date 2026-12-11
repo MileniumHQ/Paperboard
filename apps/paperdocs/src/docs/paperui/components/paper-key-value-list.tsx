@@ -77,6 +77,12 @@ export function Example() {
                         <td>The rows, usually PaperKeyValue.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>layout</PaperCode></td>
+                        <td><PaperCode>"auto" | "inline" | "stacked"</PaperCode></td>
+                        <td><PaperCode>"auto"</PaperCode></td>
+                        <td><PaperCode>"auto"</PaperCode> puts each name beside its value, and over it once the list is narrower than 30rem. <PaperCode>"inline"</PaperCode> always keeps them side by side, for short values in a narrow column such as an issue's properties. <PaperCode>"stacked"</PaperCode> always puts the name over the value.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>

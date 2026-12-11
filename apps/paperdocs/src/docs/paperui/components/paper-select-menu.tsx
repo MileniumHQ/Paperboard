@@ -127,7 +127,7 @@ export function Example() {
                         <td><PaperCode>fullWidth</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
-                        <td>Stretches the trigger across its container.</td>
+                        <td>Stretches the trigger across its container, and lets it shrink with a container narrower than a field.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>disabled</PaperCode></td>

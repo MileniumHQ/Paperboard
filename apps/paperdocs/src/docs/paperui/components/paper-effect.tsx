@@ -100,6 +100,12 @@ export function Example() {
                         <td>Makes the shadow neutral, stops the hover and press motion, and drops the pointer cursor. It does not disable the wrapped control: set <PaperCode>disabled</PaperCode> on both.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>fullWidth</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Fills its row or grid cell, minus its own depth on the right, and the control it lifts fills it too.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>children</PaperCode></td>
                         <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default</td>
