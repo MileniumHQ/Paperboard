@@ -14,7 +14,7 @@ export default function PaperInterfaceGroupDoc() {
             <PaperText preset="body" as="p">
                 PaperInterfaceGroup shows one of several screens, chosen by a value.
                 Its PaperInterfaceItem children are the screens, and only the item whose value matches renders.
-                Pair it with a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> in a <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink>, or use it alone to switch steps or tabs.
+                Pair it with a <PaperLink href="/docs/paperui/paperlist/#menus">menu PaperList</PaperLink> in a <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink>, or use it alone to switch steps or tabs.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -28,8 +28,8 @@ import {
     PaperCard,
     PaperInterfaceGroup,
     PaperInterfaceItem,
-    PaperMenu,
-    PaperMenuItem,
+    PaperList,
+    PaperListItem,
     PaperPageHeader,
     PaperPanel,
     PaperText,
@@ -40,10 +40,10 @@ export function Example() {
 
     return (
         <PaperPanel>
-            <PaperMenu name="example-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
-                <PaperMenuItem value="overview" icon="home">Overview</PaperMenuItem>
-                <PaperMenuItem value="logs" icon="terminal">Logs</PaperMenuItem>
-            </PaperMenu>
+            <PaperList variant="menu" name="example-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
+                <PaperListItem value="overview" icon="home">Overview</PaperListItem>
+                <PaperListItem value="logs" icon="terminal">Logs</PaperListItem>
+            </PaperList>
 
             <PaperInterfaceGroup value={tab()}>
                 <PaperInterfaceItem value="overview">
@@ -181,7 +181,7 @@ export function Example() {
                 <li>Inside a PaperPanel the group takes the space beside the menu, and the active item owns the scrolling. Outside a panel it fills its parent.</li>
                 <li>What the group shows is named in the app's breadcrumbs by its menu entry.</li>
                 <li>On a phone-width panel the group is the page that slides in over the menu. Its title and icon come from the menu entry whose value matches. See <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink>.</li>
-                <li>The group renders no navigation. Drive <PaperCode>value</PaperCode> from a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink>, a <PaperLink href="/docs/paperui/paperselector/">PaperSelector</PaperLink>, or any signal.</li>
+                <li>The group renders no navigation. Drive <PaperCode>value</PaperCode> from a <PaperLink href="/docs/paperui/paperlist/#menus">menu PaperList</PaperLink>, a <PaperLink href="/docs/paperui/paperselector/">PaperSelector</PaperLink>, or any signal.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>

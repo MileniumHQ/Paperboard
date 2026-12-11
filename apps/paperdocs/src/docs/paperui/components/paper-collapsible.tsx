@@ -20,7 +20,7 @@ export default function PaperCollapsibleDoc() {
             <PaperText preset="body" as="p">
                 PaperCollapsible is a button that shows and hides what is under it.
                 Use it for details the page needn't show at once: the exact commands behind a request, advanced options, or a long explanation under a short one.
-                For a list of sections that each fold, use <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> sections instead.
+                For a list of sections that each fold, use <PaperLink href="/docs/paperui/paperlist/#sections">PaperList sections</PaperLink> instead.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>

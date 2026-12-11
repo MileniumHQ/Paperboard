@@ -16,7 +16,7 @@ const CHOICES: { need: string; items: { name: string; key: string }[] }[] = [
     { need: "Show a list of things", items: [{ name: "PaperList", key: "paperlist" }, { name: "PaperTable", key: "papertable" }, { name: "PaperKeyValueList", key: "paperkeyvaluelist" }, { name: "PaperTextList", key: "papertextlist" }, { name: "PaperMediaCard", key: "papermediacard" }, { name: "PaperPagination", key: "paperpagination" }] },
     { need: "Show a number or a state", items: [{ name: "PaperStatTile", key: "paperstattile" }, { name: "PaperChart", key: "paperchart" }, { name: "PaperProgress", key: "paperprogress" }, { name: "PaperLoader", key: "paperloader" }, { name: "PaperBadge", key: "paperbadge" }, { name: "PaperChip", key: "paperchip" }, { name: "PaperSwatch", key: "paperswatch" }] },
     { need: "Tell the user something", items: [{ name: "PaperQuote", key: "paperquote" }, { name: "PaperEmptyState", key: "paperemptystate" }, { name: "PaperModal", key: "papermodal" }] },
-    { need: "Navigate", items: [{ name: "PaperMenu", key: "papermenu" }, { name: "PaperRail", key: "paperrail" }, { name: "PaperMenuBar", key: "papermenubar" }, { name: "PaperContextMenu", key: "papercontextmenu" }] },
+    { need: "Navigate", items: [{ name: "PaperList", key: "paperlist" }, { name: "PaperRail", key: "paperrail" }, { name: "PaperMenuBar", key: "papermenubar" }, { name: "PaperContextMenu", key: "papercontextmenu" }] },
     { need: "Show code, logs, or rich text", items: [{ name: "PaperCode", key: "papercode" }, { name: "PaperConsole", key: "paperconsole" }, { name: "PaperMarkdown", key: "papermarkdown" }, { name: "PaperProse", key: "paperprose" }, { name: "PaperKbd", key: "paperkbd" }] },
     { need: "Show a picture, an icon, or sound", items: [{ name: "PaperIcon", key: "papericon" }, { name: "PaperAvatar", key: "paperavatar" }, { name: "PaperAudio", key: "paperaudio" }, { name: "PaperVideo", key: "papervideo" }, { name: "PaperPreview", key: "paperpreview" }] },
     { need: "Add motion", items: [{ name: "PaperEffect", key: "papereffect" }, { name: "PaperPresence", key: "paperpresence" }] },
@@ -78,7 +78,7 @@ export default function PaperUiOverviewDoc() {
             <PaperCode block language="text">
 {`PaperProvider        theme and scoped styles, once, at the root
   PaperPanel         menu beside pages, with the phone layout built in
-    PaperMenu        the navigation, with one PaperMenuItem per page
+    PaperList        the navigation (variant="menu"), with one PaperListItem per page
     PaperInterfaceGroup   shows the PaperInterfaceItem that matches the menu
       PaperInterfaceItem  a centered, scrolling PaperPage
         PaperPageHeader   the page's title and actions

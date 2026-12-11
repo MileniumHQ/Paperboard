@@ -458,7 +458,7 @@ createPlace({
             <PaperText preset="subheader" as="h2" id="swipe-back">Swipe back</PaperText>
             <PaperText preset="body" as="p">
                 On a phone layout an open page goes back when it is dragged to the right, like the iOS back swipe.{" "}
-                <PaperLink href="/docs/paperui/paperprovider/">PaperProvider</PaperLink> installs the touch handling and <PaperLink href="/docs/paperui/paperslidepage/">PaperSlidePage</PaperLink> uses the drag, so a panel built from PaperPanel and PaperMenu needs nothing from this section.
+                <PaperLink href="/docs/paperui/paperprovider/">PaperProvider</PaperLink> installs the touch handling and <PaperLink href="/docs/paperui/paperslidepage/">PaperSlidePage</PaperLink> uses the drag, so a panel built from PaperPanel and a menu PaperList needs nothing from this section.
             </PaperText>
             <PaperTextList>
                 <li>A finger can start the swipe anywhere on the page, unless what it touched has a sideways gesture of its own: a text field, a select, an editable element, a slider, a scrolled carousel, an element whose <PaperCode>touch-action</PaperCode> keeps horizontal panning for itself, a modal, or an element marked <PaperCode>data-paper-no-swipe-back</PaperCode>. Mark your own horizontally draggable element with that attribute.</li>

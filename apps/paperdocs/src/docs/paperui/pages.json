@@ -181,10 +181,6 @@
                     "name": "PaperMediaCard",
                     "file": "paper-media-card"
                 },
-                "papermenu": {
-                    "name": "PaperMenu",
-                    "file": "paper-menu"
-                },
                 "papermenubar": {
                     "name": "PaperMenuBar",
                     "file": "paper-menu-bar"

@@ -19,7 +19,7 @@ export default function PaperPanelDoc() {
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
             <PaperText preset="body" as="p">
-                Put a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink> inside it, driven by one signal.
+                Put a <PaperLink href="/docs/paperui/paperlist/#menus">menu PaperList</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink> inside it, driven by one signal.
                 The panel needs a parent that has a height: mount it inside <PaperLink href="/docs/paperui/paperprovider/">PaperProvider</PaperLink> with <PaperCode>fullWidth</PaperCode> and <PaperCode>fullHeight</PaperCode>, and import <PaperCode>@mileniumhq/paperui/panel.css</PaperCode>.
                 This is the panel template's own shape.
             </PaperText>
@@ -28,8 +28,8 @@ export default function PaperPanelDoc() {
 import {
     PaperInterfaceGroup,
     PaperInterfaceItem,
-    PaperMenu,
-    PaperMenuItem,
+    PaperList,
+    PaperListItem,
     PaperPageHeader,
     PaperPanel,
 } from "@mileniumhq/paperui";
@@ -41,10 +41,10 @@ export default function App() {
 
     return (
         <PaperPanel>
-            <PaperMenu name="panel-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
-                <PaperMenuItem value="overview" icon="home">Overview</PaperMenuItem>
-                <PaperMenuItem value="settings" icon="settings">Settings</PaperMenuItem>
-            </PaperMenu>
+            <PaperList variant="menu" name="panel-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
+                <PaperListItem value="overview" icon="home">Overview</PaperListItem>
+                <PaperListItem value="settings" icon="settings">Settings</PaperListItem>
+            </PaperList>
 
             <PaperInterfaceGroup value={tab()}>
                 <PaperInterfaceItem value="overview">
@@ -121,12 +121,12 @@ export function Home() {
                 <li>Opening is by picking an entry, so a panel that loads at phone width starts on the menu even when the menu already has a value.</li>
                 <li>A wide panel narrowed into the phone layout keeps showing what was open: the interface group's entry opens at once as its page, without sliding in. Back from it goes to the menu. When the group's value is not one of the menu's entries, the menu shows.</li>
                 <li>A closed page stays mounted off-screen and inert, so its state survives going back to the menu.</li>
-                <li>Only a vertical <PaperCode>PaperMenu</PaperCode> inside the panel is the navigation. A horizontal menu or one with <PaperCode>embedded</PaperCode> is not.</li>
+                <li>Only a vertical PaperList beside the interface group is the navigation. A horizontal or <PaperCode>embedded</PaperCode> list, one inside the group, and one in a dialog or popover are not.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h3" id="context">Context</PaperText>
             <PaperText preset="body" as="p">
-                PaperPanel provides <PaperCode>PaperPanelContext</PaperCode>, which PaperMenu and PaperInterfaceGroup read through <PaperCode>usePaperPanel()</PaperCode>.
+                PaperPanel provides <PaperCode>PaperPanelContext</PaperCode>, which PaperList and PaperInterfaceGroup read through <PaperCode>usePaperPanel()</PaperCode>.
                 The fields are in <PaperLink href="/docs/paperui/utilities/">Utilities</PaperLink>.
             </PaperText>
 
@@ -138,10 +138,10 @@ export function Home() {
             </PaperText>
             <PaperCode block language="tsx">
 {`<PaperPanel direction="column">
-    <PaperMenu name="panel-menu" horizontal value={tab()} onValueChange={(value) => setTab(String(value))}>
-        <PaperMenuItem value="overview">Overview</PaperMenuItem>
-        <PaperMenuItem value="settings">Settings</PaperMenuItem>
-    </PaperMenu>
+    <PaperList variant="menu" name="panel-menu" horizontal value={tab()} onValueChange={(value) => setTab(String(value))}>
+        <PaperListItem value="overview">Overview</PaperListItem>
+        <PaperListItem value="settings">Settings</PaperListItem>
+    </PaperList>
     <PaperInterfaceGroup value={tab()}>
         <PaperInterfaceItem value="overview">
             <PaperPageHeader icon="home" title="Overview" />

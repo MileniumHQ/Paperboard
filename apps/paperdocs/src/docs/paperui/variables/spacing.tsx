@@ -33,7 +33,7 @@ const sizeTokens: Array<{ token: string; value: string; use: string }> = [
     { token: "panel-height-large", value: "520px", use: "The matching height." },
     { token: "panel-wide", value: "920px", use: "The widest dialog; PaperModal size full." },
     { token: "panel-height-wide", value: "580px", use: "The matching height." },
-    { token: "sidebar", value: "190px", use: "A navigation column: PaperMenu and PaperList width." },
+    { token: "sidebar", value: "190px", use: "A navigation column: PaperList width." },
     { token: "loader", value: "400px", use: "Used by PaperLoader." },
     { token: "field-small", value: "88px", use: "A narrow field width." },
     { token: "field-medium", value: "120px", use: "A short field." },
@@ -154,10 +154,6 @@ export default function SpacingDoc() {
                     <tr>
                         <td><PaperLink href="/docs/paperui/paperspacer/">PaperSpacer</PaperLink></td>
                         <td><PaperCode>size</PaperCode></td>
-                    </tr>
-                    <tr>
-                        <td><PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink></td>
-                        <td><PaperCode>spacing</PaperCode>: <PaperCode>true</PaperCode> is <PaperCode>onefourth</PaperCode>, <PaperCode>false</PaperCode> is none</td>
                     </tr>
                 </tbody>
             </PaperTable>

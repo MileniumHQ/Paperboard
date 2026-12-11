@@ -8,7 +8,7 @@ import {
 } from "@mileniumhq/paperui";
 
 const APP_TSX = `import { createSignal } from "solid-js";
-import { PaperInterfaceGroup, PaperInterfaceItem, PaperMenu, PaperMenuItem, PaperPanel } from "@mileniumhq/paperui";
+import { PaperInterfaceGroup, PaperInterfaceItem, PaperList, PaperListItem, PaperPanel } from "@mileniumhq/paperui";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 import ForecastPage from "./pages/ForecastPage";
@@ -19,14 +19,14 @@ export default function App() {
 
     return (
         <PaperPanel>
-            <PaperMenu name="weather-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
-                <PaperMenuItem value="forecast" icon="partly_cloudy_day">
+            <PaperList variant="menu" name="weather-menu" value={tab()} onValueChange={(value) => setTab(String(value))}>
+                <PaperListItem value="forecast" icon="partly_cloudy_day">
                     Forecast
-                </PaperMenuItem>
-                <PaperMenuItem value="settings" icon="settings">
+                </PaperListItem>
+                <PaperListItem value="settings" icon="settings">
                     Settings
-                </PaperMenuItem>
-            </PaperMenu>
+                </PaperListItem>
+            </PaperList>
             <PaperInterfaceGroup value={tab()}>
                 <PaperInterfaceItem value="forecast">
                     <ForecastPage openSettings={() => setTab("settings")} />
@@ -179,7 +179,7 @@ export default function UiGuideDoc() {
 
             <PaperText preset="subheader" as="h2" id="the-frame">The frame: a menu and its pages</PaperText>
             <PaperText preset="body" as="p">
-                <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink> holds a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink>.
+                <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink> holds a <PaperLink href="/docs/paperui/paperlist/#menus">menu PaperList</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink>.
                 The menu's value picks which <PaperCode>PaperInterfaceItem</PaperCode> shows. Weather's <PaperCode>src/App.tsx</PaperCode>:
             </PaperText>
             <PaperCode block language="tsx">{APP_TSX}</PaperCode>

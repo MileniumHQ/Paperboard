@@ -118,7 +118,7 @@ render(
 
             <PaperText preset="subheader" as="h2" id="shell">The panel shell</PaperText>
             <PaperText preset="body" as="p">
-                <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink> holds a <PaperLink href="/docs/paperui/papermenu/">PaperMenu</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink>.
+                <PaperLink href="/docs/paperui/paperpanel/">PaperPanel</PaperLink> holds a <PaperLink href="/docs/paperui/paperlist/#menus">menu PaperList</PaperLink> and a <PaperLink href="/docs/paperui/paperinterfacegroup/">PaperInterfaceGroup</PaperLink>.
                 One signal holds the current page: the menu writes it and the group reads it.
                 Each page is an interface item.
                 On a narrow window the panel turns the menu into the first screen and slides pages over it, so you write nothing for phones.
@@ -129,8 +129,8 @@ import { createSignal } from "solid-js";
 import {
     PaperInterfaceGroup,
     PaperInterfaceItem,
-    PaperMenu,
-    PaperMenuItem,
+    PaperList,
+    PaperListItem,
     PaperPanel,
 } from "@mileniumhq/paperui";
 import CounterPage from "./pages/CounterPage";
@@ -141,10 +141,10 @@ export default function App() {
 
     return (
         <PaperPanel>
-            <PaperMenu name="panel-menu" value={page()} onValueChange={(value) => setPage(String(value))}>
-                <PaperMenuItem value="counter" icon="add">Counter</PaperMenuItem>
-                <PaperMenuItem value="about" icon="info">About</PaperMenuItem>
-            </PaperMenu>
+            <PaperList variant="menu" name="panel-menu" value={page()} onValueChange={(value) => setPage(String(value))}>
+                <PaperListItem value="counter" icon="add">Counter</PaperListItem>
+                <PaperListItem value="about" icon="info">About</PaperListItem>
+            </PaperList>
 
             <PaperInterfaceGroup value={page()}>
                 <PaperInterfaceItem value="counter">
