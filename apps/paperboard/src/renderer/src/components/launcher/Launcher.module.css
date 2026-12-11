@@ -50,15 +50,22 @@
     pointer-events: auto;
 }
 
-/* the peeking row fades into the launcher's surface */
+/* the peeking row fades into the launcher's surface; drawn over Home, it
+   fades out as Home rises and back in as it settles */
 .peekFade {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
+    z-index: calc(var(--paper-z-raised) + 2);
     height: var(--home-peek);
     background: linear-gradient(to bottom, transparent, var(--paper-surface-app));
     pointer-events: none;
+    transition: opacity calc(var(--paper-long-transition) + var(--paper-short-transition)) var(--paper-ease-standard);
+}
+
+.raised .peekFade {
+    opacity: 0;
 }
 
 .peek {

@@ -275,8 +275,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                     <PaperIcon>settings</PaperIcon>
                     Settings
                 </PaperButton>
-                {/* the row of Home that peeks, fading into the launcher: pressing it raises Home, as scrolling does */}
-                <div class={styles.peekFade} aria-hidden="true" />
+                {/* the row of Home that peeks: pressing it raises Home, as scrolling does */}
                 <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />
             </div>
             <div ref={sheet} class={`${styles.sheet} ${motion.fades}`}>
@@ -302,6 +301,7 @@ const Launcher: Component<LauncherProps> = (props) => {
                     )}
                 </Show>
             </div>
+            <div class={`${styles.peekFade} ${motion.fades}`} aria-hidden="true" />
         </div>
     );
 };
