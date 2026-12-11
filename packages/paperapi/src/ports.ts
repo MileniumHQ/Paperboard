@@ -4,7 +4,9 @@
 // computer is using. When the number asked for is taken, the user's setting
 // decides: refuse with an error that says who has it, or give the next free
 // port. Write the number you get into your program's config; never assume
-// the one you asked for. A server that opens the ports after its own (a
+// the one you asked for. A claim lasts while the program runs: claim right
+// before starting it and release once it stops, so programs that never run
+// at once can share a number. A server that opens the ports after its own (a
 // game port and the query port after it) claims them together with `count`:
 // they are checked and moved as one, so they stay in a row.
 import { RPC_ROUTES } from "./ipc";
@@ -32,25 +34,21 @@ export interface PortRequest {
     /** up to 80 characters; shown in errors and in Paperboard's settings */
     label: string;
     protocol: PortProtocol;
-    /** the number the panel would like; a held claim keeps it as it is */
+    /** the number the panel would like */
     preferred: number;
     /** ports in a row from the number, 1 to 16, all checked and moved together; 1 when left out */
     count?: number;
 }
 
 export const createPortApi = (scope?: string) => ({
-    /** gives the port a number, or keeps the one it has when `preferred`
-     * matches it. Throws when the port is taken and the policy refuses. */
+    /** call right before your program opens the port: gives it `preferred`,
+     * or, as the policy says, refuses or moves it when another claim or
+     * program has it. Write the number it returns into your program's config. */
     claim: (appId: string, request: PortRequest): Promise<PortClaim> =>
         RPC_ROUTES["ports-claim"].call(scope, { panelId: requirePanelId(appId), ...request }),
 
-    /** call right before your program opens the port: checks the computer
-     * again and, as the policy says, refuses or moves it. Write the number
-     * it returns into your program's config before starting it. */
-    prepare: (appId: string, name: string): Promise<PortClaim> =>
-        RPC_ROUTES["ports-prepare"].call(scope, { panelId: requirePanelId(appId), name }),
-
-    /** gives the port back; releasing one not held does nothing */
+    /** call once your program stops: a stopped program holds no port.
+     * Releasing one not held does nothing. */
     release: (appId: string, name: string): Promise<void> =>
         RPC_ROUTES["ports-release"].call(scope, { panelId: requirePanelId(appId), name }),
 

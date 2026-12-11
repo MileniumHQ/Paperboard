@@ -14,6 +14,7 @@ import {
     PaperInput,
     PaperMediaCard,
     PaperMediaCardGroup,
+    PaperStagger,
     PaperModal,
     PaperPage,
     PaperPageHeader,
@@ -166,7 +167,7 @@ export default function ServersHome(props: {
                         </Show>
                     }
                 >
-                    <PaperMediaCardGroup minCardWidth="card-min">
+                    <PaperStagger as={PaperMediaCardGroup} minCardWidth="card-min" delay={80}>
                         <For each={list()}>
                             {(server) => (
                                 <PaperMediaCard
@@ -241,7 +242,7 @@ export default function ServersHome(props: {
                                 />
                             )}
                         </For>
-                    </PaperMediaCardGroup>
+                    </PaperStagger>
                 </Show>
             </PaperPage>
             <PaperContextMenu

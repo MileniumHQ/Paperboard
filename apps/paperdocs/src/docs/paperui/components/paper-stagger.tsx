@@ -55,7 +55,7 @@ export function Example() {
                         <td><PaperCode>as</PaperCode></td>
                         <td><PaperCode>ValidComponent</PaperCode></td>
                         <td><PaperCode>"div"</PaperCode></td>
-                        <td>The element or component around the children, such as PaperMediaCardGroup. It must pass on <PaperCode>class</PaperCode> and <PaperCode>style</PaperCode>.</td>
+                        <td>The element or component around the children, such as PaperMediaCardGroup. PaperStagger takes its props too, such as <PaperCode>minCardWidth</PaperCode>. It must pass on <PaperCode>class</PaperCode> and <PaperCode>style</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>motion</PaperCode></td>

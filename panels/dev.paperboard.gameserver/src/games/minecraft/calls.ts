@@ -39,11 +39,8 @@ import { readLoaderSettings, writeLoaderSetting } from "../../service/loaderSett
 import { locateAddonConfig } from "../../service/addonConfig";
 import { findCrossplayJars, prepareCrossplay, readBedrockNaming, readCrossplay, settleBedrockTransport, writeCrossplaySetting, type CrossplayView } from "../../service/crossplay";
 import { CROSSPLAY, GEYSER_MODRINTH_ID } from "../../software/crossplay";
-import { BEDROCK_PORT_NAME, NETHERNET_PORT_NAME } from "../../core/portNames";
 import { pluginDirName } from "../../core/plugins";
 import { resolveGeyserMCLatest } from "../../lib/geysermc";
-import { claimBedrockPorts } from "../../service/ports";
-import { livePortDeps } from "../../service/portDeps";
 import { readServerIcon, removeServerIcon, setServerIcon } from "../../service/serverIcon";
 import { liveInstallDeps } from "../../service/softwareInstallDeps";
 import { installDatapack, listDatapacks, listDatapackVersions, removeDatapack } from "../../service/datapacks";
@@ -126,9 +123,9 @@ export async function removePlugin(ctx: Server, filename: unknown): Promise<void
  * Turns crossplay on or off, for the Crossplay tab and Blocks alike. On
  * installs whichever of Geyser and Floodgate is missing, as the Plugins tab
  * installs anything (checked and recorded, so updates show there), then has
- * Bedrock players log in through Floodgate and claims their ports. Off moves
- * both jars to the trash and gives the ports back; their settings folders
- * stay, so turning it back on keeps them.
+ * Bedrock players log in through Floodgate; the next start claims their
+ * ports. Off moves both jars to the trash; their settings folders stay, so
+ * turning it back on keeps them.
  */
 export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayView> {
     if (typeof on !== "boolean") throw new Error("Say whether crossplay is on or off");
@@ -140,8 +137,6 @@ export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayV
     if (!on) {
         if (jars.geyser) await deletePlugin(ctx, jars.geyser);
         if (jars.floodgate) await deletePlugin(ctx, jars.floodgate);
-        await ctx.ports.release(BEDROCK_PORT_NAME);
-        await ctx.ports.release(NETHERNET_PORT_NAME);
         return readCrossplay(software, loaderDeps(ctx));
     }
     const target = pluginTarget(ctx.state);
@@ -159,7 +154,6 @@ export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayV
         }
     }
     await prepareCrossplay(software, loaderDeps(ctx));
-    await claimBedrockPorts(software, livePortDeps(ctx));
     return readCrossplay(software, loaderDeps(ctx));
 }
 

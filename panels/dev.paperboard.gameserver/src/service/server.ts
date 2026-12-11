@@ -30,10 +30,9 @@ export interface ServerHost {
     readonly history?: ReturnType<typeof historyWriter>;
 }
 
-/** The ports the server claims, by its own names for them. */
+/** The ports the server claims while it runs, by its own names for them. */
 export interface ServerPorts {
     claim(request: PortRequest): Promise<PortClaim>;
-    prepare(name: string): Promise<PortClaim>;
     release(name: string): Promise<void>;
     /** why the port couldn't have this number now, as a sentence, or null when it could; nothing is claimed */
     check(request: Omit<PortRequest, "preferred"> & { port: number }): Promise<string | null>;
@@ -133,7 +132,6 @@ export class Server {
         this.process = serverProcesses(this);
         this.ports = {
             claim: (request) => portApi.claim(PANEL_ID, { ...request, name: this.portName(request.name), label: serverPortLabel(this.name, request.label) }),
-            prepare: (name) => portApi.prepare(PANEL_ID, this.portName(name)),
             release: (name) => portApi.release(PANEL_ID, this.portName(name)),
             check: (request) => portApi.check(PANEL_ID, { ...request, name: this.portName(request.name), label: serverPortLabel(this.name, request.label) }),
             held: async () => {

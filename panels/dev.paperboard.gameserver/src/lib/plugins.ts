@@ -25,7 +25,9 @@ export type { InstalledPlugin, InstalledRecord, ModrinthHit, ModrinthProject };
 export type { InstallPreview, InstallVersionSelection, InstalledFileSummary, ResolvedDependency } from "../service/plugins";
 export { getProject, modrinthFetch, pluginDirName };
 
-// Environments with functionality on a dedicated server, per Modrinth.
+// Environments with functionality on a dedicated server, per Modrinth. Few
+// plugins say theirs (a plugin only ever runs on a server), so only mods are
+// filtered by it.
 const SERVER_ENVIRONMENTS = [
     "client_and_server", "server_only", "server_only_client_optional",
     "dedicated_server_only", "client_only_server_optional",
@@ -101,8 +103,7 @@ export async function searchModrinth(server: Target, query: string, signal?: Abo
     const facets = JSON.stringify([
         [`project_type:${eco.projectType}`],
         [`categories:${eco.loaderCategory}`],
-        ...(eco.kind === "mod" ? [[`versions:${mcVersion}`]] : []),
-        SERVER_ENVIRONMENTS.map((environment) => `environment:${environment}`),
+        ...(eco.kind === "mod" ? [[`versions:${mcVersion}`], SERVER_ENVIRONMENTS.map((environment) => `environment:${environment}`)] : []),
     ]);
 
     const data = await modrinthFetch<{ hits?: RawHit[] }>("/search", {

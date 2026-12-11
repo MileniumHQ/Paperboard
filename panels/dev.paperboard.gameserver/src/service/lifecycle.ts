@@ -113,18 +113,28 @@ export const __lifecycleTest = {
 };
 
 /**
- * Tells the game its server's process is gone, and which of that run's ports
- * moved off taken ones. A failure is shown in the console, never dropped;
- * undefined when the game has nothing to take back.
+ * Gives back the ports the run claimed, so a stopped server holds none, and
+ * tells the game its server's process is gone, with which of that run's
+ * ports moved off taken ones. A failure is shown in the console, never dropped.
  */
-export function releaseServer(ctx: Server, moves: GameServerState["portMoves"]): Promise<void> | undefined {
-    const afterStop = ctx.game.afterStop;
-    if (!afterStop) return undefined;
-    return (ctx.lifecycle.released = afterStop(moves).catch((err) => {
-        console.error("[gameserver] cleaning up after the server stopped failed:", err);
-        ctx.console.say("error", `[Server] Could not clean up after the server stopped: ${errorMessage(err)}`);
-    }));
+export function releaseServer(ctx: Server, moves: GameServerState["portMoves"]): Promise<void> {
+    const game = ctx.game.afterStop?.(moves).catch(failedTo(ctx, "clean up after the server stopped"));
+    return (ctx.lifecycle.released = Promise.all([releasePorts(ctx), game]).then(() => undefined));
 }
+
+/** Gives back every port the server's runs claim; a failure is shown in the console. */
+export async function releasePorts(ctx: Server): Promise<void> {
+    try {
+        for (const name of ctx.game.portNames) await ctx.ports.release(name);
+    } catch (err) {
+        failedTo(ctx, "give back the server's ports")(err);
+    }
+}
+
+const failedTo = (ctx: Server, what: string) => (err: unknown): void => {
+    console.error(`[gameserver] ${what} failed:`, err);
+    ctx.console.say("error", `[Server] Could not ${what}: ${errorMessage(err)}`);
+};
 
 /** The system's count of programs it ended for memory, or null where it keeps none; a count it can't read is said. */
 function readOomKills(ctx: Server): number | null {
@@ -372,9 +382,7 @@ export function handleProcessExit(ctx: Server, exitCode?: number): void {
         // the game takes back what the last start set aside before the next one sets it again
         // quiet: startServerInstance puts its own failure in the console
         const restart = () => void startServerInstance(ctx).catch(err => console.error("[gameserver] restart failed:", err));
-        const released = releaseServer(ctx, moves);
-        if (released) void released.then(restart);
-        else restart();
+        void releaseServer(ctx, moves).then(restart);
     } else {
         const exit = classifyExit(ctx, exitCode);
         const released = releaseServer(ctx, moves);
@@ -388,7 +396,7 @@ export function handleProcessExit(ctx: Server, exitCode?: number): void {
             const baseline = ctx.lifecycle.oomBaseline;
             const outOfMemory = exitCode === 137 && baseline !== null && (readOomKills(ctx) ?? baseline) > baseline;
             // the game takes back what the crashed start set aside before the next one
-            afterCrash(ctx, { whileStarting: exit.whileStarting, exitCode, outOfMemory }, (ctx, carry) => (released ?? Promise.resolve()).then(() => startServerInstance(ctx, carry)));
+            afterCrash(ctx, { whileStarting: exit.whileStarting, exitCode, outOfMemory }, (ctx, carry) => released.then(() => startServerInstance(ctx, carry)));
         }
     }
 }

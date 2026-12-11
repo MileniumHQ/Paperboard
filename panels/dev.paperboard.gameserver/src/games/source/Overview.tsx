@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
 import { createAction, createRead, PaperAvatar, PaperButton, PaperError, PaperModal, PaperText } from "@mileniumhq/paperui";
+import { LoadingBar } from "../../components/LoadingBar";
 import ServerOverview, { EditableDetail } from "../../components/ServerOverview";
 import { useServer } from "../../lib/server";
 import { errorMessage } from "../../lib/failure";
@@ -108,7 +109,7 @@ export default function SourceOverview(props: { spec: SourceGameSpec; game: Game
                 <Show
                     when={maps().length > 0}
                     fallback={
-                        <Show when={listed.error()} fallback={<PaperText color="text-subtle">Loading maps...</PaperText>}>
+                        <Show when={listed.error()} fallback={<LoadingBar label="Loading maps" />}>
                             {(err) => (
                                 <PaperError
                                     fill

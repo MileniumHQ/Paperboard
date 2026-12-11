@@ -14,7 +14,8 @@ export default function PortsApiDoc() {
             <PaperText preset="body" as="p">
                 portApi gives each network port a panel's programs open a number on the computer, so two panels never pick the same one.
                 It works on a panel page, in a widget and in a service. Each computer's settings in Paperboard list its claims by label, under Ports.
-                Claim every port a server the panel runs listens on.
+                Claim every port a server the panel runs listens on, right before it starts, and release them once it stops: a stopped server holds no port,
+                so servers that never run at the same time can use the same number.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -23,18 +24,17 @@ export default function PortsApiDoc() {
 
 const PANEL_ID = "dev.example.weather";
 
-// once, when the person sets the relay up
-await portApi.claim(PANEL_ID, { name: "relay", label: "Weather relay", protocol: "tcp", preferred: 8080 });
+// right before the program starts
+const { port } = await portApi.claim(PANEL_ID, { name: "relay", label: "Weather relay", protocol: "tcp", preferred: 8080 });
+await processApi.start({ id: "weather-relay", command: relayPath, args: ["--port", String(port)] });
 
-// every time, right before the program starts
-const { port } = await portApi.prepare(PANEL_ID, "relay");
-await processApi.start({ id: "weather-relay", command: relayPath, args: ["--port", String(port)] });`}
+// once it stops
+await portApi.release(PANEL_ID, "relay");`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h2" id="api">API</PaperText>
             <PaperCode block language="tsx">
 {`portApi.claim(appId: string, request: PortRequest): Promise<PortClaim>;
-portApi.prepare(appId: string, name: string): Promise<PortClaim>;
 portApi.release(appId: string, name: string): Promise<void>;
 portApi.check(appId: string, request: { name: string; label: string; protocol: PortProtocol; port: number; count?: number }): Promise<string | null>;
 portApi.list(appId: string): Promise<PortClaim[]>;
@@ -74,15 +74,11 @@ interface PortClaim {
                 <tbody>
                     <tr>
                         <td><PaperCode>claim</PaperCode></td>
-                        <td>Gives the name a number: <PaperCode>preferred</PaperCode> when it is free, otherwise as the policy says. A name that already holds <PaperCode>preferred</PaperCode> with the same protocol keeps it with no check, and takes the new label.</td>
-                    </tr>
-                    <tr>
-                        <td><PaperCode>prepare</PaperCode></td>
-                        <td>Checks the claimed number again, since another program may have taken it since, and refuses or moves it as the policy says. Call it right before the program starts, while the panel's own program is not running yet, and give the program the number it returns.</td>
+                        <td>Gives the name a number: <PaperCode>preferred</PaperCode> when no other claim holds it and the computer can open it, otherwise as the policy says. Call it right before the program starts, and give the program the number it returns. A claim the name still holds is replaced.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>release</PaperCode></td>
-                        <td>Gives the number back. Releasing a name that holds nothing does nothing.</td>
+                        <td>Gives the number back. Call it once the program stops. Releasing a name that holds nothing does nothing.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>check</PaperCode></td>
@@ -145,7 +141,7 @@ interface PortClaim {
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
-                <li>Claims are kept in <PaperCode>ports.json</PaperCode> in the Paperboard data folder, and survive restarts.</li>
+                <li>Claims are kept in <PaperCode>ports.json</PaperCode> in the Paperboard data folder, so a program that keeps running while Paperboard restarts keeps its ports.</li>
                 <li>A claim stays when the panel is uninstalled and goes when the uninstall deletes the panel's data.</li>
                 <li>Claims are made one at a time on each computer, so two panels claiming at once never get the same number.</li>
                 <li><PaperCode>portSettingsApi.all</PaperCode> and <PaperCode>portSettingsApi.setPolicy</PaperCode> read and change every claim and the policy. They belong to the computer's settings, and a panel's call is refused.</li>
@@ -163,7 +159,6 @@ interface PortClaim {
                 <tbody>
                     <tr><td><PaperCode>&lt;label&gt; can't use port &lt;n&gt;: &lt;reason&gt;.</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>The port is taken and the policy is <PaperCode>refuse</PaperCode>. A claim of several says <PaperCode>ports &lt;n&gt; to &lt;m&gt;</PaperCode>, and its reason ends with the port that is taken.</td></tr>
                     <tr><td><PaperCode>&lt;label&gt; can't use port &lt;n&gt; (&lt;reason&gt;), and ports &lt;n+1&gt; to &lt;m&gt; are taken too.</PaperCode></td><td><PaperCode>CONFLICT</PaperCode></td><td>The port and the next 100 are taken.</td></tr>
-                    <tr><td><PaperCode>No port named "&lt;name&gt;" is claimed; claim it first.</PaperCode></td><td><PaperCode>NOT_FOUND</PaperCode></td><td><PaperCode>prepare</PaperCode> before <PaperCode>claim</PaperCode>.</td></tr>
                     <tr><td><PaperCode>Invalid port name: "&lt;name&gt;"</PaperCode></td><td><PaperCode>INVALID_PARAMS</PaperCode></td><td>A name outside the rule.</td></tr>
                     <tr><td><PaperCode>A port needs a label of at most 80 characters</PaperCode></td><td><PaperCode>INVALID_PARAMS</PaperCode></td><td>An empty or long label.</td></tr>
                     <tr><td><PaperCode>Invalid port count: &lt;value&gt;</PaperCode></td><td><PaperCode>INVALID_PARAMS</PaperCode></td><td>A count outside 1 to 16, or one that runs past 65535.</td></tr>

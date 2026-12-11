@@ -26,6 +26,7 @@ const ports = (ctx: RpcContext) => portRegistryFor(ctx.engine);
 // A failure's message is the user's answer ("port 25565: Game Server has it"), unprefixed.
 export const portsRpc = rpcModule({
     "ports:claim": (params, ctx) => ports(ctx).claim(claimsOf(params.panelId, ctx), params),
+    // TODO(remove after v0.6): a v0.5 panel calls it after its claim on every start
     "ports:prepare": ({ panelId, name }, ctx) => ports(ctx).prepare(claimsOf(panelId, ctx), name),
     "ports:release": async ({ panelId, name }, ctx) => {
         await ports(ctx).release(claimsOf(panelId, ctx), name);

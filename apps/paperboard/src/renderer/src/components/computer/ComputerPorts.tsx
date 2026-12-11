@@ -5,7 +5,8 @@ import { portSettingsApi, type PortPolicy, type PortProtocol } from "@mileniumhq
 const PROTOCOL_NAMES: Record<PortProtocol, string> = { tcp: "TCP", udp: "UDP", "tcp+udp": "TCP and UDP" };
 
 // The Ports section of a computer's page in Settings: the network ports its
-// panels hold, and what happens when one a panel asks for is taken.
+// panels are using while their programs run, and what happens when one a
+// panel asks for is taken.
 const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props) => {
     const ports = createRead(
         async () => {
@@ -54,7 +55,7 @@ const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props)
                             </PaperSettingList>
                             <Show
                                 when={list().length > 0}
-                                fallback={<PaperText preset="hint" inset>No panel holds a port on this computer.</PaperText>}
+                                fallback={<PaperText preset="hint" inset>No panel is using a port on this computer.</PaperText>}
                             >
                                 <PaperSettingList autoHeight>
                                     <For each={list()}>

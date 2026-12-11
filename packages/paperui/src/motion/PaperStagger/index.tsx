@@ -1,4 +1,4 @@
-import { children, createRenderEffect, splitProps, type JSX, type ValidComponent } from "solid-js";
+import { children, createRenderEffect, splitProps, type ComponentProps, type JSX, type ValidComponent } from "solid-js";
 import { Dynamic, isServer } from "solid-js/web";
 import { cx } from "../../utils/cx";
 import { mergeStyle } from "../../utils/style";
@@ -9,16 +9,19 @@ const FULL = 25;
 // the rest share this many steps after them, so a long list is never held back for its whole length
 const TAIL = 6;
 
-export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
-    /** the element or component around the children, such as PaperMediaCardGroup; default a div. It must pass on class and style. */
-    as?: ValidComponent;
+export type PaperStaggerProps<T extends ValidComponent = "div"> = Omit<ComponentProps<T>, "as" | "motion" | "step" | "delay" | "class" | "style" | "children"> & {
+    /** the element or component around the children, such as PaperMediaCardGroup, whose props it takes too; default a div. It must pass on class and style. */
+    as?: T;
     /** how each child arrives: "rise" (default) comes up from below, "pop" grows, "fade" only fades */
     motion?: "rise" | "pop" | "fade";
     /** between one child and the next, in ms; default 40, shorter past the 25th child */
     step?: number;
     /** before the first child, in ms; default 0 */
     delay?: number;
-}
+    class?: string;
+    style?: JSX.CSSProperties | string;
+    children?: JSX.Element;
+};
 
 /**
  * Lets its children in one after another. Those past the 25th share six steps
@@ -26,7 +29,7 @@ export interface PaperStaggerProps extends JSX.HTMLAttributes<HTMLDivElement> {
  * own class or style; the children keep theirs. Plays when it first shows,
  * and again each time it comes back from display: none.
  */
-export function PaperStagger(props: PaperStaggerProps) {
+export function PaperStagger<T extends ValidComponent = "div">(props: PaperStaggerProps<T>) {
     const [local, rest] = splitProps(props, ["as", "motion", "step", "delay", "class", "children", "style"]);
     const items = children(() => local.children);
     // a prerendered page has no elements to number

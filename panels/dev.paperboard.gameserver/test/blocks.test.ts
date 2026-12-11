@@ -170,14 +170,14 @@ describe("each server is a Blocks project with its game's blocks", () => {
         expect(await read("crossplay")).toBe(true);
         expect(fs.readFileSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"), "utf8")).toContain("auth-type: floodgate");
         expect(fs.readFileSync(path.join(serverDir, "server.properties"), "utf8")).toContain("enforce-secure-profile=false");
-        expect(await bedrockPorts()).toEqual(["s-a-bedrock", "s-a-nethernet"]);
+        // the stopped server holds no port: its start claims the Bedrock ones
+        expect(await bedrockPorts()).toEqual([]);
 
-        // off moves both jars to the trash and gives the ports back; their settings stay for next time
+        // off moves both jars to the trash; their settings stay for next time
         await run("set-crossplay", { on: false });
         expect(await read("crossplay")).toBe(false);
         expect(fs.readdirSync(path.join(serverDir, "plugins")).filter((f) => f.endsWith(".jar"))).toEqual([]);
         expect(fs.existsSync(path.join(serverDir, "plugins", "Geyser-Spigot", "config.yml"))).toBe(true);
-        expect(await bedrockPorts()).toEqual([]);
         fs.rmSync(path.join(serverDir, "plugins"), { recursive: true });
         fs.rmSync(path.join(serverDir, "server.properties"));
     });
